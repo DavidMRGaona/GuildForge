@@ -7,6 +7,7 @@ namespace App\Application\Profiles\Services;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Profiles\DTOs\PublicProfileDTO;
 use App\Application\Services\EmailVerificationPolicyInterface;
+use App\Domain\Profiles\Exceptions\ProfileAccessUnavailableException;
 use App\Domain\Profiles\ProfileVisibility;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Psr\Log\LoggerInterface;
@@ -40,8 +41,9 @@ final readonly class ProfileAccessRule
     {
         $checks = [];
         $logged = false;
+        $failed = false;
 
-        return $this->decide($profile, $viewer, $checks, $logged);
+        return $this->decide($profile, $viewer, $checks, $logged, $failed);
     }
 
     /**
@@ -56,11 +58,44 @@ final readonly class ProfileAccessRule
     {
         $checks = [];
         $logged = false;
+        $failed = false;
         $visible = [];
 
         foreach ($profiles as $profile) {
-            if ($this->decide($profile, $viewer, $checks, $logged)) {
+            if ($this->decide($profile, $viewer, $checks, $logged, $failed)) {
                 $visible[] = $profile->userId;
+            }
+        }
+
+        return $visible;
+    }
+
+    /**
+     * visibleAmong() for a list that must be complete (core#871): decided by the same rule, but a check
+     * about the viewer that a profile among them needs and that throws (logged once, as there) throws
+     * ProfileAccessUnavailableException instead of hiding that profile. A check no profile needs is never
+     * asked, so it never fails the page.
+     *
+     * @param  list<PublicProfileDTO>  $profiles
+     * @return list<string> the account ids of the visible ones, in the same order
+     *
+     * @throws ProfileAccessUnavailableException when who may see a profile among them could not be decided
+     */
+    public function visibleAmongOrFail(array $profiles, ?Authenticatable $viewer): array
+    {
+        $checks = [];
+        $logged = false;
+        $failed = false;
+        $visible = [];
+
+        foreach ($profiles as $profile) {
+            if ($this->decide($profile, $viewer, $checks, $logged, $failed)) {
+                $visible[] = $profile->userId;
+            }
+
+            if ($failed) {
+                // No cause and no previous: a message may carry what a person can see
+                throw ProfileAccessUnavailableException::undecided();
             }
         }
 
@@ -74,8 +109,9 @@ final readonly class ProfileAccessRule
 
     /**
      * @param  array<string, bool|Throwable>  $checks  what was already asked about the viewer: the answer, or what it threw
+     * @param  bool  $failed  set when a check this profile needs threw, so it was hidden without being decided
      */
-    private function decide(PublicProfileDTO $profile, ?Authenticatable $viewer, array &$checks, bool &$logged): bool
+    private function decide(PublicProfileDTO $profile, ?Authenticatable $viewer, array &$checks, bool &$logged, bool &$failed): bool
     {
         if ($profile->deactivated || $profile->anonymized) {
             return false;
@@ -99,6 +135,8 @@ final readonly class ProfileAccessRule
                 ProfileVisibility::Hidden => false,
             };
         } catch (Throwable $exception) {
+            $failed = true;
+
             if (! $logged) {
                 $logged = true;
                 $this->log->warning('Public profile access check failed; hidden.', [

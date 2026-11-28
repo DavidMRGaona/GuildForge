@@ -17,6 +17,7 @@ use App\Application\Profiles\Services\ProfileSummaryRendererInterface;
 use App\Application\Profiles\Services\PublicProfileServiceInterface;
 use App\Application\Profiles\Services\UserProfileServiceInterface;
 use App\Application\Profiles\Services\VisibleProfilesInterface;
+use App\Application\Profiles\Services\VisibleProfilesOrFailInterface;
 use App\Domain\Events\UserActiveRolesChanged;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
@@ -85,6 +86,9 @@ final class ProfilesServiceProvider extends ServiceProvider
         $this->app->bind(ProfileCardServiceInterface::class, ProfileCardService::class);
         // Which of many profiles a person may see (core#840), for modules that list people
         $this->app->bind(VisibleProfilesInterface::class, VisibleProfiles::class);
+        // The same, for a list that must tell a failure apart (core#871); each bound on its own, so
+        // replacing one leaves the other
+        $this->app->bind(VisibleProfilesOrFailInterface::class, VisibleProfiles::class);
         // The owner's editor (core#743): what it offers is read once per request, like the renderer
         $this->app->scoped(ProfileLayoutOptionsInterface::class, ProfileLayoutOptions::class);
         $this->app->bind(ProfileEditorInterface::class, ProfileEditor::class);

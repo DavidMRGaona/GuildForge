@@ -22,6 +22,9 @@ use InvalidArgumentException;
  * Asking about more than MAX_IDS accounts throws InvalidArgumentException before anything is read:
  * nothing is cut in silence, so a longer list is asked in chunks. Any other failure (the database, a row
  * the page would not answer) fails closed: it gives no profile and is logged with the exception's class.
+ * A check about the viewer the rule cannot make hides only the profiles that need it, as on the page. So
+ * a failure and «nobody is visible» look alike here: a list that must tell them apart asks
+ * VisibleProfilesOrFailInterface::amongOrFail() instead (core#871).
  *
  * An interface of its own, apart from PublicProfileServiceInterface and ProfileCardServiceInterface, so
  * the test doubles modules keep of those keep working.
