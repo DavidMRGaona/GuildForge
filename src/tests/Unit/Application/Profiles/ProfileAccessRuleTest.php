@@ -8,6 +8,7 @@ use App\Application\Authorization\Services\AssociationMembershipServiceInterface
 use App\Application\Profiles\DTOs\PublicProfileDTO;
 use App\Application\Profiles\Services\ProfileAccessRule;
 use App\Application\Services\EmailVerificationPolicyInterface;
+use App\Domain\Profiles\Exceptions\ProfileAccessUnavailableException;
 use App\Domain\Profiles\ProfileVisibility;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -168,6 +169,74 @@ final class ProfileAccessRuleTest extends TestCase
 
         $this->assertSame(['public', 'members'], $this->rule(membershipFails: true)->visibleAmong($profiles, $this->viewer('socio')));
         $this->assertSame(['warning'], $this->logged);
+    }
+
+    public function test_the_strict_page_is_decided_as_the_lenient_one_while_every_check_answers(): void
+    {
+        $profiles = [];
+        foreach (ProfileVisibility::cases() as $visibility) {
+            foreach (['active', 'nameless', 'deactivated', 'anonymized'] as $state) {
+                $profiles[] = $this->profile($visibility, $state, userId: $visibility->value.'-'.$state);
+            }
+        }
+
+        foreach (array_keys(self::ACTIVE_OWNER_WITH_NAME['public']) as $kind) {
+            $viewer = $this->viewer($kind);
+
+            $this->assertSame($this->rule()->visibleAmong($profiles, $viewer), $this->rule()->visibleAmongOrFail($profiles, $viewer), $kind);
+        }
+
+        $this->assertSame([], $this->logged);
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool, ProfileVisibility}>
+     */
+    public static function failingChecks(): iterable
+    {
+        yield 'email, members profile' => [true, false, ProfileVisibility::Members];
+        yield 'email, association profile' => [true, false, ProfileVisibility::Association];
+        yield 'membership, association profile' => [false, true, ProfileVisibility::Association];
+    }
+
+    #[DataProvider('failingChecks')]
+    public function test_the_strict_page_throws_when_a_check_it_needs_fails(bool $emailsFail, bool $membershipFails, ProfileVisibility $visibility): void
+    {
+        $profiles = [
+            $this->profile(ProfileVisibility::Public, 'active', userId: 'public'),
+            $this->profile($visibility, 'active', userId: 'needs-the-check'),
+        ];
+
+        try {
+            $this->rule($emailsFail, $membershipFails)->visibleAmongOrFail($profiles, $this->viewer('socio'));
+            $this->fail('A page the rule could not decide must not be answered.');
+        } catch (ProfileAccessUnavailableException $exception) {
+            // Neither the cause nor anything it says reaches whoever catches it
+            $this->assertNull($exception->getPrevious());
+            $this->assertStringNotContainsString('unreadable', $exception->getMessage());
+        }
+
+        // Logged once, as the lenient page logs it
+        $this->assertSame(['warning'], $this->logged);
+        // The lenient page still answers the profiles it could decide
+        $this->assertSame(['public'], $this->rule($emailsFail, $membershipFails)->visibleAmong($profiles, $this->viewer('socio')));
+    }
+
+    public function test_the_strict_page_never_throws_for_a_check_it_does_not_need(): void
+    {
+        $public = $this->profile(ProfileVisibility::Public, 'active', userId: 'public');
+        $members = $this->profile(ProfileVisibility::Members, 'active', userId: 'members');
+        $hidden = $this->profile(ProfileVisibility::Hidden, 'active', userId: 'hidden');
+        $own = $this->profile(ProfileVisibility::Association, 'active');
+        $deactivated = $this->profile(ProfileVisibility::Members, 'deactivated', userId: 'deactivated');
+
+        // A failing membership check is never asked for public, members or hidden profiles
+        $this->assertSame(['public', 'members'], $this->rule(membershipFails: true)->visibleAmongOrFail([$public, $members, $hidden], $this->viewer('socio')));
+        // A guest is never asked about: it is not signed in
+        $this->assertSame(['public'], $this->rule(emailsFail: true, membershipFails: true)->visibleAmongOrFail([$public, $members, $own], null));
+        // The owner, deactivated or anonymized accounts and nameless profiles need no check
+        $this->assertSame([self::OWNER], $this->rule(emailsFail: true, membershipFails: true)->visibleAmongOrFail([$own, $deactivated], $this->viewer('owner')));
+        $this->assertSame([], $this->logged);
     }
 
     public function recordLog(string $level): void

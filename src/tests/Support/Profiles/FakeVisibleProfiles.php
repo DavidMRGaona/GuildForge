@@ -6,6 +6,7 @@ namespace Tests\Support\Profiles;
 
 use App\Application\Profiles\DTOs\VisibleProfileDTO;
 use App\Application\Profiles\Services\VisibleProfilesInterface;
+use App\Application\Profiles\Services\VisibleProfilesOrFailInterface;
 use App\Domain\Profiles\Exceptions\VisibleProfilesUnavailableException;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * VisibleProfilesInterface for tests (core#840): it reads the ids as the core does (lower case, each
+ * VisibleProfilesInterface and VisibleProfilesOrFailInterface (core#871) for tests (core#840): it reads the ids as the core does (lower case, each
  * once, anything that is not an account id ignored, more than MAX_IDS refused) and answers, in their
  * order, the profiles it was given among them. Every call is remembered with the ids it read.
  *
@@ -24,10 +25,12 @@ use InvalidArgumentException;
  *         FakeVisibleProfiles::profile($ana->id, 'ana-garcia', 'Ana García'),
  *     ]));
  *
- * failing() makes it fail to read as the core can (core#871): among() then gives no profile and
- * amongOrFail() throws VisibleProfilesUnavailableException, after the ids are read and the call kept.
+ * Bind the same instance to VisibleProfilesOrFailInterface for a module that asks amongOrFail().
+ * failing() makes it fail as the core can (core#871): among() then gives no profile and amongOrFail()
+ * throws VisibleProfilesUnavailableException, after the ids are read and the call kept, as long as
+ * there is an account id to read (with none the core reads nothing, so it cannot fail).
  */
-final class FakeVisibleProfiles implements VisibleProfilesInterface
+final class FakeVisibleProfiles implements VisibleProfilesInterface, VisibleProfilesOrFailInterface
 {
     /** @var list<array{userIds: list<string>, viewer: Authenticatable|null}> */
     public array $calls = [];
@@ -89,7 +92,7 @@ final class FakeVisibleProfiles implements VisibleProfilesInterface
 
         $this->calls[] = ['userIds' => $ids, 'viewer' => $viewer];
 
-        if ($this->fails) {
+        if ($this->fails && $ids !== []) {
             throw VisibleProfilesUnavailableException::unreadable();
         }
 

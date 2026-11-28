@@ -6,6 +6,7 @@ namespace Tests\Unit\Application\Profiles;
 
 use App\Application\Profiles\DTOs\VisibleProfileDTO;
 use App\Application\Profiles\Services\VisibleProfilesInterface;
+use App\Application\Profiles\Services\VisibleProfilesOrFailInterface;
 use App\Domain\Profiles\Exceptions\VisibleProfilesUnavailableException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use InvalidArgumentException;
@@ -70,6 +71,23 @@ final class FakeVisibleProfilesTest extends TestCase
 
         // Both calls are remembered, as the core reads the ids before it fails
         $this->assertCount(2, $fake->calls);
+    }
+
+    public function test_a_failing_double_has_nothing_to_read_without_account_ids(): void
+    {
+        // The core answers an empty list without reading anything, so it cannot fail then
+        $fake = (new FakeVisibleProfiles)->failing();
+
+        $this->assertSame([], $fake->amongOrFail([], null));
+        $this->assertSame([], $fake->amongOrFail(['no es un id'], null));
+    }
+
+    public function test_it_stands_in_for_both_contracts(): void
+    {
+        $contracts = class_implements(FakeVisibleProfiles::class);
+
+        $this->assertContains(VisibleProfilesInterface::class, $contracts);
+        $this->assertContains(VisibleProfilesOrFailInterface::class, $contracts);
     }
 
     public function test_more_than_the_limit_is_refused_like_the_core_does(): void

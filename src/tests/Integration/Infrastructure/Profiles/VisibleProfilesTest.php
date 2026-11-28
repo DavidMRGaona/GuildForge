@@ -7,12 +7,15 @@ namespace Tests\Integration\Infrastructure\Profiles;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Profiles\DTOs\VisibleProfileDTO;
 use App\Application\Profiles\Services\VisibleProfilesInterface;
+use App\Application\Profiles\Services\VisibleProfilesOrFailInterface;
 use App\Application\Services\EmailVerificationPolicyInterface;
 use App\Application\Services\UserServiceInterface;
+use App\Domain\Profiles\Exceptions\ProfileAccessUnavailableException;
 use App\Domain\Profiles\Exceptions\VisibleProfilesUnavailableException;
 use App\Domain\Profiles\ProfileVisibility;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
+use App\Infrastructure\Profiles\Services\VisibleProfiles;
 use App\Infrastructure\Profiles\StoredProfiles;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -21,13 +24,16 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Mockery;
+use ReflectionClass;
+use ReflectionMethod;
 use RuntimeException;
 use Tests\TestCase;
 
 /**
  * VisibleProfilesInterface::among() (core#840): which of many accounts' public profiles one person may
  * see, decided by the profile page's own rule in one call, with only what that page shows them; and
- * amongOrFail() (core#871), the same answer, except that a failed read throws instead of giving none.
+ * VisibleProfilesOrFailInterface::amongOrFail() (core#871), the same answer, except that a read or an
+ * access check that fails throws instead of leaving profiles out.
  */
 final class VisibleProfilesTest extends TestCase
 {
@@ -264,7 +270,7 @@ final class VisibleProfilesTest extends TestCase
         $this->app->bind(StoredProfiles::class, static fn (): never => throw new RuntimeException('ana@example.com is gone'));
 
         try {
-            $this->app->make(VisibleProfilesInterface::class)->amongOrFail([$owner->id], null);
+            $this->app->make(VisibleProfilesOrFailInterface::class)->amongOrFail([$owner->id], null);
             $this->fail('A failed read must not answer a list.');
         } catch (VisibleProfilesUnavailableException $exception) {
             // Neither the cause nor anything it says reaches whoever catches it
@@ -289,19 +295,52 @@ final class VisibleProfilesTest extends TestCase
         $this->strictly([$other->id, $broken->id], null);
     }
 
-    public function test_the_strict_read_keeps_the_access_rule_failing_closed_per_profile(): void
+    public function test_the_strict_read_throws_when_the_access_rule_cannot_decide_for_somebody(): void
     {
-        // The access rule decides alike in both reads: a membership check it cannot make hides the
-        // profiles that need it and leaves the others, as the profile page does; the read itself worked
+        // `members` is the default visibility: a failing email check would leave a list with gaps
+        $log = Log::spy();
         $public = $this->owner('Ana', ProfileVisibility::Public);
-        $association = $this->owner('Berta', ProfileVisibility::Association);
+        $members = $this->owner('Berta', ProfileVisibility::Members);
+        $viewer = UserModel::factory()->create();
+        $emails = Mockery::mock(EmailVerificationPolicyInterface::class);
+        $emails->shouldReceive('mustVerify')->andThrow(new RuntimeException('settings unreadable'));
+        $this->app->instance(EmailVerificationPolicyInterface::class, $emails);
+
+        // among() is unchanged: the profiles the rule could decide come back
+        $this->assertSame([$public->id], $this->visible([$public->id, $members->id], $viewer));
+
+        try {
+            $this->strictly([$public->id, $members->id], $viewer);
+            $this->fail('A list the access rule could not decide must not be answered.');
+        } catch (VisibleProfilesUnavailableException $exception) {
+            $this->assertNull($exception->getPrevious());
+        }
+
+        // The rule logs its failing check as it always does; the list adds one warning with the class only
+        $log->shouldHaveReceived('warning', [Mockery::any(), ['exception' => ProfileAccessUnavailableException::class]])->once();
+    }
+
+    public function test_the_strict_read_answers_when_the_failing_check_is_not_needed(): void
+    {
+        $public = $this->owner('Ana', ProfileVisibility::Public);
+        $members = $this->owner('Berta', ProfileVisibility::Members);
         $membership = Mockery::mock(AssociationMembershipServiceInterface::class);
         $membership->shouldReceive('isAssociationMember')->andThrow(new RuntimeException('roles unreadable'));
         $this->app->instance(AssociationMembershipServiceInterface::class, $membership);
 
-        $profiles = $this->strictly([$public->id, $association->id], UserModel::factory()->create());
+        $profiles = $this->strictly([$public->id, $members->id], UserModel::factory()->create());
 
-        $this->assertSame([$public->id], array_map(static fn (VisibleProfileDTO $profile): string => $profile->userId, $profiles));
+        $this->assertSame([$public->id, $members->id], array_map(static fn (VisibleProfileDTO $profile): string => $profile->userId, $profiles));
+    }
+
+    public function test_the_published_contract_is_left_as_it_was(): void
+    {
+        // VisibleProfilesInterface is implemented by modules' doubles: a new method would break them
+        $this->assertSame(['among'], array_map(
+            static fn (ReflectionMethod $method): string => $method->getName(),
+            (new ReflectionClass(VisibleProfilesInterface::class))->getMethods(),
+        ));
+        $this->assertContains(VisibleProfilesOrFailInterface::class, class_implements(VisibleProfiles::class));
     }
 
     public function test_the_strict_read_refuses_more_than_the_limit_before_reading(): void
@@ -346,7 +385,7 @@ final class VisibleProfilesTest extends TestCase
     {
         $this->app->forgetScopedInstances();
 
-        return $this->app->make(VisibleProfilesInterface::class)->amongOrFail($ids, $viewer);
+        return $this->app->make(VisibleProfilesOrFailInterface::class)->amongOrFail($ids, $viewer);
     }
 
     /**
