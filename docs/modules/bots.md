@@ -105,6 +105,27 @@ $bots = $this->bots->describe($authorIds); // array<id, BotDTO>
 
 `describe()` returns only the ids that are bots, keyed by id in lower case (people, unknown and malformed ids are left out; upper case ids are accepted), as `BotDTO`: `id`, `key`, `module`, `name` (the account's own name or the site's) and `avatarPublicId`. It reads deactivated accounts too and writes nothing. A bot has no profile: never link to `/miembros/...` for it, and never ask the profile card for it (it answers `null`).
 
+### The «Bot» label in the page
+
+Requires core ≥ the release with #874. Tell the page which authors are bots (an `authorIsBot` flag next to the name, from the same `describe()` call) and draw the label next to the name with the public component `@/components/ui/BotBadge.vue`:
+
+```vue
+<script setup lang="ts">
+import BotBadge from '@/components/ui/BotBadge.vue';
+</script>
+
+<template>
+    <span>{{ post.authorName }}</span>
+    <BotBadge v-if="post.authorIsBot" />
+</template>
+```
+
+| Prop | Values | |
+|------|--------|---|
+| `size` | `sm` (default), `md` | `sm` next to a name in a post header or a list row; `md` where it stands on its own |
+
+It is plain text («Bot», translated), never a link, a button or a card, with its icon kept out of the accessible name. Never draw profile badges (`ProfileBadges.vue`) or a profile link for a bot.
+
 ## Recognising a bot
 
 `BotsInterface::isBot(?string $accountId)` tells whether an account is a bot, even one whose module is now disabled (`null` and malformed ids are false). On a model, `UserModel::isBot()` does the same from `bot_key`. Use them to decide what a bot never does: it never receives mail or notices and never gets roles.

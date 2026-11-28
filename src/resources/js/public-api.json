@@ -22,6 +22,7 @@
         "@/components/layout/SiteBlock.vue": "resources/js/components/layout/SiteBlock.vue",
         "@/components/ui/BaseButton.vue": "resources/js/components/ui/BaseButton.vue",
         "@/components/ui/BaseCard.vue": "resources/js/components/ui/BaseCard.vue",
+        "@/components/ui/BotBadge.vue": "resources/js/components/ui/BotBadge.vue",
         "@/components/ui/ConfirmDialog.vue": "resources/js/components/ui/ConfirmDialog.vue",
         "@/components/ui/EmptyState.vue": "resources/js/components/ui/EmptyState.vue",
         "@/components/ui/LoadingSpinner.vue": "resources/js/components/ui/LoadingSpinner.vue",

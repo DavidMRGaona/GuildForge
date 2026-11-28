@@ -564,6 +564,19 @@ type __VLS_WithSlots<T, S> = T & {
 };
 ```
 
+## resources/js/components/ui/BotBadge.vue
+
+```ts
+type __VLS_Props = {
+    size?: 'sm' | 'md';
+};
+declare const __VLS_export: import("vue").DefineComponent<__VLS_Props, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{}>, {
+    size: "sm" | "md";
+}, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
+declare const _default: typeof __VLS_export;
+export default _default;
+```
+
 ## resources/js/components/ui/ConfirmDialog.vue
 
 ```ts
