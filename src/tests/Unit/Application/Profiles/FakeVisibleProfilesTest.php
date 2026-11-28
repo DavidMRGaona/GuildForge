@@ -82,6 +82,23 @@ final class FakeVisibleProfilesTest extends TestCase
         $this->assertSame([], $fake->amongOrFail(['no es un id'], null));
     }
 
+    public function test_it_remembers_which_method_each_call_used(): void
+    {
+        $fake = new FakeVisibleProfiles([FakeVisibleProfiles::profile(self::ANA)]);
+
+        $fake->among([self::ANA], null);
+        $fake->amongOrFail([self::LUIS], null);
+        $fake->failing()->amongOrFail([], null);
+
+        $this->assertSame(['among', 'amongOrFail', 'amongOrFail'], $fake->methods);
+        // The calls keep the shape they had, in the same order
+        $this->assertSame([
+            ['userIds' => [self::ANA], 'viewer' => null],
+            ['userIds' => [self::LUIS], 'viewer' => null],
+            ['userIds' => [], 'viewer' => null],
+        ], $fake->calls);
+    }
+
     public function test_it_stands_in_for_both_contracts(): void
     {
         $contracts = class_implements(FakeVisibleProfiles::class);

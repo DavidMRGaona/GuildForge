@@ -19,8 +19,11 @@ use InvalidArgumentException;
  * - the access rule could not ask about the viewer something a profile among them needs (email
  *   verification for `members`, membership for `association`); a check none of them needs never fails it.
  *
- * Then it throws VisibleProfilesUnavailableException, with no cause and no detail, logged once with the
- * class of what failed only. An empty list therefore always means that nobody among them is visible.
+ * Then it throws VisibleProfilesUnavailableException, with no cause and no detail. The list logs one
+ * warning with the class of what failed only (ProfileAccessUnavailableException when it was the rule);
+ * when the rule failed, the rule has logged its own warning first, with the account id and the class of
+ * the check that threw, as it does for among(). An empty list therefore always means that nobody among
+ * them is visible.
  * Asking about more than VisibleProfilesInterface::MAX_IDS accounts still throws InvalidArgumentException
  * before anything is read.
  *

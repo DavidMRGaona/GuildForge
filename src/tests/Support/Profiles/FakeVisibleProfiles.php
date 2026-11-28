@@ -16,7 +16,8 @@ use InvalidArgumentException;
 /**
  * VisibleProfilesInterface and VisibleProfilesOrFailInterface (core#871) for tests (core#840): it reads the ids as the core does (lower case, each
  * once, anything that is not an account id ignored, more than MAX_IDS refused) and answers, in their
- * order, the profiles it was given among them. Every call is remembered with the ids it read.
+ * order, the profiles it was given among them. Every call is remembered with the ids it read ($calls)
+ * and the method asked ($methods).
  *
  * Without a closure every profile given is visible to everybody; with one, the closure decides which
  * of them a viewer may see. Bind it in place of the core's:
@@ -34,6 +35,14 @@ final class FakeVisibleProfiles implements VisibleProfilesInterface, VisibleProf
 {
     /** @var list<array{userIds: list<string>, viewer: Authenticatable|null}> */
     public array $calls = [];
+
+    /**
+     * The method of each call, in the order of $calls (core#871), so a module can check that it asks
+     * the strict read: `among` or `amongOrFail`. Apart from $calls, whose shape tests already compare.
+     *
+     * @var list<'among'|'amongOrFail'>
+     */
+    public array $methods = [];
 
     /** @var array<string, VisibleProfileDTO> */
     private array $profiles = [];
@@ -69,13 +78,23 @@ final class FakeVisibleProfiles implements VisibleProfilesInterface, VisibleProf
     public function among(array $userIds, ?Authenticatable $viewer): array
     {
         try {
-            return $this->amongOrFail($userIds, $viewer);
+            return $this->answer($userIds, $viewer, 'among');
         } catch (VisibleProfilesUnavailableException) {
             return [];
         }
     }
 
     public function amongOrFail(array $userIds, ?Authenticatable $viewer): array
+    {
+        return $this->answer($userIds, $viewer, 'amongOrFail');
+    }
+
+    /**
+     * @param  list<string>  $userIds
+     * @param  'among'|'amongOrFail'  $method
+     * @return list<VisibleProfileDTO>
+     */
+    private function answer(array $userIds, ?Authenticatable $viewer, string $method): array
     {
         $ids = [];
         foreach ($userIds as $userId) {
@@ -91,6 +110,7 @@ final class FakeVisibleProfiles implements VisibleProfilesInterface, VisibleProf
         }
 
         $this->calls[] = ['userIds' => $ids, 'viewer' => $viewer];
+        $this->methods[] = $method;
 
         if ($this->fails && $ids !== []) {
             throw VisibleProfilesUnavailableException::unreadable();

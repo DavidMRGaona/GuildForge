@@ -232,6 +232,8 @@ final class ProfileAccessRuleTest extends TestCase
 
         // A failing membership check is never asked for public, members or hidden profiles
         $this->assertSame(['public', 'members'], $this->rule(membershipFails: true)->visibleAmongOrFail([$public, $members, $hidden], $this->viewer('socio')));
+        // Signed in, but only public profiles: the failing email check is never needed
+        $this->assertSame(['public'], $this->rule(emailsFail: true, membershipFails: true)->visibleAmongOrFail([$public], $this->viewer('member')));
         // A guest is never asked about: it is not signed in
         $this->assertSame(['public'], $this->rule(emailsFail: true, membershipFails: true)->visibleAmongOrFail([$public, $members, $own], null));
         // The owner, deactivated or anonymized accounts and nameless profiles need no check

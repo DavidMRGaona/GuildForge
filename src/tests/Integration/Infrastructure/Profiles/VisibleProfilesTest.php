@@ -333,6 +333,38 @@ final class VisibleProfilesTest extends TestCase
         $this->assertSame([$public->id, $members->id], array_map(static fn (VisibleProfileDTO $profile): string => $profile->userId, $profiles));
     }
 
+    public function test_the_strict_read_answers_public_profiles_whatever_the_viewer_checks_say(): void
+    {
+        $ana = $this->owner('Ana', ProfileVisibility::Public);
+        $berta = $this->owner('Berta', ProfileVisibility::Public);
+        $emails = Mockery::mock(EmailVerificationPolicyInterface::class);
+        $emails->shouldReceive('mustVerify')->andThrow(new RuntimeException('settings unreadable'));
+        $this->app->instance(EmailVerificationPolicyInterface::class, $emails);
+
+        // Signed in, but no public profile needs the failing check: the whole list, nothing thrown
+        $profiles = $this->strictly([$ana->id, $berta->id], UserModel::factory()->create());
+
+        $this->assertSame([$ana->id, $berta->id], array_map(static fn (VisibleProfileDTO $profile): string => $profile->userId, $profiles));
+    }
+
+    public function test_the_strict_read_never_asks_about_a_guest(): void
+    {
+        $public = $this->owner('Ana', ProfileVisibility::Public);
+        $members = $this->owner('Berta', ProfileVisibility::Members);
+        $association = $this->owner('Carla', ProfileVisibility::Association);
+        $emails = Mockery::mock(EmailVerificationPolicyInterface::class);
+        $emails->shouldReceive('mustVerify')->andThrow(new RuntimeException('settings unreadable'));
+        $this->app->instance(EmailVerificationPolicyInterface::class, $emails);
+        $membership = Mockery::mock(AssociationMembershipServiceInterface::class);
+        $membership->shouldReceive('isAssociationMember')->andThrow(new RuntimeException('roles unreadable'));
+        $this->app->instance(AssociationMembershipServiceInterface::class, $membership);
+
+        // A guest sees `members` and `association` profiles without anything to ask, so nothing fails
+        $profiles = $this->strictly([$public->id, $members->id, $association->id], null);
+
+        $this->assertSame([$public->id], array_map(static fn (VisibleProfileDTO $profile): string => $profile->userId, $profiles));
+    }
+
     public function test_the_published_contract_is_left_as_it_was(): void
     {
         // VisibleProfilesInterface is implemented by modules' doubles: a new method would break them

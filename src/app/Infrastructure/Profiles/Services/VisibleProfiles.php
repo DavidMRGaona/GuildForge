@@ -118,8 +118,9 @@ final readonly class VisibleProfiles implements VisibleProfilesInterface, Visibl
 
     private function logFailure(Throwable $exception): void
     {
-        // Only the class: a message may carry what a person can see
-        $this->log->warning('The visible profiles of a list of accounts could not be read; none is shown.', [
+        // Only the class: a message may carry what a person can see. When the access rule failed, it
+        // logged its own warning first
+        $this->log->warning('The visible profiles of a list of accounts could not be read or decided.', [
             'exception' => $exception::class,
         ]);
     }
