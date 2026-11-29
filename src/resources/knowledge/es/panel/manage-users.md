@@ -6,12 +6,12 @@ category: users-and-roles
 audience: panel
 order: 10
 keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, bloquear, restaurar, anonimizar, borrar cuenta, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
-related: [core.panel.roles-and-permissions, core.panel.association-role]
+related: [core.panel.roles-and-permissions, core.panel.association-role, core.panel.bots]
 conditions:
   permissions:
     all: [users.view_any]
 ---
-Todas las cuentas de {{site_name}} están en **Personas → Usuarios**.
+Todas las cuentas de {{site_name}} están en **Personas → Usuarios**. Los bots, las cuentas con las que los módulos publican en nombre del sitio, no salen aquí: están en **Personas → Bots**.
 
 ## Encontrar una cuenta
 

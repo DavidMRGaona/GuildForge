@@ -60,6 +60,17 @@ final class CorePermissionDefinitionsTest extends TestCase
         $this->assertNotEmpty($definition->description);
     }
 
+    public function test_managing_bots_is_never_suggested_nor_seeded(): void
+    {
+        $definition = $this->findDefinition('bots.manage');
+
+        $this->assertSame([], $definition->defaultRoles);
+        $this->assertSame('bots', $definition->resource);
+        $this->assertSame('manage', $definition->action);
+        $this->assertNotSame('authorization.permissions.bots.manage', $definition->label);
+        $this->assertNotEmpty($definition->description);
+    }
+
     public function test_resetting_two_factor_is_defined_for_no_default_role(): void
     {
         $definition = $this->findDefinition('users.reset_two_factor');

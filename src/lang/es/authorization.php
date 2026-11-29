@@ -45,6 +45,7 @@ return [
         'pages' => 'Páginas',
         'footer' => 'Pie de página',
         'profiles' => 'Perfiles públicos',
+        'bots' => 'Bots',
     ],
 
     'actions' => [
@@ -166,6 +167,9 @@ return [
         'profiles' => [
             'moderate' => 'Restablecer perfiles públicos',
         ],
+        'bots' => [
+            'manage' => 'Gestionar bots',
+        ],
     ],
 
     'permission_descriptions' => [
@@ -200,6 +204,9 @@ return [
         ],
         'profiles' => [
             'moderate' => 'Quitar el «Sobre mí» y el banner del perfil público de una cuenta que se pueda editar. La dirección no cambia.',
+        ],
+        'bots' => [
+            'manage' => 'Ver los bots de los módulos y cambiarles el nombre y el avatar.',
         ],
         'admin' => [
             'access' => 'Entrar en el panel de administración.',

@@ -13,8 +13,9 @@ Requires core ≥ the release with #863; set `requires.core` to it.
 5. [Recognising a bot](#recognising-a-bot)
 6. [Adopting an existing account](#adopting-an-existing-account)
 7. [What bots are kept out of](#what-bots-are-kept-out-of)
-8. [Rules for module code](#rules-for-module-code)
-9. [Testing](#testing)
+8. [The «Bots» page of the panel](#the-bots-page-of-the-panel)
+9. [Rules for module code](#rules-for-module-code)
+10. [Testing](#testing)
 
 ## What a bot is
 
@@ -140,8 +141,12 @@ The account is locked first and everything happens in one transaction. It remove
 | Profiles | No profile row is created, and an adopted account's is forgotten. |
 | Activity | Creating, changing, deactivating or restoring a bot announces nothing, and `ActivityReaderInterface` drops the facts of bots, so achievements never count them. |
 | Notices and mail | The notification centre stores nothing for a bot (`SiteNotificationChannel`) and the mail preferences listener cancels the mail channel for one (`FilterMailByPreferences`), even when a module loads it with `withBots()` and calls `notify()`. |
-| Media library | A bot's avatar still counts as used: `AvatarMediaSource` queries with the scopes removed on purpose, so a file a bot uses is never offered for deletion. |
+| Media library | A bot's avatar still counts as used: `AvatarMediaSource` queries with the scopes removed on purpose, so a file a bot uses is never offered for deletion. The library names it under «Avatares de bots» (`core.bot-avatar`, which claims `bots/`) with a preview and a link to the «Bots» page; the avatars source lists people only. |
 | Push | No subscription can exist for a bot, and adoption deletes any the account had. |
+
+## The «Bots» page of the panel
+
+Requires core ≥ the release with #875. *Personas → Bots* (`App\Filament\Pages\BotsPage`, slug `bots`, permission `bots.manage`, no default role) lists every bot with its name from `describe()`, the label and description its module gives (the stored label once the module no longer offers it), the module and whether it is active, disabled or uninstalled. People change only the public name (blank: the site's name) and the avatar, saved through `BotEditorInterface::update()` (new avatars under `bots/<Y>/<m>/`; the one it replaces is released like any stored image). Nobody creates, deletes or impersonates a bot there. A module needs nothing for its bot to show: the label and description of its `BotInterface` are what the page reads, so write them for the people who manage the site. Help guide: `core.panel.bots`.
 
 ## Rules for module code
 
