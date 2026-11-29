@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+    MODULE_PALETTE_COLOURS,
     MODULE_PALETTE_SCALES,
     missingModulePaletteVariables,
     modulePaletteCss,
@@ -16,16 +17,21 @@ function read(path: string): string {
 }
 
 describe('module palette', () => {
-    it('guarantees every tone from 50 to 950 of each scale', () => {
-        expect(modulePaletteVariables()).toHaveLength(MODULE_PALETTE_SCALES.length * 11);
+    it('guarantees every tone from 50 to 950 of each scale, and white and black', () => {
+        expect(modulePaletteVariables()).toHaveLength(
+            MODULE_PALETTE_SCALES.length * 11 + MODULE_PALETTE_COLOURS.length
+        );
         expect(modulePaletteVariables()).toContain('--color-teal-700');
         expect(modulePaletteVariables()).toContain('--color-red-950');
         expect(modulePaletteVariables()).toContain('--color-slate-50');
+        expect(modulePaletteVariables()).toContain('--color-white');
+        expect(modulePaletteVariables()).toContain('--color-black');
     });
 
     it('covers every profile badge colour, which modules draw with these variables', () => {
-        expect([...MODULE_PALETTE_SCALES].sort()).toEqual(
-            Object.keys(profileBadgeColourClasses).sort()
+        // A superset: a scale may be added for modules without being a badge colour
+        expect(MODULE_PALETTE_SCALES).toEqual(
+            expect.arrayContaining(Object.keys(profileBadgeColourClasses))
         );
     });
 
