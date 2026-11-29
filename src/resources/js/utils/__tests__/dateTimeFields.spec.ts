@@ -50,8 +50,15 @@ describe('parseDateField', () => {
         expect(parseDateField('01122026', 'es')).toBe('2026-12-01');
         expect(parseDateField('011226', 'es')).toBe('2026-12-01');
         expect(parseDateField('12012026', 'en-US')).toBe('2026-12-01');
-        expect(parseDateField('120126', 'en-US')).toBe('2026-12-01');
         expect(parseDateField(' 01122026 ', 'es')).toBe('2026-12-01');
+    });
+
+    it('takes only eight packed digits where the month comes first, since six may be read two ways', () => {
+        // '122026' could be 1/2/2026 without zeros or 12/20/26
+        expect(parseDateField('122026', 'en-US')).toBeNull();
+        expect(parseDateField('120126', 'en-US')).toBeNull();
+        expect(parseDateField('01022026', 'en-US')).toBe('2026-01-02');
+        expect(parseDateField('12/20/26', 'en-US')).toBe('2026-12-20');
     });
 
     it('refuses packed digits that are not a day or not eight or six of them', () => {

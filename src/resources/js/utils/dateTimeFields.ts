@@ -14,6 +14,8 @@ export interface DateFieldPattern {
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH = /^(\d{4})-(\d{2})$/;
 const PACKED_DAY = /^(?:\d{6}|\d{8})$/;
+/** Where the month comes first, six digits may be read two ways ('122026': 1/2/2026 or 12/20/26) */
+const PACKED_DAY_MONTH_FIRST = /^\d{8}$/;
 
 /** The order of day, month and year and the separator the locale writes numeric days with. */
 export function dateFieldPattern(locale: string): DateFieldPattern {
@@ -49,7 +51,8 @@ export function formatDateField(value: string, locale: string): string {
 /**
  * The day typed in the locale's order ('7/3/26', '07-03-2026', '7.3.2026'), as digits in that
  * order with nothing between them ('07032026', '070326': the numeric keypad of iOS has no
- * separator) or as 'YYYY-MM-DD', or null when it is not a day of the calendar.
+ * separator; eight digits only where the month comes first) or as 'YYYY-MM-DD', or null when
+ * it is not a day of the calendar.
  */
 export function parseDateField(text: string, locale: string): string | null {
     const trimmed = text.trim();
@@ -59,7 +62,8 @@ export function parseDateField(text: string, locale: string): string | null {
     }
 
     const order = dateFieldPattern(locale).order;
-    const numbers = PACKED_DAY.test(trimmed)
+    const packed = order[0] === 'month' ? PACKED_DAY_MONTH_FIRST : PACKED_DAY;
+    const numbers = packed.test(trimmed)
         ? splitPackedDay(trimmed, order)
         : trimmed.split(/[\s/.-]+/);
     if (numbers.length !== 3 || numbers.some((piece) => !/^\d{1,4}$/.test(piece))) {
