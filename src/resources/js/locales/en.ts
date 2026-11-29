@@ -594,6 +594,9 @@ export default {
             notFound: 'No registrations found',
         },
     },
+    bots: {
+        badge: 'Bot',
+    },
     profileBadges: {
         list: 'Featured badges',
     },

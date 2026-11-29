@@ -15,6 +15,7 @@ const ENTRIES = [
     '@/components/layout/SiteBlock.vue',
     '@/components/ui/BaseButton.vue',
     '@/components/ui/BaseCard.vue',
+    '@/components/ui/BotBadge.vue',
     '@/components/ui/ConfirmDialog.vue',
     '@/components/ui/EmptyState.vue',
     '@/components/ui/LoadingSpinner.vue',

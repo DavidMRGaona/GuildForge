@@ -37,6 +37,9 @@
     "@/components/ui/BaseCard.vue": [
         "default"
     ],
+    "@/components/ui/BotBadge.vue": [
+        "default"
+    ],
     "@/components/ui/ConfirmDialog.vue": [
         "default"
     ],

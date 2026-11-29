@@ -594,6 +594,9 @@ export default {
             notFound: 'No se encontraron inscripciones',
         },
     },
+    bots: {
+        badge: 'Bot',
+    },
     profileBadges: {
         list: 'Insignias destacadas',
     },
