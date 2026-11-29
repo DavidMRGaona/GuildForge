@@ -9,6 +9,7 @@ use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Resources\Resource;
 use Illuminate\Support\Facades\Route;
+use Tests\Support\Filament\AdminPanel;
 
 /**
  * Puts a module's Filament resources and pages on the admin panel inside a test.
@@ -24,7 +25,7 @@ trait InteractsWithModulePanel
      */
     protected function registerOnAdminPanel(array $resources = [], array $pages = []): void
     {
-        $panel = Filament::getPanel('admin');
+        $panel = AdminPanel::get();
         Filament::setCurrentPanel($panel);
         $panel->resources($resources);
         $panel->pages($pages);

@@ -143,6 +143,9 @@ final readonly class EnsureSiteIsNotInMaintenance
     {
         $user = $request->user();
 
-        return $user instanceof UserModel && $user->canAccessPanel(Filament::getPanel('admin'));
+        $panel = Filament::getPanel('admin');
+
+        // Fails closed: without the panel nobody passes as someone who could enter it
+        return $user instanceof UserModel && $panel !== null && $user->canAccessPanel($panel);
     }
 }

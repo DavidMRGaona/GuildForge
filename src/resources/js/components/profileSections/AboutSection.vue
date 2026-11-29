@@ -20,8 +20,7 @@ defineProps<{
                     :href="segment.href"
                     rel="nofollow ugc noopener"
                     class="rounded-sm text-primary underline underline-offset-2 hover:text-base-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                    >{{ segment.text }}</a
-                ><template v-else>{{ segment.text }}</template>
+                    >{{ segment.text }}</a><template v-else>{{ segment.text }}</template>
             </template>
         </template>
     </p>

@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 use RuntimeException;
 use Tests\Support\Authorization\FillsRolePermissionTabs;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -548,7 +549,7 @@ final class AccountEventsTest extends TestCase
     private function signInAsAdminOnThePanel(): void
     {
         $this->actingAs(UserModel::factory()->admin()->create());
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setCurrentPanel(AdminPanel::get());
     }
 
     private function role(string $name): RoleModel

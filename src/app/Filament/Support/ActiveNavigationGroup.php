@@ -20,7 +20,7 @@ final class ActiveNavigationGroup
     public static function label(array $navigation): ?string
     {
         foreach ($navigation as $group) {
-            $label = $group->getLabel();
+            $label = PlainLabel::of($group->getLabel());
 
             if (blank($label)) {
                 continue;
@@ -31,7 +31,7 @@ final class ActiveNavigationGroup
             );
 
             if ($active) {
-                return (string) $label;
+                return $label;
             }
         }
 

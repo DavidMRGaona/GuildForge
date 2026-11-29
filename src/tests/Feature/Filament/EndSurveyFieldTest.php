@@ -23,6 +23,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Arr;
 use Livewire\Livewire;
 use Tests\Support\Filament\EndSurveyFieldFixturePage;
 use Tests\Support\Knowledge\CountingGuideVisibility;
@@ -74,7 +75,11 @@ final class EndSurveyFieldTest extends TestCase
         Livewire::test(EditEvent::class, ['record' => $event->getRouteKey()])
             ->assertFormFieldIsVisible('end_survey')
             ->assertFormSet(['end_survey' => 'template:2'])
-            ->assertSee('Plantilla del tipo: Valoración')
+            // Since Filament 5.12 a non-native select draws only the chosen label and loads the rest when opened
+            ->assertFormFieldExists('end_survey', static fn (Select $field): bool => array_intersect(
+                ['Plantilla del tipo: Valoración', 'Torneo de ejemplo'],
+                Arr::flatten($field->getOptions()),
+            ) === ['Plantilla del tipo: Valoración', 'Torneo de ejemplo'])
             ->assertSee('Torneo de ejemplo');
 
         $this->assertSame(['sourceType' => 'example-thing', 'subjectId' => (string) $event->id, 'userId' => (string) $this->admin->id], $fake->asked[0]);

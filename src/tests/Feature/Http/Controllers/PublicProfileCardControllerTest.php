@@ -23,6 +23,7 @@ use App\Domain\Profiles\ValueObjects\ProfileLayout;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileHandleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
+use ArrayObject;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -311,9 +312,11 @@ final class PublicProfileCardControllerTest extends TestCase
 
     public function test_no_section_is_built_for_a_card(): void
     {
-        $built = 0;
-        $this->app->bind('watched-section', static function () use (&$built): ProfileSectionInterface {
-            $built++;
+        // An object, not an int by reference: static analysis would take the count for 0 for good
+        /** @var ArrayObject<int, true> $built */
+        $built = new ArrayObject;
+        $this->app->bind('watched-section', static function () use ($built): ProfileSectionInterface {
+            $built->append(true);
 
             return new class extends FakeProfileSection
             {
@@ -328,11 +331,11 @@ final class PublicProfileCardControllerTest extends TestCase
         UserProfileModel::query()->whereKey($owner->id)->update(['bio' => 'Juego a rol desde 1998.']);
 
         $this->getJson('/miembros/ana-prueba/tarjeta')->assertOk()->assertJsonMissingPath('sections');
-        $this->assertSame(0, $built);
+        $this->assertCount(0, $built);
 
         // The page does build it
         $this->get('/miembros/ana-prueba')->assertOk();
-        $this->assertGreaterThan(0, $built);
+        $this->assertNotCount(0, $built);
     }
 
     public function test_while_impersonating_it_is_decided_for_the_impersonated_account(): void

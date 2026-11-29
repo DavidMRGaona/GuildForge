@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Support\Authorization\ManagesTwoFactorRoles;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -30,7 +31,7 @@ final class PanelAccessPausedByTwoFactorTest extends TestCase
     {
         parent::setUp();
 
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setCurrentPanel(AdminPanel::get());
         $this->roleRequiringTwoFactor('tesoreria', ['admin.access', 'events.create']);
     }
 

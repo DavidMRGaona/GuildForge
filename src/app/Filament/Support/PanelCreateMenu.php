@@ -108,7 +108,7 @@ final class PanelCreateMenu
     {
         $order = [];
         foreach ($navigation as $group) {
-            $order[] = (string) $group->getLabel();
+            $order[] = PlainLabel::of($group->getLabel());
         }
 
         usort($labels, static function (string $a, string $b) use ($order): int {

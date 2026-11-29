@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Filament\Support;
 
 use App\Filament\Support\PanelNavigationGroups;
+use App\Filament\Support\PlainLabel;
 use Filament\Navigation\NavigationGroup;
 use Tests\TestCase;
 
@@ -48,10 +49,10 @@ final class PanelNavigationGroupsTest extends TestCase
 
     /**
      * @param  array<string, NavigationGroup>  $groups
-     * @return list<string|null>
+     * @return list<string>
      */
     private function labels(array $groups): array
     {
-        return array_values(array_map(static fn (NavigationGroup $group): ?string => $group->getLabel(), $groups));
+        return array_values(array_map(static fn (NavigationGroup $group): string => PlainLabel::of($group->getLabel()), $groups));
     }
 }

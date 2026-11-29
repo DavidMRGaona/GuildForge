@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -51,7 +52,7 @@ final class TwoFactorChallengeAccountLimitTest extends TestCase
         parent::setUp();
 
         Carbon::setTestNow(Carbon::createFromTimestamp(self::NOW));
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setCurrentPanel(AdminPanel::get());
     }
 
     protected function tearDown(): void

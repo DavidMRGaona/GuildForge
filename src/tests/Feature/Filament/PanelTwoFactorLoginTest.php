@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Validator;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PragmaRX\Google2FA\Google2FA;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -45,7 +46,7 @@ final class PanelTwoFactorLoginTest extends TestCase
         parent::setUp();
 
         Carbon::setTestNow(Carbon::createFromTimestamp(self::NOW));
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setCurrentPanel(AdminPanel::get());
     }
 
     protected function tearDown(): void
@@ -57,7 +58,7 @@ final class PanelTwoFactorLoginTest extends TestCase
 
     public function test_the_panel_uses_the_core_login_page_and_provider(): void
     {
-        $panel = Filament::getPanel('admin');
+        $panel = AdminPanel::get();
 
         $this->assertSame(PanelLogin::class, $panel->getLoginRouteAction());
         $this->assertContainsOnlyInstancesOf(TwoFactorAuthenticationProvider::class, $panel->getMultiFactorAuthenticationProviders());

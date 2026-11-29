@@ -13,6 +13,7 @@ use Filament\Auth\Pages\Login;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -34,7 +35,7 @@ final class PanelAccessTest extends TestCase
     {
         $user = $this->userWithRole('treasury', ['admin.access']);
 
-        $this->assertTrue($user->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertTrue($user->canAccessPanel(AdminPanel::get()));
         $this->assertTrue(app(UserServiceInterface::class)->canAccessPanel($user->id));
         $this->actingAs($user)->get('/admin')->assertOk();
     }
@@ -55,7 +56,7 @@ final class PanelAccessTest extends TestCase
     {
         $user = $this->userWithRole('treasury', ['events.view_any']);
 
-        $this->assertFalse($user->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertFalse($user->canAccessPanel(AdminPanel::get()));
         $this->assertFalse(app(UserServiceInterface::class)->canAccessPanel($user->id));
         $this->actingAs($user)->get('/admin')->assertForbidden();
     }
@@ -67,7 +68,7 @@ final class PanelAccessTest extends TestCase
             PermissionModel::query()->where('key', 'admin.access')->sole()->id,
         );
 
-        $this->assertFalse($editor->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertFalse($editor->canAccessPanel(AdminPanel::get()));
         $this->assertFalse(app(UserServiceInterface::class)->canAccessPanel($editor->id));
         $this->actingAs($editor)->get('/admin')->assertForbidden();
     }

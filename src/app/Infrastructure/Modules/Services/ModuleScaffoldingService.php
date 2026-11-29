@@ -82,7 +82,7 @@ final readonly class ModuleScaffoldingService implements ModuleScaffoldingServic
             ? "\n    \"repository\": \"{$repository}\","
             : '';
         $variables['moduleDisplayName'] = $displayName;
-        $variables['moduleReadmeDescription'] = ($description ?? '') !== '' ? (string) $description : 'Módulo de GuildForge.';
+        $variables['moduleReadmeDescription'] = ($description ?? '') !== '' ? $description : 'Módulo de GuildForge.';
         $variables['moduleReadmeRepository'] = $repository !== null ? " de `{$repository}` en GitHub" : '';
         $files = [];
         $warnings = [];

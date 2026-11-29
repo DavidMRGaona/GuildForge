@@ -21,6 +21,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use ReflectionFunction;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -124,7 +125,7 @@ final class SettingsClusterTest extends TestCase
 
     public function test_old_settings_path_asks_guests_to_sign_in(): void
     {
-        $this->get('/admin/mail-settings')->assertRedirect(Filament::getPanel('admin')->getLoginUrl());
+        $this->get('/admin/mail-settings')->assertRedirect(AdminPanel::get()->getLoginUrl());
     }
 
     public function test_cluster_root_opens_the_first_page_the_user_may_see(): void

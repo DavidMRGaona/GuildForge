@@ -17,7 +17,6 @@ use App\Http\Middleware\EnsureSessionPassedTwoFactor;
 use App\Infrastructure\Impersonation\ImpersonationSessionState;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\TwoFactor\TwoFactorSessionSeal;
-use Filament\Facades\Filament;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Cookie\QueueingFactory as CookieJar;
@@ -35,6 +34,7 @@ use Illuminate\Support\Str;
 use Livewire\Livewire;
 use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -256,7 +256,7 @@ final class EnsureSessionPassedTwoFactorTest extends TestCase
         $this->sealCannotBeRead();
 
         $this->actingAs($admin)
-            ->post(Filament::getPanel('admin')->getLogoutUrl())
+            ->post(AdminPanel::get()->getLogoutUrl())
             ->assertRedirect();
 
         $this->assertGuest();
@@ -270,7 +270,7 @@ final class EnsureSessionPassedTwoFactorTest extends TestCase
         $this->app->make(ImpersonationServiceInterface::class)->start($admin, $this->fresh($target), ImpersonationMode::ReadOnly);
         $this->sealCannotBeRead();
 
-        $this->post(Filament::getPanel('admin')->getLogoutUrl())
+        $this->post(AdminPanel::get()->getLogoutUrl())
             ->assertRedirect()
             ->assertSessionMissing(ImpersonationSessionState::SESSION_KEY);
 
@@ -474,7 +474,7 @@ final class EnsureSessionPassedTwoFactorTest extends TestCase
 
         $this->actingAs($this->fresh($admin))
             ->get('/admin')
-            ->assertRedirect(Filament::getPanel('admin')->getLoginUrl());
+            ->assertRedirect(AdminPanel::get()->getLoginUrl());
 
         $this->assertGuest();
     }
@@ -499,7 +499,7 @@ final class EnsureSessionPassedTwoFactorTest extends TestCase
 
         $this->assertGuest();
         $response->assertOk()
-            ->assertJsonPath('components.0.effects.redirect', Filament::getPanel('admin')->getLoginUrl())
+            ->assertJsonPath('components.0.effects.redirect', AdminPanel::get()->getLoginUrl())
             ->assertJsonPath('components.0.snapshot', html_entity_decode($matches[1], ENT_QUOTES));
     }
 
@@ -528,9 +528,11 @@ final class EnsureSessionPassedTwoFactorTest extends TestCase
                 'components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => []]],
             ])->assertOk();
 
-        $this->assertSame(array_keys((array) $real->json()), array_keys((array) $ours->json()));
+        // Livewire's own keys; Filament 5.12 adds its notifications next to them, which a redirect needs not
+        $this->assertSame(['components', 'assets'], array_keys((array) $ours->json()));
+        $this->assertSame([], array_diff(array_keys((array) $ours->json()), array_keys((array) $real->json())));
         $this->assertSame(array_keys((array) $real->json('components.0')), array_keys((array) $ours->json('components.0')));
-        $this->assertSame(Filament::getPanel('admin')->getLoginUrl(), $ours->json('components.0.effects.redirect'));
+        $this->assertSame(AdminPanel::get()->getLoginUrl(), $ours->json('components.0.effects.redirect'));
         $this->assertSame($real->json('components.0.effects.redirectUsingNavigate') ?? null, $ours->json('components.0.effects.redirectUsingNavigate'));
     }
 

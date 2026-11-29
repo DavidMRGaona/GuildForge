@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Livewire\LivewireManager;
 use Tests\Support\Authorization\FillsRolePermissionTabs;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 use Throwable;
 
@@ -107,7 +108,7 @@ final class RoleAuditLogTest extends TestCase
     {
         $actor = UserModel::factory()->admin()->create();
         $this->actingAs($actor);
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setCurrentPanel(AdminPanel::get());
         $this->role('game-master');
         $target = UserModel::factory()->create();
         app(MemberRoleServiceInterface::class)->assignTo($target);
@@ -131,7 +132,7 @@ final class RoleAuditLogTest extends TestCase
     {
         $actor = UserModel::factory()->admin()->create();
         $this->actingAs($actor);
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setCurrentPanel(AdminPanel::get());
         $role = $this->role('game-master');
         $role->permissions()->attach([$this->permission('events.view_any')->id, $this->permission('events.create')->id]);
         $update = $this->permission('events.update');
@@ -243,7 +244,7 @@ final class RoleAuditLogTest extends TestCase
     {
         $actor = UserModel::factory()->admin()->create();
         $this->actingAs($actor);
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setCurrentPanel(AdminPanel::get());
         $byService = $this->role('game-master');
         $fromPanel = $this->role('librarian');
         $target = UserModel::factory()->create();

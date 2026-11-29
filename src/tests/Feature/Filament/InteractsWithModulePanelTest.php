@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
+use Tests\Support\Filament\AdminPanel;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\TestCase;
 
@@ -42,7 +43,7 @@ final class InteractsWithModulePanelTest extends TestCase
         $this->registerOnAdminPanel([TagResource::class], [ModuleUpdatesPage::class]);
 
         $this->assertSame('admin', Filament::getCurrentPanel()?->getId());
-        $this->assertContains(TagResource::class, Filament::getPanel('admin')->getResources());
+        $this->assertContains(TagResource::class, AdminPanel::get()->getResources());
         $this->assertSame($tagsUrl, TagResource::getUrl('index'));
         $this->assertTrue(Route::has(self::RESOURCE_ROUTES.'create'));
         $this->assertTrue(Route::has(self::RESOURCE_ROUTES.'edit'));
@@ -57,7 +58,7 @@ final class InteractsWithModulePanelTest extends TestCase
         $admin = $this->actingAsPanelAdmin();
 
         $this->assertTrue($admin->is(auth()->user()));
-        $this->assertTrue($admin->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertTrue($admin->canAccessPanel(AdminPanel::get()));
 
         // Each row links to its edit page, so listing a record needs the resource's routes
         $tag = TagModel::factory()->create();
