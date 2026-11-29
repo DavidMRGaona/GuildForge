@@ -11,16 +11,18 @@ import type { WebPushSharedProps } from '@/types/webPush';
 export function useWebPushSync(): void {
     const page = usePage();
 
-    // Again whenever the account changes (another one signing in on this tab): each its own check.
+    // Again only when the account or the key changes (another one signing in on this tab): each
+    // source is compared on its own, so visits that keep both never call it again.
     // Called from the root component's setup, before Inertia has a page: `props` is undefined
     // until then, and the watcher runs again once it arrives.
     watch(
-        () =>
-            [
+        [
+            (): string | null =>
                 (page.props?.webPush as WebPushSharedProps | null | undefined)?.publicKey ?? null,
+            (): string | null =>
                 (page.props?.auth as { user?: { id: string } | null } | undefined)?.user?.id ??
-                    null,
-            ] as const,
+                null,
+        ],
         ([publicKey, userId]) => {
             if (publicKey !== null && userId !== null) {
                 void syncThisDevice(publicKey, userId);

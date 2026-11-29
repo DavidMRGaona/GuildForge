@@ -43,6 +43,32 @@ describe('useWebPushSync', () => {
         ]);
     });
 
+    it('checks once for visits that keep the same account and key', async () => {
+        scope.run(() => useWebPushSync());
+
+        for (let visit = 0; visit < 3; visit++) {
+            // Every Inertia visit brings new props objects, even when nothing changed
+            page.props = { webPush: { publicKey: 'key' }, auth: { user: { id: 'user-a' } } };
+            await nextTick();
+        }
+
+        expect(syncThisDevice.mock.calls).toEqual([['key', 'user-a']]);
+    });
+
+    it('checks again when the key changes for the same account', async () => {
+        scope.run(() => useWebPushSync());
+
+        page.props = { webPush: { publicKey: 'key' }, auth: { user: { id: 'user-a' } } };
+        await nextTick();
+        page.props = { webPush: { publicKey: 'new-key' }, auth: { user: { id: 'user-a' } } };
+        await nextTick();
+
+        expect(syncThisDevice.mock.calls).toEqual([
+            ['key', 'user-a'],
+            ['new-key', 'user-a'],
+        ]);
+    });
+
     it('waits for the page when it is called before Inertia has one, and syncs once the props arrive', async () => {
         page.props = undefined;
 
