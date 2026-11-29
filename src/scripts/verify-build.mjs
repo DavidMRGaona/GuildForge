@@ -16,7 +16,9 @@
 // - every script is published under its hash alone (the vendor groups keep their name):
 //   content blockers drop scripts by words in their URL, and a blocked chunk takes down
 //   everything that imports it;
-// - the service worker is one classic script, with no import or export (service-worker-build.mjs).
+// - the service worker is one classic script, with no import or export (service-worker-build.mjs);
+// - the site's stylesheet declares on :root every standard palette variable modules may use as
+//   var(--color-<scale>-<tone>) (module-palette.mjs, core#869).
 //
 // Run after `vite build`.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { readPublicApi } from './public-api.mjs';
 import { PUBLISHED_SCRIPT } from './build-file-names.mjs';
 import { serviceWorkerProblems } from './service-worker-build.mjs';
+import { missingModulePaletteVariables } from './module-palette.mjs';
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -219,6 +222,30 @@ for (const file of builtScripts(buildDir)) {
 failures.push(
     ...serviceWorkerProblems(manifest, (file) => readFileSync(resolve(buildDir, file), 'utf8'))
 );
+
+// Module sheets compile the theme by reference: a palette variable the core does not emit has no value
+const siteStylesheets = [
+    ...new Set([
+        ...(manifest['resources/css/app.css']?.file
+            ? [manifest['resources/css/app.css'].file]
+            : []),
+        ...(manifest['resources/js/app.ts']?.css ?? []),
+    ]),
+];
+if (siteStylesheets.length === 0) {
+    failures.push('no stylesheet for resources/css/app.css in the manifest');
+} else {
+    const css = siteStylesheets
+        .map((file) => readFileSync(resolve(buildDir, file), 'utf8'))
+        .join('\n');
+    const missing = missingModulePaletteVariables(css);
+    if (missing.length > 0) {
+        failures.push(
+            `the site stylesheet lacks palette variables modules rely on: ${missing.join(', ')} ` +
+                '(resources/css/module-palette.css, npm run palette:css)'
+        );
+    }
+}
 
 if (failures.length > 0) {
     console.error('Build verification failed:\n - ' + failures.join('\n - '));

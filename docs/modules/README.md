@@ -1267,6 +1267,22 @@ Every module with a frontend ships `resources/css/module.css` (written by `modul
 - Do not `@import 'tailwindcss'`: it would emit preflight and the default theme again.
 - Keep the token list in sync with the core's `resources/css/app.css` (the generated file mirrors it).
 
+### Standard palette variables
+
+With the theme by reference, a colour written as a variable (`bg-(--color-teal-700) dark:bg-(--color-teal-300)`, the way a module's `dark:` variant beats a plain class of the core) compiles to `var(--color-teal-700)` with no fallback: the value has to come from the core's stylesheet. Tailwind only emits the variables of the colours the core's own sources use, so the core guarantees a fixed set on `:root` whatever its sources name (core ≥ the release with #869):
+
+| Colours | Variables |
+|---|---|
+| `slate`, `red`, `orange`, `amber`, `green`, `teal`, `sky`, `blue`, `violet`, `pink` (the profile badge colours) | every tone: `--color-<scale>-50`, `100`, `200`, `300`, `400`, `500`, `600`, `700`, `800`, `900`, `950` |
+| `white`, `black` | `--color-white`, `--color-black` |
+
+- The site palettes `primary-*`, `accent-*` and `neutral-*` (50 to 950) always exist too: the theme settings write them.
+- Never use as a variable a standard colour outside these lists (`--color-indigo-500`, `--color-zinc-700`…): it may exist today by chance and vanish with any change to the core's sources, leaving the element without a colour and without any error. Use a listed colour, or `[--theme(--color-indigo-500)]`, which compiles the value in with a fallback.
+- Plain classes (`bg-indigo-500`) are unaffected: the module's sheet compiles them with their own value.
+- The list lives in the core's `scripts/module-palette.mjs`, which writes `resources/css/module-palette.css` (`@theme static`); `verify:build` fails if the built stylesheet lacks any of them.
+
+**Asking for another scale or tone.** A pull request to the core adds it to `scripts/module-palette.mjs` (`MODULE_PALETTE_SCALES`, `MODULE_PALETTE_TONES` or `MODULE_PALETTE_COLOURS`), runs `npm run palette:css` to write `resources/css/module-palette.css` again, and adds it to the table above. The module that uses it then requires that core release in `module.json` (`requires.core`), so no site runs it on a core without the variable.
+
 ### Loading the stylesheet
 
 The site adds the stylesheet once, when it loads a page or slot component of that module, and always inside the `module-utilities` cascade layer: above the core's `base` (a module's `text-2xl` beats the `h1` reset) and below the core's `utilities` (the core wins a tie). A `<link>` cannot carry a layer, so `attachModuleStylesheet()` (`resources/js/utils/moduleStyles.ts`) adds a `<style>` with `@import url(…) layer(module-utilities)`.

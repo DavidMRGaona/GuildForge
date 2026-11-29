@@ -20,7 +20,8 @@
         "build:module": "sh scripts/build-module.sh",
         "public-api:report": "node scripts/public-api-report.mjs --write",
         "check:public-api": "node scripts/public-api-report.mjs",
-        "fonts:css": "node scripts/generate-fonts-css.mjs"
+        "fonts:css": "node scripts/generate-fonts-css.mjs",
+        "palette:css": "node scripts/module-palette.mjs"
     },
     "dependencies": {
         "@fontsource/inter": "^5.3.0",
