@@ -13,6 +13,7 @@ export interface DateFieldPattern {
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH = /^(\d{4})-(\d{2})$/;
+const PACKED_DAY = /^(?:\d{6}|\d{8})$/;
 
 /** The order of day, month and year and the separator the locale writes numeric days with. */
 export function dateFieldPattern(locale: string): DateFieldPattern {
@@ -46,8 +47,9 @@ export function formatDateField(value: string, locale: string): string {
 }
 
 /**
- * The day typed in the locale's order ('7/3/26', '07-03-2026', '7.3.2026') or as
- * 'YYYY-MM-DD', or null when it is not a day of the calendar.
+ * The day typed in the locale's order ('7/3/26', '07-03-2026', '7.3.2026'), as digits in that
+ * order with nothing between them ('07032026', '070326': the numeric keypad of iOS has no
+ * separator) or as 'YYYY-MM-DD', or null when it is not a day of the calendar.
  */
 export function parseDateField(text: string, locale: string): string | null {
     const trimmed = text.trim();
@@ -56,13 +58,16 @@ export function parseDateField(text: string, locale: string): string | null {
         return validDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
     }
 
-    const numbers = trimmed.split(/[\s/.-]+/);
+    const order = dateFieldPattern(locale).order;
+    const numbers = PACKED_DAY.test(trimmed)
+        ? splitPackedDay(trimmed, order)
+        : trimmed.split(/[\s/.-]+/);
     if (numbers.length !== 3 || numbers.some((piece) => !/^\d{1,4}$/.test(piece))) {
         return null;
     }
 
     const values: Partial<Record<DatePart, number>> = {};
-    dateFieldPattern(locale).order.forEach((part, index) => {
+    order.forEach((part, index) => {
         values[part] = Number(numbers[index]);
     });
     const year = values.year ?? 0;
@@ -149,6 +154,20 @@ export function addDays(day: string, days: number): string {
 /** Weekday of a day ('YYYY-MM-DD'), 0 Sunday … 6 Saturday. */
 export function weekdayOf(day: string): number {
     return new Date(Date.parse(`${day}T00:00:00Z`)).getUTCDay();
+}
+
+/** Digits in the locale's order: two for day and month, four (eight in all) or two (six) for the year. */
+function splitPackedDay(digits: string, order: DatePart[]): string[] {
+    const yearWidth = digits.length === 8 ? 4 : 2;
+    const pieces: string[] = [];
+    let start = 0;
+    for (const part of order) {
+        const width = part === 'year' ? yearWidth : 2;
+        pieces.push(digits.slice(start, start + width));
+        start += width;
+    }
+
+    return pieces;
 }
 
 function validDay(year: number, month: number, day: number): string | null {

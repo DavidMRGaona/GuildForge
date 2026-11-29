@@ -46,6 +46,25 @@ describe('parseDateField', () => {
         expect(parseDateField(' 2026-03-07 ', 'es')).toBe('2026-03-07');
     });
 
+    it('reads digits typed without separators, as a numeric keypad without them writes', () => {
+        expect(parseDateField('01122026', 'es')).toBe('2026-12-01');
+        expect(parseDateField('011226', 'es')).toBe('2026-12-01');
+        expect(parseDateField('12012026', 'en-US')).toBe('2026-12-01');
+        expect(parseDateField('120126', 'en-US')).toBe('2026-12-01');
+        expect(parseDateField(' 01122026 ', 'es')).toBe('2026-12-01');
+    });
+
+    it('refuses packed digits that are not a day or not eight or six of them', () => {
+        expect(parseDateField('32122026', 'es')).toBeNull();
+        expect(parseDateField('01132026', 'es')).toBeNull();
+        expect(parseDateField('290226', 'es')).toBeNull();
+        expect(parseDateField('290228', 'es')).toBe('2028-02-29');
+        expect(parseDateField('1122026', 'es')).toBeNull();
+        expect(parseDateField('11226', 'es')).toBeNull();
+        expect(parseDateField('0112', 'es')).toBeNull();
+        expect(parseDateField('011220260', 'es')).toBeNull();
+    });
+
     it('refuses days that do not exist', () => {
         expect(parseDateField('31/02/2026', 'es')).toBeNull();
         expect(parseDateField('29/02/2026', 'es')).toBeNull();
