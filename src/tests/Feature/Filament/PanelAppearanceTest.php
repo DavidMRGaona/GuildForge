@@ -10,10 +10,10 @@ use App\Filament\Pages\KnowledgeBasePage;
 use App\Filament\Pages\SiteSettings;
 use App\Filament\Support\PanelSidebarMode;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -26,7 +26,7 @@ final class PanelAppearanceTest extends TestCase
 
     public function test_panel_greys_are_the_public_site_backgrounds(): void
     {
-        $gray = Filament::getPanel('admin')->getColors()['gray'] ?? null;
+        $gray = AdminPanel::get()->getColors()['gray'] ?? null;
 
         $this->assertIsArray($gray);
         // Page, surface and elevated backgrounds of the public site in dark mode
@@ -41,7 +41,7 @@ final class PanelAppearanceTest extends TestCase
 
     public function test_panel_greys_are_the_neutral_palette_the_site_theme_writes(): void
     {
-        $gray = Filament::getPanel('admin')->getColors()['gray'] ?? null;
+        $gray = AdminPanel::get()->getColors()['gray'] ?? null;
         $siteNeutral = app(ThemeSettingsServiceInterface::class)->getNeutralPalette();
 
         $this->assertIsArray($gray);
@@ -69,7 +69,7 @@ final class PanelAppearanceTest extends TestCase
             app(SettingsServiceInterface::class)->set(PanelSidebarMode::SETTING_KEY, $mode);
         }
 
-        $panel = Filament::getPanel('admin');
+        $panel = AdminPanel::get();
 
         $this->assertSame($toIcons, $panel->isSidebarCollapsibleOnDesktop());
         $this->assertSame($fully, $panel->isSidebarFullyCollapsibleOnDesktop());

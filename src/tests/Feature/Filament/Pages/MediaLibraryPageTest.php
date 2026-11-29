@@ -318,8 +318,9 @@ final class MediaLibraryPageTest extends TestCase
         foreach (['grid', 'list'] as $layout) {
             $page = Livewire::test(MediaLibraryPage::class)->set('display', $layout);
             $this->assertSame('viewDetails', $this->table($page)->getRecordAction($file));
-            $this->assertStringContainsString(
-                "mountTableAction(&#039;viewDetails&#039;, &#039;{$file->id}&#039;)",
+            // Filament 5.12 mounts row actions through mountAction() with the table and record as context
+            $this->assertMatchesRegularExpression(
+                '/wire:click="mountAction\((?:&#039;|\')viewDetails(?:&#039;|\'), [^"]*\\\\u0022recordKey\\\\u0022:\\\\u0022'.preg_quote($file->id, '/').'\\\\u0022/',
                 $page->call('loadTable')->html(),
             );
 

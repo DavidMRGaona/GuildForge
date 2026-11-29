@@ -8,8 +8,10 @@ use App\Application\Navigation\Services\RouteRegistryInterface;
 use App\Infrastructure\Knowledge\Rendering\ActionLinkResolver;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Resources\Resource;
 use Illuminate\Support\Facades\Route;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -36,7 +38,7 @@ final class KnowledgeActionTargets
     public static function canonical(string $target): string
     {
         try {
-            return ClusteredPageRedirects::currentRouteName(Filament::getPanel('admin'), $target) ?? $target;
+            return ClusteredPageRedirects::currentRouteName(self::adminPanel(), $target) ?? $target;
         } catch (Throwable $e) {
             report($e);
 
@@ -82,13 +84,13 @@ final class KnowledgeActionTargets
         $pages = [];
 
         try {
-            $panel = Filament::getPanel('admin');
+            $panel = self::adminPanel();
 
             /** @var class-string<Page> $page */
             foreach ($panel->getPages() as $page) {
                 $route = $page::getRouteName($panel);
                 if (self::resolvable($route)) {
-                    $pages[$route] = (string) $page::getNavigationLabel();
+                    $pages[$route] = PlainLabel::of($page::getNavigationLabel());
                 }
             }
 
@@ -96,7 +98,7 @@ final class KnowledgeActionTargets
             foreach ($panel->getResources() as $resource) {
                 $route = $resource::getRouteBaseName($panel).'.index';
                 if (self::resolvable($route)) {
-                    $pages[$route] = (string) $resource::getNavigationLabel();
+                    $pages[$route] = PlainLabel::of($resource::getNavigationLabel());
                 }
             }
         } catch (Throwable $e) {
@@ -106,6 +108,14 @@ final class KnowledgeActionTargets
         asort($pages, SORT_NATURAL | SORT_FLAG_CASE);
 
         return $pages;
+    }
+
+    /**
+     * Both callers catch and report it: without the panel there are no panel pages to offer.
+     */
+    private static function adminPanel(): Panel
+    {
+        return Filament::getPanel('admin') ?? throw new RuntimeException('The admin panel is not registered.');
     }
 
     private static function resolvable(string $routeName): bool

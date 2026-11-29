@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use Tests\Support\Authorization\ManagesTwoFactorRoles;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -38,7 +39,7 @@ final class TwoFactorRequirementFieldTest extends TestCase
 
         $this->admin = UserModel::factory()->admin()->create();
         $this->actingAs($this->admin);
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setCurrentPanel(AdminPanel::get());
     }
 
     public function test_the_requirement_is_saved_and_logged(): void

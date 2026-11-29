@@ -15,12 +15,12 @@ use App\Infrastructure\Authorization\Services\PermissionHolderFinder;
 use App\Infrastructure\Impersonation\RoleViewAccount;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use RuntimeException;
 use Tests\Support\Authorization\ManagesTwoFactorRoles;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -53,7 +53,7 @@ final class TwoFactorRoleTest extends TestCase
         $this->assertFalse($this->authorization->can($user, 'admin.access'));
         $this->assertFalse($this->authorization->hasRole($user, 'treasury'));
         $this->assertSame([], $this->authorization->getPermissions($user));
-        $this->assertFalse($user->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertFalse($user->canAccessPanel(AdminPanel::get()));
     }
 
     public function test_role_requiring_two_factor_works_once_it_is_on(): void
@@ -63,7 +63,7 @@ final class TwoFactorRoleTest extends TestCase
 
         $this->assertTrue($this->authorization->can($user, self::PERMISSION));
         $this->assertTrue($this->authorization->hasRole($user, 'treasury'));
-        $this->assertTrue($user->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertTrue($user->canAccessPanel(AdminPanel::get()));
     }
 
     public function test_turning_it_on_activates_the_role_at_once_even_with_a_cached_answer(): void
@@ -216,12 +216,12 @@ final class TwoFactorRoleTest extends TestCase
 
         $this->assertFalse($this->authorization->hasRole($admin, 'admin'));
         $this->assertFalse($this->authorization->can($admin, 'articles.create'));
-        $this->assertFalse($admin->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertFalse($admin->canAccessPanel(AdminPanel::get()));
 
         $this->turnOnTwoFactor($admin);
 
         $this->assertTrue($this->authorization->can($admin, 'articles.create'));
-        $this->assertTrue($admin->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertTrue($admin->canAccessPanel(AdminPanel::get()));
     }
 
     public function test_paused_by_two_factor_names_only_the_roles_it_holds_back(): void

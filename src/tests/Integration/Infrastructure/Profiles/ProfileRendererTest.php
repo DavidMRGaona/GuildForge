@@ -27,6 +27,7 @@ use App\Domain\Profiles\ValueObjects\ProfileLayout;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\Profiles\ProfileContributionRegistry;
+use ArrayObject;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -605,9 +606,11 @@ final class ProfileRendererTest extends TestCase
 
     public function test_a_summary_never_builds_a_section(): void
     {
-        $built = 0;
-        $this->app->bind('watched-section', static function () use (&$built): ProfileSectionInterface {
-            $built++;
+        // An object, not an int by reference: static analysis would take the count for 0 for good
+        /** @var ArrayObject<int, true> $built */
+        $built = new ArrayObject;
+        $this->app->bind('watched-section', static function () use ($built): ProfileSectionInterface {
+            $built->append(true);
 
             return new class extends FakeProfileSection
             {
@@ -625,9 +628,9 @@ final class ProfileRendererTest extends TestCase
 
         $this->assertSame([[], []], [$summary->main, $summary->aside]);
         // Not even listed, so not even the registry's own check built it
-        $this->assertSame(0, $built);
+        $this->assertCount(0, $built);
         $this->assertNotSame([], $this->render($user, null)->main);
-        $this->assertGreaterThan(0, $built);
+        $this->assertNotCount(0, $built);
     }
 
     public function test_warnings_are_remembered_under_the_profiles_prefix(): void

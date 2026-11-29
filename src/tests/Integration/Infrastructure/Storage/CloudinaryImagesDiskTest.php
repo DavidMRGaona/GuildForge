@@ -56,13 +56,13 @@ final class CloudinaryImagesDiskTest extends TestCase
         $base = 'https://res.cloudinary.com/test-cloud';
 
         return [
-            'image in a dated folder' => ['events/2026/01/3f2a.jpg', $base.'/image/upload/v1/guildforge/events/2026/01/3f2a?_a=BAAHWXH8'],
-            'path that already carries the prefix' => ['guildforge/events/2026/01/3f2a.jpg', $base.'/image/upload/v1/guildforge/guildforge/events/2026/01/3f2a?_a=BAAHWXH8'],
-            'webp image' => ['hero/slide.webp', $base.'/image/upload/v1/guildforge/hero/slide?_a=BAAHWXH8'],
-            'file at the root' => ['logo.png', $base.'/image/upload/v1/guildforge/logo?_a=BAAHWXH8'],
-            'document served as an image' => ['docs/rules.pdf', $base.'/image/upload/v1/guildforge/docs/rules?_a=BAAHWXH8'],
-            'video' => ['videos/intro.mp4', $base.'/video/upload/v1/guildforge/videos/intro?_a=BAAHWXH8'],
-            'space in the name' => ['users/avatars/a b.jpg', $base.'/image/upload/v1/guildforge/users/avatars/a%20b?_a=BAAHWXH8'],
+            'image in a dated folder' => ['events/2026/01/3f2a.jpg', $base.'/image/upload/v1/guildforge/events/2026/01/3f2a?_a=BAAAEvH8'],
+            'path that already carries the prefix' => ['guildforge/events/2026/01/3f2a.jpg', $base.'/image/upload/v1/guildforge/guildforge/events/2026/01/3f2a?_a=BAAAEvH8'],
+            'webp image' => ['hero/slide.webp', $base.'/image/upload/v1/guildforge/hero/slide?_a=BAAAEvH8'],
+            'file at the root' => ['logo.png', $base.'/image/upload/v1/guildforge/logo?_a=BAAAEvH8'],
+            'document served as an image' => ['docs/rules.pdf', $base.'/image/upload/v1/guildforge/docs/rules?_a=BAAAEvH8'],
+            'video' => ['videos/intro.mp4', $base.'/video/upload/v1/guildforge/videos/intro?_a=BAAAEvH8'],
+            'space in the name' => ['users/avatars/a b.jpg', $base.'/image/upload/v1/guildforge/users/avatars/a%20b?_a=BAAAEvH8'],
         ];
     }
 }

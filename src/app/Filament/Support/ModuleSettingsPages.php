@@ -152,7 +152,7 @@ final class ModuleSettingsPages
             return 'not_listed_by_module';
         }
 
-        if (! in_array($page, Filament::getPanel('admin')->getPages(), true)) {
+        if (! in_array($page, Filament::getPanel('admin')?->getPages() ?? [], true)) {
             return 'not_registered_in_panel';
         }
 

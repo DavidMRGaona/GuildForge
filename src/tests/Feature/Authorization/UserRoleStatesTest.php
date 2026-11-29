@@ -7,8 +7,8 @@ namespace Tests\Feature\Authorization;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Database\Seeders\RolesSeeder;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -33,7 +33,7 @@ final class UserRoleStatesTest extends TestCase
         $this->assertTrue($admin->isAdmin());
         $this->assertTrue($admin->can('viewAny', UserModel::class));
         $this->assertTrue($admin->can('create', EventModel::class));
-        $this->assertTrue($admin->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertTrue($admin->canAccessPanel(AdminPanel::get()));
         $this->actingAs($admin)->get('/admin')->assertOk();
     }
 
@@ -44,7 +44,7 @@ final class UserRoleStatesTest extends TestCase
         $this->assertFalse($editor->isAdmin());
         $this->assertFalse($editor->can('viewAny', UserModel::class));
         $this->assertTrue($editor->can('create', EventModel::class));
-        $this->assertTrue($editor->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertTrue($editor->canAccessPanel(AdminPanel::get()));
         $this->actingAs($editor)->get('/admin')->assertOk();
     }
 
@@ -55,7 +55,7 @@ final class UserRoleStatesTest extends TestCase
         $this->assertFalse($user->isAdmin());
         $this->assertFalse($user->can('viewAny', UserModel::class));
         $this->assertFalse($user->can('create', EventModel::class));
-        $this->assertFalse($user->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertFalse($user->canAccessPanel(AdminPanel::get()));
         $this->actingAs($user)->get('/admin')->assertForbidden();
     }
 
@@ -73,6 +73,6 @@ final class UserRoleStatesTest extends TestCase
         $this->assertSame(['admin', 'member'], $roles);
         $this->assertTrue($admin->isAdmin());
         $this->assertTrue($admin->can('viewAny', UserModel::class));
-        $this->assertTrue($admin->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertTrue($admin->canAccessPanel(AdminPanel::get()));
     }
 }

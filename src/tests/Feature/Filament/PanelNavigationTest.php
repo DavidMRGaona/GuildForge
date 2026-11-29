@@ -6,12 +6,14 @@ namespace Tests\Feature\Filament;
 
 use App\Filament\Pages\KnowledgeBasePage;
 use App\Filament\Resources\HeroSlideResource;
+use App\Filament\Support\PlainLabel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Facades\Filament;
 use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -26,7 +28,7 @@ final class PanelNavigationTest extends TestCase
     {
         $this->actingAs(UserModel::factory()->admin()->create());
         Filament::setCurrentPanel('admin');
-        $panel = Filament::getPanel('admin');
+        $panel = AdminPanel::get();
         $panel->navigationItems([NavigationItem::make('Legacy item')->group('Contenido')->url('/legacy')->sort(50)]);
 
         $content = array_values(array_filter(
@@ -35,7 +37,7 @@ final class PanelNavigationTest extends TestCase
         ));
 
         $this->assertCount(1, $content);
-        $labels = collect($content[0]->getItems())->map(static fn (NavigationItem $item): string => $item->getLabel())->all();
+        $labels = collect($content[0]->getItems())->map(static fn (NavigationItem $item): string => PlainLabel::of($item->getLabel()))->all();
         $this->assertContains('Legacy item', $labels);
         $this->assertContains('Eventos', $labels);
     }
@@ -44,11 +46,11 @@ final class PanelNavigationTest extends TestCase
     {
         $this->actingAs(UserModel::factory()->admin()->create());
         Filament::setCurrentPanel('admin');
-        $panel = Filament::getPanel('admin');
+        $panel = AdminPanel::get();
         $panel->navigationItems([NavigationItem::make('Unregistered item')->group('Unregistered group')->url('/unregistered')]);
 
         $labels = array_values(array_filter(array_map(
-            static fn (NavigationGroup $group): ?string => $group->getLabel(),
+            static fn (NavigationGroup $group): string => PlainLabel::of($group->getLabel()),
             $panel->getNavigation(),
         )));
 
@@ -60,7 +62,7 @@ final class PanelNavigationTest extends TestCase
     {
         $this->assertSame(
             ['Contenido', 'Actividades', 'Comunicación', 'Personas', 'Sitio web', 'Catálogos', 'Sistema'],
-            array_keys(Filament::getPanel('admin')->getNavigationGroups()),
+            array_keys(AdminPanel::get()->getNavigationGroups()),
         );
     }
 
@@ -70,9 +72,9 @@ final class PanelNavigationTest extends TestCase
         Filament::setCurrentPanel('admin');
 
         $tree = [];
-        foreach (Filament::getPanel('admin')->getNavigation() as $group) {
-            $tree[$group->getLabel() ?? ''] = collect($group->getItems())
-                ->map(static fn (NavigationItem $item): string => $item->getLabel())
+        foreach (AdminPanel::get()->getNavigation() as $group) {
+            $tree[PlainLabel::of($group->getLabel())] = collect($group->getItems())
+                ->map(static fn (NavigationItem $item): string => PlainLabel::of($item->getLabel()))
                 ->values()
                 ->all();
         }
@@ -93,8 +95,8 @@ final class PanelNavigationTest extends TestCase
         Filament::setCurrentPanel('admin');
 
         $labels = array_values(array_filter(array_map(
-            static fn (NavigationGroup $group): ?string => $group->getLabel(),
-            Filament::getPanel('admin')->getNavigation(),
+            static fn (NavigationGroup $group): string => PlainLabel::of($group->getLabel()),
+            AdminPanel::get()->getNavigation(),
         )));
 
         $this->assertSame(['Contenido', 'Sitio web'], $labels);

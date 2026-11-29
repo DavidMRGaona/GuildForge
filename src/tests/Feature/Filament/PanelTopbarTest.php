@@ -17,6 +17,7 @@ use App\Filament\Resources\EventResource\Pages\ListEvents;
 use App\Filament\Resources\GalleryResource;
 use App\Filament\Resources\UserResource;
 use App\Filament\Support\PanelCreateMenu;
+use App\Filament\Support\PlainLabel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Facades\Filament;
@@ -28,6 +29,7 @@ use Livewire\Livewire;
 use Mockery;
 use RuntimeException;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
+use Tests\Support\Filament\AdminPanel;
 use Tests\Support\Knowledge\CreatesKnowledgeRecords;
 use Tests\Support\SiteNotifications\SiteTestNotification;
 use Tests\TestCase;
@@ -66,8 +68,6 @@ final class PanelTopbarTest extends TestCase
         Filament::setCurrentPanel('admin');
         $url = Filament::getUserAvatarUrl($user);
 
-        $this->assertIsString($url);
-
         $this->assertStringStartsWith('data:image/svg+xml;base64,', $url);
         $this->assertStringNotContainsString('ui-avatars.com', $url);
     }
@@ -80,7 +80,7 @@ final class PanelTopbarTest extends TestCase
             $this->assertTrue($resource::canGloballySearch(), $resource.' is not globally searchable');
         }
 
-        $this->assertSame(['command+k', 'ctrl+k'], Filament::getPanel('admin')->getGlobalSearchKeyBindings());
+        $this->assertSame(['command+k', 'ctrl+k'], AdminPanel::get()->getGlobalSearchKeyBindings());
     }
 
     public function test_global_search_finds_events_the_user_may_see(): void
@@ -142,8 +142,8 @@ final class PanelTopbarTest extends TestCase
 
         $menuLabels = array_values(array_filter(array_column(PanelCreateMenu::groups(), 'label')));
         $sidebarLabels = array_values(array_filter(array_map(
-            static fn (NavigationGroup $group): ?string => $group->getLabel() ?? null,
-            Filament::getPanel('admin')->getNavigation(),
+            static fn (NavigationGroup $group): string => PlainLabel::of($group->getLabel()),
+            AdminPanel::get()->getNavigation(),
         )));
 
         $this->assertNotSame([], $menuLabels);

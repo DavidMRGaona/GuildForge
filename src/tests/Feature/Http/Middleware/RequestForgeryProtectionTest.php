@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Http\Middleware;
 
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
-use Filament\Facades\Filament;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
 /**
@@ -41,7 +41,7 @@ final class RequestForgeryProtectionTest extends TestCase
 
     public function test_the_admin_panel_uses_the_request_forgery_middleware(): void
     {
-        $middleware = Filament::getPanel('admin')->getMiddleware();
+        $middleware = AdminPanel::get()->getMiddleware();
 
         $this->assertContains(PreventRequestForgery::class, $middleware);
         $this->assertNotContains(VerifyCsrfToken::class, $middleware);
