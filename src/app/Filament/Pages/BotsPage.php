@@ -169,6 +169,8 @@ final class BotsPage extends Page implements HasTable
         return Action::make('edit')
             ->label(__('filament.bots.edit.action'))
             ->icon('heroicon-o-pencil-square')
+            // Checked again on every call, not only when the page opened: a permission taken away meanwhile
+            ->authorize(static fn (): bool => self::userCan(self::PERMISSION))
             ->modalHeading(fn (UserModel $record): string => __('filament.bots.edit.heading', [
                 'label' => $this->definition($record)->label ?? (string) $record->name,
             ]))

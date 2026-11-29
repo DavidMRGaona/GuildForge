@@ -211,6 +211,19 @@ final class BotsPageTest extends TestCase
         $this->assertNull($bot->refresh()->display_name);
     }
 
+    public function test_editing_checks_the_permission_again_on_every_call(): void
+    {
+        $bot = $this->bot();
+        $this->actingAs($this->manager());
+        $page = Livewire::test(BotsPage::class);
+
+        // The permission is taken away while the page is open
+        $this->actingAs($this->editorWithPermissions(['users.view_any']));
+        $page->assertTableActionHidden('edit', $bot);
+
+        $this->assertNull($bot->refresh()->display_name);
+    }
+
     public function test_editing_is_refused_while_only_looking(): void
     {
         $bot = $this->bot();
