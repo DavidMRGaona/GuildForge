@@ -55,19 +55,21 @@ type __VLS_Props = {
     describedby?: string;
     invalid?: boolean;
 };
-declare var __VLS_6: {};
-type __VLS_Slots = {} & {
-    default?: (props: typeof __VLS_6) => any;
+declare const __VLS_template: () => {
+    __VLS_Slots: {
+        default?: (props: {}) => any;
+    };
 };
+type __VLS_Slots = ReturnType<typeof __VLS_template>['__VLS_Slots'];
 declare const __VLS_base: import("vue").DefineComponent<__VLS_Props, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {
     "update:modelValue": (value: boolean) => any;
 }, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{
     "onUpdate:modelValue"?: (value: boolean) => any;
 }>, {
+    invalid: boolean;
     label: string;
     id: string;
     name: string;
-    invalid: boolean;
     disabled: boolean;
     describedby: string;
 }, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
@@ -159,8 +161,8 @@ declare const __VLS_export: import("vue").DefineComponent<__VLS_Props, {}, {}, {
 }, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{
     "onUpdate:modelValue"?: (value: string | number | null) => any;
 }>, {
-    id: string | undefined;
     error: string | undefined;
+    id: string | undefined;
     disabled: boolean | undefined;
     placeholder: string | undefined;
     searchable: boolean | undefined;
@@ -187,11 +189,11 @@ declare const __VLS_export: import("vue").DefineComponent<__VLS_Props, {}, {}, {
 }, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{
     "onUpdate:modelValue"?: (value: string) => any;
 }>, {
+    error: string | undefined;
     id: string | undefined;
     max: string | undefined;
     min: string | undefined;
     name: string | undefined;
-    error: string | undefined;
     disabled: boolean | undefined;
     placeholder: string | undefined;
 }, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
@@ -220,11 +222,11 @@ declare const __VLS_export: import("vue").DefineComponent<__VLS_Props, {}, {}, {
 }, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{
     "onUpdate:modelValue"?: (value: number | null) => any;
 }>, {
+    error: string | undefined;
     id: string;
     max: number | undefined;
     min: number | undefined;
     name: string;
-    error: string | undefined;
     disabled: boolean;
     required: boolean;
     placeholder: string;
@@ -256,8 +258,8 @@ declare const __VLS_export: import("vue").DefineComponent<__VLS_Props, {}, {}, {
 }, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{
     "onUpdate:modelValue"?: (value: string) => any;
 }>, {
-    label: string | undefined;
     error: string | undefined;
+    label: string | undefined;
     disabled: boolean | undefined;
 }, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
 declare const _default: typeof __VLS_export;
@@ -284,9 +286,9 @@ declare const __VLS_export: import("vue").DefineComponent<__VLS_Props, {}, {}, {
 }, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{
     "onUpdate:modelValue"?: (value: string | number | null) => any;
 }>, {
+    error: string | undefined;
     id: string | undefined;
     name: string | undefined;
-    error: string | undefined;
     disabled: boolean | undefined;
     placeholder: string | undefined;
     searchable: boolean | undefined;
@@ -314,9 +316,9 @@ declare const __VLS_export: import("vue").DefineComponent<__VLS_Props, {}, {}, {
 }, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{
     "onUpdate:modelValue"?: (value: string[]) => any;
 }>, {
+    error: string | undefined;
     id: string;
     name: string;
-    error: string | undefined;
     disabled: boolean;
     placeholder: string;
     maxTags: number;
@@ -343,9 +345,9 @@ declare const __VLS_export: import("vue").DefineComponent<__VLS_Props, {}, {}, {
 }, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{
     "onUpdate:modelValue"?: (value: string) => any;
 }>, {
+    error: string | undefined;
     id: string | undefined;
     name: string | undefined;
-    error: string | undefined;
     disabled: boolean | undefined;
     placeholder: string | undefined;
     step: number | undefined;
@@ -386,10 +388,12 @@ type __VLS_Props = {
     position?: 'top' | 'bottom' | 'left' | 'right';
     maxWidth?: 'xs' | 'sm' | 'md' | 'lg';
 };
-declare var __VLS_1: {};
-type __VLS_Slots = {} & {
-    default?: (props: typeof __VLS_1) => any;
+declare const __VLS_template: () => {
+    __VLS_Slots: {
+        default?: (props: {}) => any;
+    };
 };
+type __VLS_Slots = ReturnType<typeof __VLS_template>['__VLS_Slots'];
 declare const __VLS_base: import("vue").DefineComponent<__VLS_Props, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{}>, {
     position: "bottom" | "top" | "left" | "right";
     maxWidth: "sm" | "md" | "lg" | "xs";
@@ -508,17 +512,19 @@ interface Props {
     loading?: boolean;
     type?: 'button' | 'submit' | 'reset';
 }
-declare var __VLS_6: {};
-type __VLS_Slots = {} & {
-    default?: (props: typeof __VLS_6) => any;
+declare const __VLS_template: () => {
+    __VLS_Slots: {
+        default?: (props: {}) => any;
+    };
 };
+type __VLS_Slots = ReturnType<typeof __VLS_template>['__VLS_Slots'];
 declare const __VLS_base: import("vue").DefineComponent<Props, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {
     click: (event: Event) => any;
 }, string, import("vue").PublicProps, Readonly<Props> & Readonly<{
     onClick?: (event: Event) => any;
 }>, {
     size: "sm" | "md" | "lg";
-    type: "button" | "reset" | "submit";
+    type: "reset" | "submit" | "button";
     variant: "primary" | "secondary" | "danger" | "ghost" | "outline";
     disabled: boolean;
     loading: boolean;
@@ -541,14 +547,16 @@ interface Props {
     subtitle?: string;
     padding?: boolean;
 }
-declare var __VLS_1: {}, __VLS_3: {}, __VLS_5: {};
-type __VLS_Slots = {} & {
-    header?: (props: typeof __VLS_1) => any;
-} & {
-    default?: (props: typeof __VLS_3) => any;
-} & {
-    footer?: (props: typeof __VLS_5) => any;
+declare const __VLS_template: () => {
+    __VLS_Slots: {
+        header?: (props: {}) => any;
+    } & {
+        default?: (props: {}) => any;
+    } & {
+        footer?: (props: {}) => any;
+    };
 };
+type __VLS_Slots = ReturnType<typeof __VLS_template>['__VLS_Slots'];
 declare const __VLS_base: import("vue").DefineComponent<Props, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<Props> & Readonly<{}>, {
     title: string;
     padding: boolean;
@@ -614,10 +622,12 @@ interface Props {
     title: string;
     description?: string;
 }
-declare var __VLS_6: {};
-type __VLS_Slots = {} & {
-    default?: (props: typeof __VLS_6) => any;
+declare const __VLS_template: () => {
+    __VLS_Slots: {
+        default?: (props: {}) => any;
+    };
 };
+type __VLS_Slots = ReturnType<typeof __VLS_template>['__VLS_Slots'];
 declare const __VLS_base: import("vue").DefineComponent<Props, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<Props> & Readonly<{}>, {}, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
 declare const __VLS_export: __VLS_WithSlots<typeof __VLS_base, __VLS_Slots>;
 declare const _default: typeof __VLS_export;
