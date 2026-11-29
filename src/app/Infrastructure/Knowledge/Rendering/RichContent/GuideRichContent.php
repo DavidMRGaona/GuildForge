@@ -11,8 +11,8 @@ use Filament\Forms\Components\RichEditor\RichContentRenderer;
 
 /**
  * Bodies written in the panel's rich editor (the site's own guides): markers and action buttons
- * resolved, images pointed at Cloudinary, everything else sanitized by the renderer. Only the
- * button markup skips the sanitizer, and it is built here with every value escaped.
+ * resolved and images pointed at Cloudinary. The renderer sanitizes the whole output of toHtml(),
+ * the button markup included, which is also built here with every value escaped.
  */
 final readonly class GuideRichContent
 {

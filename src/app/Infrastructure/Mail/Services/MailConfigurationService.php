@@ -168,15 +168,38 @@ final readonly class MailConfigurationService implements MailConfigurationServic
             Config::set('mail.mailers.smtp.password', (string) $password);
         }
 
-        $encryption = $this->getStringOrNull('mail_smtp_encryption');
-        if ($encryption !== null) {
-            Config::set('mail.mailers.smtp.encryption', $encryption === '' ? null : $encryption);
-        }
+        $this->applySmtpEncryption($port);
 
         $timeout = $this->getIntOrNull('mail_smtp_timeout');
         if ($timeout !== null) {
             Config::set('mail.mailers.smtp.timeout', $timeout);
         }
+    }
+
+    /**
+     * Laravel 13 no longer reads `encryption`: the scheme comes from `scheme`
+     * (or port 465), and every other key of the mailer reaches Symfony as a DSN
+     * option. «SSL» is TLS from the first byte (`smtps`); «TLS» is STARTTLS and
+     * refuses a server that does not offer it (`require_tls`); «Ninguno» does
+     * not require it, but Symfony still upgrades when the server offers it.
+     * Port 465 only speaks TLS from the first byte, whatever was chosen.
+     */
+    private function applySmtpEncryption(?int $port): void
+    {
+        $stored = $this->settingsService->get('mail_smtp_encryption');
+
+        if ($stored === null) {
+            return;
+        }
+
+        $port ??= (int) Config::get('mail.mailers.smtp.port');
+        $encryption = strtolower(trim((string) $stored));
+
+        $implicitTls = $encryption === 'ssl' || $port === 465;
+        $requireStartTls = ! $implicitTls && $encryption !== '';
+
+        Config::set('mail.mailers.smtp.scheme', $implicitTls ? 'smtps' : 'smtp');
+        Config::set('mail.mailers.smtp.require_tls', $requireStartTls);
     }
 
     private function applyResendConfig(): void

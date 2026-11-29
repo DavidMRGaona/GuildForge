@@ -284,6 +284,7 @@ final class MailSettings extends Page implements HasForms
                                         'tls' => __('filament.mail.encryption_options.tls'),
                                         'ssl' => __('filament.mail.encryption_options.ssl'),
                                     ])
+                                    ->helperText(__('filament.mail.fields.smtp_encryption_help'))
                                     ->native(false),
 
                                 TextInput::make('mail_smtp_timeout')
