@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament;
 
 use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Pages\BotsPage;
 use App\Filament\Pages\MediaLibraryPage;
 use App\Filament\Resources\ArticleResource\Pages\ListArticles;
 use App\Filament\Resources\EventResource\Pages\ListEvents;
@@ -57,6 +58,7 @@ final class PanelTablesFitTest extends TestCase
             'users' => [ListUsers::class, ['rowDetails', 'edit', 'sendVerificationEmail', 'sendPasswordResetEmail', 'impersonate', 'deactivate', 'restore', 'anonymize']],
             'menu items' => [ListMenuItems::class, ['rowDetails', 'edit', 'delete']],
             'roles' => [ListRoles::class, ['rowDetails', 'edit', 'delete']],
+            'bots' => [BotsPage::class, ['rowDetails', 'edit']],
         ];
     }
 
@@ -125,6 +127,7 @@ final class PanelTablesFitTest extends TestCase
             'articles' => [ListArticles::class],
             'galleries' => [ListGalleries::class],
             'roles' => [ListRoles::class],
+            'bots' => [BotsPage::class],
             'recent articles' => [RecentArticlesWidget::class],
         ];
     }
@@ -266,6 +269,13 @@ final class PanelTablesFitTest extends TestCase
             'roles requires member' => [ListRoles::class, 'requires_association_member', 'xl'],
             'roles requires two factor' => [ListRoles::class, 'requires_two_factor', '2xl'],
 
+            'bots name' => [BotsPage::class, 'name', null],
+            'bots module' => [BotsPage::class, 'module', 'sm'],
+            'bots module state' => [BotsPage::class, 'module_state', 'sm'],
+            'bots avatar' => [BotsPage::class, 'avatar_public_id', 'md'],
+            'bots description' => [BotsPage::class, 'description', 'xl'],
+            'bots created' => [BotsPage::class, 'created_at', '2xl'],
+
             'recent articles title' => [RecentArticlesWidget::class, 'title', null],
             'recent articles published' => [RecentArticlesWidget::class, 'published_at', null],
             'recent articles author' => [RecentArticlesWidget::class, 'author.display_name', 'sm'],
@@ -297,6 +307,7 @@ final class PanelTablesFitTest extends TestCase
             'articles' => [ListArticles::class, 'title'],
             'galleries' => [ListGalleries::class, 'title'],
             'roles' => [ListRoles::class, 'display_name'],
+            'bots' => [BotsPage::class, 'name'],
             'recent articles' => [RecentArticlesWidget::class, 'title'],
         ];
     }

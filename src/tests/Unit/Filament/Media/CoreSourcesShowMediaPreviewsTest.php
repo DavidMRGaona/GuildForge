@@ -7,6 +7,7 @@ namespace Tests\Unit\Filament\Media;
 use App\Application\Media\Contracts\ShowsMediaPreviews;
 use App\Filament\Media\Sources\ArticleMediaSource;
 use App\Filament\Media\Sources\ArticleTextImageMediaSource;
+use App\Filament\Media\Sources\BotAvatarMediaSource;
 use App\Filament\Media\Sources\EventMediaSource;
 use App\Filament\Media\Sources\FooterMediaSource;
 use App\Filament\Media\Sources\GalleryPhotoMediaSource;
@@ -36,6 +37,7 @@ final class CoreSourcesShowMediaPreviewsTest extends TestCase
             ProfileBannerMediaSource::class,
             ProposalImageMediaSource::class,
             ArticleTextImageMediaSource::class,
+            BotAvatarMediaSource::class,
         ] as $source) {
             $this->assertContains(ShowsMediaPreviews::class, (array) class_implements($source), $source);
         }

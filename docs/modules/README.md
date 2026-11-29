@@ -831,7 +831,7 @@ The sidebar groups belong to the core (`App\Filament\Support\PanelNavigationGrou
 | Contenido | Events, articles, galleries, media library, help guides |
 | Actividades | What people play or book: tables, tournaments, venue bookings |
 | Comunicación | Announcements, surveys, forum |
-| Personas | Users, roles, association members |
+| Personas | Users, roles, bots, association members |
 | Sitio web | Hero slides, public menu, footer, «Nosotros», legal pages, link page, cookies |
 | Catálogos (collapsed) | Lists other entries use: game systems, publishers, content warnings, genres, tournament profiles, tags |
 | Sistema (collapsed) | «Configuración» (every settings page), modules, updates |
@@ -856,7 +856,7 @@ Sort slots, so modules never depend on each other's numbers (core entries in bra
 | Contenido | [Eventos 10 · Artículos 20 · Galerías 30 · Biblioteca de medios 40 · Guías de ayuda 90] |
 | Actividades | game-tables Mesas 10 · tournaments Torneos 20 · venue-bookings Reservas 30 |
 | Comunicación | announcements Anuncios 10 · surveys Encuestas 20 · forum Foro 30, Moderación del foro 35 |
-| Personas | [Usuarios 10 · Roles 20] · memberships Socios 30 · contacts Contactos 40 · achievements Logros 50 |
+| Personas | [Usuarios 10 · Roles 20 · Bots 25] · memberships Socios 30 · contacts Contactos 40 · achievements Logros 50 |
 | Sitio web | [Hero slides 10 · Navegación 20 · Pie de página 25 · Nosotros 30 · Páginas legales 40] · link-page Página de enlaces 50 · cookie-consent Cookies 60 |
 | Catálogos | game-tables Sistemas de juego 10, Editoriales 20, Avisos de contenido 30, Géneros 35 · tournaments Perfiles de torneo 40 · [Etiquetas 90] |
 | Sistema | [Configuración 10 · Módulos 20 · Actualizaciones de módulos 30 · Actualización del core 40] |

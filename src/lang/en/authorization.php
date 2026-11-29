@@ -35,6 +35,7 @@ return [
         'pages' => 'Pages',
         'footer' => 'Footer',
         'profiles' => 'Public profiles',
+        'bots' => 'Bots',
     ],
 
     'actions' => [
@@ -156,6 +157,9 @@ return [
         'profiles' => [
             'moderate' => 'Reset public profiles',
         ],
+        'bots' => [
+            'manage' => 'Manage bots',
+        ],
     ],
 
     'permission_descriptions' => [
@@ -190,6 +194,9 @@ return [
         ],
         'profiles' => [
             'moderate' => 'Take away the "About me" text and the banner of the public profile of an account one may edit. The address does not change.',
+        ],
+        'bots' => [
+            'manage' => 'See the bots of the modules and change their name and avatar.',
         ],
         'admin' => [
             'access' => 'Enter the admin panel.',

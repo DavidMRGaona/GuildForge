@@ -500,6 +500,34 @@ return [
         ],
     ],
 
+    'bots' => [
+        'title' => 'Bots',
+        'subheading' => 'Cuentas que no son personas: las crean los módulos para publicar en nombre del sitio.',
+        'fields' => [
+            'avatar' => 'Avatar',
+            'name' => 'Nombre',
+            'name_help' => 'Vacío: el nombre del sitio, que se sigue si cambia.',
+            'module' => 'Módulo',
+            'module_state' => 'Estado del módulo',
+            'description' => 'Qué hace',
+            'created_at' => 'Creado',
+        ],
+        'module_states' => [
+            'active' => 'Activo',
+            'disabled' => 'Desactivado',
+            'uninstalled' => 'Desinstalado',
+        ],
+        'edit' => [
+            'action' => 'Editar',
+            'heading' => 'Editar «:label»',
+            'saved' => 'Bot guardado',
+            'not_a_bot' => 'Esta cuenta ya no es un bot: no se ha guardado nada.',
+        ],
+        'empty' => [
+            'heading' => 'Todavía no hay bots',
+            'description' => 'Aparecen aquí cuando un módulo crea el suyo, por ejemplo el foro al publicar su primer aviso.',
+        ],
+    ],
     'users' => [
         'fields' => [
             'emailVerified' => 'Email verificado',
@@ -1452,6 +1480,7 @@ return [
             'profile_banners' => 'Banners de perfil',
             'proposal_images' => 'Propuestas desde la web',
             'article_text_images' => 'Textos de artículos',
+            'bot_avatars' => 'Avatares de bots',
         ],
         'footer_titles' => [
             'logo' => 'Pie de página · logotipo «:alt»',

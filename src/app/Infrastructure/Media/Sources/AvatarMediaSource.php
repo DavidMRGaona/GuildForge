@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Media\Sources;
 
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -58,6 +59,17 @@ final class AvatarMediaSource extends EloquentColumnMediaSource
     protected function titleOf(Model $record): string
     {
         return (string) $record->getAttribute('name');
+    }
+
+    /**
+     * People only: the bots source names the avatars of bots (core#875). usesFile() keeps the base query,
+     * so a bot's avatar under these folders still counts as used.
+     *
+     * @return Builder<Model>
+     */
+    protected function usagesQuery(): Builder
+    {
+        return parent::usagesQuery()->whereNull('bot_key');
     }
 
     protected function editUrlOf(Model $record, object $user): ?string

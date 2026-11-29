@@ -20,6 +20,7 @@ use App\Domain\Modules\Events\ModuleUpdated;
 use App\Domain\Updates\Events\ModuleUpdateCompleted;
 use App\Filament\Media\Sources\ArticleMediaSource;
 use App\Filament\Media\Sources\ArticleTextImageMediaSource;
+use App\Filament\Media\Sources\BotAvatarMediaSource;
 use App\Filament\Media\Sources\EventMediaSource;
 use App\Filament\Media\Sources\FooterMediaSource;
 use App\Filament\Media\Sources\GalleryPhotoMediaSource;
@@ -106,6 +107,7 @@ final class MediaServiceProvider extends ServiceProvider
             ProfileBannerMediaSource::class,
             ProposalImageMediaSource::class,
             ArticleTextImageMediaSource::class,
+            BotAvatarMediaSource::class,
         ]);
 
         // Observer instances carry their arguments, so they are attached as model event listeners
@@ -128,6 +130,19 @@ final class MediaServiceProvider extends ServiceProvider
             $avatar = $user->getAttribute('avatar_public_id');
             $relevant = ! $user->exists
                 || $user->wasChanged(['avatar_public_id', 'name'])
+                || ($user->wasRecentlyCreated && is_string($avatar) && $avatar !== '');
+
+            return $relevant ? [(string) $user->getKey()] : [];
+        }));
+
+        // A bot's avatar or label (its title) changed; people are left to the avatars source (core#875)
+        $this->refreshOnChange(UserModel::class, new RefreshMediaUsagesObserver(BotAvatarMediaSource::TYPE, static function (Model $user): array {
+            if ($user->getAttribute('bot_key') === null && ! $user->wasChanged('bot_key')) {
+                return [];
+            }
+            $avatar = $user->getAttribute('avatar_public_id');
+            $relevant = ! $user->exists
+                || $user->wasChanged(['avatar_public_id', 'name', 'bot_key'])
                 || ($user->wasRecentlyCreated && is_string($avatar) && $avatar !== '');
 
             return $relevant ? [(string) $user->getKey()] : [];

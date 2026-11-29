@@ -117,6 +117,8 @@ final class SiteSettingsMediaSourceTest extends TestCase
         $this->assertSame('core.proposal-images', $registry->claimingSource(new MediaFileId('events/proposals/2026/11/x'))?->type());
         $this->assertSame('core.proposal-images', $registry->claimingSource(new MediaFileId('articles/proposals/2026/11/x'))?->type());
         $this->assertSame('events', $registry->claimingSource(new MediaFileId('events/2026/11/x'))?->type());
-        $this->assertCount(11, $registry->sources());
+        // The avatars of bots (core#875)
+        $this->assertSame('core.bot-avatar', $registry->claimingSource(new MediaFileId('bots/2026/11/x'))?->type());
+        $this->assertCount(12, $registry->sources());
     }
 }

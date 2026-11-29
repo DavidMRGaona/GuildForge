@@ -480,6 +480,15 @@ final class CorePermissionDefinitions
                 description: __('authorization.permission_descriptions.profiles.moderate'),
             ),
 
+            // Bots of the modules (core#875): no default role, granted by hand in the role editor
+            new PermissionDefinitionDTO(
+                key: 'bots.manage',
+                label: __('authorization.permissions.bots.manage'),
+                resource: 'bots',
+                action: 'manage',
+                description: __('authorization.permission_descriptions.bots.manage'),
+            ),
+
             // Admin panel access
             new PermissionDefinitionDTO(
                 key: 'admin.access',
