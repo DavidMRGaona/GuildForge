@@ -10,6 +10,7 @@ use App\Application\Mail\Services\MailConfigurationServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Domain\Mail\Enums\MailDriver;
+use App\Domain\Mail\Enums\SmtpEncryption;
 use App\Domain\Mail\Events\MailConfigurationUpdated;
 use Illuminate\Support\Facades\Config;
 
@@ -168,15 +169,32 @@ final readonly class MailConfigurationService implements MailConfigurationServic
             Config::set('mail.mailers.smtp.password', (string) $password);
         }
 
-        $encryption = $this->getStringOrNull('mail_smtp_encryption');
-        if ($encryption !== null) {
-            Config::set('mail.mailers.smtp.encryption', $encryption === '' ? null : $encryption);
-        }
+        $this->applySmtpEncryption($port);
 
         $timeout = $this->getIntOrNull('mail_smtp_timeout');
         if ($timeout !== null) {
             Config::set('mail.mailers.smtp.timeout', $timeout);
         }
+    }
+
+    /**
+     * Laravel 13 no longer reads `encryption`: the scheme comes from `scheme`
+     * (or port 465), and every other key of the mailer reaches Symfony as a DSN
+     * option (`require_tls`). What each choice means: SmtpEncryption.
+     */
+    private function applySmtpEncryption(?int $port): void
+    {
+        $stored = $this->settingsService->get('mail_smtp_encryption');
+
+        if ($stored === null) {
+            return;
+        }
+
+        $port ??= (int) Config::get('mail.mailers.smtp.port');
+        $encryption = SmtpEncryption::fromStored((string) $stored);
+
+        Config::set('mail.mailers.smtp.scheme', $encryption->scheme($port));
+        Config::set('mail.mailers.smtp.require_tls', $encryption->requiresStartTls($port));
     }
 
     private function applyResendConfig(): void

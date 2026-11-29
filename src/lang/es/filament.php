@@ -357,6 +357,7 @@ return [
             'smtp_username' => 'Usuario',
             'smtp_password' => 'Contraseña',
             'smtp_encryption' => 'Cifrado',
+            'smtp_encryption_help' => 'SSL cifra la conexión desde el principio (habitual en el puerto 465). TLS pide STARTTLS y no envía si el servidor no lo ofrece (habitual en el 587). Ninguno no exige cifrado, pero se cifra igualmente si el servidor lo ofrece. El puerto 465 siempre va cifrado desde el principio.',
             'smtp_timeout' => 'Timeout (segundos)',
             'ses_region' => 'Región de AWS',
             'ses_access_key_id' => 'Access key ID',
@@ -402,8 +403,8 @@ return [
         ],
         'encryption_options' => [
             'none' => 'Ninguno',
-            'tls' => 'TLS',
-            'ssl' => 'SSL',
+            'tls' => 'TLS (STARTTLS)',
+            'ssl' => 'SSL (TLS desde el principio)',
         ],
         'ses_regions' => [
             'us-east-1' => 'US East (N. Virginia)',

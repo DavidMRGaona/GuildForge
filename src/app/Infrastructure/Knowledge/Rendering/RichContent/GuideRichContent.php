@@ -11,8 +11,9 @@ use Filament\Forms\Components\RichEditor\RichContentRenderer;
 
 /**
  * Bodies written in the panel's rich editor (the site's own guides): markers and action buttons
- * resolved, images pointed at Cloudinary, everything else sanitized by the renderer. Only the
- * button markup skips the sanitizer, and it is built here with every value escaped.
+ * resolved, images pointed at Cloudinary, everything else sanitized by the renderer. Since
+ * Filament 5.11 the HTML of registered blocks does not go through the sanitizer, so the button
+ * markup is built here with every value escaped.
  */
 final readonly class GuideRichContent
 {
