@@ -44,6 +44,18 @@ describe('FormDatePicker', () => {
         expect(emitted(wrapper).at(-1)).toBe('2026-03-07');
     });
 
+    it('reads digits typed with a keypad that has no separator and writes the day back', async () => {
+        const wrapper = mountPicker();
+        const input = wrapper.get('input');
+
+        await input.setValue('01122026');
+        await input.trigger('blur');
+
+        expect(emitted(wrapper).at(-1)).toBe('2026-12-01');
+        expect(input.element.value).toBe('01/12/2026');
+        expect(input.attributes('aria-invalid')).toBeUndefined();
+    });
+
     it('keeps what was typed and says so when it is not a day', async () => {
         const wrapper = mountPicker();
         const input = wrapper.get('input');
