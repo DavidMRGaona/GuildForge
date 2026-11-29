@@ -1,11 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { nextTick, reactive } from 'vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope, nextTick, reactive, type EffectScope } from 'vue';
 
-const page = reactive<{
-    props: { webPush: { publicKey: string } | null; auth: { user: { id: string } | null } };
-}>({
-    props: { webPush: null, auth: { user: null } },
-});
+type SharedProps = { webPush: { publicKey: string } | null; auth: { user: { id: string } | null } };
+
+// Inertia 3 computes `props` from the page, so it is undefined until the root App has mounted
+const page = reactive<{ props: SharedProps | undefined }>({ props: undefined });
 
 const { syncThisDevice } = vi.hoisted(() => ({ syncThisDevice: vi.fn() }));
 
@@ -15,8 +14,20 @@ vi.mock('@/utils/webPush', () => ({ syncThisDevice }));
 const { useWebPushSync } = await import('../useWebPushSync');
 
 describe('useWebPushSync', () => {
+    let scope: EffectScope;
+
+    beforeEach(() => {
+        page.props = { webPush: null, auth: { user: null } };
+        syncThisDevice.mockClear();
+        scope = effectScope();
+    });
+
+    afterEach(() => {
+        scope.stop();
+    });
+
     it('checks this browser for each account that signs in on the tab, and only with push on', async () => {
-        useWebPushSync();
+        scope.run(() => useWebPushSync());
         expect(syncThisDevice).not.toHaveBeenCalled();
 
         page.props = { webPush: { publicKey: 'key' }, auth: { user: { id: 'user-a' } } };
@@ -30,5 +41,17 @@ describe('useWebPushSync', () => {
             ['key', 'user-a'],
             ['key', 'user-b'],
         ]);
+    });
+
+    it('waits for the page when it is called before Inertia has one, and syncs once the props arrive', async () => {
+        page.props = undefined;
+
+        expect(() => scope.run(() => useWebPushSync())).not.toThrow();
+        expect(syncThisDevice).not.toHaveBeenCalled();
+
+        page.props = { webPush: { publicKey: 'key' }, auth: { user: { id: 'user-a' } } };
+        await nextTick();
+
+        expect(syncThisDevice.mock.calls).toEqual([['key', 'user-a']]);
     });
 });
