@@ -1149,7 +1149,7 @@ All enums are string-backed; the values below are the stored values.
 | CalendarSourceColor | Calendar\Enums | `primary`, `accent`, `info`, `success`, `warning`, `neutral` |
 | EmailStatus | Mail\Enums | `sent`, `failed`, `bounced`, `complained` |
 | MailDriver | Mail\Enums | `smtp`, `mail`, `ses`, `resend`, `log`, `array` |
-| SmtpEncryption | Mail\Enums | `tls`, `ssl`, `''` (none) |
+| SmtpEncryption | Mail\Enums | `tls` (STARTTLS required), `ssl` (`smtps`), `''` (none required); port 465 is always `smtps` |
 | ModuleStatus | Modules\Enums | `disabled`, `enabled` |
 | RequirementType | Modules\Enums | `core`, `php`, `laravel`, `filament`, `extension`, `manifest` |
 | LinkTarget | Navigation\Enums | `_self`, `_blank` |

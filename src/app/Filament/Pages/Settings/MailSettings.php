@@ -7,6 +7,7 @@ namespace App\Filament\Pages\Settings;
 use App\Application\Mail\Services\MailConfigurationServiceInterface;
 use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Mail\Enums\SmtpEncryption;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
@@ -168,7 +169,7 @@ final class MailSettings extends Page implements HasForms
             'mail_smtp_port' => '587',
             'mail_smtp_username' => '',
             'mail_smtp_password' => '',
-            'mail_smtp_encryption' => 'tls',
+            'mail_smtp_encryption' => SmtpEncryption::Tls->value,
             'mail_smtp_timeout' => '30',
             'mail_ses_region' => 'eu-west-1',
             'mail_ses_access_key_id' => '',
@@ -179,6 +180,19 @@ final class MailSettings extends Page implements HasForms
             'mail_quota_warning_threshold' => '80',
             MailDigestService::HOUR_SETTING => (string) MailDigestService::DEFAULT_HOUR,
         ];
+    }
+
+    /**
+     * @return array<string, string> stored value => label, the least encryption first
+     */
+    private function encryptionOptions(): array
+    {
+        $options = [];
+        foreach ([SmtpEncryption::None, SmtpEncryption::Tls, SmtpEncryption::Ssl] as $encryption) {
+            $options[$encryption->value] = __('filament.mail.encryption_options.'.$encryption->translationKey());
+        }
+
+        return $options;
     }
 
     /**
@@ -279,11 +293,7 @@ final class MailSettings extends Page implements HasForms
                             ->schema([
                                 Select::make('mail_smtp_encryption')
                                     ->label(__('filament.mail.fields.smtp_encryption'))
-                                    ->options([
-                                        '' => __('filament.mail.encryption_options.none'),
-                                        'tls' => __('filament.mail.encryption_options.tls'),
-                                        'ssl' => __('filament.mail.encryption_options.ssl'),
-                                    ])
+                                    ->options($this->encryptionOptions())
                                     ->helperText(__('filament.mail.fields.smtp_encryption_help'))
                                     ->native(false),
 

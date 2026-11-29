@@ -22,7 +22,7 @@ La web envía correos para verificar cuentas, recuperar contraseñas y avisar de
    - Escribe la **Dirección del remitente** y, si quieres, el **Nombre del remitente**. Si lo dejas vacío, se usa «{{site_name}}».
    - Elige la **Hora del resumen diario**: a esa hora sale, cada día, el correo con los avisos que cada persona eligió recibir juntos. Por defecto son las 08:00.
 3. Abre la pestaña del servicio que elegiste (**SMTP**, **Amazon SES** o **Resend**) y rellena los datos que te da tu proveedor de correo.
-   - Con SMTP, el **Cifrado** sigue lo que diga tu proveedor: **SSL (TLS desde el principio)** suele ir con el puerto 465 y **TLS (STARTTLS)** con el 587; con este último, si el servidor no ofrece cifrado, el correo no sale. **Ninguno** no lo exige, pero la conexión se cifra igualmente si el servidor lo ofrece.
+   - Con SMTP, el **Cifrado** sigue lo que diga tu proveedor: **SSL (TLS desde el principio)** suele ir con el puerto 465 y **TLS (STARTTLS)** con el 587; con este último, si el servidor no ofrece cifrado, el correo no sale. **Ninguno** no lo exige, pero la conexión se cifra igualmente si el servidor lo ofrece. Con el puerto 465 la conexión va siempre cifrada desde el principio, elijas lo que elijas.
 4. Pulsa **Guardar**.
 
 > [!WARNING]
