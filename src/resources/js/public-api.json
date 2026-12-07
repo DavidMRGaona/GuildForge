@@ -40,6 +40,7 @@
         "@/composables/useSiteBlockPlacement": "resources/js/composables/useSiteBlockPlacement.ts",
         "@/composables/useVerificationGate": "resources/js/composables/useVerificationGate.ts",
         "@/contracts/cookieConsent": "resources/js/contracts/cookieConsent.ts",
+        "@/utils/buttonClasses": "resources/js/utils/buttonClasses.ts",
         "@/utils/calendarTheme": "resources/js/utils/calendarTheme.ts",
         "@/utils/cloudinary": "resources/js/utils/cloudinary.ts",
         "@/utils/csrf": "resources/js/utils/csrf.ts",

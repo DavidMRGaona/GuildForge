@@ -114,6 +114,13 @@ describe('Events/Show', () => {
         expect(calendar.attributes('block')).toBeDefined();
     });
 
+    it('keeps the calendar in the column of the actions, with the same gap (core#893)', () => {
+        const page = mountPage({ event: event(), calendarLinks });
+
+        const calendar = page.get('[data-add-to-calendar]');
+        expect(calendar.element.parentElement?.dataset.testid).toBe('event-detail-actions');
+    });
+
     it('does not offer adding a past event to the calendar', () => {
         const start = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
         const page = mountPage({
@@ -148,6 +155,22 @@ describe('Events/Show', () => {
             expect(aside.find('[data-add-to-calendar]').exists()).toBe(true);
             expect(aside.text()).toContain('Reglamento');
             expect(aside.text()).not.toContain('Descripción del evento');
+        });
+
+        it('spaces the module actions itself, in one column, without gaps for empty ones', () => {
+            const page = mountPage({ event: event() });
+
+            // Each module used to bring its own margins and widths (core#893)
+            const actions = page.get('[data-testid="event-detail-actions"]');
+            expect(actions.find('[data-slot-name="event-detail-actions"]').exists()).toBe(true);
+            expect(actions.classes()).toEqual(
+                expect.arrayContaining([
+                    'flex',
+                    'flex-col',
+                    'gap-3',
+                    '[&>[data-slot-key]:empty]:hidden',
+                ])
+            );
         });
 
         it('comes after the description, so a phone reads what the event is before signing up', () => {

@@ -107,6 +107,11 @@
         "registerCookieConsentProvider",
         "whenConsentDecided"
     ],
+    "@/utils/buttonClasses": [
+        "buttonClasses",
+        "buttonSizeClasses",
+        "buttonVariantClasses"
+    ],
     "@/utils/calendarTheme": [
         "calendarClassOptions",
         "calendarThemePlugin",
