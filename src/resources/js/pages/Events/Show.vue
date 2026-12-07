@@ -175,14 +175,21 @@ const asideFits = useFitsViewportHeight(aside, STICKY_MARGIN_PX);
                         class="lg:col-start-2 lg:row-start-1"
                         :class="{ 'lg:sticky lg:top-6': asideFits }"
                     >
-                        <!-- Module slot for event actions (e.g., registration button) -->
-                        <div class="mb-6">
+                        <!-- Module slot for event actions (e.g., registration button). The page,
+                             not each module, spaces them: a column with one gap, every action as
+                             wide as the column, and a module that draws nothing leaves no gap -->
+                        <div
+                            data-testid="event-detail-actions"
+                            class="mb-6 flex flex-col gap-3 empty:hidden [&>[data-slot-key]:empty]:hidden"
+                        >
                             <ModuleSlot name="event-detail-actions" />
-                        </div>
 
-                        <!-- Secondary action: after signing up, not before -->
-                        <div v-if="props.calendarLinks && isUpcoming(props.event)" class="mb-6">
-                            <AddToCalendarMenu :links="props.calendarLinks" block />
+                            <!-- Secondary action: after signing up, not before; same gap as the rest -->
+                            <AddToCalendarMenu
+                                v-if="props.calendarLinks && isUpcoming(props.event)"
+                                :links="props.calendarLinks"
+                                block
+                            />
                         </div>
 
                         <!-- Download links -->

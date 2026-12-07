@@ -16,8 +16,8 @@ interface Props {
 }
 declare const __VLS_export: import("vue").DefineComponent<Props, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<Props> & Readonly<{}>, {
     size: "sm" | "md";
-    placement: "bottom" | "top";
     block: boolean;
+    placement: "bottom" | "top";
 }, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
 declare const _default: typeof __VLS_export;
 export default _default;
@@ -505,9 +505,10 @@ export default _default;
 ## resources/js/components/ui/BaseButton.vue
 
 ```ts
+import { type ButtonSize, type ButtonVariant } from '@/utils/buttonClasses';
 interface Props {
-    variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'outline';
-    size?: 'sm' | 'md' | 'lg';
+    variant?: ButtonVariant;
+    size?: ButtonSize;
     disabled?: boolean;
     loading?: boolean;
     type?: 'button' | 'submit' | 'reset';
@@ -523,9 +524,9 @@ declare const __VLS_base: import("vue").DefineComponent<Props, {}, {}, {}, {}, i
 }, string, import("vue").PublicProps, Readonly<Props> & Readonly<{
     onClick?: (event: Event) => any;
 }>, {
-    size: "sm" | "md" | "lg";
+    variant: ButtonVariant;
+    size: ButtonSize;
     type: "reset" | "submit" | "button";
-    variant: "primary" | "secondary" | "danger" | "ghost" | "outline";
     disabled: boolean;
     loading: boolean;
 }, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
@@ -1409,6 +1410,21 @@ export interface SlotRegistration {
     profileTab?: ProfileTabMeta;
 }
 export type ModuleSlots = Record<string, SlotRegistration[]>;
+```
+
+## resources/js/utils/buttonClasses.ts
+
+```ts
+export type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'outline';
+export declare const buttonSizeClasses: Record<ButtonSize, string>;
+export declare const buttonVariantClasses: Record<ButtonVariant, string>;
+export interface ButtonClassOptions {
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    block?: boolean;
+}
+export declare function buttonClasses(options?: ButtonClassOptions): string;
 ```
 
 ## resources/js/utils/calendarTheme.ts
