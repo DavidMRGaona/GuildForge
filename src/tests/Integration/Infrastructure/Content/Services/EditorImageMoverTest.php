@@ -499,9 +499,10 @@ final class EditorImageMoverTest extends TestCase
     {
         Storage::disk('public')->put($path, $contents);
 
-        if ($modifiedAt !== null) {
-            touch(Storage::disk('public')->path($path), (int) strtotime($modifiedAt.' UTC'));
-        }
+        // The target folder comes from the file's modification time, which the travelled clock
+        // does not set: without a date, the file is as old as the test's clock, never the real one
+        $timestamp = $modifiedAt !== null ? (int) strtotime($modifiedAt.' UTC') : now()->getTimestamp();
+        touch(Storage::disk('public')->path($path), $timestamp);
     }
 
     private function localUrl(string $path): string
