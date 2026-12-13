@@ -27,9 +27,11 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\Realtime\RealtimeBroadcast;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\Support\Messaging\FakeConversationContext;
@@ -197,6 +199,24 @@ final class MessagingRealtimeTest extends TestCase
         app(ConversationServiceInterface::class)->close('example.request', 'r1', 'Aceptada');
 
         $this->assertBroadcast(ConversationRealtimeChannel::for($id), ConversationRealtimeChannel::ENTRY_CREATED, ['number' => 2]);
+    }
+
+    public function test_a_write_rolled_back_announces_nothing(): void
+    {
+        [$ana, , $id] = $this->conversation();
+        $this->watch();
+
+        try {
+            DB::transaction(function () use ($ana, $id): void {
+                $this->messages->post($ana, $id, 'Se deshace');
+
+                throw new RuntimeException('The caller changed its mind');
+            });
+        } catch (RuntimeException) {
+            // As a module's write that fails after posting
+        }
+
+        $this->assertSame([], $this->sent());
     }
 
     public function test_nothing_is_announced_without_real_time(): void

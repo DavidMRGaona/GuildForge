@@ -495,9 +495,6 @@ describe('ConversationThread', () => {
                 handle: handle({ channel: 'core.conversations.c1' }),
             });
             expect(realtime.channel).toBe('core.conversations.c1');
-            if (realtime.status) {
-                realtime.status.value = 'live';
-            }
             fetchMock.mockResolvedValueOnce(
                 jsonResponse({
                     entries: [
@@ -569,29 +566,81 @@ describe('ConversationThread', () => {
             if (realtime.status) {
                 realtime.status.value = 'live';
             }
+            // Turning live catches up once; then the timer rests
             await vi.advanceTimersByTimeAsync(45_000);
-            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
             wrapper.unmount();
         });
 
-        it('asks for what is new once when it comes back after a drop', async () => {
+        it('catches up each time it turns live: the first time and after any drop', async () => {
             fetchMock.mockResolvedValue(
                 jsonResponse({ entries: [], hasOlder: false, lastNumber: 1 })
             );
             const wrapper = mountThread({ handle: handle({ channel: 'core.conversations.c1' }) });
             const status = realtime.status;
-            if (status) {
-                status.value = 'live';
+            for (const next of ['connecting', 'live', 'connecting', 'live', 'offline', 'live']) {
+                if (status) {
+                    status.value = next;
+                }
                 await flushPromises();
-                status.value = 'offline';
-                await flushPromises();
-                status.value = 'live';
             }
+
+            // Written before the channel listened, or while a reconnection went through
+            // «connecting» (as Pusher does) or «offline»
+            expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+                '/mensajes/c1/entradas?despues=1',
+                '/mensajes/c1/entradas?despues=1',
+                '/mensajes/c1/entradas?despues=1',
+            ]);
+            wrapper.unmount();
+        });
+
+        it('never applies what waited for one conversation to the next one', async () => {
+            let release: (value: Response) => void = () => undefined;
+            fetchMock.mockReturnValueOnce(
+                new Promise<Response>((resolve) => {
+                    release = resolve;
+                })
+            );
+            fetchMock.mockResolvedValue(
+                jsonResponse({ entries: [], hasOlder: false, lastNumber: 1 })
+            );
+            const wrapper = mountThread({ handle: handle({ channel: 'core.conversations.c1' }) });
+
+            realtime.listeners['entry.created']?.({ number: 5 });
+            // While that request is on its way, another signal waits for it
+            realtime.listeners['entry.created']?.({ number: 6 });
+            await wrapper.setProps({
+                handle: handle({ conversationId: 'c2', channel: 'core.conversations.c2' }),
+            });
+            release(jsonResponse({ entries: [], hasOlder: false, lastNumber: 6 }));
             await flushPromises();
 
             expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
                 '/mensajes/c1/entradas?despues=1',
             ]);
+            wrapper.unmount();
+        });
+
+        it('waits for a module’s first page before catching up', async () => {
+            let release: (value: Response) => void = () => undefined;
+            fetchMock.mockReturnValueOnce(
+                new Promise<Response>((resolve) => {
+                    release = resolve;
+                })
+            );
+            const wrapper = mountThread({
+                handle: contextHandle({ conversationId: 'c9', channel: 'core.conversations.c9' }),
+            });
+            if (realtime.status) {
+                realtime.status.value = 'live';
+            }
+            await flushPromises();
+            release(jsonResponse({ entries: [entry()], hasOlder: false, lastNumber: 1 }));
+            await flushPromises();
+
+            expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/mensajes/c9/entradas']);
+            expect(wrapper.text()).toContain('¿Jugamos el sábado?');
             wrapper.unmount();
         });
 

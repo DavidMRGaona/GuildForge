@@ -171,14 +171,19 @@ export function useConversationThread(
     // What the server already counts as read: opening the page read everything it brought
     let markedThrough = 0;
 
+    // A module's thread loading its first page: catching up waits, the page brings the latest
+    let loadingLatest = false;
+
     async function loadLatest(id: string): Promise<void> {
         loadingOlder.value = true;
         loadFailed.value = false;
+        loadingLatest = true;
         const answer = await messagingRequest<unknown>(routes.messages.entries(id));
         // Another conversation took its place meanwhile: this answer is not its
         if (currentId.value !== id) {
             return;
         }
+        loadingLatest = false;
         loadingOlder.value = false;
         if (!answer.ok || !isEntriesPage(answer.data)) {
             loadFailed.value = true;
@@ -207,6 +212,7 @@ export function useConversationThread(
                 hasOlder.value = false;
                 loadingOlder.value = false;
                 loadFailed.value = false;
+                loadingLatest = false;
                 // Nothing of it is read until it shows
                 markedThrough = 0;
                 currentId.value = current.conversationId;
@@ -401,18 +407,22 @@ export function useConversationThread(
         entries.value = [...replaced, ...added].sort((a, b) => a.number - b.number);
     }
 
-    // One request at a time: a signal while one is on its way asks again once it ends
+    // One request at a time: a signal while one is on its way asks again once it ends, for the
+    // conversation it was meant for
     let fetching = false;
-    let pendingFrom: number | null = null;
+    let pending: { id: string; from: number } | null = null;
 
     async function fetchFrom(after: number): Promise<void> {
-        if (fetching) {
-            pendingFrom = pendingFrom === null ? after : Math.min(pendingFrom, after);
-
+        const id = conversationId();
+        if (id === null || loadingLatest) {
             return;
         }
-        const id = conversationId();
-        if (id === null) {
+        if (fetching) {
+            pending =
+                pending !== null && pending.id === id
+                    ? { id, from: Math.min(pending.from, after) }
+                    : { id, from: after };
+
             return;
         }
         fetching = true;
@@ -437,10 +447,11 @@ export function useConversationThread(
         } finally {
             fetching = false;
         }
-        if (pendingFrom !== null) {
-            const next = pendingFrom;
-            pendingFrom = null;
-            await fetchFrom(next);
+        const next = pending;
+        pending = null;
+        // Another conversation took its place meanwhile: what waited was for the old one
+        if (next !== null && next.id === conversationId()) {
+            await fetchFrom(next.from);
         }
     }
 
@@ -470,8 +481,9 @@ export function useConversationThread(
     });
     const live = computed(() => status.value === 'live');
     watch(status, (now, before) => {
-        // Back after a drop: something may have been written meanwhile
-        if (now === 'live' && before === 'offline') {
+        // Live at last (the first time, or back after a drop through «connecting» or «offline»):
+        // something may have been written before the channel listened
+        if (now === 'live' && before !== 'live') {
             void catchUp();
         }
     });

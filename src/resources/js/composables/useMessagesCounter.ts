@@ -43,6 +43,10 @@ let enabled = false;
 // Real time (core#907): while live, the channel says when to ask and the timer rests
 let realtimeScope: EffectScope | null = null;
 let live = false;
+// One request at a time, so an older answer never overwrites a newer one: a signal meanwhile asks
+// once more when it ends
+let inFlight: Promise<void> | null = null;
+let askAgain = false;
 
 function readNumber(value: unknown): number | null {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -61,7 +65,25 @@ async function ask(
     if (!enabled || (isHidden() && !evenHidden)) {
         return;
     }
+    if (inFlight !== null) {
+        askAgain = true;
 
+        return inFlight;
+    }
+
+    inFlight = fetchCount(url);
+    try {
+        await inFlight;
+    } finally {
+        inFlight = null;
+    }
+    if (askAgain) {
+        askAgain = false;
+        await ask(url, { evenHidden: true });
+    }
+}
+
+async function fetchCount(url: string): Promise<void> {
     lastAskedAt = Date.now();
 
     try {
@@ -131,8 +153,9 @@ export function useMessagesCounter(): UseMessagesCounterReturn {
             );
             watch(status, (now, before) => {
                 live = now === 'live';
-                // Back after a drop: something may have changed meanwhile
-                if (live && before === 'offline') {
+                // Live at last (the first time, or back after a drop through «connecting» or
+                // «offline»): something may have changed before the channel listened
+                if (live && before !== 'live') {
                     void refresh();
                 }
             });
@@ -211,4 +234,6 @@ export function resetMessagesCounterState(): void {
     stopTimers();
     lastAskedAt = 0;
     enabled = false;
+    inFlight = null;
+    askAgain = false;
 }

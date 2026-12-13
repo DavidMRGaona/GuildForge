@@ -87,6 +87,50 @@ describe('useMessagesCounter', () => {
         scope.stop();
     });
 
+    it('asks again after a reconnection that only went through «connecting»', async () => {
+        const scope = effectScope();
+        const counter = scope.run(() => useMessagesCounter());
+        const stop = counter?.startPolling();
+        for (const next of ['live', 'connecting', 'live']) {
+            if (realtime.status) {
+                realtime.status.value = next;
+            }
+            await nextTick();
+            await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(0));
+        }
+
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        stop?.();
+        scope.stop();
+    });
+
+    it('never lets an older answer overwrite a newer one', async () => {
+        let release: (value: Response) => void = () => undefined;
+        fetchMock.mockReset();
+        fetchMock
+            .mockReturnValueOnce(
+                new Promise<Response>((resolve) => {
+                    release = resolve;
+                })
+            )
+            .mockResolvedValueOnce(jsonResponse({ unread: 5 }));
+        const scope = effectScope();
+        const counter = scope.run(() => useMessagesCounter());
+        const stop = counter?.startPolling();
+        await nextTick();
+
+        realtime.listeners['inbox.changed']?.({});
+        // A second signal while the first is on its way asks once more after it
+        realtime.listeners['inbox.changed']?.({});
+        realtime.listeners['inbox.changed']?.({});
+        release(jsonResponse({ unread: 2 }));
+
+        await vi.waitFor(() => expect(counter?.unread.value).toBe(5));
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        stop?.();
+        scope.stop();
+    });
+
     it('rests the minute timer while real time is live', async () => {
         vi.useFakeTimers();
         const scope = effectScope();
@@ -97,15 +141,16 @@ describe('useMessagesCounter', () => {
             realtime.status.value = 'live';
         }
         await nextTick();
+        // Turning live asks once (something may have changed before it listened); then it rests
         await vi.advanceTimersByTimeAsync(180_000);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
 
         if (realtime.status) {
             realtime.status.value = 'off';
         }
         await nextTick();
         await vi.advanceTimersByTimeAsync(60_000);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
 
         stop?.();
         scope.stop();
