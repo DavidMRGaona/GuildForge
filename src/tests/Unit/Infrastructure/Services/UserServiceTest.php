@@ -8,6 +8,7 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\RoleAuditLoggerInterface;
 use App\Application\Calendar\Services\CalendarFeedTokenServiceInterface;
 use App\Application\DTOs\AnonymizeUserDTO;
+use App\Application\Messaging\Services\MessagingErasureInterface;
 use App\Application\Profiles\Services\UserProfileServiceInterface;
 use App\Application\Proposals\Services\ProposalServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
@@ -57,6 +58,8 @@ final class UserServiceTest extends TestCase
 
     private UserProfileServiceInterface&MockInterface $profiles;
 
+    private MessagingErasureInterface&MockInterface $messaging;
+
     private WebPushSubscriptionServiceInterface&MockInterface $pushSubscriptions;
 
     private WebPushPreferenceServiceInterface&MockInterface $pushPreferences;
@@ -79,6 +82,8 @@ final class UserServiceTest extends TestCase
         $this->proposals->shouldReceive('deleteUnpublishedOf')->byDefault()->andReturn(0);
         $this->profiles = Mockery::mock(UserProfileServiceInterface::class);
         $this->profiles->shouldReceive('forget')->byDefault();
+        $this->messaging = Mockery::mock(MessagingErasureInterface::class);
+        $this->messaging->shouldReceive('forget')->byDefault();
         // Listens to UserAnonymized and UserDeactivated (core#803); this test has no database
         $this->pushSubscriptions = Mockery::mock(WebPushSubscriptionServiceInterface::class);
         $this->pushSubscriptions->shouldReceive('forgetUser')->byDefault();
@@ -101,6 +106,7 @@ final class UserServiceTest extends TestCase
             $this->mailDigestItems,
             $this->proposals,
             $this->profiles,
+            $this->messaging,
         );
     }
 

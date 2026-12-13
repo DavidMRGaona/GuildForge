@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Messaging\Services;
+
+use App\Application\Messaging\Services\MessagingErasureInterface;
+use App\Domain\Messaging\Enums\ConversationKind;
+use App\Domain\Messaging\Enums\EntryKind;
+use App\Domain\Messaging\Enums\ParticipantKind;
+use App\Domain\Messaging\ValueObjects\ConversationId;
+use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
+use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Runs inside the anonymization's transaction (UserService), so a failure leaves everything as it
+ * was. Every message the account wrote, in any conversation and also as a member of a party, loses
+ * its text; it leaves each free conversation (others see «Una cuenta eliminada ha salido»); a
+ * context conversation where it was a participant account (the other side of a module's thing) is
+ * deleted whole; its reads and starts go.
+ */
+final readonly class MessagingErasure implements MessagingErasureInterface
+{
+    public function __construct(
+        private PrivateMessages $messages,
+        private MessagingReads $reads,
+    ) {}
+
+    public function forget(string $userId): void
+    {
+        $userId = strtolower($userId);
+
+        DB::transaction(function () use ($userId): void {
+            MessagingEntryModel::query()
+                ->where('author_user_id', $userId)
+                ->where('kind', EntryKind::Message->value)
+                ->whereNull('deleted_at')
+                ->update(['body' => null, 'deleted_at' => Carbon::now()]);
+            // Hidden ones too lose their text, if any was left
+            MessagingEntryModel::query()
+                ->where('author_user_id', $userId)
+                ->whereNotNull('body')
+                ->update(['body' => null]);
+
+            $conversations = DB::table('messaging_participants as p')
+                ->join('messaging_conversations as c', 'c.id', '=', 'p.conversation_id')
+                ->where('p.kind', ParticipantKind::Account->value)
+                ->where('p.user_id', $userId)
+                ->get(['c.id', 'c.kind']);
+
+            foreach ($conversations as $conversation) {
+                if ($conversation->kind === ConversationKind::Context->value) {
+                    MessagingConversationModel::query()->whereKey($conversation->id)->delete();
+
+                    continue;
+                }
+
+                $this->messages->leaveAs($userId, ConversationId::fromString((string) $conversation->id));
+            }
+
+            $this->reads->forgetUser($userId);
+            DB::table('messaging_starts')->where('user_id', $userId)->delete();
+        });
+    }
+}
