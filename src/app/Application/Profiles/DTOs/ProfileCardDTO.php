@@ -39,6 +39,8 @@ final readonly class ProfileCardDTO
         public bool $isOwner,
         public array $stats,
         public array $badges = [],
+        /** «Enviar un mensaje» for this viewer (core#905), `/mensajes/nueva?para=…`; null when they cannot */
+        public ?string $messageUrl = null,
     ) {}
 
     /**
@@ -59,6 +61,7 @@ final readonly class ProfileCardDTO
             'isOwner' => $this->isOwner,
             'stats' => array_map(static fn (ResolvedProfileStatDTO $stat): array => $stat->toArray(), $this->stats),
             'badges' => array_map(static fn (ProfileBadgeDTO $badge): array => $badge->toArray(), $this->badges),
+            'messageUrl' => $this->messageUrl,
         ];
     }
 }

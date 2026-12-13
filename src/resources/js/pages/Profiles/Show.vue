@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
-import { BadgeCheck, Calendar, EyeOff, MailWarning, PencilLine, UserRound } from '@lucide/vue';
+import { BadgeCheck, Calendar, EyeOff, MailWarning, PencilLine, Send, UserRound } from '@lucide/vue';
 import ProfileSection from '@/components/layout/ProfileSection.vue';
 import ProfileEditorPanel from '@/components/profileEditor/ProfileEditorPanel.vue';
 import ProfileBadges from '@/components/ui/ProfileBadges.vue';
@@ -219,6 +219,16 @@ const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
                         <PencilLine class="h-4 w-4" aria-hidden="true" />
                         {{ t('publicProfile.editProfile') }}
                     </button>
+                    <!-- «Enviar un mensaje» (core#905): only when the server says this person could write -->
+                    <Link
+                        v-else-if="header.messageUrl"
+                        :href="header.messageUrl"
+                        class="inline-flex shrink-0 items-center gap-2 rounded-md bg-surface px-4 py-2 text-sm font-medium text-base-primary shadow-sm inset-ring inset-ring-(--color-border) transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-(--color-bg-page) motion-reduce:transition-none"
+                        data-testid="profile-message"
+                    >
+                        <Send class="h-4 w-4" aria-hidden="true" />
+                        {{ t('publicProfile.sendMessage') }}
+                    </Link>
                 </div>
             </header>
         </div>

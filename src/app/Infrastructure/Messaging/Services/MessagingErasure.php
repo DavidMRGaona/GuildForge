@@ -27,6 +27,7 @@ final readonly class MessagingErasure implements MessagingErasureInterface
         private PrivateMessages $messages,
         private MessagingReads $reads,
         private MessagingBlocks $blocks,
+        private ConversationService $conversations,
     ) {}
 
     public function forget(string $userId): void
@@ -52,8 +53,12 @@ final readonly class MessagingErasure implements MessagingErasureInterface
                 ->get(['c.id', 'c.kind']);
 
             foreach ($conversations as $conversation) {
+                // A module's conversation where the account was the other side goes whole, notices included
                 if ($conversation->kind === ConversationKind::Context->value) {
-                    MessagingConversationModel::query()->whereKey($conversation->id)->delete();
+                    $row = MessagingConversationModel::query()->find($conversation->id);
+                    if ($row instanceof MessagingConversationModel) {
+                        $this->conversations->delete($row);
+                    }
 
                     continue;
                 }

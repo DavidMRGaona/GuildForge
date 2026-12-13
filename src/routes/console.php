@@ -64,6 +64,11 @@ Schedule::command('site-notifications:prune')
     ->daily()
     ->withoutOverlapping();
 
+// Private messages (core#905): conversations closed 180 days ago go
+Schedule::command('messages:prune')
+    ->daily()
+    ->withoutOverlapping();
+
 // Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them
 Schedule::command('proposals:purge-rejected')
     ->daily()

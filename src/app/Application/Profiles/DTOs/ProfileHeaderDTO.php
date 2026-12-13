@@ -24,6 +24,8 @@ final readonly class ProfileHeaderDTO
         public bool $showsMembership,
         public bool $isOwner,
         public array $badges = [],
+        /** «Enviar un mensaje» for this viewer (core#905), `/mensajes/nueva?para=…`; null when they cannot */
+        public ?string $messageUrl = null,
     ) {}
 
     /**
@@ -40,6 +42,7 @@ final readonly class ProfileHeaderDTO
             'showsMembership' => $this->showsMembership,
             'isOwner' => $this->isOwner,
             'badges' => array_map(static fn (ProfileBadgeDTO $badge): array => $badge->toArray(), $this->badges),
+            'messageUrl' => $this->messageUrl,
         ];
     }
 }

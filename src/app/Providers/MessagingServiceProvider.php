@@ -10,7 +10,9 @@ use App\Application\Messaging\Services\ConversationNoticesInterface;
 use App\Application\Messaging\Services\ConversationPartyRegistryInterface;
 use App\Application\Messaging\Services\ConversationReaderInterface;
 use App\Application\Messaging\Services\ConversationServiceInterface;
+use App\Application\Messaging\Services\ConversationViewInterface;
 use App\Application\Messaging\Services\MessagingErasureInterface;
+use App\Application\Messaging\Services\MessagingLinksInterface;
 use App\Application\Messaging\Services\MessagingPeopleInterface;
 use App\Application\Messaging\Services\MessagingPreferencesInterface;
 use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
@@ -25,8 +27,10 @@ use App\Infrastructure\Messaging\Services\ConversationContexts;
 use App\Infrastructure\Messaging\Services\ConversationNotices;
 use App\Infrastructure\Messaging\Services\ConversationParties;
 use App\Infrastructure\Messaging\Services\ConversationService;
+use App\Infrastructure\Messaging\Services\ConversationView;
 use App\Infrastructure\Messaging\Services\ConversationReader;
 use App\Infrastructure\Messaging\Services\MessagingErasure;
+use App\Infrastructure\Messaging\Services\MessagingLinks;
 use App\Infrastructure\Messaging\Services\MessagingPeople;
 use App\Infrastructure\Messaging\Services\MessagingPreferences;
 use App\Infrastructure\Messaging\Services\MessagingSettingsService;
@@ -62,6 +66,8 @@ final class MessagingServiceProvider extends ServiceProvider
         $this->app->scoped(ConversationContexts::class);
         $this->app->scoped(ConversationParties::class);
         $this->app->bind(ConversationServiceInterface::class, ConversationService::class);
+        $this->app->bind(ConversationViewInterface::class, ConversationView::class);
+        $this->app->bind(MessagingLinksInterface::class, MessagingLinks::class);
     }
 
     public function boot(): void

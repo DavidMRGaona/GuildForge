@@ -78,6 +78,7 @@ final readonly class ProfileCardService implements ProfileCardServiceInterface
                 isOwner: $header->isOwner,
                 stats: array_slice($summary->stats, 0, ResolvedProfileDTO::CARD_STATS),
                 badges: $header->badges,
+                messageUrl: $header->messageUrl,
             );
         } catch (Throwable $exception) {
             // Only the class: a message may carry what a person can see

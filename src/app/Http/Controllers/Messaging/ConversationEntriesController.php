@@ -9,6 +9,7 @@ use App\Application\Messaging\Services\ConversationReaderInterface;
 use App\Application\Messaging\Services\PrivateMessagesInterface;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Http\Controllers\Controller;
+use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Http\Requests\Messaging\MarkReadRequest;
 use App\Http\Requests\Messaging\PostMessageRequest;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -43,6 +44,26 @@ final class ConversationEntriesController extends Controller
         $page = $this->guarded(fn () => $this->reader->entries($this->user($request), $id, $before, $after));
 
         return $this->noStore(response()->json($page->toArray()));
+    }
+
+    /**
+     * The first (or any) message in the conversation about a module's thing (core#905): it opens the
+     * conversation when there is none. The answer names it, so the embedded thread follows it.
+     */
+    public function storeInContext(PostMessageRequest $request, string $type, string $contextId): JsonResponse
+    {
+        $user = $this->user($request);
+        $entry = $this->guarded(fn (): EntryDTO => $this->messages->postInContext($user, $type, $contextId, $request->body()), 'body');
+        $conversationId = (string) MessagingEntryModel::query()->whereKey($entry->id)->value('conversation_id');
+
+        $after = $request->shownThrough();
+        $since = $after === null ? [] : $this->reader->entries($user, ConversationId::fromString($conversationId), null, $after)->entries;
+
+        return $this->noStore(response()->json([
+            'conversationId' => $conversationId,
+            'entry' => $entry->toArray(),
+            'entries' => array_map(static fn (EntryDTO $shown): array => $shown->toArray(), $since),
+        ], 201));
     }
 
     public function store(PostMessageRequest $request, string $conversation): JsonResponse

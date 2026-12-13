@@ -105,11 +105,12 @@ final readonly class ConversationAccess implements ConversationAccessInterface
     private function contextRefusal(string $userId, MessagingConversationModel $row, MessagingParticipantModel $writesAs): ?string
     {
         $type = (string) $row->context_type;
-        if (! $this->contexts->isAvailable($type)) {
+        $open = $this->contexts->isOpen($type, (string) $row->context_id);
+        if ($open === null) {
             return ConversationRefusedException::UNAVAILABLE;
         }
 
-        if (! $this->contexts->isOpen($type, (string) $row->context_id)) {
+        if (! $open) {
             return ConversationRefusedException::CLOSED;
         }
 

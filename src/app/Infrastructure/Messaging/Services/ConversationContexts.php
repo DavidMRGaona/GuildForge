@@ -76,9 +76,13 @@ final class ConversationContexts
         return array_values($unique);
     }
 
-    public function isOpen(string $type, string $contextId): bool
+    /** Whether it takes messages now; null when the module cannot say (gone or failing). */
+    public function isOpen(string $type, string $contextId): ?bool
     {
-        return $this->ask($type, 'is_open', static fn (ConversationContextInterface $context): bool => $context->isOpen($contextId)) === true;
+        $failed = false;
+        $open = $this->ask($type, 'is_open', static fn (ConversationContextInterface $context): bool => $context->isOpen($contextId), $failed);
+
+        return $failed ? null : $open === true;
     }
 
     public function describe(string $type, string $contextId, string $viewerId): ?ConversationContextDTO
