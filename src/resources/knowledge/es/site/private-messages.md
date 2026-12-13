@@ -1,5 +1,6 @@
 ---
 id: core.site.private-messages
+previous_ids: [forum.site.private-messages]
 title: Mensajes privados
 summary: Cómo escribir a otras personas del sitio, quién puede leer tus conversaciones, cómo bloquear a alguien o denunciar un mensaje y qué avisos te llegan.
 category: account
