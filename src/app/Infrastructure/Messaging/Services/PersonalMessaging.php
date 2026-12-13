@@ -25,7 +25,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\Profiles\Services\PublicProfileService;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Throwable;
 
 final readonly class PersonalMessaging implements PersonalMessagingInterface
@@ -40,7 +40,7 @@ final readonly class PersonalMessaging implements PersonalMessagingInterface
         private ConversationAccessInterface $access,
         private MessagingPeopleDirectory $people,
         private ProfileAccessRule $profiles,
-        private Encrypter $encrypter,
+        private StringEncrypter $encrypter,
     ) {}
 
     public function settingsFor(Authenticatable $person): PersonalMessagingDTO
