@@ -8,11 +8,13 @@ import ProfileTabBar from '@/components/profile/ProfileTabBar.vue';
 import ProfileAccountTab from '@/components/profile/ProfileAccountTab.vue';
 import ProfileCalendarTab from '@/components/profile/ProfileCalendarTab.vue';
 import ProfileMailTab from '@/components/profile/ProfileMailTab.vue';
+import ProfileMessagesTab from '@/components/profile/ProfileMessagesTab.vue';
 import ProfileProposalsTab from '@/components/profile/ProfileProposalsTab.vue';
 import ProfileSecurityTab from '@/components/profile/ProfileSecurityTab.vue';
 import {
     CALENDAR_TAB,
     MAIL_TAB,
+    MESSAGES_TAB,
     PROPOSALS_TAB,
     SECURITY_TAB,
     useProfileTabs,
@@ -22,6 +24,7 @@ import { useFlashMessages } from '@/composables/useFlashMessages';
 import type { User } from '@/types/models';
 import type { CalendarFeedStatus } from '@/types/calendarFeed';
 import type { MailPreferencesProps } from '@/types/mailPreferences';
+import type { MessagingSettingsProps } from '@/types/messaging';
 import type { ProfileProposals } from '@/types/proposals';
 import type { SecurityProps } from '@/types/twoFactor';
 
@@ -32,6 +35,8 @@ interface Props {
     mailPreferences?: MailPreferencesProps | null;
     /** «Mis propuestas» (core#579); the tab shows when `available`. */
     proposals?: ProfileProposals | null;
+    /** «Mensajes» (core#903): who may write and whom the person blocked; null hides the tab. */
+    messagingSettings?: MessagingSettingsProps | null;
     /** «Seguridad» (core#769): two-factor authentication state; numbers and dates only. */
     security: SecurityProps;
     /** The banner of the own public profile (core#764); none without one. */
@@ -44,6 +49,7 @@ withDefaults(defineProps<Props>(), {
     calendarFeed: () => ({ available: false, issuedAt: null }),
     mailPreferences: null,
     proposals: null,
+    messagingSettings: null,
     bannerPublicId: null,
     securityOnly: false,
 });
@@ -129,6 +135,12 @@ const hasModuleTabs = computed(() => hasSlotComponents('profile-sections'));
                         />
                     </div>
                 </template>
+
+                <!-- Who may write to the person and whom they blocked -->
+                <ProfileMessagesTab
+                    v-if="activeTabId === MESSAGES_TAB && messagingSettings"
+                    :settings="messagingSettings"
+                />
 
                 <!-- Events and articles the person proposed -->
                 <ProfileProposalsTab

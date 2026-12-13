@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, ref, type Ref } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { MAIL_TAB, useProfileTabs } from '../useProfileTabs';
+import { MAIL_TAB, MESSAGES_TAB, useProfileTabs } from '../useProfileTabs';
 import es from '@/locales/es';
 
 interface VisitOptions {
@@ -85,6 +85,30 @@ describe('useProfileTabs', () => {
 
         expect(tabs.value.map((tab) => tab.id)).toEqual(['seguridad']);
         expect(activeTabId.value).toBe('seguridad');
+    });
+
+    it('shows «Mensajes» after «Avisos» while the page sends the messaging settings', () => {
+        page.url = '/perfil?tab=mensajes';
+        page.props = {
+            messagingSettings: { whoCanWrite: 'anyone', siteOpenTo: 'off', blocked: [] },
+        };
+
+        const { tabs, activeTabId } = mountTabs();
+        const ids = tabs.value.map((tab) => tab.id);
+
+        expect(ids.indexOf(MESSAGES_TAB)).toBe(ids.indexOf(MAIL_TAB) + 1);
+        expect(tabs.value.find((tab) => tab.id === MESSAGES_TAB)?.label).toBe('Mensajes');
+        expect(activeTabId.value).toBe(MESSAGES_TAB);
+    });
+
+    it('hides «Mensajes» when the messaging settings are null (impersonating)', () => {
+        page.url = '/perfil?tab=mensajes';
+        page.props = { messagingSettings: null };
+
+        const { tabs, activeTabId } = mountTabs();
+
+        expect(tabs.value.map((tab) => tab.id)).not.toContain(MESSAGES_TAB);
+        expect(activeTabId.value).toBe('account');
     });
 
     it('asks the server for the mail preferences when the mail tab is opened without them', () => {
