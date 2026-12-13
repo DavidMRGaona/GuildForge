@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Messaging\Services;
 
+use App\Application\Authorization\Services\RoleGrantPolicy;
 use App\Application\Messaging\DTOs\ReportedCopyDTO;
 use App\Application\Messaging\Services\MessageModerationInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
@@ -29,6 +30,7 @@ final readonly class MessageModeration implements MessageModerationInterface
         private ConversationParties $parties,
         private MessagingRestrictions $restrictions,
         private SiteNotificationServiceInterface $notices,
+        private RoleGrantPolicy $grants,
     ) {}
 
     public function copy(string $reportId): ?ReportedCopyDTO
@@ -90,18 +92,25 @@ final readonly class MessageModeration implements MessageModerationInterface
         }
 
         $messageId = $report->message_id;
-        DB::transaction(function () use ($messageId, $actorId, $reason): void {
+        $resolution = ['resolution' => ReportResolution::Hidden->value, 'resolved_by' => $actorId, 'resolved_at' => Carbon::now()];
+        $done = DB::transaction(function () use ($report, $messageId, $resolution, $reason): bool {
+            // Only while it is still open: another moderator may have answered it meanwhile
+            if (MessagingReportModel::query()->whereKey($report->id)->whereNull('resolution')->update($resolution) === 0) {
+                return false;
+            }
             MessagingEntryModel::query()->whereKey($messageId)->update([
                 'body' => null,
                 'hidden_at' => Carbon::now(),
                 'hidden_reason' => mb_substr(trim($reason), 0, MessagingRules::REPORT_NOTE_MAX_LENGTH),
             ]);
-            // Every open report of that message is answered at once
-            MessagingReportModel::query()
-                ->where('message_id', $messageId)
-                ->whereNull('resolution')
-                ->update(['resolution' => ReportResolution::Hidden->value, 'resolved_by' => $actorId, 'resolved_at' => Carbon::now()]);
+            // Every other open report of that message is answered at once
+            MessagingReportModel::query()->where('message_id', $messageId)->whereNull('resolution')->update($resolution);
+
+            return true;
         });
+        if (! $done) {
+            return false;
+        }
 
         $this->resolveNotices($messageId);
         Log::info('A reported private message was hidden.', ['actor_id' => $actorId, 'report_id' => $report->id]);
@@ -116,7 +125,12 @@ final readonly class MessageModeration implements MessageModerationInterface
             return false;
         }
 
-        $report->forceFill(['resolution' => ReportResolution::NoAction, 'resolved_by' => $actorId, 'resolved_at' => Carbon::now()])->save();
+        // Only while it is still open: a hide that won the race is never turned into «no action»
+        $answered = MessagingReportModel::query()->whereKey($report->id)->whereNull('resolution')
+            ->update(['resolution' => ReportResolution::NoAction->value, 'resolved_by' => $actorId, 'resolved_at' => Carbon::now()]);
+        if ($answered === 0) {
+            return false;
+        }
 
         // The queue's notice is read once nothing about that message is waiting
         if ($report->message_id !== null && ! MessagingReportModel::query()->where('message_id', $report->message_id)->whereNull('resolution')->exists()) {
@@ -131,7 +145,7 @@ final readonly class MessageModeration implements MessageModerationInterface
     {
         $report = $this->findFor($actorId, $reportId);
         $authorId = $report?->message_author_id;
-        if ($authorId === null) {
+        if ($authorId === null || ! $this->mayRestrict($actorId, $authorId)) {
             return false;
         }
 
@@ -139,6 +153,25 @@ final readonly class MessageModeration implements MessageModerationInterface
         Log::info('Private messages were withdrawn from an account.', ['actor_id' => $actorId, 'report_id' => $report->id, 'user_id' => $authorId]);
 
         return true;
+    }
+
+    /**
+     * Whether the moderator may withdraw messages from that account: the rule of every other panel
+     * action on an account (only somebody whose permissions cover the target's; an administrator
+     * only by an administrator). Fails closed.
+     */
+    public function mayRestrict(string $actorId, string $authorId): bool
+    {
+        try {
+            $actor = UserModel::query()->find(strtolower($actorId));
+            $author = UserModel::query()->withTrashed()->find(strtolower($authorId));
+
+            return $actor instanceof UserModel && $author instanceof UserModel && $this->grants->canManageAccount($actor, $author);
+        } catch (Throwable $exception) {
+            Log::warning('Whether private messages may be withdrawn could not be decided.', ['exception' => $exception::class]);
+
+            return false;
+        }
     }
 
     /**

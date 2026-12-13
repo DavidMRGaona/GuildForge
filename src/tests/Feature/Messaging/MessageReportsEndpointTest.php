@@ -15,7 +15,10 @@ use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingReportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 /**
@@ -98,6 +101,17 @@ final class MessageReportsEndpointTest extends TestCase
         $this->postJson($this->url($entry), ['reason' => 'spam'])->assertForbidden()->assertJson(['error' => 'impersonating']);
 
         $this->assertSame(0, MessagingReportModel::query()->count());
+    }
+
+    public function test_reports_are_also_limited_per_hour(): void
+    {
+        $limits = RateLimiter::limiter('messages-reports');
+        $this->assertNotNull($limits);
+        [, $luis] = $this->conversation();
+        $request = Request::create('/');
+        $request->setUserResolver(static fn (): UserModel => $luis);
+
+        $this->assertSame([60, 3600], array_map(static fn (Limit $limit): int => $limit->decaySeconds, $limits($request)));
     }
 
     public function test_reports_have_their_own_limit_per_account(): void

@@ -243,7 +243,8 @@ final class MessageReportsPage extends Page implements HasTable
             ->icon('heroicon-o-no-symbol')
             ->color('danger')
             ->authorize(static fn (): bool => self::userCan(MessageModerationInterface::PERMISSION))
-            ->visible(static fn (MessagingReportModel $record): bool => $record->message_author_id !== null)
+            ->visible(static fn (MessagingReportModel $record): bool => $record->message_author_id !== null
+                && app(MessageModerationInterface::class)->mayRestrict((string) Auth::id(), $record->message_author_id))
             ->modalHeading(__('filament.message_reports.actions.restrict_heading'))
             ->modalDescription(__('filament.message_reports.actions.restrict_description'))
             ->modalSubmitActionLabel(__('filament.message_reports.actions.restrict'))

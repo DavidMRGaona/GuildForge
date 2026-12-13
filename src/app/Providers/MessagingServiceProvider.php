@@ -104,7 +104,10 @@ final class MessagingServiceProvider extends ServiceProvider
         // Reporting messages (core#906)
         RateLimiter::for(
             'messages-reports',
-            static fn (Request $request): Limit => Limit::perMinute(MessagingRules::REPORTS_PER_MINUTE)->by('user:'.self::key($request))
+            static fn (Request $request): array => [
+                Limit::perMinute(MessagingRules::REPORTS_PER_MINUTE)->by('user:'.self::key($request)),
+                Limit::perHour(MessagingRules::REPORTS_PER_HOUR)->by('user-hour:'.self::key($request)),
+            ]
         );
         // The counter of the header, asked with the bell's
         RateLimiter::for(

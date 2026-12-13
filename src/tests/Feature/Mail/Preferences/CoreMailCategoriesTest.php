@@ -103,7 +103,7 @@ final class CoreMailCategoriesTest extends TestCase
             __('mail.preferences.sections.news'),
         ], $this->labels($sections));
         $this->assertSame(
-            [CoreMailCategories::ROLE_MANAGEMENT],
+            [CoreMailCategories::ROLE_MANAGEMENT, CoreMailCategories::MESSAGE_REPORTS],
             array_map(static fn (MailPreferenceDTO $category): string => $category->key, $sections[1]->categories),
         );
     }

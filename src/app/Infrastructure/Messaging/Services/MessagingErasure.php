@@ -78,6 +78,25 @@ final readonly class MessagingErasure implements MessagingErasureInterface
                 ->where(static fn ($reports) => $reports->where('reporter_id', $userId)->orWhere('message_author_id', $userId))
                 ->delete();
             $this->restrictions->forget($userId);
+            $this->scrubOtherCopies($userId);
         });
+    }
+
+    /**
+     * Other reports may hold its words as entries around the reported message: they lose the text
+     * it wrote, the reported one included when a party signed it.
+     */
+    private function scrubOtherCopies(string $userId): void
+    {
+        $ref = 'account:'.$userId;
+        MessagingReportModel::query()
+            ->whereRaw('CAST(context AS TEXT) LIKE ?', ['%'.$ref.'%'])
+            ->get()
+            ->each(static function (MessagingReportModel $report) use ($ref): void {
+                $context = array_map(static fn (array $entry): array => ($entry['writer'] ?? $entry['signer'] ?? null) === $ref
+                    ? [...$entry, 'body' => null]
+                    : $entry, $report->context ?? []);
+                $report->forceFill(['context' => $context])->save();
+            });
     }
 }

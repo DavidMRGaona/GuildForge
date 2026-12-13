@@ -55,6 +55,11 @@ final class MessagingRules
     /** Reports per account and minute */
     public const int REPORTS_PER_MINUTE = 10;
 
+    public const int REPORTS_PER_HOUR = 60;
+
+    /** Resolved reports and withdrawals that ended go after this many days (core#906) */
+    public const int REPORT_RETENTION_DAYS = 180;
+
     /** How long private messages can be withdrawn from an account, in days */
     public const int RESTRICTION_MIN_DAYS = 1;
 

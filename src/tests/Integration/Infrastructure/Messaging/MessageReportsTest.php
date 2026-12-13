@@ -15,6 +15,7 @@ use App\Domain\Messaging\Enums\ReportReason;
 use App\Domain\Messaging\Enums\ReportResolution;
 use App\Domain\Messaging\Exceptions\ConversationNotFoundException;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
+use App\Domain\Messaging\MessagingRules;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Profiles\ProfileVisibility;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
@@ -27,6 +28,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Notifications\Messaging\MessageReportedNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\TestCase;
@@ -234,6 +236,23 @@ final class MessageReportsTest extends TestCase
         // A report already answered is not answered again
         $this->assertFalse($this->moderation->hide((string) $moderator->id, $report, 'Otra vez'));
         $this->assertFalse($this->moderation->dismiss((string) $moderator->id, $report));
+        $this->assertSame(ReportResolution::Hidden, MessagingReportModel::query()->findOrFail($report)->resolution);
+    }
+
+    public function test_a_report_answered_by_another_moderator_meanwhile_is_not_answered_again(): void
+    {
+        $moderator = $this->editorWithPermissions([MessageModerationInterface::PERMISSION]);
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $id = $this->messages->start($ana, null, [$this->handle($luis)], 'Hola');
+        $this->reports->report($luis, $this->firstEntryId($id), ReportReason::Spam, null);
+        $report = (string) MessagingReportModel::query()->value('id');
+
+        $this->assertTrue($this->moderation->dismiss((string) $moderator->id, $report));
+        $this->assertFalse($this->moderation->hide((string) $moderator->id, $report, 'Tarde'));
+
+        $this->assertSame(ReportResolution::NoAction, MessagingReportModel::query()->sole()->resolution);
+        $this->assertNull(MessagingEntryModel::query()->findOrFail($this->firstEntryId($id))->hidden_at);
     }
 
     public function test_dismissing_answers_one_report_and_reads_the_queue_notice_once_nothing_waits(): void
@@ -278,10 +297,28 @@ final class MessageReportsTest extends TestCase
         $this->assertCount(1, app(ConversationReaderInterface::class)->entries($ana, $id, null, null)->entries);
         // The others keep writing
         $this->messages->post($luis, $id, 'Sigo aquí');
+        // Others may still write to her, but she adds nobody
+        $group = $this->messages->start($luis, 'Grupo', [$this->handle($ana)], 'Hola');
+        $this->assertRefused(ConversationRefusedException::BARRED, fn () => $this->messages->addPeople($ana, $group, [$this->handle($eva)]));
 
         $this->travel(8)->days();
         $this->messages->post($ana, $id, 'Ya puedo');
         $this->assertSame(3, MessagingEntryModel::query()->where('conversation_id', $id->value)->count());
+    }
+
+    public function test_messages_are_withdrawn_only_from_an_account_the_moderator_could_edit(): void
+    {
+        $moderator = $this->editorWithPermissions([MessageModerationInterface::PERMISSION]);
+        $admin = UserModel::factory()->admin()->create(['display_name' => 'Administración', 'email_verified_at' => now()]);
+        UserProfileModel::query()->whereKey($admin->id)->update(['visibility' => 'public']);
+        $luis = $this->person('Luis');
+        $id = $this->messages->start($admin, null, [$this->handle($luis)], 'Hola');
+        $this->reports->report($luis, $this->firstEntryId($id), ReportReason::Offensive, null);
+        $report = (string) MessagingReportModel::query()->value('id');
+
+        $this->assertFalse($this->moderation->mayRestrict((string) $moderator->id, (string) $admin->id));
+        $this->assertFalse($this->moderation->restrict((string) $moderator->id, $report, 7, 'No'));
+        $this->assertSame(0, MessagingRestrictionModel::query()->count());
     }
 
     public function test_a_withdrawal_lasts_one_to_ninety_days(): void
@@ -331,6 +368,42 @@ final class MessageReportsTest extends TestCase
         app(MessagingErasureInterface::class)->forget((string) $ana->id);
 
         $this->assertSame(0, MessagingReportModel::query()->count());
+        $this->assertSame(0, MessagingRestrictionModel::query()->count());
+    }
+
+    public function test_erasing_an_account_takes_its_text_out_of_the_copies_of_other_reports(): void
+    {
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $eva = $this->person('Eva');
+        $id = $this->messages->start($ana, 'Grupo', [$this->handle($luis), $this->handle($eva)], 'Lo de Ana');
+        $reported = $this->messages->post($luis, $id, 'Lo de Luis');
+        $this->reports->report($eva, $reported->id, ReportReason::Offensive, null);
+
+        app(MessagingErasureInterface::class)->forget((string) $ana->id);
+
+        $copy = MessagingReportModel::query()->sole()->context ?? [];
+        $this->assertSame([null, 'Lo de Luis'], array_column($copy, 'body'));
+    }
+
+    public function test_resolved_reports_and_ended_withdrawals_are_pruned_after_their_time(): void
+    {
+        $moderator = $this->editorWithPermissions([MessageModerationInterface::PERMISSION]);
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $id = $this->messages->start($ana, null, [$this->handle($luis)], 'Uno');
+        $second = $this->messages->post($ana, $id, 'Dos');
+        $this->reports->report($luis, $this->firstEntryId($id), ReportReason::Spam, null);
+        $this->reports->report($luis, $second->id, ReportReason::Spam, null);
+        $old = (string) MessagingReportModel::query()->where('message_id', $this->firstEntryId($id))->value('id');
+        $this->moderation->dismiss((string) $moderator->id, $old);
+        $this->moderation->restrict((string) $moderator->id, $old, 1, 'x');
+
+        $this->travel(MessagingRules::REPORT_RETENTION_DAYS + 2)->days();
+        $this->assertSame(0, Artisan::call('messages:prune'));
+
+        // The open one waits for an answer however old it is
+        $this->assertSame([$second->id], MessagingReportModel::query()->pluck('message_id')->all());
         $this->assertSame(0, MessagingRestrictionModel::query()->count());
     }
 

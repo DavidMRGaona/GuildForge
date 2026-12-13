@@ -79,6 +79,21 @@ final class MessageReportsPageTest extends TestCase
         $this->assertSame('1', MessageReportsPage::getNavigationBadge());
     }
 
+    public function test_a_forged_call_on_a_report_about_ones_own_message_changes_nothing(): void
+    {
+        $mine = $this->reported($this->moderator);
+        $this->actingAs($this->moderator);
+
+        try {
+            Livewire::test(MessageReportsPage::class)
+                ->callAction(TestAction::make('dismissReport')->table($mine), ['confirmation' => true]);
+        } catch (\Throwable) {
+            // Not found among the rows is as good as refused
+        }
+
+        $this->assertNull($mine->refresh()->resolution);
+    }
+
     public function test_the_copy_shows_the_reported_message_and_its_surroundings(): void
     {
         $report = $this->reported();

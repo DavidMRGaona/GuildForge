@@ -29,11 +29,11 @@ Cada denuncia nueva te llega como aviso en la campana. Por correo solo llega la 
 
 ## Decidir qué hacer
 
-Todas las decisiones piden marcar una casilla de confirmación.
+Todas las decisiones piden marcar una casilla de confirmación. Si otra persona de la moderación responde antes la misma denuncia, la tuya no cambia nada y se te avisa.
 
 - **Ocultar el mensaje**: el texto desaparece para todos y en su lugar se ve «Mensaje ocultado por la moderación». Escribe el motivo: solo lo ve quien escribió el mensaje. Responde a la vez todas las denuncias pendientes de ese mensaje. No se puede deshacer.
 - **No hacer nada**: el mensaje se queda como está y la denuncia queda resuelta. Úsalo cuando no hay nada que corregir.
-- **Retirar los mensajes privados**: quien escribió el mensaje no puede abrir conversaciones ni escribir en ninguna durante los días que elijas, de 1 a 90. Sigue leyendo las suyas y no se le avisa. Pasado el plazo, vuelve a escribir sin que nadie haga nada. Escribe el motivo, que queda guardado con la retirada.
+- **Retirar los mensajes privados**: quien escribió el mensaje no puede abrir conversaciones ni escribir en ninguna durante los días que elijas, de 1 a 90. Sigue leyendo las suyas y no se le avisa. Pasado el plazo, vuelve a escribir sin que nadie haga nada. Escribe el motivo, que queda guardado con la retirada. Solo aparece si puedes editar esa cuenta: por ejemplo, a una cuenta de la administración solo le retira los mensajes otra de la administración.
 
 > [!TIP]
 > Si el mensaje firma un grupo (por ejemplo, la dirección de una campaña), la copia te dice también qué cuenta lo escribió, para que retires los mensajes a esa persona y no al grupo.
@@ -41,7 +41,8 @@ Todas las decisiones piden marcar una casilla de confirmación.
 ## Privacidad
 
 - La copia guarda los mensajes como estaban al denunciar: si alguien borra uno después, la copia no cambia, pero no muestra el texto de los que ya estaban borrados u ocultos.
-- Si se elimina la cuenta de alguien, se borran sus denuncias, las denuncias sobre sus mensajes y sus retiradas.
+- Si se elimina la cuenta de alguien, se borran sus denuncias, las denuncias sobre sus mensajes y sus retiradas, y su texto desaparece de las copias de otras denuncias.
+- Las denuncias resueltas y las retiradas que ya terminaron se borran solas pasados 180 días.
 - Mientras impersonas a otra cuenta no puedes denunciar mensajes, y en el modo «solo mirar» no puedes tomar decisiones aquí.
 
 [[action:filament.admin.pages.mensajes-denunciados|Ir a los mensajes denunciados]]

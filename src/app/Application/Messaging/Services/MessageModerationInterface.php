@@ -32,4 +32,7 @@ interface MessageModerationInterface
      * do not write or open conversations. False when there is no author any more.
      */
     public function restrict(string $actorId, string $reportId, int $days, string $reason): bool;
+
+    /** Whether the actor may withdraw messages from that account (the panel hides the action otherwise). */
+    public function mayRestrict(string $actorId, string $authorId): bool;
 }

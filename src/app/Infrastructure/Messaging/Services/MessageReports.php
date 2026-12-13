@@ -54,8 +54,12 @@ final readonly class MessageReports implements MessageReportsInterface
         $note = $note === null ? '' : trim(LinkedPlainText::withoutInvisible($note));
 
         $first = DB::transaction(function () use ($entry, $reporterId, $reason, $note): bool {
-            // The message's row lock: two reports of one message never both count as the first
-            MessagingEntryModel::query()->whereKey($entry->id)->lockForUpdate()->first();
+            // The message's row lock: two reports of one message never both count as the first. Read
+            // again under it: deleted or hidden meanwhile, there is nothing left to report
+            $entry = MessagingEntryModel::query()->whereKey($entry->id)->lockForUpdate()->first();
+            if (! $entry instanceof MessagingEntryModel || $entry->deleted_at !== null || $entry->hidden_at !== null) {
+                throw ConversationRefusedException::because(ConversationRefusedException::NOT_REPORTABLE);
+            }
             $open = MessagingReportModel::query()->where('message_id', $entry->id)->whereNull('resolution');
             if ((clone $open)->where('reporter_id', $reporterId)->exists()) {
                 throw ConversationRefusedException::because(ConversationRefusedException::ALREADY_REPORTED);
@@ -95,9 +99,10 @@ final readonly class MessageReports implements MessageReportsInterface
 
     /**
      * The message and up to three entries on each side, as they are now: number, kind, text (none for
-     * one deleted or hidden) and who signs, by reference; names are read when the copy is shown.
+     * one deleted or hidden), who signs and which account wrote, by reference; names are read when
+     * the copy is shown. The writer lets erasing an account take its text out of every copy.
      *
-     * @return list<array{number: int, kind: string, body: string|null, signer: string|null, subject: string|null, reported: bool}>
+     * @return list<array{number: int, kind: string, body: string|null, signer: string|null, writer: string|null, subject: string|null, reported: bool}>
      */
     private function frozenCopy(MessagingEntryModel $reported): array
     {
@@ -114,12 +119,15 @@ final readonly class MessageReports implements MessageReportsInterface
         return array_values($entries->map(function (MessagingEntryModel $entry) use ($reported, $signers): array {
             $signer = $entry->participant_id === null ? null : $signers->get($entry->participant_id);
             $shown = $entry->kind === EntryKind::Message && $entry->deleted_at === null && $entry->hidden_at === null;
+            $writer = $entry->author_user_id === null ? null : 'account:'.$entry->author_user_id;
 
             return [
                 'number' => $entry->number,
                 'kind' => $entry->kind->value,
                 'body' => $shown ? $entry->body : null,
-                'signer' => $signer instanceof MessagingParticipantModel ? (string) $this->readers->refOf($signer) : null,
+                // A participant row gone (left, erased) still has the account that wrote it
+                'signer' => $signer instanceof MessagingParticipantModel ? (string) $this->readers->refOf($signer) : $writer,
+                'writer' => $writer,
                 'subject' => $entry->subject_user_id === null ? null : 'account:'.$entry->subject_user_id,
                 'reported' => $entry->id === $reported->id,
             ];
