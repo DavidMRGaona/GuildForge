@@ -8,12 +8,15 @@ use App\Domain\Messaging\Enums\ConversationStatus;
 use App\Domain\Messaging\MessagingRules;
 use App\Infrastructure\Messaging\Services\ConversationService;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
+use App\Infrastructure\Persistence\Eloquent\Models\MessagingReportModel;
+use App\Infrastructure\Persistence\Eloquent\Models\MessagingRestrictionModel;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
 /**
  * Closed conversations (a module's request accepted or rejected, core#905) go 180 days after they
- * were closed, with their entries, reads, notices and mutes.
+ * were closed, with their entries, reads, notices and mutes; resolved reports and withdrawals that
+ * ended go after the same time (core#906).
  */
 final class PruneMessagesCommand extends Command
 {
@@ -34,7 +37,12 @@ final class PruneMessagesCommand extends Command
                 }
             });
 
-        $this->info('Pruned: '.$pruned);
+        // Resolved reports and withdrawals that ended, after the same time (core#906)
+        $before = Carbon::now()->subDays(MessagingRules::REPORT_RETENTION_DAYS);
+        $reports = MessagingReportModel::query()->whereNotNull('resolution')->where('resolved_at', '<', $before)->delete();
+        $restrictions = MessagingRestrictionModel::query()->where('until', '<', $before)->delete();
+
+        $this->info('Pruned: '.$pruned.' conversations, '.$reports.' reports, '.$restrictions.' withdrawals');
 
         return self::SUCCESS;
     }

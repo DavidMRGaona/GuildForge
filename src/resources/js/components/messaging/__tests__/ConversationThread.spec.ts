@@ -332,6 +332,119 @@ describe('ConversationThread', () => {
         wrapper.unmount();
     });
 
+    describe('reporting a message (core#906)', () => {
+        beforeEach(() => {
+            HTMLDialogElement.prototype.showModal = vi.fn();
+            HTMLDialogElement.prototype.close = vi.fn();
+        });
+
+        it('offers «Denunciar» only where the server allows it', async () => {
+            const wrapper = mountThread({
+                handle: handle({
+                    entries: [
+                        entry({ canReport: true }),
+                        entry({ id: 'e2', number: 2, canReport: false }),
+                        entry({ id: 'e3', number: 3, mine: true, author: null, canDelete: true }),
+                    ],
+                    lastNumber: 3,
+                }),
+            });
+
+            const menus = wrapper.findAll('[data-testid="thread-message-menu"]');
+            expect(menus).toHaveLength(2);
+            await menus[0]?.trigger('click');
+            expect(wrapper.find('[data-testid="thread-message-menu-report"]').exists()).toBe(true);
+            expect(wrapper.find('[data-testid="thread-message-menu-delete"]').exists()).toBe(false);
+        });
+
+        it('sends the reason and the note, then stops offering it', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse({ reported: true }, 201));
+            const wrapper = mountThread({
+                handle: handle({ entries: [entry({ canReport: true })] }),
+            });
+
+            await wrapper.find('[data-testid="thread-message-menu"]').trigger('click');
+            await wrapper.find('[data-testid="thread-message-menu-report"]').trigger('click');
+            await flushPromises();
+
+            const submit = document.querySelector<HTMLButtonElement>(
+                '[data-testid="report-submit"]'
+            );
+            expect(submit?.disabled).toBe(true);
+            document
+                .querySelector<HTMLInputElement>('[data-testid="report-reason-harassment"]')
+                ?.click();
+            const note = document.querySelector<HTMLTextAreaElement>('[data-testid="report-note"]');
+            if (note) {
+                note.value = '  Insulta  ';
+                note.dispatchEvent(new Event('input'));
+            }
+            await flushPromises();
+            expect(submit?.disabled).toBe(false);
+            document
+                .querySelector('[data-testid="report-dialog"] form')
+                ?.dispatchEvent(new Event('submit'));
+            await flushPromises();
+
+            const [url, init] = postCalls()[0] ?? [];
+            expect(url).toBe('/mensajes/entradas/e1/denuncias');
+            expect(JSON.parse(String((init as RequestInit).body))).toEqual({
+                reason: 'harassment',
+                note: 'Insulta',
+            });
+            expect(wrapper.find('[data-testid="thread-message-menu"]').exists()).toBe(false);
+            expect(wrapper.text()).toContain('Denuncia enviada');
+        });
+
+        it('shows the server’s refusal in the dialog', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(
+                    { message: 'x', errors: { reason: ['Ya has denunciado este mensaje.'] } },
+                    422
+                )
+            );
+            const wrapper = mountThread({
+                handle: handle({ entries: [entry({ canReport: true })] }),
+            });
+
+            await wrapper.find('[data-testid="thread-message-menu"]').trigger('click');
+            await wrapper.find('[data-testid="thread-message-menu-report"]').trigger('click');
+            await flushPromises();
+            document.querySelector<HTMLInputElement>('[data-testid="report-reason-spam"]')?.click();
+            await flushPromises();
+            document
+                .querySelector('[data-testid="report-dialog"] form')
+                ?.dispatchEvent(new Event('submit'));
+            await flushPromises();
+
+            expect(
+                document.querySelector('[data-testid="report-dialog"] [role="alert"]')?.textContent
+            ).toContain('Ya has denunciado este mensaje.');
+        });
+
+        it('tells only the author why their message was hidden', () => {
+            const wrapper = mountThread({
+                handle: handle({
+                    entries: [
+                        entry({
+                            state: 'hidden',
+                            lines: [],
+                            mine: true,
+                            author: null,
+                            hiddenReason: 'Publicidad',
+                        }),
+                        entry({ id: 'e2', number: 2, state: 'hidden', lines: [] }),
+                    ],
+                    lastNumber: 2,
+                }),
+            });
+
+            const reasons = wrapper.findAll('[data-testid="thread-hidden-reason"]');
+            expect(reasons).toHaveLength(1);
+            expect(reasons[0]?.text()).toBe('Motivo: Publicidad');
+        });
+    });
+
     describe('embedded in a module page (core#905)', () => {
         it('loads the entries of an existing conversation and shows who the viewer writes as', async () => {
             fetchMock.mockResolvedValueOnce(

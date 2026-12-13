@@ -20,6 +20,7 @@ use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\Exceptions\InvalidMessageException;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Messaging\ValueObjects\ParticipantRef;
+use App\Infrastructure\Messaging\Services\MessagingRestrictions;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -156,6 +157,17 @@ final class ContextConversationsTest extends TestCase
         $this->assertSame('/solicitudes/r1', $thread->contextUrl);
         $this->assertSame(['La dirección de la campaña'], array_map(static fn ($person): string => $person->name, $thread->others));
         $this->assertFalse($thread->canManagePeople);
+    }
+
+    public function test_somebody_whose_messages_were_withdrawn_writes_in_no_context_either(): void
+    {
+        $this->messages->postInContext($this->ana, 'example.request', 'r1', 'Hola');
+        app(MessagingRestrictions::class)->restrict((string) $this->director->id, 3, null, null);
+
+        $this->assertRefused(ConversationRefusedException::BARRED, fn () => $this->messages->postInContext($this->director, 'example.request', 'r1', 'Respuesta'));
+        // The rest of the party still answers
+        $this->messages->postInContext($this->codirector, 'example.request', 'r1', 'Respuesta');
+        $this->addToAssertionCount(1);
     }
 
     public function test_membership_is_read_at_each_moment(): void

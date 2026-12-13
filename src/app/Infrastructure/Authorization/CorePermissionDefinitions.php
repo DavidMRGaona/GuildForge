@@ -480,6 +480,15 @@ final class CorePermissionDefinitions
                 description: __('authorization.permission_descriptions.profiles.moderate'),
             ),
 
+            // Reported private messages (core#906): no default role, granted by hand in the role editor
+            new PermissionDefinitionDTO(
+                key: 'messages.moderate',
+                label: __('authorization.permissions.messages.moderate'),
+                resource: 'messages',
+                action: 'moderate',
+                description: __('authorization.permission_descriptions.messages.moderate'),
+            ),
+
             // Bots of the modules (core#875): no default role, granted by hand in the role editor
             new PermissionDefinitionDTO(
                 key: 'bots.manage',

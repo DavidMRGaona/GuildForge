@@ -1,14 +1,14 @@
 ---
 id: core.site.private-messages
 title: Mensajes privados
-summary: Cómo escribir a otras personas del sitio, quién puede leer tus conversaciones, cómo bloquear a alguien y qué avisos te llegan.
+summary: Cómo escribir a otras personas del sitio, quién puede leer tus conversaciones, cómo bloquear a alguien o denunciar un mensaje y qué avisos te llegan.
 category: account
 audience: site
 order: 43
-keywords: [mensajes, mensajes privados, privados, conversaciones, conversación, escribir a alguien, mandar un mensaje, sobre, bandeja, nueva conversación, añadir personas, salir de la conversación, borrar mensaje, bloquear, desbloquear, ignorar, quién puede escribirme, silenciar, avisos de mensajes, no puedo escribir, privacidad]
+keywords: [mensajes, mensajes privados, privados, conversaciones, conversación, escribir a alguien, mandar un mensaje, sobre, bandeja, nueva conversación, añadir personas, salir de la conversación, borrar mensaje, bloquear, desbloquear, ignorar, quién puede escribirme, silenciar, avisos de mensajes, denunciar, denuncia, acoso, spam, mensaje ocultado, moderación, no puedo escribir, privacidad]
 related: [core.account.site-notifications, core.account.mail-preferences, core.site.public-profile]
 ---
-En {{site_name}} puedes escribir mensajes privados a otras personas del sitio. Solo las personas de la conversación la leen: nadie de la administración puede verla, ni desde el panel ni de ninguna otra forma.
+En {{site_name}} puedes escribir mensajes privados a otras personas del sitio. Solo las personas de la conversación la leen: nadie de la administración puede abrirla, ni desde el panel ni de ninguna otra forma. Si denuncias un mensaje, la moderación ve una copia de ese mensaje y de unos pocos de alrededor, nada más.
 
 Tus conversaciones están en **Mensajes**, el sobre de la cabecera, junto a la campana. El número del sobre dice cuántas conversaciones tienes sin leer.
 
@@ -40,6 +40,7 @@ Para evitar abusos, puedes abrir 5 conversaciones nuevas cada 24 horas, y enviar
 Los mensajes van del más antiguo al más reciente. Al abrir la conversación queda leída. Si había muchos mensajes, pulsa **Ver mensajes anteriores** para cargar los de antes.
 
 - **Borrar un mensaje tuyo**: pulsa el menú del mensaje y elige **Borrar mensaje**. El texto desaparece para todos y en su lugar se ve «Mensaje borrado». No se puede deshacer.
+- **Denunciar el mensaje de otra persona**: pulsa el menú del mensaje y elige **Denunciar** (más abajo).
 - El menú **⋯** de la conversación tiene:
   - **Añadir personas**, mientras quepan; una conversación es de 10 personas como máximo;
   - **Silenciar**, para dejar de recibir avisos de esa conversación (más abajo);
@@ -76,9 +77,27 @@ En **Ajustes de la cuenta → Mensajes** eliges quién puede abrir una conversac
 
 Las conversaciones que ya tienes abiertas siguen igual.
 
+## Denunciar un mensaje
+
+Si un mensaje es publicidad, te ofende, te acosa o publica datos personales de otra persona, puedes denunciarlo:
+
+1. Pulsa el menú del mensaje y elige **Denunciar**.
+2. Elige el **Motivo** y, si quieres, explícalo en la nota.
+3. Pulsa **Enviar denuncia**.
+
+La moderación del sitio ve una copia de ese mensaje y de hasta tres antes y tres después, tal como estaban al denunciar. No ve el resto de la conversación, y quien escribió el mensaje no sabe quién lo ha denunciado. Cada mensaje se denuncia una vez por persona.
+
+La moderación puede:
+
+- **ocultar el mensaje**: en su lugar se ve «Mensaje ocultado por la moderación»; solo quien lo escribió ve el motivo;
+- **dejarlo como está**, si no hay nada que corregir;
+- **retirar los mensajes privados** durante unos días a quien lo escribió: sigue leyendo sus conversaciones, pero no puede escribir en ninguna ni abrir otras.
+
+Si alguien te molesta, también puedes **bloquearlo** (más arriba), con denuncia o sin ella.
+
 ## Privacidad
 
-- Solo las personas de una conversación la leen. La administración no tiene ninguna forma de verla.
+- Solo las personas de una conversación la leen. La administración no tiene ninguna forma de abrirla. Solo si alguien denuncia un mensaje, la moderación ve una copia de ese mensaje y de hasta tres antes y tres después.
 - Quien administra el sitio y te impersona no ve tus mensajes ni sus avisos.
 - Las demás personas solo ven tu nombre público y tu avatar, nunca tu correo ni tu nombre de cuenta.
 - Si eliminas tu cuenta, tus mensajes pierden el texto y sales de todas tus conversaciones.

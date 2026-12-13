@@ -11,6 +11,8 @@ use App\Application\Messaging\Services\ConversationPartyRegistryInterface;
 use App\Application\Messaging\Services\ConversationReaderInterface;
 use App\Application\Messaging\Services\ConversationServiceInterface;
 use App\Application\Messaging\Services\ConversationViewInterface;
+use App\Application\Messaging\Services\MessageModerationInterface;
+use App\Application\Messaging\Services\MessageReportsInterface;
 use App\Application\Messaging\Services\MessagingErasureInterface;
 use App\Application\Messaging\Services\MessagingLinksInterface;
 use App\Application\Messaging\Services\MessagingPeopleInterface;
@@ -29,6 +31,8 @@ use App\Infrastructure\Messaging\Services\ConversationParties;
 use App\Infrastructure\Messaging\Services\ConversationReader;
 use App\Infrastructure\Messaging\Services\ConversationService;
 use App\Infrastructure\Messaging\Services\ConversationView;
+use App\Infrastructure\Messaging\Services\MessageModeration;
+use App\Infrastructure\Messaging\Services\MessageReports;
 use App\Infrastructure\Messaging\Services\MessagingErasure;
 use App\Infrastructure\Messaging\Services\MessagingLinks;
 use App\Infrastructure\Messaging\Services\MessagingPeople;
@@ -68,6 +72,8 @@ final class MessagingServiceProvider extends ServiceProvider
         $this->app->bind(ConversationServiceInterface::class, ConversationService::class);
         $this->app->bind(ConversationViewInterface::class, ConversationView::class);
         $this->app->bind(MessagingLinksInterface::class, MessagingLinks::class);
+        $this->app->bind(MessageReportsInterface::class, MessageReports::class);
+        $this->app->bind(MessageModerationInterface::class, MessageModeration::class);
     }
 
     public function boot(): void
@@ -94,6 +100,14 @@ final class MessagingServiceProvider extends ServiceProvider
         RateLimiter::for(
             'messages-blocks',
             static fn (Request $request): Limit => Limit::perMinute(20)->by('user:'.self::key($request))
+        );
+        // Reporting messages (core#906)
+        RateLimiter::for(
+            'messages-reports',
+            static fn (Request $request): array => [
+                Limit::perMinute(MessagingRules::REPORTS_PER_MINUTE)->by('user:'.self::key($request)),
+                Limit::perHour(MessagingRules::REPORTS_PER_HOUR)->by('user-hour:'.self::key($request)),
+            ]
         );
         // The counter of the header, asked with the bell's
         RateLimiter::for(

@@ -31,6 +31,8 @@ return [
         'unavailable' => 'This conversation is not available right now.',
         'limit' => 'This conversation has reached its maximum of messages.',
         'nobody_to_read' => 'Nobody can read this conversation right now.',
+        'not_reportable' => 'You cannot report this message.',
+        'already_reported' => 'You already reported this message; the moderation is looking at it.',
     ],
     'invalid' => [
         'blank_body' => 'Write a message.',
@@ -54,5 +56,19 @@ return [
     'context' => [
         'unavailable' => 'Conversation not available',
         'party_unavailable' => 'Participant not available',
+    ],
+    'reports' => [
+        'notice_title' => 'A private message was reported',
+        'notice_body' => 'Somebody reported a private message. Review it in the panel, in «Reported messages».',
+        'notice_action' => 'Review the reports',
+        'subject_label' => 'Reported private message',
+        'subject_type' => 'Report',
+        'reasons' => [
+            'spam' => 'Advertising or spam',
+            'offensive' => 'Offensive content',
+            'harassment' => 'Harassment',
+            'personal_data' => 'Somebody else’s personal data',
+            'other' => 'Another reason',
+        ],
     ],
 ];

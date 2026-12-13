@@ -95,6 +95,8 @@ export interface RouteDefinitions {
         addPeople: (id: string) => string;
         leave: (id: string) => string;
         deleteEntry: (entryId: string) => string;
+        /** Report somebody else's message to the moderation (core#906) */
+        reportEntry: (entryId: string) => string;
         /** «Quién puede escribirme» (core#903) */
         preference: string;
         /** Mute (POST) or unmute (DELETE) a conversation's notices (core#904) */
@@ -221,6 +223,8 @@ const routes: RouteDefinitions = {
         addPeople: (id: string) => `/mensajes/${encodeURIComponent(id)}/personas`,
         leave: (id: string) => `/mensajes/${encodeURIComponent(id)}/salir`,
         deleteEntry: (entryId: string) => `/mensajes/entradas/${encodeURIComponent(entryId)}`,
+        reportEntry: (entryId: string) =>
+            `/mensajes/entradas/${encodeURIComponent(entryId)}/denuncias`,
         preference: '/mensajes/preferencia',
         mute: (id: string) => `/mensajes/${encodeURIComponent(id)}/silenciar`,
         block: (id: string) => `/mensajes/${encodeURIComponent(id)}/bloquear`,

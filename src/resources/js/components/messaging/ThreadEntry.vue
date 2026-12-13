@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { DeepReadonly } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
-import { Trash2 } from '@lucide/vue';
+import { Flag, Trash2 } from '@lucide/vue';
 import ActionsMenu from '@/components/messaging/ActionsMenu.vue';
 import MessageLines from '@/components/messaging/MessageLines.vue';
 import PersonAvatar from '@/components/messaging/PersonAvatar.vue';
@@ -34,6 +34,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
     delete: [];
+    report: [];
 }>();
 
 const { t, locale } = useI18n();
@@ -70,18 +71,32 @@ const note = computed(() => {
 
     return t('messaging.thread.closed');
 });
-const menuItems = computed(() =>
-    props.entry.mine && props.entry.state === 'shown' && props.entry.canDelete
-        ? [
-              {
-                  key: 'delete' as const,
-                  label: t('messaging.thread.delete'),
-                  icon: Trash2,
-                  danger: true,
-              },
-          ]
-        : []
-);
+type EntryMenuKey = 'delete' | 'report';
+const menuItems = computed(() => {
+    const items: { key: EntryMenuKey; label: string; icon: typeof Trash2; danger?: boolean }[] = [];
+    if (props.entry.mine && props.entry.state === 'shown' && props.entry.canDelete) {
+        items.push({
+            key: 'delete',
+            label: t('messaging.thread.delete'),
+            icon: Trash2,
+            danger: true,
+        });
+    }
+    // Somebody else's message, to the moderation (core#906)
+    if (props.entry.canReport === true) {
+        items.push({ key: 'report', label: t('messaging.thread.report'), icon: Flag });
+    }
+
+    return items;
+});
+
+function onMenu(key: EntryMenuKey): void {
+    if (key === 'delete') {
+        emit('delete');
+    } else {
+        emit('report');
+    }
+}
 </script>
 
 <template>
@@ -139,7 +154,7 @@ const menuItems = computed(() =>
                     :items="menuItems"
                     :busy="busy"
                     test-id="thread-message-menu"
-                    @select="emit('delete')"
+                    @select="onMenu"
                 />
             </div>
             <p
@@ -163,9 +178,19 @@ const menuItems = computed(() =>
                 <p v-if="entry.state === 'deleted'" class="text-sm" data-testid="thread-deleted">
                     {{ t('messaging.thread.deleted') }}
                 </p>
-                <p v-else-if="entry.state === 'hidden'" class="text-sm" data-testid="thread-hidden">
-                    {{ t('messaging.thread.hidden') }}
-                </p>
+                <template v-else-if="entry.state === 'hidden'">
+                    <p class="text-sm" data-testid="thread-hidden">
+                        {{ t('messaging.thread.hidden') }}
+                    </p>
+                    <!-- Only its author is told why (core#906) -->
+                    <p
+                        v-if="entry.hiddenReason"
+                        class="mt-1 text-xs not-italic text-base-secondary"
+                        data-testid="thread-hidden-reason"
+                    >
+                        {{ t('messaging.thread.hiddenReason', { reason: entry.hiddenReason }) }}
+                    </p>
+                </template>
                 <MessageLines v-else :lines="entry.lines" />
             </div>
         </div>

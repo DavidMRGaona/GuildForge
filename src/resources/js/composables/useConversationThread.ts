@@ -6,6 +6,7 @@ import { messagingRequest } from '@/utils/messagingApi';
 import type {
     ConversationHandle,
     MessageEntry,
+    MessageReportReason,
     ThreadEntriesPage,
     ThreadHandle,
 } from '@/types/messaging';
@@ -30,6 +31,12 @@ export interface UseConversationThreadReturn {
     loadOlder: () => Promise<boolean>;
     send: (body: string) => Promise<SendOutcome>;
     remove: (entryId: string) => Promise<boolean>;
+    /** Reports somebody else's message (core#906); the server's words when it refuses. */
+    report: (
+        entryId: string,
+        reason: MessageReportReason,
+        note: string
+    ) => Promise<{ reported: true } | { reported: false; message: string | null }>;
     /** The entries up to `through` were seen: tells the server once the number grew. */
     markRead: (through: number) => Promise<void>;
 }
@@ -274,6 +281,36 @@ export function useConversationThread(
         return true;
     }
 
+    async function report(
+        entryId: string,
+        reason: MessageReportReason,
+        note: string
+    ): Promise<{ reported: true } | { reported: false; message: string | null }> {
+        const answer = await messagingRequest<unknown>(
+            routes.messages.reportEntry(entryId),
+            'POST',
+            {
+                reason,
+                note: note === '' ? null : note,
+            }
+        );
+        if (answer.ok) {
+            entries.value = entries.value.map((entry) =>
+                entry.id === entryId ? { ...entry, canReport: false } : entry
+            );
+
+            return { reported: true };
+        }
+
+        return {
+            reported: false,
+            message:
+                answer.status === 422
+                    ? (answer.errorFor('reason') ?? answer.errorFor('note'))
+                    : null,
+        };
+    }
+
     async function markRead(through: number): Promise<void> {
         if (through <= markedThrough) {
             return;
@@ -314,6 +351,7 @@ export function useConversationThread(
         loadOlder,
         send,
         remove,
+        report,
         markRead,
     };
 }

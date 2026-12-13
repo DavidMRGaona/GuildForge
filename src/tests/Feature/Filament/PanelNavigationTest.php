@@ -82,6 +82,7 @@ final class PanelNavigationTest extends TestCase
         $this->assertSame([
             '' => ['Escritorio'],
             'Contenido' => ['Eventos', 'Artículos', 'Galerías', 'Biblioteca de medios', 'Guías de ayuda'],
+            'Comunicación' => ['Mensajes denunciados'],
             'Personas' => ['Usuarios', 'Roles', 'Bots'],
             'Sitio web' => ['Hero slides', 'Navegación', 'Pie de página', 'Nosotros', 'Páginas legales'],
             'Catálogos' => ['Etiquetas'],

@@ -35,6 +35,7 @@ return [
         'pages' => 'Pages',
         'footer' => 'Footer',
         'profiles' => 'Public profiles',
+        'messages' => 'Private messages',
         'bots' => 'Bots',
     ],
 
@@ -157,12 +158,18 @@ return [
         'profiles' => [
             'moderate' => 'Reset public profiles',
         ],
+        'messages' => [
+            'moderate' => 'Moderate reported private messages',
+        ],
         'bots' => [
             'manage' => 'Manage bots',
         ],
     ],
 
     'permission_descriptions' => [
+        'messages' => [
+            'moderate' => 'See the copy of reported private messages, hide them and withdraw private messages from an account. It never gives access to the conversations.',
+        ],
         'events' => [
             'propose' => 'Only counts when access to event proposals is «With the permission».',
             'publish_proposals_directly' => 'Submitting an event proposal publishes it without review.',

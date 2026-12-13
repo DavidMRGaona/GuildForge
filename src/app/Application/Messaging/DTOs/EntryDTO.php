@@ -39,6 +39,10 @@ final readonly class EntryDTO
         public ?string $party = null,
         /** Who of the party wrote it: only for the other members of that party */
         public ?PersonDTO $writtenBy = null,
+        /** «Denunciar» (core#906): somebody else's message, shown, not reported yet by the reader */
+        public bool $canReport = false,
+        /** Why the moderation hid it: only its author is told */
+        public ?string $hiddenReason = null,
     ) {}
 
     /**
@@ -59,6 +63,8 @@ final readonly class EntryDTO
             'canDelete' => $this->canDelete,
             'party' => $this->party,
             'writtenBy' => $this->writtenBy?->toArray(),
+            'canReport' => $this->canReport,
+            'hiddenReason' => $this->hiddenReason,
         ];
     }
 }
