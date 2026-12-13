@@ -11,10 +11,12 @@ import { useOnNavigate } from '@/composables/useOnNavigate';
 import { useFitsWithoutOverflow } from '@/composables/useFitsWithoutOverflow';
 import { useSiteLogo } from '@/composables/useSiteLogo';
 import { useBellVisible } from '@/composables/useSiteNotifications';
+import { useMessagesEnvelopeVisible } from '@/composables/useMessagesCounter';
 import SearchPanel from '@/components/search/SearchPanel.vue';
 import TheNavigation from './TheNavigation.vue';
 import UserDropdown from './UserDropdown.vue';
 import NotificationBell from './NotificationBell.vue';
+import MessagesEnvelope from './MessagesEnvelope.vue';
 import AuthLinks from './AuthLinks.vue';
 
 const { t } = useI18n();
@@ -37,7 +39,12 @@ const headerRow = useTemplateRef<HTMLElement>('headerRow');
 const brand = useTemplateRef<HTMLElement>('brand');
 const fitsFullBar = useFitsWithoutOverflow(
     headerRow,
-    () => [page.props.navigation, page.props.auth, appStore.isThemeToggleVisible],
+    () => [
+        page.props.navigation,
+        page.props.auth,
+        page.props.messaging === null || page.props.messaging === undefined,
+        appStore.isThemeToggleVisible,
+    ],
     [brand]
 );
 
@@ -58,6 +65,9 @@ const appName = computed(() => page.props.appName as string);
 
 // The bell (core#491): signed in, and not while the account must verify its email
 const showBell = useBellVisible();
+// The envelope of private messages (core#902): where the bell shows, while `messaging` is not null
+const envelopeVisible = useMessagesEnvelopeVisible();
+const showEnvelope = computed(() => showBell.value && envelopeVisible.value);
 const { logo: currentLogo, markFailed: markLogoFailed } = useSiteLogo();
 
 function toggleMobileMenu(): void {
@@ -215,6 +225,7 @@ function selectTheme(mode: ThemeMode): void {
                         </div>
                     </div>
 
+                    <MessagesEnvelope v-if="showEnvelope" />
                     <NotificationBell v-if="showBell" />
 
                     <!-- Auth: User dropdown or login/register links -->
@@ -224,6 +235,7 @@ function selectTheme(mode: ThemeMode): void {
 
                 <!-- Mobile menu button, with the bell beside it so it never hides in the menu -->
                 <div class="flex items-center gap-1" :class="{ 'md:hidden': fitsFullBar }">
+                    <MessagesEnvelope v-if="showEnvelope" />
                     <NotificationBell
                         v-if="showBell"
                         panel-id="site-notifications-panel-narrow"

@@ -71,6 +71,27 @@ export interface RouteDefinitions {
         unread: (id: string) => string;
         hide: (id: string) => string;
     };
+    // Private messages (core#902)
+    messages: {
+        index: string;
+        /** The «Sin leer» filter of the list */
+        unread: string;
+        create: string;
+        /** «Nueva conversación» with somebody already chosen (`?para=<handle>`) */
+        createFor: (handle: string) => string;
+        store: string;
+        count: string;
+        people: string;
+        show: (id: string) => string;
+        /** Older entries (before number `n`) or newer ones (after it) */
+        entriesBefore: (id: string, number: number) => string;
+        entriesAfter: (id: string, number: number) => string;
+        post: (id: string) => string;
+        read: (id: string) => string;
+        addPeople: (id: string) => string;
+        leave: (id: string) => string;
+        deleteEntry: (entryId: string) => string;
+    };
 
     // Proposals of events and articles from the web (core#579)
     proposals: {
@@ -166,6 +187,25 @@ const routes: RouteDefinitions = {
         read: (id: string) => `/avisos/${id}/leido`,
         unread: (id: string) => `/avisos/${id}/no-leido`,
         hide: (id: string) => `/avisos/${id}/ocultar`,
+    },
+    messages: {
+        index: '/mensajes',
+        unread: '/mensajes?filtro=sin-leer',
+        create: '/mensajes/nueva',
+        createFor: (handle: string) => `/mensajes/nueva?para=${encodeURIComponent(handle)}`,
+        store: '/mensajes',
+        count: '/mensajes/contador',
+        people: '/mensajes/personas',
+        show: (id: string) => `/mensajes/${encodeURIComponent(id)}`,
+        entriesBefore: (id: string, number: number) =>
+            `/mensajes/${encodeURIComponent(id)}/entradas?antes=${number}`,
+        entriesAfter: (id: string, number: number) =>
+            `/mensajes/${encodeURIComponent(id)}/entradas?despues=${number}`,
+        post: (id: string) => `/mensajes/${encodeURIComponent(id)}`,
+        read: (id: string) => `/mensajes/${encodeURIComponent(id)}/leido`,
+        addPeople: (id: string) => `/mensajes/${encodeURIComponent(id)}/personas`,
+        leave: (id: string) => `/mensajes/${encodeURIComponent(id)}/salir`,
+        deleteEntry: (entryId: string) => `/mensajes/entradas/${encodeURIComponent(entryId)}`,
     },
 
     // Proposals

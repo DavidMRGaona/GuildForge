@@ -135,6 +135,8 @@ final class MessagesController extends Controller
                 'maxLength' => $thread->write->maxLength,
             ],
             'canAddPeople' => $thread->canManagePeople && $this->startRefusal($user) === null,
+            // The person and the others take part of the room
+            'roomLeft' => max(0, MessagingRules::MAX_PARTICIPANTS - 1 - count($thread->others)),
             'seo' => $this->seo->forPage(new SeoPageDTO(title: (string) __('messaging.title'), noindex: true))->toArray(),
         ]);
     }

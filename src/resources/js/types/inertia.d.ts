@@ -4,6 +4,7 @@ import type { RealtimeSharedProps } from './realtime';
 import type { WebPushSharedProps } from './webPush';
 import type { ImpersonationSharedProps } from './impersonation';
 import type { SiteNotificationsSharedProps } from './siteNotifications';
+import type { MessagingSharedProps } from './messaging';
 import type { ModuleSlots } from './slots';
 
 interface ThemeSettings {
@@ -32,6 +33,11 @@ declare module '@inertiajs/vue3' {
         };
         /** Unread notices of the bell (core#491); null for guests. */
         siteNotifications: SiteNotificationsSharedProps | null;
+        /**
+         * Conversations with unread messages (core#902); null hides the envelope (guest, email to
+         * verify, impersonating, a failure, or free conversations off and none of the person's).
+         */
+        messaging: MessagingSharedProps | null;
         realtime: RealtimeSharedProps | null;
         /** Browser push notifications (core#803); null while off, for guests and while impersonating. */
         webPush: WebPushSharedProps | null;

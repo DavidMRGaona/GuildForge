@@ -77,6 +77,7 @@ final class MessagesEndpointsTest extends TestCase
                 ->where('conversation.others.0.name', 'Ana')
                 ->where('thread.entries.0.lines.0.1.href', 'https://example.com')
                 ->where('thread.canWrite', true)
+                ->where('roomLeft', 8)
                 ->where('messaging.unread', 0));
     }
 
