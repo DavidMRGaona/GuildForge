@@ -20,5 +20,11 @@ interface MessagingPreferencesInterface
      */
     public function whoCanWriteAmong(array $userIds): array;
 
+    /**
+     * The person's own choice, to show it to them: a read failure throws instead of answering
+     * `nobody`, so their settings never show (and save over) a value they did not choose.
+     */
+    public function whoCanWriteOrFail(string $userId): WhoCanWrite;
+
     public function save(string $userId, WhoCanWrite $whoCanWrite): void;
 }

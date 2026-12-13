@@ -26,6 +26,7 @@ use App\Infrastructure\Profiles\Services\PublicProfileService;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\Encrypter;
+use Throwable;
 
 final readonly class PersonalMessaging implements PersonalMessagingInterface
 {
@@ -55,7 +56,7 @@ final readonly class PersonalMessaging implements PersonalMessagingInterface
         }
 
         return new PersonalMessagingDTO(
-            whoCanWrite: $this->preferences->whoCanWrite($id)->value,
+            whoCanWrite: $this->preferences->whoCanWriteOrFail($id)->value,
             siteOpenTo: $this->settings->openTo()->value,
             blocked: $blocked,
         );
@@ -94,13 +95,19 @@ final readonly class PersonalMessaging implements PersonalMessagingInterface
     public function canBlockIn(Authenticatable $person, ConversationId $conversation): bool
     {
         $id = (string) $person->getAuthIdentifier();
-        if (! $this->access->canRead($id, $conversation)) {
+
+        try {
+            if (! $this->access->canRead($id, $conversation)) {
+                return false;
+            }
+
+            $other = $this->onlyOtherIn($id, $conversation);
+
+            return $other !== null && $this->blocks->blockedAmong($id, [$other]) === [];
+        } catch (Throwable) {
+            // Only whether to offer it: the thread shows without the option
             return false;
         }
-
-        $other = $this->onlyOtherIn($id, $conversation);
-
-        return $other !== null && $this->blocks->blockedAmong($id, [$other]) === [];
     }
 
     /**

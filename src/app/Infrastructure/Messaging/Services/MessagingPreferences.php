@@ -45,6 +45,11 @@ final readonly class MessagingPreferences implements MessagingPreferencesInterfa
         return $preferences;
     }
 
+    public function whoCanWriteOrFail(string $userId): WhoCanWrite
+    {
+        return WhoCanWrite::fromStored(DB::table('messaging_preferences')->where('user_id', strtolower($userId))->value('who_can_write'));
+    }
+
     public function save(string $userId, WhoCanWrite $whoCanWrite): void
     {
         $now = Carbon::now();

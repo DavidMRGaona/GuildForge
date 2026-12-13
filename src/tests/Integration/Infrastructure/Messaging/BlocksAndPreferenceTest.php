@@ -106,6 +106,7 @@ final class BlocksAndPreferenceTest extends TestCase
 
         $blocks->block((string) $ana->id, strtoupper((string) $luis->id));
         $blocks->block((string) $ana->id, (string) $ana->id);
+        $blocks->block((string) $ana->id, '0193b3c2-7a5e-7d11-9c2f-3a4b5c6d7e8f');
         $blocks->block((string) $eva->id, (string) $luis->id);
 
         $this->assertSame([(string) $luis->id], $blocks->blockedBy((string) $ana->id));

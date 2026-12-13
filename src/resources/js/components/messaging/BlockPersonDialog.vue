@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
@@ -18,6 +19,13 @@ interface Props {
 
 const props = defineProps<Props>();
 const open = defineModel<boolean>({ required: true });
+/** The name as it was when the dialog opened: it stays while the dialog closes after blocking. */
+const shownName = ref(props.name);
+watch(open, (isOpen) => {
+    if (isOpen) {
+        shownName.value = props.name;
+    }
+});
 const busy = defineModel<boolean>('busy', { default: false });
 
 const { t } = useI18n();
@@ -63,7 +71,7 @@ function block(): void {
 <template>
     <ConfirmDialog
         v-model="open"
-        :title="t('messaging.show.blockTitle', { name })"
+        :title="t('messaging.show.blockTitle', { name: shownName })"
         :message="t('messaging.show.blockMessage')"
         :confirm-label="t('messaging.show.blockConfirm')"
         :cancel-label="t('messaging.show.cancel')"

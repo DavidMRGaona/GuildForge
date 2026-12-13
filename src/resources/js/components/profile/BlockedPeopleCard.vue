@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { nextTick, ref, useTemplateRef } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { Ban } from '@lucide/vue';
@@ -25,6 +25,9 @@ const props = withDefaults(defineProps<Props>(), { locked: false });
 const { t } = useI18n();
 const routes = useRoutes();
 const notifications = useNotifications();
+
+/** The card's title: focus goes there once a row is gone, never to the page's start. */
+const title = useTemplateRef<HTMLElement>('title');
 
 /** Key of the row being unblocked, so only its button shows the spinner. */
 const pending = ref<string | null>(null);
@@ -55,8 +58,10 @@ function unblock(person: BlockedPerson): void {
         onStart: () => {
             pending.value = person.key;
         },
-        onSuccess: () =>
-            notifications.success(t('messaging.settings.unblocked', { name: person.name })),
+        onSuccess: () => {
+            notifications.success(t('messaging.settings.unblocked', { name: person.name }));
+            void nextTick(() => title.value?.focus());
+        },
         onError: fail,
         onHttpException: fail,
         onNetworkError: fail,
@@ -76,7 +81,12 @@ function unblock(person: BlockedPerson): void {
                 >
                     <Ban class="h-5 w-5" aria-hidden="true" />
                 </div>
-                <h2 id="messaging-blocked-title" class="text-lg font-semibold text-base-primary">
+                <h2
+                    id="messaging-blocked-title"
+                    ref="title"
+                    tabindex="-1"
+                    class="focus:outline-none text-lg font-semibold text-base-primary"
+                >
                     {{ t('messaging.settings.blockedTitle') }}
                 </h2>
             </div>
@@ -95,8 +105,8 @@ function unblock(person: BlockedPerson): void {
 
             <ul v-else class="mt-4 rounded-lg border border-default">
                 <li
-                    v-for="person in people"
-                    :key="person.key"
+                    v-for="(person, index) in people"
+                    :key="`${index}-${person.name}`"
                     class="flex flex-col gap-3 border-default p-4 not-first:border-t sm:flex-row sm:items-center sm:justify-between"
                     :data-blocked="person.key"
                 >

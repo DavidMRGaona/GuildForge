@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Messaging\Services;
 
 use App\Domain\Activity\ActivityIdentifierRule;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,12 @@ final class MessagingBlocks
     {
         [$blockerId, $blockedId] = [$this->id($blockerId), $this->id($blockedId)];
         if ($blockerId === null || $blockedId === null || $blockerId === $blockedId) {
+            return;
+        }
+
+        // An id with no account behind would break the foreign key and, on PostgreSQL, the caller's
+        // whole transaction: nothing to block then. Bots are never blocked either (the scope)
+        if (UserModel::withTrashed()->whereKey([$blockerId, $blockedId])->count() !== 2) {
             return;
         }
 
