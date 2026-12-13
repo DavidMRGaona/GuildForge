@@ -125,6 +125,10 @@ export function useConversationThread(
         loadingOlder.value = true;
         loadFailed.value = false;
         const answer = await messagingRequest<unknown>(routes.messages.entries(id));
+        // Another conversation took its place meanwhile: this answer is not its
+        if (currentId.value !== id) {
+            return;
+        }
         loadingOlder.value = false;
         if (!answer.ok || !isEntriesPage(answer.data)) {
             loadFailed.value = true;
@@ -151,6 +155,8 @@ export function useConversationThread(
                 }
                 entries.value = [];
                 hasOlder.value = false;
+                loadingOlder.value = false;
+                loadFailed.value = false;
                 // Nothing of it is read until it shows
                 markedThrough = 0;
                 currentId.value = current.conversationId;
@@ -190,6 +196,9 @@ export function useConversationThread(
             routes.messages.entriesBefore(id, first.number)
         );
         loadingOlder.value = false;
+        if (currentId.value !== id) {
+            return false;
+        }
         if (!answer.ok || !isEntriesPage(answer.data)) {
             olderFailed.value = true;
 

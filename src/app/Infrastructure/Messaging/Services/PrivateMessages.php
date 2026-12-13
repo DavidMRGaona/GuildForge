@@ -148,6 +148,11 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             if ($this->readers->othersThan($writerId, $participant) === []) {
                 throw ConversationRefusedException::because($type === null ? ConversationRefusedException::ALONE : ConversationRefusedException::NOBODY_TO_READ);
             }
+            // Closed between the check and the lock (a module's close(), or its isOpen() turning false)
+            if ($row->status === ConversationStatus::Closed
+                || ($type !== null && $this->contexts->isOpen($type, (string) $row->context_id) !== true)) {
+                throw ConversationRefusedException::because(ConversationRefusedException::CLOSED);
+            }
             // Another message taking the last room between the check and the lock
             if ($type !== null && ConversationAccess::roomLeft($this->contexts->maxMessages($type), $row->id) === 0) {
                 throw ConversationRefusedException::because(ConversationRefusedException::LIMIT);
@@ -195,9 +200,15 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
     public function postInContext(Authenticatable $author, string $type, string $contextId, string $body): EntryDTO
     {
         $writer = $this->writer($author);
-        $conversation = $this->conversations->openFor((string) $writer->id, $type, $contextId);
+        // The text first: a refused message never leaves an empty conversation behind
+        MessageBody::fromInput($body, max(1, $this->contexts->maxBodyLength($type)));
 
-        return $this->post($writer, $conversation, $body);
+        // Opening and writing go together: any refusal of the message takes the new conversation back
+        return DB::transaction(function () use ($writer, $type, $contextId, $body): EntryDTO {
+            $conversation = $this->conversations->openFor((string) $writer->id, $type, $contextId);
+
+            return $this->post($writer, $conversation, $body);
+        });
     }
 
     public function addPeople(Authenticatable $actor, ConversationId $conversation, array $handles): void

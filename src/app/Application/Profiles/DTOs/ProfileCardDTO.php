@@ -46,7 +46,7 @@ final readonly class ProfileCardDTO
     /**
      * The JSON of `GET /miembros/{handle}/tarjeta` (docs/modules/profile-sections.md → Profile card).
      *
-     * @return array{handle: string, publicName: string|null, url: string, avatarUrl: string|null, bannerUrl: string|null, memberSince: string|null, showsMembership: bool, isOwner: bool, stats: list<array{key: string, label: string, value: int, url: string|null}>, badges: list<array{key: string, label: string, description: string, icon: string, colour: string, imageUrl: string|null, url: string|null}>}
+     * @return array{handle: string, publicName: string|null, url: string, avatarUrl: string|null, bannerUrl: string|null, memberSince: string|null, showsMembership: bool, isOwner: bool, stats: list<array{key: string, label: string, value: int, url: string|null}>, badges: list<array{key: string, label: string, description: string, icon: string, colour: string, imageUrl: string|null, url: string|null}>, messageUrl: string|null}
      */
     public function toArray(): array
     {

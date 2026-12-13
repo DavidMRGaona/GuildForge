@@ -31,6 +31,9 @@ final class ConversationParties
     /** @var array<string, list<ParticipantRef>> user id => parties */
     private array $partiesOf = [];
 
+    /** @var array<string, string|null> «type|id» => label */
+    private array $labels = [];
+
     private readonly DailyWarnings $warnings;
 
     public function __construct(
@@ -72,8 +75,14 @@ final class ConversationParties
             return $this->partiesOf[$userId];
         }
 
+        $types = $this->registry->types();
+        // No module offers parties: nothing to ask on every page (the header's counter reads this)
+        if ($types === []) {
+            return $this->partiesOf[$userId] = [];
+        }
+
         $refs = [];
-        foreach ($this->registry->types() as $type) {
+        foreach ($types as $type) {
             /** @var array<mixed> $ids a module's answer, checked rather than trusted */
             $ids = $this->ask($type, 'parties_of', static fn (ConversationPartyInterface $party): array => $party->partiesOf($userId)) ?? [];
             foreach ($ids as $id) {
@@ -93,6 +102,16 @@ final class ConversationParties
 
     /** How it signs before the other side; null when the party cannot be read. */
     public function label(string $type, string $id): ?string
+    {
+        $key = $type.'|'.$id;
+        if (array_key_exists($key, $this->labels)) {
+            return $this->labels[$key];
+        }
+
+        return $this->labels[$key] = $this->askLabel($type, $id);
+    }
+
+    private function askLabel(string $type, string $id): ?string
     {
         $label = $this->ask($type, 'label', static fn (ConversationPartyInterface $party): string => $party->label($id));
         if (! is_string($label)) {

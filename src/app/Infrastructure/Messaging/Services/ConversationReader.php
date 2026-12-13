@@ -250,16 +250,20 @@ final readonly class ConversationReader implements ConversationReaderInterface
 
         /** @var array<string, list<MessagingParticipantModel>> $others conversation id => participants on other sides, by joining order */
         $others = [];
+        /** @var array<string, true> $ownRows participant rows the person reads through */
+        $ownRows = [];
         $ownParties = $this->readers->partiesByType($userId);
         MessagingParticipantModel::query()
             ->whereIn('conversation_id', $ids)
             ->orderBy('joined_at')
             ->get()
-            ->each(function (MessagingParticipantModel $participant) use (&$others, $userId, $ownParties): void {
+            ->each(function (MessagingParticipantModel $participant) use (&$others, &$ownRows, $userId, $ownParties): void {
                 $own = $participant->kind === ParticipantKind::Account
                     ? $participant->user_id === $userId
                     : in_array((string) $participant->party_id, $ownParties[(string) $participant->party_type] ?? [], true);
-                if (! $own) {
+                if ($own) {
+                    $ownRows[$participant->id] = true;
+                } else {
                     $others[$participant->conversation_id][] = $participant;
                 }
             });
@@ -284,12 +288,12 @@ final readonly class ConversationReader implements ConversationReaderInterface
                     });
                 }
             })
-            ->get(['conversation_id', 'number', 'author_user_id', 'body', 'deleted_at', 'hidden_at'])
+            ->get(['conversation_id', 'number', 'participant_id', 'author_user_id', 'body', 'deleted_at', 'hidden_at'])
             ->each(function (MessagingEntryModel $entry) use (&$last): void {
                 $last[$entry->conversation_id] = $entry;
             });
 
-        return array_map(function (object $row) use ($others, $people, $last, $userId): ConversationSummaryDTO {
+        return array_map(function (object $row) use ($others, $people, $last, $userId, $ownRows): ConversationSummaryDTO {
             $id = (string) $row->id;
             $list = $others[$id] ?? [];
             $message = $last[$id] ?? null;
@@ -308,7 +312,9 @@ final readonly class ConversationReader implements ConversationReaderInterface
                 morePeople: max(0, count($list) - self::PEOPLE_IN_ROW),
                 preview: $preview,
                 previewState: $state,
-                previewMine: $message?->author_user_id === $userId,
+                // One's own, or one's party's (core#905)
+                previewMine: $message instanceof MessagingEntryModel
+                    && ($message->author_user_id === $userId || isset($ownRows[(string) $message->participant_id])),
                 lastActivityAt: $row->last_activity_at === null ? null : Carbon::parse($row->last_activity_at)->toIso8601String(),
                 unread: (int) ($row->has_unread ?? 0) > 0,
                 contextLabel: $isContext ? $this->contexts->label($type) : null,

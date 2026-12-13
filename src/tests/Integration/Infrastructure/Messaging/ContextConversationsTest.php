@@ -93,6 +93,26 @@ final class ContextConversationsTest extends TestCase
         $this->assertSame(1, MessagingConversationModel::query()->count());
     }
 
+    public function test_a_refused_first_message_leaves_no_conversation_behind(): void
+    {
+        try {
+            $this->messages->postInContext($this->ana, 'example.request', 'r1', '   ');
+            $this->fail('A blank message was taken.');
+        } catch (InvalidMessageException) {
+            $this->assertSame(0, MessagingConversationModel::query()->count());
+        }
+
+        $this->context->open['r1'] = false;
+        $this->assertRefused(ConversationRefusedException::CLOSED, fn () => $this->messages->postInContext($this->ana, 'example.request', 'r1', 'Hola'));
+        $this->assertSame(0, MessagingConversationModel::query()->count());
+    }
+
+    public function test_an_unknown_thing_answers_like_one_the_person_takes_no_part_in(): void
+    {
+        $this->expectException(ConversationNotFoundException::class);
+        $this->messages->postInContext($this->ana, 'example.request', 'nope', 'Hola');
+    }
+
     public function test_somebody_the_thing_does_not_count_never_opens_or_reads_it(): void
     {
         $stranger = UserModel::factory()->create(['display_name' => 'Fuera']);

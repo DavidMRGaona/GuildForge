@@ -29,7 +29,7 @@ final readonly class ProfileHeaderDTO
     ) {}
 
     /**
-     * @return array{handle: string, publicName: string|null, avatarPublicId: string|null, bannerPublicId: string|null, memberSince: string|null, showsMembership: bool, isOwner: bool, badges: list<array{key: string, label: string, description: string, icon: string, colour: string, imageUrl: string|null, url: string|null}>}
+     * @return array{handle: string, publicName: string|null, avatarPublicId: string|null, bannerPublicId: string|null, memberSince: string|null, showsMembership: bool, isOwner: bool, badges: list<array{key: string, label: string, description: string, icon: string, colour: string, imageUrl: string|null, url: string|null}>, messageUrl: string|null}
      */
     public function toArray(): array
     {

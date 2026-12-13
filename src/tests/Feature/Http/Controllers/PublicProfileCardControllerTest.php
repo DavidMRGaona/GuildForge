@@ -93,6 +93,7 @@ final class PublicProfileCardControllerTest extends TestCase
                 'isOwner' => false,
                 'stats' => [],
                 'badges' => [],
+                'messageUrl' => null,
             ]);
     }
 

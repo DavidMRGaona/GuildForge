@@ -91,6 +91,7 @@ final class ProfileRendererTest extends TestCase
             'showsMembership' => false,
             'isOwner' => false,
             'badges' => [],
+            'messageUrl' => null,
         ], $profile->header->toArray());
 
         $encoded = (string) json_encode($profile->toArray());
@@ -532,7 +533,7 @@ final class ProfileRendererTest extends TestCase
     {
         $user = UserModel::factory()->create(['display_name' => 'Ana']);
 
-        $this->assertSame('{"header":{"handle":"ana","publicName":"Ana","avatarPublicId":null,"bannerPublicId":null,"memberSince":'.json_encode($this->app->make(TimezoneServiceInterface::class)->iso($user->created_at)).',"showsMembership":false,"isOwner":false,"badges":[]},"stats":[],"sections":{"main":[],"aside":[]}}', json_encode($this->render($user, null)->toArray()));
+        $this->assertSame('{"header":{"handle":"ana","publicName":"Ana","avatarPublicId":null,"bannerPublicId":null,"memberSince":'.json_encode($this->app->make(TimezoneServiceInterface::class)->iso($user->created_at)).',"showsMembership":false,"isOwner":false,"badges":[],"messageUrl":null},"stats":[],"sections":{"main":[],"aside":[]}}', json_encode($this->render($user, null)->toArray()));
     }
 
     public function test_the_header_carries_the_owner_s_featured_badges(): void

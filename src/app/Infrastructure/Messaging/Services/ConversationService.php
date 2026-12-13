@@ -157,7 +157,10 @@ final readonly class ConversationService implements ConversationServiceInterface
 
         $participants = $this->contexts->participants($type, $contextId);
         if ($participants === null) {
-            throw ConversationRefusedException::because(ConversationRefusedException::UNAVAILABLE);
+            // To somebody about to write, an unknown thing reads like one they take no part in
+            throw $writerId === null
+                ? ConversationRefusedException::because(ConversationRefusedException::UNAVAILABLE)
+                : ConversationNotFoundException::make();
         }
 
         // The thing decides who takes part, never whoever writes first
