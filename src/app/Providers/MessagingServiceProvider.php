@@ -8,15 +8,21 @@ use App\Application\Messaging\Services\ConversationAccessInterface;
 use App\Application\Messaging\Services\ConversationReaderInterface;
 use App\Application\Messaging\Services\MessagingErasureInterface;
 use App\Application\Messaging\Services\MessagingPeopleInterface;
+use App\Application\Messaging\Services\MessagingPreferencesInterface;
 use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
+use App\Application\Messaging\Services\PersonalMessagingInterface;
 use App\Application\Messaging\Services\PrivateMessagesInterface;
+use App\Application\Messaging\Services\UserBlocksInterface;
 use App\Domain\Messaging\MessagingRules;
 use App\Infrastructure\Messaging\Services\ConversationAccess;
 use App\Infrastructure\Messaging\Services\ConversationReader;
 use App\Infrastructure\Messaging\Services\MessagingErasure;
 use App\Infrastructure\Messaging\Services\MessagingPeople;
+use App\Infrastructure\Messaging\Services\MessagingPreferences;
 use App\Infrastructure\Messaging\Services\MessagingSettingsService;
+use App\Infrastructure\Messaging\Services\PersonalMessaging;
 use App\Infrastructure\Messaging\Services\PrivateMessages;
+use App\Infrastructure\Messaging\Services\UserBlocks;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -36,6 +42,9 @@ final class MessagingServiceProvider extends ServiceProvider
         $this->app->bind(ConversationReaderInterface::class, ConversationReader::class);
         $this->app->bind(MessagingPeopleInterface::class, MessagingPeople::class);
         $this->app->bind(MessagingErasureInterface::class, MessagingErasure::class);
+        $this->app->bind(UserBlocksInterface::class, UserBlocks::class);
+        $this->app->bind(MessagingPreferencesInterface::class, MessagingPreferences::class);
+        $this->app->bind(PersonalMessagingInterface::class, PersonalMessaging::class);
     }
 
     public function boot(): void

@@ -19,12 +19,15 @@ use Throwable;
 /**
  * Reads: a participant account of the conversation; party members join with core#905. Nobody else,
  * whatever their role. Writes, in a free conversation: a participant, active, with a public name
- * and somebody else left to read it (blocks join with core#903). Context conversations take
+ * and somebody else left to read it, none of whom blocked them (core#903). Context conversations take
  * messages only once their module says so (core#905). Every failure reads as «no».
  */
 final readonly class ConversationAccess implements ConversationAccessInterface
 {
-    public function __construct(private LoggerInterface $logger) {}
+    public function __construct(
+        private MessagingBlocks $blocks,
+        private LoggerInterface $logger,
+    ) {}
 
     public function canRead(string $userId, ConversationId $conversation): bool
     {
@@ -72,12 +75,19 @@ final readonly class ConversationAccess implements ConversationAccessInterface
             return ConversationRefusedException::NO_PUBLIC_NAME;
         }
 
-        $others = MessagingParticipantModel::query()
+        $others = array_values(MessagingParticipantModel::query()
             ->where('conversation_id', $conversation->value)
             ->where('kind', ParticipantKind::Account->value)
             ->where('user_id', '!=', $userId)
-            ->exists();
+            ->pluck('user_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
 
-        return $others ? null : ConversationRefusedException::ALONE;
+        if ($others === []) {
+            return ConversationRefusedException::ALONE;
+        }
+
+        // Somebody in it blocked the writer (core#903): said like any other refusal
+        return $this->blocks->blockersOf($userId, $others) === [] ? null : ConversationRefusedException::CANNOT_WRITE;
     }
 }

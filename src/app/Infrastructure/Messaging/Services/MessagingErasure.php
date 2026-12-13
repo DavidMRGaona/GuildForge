@@ -19,13 +19,14 @@ use Illuminate\Support\Facades\DB;
  * was. Every message the account wrote, in any conversation and also as a member of a party, loses
  * its text; it leaves each free conversation (others see «Una cuenta eliminada ha salido»); a
  * context conversation where it was a participant account (the other side of a module's thing) is
- * deleted whole; its reads and starts go.
+ * deleted whole; its reads, starts, blocks (made and received) and preference go.
  */
 final readonly class MessagingErasure implements MessagingErasureInterface
 {
     public function __construct(
         private PrivateMessages $messages,
         private MessagingReads $reads,
+        private MessagingBlocks $blocks,
     ) {}
 
     public function forget(string $userId): void
@@ -62,6 +63,9 @@ final readonly class MessagingErasure implements MessagingErasureInterface
 
             $this->reads->forgetUser($userId);
             DB::table('messaging_starts')->where('user_id', $userId)->delete();
+            // Blocks made and received, and «Quién puede escribirme» (core#903)
+            $this->blocks->forget($userId);
+            DB::table('messaging_preferences')->where('user_id', $userId)->delete();
         });
     }
 }
