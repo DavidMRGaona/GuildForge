@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Infrastructure\Messaging\Services;
 
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
+use App\Application\Messaging\Services\MessagingPreferencesInterface;
 use App\Application\Profiles\Services\ProfileAccessRule;
 use App\Domain\Messaging\Enums\MessagingOpenTo;
+use App\Domain\Messaging\Enums\WhoCanWrite;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
@@ -21,14 +23,18 @@ use Throwable;
  * allows only association members) to be one. Each recipient must be a person (never a bot), not
  * deactivated nor anonymized, with a public name and a public profile the writer may see
  * (ProfileAccessRule); a hidden profile or none at all is never found nor written to. When the
- * site allows only association members, both must be. Blocks and the recipient's own preference
- * join with core#903. It fails closed: any failure leaves the person out.
+ * site allows only association members, both must be. Nobody who blocked the writer receives
+ * anything from them, and each recipient's «Quién puede escribirme» (core#903) is respected: only
+ * members for `association_members`, nobody for `nobody`. It fails closed: any failure leaves the
+ * person out.
  */
 final readonly class RecipientRule
 {
     public function __construct(
         private ProfileAccessRule $profiles,
         private AssociationMembershipServiceInterface $membership,
+        private MessagingBlocks $blocks,
+        private MessagingPreferencesInterface $preferences,
         private LoggerInterface $logger,
     ) {}
 
@@ -107,10 +113,23 @@ final readonly class RecipientRule
             $described[] = PublicProfileService::describe($row, $people[$userId]);
         }
         $visible = array_flip($this->profiles->visibleAmong($described, $writer));
+        $candidates = array_values(array_filter($userIds, static fn (string $id): bool => isset($visible[$id], $people[$id])));
+        $blockers = array_flip($this->blocks->blockersOf((string) $writer->id, $candidates));
+        $preferences = $this->preferences->whoCanWriteAmong($candidates);
+        $writerIsMember = null;
 
         $eligible = [];
-        foreach ($userIds as $userId) {
-            if (! isset($visible[$userId], $people[$userId])) {
+        foreach ($candidates as $userId) {
+            if (isset($blockers[$userId])) {
+                continue;
+            }
+
+            $preference = $preferences[strtolower($userId)] ?? WhoCanWrite::Nobody;
+            if ($preference === WhoCanWrite::Nobody) {
+                continue;
+            }
+
+            if ($preference === WhoCanWrite::AssociationMembers && ! ($writerIsMember ??= $this->isMember($writer))) {
                 continue;
             }
 

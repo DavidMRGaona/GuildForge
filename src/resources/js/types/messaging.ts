@@ -138,4 +138,30 @@ export interface MessagingShowPageProps {
     canAddPeople: boolean;
     /** People that can still be added before the conversation is full */
     roomLeft: number;
+    /**
+     * «Bloquear a …» (core#903): a free conversation between two whose other person the viewer
+     * has not blocked yet.
+     */
+    canBlock: boolean;
+}
+
+/** «Quién puede escribirme» (core#903): who may open a free conversation with the person. */
+export type WhoCanWrite = 'anyone' | 'association_members' | 'nobody';
+
+/** Who the site lets open free conversations at all (panel setting, `off` by default). */
+export type MessagingOpenTo = 'off' | 'public_names' | 'association_members';
+
+/** Somebody the person blocked, as the «Mensajes» tab of `/perfil` lists them. */
+export interface BlockedPerson {
+    name: string;
+    avatarUrl: string | null;
+    /** Opaque key the unblock route takes; never an account id. */
+    key: string;
+}
+
+/** The `messagingSettings` prop of `/perfil`: null hides the tab (while impersonating). */
+export interface MessagingSettingsProps {
+    whoCanWrite: WhoCanWrite;
+    siteOpenTo: MessagingOpenTo;
+    blocked: BlockedPerson[];
 }

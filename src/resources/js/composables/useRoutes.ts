@@ -91,6 +91,12 @@ export interface RouteDefinitions {
         addPeople: (id: string) => string;
         leave: (id: string) => string;
         deleteEntry: (entryId: string) => string;
+        /** «Quién puede escribirme» (core#903) */
+        preference: string;
+        /** Block the only other person of a conversation between two */
+        block: (id: string) => string;
+        /** Unblock somebody, by the opaque key of the blocked list */
+        unblock: (key: string) => string;
     };
 
     // Proposals of events and articles from the web (core#579)
@@ -206,6 +212,9 @@ const routes: RouteDefinitions = {
         addPeople: (id: string) => `/mensajes/${encodeURIComponent(id)}/personas`,
         leave: (id: string) => `/mensajes/${encodeURIComponent(id)}/salir`,
         deleteEntry: (entryId: string) => `/mensajes/entradas/${encodeURIComponent(entryId)}`,
+        preference: '/mensajes/preferencia',
+        block: (id: string) => `/mensajes/${encodeURIComponent(id)}/bloquear`,
+        unblock: (key: string) => `/mensajes/bloqueos/${encodeURIComponent(key)}`,
     },
 
     // Proposals

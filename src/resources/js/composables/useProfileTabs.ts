@@ -34,6 +34,12 @@ export const MAIL_TAB = 'mail';
  */
 export const SECURITY_TAB = 'seguridad';
 
+/**
+ * Core tab of private messages (core#903): «Quién puede escribirme» and the people blocked. Shown
+ * while the page sends `messagingSettings` (null while impersonating).
+ */
+export const MESSAGES_TAB = 'mensajes';
+
 /** Core tab with the person's proposals of events and articles; shown when they may propose or have any. */
 export const PROPOSALS_TAB = 'proposals';
 
@@ -94,6 +100,9 @@ export function useProfileTabs(): UseProfileTabsReturn {
 
         return feed?.available === true;
     });
+    const hasMessagesTab = computed(
+        () => page.props.messagingSettings !== null && page.props.messagingSettings !== undefined
+    );
     const hasProposalsTab = computed(() => {
         const proposals = page.props.proposals as { available?: unknown } | undefined;
 
@@ -106,6 +115,7 @@ export function useProfileTabs(): UseProfileTabsReturn {
         SECURITY_TAB,
         ...(hasCalendarTab.value ? [CALENDAR_TAB] : []),
         MAIL_TAB,
+        ...(hasMessagesTab.value ? [MESSAGES_TAB] : []),
         ...(hasProposalsTab.value ? [PROPOSALS_TAB] : []),
         ...profileRegistrations.value.filter(isRegistrationVisible).map(registeredTabId),
     ];
@@ -152,6 +162,14 @@ export function useProfileTabs(): UseProfileTabsReturn {
             label: t('auth.profile.tabs.mail'),
             icon: 'envelope' as ProfileTabIcon,
         });
+
+        if (hasMessagesTab.value) {
+            baseTabs.push({
+                id: MESSAGES_TAB,
+                label: t('auth.profile.tabs.messages'),
+                icon: 'envelope' as ProfileTabIcon,
+            });
+        }
 
         if (hasProposalsTab.value) {
             baseTabs.push({

@@ -2,9 +2,10 @@
 import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
-import { ArrowLeft, LogOut, UserPlus } from '@lucide/vue';
+import { ArrowLeft, Ban, LogOut, UserPlus } from '@lucide/vue';
 import ActionsMenu from '@/components/messaging/ActionsMenu.vue';
 import AddPeopleDialog from '@/components/messaging/AddPeopleDialog.vue';
+import BlockPersonDialog from '@/components/messaging/BlockPersonDialog.vue';
 import ConversationThread from '@/components/messaging/ConversationThread.vue';
 import PersonAvatar from '@/components/messaging/PersonAvatar.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
@@ -15,7 +16,8 @@ import type { MessagingShowPageProps } from '@/types/messaging';
 
 /**
  * One private conversation (core#902): its title or the others' names and avatars, the «⋯» of a
- * free conversation («Añadir personas», «Salir de la conversación») and the whole thread below.
+ * free conversation («Añadir personas», «Salir de la conversación» and, between two, «Bloquear a …»,
+ * core#903) and the whole thread below.
  * Opening it already marked read on the server everything it brought.
  */
 const props = defineProps<MessagingShowPageProps>();
@@ -27,6 +29,8 @@ const notifications = useNotifications();
 const addingPeople = ref(false);
 const confirmingLeave = ref(false);
 const leaving = ref(false);
+const confirmingBlock = ref(false);
+const blocking = ref(false);
 
 const names = computed(() =>
     peopleNames(
@@ -40,7 +44,16 @@ const heading = computed(() => props.conversation.title ?? names.value);
 const shownAvatars = computed(() => props.conversation.others.slice(0, 3));
 const roomLeft = computed(() => Math.max(0, props.roomLeft));
 
-type MenuKey = 'add' | 'leave';
+/** The only other person of a conversation between two, when the viewer may block them. */
+const blockable = computed(() => {
+    const others = props.conversation.others;
+
+    return props.conversation.kind === 'free' && props.canBlock && others.length === 1
+        ? (others[0] ?? null)
+        : null;
+});
+
+type MenuKey = 'add' | 'block' | 'leave';
 const menuItems = computed(() => {
     if (props.conversation.kind !== 'free') {
         return [];
@@ -48,6 +61,14 @@ const menuItems = computed(() => {
     const items: { key: MenuKey; label: string; icon: typeof UserPlus; danger?: boolean }[] = [];
     if (props.canAddPeople && roomLeft.value > 0) {
         items.push({ key: 'add', label: t('messaging.show.addPeople'), icon: UserPlus });
+    }
+    if (blockable.value) {
+        items.push({
+            key: 'block',
+            label: t('messaging.show.block', { name: blockable.value.name }),
+            icon: Ban,
+            danger: true,
+        });
     }
     items.push({ key: 'leave', label: t('messaging.show.leave'), icon: LogOut, danger: true });
 
@@ -57,6 +78,8 @@ const menuItems = computed(() => {
 function onMenu(key: MenuKey): void {
     if (key === 'add') {
         addingPeople.value = true;
+    } else if (key === 'block') {
+        confirmingBlock.value = true;
     } else {
         confirmingLeave.value = true;
     }
@@ -116,7 +139,7 @@ function leave(): void {
                     v-if="menuItems.length > 0"
                     :label="t('messaging.show.menu')"
                     :items="menuItems"
-                    :busy="leaving"
+                    :busy="leaving || blocking"
                     test-id="conversation-menu"
                     @select="onMenu"
                 />
@@ -142,5 +165,13 @@ function leave(): void {
         :cancel-label="t('messaging.show.cancel')"
         confirm-variant="danger"
         @confirm="leave"
+    />
+    <!-- Kept mounted while the block is sent: the answer takes the option away -->
+    <BlockPersonDialog
+        v-if="conversation.kind === 'free'"
+        v-model="confirmingBlock"
+        v-model:busy="blocking"
+        :conversation-id="conversation.id"
+        :name="blockable?.name ?? ''"
     />
 </template>

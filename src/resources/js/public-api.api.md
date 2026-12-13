@@ -892,6 +892,9 @@ export interface RouteDefinitions {
         addPeople: (id: string) => string;
         leave: (id: string) => string;
         deleteEntry: (entryId: string) => string;
+        preference: string;
+        block: (id: string) => string;
+        unblock: (key: string) => string;
     };
     proposals: {
         mine: string;
