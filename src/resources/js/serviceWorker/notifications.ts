@@ -88,7 +88,10 @@ export function noticeNotification(
     return { title, options };
 }
 
-/** Tag of the test notice: a second test replaces the first. */
+/**
+ * Tag of the test notice: a second test replaces the first and alerts again (`renotify`), or a
+ * test still in the system's notification centre would swallow every later one.
+ */
 const TEST_TAG = 'push-test';
 
 /**
@@ -106,6 +109,7 @@ export function testNotification(settings: ServiceWorkerSettings): NotificationR
     const options: ShownNotificationOptions = {
         body: settings.testBody,
         tag: TEST_TAG,
+        renotify: true,
         data: { url: settings.testPath },
     };
 
