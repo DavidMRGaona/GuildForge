@@ -121,7 +121,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             $row = $this->locked($conversation);
             // Leaving or being removed between the check and the lock
             $participant = $this->accountParticipant($row->id, $writerId);
-            if ($participant === null) {
+            if (! $participant instanceof MessagingParticipantModel) {
                 throw ConversationNotFoundException::make();
             }
 

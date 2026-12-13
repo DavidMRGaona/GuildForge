@@ -34,7 +34,7 @@ final class AddPeopleRequest extends FormRequest
     public function handles(): array
     {
         /** @var list<string> $handles */
-        $handles = array_values(array_map('strval', (array) $this->validated('recipients')));
+        $handles = array_values(array_map(strval(...), (array) $this->validated('recipients')));
 
         return $handles;
     }

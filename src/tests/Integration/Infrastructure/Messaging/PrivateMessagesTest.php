@@ -81,7 +81,8 @@ final class PrivateMessagesTest extends TestCase
         $this->assertRefused(ConversationRefusedException::UNAVAILABLE_PEOPLE, fn () => $this->messages->start($ana, null, [$this->handle($luis)], 'Hola'));
 
         app(AuthorizationServiceInterface::class)->assignRole($luis, 'socio');
-        $this->assertInstanceOf(ConversationId::class, $this->messages->start($ana, null, [$this->handle($luis)], 'Hola'));
+        $this->messages->start($ana, null, [$this->handle($luis)], 'Hola');
+        $this->assertSame(1, MessagingConversationModel::query()->count());
     }
 
     public function test_writing_in_an_existing_conversation_does_not_depend_on_the_setting(): void

@@ -19,6 +19,8 @@ use Filament\Schemas\Schema;
 /**
  * «Mensajes privados» (core#902): who may open free conversations on the site. Conversations of
  * modules always work. Nothing of any conversation is ever shown in the panel.
+ *
+ * @property Schema $form
  */
 final class MessagingSettings extends Page implements HasForms
 {
@@ -65,8 +67,8 @@ final class MessagingSettings extends Page implements HasForms
                 Radio::make('open_to')
                     ->label(__('filament.messaging_settings.open_to'))
                     ->helperText(__('filament.messaging_settings.open_to_help'))
-                    ->options(self::options())
-                    ->in(array_keys(self::options()))
+                    ->options($this->options())
+                    ->in(array_keys($this->options()))
                     ->required(),
             ])
             ->statePath('data');
@@ -100,7 +102,7 @@ final class MessagingSettings extends Page implements HasForms
     /**
      * @return array<string, string>
      */
-    private static function options(): array
+    private function options(): array
     {
         $options = [];
         foreach (MessagingOpenTo::cases() as $case) {

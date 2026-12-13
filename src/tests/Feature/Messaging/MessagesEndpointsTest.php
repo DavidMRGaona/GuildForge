@@ -7,7 +7,7 @@ namespace Tests\Feature\Messaging;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
 use App\Application\Messaging\Services\PrivateMessagesInterface;
-use App\Domain\Impersonation\ImpersonationMode;
+use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Messaging\Enums\MessagingOpenTo;
 use App\Domain\Messaging\MessagingRules;
 use App\Domain\Messaging\ValueObjects\ConversationId;

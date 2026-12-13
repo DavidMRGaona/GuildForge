@@ -43,7 +43,7 @@ final readonly class MessagingPeople implements MessagingPeopleInterface
         $query = mb_strtolower(mb_substr($query, 0, MessagingRules::PEOPLE_SEARCH_MAX_LENGTH));
         $pattern = '%'.addcslashes($query, '\\%_').'%';
         $excluded = [(string) $writer->id];
-        if ($conversation !== null) {
+        if ($conversation instanceof ConversationId) {
             $excluded = [...$excluded, ...$this->participantIds($conversation)];
         }
 
@@ -107,7 +107,7 @@ final readonly class MessagingPeople implements MessagingPeopleInterface
 
         return array_values(array_filter(
             array_map(static fn (string $id): ?PersonDTO => $people[$id] ?? null, $userIds),
-            static fn (?PersonDTO $person): bool => $person !== null && $person->handle !== null,
+            static fn (?PersonDTO $person): bool => $person instanceof PersonDTO && $person->handle !== null,
         ));
     }
 

@@ -42,7 +42,7 @@ final class ConversationPeopleController extends Controller
         $user = $this->user($request);
 
         // Searching to add people only in a conversation the person reads
-        if ($conversation !== null && ! $this->access->canRead((string) $user->id, $conversation)) {
+        if ($conversation instanceof ConversationId && ! $this->access->canRead((string) $user->id, $conversation)) {
             throw new NotFoundHttpException;
         }
 

@@ -14,12 +14,7 @@ use Stringable;
  */
 final readonly class ConversationId implements Stringable
 {
-    public string $value;
-
-    private function __construct(string $value)
-    {
-        $this->value = $value;
-    }
+    private function __construct(public string $value) {}
 
     public static function generate(): self
     {

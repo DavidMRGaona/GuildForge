@@ -283,7 +283,7 @@ final readonly class ConversationReader implements ConversationReaderInterface
      */
     private function preview(?MessagingEntryModel $message): array
     {
-        if ($message === null) {
+        if (! $message instanceof MessagingEntryModel) {
             return [null, ConversationSummaryDTO::PREVIEW_NONE];
         }
 

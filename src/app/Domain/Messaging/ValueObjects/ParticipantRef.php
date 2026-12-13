@@ -38,7 +38,7 @@ final readonly class ParticipantRef implements Stringable
 
     public static function party(string $type, string $id): self
     {
-        if (strlen($type) > self::MAX_PARTY_TYPE_LENGTH || SiteBlockKey::tryFrom($type) === null) {
+        if (strlen($type) > self::MAX_PARTY_TYPE_LENGTH || ! SiteBlockKey::tryFrom($type) instanceof SiteBlockKey) {
             throw new InvalidArgumentException('A party type must be `<module>.<thing>`.');
         }
 
