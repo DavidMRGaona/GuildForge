@@ -16,6 +16,7 @@ use App\Domain\Messaging\Exceptions\ConversationNotFoundException;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Messaging\ValueObjects\ParticipantRef;
+use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
@@ -39,6 +40,7 @@ final readonly class ConversationService implements ConversationServiceInterface
         private ConversationParties $parties,
         private ImpersonationContextInterface $impersonation,
         private MailSubjectMuteServiceInterface $mutes,
+        private MessagingRealtime $realtime,
     ) {}
 
     public function open(string $type, string $contextId): ?ConversationId
@@ -73,10 +75,10 @@ final readonly class ConversationService implements ConversationServiceInterface
 
         try {
             $reason = mb_substr(trim($reason), 0, self::MAX_REASON_LENGTH);
-            DB::transaction(function () use ($type, $contextId, $reason): void {
+            $closed = DB::transaction(function () use ($type, $contextId, $reason): ?array {
                 $row = $this->find($type, $contextId, lock: true);
                 if (! $row instanceof MessagingConversationModel || $row->status === ConversationStatus::Closed) {
-                    return;
+                    return null;
                 }
 
                 $now = Carbon::now();
@@ -93,7 +95,12 @@ final readonly class ConversationService implements ConversationServiceInterface
                     'closed_at' => $now,
                     'last_number' => $number,
                 ])->save();
+
+                return [$row->id, $number];
             });
+            if ($closed !== null) {
+                $this->realtime->entryCreated($closed[0], $closed[1]);
+            }
         } catch (Throwable $exception) {
             Log::warning('A context conversation could not be closed.', [
                 'context_type' => $type,

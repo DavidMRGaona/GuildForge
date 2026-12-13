@@ -8,6 +8,7 @@ Modules can tell open pages at once that something changed (a new post, a like, 
 - **Private channels only, granted on the server.** Every subscription is checked by the channel's `authorize()`, once per subscription and again after each reconnection. It fails closed: no matching channel, a channel that matches twice, a check that throws or answers anything but `true` refuses it.
 - **Names start with the module.** `<module>.<thing>.{id}`; the core's start with `core.`. A channel whose name does not start with its module is never registered.
 - **Polling stays.** Without real time, or while the connection is down, the page polls as before. Real time only lets it stop polling while it is live.
+- **The core's channels are the core's.** `core.site-notifications.{user}` (the bell), `core.conversations.{conversation}` and `core.messages.{user}` (private messages, core#907, see [messaging](messaging.md)): a module never publishes on them nor listens to them for its own pages; the embedded `ConversationThread.vue` already follows its conversation.
 
 ## Server: offering a channel
 

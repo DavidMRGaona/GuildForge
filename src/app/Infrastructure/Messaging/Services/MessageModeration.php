@@ -14,6 +14,7 @@ use App\Domain\Messaging\Enums\ReportResolution;
 use App\Domain\Messaging\MessagingRules;
 use App\Domain\Messaging\ValueObjects\ParticipantRef;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
+use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingReportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -31,6 +32,7 @@ final readonly class MessageModeration implements MessageModerationInterface
         private MessagingRestrictions $restrictions,
         private SiteNotificationServiceInterface $notices,
         private RoleGrantPolicy $grants,
+        private MessagingRealtime $realtime,
     ) {}
 
     public function copy(string $reportId): ?ReportedCopyDTO
@@ -113,6 +115,10 @@ final readonly class MessageModeration implements MessageModerationInterface
         }
 
         $this->resolveNotices($messageId);
+        $entry = MessagingEntryModel::query()->find($messageId, ['conversation_id', 'number']);
+        if ($entry instanceof MessagingEntryModel) {
+            $this->realtime->entryChanged($entry->conversation_id, $entry->number);
+        }
         Log::info('A reported private message was hidden.', ['actor_id' => $actorId, 'report_id' => $report->id]);
 
         return true;

@@ -19,6 +19,7 @@ use App\Domain\Messaging\MessagingRules;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Messaging\StoreConversationRequest;
+use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -150,6 +151,8 @@ final class MessagesController extends Controller
                 'canWrite' => $thread->write->canWrite,
                 'refusal' => $thread->write->refusal === null ? null : __('messaging.refusals.'.$thread->write->refusal),
                 'maxLength' => $thread->write->maxLength,
+                // The conversation's channel while real time is on (core#907)
+                'channel' => app(MessagingRealtime::class)->conversationChannel($thread->id),
             ],
             'canAddPeople' => $thread->canManagePeople && $this->startRefusal($user) === null,
             // The person and the others take part of the room

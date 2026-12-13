@@ -13,6 +13,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Messaging\MarkReadRequest;
 use App\Http\Requests\Messaging\PostMessageRequest;
 use App\Http\Requests\Messaging\ReportMessageRequest;
+use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Http\JsonResponse;
@@ -64,6 +65,8 @@ final class ConversationEntriesController extends Controller
 
         return $this->noStore(response()->json([
             'conversationId' => $conversationId,
+            // What the embedded thread listens to from now on (core#907)
+            'channel' => app(MessagingRealtime::class)->conversationChannel($conversationId),
             'entry' => $entry->toArray(),
             'entries' => array_map(static fn (EntryDTO $shown): array => $shown->toArray(), $since),
         ], 201));

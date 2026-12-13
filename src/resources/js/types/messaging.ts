@@ -70,6 +70,8 @@ export interface ThreadHandle {
     refusal: string | null;
     /** Longest message, counted in code points. */
     maxLength: number;
+    /** The conversation's real-time channel (core#907); null with real time off. */
+    channel?: string | null;
 }
 
 /**
@@ -91,6 +93,8 @@ export interface ConversationHandle {
     remaining: number | null;
     /** Messages of the other side the viewer has not read */
     unread: number;
+    /** The conversation's real-time channel (core#907); null with real time off or no conversation yet */
+    channel?: string | null;
 }
 
 /** The answer of `GET /mensajes/{id}/entradas`. */
@@ -128,6 +132,8 @@ export interface ConversationSummary {
 export interface MessagingSharedProps {
     /** Conversations with messages of others the person has not read. */
     unread: number;
+    /** The account's inbox channel while real time is on (core#907); null otherwise. */
+    channel?: string | null;
 }
 
 /** Props of `Messaging/Index`. */

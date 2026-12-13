@@ -1153,6 +1153,7 @@ export interface ThreadHandle {
     canWrite: boolean;
     refusal: string | null;
     maxLength: number;
+    channel?: string | null;
 }
 export interface ConversationHandle {
     conversationId: string | null;
@@ -1164,6 +1165,7 @@ export interface ConversationHandle {
     maxLength: number;
     remaining: number | null;
     unread: number;
+    channel?: string | null;
 }
 export interface ThreadEntriesPage {
     entries: MessageEntry[];
@@ -1188,6 +1190,7 @@ export interface ConversationSummary {
 }
 export interface MessagingSharedProps {
     unread: number;
+    channel?: string | null;
 }
 export interface MessagingIndexPageProps {
     filter: 'all' | 'unread';

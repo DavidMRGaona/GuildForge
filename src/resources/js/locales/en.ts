@@ -640,6 +640,7 @@ export default {
             send: 'Send',
             sending: 'Sending…',
             sent: 'Message sent.',
+            newMessages: 'New messages.',
             tooFast: 'You are going too fast. Wait a moment.',
             failed: 'The message could not be sent. Please try again.',
         },

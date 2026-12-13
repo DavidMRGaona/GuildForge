@@ -8,6 +8,9 @@ import en from '@/locales/en';
 import es from '@/locales/es';
 import { resetMessagesCounterState } from '@/composables/useMessagesCounter';
 import type { ConversationHandle, MessageEntry, ThreadHandle } from '@/types/messaging';
+import type { MaybeRefOrGetter } from 'vue';
+import type { RealtimeListener, UseRealtimeChannelReturn } from '@/composables/useRealtimeChannel';
+import type { useRealtimeChannel as useRealtimeChannelType } from '@/composables/useRealtimeChannel';
 
 const page = reactive<{ url: string; props: Record<string, unknown> }>({
     url: '/mensajes/c1',
@@ -18,6 +21,43 @@ vi.mock('@inertiajs/vue3', () => ({
     usePage: (): typeof page => page,
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
 }));
+
+// A stand-in for the real-time channel (core#907): the test says what arrives and how it stands
+const realtime = vi.hoisted(() => ({
+    channel: null as string | null,
+    listeners: {} as Readonly<Record<string, RealtimeListener>>,
+    status: null as { value: string } | null,
+}));
+
+vi.mock(
+    '@/composables/useRealtimeChannel',
+    async (): Promise<{
+        useRealtimeChannel: typeof useRealtimeChannelType;
+    }> => {
+        const { computed, ref, toValue, watchEffect } = await import('vue');
+
+        return {
+            useRealtimeChannel: (
+                channel: MaybeRefOrGetter<string | null | undefined>,
+                listeners: Readonly<Record<string, RealtimeListener>> = {}
+            ): UseRealtimeChannelReturn => {
+                const status = ref('off');
+                realtime.status = status;
+                realtime.listeners = { ...listeners };
+                watchEffect(() => {
+                    realtime.channel = toValue(channel) ?? null;
+                });
+
+                return {
+                    status: status as UseRealtimeChannelReturn['status'],
+                    live: computed(() => status.value === 'live'),
+                    whisper: (): boolean => false,
+                    onWhisper: (): (() => void) => (): void => undefined,
+                };
+            },
+        };
+    }
+);
 
 const ANA = {
     name: 'Ana',
@@ -442,6 +482,140 @@ describe('ConversationThread', () => {
             const reasons = wrapper.findAll('[data-testid="thread-hidden-reason"]');
             expect(reasons).toHaveLength(1);
             expect(reasons[0]?.text()).toBe('Motivo: Publicidad');
+        });
+    });
+
+    describe('what others write arrives by itself (core#907)', () => {
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('follows the conversation’s channel and asks for an entry it hears of', async () => {
+            const wrapper = mountThread({
+                handle: handle({ channel: 'core.conversations.c1' }),
+            });
+            expect(realtime.channel).toBe('core.conversations.c1');
+            if (realtime.status) {
+                realtime.status.value = 'live';
+            }
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse({
+                    entries: [
+                        entry({
+                            id: 'e2',
+                            number: 2,
+                            lines: [[{ text: 'A las cinco', href: null }]],
+                        }),
+                    ],
+                    hasOlder: false,
+                    lastNumber: 2,
+                })
+            );
+
+            realtime.listeners['entry.created']?.({ number: 2 });
+            await flushPromises();
+
+            expect(fetchMock.mock.calls[0]?.[0]).toBe('/mensajes/c1/entradas?despues=1');
+            expect(wrapper.text()).toContain('A las cinco');
+            // An entry already shown is not asked for again
+            realtime.listeners['entry.created']?.({ number: 2 });
+            await flushPromises();
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            wrapper.unmount();
+        });
+
+        it('puts a deleted or hidden entry in place when its change is heard', async () => {
+            const wrapper = mountThread({ handle: handle({ channel: 'core.conversations.c1' }) });
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse({
+                    entries: [entry({ state: 'hidden', lines: [] })],
+                    hasOlder: false,
+                    lastNumber: 1,
+                })
+            );
+
+            realtime.listeners['entry.changed']?.({ number: 1 });
+            await flushPromises();
+
+            expect(fetchMock.mock.calls[0]?.[0]).toBe('/mensajes/c1/entradas?despues=0');
+            expect(wrapper.find('[data-testid="thread-hidden"]').exists()).toBe(true);
+            expect(wrapper.text()).not.toContain('¿Jugamos el sábado?');
+            wrapper.unmount();
+        });
+
+        it('ignores what is not a number', async () => {
+            const wrapper = mountThread({ handle: handle({ channel: 'core.conversations.c1' }) });
+
+            realtime.listeners['entry.created']?.({ number: 'dos' });
+            realtime.listeners['entry.changed']?.({});
+            await flushPromises();
+
+            expect(fetchMock).not.toHaveBeenCalled();
+            wrapper.unmount();
+        });
+
+        it('asks every 15 seconds without real time and stops while it is live', async () => {
+            vi.useFakeTimers();
+            fetchMock.mockResolvedValue(
+                jsonResponse({ entries: [], hasOlder: false, lastNumber: 1 })
+            );
+            const wrapper = mountThread({ handle: handle() });
+
+            await vi.advanceTimersByTimeAsync(15_000);
+            expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+                '/mensajes/c1/entradas?despues=1',
+            ]);
+
+            if (realtime.status) {
+                realtime.status.value = 'live';
+            }
+            await vi.advanceTimersByTimeAsync(45_000);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            wrapper.unmount();
+        });
+
+        it('asks for what is new once when it comes back after a drop', async () => {
+            fetchMock.mockResolvedValue(
+                jsonResponse({ entries: [], hasOlder: false, lastNumber: 1 })
+            );
+            const wrapper = mountThread({ handle: handle({ channel: 'core.conversations.c1' }) });
+            const status = realtime.status;
+            if (status) {
+                status.value = 'live';
+                await flushPromises();
+                status.value = 'offline';
+                await flushPromises();
+                status.value = 'live';
+            }
+            await flushPromises();
+
+            expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+                '/mensajes/c1/entradas?despues=1',
+            ]);
+            wrapper.unmount();
+        });
+
+        it('listens to a module’s conversation once its first message opened it', async () => {
+            const wrapper = mountThread({ handle: contextHandle() });
+            expect(realtime.channel).toBeNull();
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(
+                    {
+                        conversationId: 'c7',
+                        channel: 'core.conversations.c7',
+                        entry: entry({ id: 'e7', mine: true, author: null }),
+                        entries: [],
+                    },
+                    201
+                )
+            );
+
+            await wrapper.find('textarea').setValue('Hola');
+            await wrapper.find('form').trigger('submit');
+            await flushPromises();
+
+            expect(realtime.channel).toBe('core.conversations.c7');
+            wrapper.unmount();
         });
     });
 

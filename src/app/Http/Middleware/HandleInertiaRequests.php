@@ -28,6 +28,7 @@ use App\Application\WebPush\Services\WebPushConfigurationInterface;
 use App\Domain\Modules\Entities\Module;
 use App\Http\Middleware\Concerns\IdentifiesLivewireRequests;
 use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Profiles\Services\OwnProfilePath;
 use App\Infrastructure\SiteNotifications\SiteNotificationsRealtimeChannel;
@@ -331,9 +332,10 @@ final class HandleInertiaRequests extends Middleware
      * The header's envelope (core#902): conversations with messages of others still unread. Null for
      * guests, accounts that must verify their email, while impersonating (nothing of private messages
      * is seen then), when it fails, and while the site keeps free conversations off and the account
-     * reads none (an envelope leading to an empty inbox would only confuse).
+     * reads none (an envelope leading to an empty inbox would only confuse). `channel` is the
+     * account's inbox channel while real time is on (core#907), null otherwise.
      *
-     * @return array{unread: int}|null
+     * @return array{unread: int, channel: string|null}|null
      */
     private function getMessaging(Request $request): ?array
     {
@@ -353,7 +355,11 @@ final class HandleInertiaRequests extends Middleware
                 return null;
             }
 
-            return ['unread' => $reader->unreadCount($user)];
+            return [
+                'unread' => $reader->unreadCount($user),
+                // The account's inbox channel while real time is on (core#907)
+                'channel' => app(MessagingRealtime::class)->inboxChannel((string) $user->id),
+            ];
         } catch (\Throwable $e) {
             logger()->warning('[HandleInertiaRequests::getMessaging] Unread messages unavailable', ['exception' => $e::class]);
 
