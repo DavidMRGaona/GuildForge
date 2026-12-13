@@ -13,6 +13,7 @@ const webPush = vi.hoisted(() => ({
     resyncThisDevice: vi.fn(),
     removeDevice: vi.fn(),
     sendTestNotice: vi.fn(),
+    sendTestNoticeTo: vi.fn(),
 }));
 
 vi.mock('@inertiajs/vue3', () => ({ router }));
@@ -143,6 +144,65 @@ describe('PushDevicesBlock', () => {
 
         expect(webPush.sendTestNotice).toHaveBeenCalledWith('user-a');
         expect(wrapper.find('[role="status"]').text()).toContain('Aviso de prueba enviado');
+    });
+
+    it('sends a test notice to the device chosen in the list and names it', async () => {
+        webPush.thisDevicePushState.mockResolvedValue('subscribed');
+        webPush.sendTestNoticeTo.mockResolvedValue('sent');
+        const wrapper = await mountBlock([PHONE, LAPTOP]);
+        const button = wrapper.find('[data-device="device-laptop"] [data-action="test-device"]');
+
+        expect(button.attributes('aria-label')).toBe(
+            'Mandar un aviso de prueba a Firefox en Linux'
+        );
+        await button.trigger('click');
+        await flushPromises();
+
+        expect(webPush.sendTestNoticeTo).toHaveBeenCalledWith('device-laptop', 'user-a', false);
+        expect(webPush.sendTestNotice).not.toHaveBeenCalled();
+        expect(wrapper.find('[role="status"]').text()).toBe(
+            'Aviso de prueba enviado a Firefox en Linux. Debería llegarle en unos segundos.'
+        );
+    });
+
+    it('offers the test of a chosen device even when this browser is not subscribed', async () => {
+        const wrapper = await mountBlock([LAPTOP]);
+
+        expect(
+            wrapper.find('[data-device="device-laptop"] [data-action="test-device"]').exists()
+        ).toBe(true);
+    });
+
+    it('says a chosen device no longer received notices and reloads the list', async () => {
+        webPush.thisDevicePushState.mockResolvedValue('subscribed');
+        webPush.sendTestNoticeTo.mockResolvedValue('gone');
+        const wrapper = await mountBlock([PHONE, LAPTOP]);
+
+        await wrapper
+            .find('[data-device="device-laptop"] [data-action="test-device"]')
+            .trigger('click');
+        await flushPromises();
+
+        expect(wrapper.find('[role="status"]').text()).toBe(
+            'Firefox en Linux ya no recibía avisos y se ha quitado de la lista.'
+        );
+        expect(router.reload).toHaveBeenCalledWith({ only: ['mailPreferences'] });
+    });
+
+    it('works the state out again when the chosen device dropped was this browser', async () => {
+        webPush.thisDevicePushState
+            .mockResolvedValueOnce('subscribed')
+            .mockResolvedValue('available');
+        webPush.sendTestNoticeTo.mockResolvedValue('gone');
+        const wrapper = await mountBlock([PHONE, LAPTOP]);
+
+        await wrapper
+            .find('[data-device="device-phone"] [data-action="test-device"]')
+            .trigger('click');
+        await flushPromises();
+
+        expect(webPush.sendTestNoticeTo).toHaveBeenCalledWith('device-phone', 'user-a', true);
+        expect(wrapper.find('[data-action="enable"]').exists()).toBe(true);
     });
 
     it('keeps the live region in the page before there is anything to announce', async () => {

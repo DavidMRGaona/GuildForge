@@ -22,7 +22,7 @@ use Tests\TestCase;
 
 /**
  * The devices of the account in the «Avisos» tab (core#804): each one listed, removable, and a
- * test notice for the browser in use.
+ * test notice for the browser in use or for any device of the list (core#912).
  */
 final class WebPushDeviceControllerTest extends TestCase
 {
@@ -211,6 +211,109 @@ final class WebPushDeviceControllerTest extends TestCase
         }
     }
 
+    public function test_a_test_notice_goes_to_the_device_chosen_in_the_list(): void
+    {
+        $this->enableWebPush();
+        $user = UserModel::factory()->create();
+        $laptop = $this->subscribe($user, 'https://web.push.apple.com/laptop');
+        $phone = $this->subscribe($user);
+        $this->expectSending(WebPushDeliveryOutcome::Delivered, static fn (WebPushSubscriptionDTO $subscription, string $payload): bool => $subscription->id === $phone->id
+            && json_decode($payload, true) === ['test' => true]);
+
+        $this->actingAs($user)
+            ->withSession([WebPushSubscriptionServiceInterface::SESSION_KEY => $laptop->id])
+            ->postJson('/avisos/push/dispositivos/'.$phone->id.'/prueba')
+            ->assertNoContent();
+
+        $this->assertNotNull(WebPushSubscriptionModel::query()->findOrFail($phone->id)->last_used_at);
+        $this->assertNull(WebPushSubscriptionModel::query()->findOrFail($laptop->id)->last_used_at);
+    }
+
+    public function test_a_test_notice_for_a_device_of_someone_else_answers_exactly_like_an_unknown_one(): void
+    {
+        config(['app.debug' => false]);
+        $this->enableWebPush();
+        $user = UserModel::factory()->create();
+        $someoneElses = $this->subscribe(UserModel::factory()->create());
+        $this->expectNoSending();
+
+        $theirs = $this->actingAs($user)->postJson('/avisos/push/dispositivos/'.$someoneElses->id.'/prueba')->assertNotFound();
+        $unknown = $this->actingAs($user)->postJson('/avisos/push/dispositivos/019a0000-0000-7000-8000-000000000000/prueba')->assertNotFound();
+
+        $this->assertSame($unknown->getContent(), $theirs->getContent());
+    }
+
+    public function test_a_chosen_device_the_push_service_dropped_is_forgotten_and_this_one_kept_in_the_session(): void
+    {
+        $this->enableWebPush();
+        $user = UserModel::factory()->create();
+        $laptop = $this->subscribe($user, 'https://web.push.apple.com/laptop');
+        $phone = $this->subscribe($user);
+        $this->expectSending(WebPushDeliveryOutcome::Gone);
+
+        $this->actingAs($user)
+            ->withSession([WebPushSubscriptionServiceInterface::SESSION_KEY => $laptop->id])
+            ->postJson('/avisos/push/dispositivos/'.$phone->id.'/prueba')
+            ->assertStatus(410)
+            ->assertJson(['error' => 'gone'])
+            ->assertSessionHas(WebPushSubscriptionServiceInterface::SESSION_KEY, $laptop->id);
+
+        $this->assertNull(WebPushSubscriptionModel::query()->find($phone->id));
+        $this->assertNotNull(WebPushSubscriptionModel::query()->find($laptop->id));
+    }
+
+    public function test_choosing_this_device_in_the_list_forgets_it_in_the_session_when_dropped(): void
+    {
+        $this->enableWebPush();
+        $user = UserModel::factory()->create();
+        $phone = $this->subscribe($user);
+        $this->expectSending(WebPushDeliveryOutcome::Unusable);
+
+        $this->actingAs($user)
+            ->withSession([WebPushSubscriptionServiceInterface::SESSION_KEY => $phone->id])
+            ->postJson('/avisos/push/dispositivos/'.$phone->id.'/prueba')
+            ->assertStatus(410)
+            ->assertSessionMissing(WebPushSubscriptionServiceInterface::SESSION_KEY);
+
+        $this->assertNull(WebPushSubscriptionModel::query()->find($phone->id));
+    }
+
+    #[DataProvider('unavailableOutcomes')]
+    public function test_a_test_notice_for_a_chosen_device_that_could_not_be_sent_keeps_it(WebPushDeliveryOutcome $outcome): void
+    {
+        $this->enableWebPush();
+        $user = UserModel::factory()->create();
+        $phone = $this->subscribe($user);
+        $this->expectSending($outcome);
+
+        $this->actingAs($user)
+            ->postJson('/avisos/push/dispositivos/'.$phone->id.'/prueba')
+            ->assertStatus(503)
+            ->assertJson(['error' => 'unavailable']);
+
+        $this->assertNotNull(WebPushSubscriptionModel::query()->find($phone->id));
+    }
+
+    public function test_tests_of_a_chosen_device_share_the_limit_of_the_test_of_this_one(): void
+    {
+        $this->enableWebPush();
+        $user = UserModel::factory()->create();
+        $laptop = $this->subscribe($user, 'https://web.push.apple.com/laptop');
+        $phone = $this->subscribe($user);
+        $this->mock(WebPushSenderInterface::class, static function (MockInterface $sender): void {
+            $sender->shouldReceive('send')->times(3)->andReturn(WebPushDeliveryOutcome::Delivered);
+        });
+
+        foreach (['/avisos/push/prueba' => 204, '/avisos/push/dispositivos/'.$phone->id.'/prueba' => 204] as $url => $status) {
+            $this->actingAs($user)
+                ->withSession([WebPushSubscriptionServiceInterface::SESSION_KEY => $laptop->id])
+                ->postJson($url)
+                ->assertStatus($status);
+        }
+        $this->actingAs($user)->postJson('/avisos/push/dispositivos/'.$laptop->id.'/prueba')->assertNoContent();
+        $this->actingAs($user)->postJson('/avisos/push/dispositivos/'.$phone->id.'/prueba')->assertStatus(429);
+    }
+
     public function test_nobody_removes_a_device_or_sends_a_test_while_impersonating(): void
     {
         $this->enableWebPush();
@@ -228,6 +331,9 @@ final class WebPushDeviceControllerTest extends TestCase
             ->postJson('/avisos/push/prueba')
             ->assertForbidden()
             ->assertJson(['error' => 'impersonating']);
+        $this->postJson('/avisos/push/dispositivos/'.$device->id.'/prueba')
+            ->assertForbidden()
+            ->assertJson(['error' => 'impersonating']);
     }
 
     public function test_without_push_the_routes_do_not_exist(): void
@@ -237,6 +343,7 @@ final class WebPushDeviceControllerTest extends TestCase
 
         $this->actingAs($user)->deleteJson('/avisos/push/dispositivos/'.$device->id)->assertNotFound();
         $this->actingAs($user)->postJson('/avisos/push/prueba')->assertNotFound();
+        $this->actingAs($user)->postJson('/avisos/push/dispositivos/'.$device->id.'/prueba')->assertNotFound();
         $this->assertNotNull(WebPushSubscriptionModel::query()->find($device->id));
     }
 
@@ -247,6 +354,7 @@ final class WebPushDeviceControllerTest extends TestCase
 
         $this->deleteJson('/avisos/push/dispositivos/'.$device->id)->assertUnauthorized();
         $this->postJson('/avisos/push/prueba')->assertUnauthorized();
+        $this->postJson('/avisos/push/dispositivos/'.$device->id.'/prueba')->assertUnauthorized();
     }
 
     /**
