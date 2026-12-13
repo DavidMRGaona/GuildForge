@@ -25,10 +25,12 @@ final readonly class ConversationHandleDTO
         public ?int $remaining,
         /** Messages of the other side the viewer has not read */
         public int $unread,
+        /** The conversation's real-time channel (core#907): null with real time off or no conversation yet */
+        public ?string $channel = null,
     ) {}
 
     /**
-     * @return array{conversationId: string|null, contextType: string, contextId: string, signature: string, canWrite: bool, refusal: string|null, maxLength: int, remaining: int|null, unread: int}
+     * @return array{conversationId: string|null, contextType: string, contextId: string, signature: string, canWrite: bool, refusal: string|null, maxLength: int, remaining: int|null, unread: int, channel: string|null}
      */
     public function toArray(): array
     {
@@ -42,6 +44,7 @@ final readonly class ConversationHandleDTO
             'maxLength' => $this->maxLength,
             'remaining' => $this->remaining,
             'unread' => $this->unread,
+            'channel' => $this->channel,
         ];
     }
 }

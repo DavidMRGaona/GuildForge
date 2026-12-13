@@ -1,6 +1,7 @@
-import { computed, readonly, ref, watch } from 'vue';
-import type { ComputedRef, Ref } from 'vue';
+import { computed, effectScope, readonly, ref, watch } from 'vue';
+import type { ComputedRef, EffectScope, Ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
+import { useRealtimeChannel } from '@/composables/useRealtimeChannel';
 import { useRoutes } from '@/composables/useRoutes';
 import type { MessagingSharedProps } from '@/types/messaging';
 
@@ -14,14 +15,18 @@ export const MESSAGES_POLL_INTERVAL_MS = 60_000;
 /** How often it asks while the tab is hidden: rarely, as the bell does (core#672). */
 export const MESSAGES_HIDDEN_POLL_INTERVAL_MS = 5 * 60_000;
 
+/** What the account's inbox channel says when something changed in its conversations (core#907). */
+export const INBOX_CHANGED_EVENT = 'inbox.changed';
+
 export interface UseMessagesCounterReturn {
     /** Conversations with messages of others the person has not read. */
     unread: Readonly<Ref<number>>;
     /** Ask for the counter again. */
     refresh: () => Promise<void>;
     /**
-     * Start asking every minute (every few while the tab is hidden) and on return to the tab;
-     * stops when the last user stops. Nothing is asked while the page hides the envelope.
+     * Start asking every minute (every few while the tab is hidden) and on return to the tab, or
+     * only when the inbox channel says so while real time is live (core#907); stops when the last
+     * user stops. Nothing is asked while the page hides the envelope.
      */
     startPolling: () => () => void;
 }
@@ -35,6 +40,13 @@ let lastAskedAt = 0;
 let visibilityListener: (() => void) | null = null;
 // Whether the current page shows the envelope: a null prop never polls
 let enabled = false;
+// Real time (core#907): while live, the channel says when to ask and the timer rests
+let realtimeScope: EffectScope | null = null;
+let live = false;
+// One request at a time, so an older answer never overwrites a newer one: a signal meanwhile asks
+// once more when it ends
+let inFlight: Promise<void> | null = null;
+let askAgain = false;
 
 function readNumber(value: unknown): number | null {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -53,7 +65,25 @@ async function ask(
     if (!enabled || (isHidden() && !evenHidden)) {
         return;
     }
+    if (inFlight !== null) {
+        askAgain = true;
 
+        return inFlight;
+    }
+
+    inFlight = fetchCount(url);
+    try {
+        await inFlight;
+    } finally {
+        inFlight = null;
+    }
+    if (askAgain) {
+        askAgain = false;
+        await ask(url, { evenHidden: true });
+    }
+}
+
+async function fetchCount(url: string): Promise<void> {
     lastAskedAt = Date.now();
 
     try {
@@ -91,7 +121,8 @@ export function useMessagesEnvelopeVisible(): ComputedRef<boolean> {
 
 /**
  * The counter of the header's envelope (core#902): seeded from the shared prop of every page and
- * asked again every minute while the tab is visible, as the bell does. No real time yet (core#907).
+ * asked again every minute while the tab is visible, as the bell does; with real time live, when
+ * the account's inbox channel says something changed (core#907).
  */
 export function useMessagesCounter(): UseMessagesCounterReturn {
     const routes = useRoutes();
@@ -110,10 +141,35 @@ export function useMessagesCounter(): UseMessagesCounterReturn {
 
     const refresh = (): Promise<void> => ask(routes.messages.count);
 
+    function listenInRealTime(): void {
+        realtimeScope = effectScope(true);
+        realtimeScope.run(() => {
+            const { status } = useRealtimeChannel(
+                () => (page.props as SharedProps | undefined)?.messaging?.channel ?? null,
+                {
+                    [INBOX_CHANGED_EVENT]: () =>
+                        void ask(routes.messages.count, { evenHidden: true }),
+                }
+            );
+            watch(status, (now, before) => {
+                live = now === 'live';
+                // Live at last (the first time, or back after a drop through «connecting» or
+                // «offline»): something may have changed before the channel listened
+                if (live && before !== 'live') {
+                    void refresh();
+                }
+            });
+        });
+    }
+
     function startPolling(): () => void {
         pollers++;
         if (pollers === 1) {
+            listenInRealTime();
             timer = setInterval(() => {
+                if (live) {
+                    return;
+                }
                 if (!isHidden()) {
                     void refresh();
                 } else if (Date.now() - lastAskedAt >= MESSAGES_HIDDEN_POLL_INTERVAL_MS) {
@@ -154,6 +210,9 @@ function stopTimers(): void {
         clearInterval(timer);
         timer = null;
     }
+    realtimeScope?.stop();
+    realtimeScope = null;
+    live = false;
     if (visibilityListener !== null) {
         document.removeEventListener('visibilitychange', visibilityListener);
         visibilityListener = null;
@@ -175,4 +234,6 @@ export function resetMessagesCounterState(): void {
     stopTimers();
     lastAskedAt = 0;
     enabled = false;
+    inFlight = null;
+    askAgain = false;
 }

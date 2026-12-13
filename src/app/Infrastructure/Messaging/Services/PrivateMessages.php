@@ -23,6 +23,7 @@ use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Messaging\ValueObjects\ConversationTitle;
 use App\Domain\Messaging\ValueObjects\MessageBody;
 use App\Infrastructure\Messaging\Jobs\NotifyConversationEntryJob;
+use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
@@ -55,6 +56,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         private ConversationReaders $readers,
         private ConversationContexts $contexts,
         private ConversationService $conversations,
+        private MessagingRealtime $realtime,
     ) {}
 
     public function start(Authenticatable $author, ?string $title, array $handles, string $body): ConversationId
@@ -121,6 +123,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         });
 
         $this->notifyMessage($id->value, 1, $writerId);
+        $this->realtime->entryCreated($id->value, 1);
 
         return $id;
     }
@@ -187,6 +190,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         });
 
         $this->notifyMessage($entry->conversation_id, $entry->number, $writerId);
+        $this->realtime->entryCreated($entry->conversation_id, $entry->number);
         $contextId = $type === null ? null : (string) $current->context_id;
         DB::afterCommit(static fn () => event(new ConversationEntryPosted($entry->conversation_id, $entry->number, $type, $contextId)));
         // Replying having read everything reads its notices in the writer's bell too
@@ -247,7 +251,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             throw ConversationRefusedException::because(ConversationRefusedException::UNAVAILABLE_PEOPLE);
         }
 
-        DB::transaction(function () use ($writerId, $conversation, $recipients, $refills): void {
+        $last = DB::transaction(function () use ($writerId, $conversation, $recipients, $refills): int {
             if ($refills) {
                 $this->takeStart($writerId);
             }
@@ -286,7 +290,10 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             }
 
             $row->forceFill(['last_number' => $number])->save();
+
+            return $number;
         });
+        $this->realtime->entryCreated($conversation->value, $last);
 
         // Each person added hears of it, after the commit
         Notification::send(
@@ -316,10 +323,10 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
      */
     public function leaveAs(string $userId, ConversationId $conversation): void
     {
-        DB::transaction(function () use ($userId, $conversation): void {
+        $note = DB::transaction(function () use ($userId, $conversation): ?int {
             $row = MessagingConversationModel::query()->lockForUpdate()->find($conversation->value);
             if (! $row instanceof MessagingConversationModel) {
-                return;
+                return null;
             }
 
             $left = MessagingParticipantModel::query()
@@ -330,7 +337,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             $this->reads->forget($row->id, $userId);
             // Leaving twice (a second click, a race) leaves no second note
             if ($left === 0) {
-                return;
+                return null;
             }
 
             if ($this->accountIds($row->id) === []) {
@@ -338,7 +345,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
                 // Its notices and mutes would lead nowhere
                 $this->mutes->forgetSubject(ConversationMailSubject::TYPE, $row->id);
 
-                return;
+                return 0;
             }
 
             $number = $row->last_number + 1;
@@ -350,7 +357,16 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
                 'created_at' => Carbon::now(),
             ]);
             $row->forceFill(['last_number' => $number])->save();
+
+            return $number;
         });
+
+        // The others see the note; whoever left sees the conversation go from their inbox
+        if ($note > 0) {
+            $this->realtime->entryCreated($conversation->value, $note, [$userId]);
+        } elseif ($note === 0) {
+            $this->realtime->inboxChanged([$userId]);
+        }
     }
 
     public function deleteMessage(Authenticatable $actor, string $entryId): EntryDTO
@@ -373,6 +389,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         }
 
         $entry->forceFill(['body' => null, 'deleted_at' => Carbon::now()])->save();
+        $this->realtime->entryChanged($entry->conversation_id, $entry->number);
 
         return $this->presenter->present($writer, [$entry])[0];
     }
@@ -385,6 +402,8 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         $this->reads->markRead($row->id, $userId, max(0, min($through, $row->last_number)));
         // Reading the conversation reads its notices in the person's bell
         $this->markNoticesRead($userId, $row->id);
+        // The envelope of the person's other tabs and devices follows
+        $this->realtime->inboxChanged([$userId]);
     }
 
     public function startRefusal(Authenticatable $author): ?string

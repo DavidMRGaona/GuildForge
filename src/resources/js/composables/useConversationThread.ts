@@ -1,6 +1,8 @@
-import { computed, readonly, ref, watch } from 'vue';
+import { computed, onScopeDispose, readonly, ref, watch } from 'vue';
 import type { ComputedRef, DeepReadonly, Ref } from 'vue';
 import { refreshMessagesCounter } from '@/composables/useMessagesCounter';
+import { useRealtimeChannel } from '@/composables/useRealtimeChannel';
+import type { RealtimePayload } from '@/composables/useRealtimeChannel';
 import { useRoutes } from '@/composables/useRoutes';
 import { messagingRequest } from '@/utils/messagingApi';
 import type {
@@ -16,6 +18,19 @@ export type SendOutcome =
     | { sent: true; entry: MessageEntry }
     | { sent: false; reason: 'invalid'; message: string | null }
     | { sent: false; reason: 'too_fast' | 'failed' };
+
+/** How often an open thread asks for what is new while real time is not live (core#907). */
+export const THREAD_POLL_INTERVAL_MS = 15_000;
+
+/** What the conversation's channel says (core#907): only the entry's number travels. */
+export const ENTRY_CREATED_EVENT = 'entry.created';
+export const ENTRY_CHANGED_EVENT = 'entry.changed';
+
+// One catch-up reads at most this many pages of newer entries before waiting for the next signal
+const MAX_CATCH_UP_PAGES = 4;
+
+// What the server sends per page (MessagingRules::ENTRIES_PER_PAGE)
+const ENTRIES_PER_PAGE = 50;
 
 export interface UseConversationThreadReturn {
     entries: Readonly<Ref<DeepReadonly<MessageEntry[]>>>;
@@ -39,6 +54,8 @@ export interface UseConversationThreadReturn {
     ) => Promise<{ reported: true } | { reported: false; message: string | null }>;
     /** The entries up to `through` were seen: tells the server once the number grew. */
     markRead: (through: number) => Promise<void>;
+    /** Asks for what was written after the last entry shown (core#907). */
+    catchUp: () => Promise<void>;
 }
 
 function isEntry(value: unknown): value is MessageEntry {
@@ -77,6 +94,26 @@ export function isContextHandle(
     return !('entries' in handle);
 }
 
+function channelOf(value: unknown): string | null {
+    return typeof value === 'object' &&
+        value !== null &&
+        'channel' in value &&
+        typeof value.channel === 'string' &&
+        value.channel !== ''
+        ? value.channel
+        : null;
+}
+
+function numberOf(payload: RealtimePayload): number | null {
+    const value = payload.number;
+
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function isHidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
 function conversationIdOf(value: unknown): string | null {
     return typeof value === 'object' &&
         value !== null &&
@@ -112,6 +149,10 @@ function sinceOf(value: unknown): MessageEntry[] {
  * The state of one conversation's thread (core#902) and its JSON requests: older entries, sending,
  * deleting one's own message and marking read. It talks only to the `/mensajes/{id}/…` endpoints,
  * so the thread works the same on the core's page and embedded in a module's (core#905).
+ *
+ * What others write arrives by itself (core#907): with real time live, the conversation's channel
+ * says which entry was written or changed and the thread asks for it through its usual request;
+ * otherwise it asks every 15 seconds while the tab is visible, and once on coming back to it.
  */
 export function useConversationThread(
     handle: () => ThreadHandle | ConversationHandle
@@ -125,17 +166,24 @@ export function useConversationThread(
     const remaining = ref<number | null>(null);
     // The conversation, once there is one: a module's thread gets it with its first message
     const currentId = ref<string | null>(null);
+    // Its real-time channel, from the handle or the answer that opened it (core#907)
+    const channel = ref<string | null>(null);
     // What the server already counts as read: opening the page read everything it brought
     let markedThrough = 0;
+
+    // A module's thread loading its first page: catching up waits, the page brings the latest
+    let loadingLatest = false;
 
     async function loadLatest(id: string): Promise<void> {
         loadingOlder.value = true;
         loadFailed.value = false;
+        loadingLatest = true;
         const answer = await messagingRequest<unknown>(routes.messages.entries(id));
         // Another conversation took its place meanwhile: this answer is not its
         if (currentId.value !== id) {
             return;
         }
+        loadingLatest = false;
         loadingOlder.value = false;
         if (!answer.ok || !isEntriesPage(answer.data)) {
             loadFailed.value = true;
@@ -164,15 +212,18 @@ export function useConversationThread(
                 hasOlder.value = false;
                 loadingOlder.value = false;
                 loadFailed.value = false;
+                loadingLatest = false;
                 // Nothing of it is read until it shows
                 markedThrough = 0;
                 currentId.value = current.conversationId;
+                channel.value = current.channel ?? null;
                 if (current.conversationId !== null) {
                     void loadLatest(current.conversationId);
                 }
 
                 return;
             }
+            channel.value = current.channel ?? null;
             remaining.value = null;
             entries.value = [...current.entries];
             hasOlder.value = current.hasOlder;
@@ -233,8 +284,9 @@ export function useConversationThread(
         });
         const entry = entryOf(answer.data);
         if (answer.ok && entry !== null) {
-            // The first message of a module's thread opened its conversation
+            // The first message of a module's thread opened its conversation, and its channel
             currentId.value = currentId.value ?? conversationIdOf(answer.data);
+            channel.value = channel.value ?? channelOf(answer.data);
             if (remaining.value !== null) {
                 remaining.value = Math.max(0, remaining.value - 1);
             }
@@ -340,6 +392,123 @@ export function useConversationThread(
         void refreshMessagesCounter(routes.messages.count);
     }
 
+    /**
+     * Puts entries the server sent in place: a known one is replaced (deleted, hidden), a new one is
+     * added, and the list stays in order.
+     */
+    function merge(arrived: MessageEntry[]): void {
+        if (arrived.length === 0) {
+            return;
+        }
+        const byId = new Map(arrived.map((entry) => [entry.id, entry]));
+        const known = new Set(entries.value.map((entry) => entry.id));
+        const replaced = entries.value.map((entry) => byId.get(entry.id) ?? entry);
+        const added = arrived.filter((entry) => !known.has(entry.id));
+        entries.value = [...replaced, ...added].sort((a, b) => a.number - b.number);
+    }
+
+    // One request at a time: a signal while one is on its way asks again once it ends, for the
+    // conversation it was meant for
+    let fetching = false;
+    let pending: { id: string; from: number } | null = null;
+
+    async function fetchFrom(after: number): Promise<void> {
+        const id = conversationId();
+        if (id === null || loadingLatest) {
+            return;
+        }
+        if (fetching) {
+            pending =
+                pending !== null && pending.id === id
+                    ? { id, from: Math.min(pending.from, after) }
+                    : { id, from: after };
+
+            return;
+        }
+        fetching = true;
+        try {
+            let from = after;
+            for (let page = 0; page < MAX_CATCH_UP_PAGES; page++) {
+                const answer = await messagingRequest<unknown>(
+                    routes.messages.entriesAfter(id, from)
+                );
+                // Another conversation took its place meanwhile, or nothing came: wait for the next
+                if (currentId.value !== id || !answer.ok || !isEntriesPage(answer.data)) {
+                    break;
+                }
+                merge(answer.data.entries);
+                const last = answer.data.entries.at(-1);
+                // A page not full was the end of it
+                if (last === undefined || answer.data.entries.length < ENTRIES_PER_PAGE) {
+                    break;
+                }
+                from = Math.max(from, last.number);
+            }
+        } finally {
+            fetching = false;
+        }
+        const next = pending;
+        pending = null;
+        // Another conversation took its place meanwhile: what waited was for the old one
+        if (next !== null && next.id === conversationId()) {
+            await fetchFrom(next.from);
+        }
+    }
+
+    function catchUp(): Promise<void> {
+        return fetchFrom(lastShownNumber.value);
+    }
+
+    function onEntryCreated(payload: RealtimePayload): void {
+        const number = numberOf(payload);
+        if (number !== null && number > lastShownNumber.value) {
+            void catchUp();
+        }
+    }
+
+    function onEntryChanged(payload: RealtimePayload): void {
+        const number = numberOf(payload);
+        const first = entries.value[0];
+        // Only an entry shown matters: older ones come as they are when loaded
+        if (number !== null && first !== undefined && number >= first.number) {
+            void fetchFrom(number - 1);
+        }
+    }
+
+    const { status } = useRealtimeChannel(() => channel.value, {
+        [ENTRY_CREATED_EVENT]: onEntryCreated,
+        [ENTRY_CHANGED_EVENT]: onEntryChanged,
+    });
+    const live = computed(() => status.value === 'live');
+    watch(status, (now, before) => {
+        // Live at last (the first time, or back after a drop through «connecting» or «offline»):
+        // something may have been written before the channel listened
+        if (now === 'live' && before !== 'live') {
+            void catchUp();
+        }
+    });
+
+    // Without real time (or while it is not live) the thread asks by itself
+    const timer = setInterval(() => {
+        if (!live.value && !isHidden() && conversationId() !== null) {
+            void catchUp();
+        }
+    }, THREAD_POLL_INTERVAL_MS);
+    const onVisible = (): void => {
+        if (!isHidden() && !live.value && conversationId() !== null) {
+            void catchUp();
+        }
+    };
+    if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', onVisible);
+    }
+    onScopeDispose(() => {
+        clearInterval(timer);
+        if (typeof document !== 'undefined') {
+            document.removeEventListener('visibilitychange', onVisible);
+        }
+    });
+
     return {
         entries: readonly(entries) as Readonly<Ref<DeepReadonly<MessageEntry[]>>>,
         hasOlder: readonly(hasOlder),
@@ -353,5 +522,6 @@ export function useConversationThread(
         remove,
         report,
         markRead,
+        catchUp,
     };
 }

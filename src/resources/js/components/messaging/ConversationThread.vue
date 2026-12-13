@@ -200,6 +200,30 @@ watch(
     () => void nextTick(observeLast)
 );
 
+// What others wrote arrives by itself (core#907): the thread follows it when the person was at
+// the end, and screen readers hear of it. Runs before the DOM grows, so «at the end» is as it was
+function nearEnd(): boolean {
+    const element = scroller.value;
+
+    return element === null || element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+}
+
+watch(lastShownNumber, (now, before) => {
+    if (before === 0 || now <= before) {
+        return;
+    }
+    const fromOthers = entries.value.some(
+        (entry) => entry.number > before && !entry.mine && entry.kind === 'message'
+    );
+    if (!fromOthers) {
+        return;
+    }
+    liveMessage.value = t('messaging.thread.newMessages');
+    if (nearEnd()) {
+        void nextTick(scrollToEnd);
+    }
+});
+
 watch(
     () => props.handle,
     () => {

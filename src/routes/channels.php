@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Application\Realtime\Services\RealtimeChannelRegistryInterface;
+use App\Infrastructure\Messaging\Realtime\ConversationRealtimeChannel;
+use App\Infrastructure\Messaging\Realtime\MessagesRealtimeChannel;
 use App\Infrastructure\SiteNotifications\SiteNotificationsRealtimeChannel;
 
 /*
@@ -21,3 +23,7 @@ $channels = app(RealtimeChannelRegistryInterface::class);
 
 // The bell: each account listens to its own notices
 $channels->register(SiteNotificationsRealtimeChannel::class);
+
+// Private messages (core#907): a conversation's readers, and each account's own inbox
+$channels->register(ConversationRealtimeChannel::class);
+$channels->register(MessagesRealtimeChannel::class);

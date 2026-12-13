@@ -15,6 +15,7 @@ use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Messaging\ValueObjects\ParticipantRef;
+use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
@@ -36,6 +37,7 @@ final readonly class ConversationView implements ConversationViewInterface
         private ConversationReaders $readers,
         private ConversationAccessInterface $access,
         private ImpersonationContextInterface $impersonation,
+        private MessagingRealtime $realtime,
     ) {}
 
     public function forContext(string $type, string $contextId, Authenticatable $viewer): ?ConversationHandleDTO
@@ -91,6 +93,7 @@ final readonly class ConversationView implements ConversationViewInterface
                 maxLength: $maxLength,
                 remaining: $remaining,
                 unread: $this->unread($userId, $row->id, $readsAs),
+                channel: $this->realtime->conversationChannel($row->id),
             );
         }
 
