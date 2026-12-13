@@ -54,6 +54,15 @@ final class ConversationRefusedException extends DomainException
     /** The conversation is closed or its module says it no longer takes messages */
     public const string CLOSED = 'closed';
 
+    /** The module of a context conversation is not there or failed: read-only for now (core#905) */
+    public const string UNAVAILABLE = 'unavailable';
+
+    /** The context conversation took all the messages its module allows (core#905) */
+    public const string LIMIT = 'limit';
+
+    /** Nobody but the writer's own side could read it (core#905: a party with no members) */
+    public const string NOBODY_TO_READ = 'nobody_to_read';
+
     private function __construct(public readonly string $reason)
     {
         parent::__construct($reason);

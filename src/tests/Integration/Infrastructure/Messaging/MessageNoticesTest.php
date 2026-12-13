@@ -124,7 +124,7 @@ final class MessageNoticesTest extends TestCase
 
         $this->messages->deleteMessage($ana, $entry->id);
         $this->messages->markRead($luis, $id, 2);
-        (new NotifyConversationEntryJob($id->value, 2, (string) $ana->id))->handle(app(MessagingReads::class));
+        app()->call([new NotifyConversationEntryJob($id->value, 2, (string) $ana->id), 'handle']);
 
         Notification::assertSentToTimes($luis, ConversationMessageNotification::class, 2);
     }
@@ -320,7 +320,7 @@ final class MessageNoticesTest extends TestCase
         Queue::fake();
         $this->messages->post($ana, $id, 'Otra');
         $ana->forceFill(['display_name' => null])->save();
-        (new NotifyConversationEntryJob($id->value, 2, (string) $ana->id))->handle(app(MessagingReads::class));
+        app()->call([new NotifyConversationEntryJob($id->value, 2, (string) $ana->id), 'handle']);
 
         Notification::assertSentToTimes($luis, ConversationMessageNotification::class, 1);
         // The claim is still there for a notice that can be sent

@@ -5,18 +5,26 @@ declare(strict_types=1);
 namespace App\Infrastructure\Messaging\Services;
 
 use App\Application\Messaging\DTOs\EntryDTO;
+use App\Application\Messaging\DTOs\PersonDTO;
 use App\Domain\Messaging\Enums\EntryKind;
+use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Domain\Messaging\ValueObjects\MessageBody;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
+use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
 use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
  * Entries as one reader sees them: who signs, in which state, and the text cut into lines of text
- * and links on the server only while the message is shown.
+ * and links on the server only while the message is shown. A message a party signs (core#905) shows
+ * the party's label; only the other members of that party see who of them wrote it, never the
+ * other side.
  */
 final readonly class EntryPresenter
 {
-    public function __construct(private MessagingPeopleDirectory $people) {}
+    public function __construct(
+        private MessagingPeopleDirectory $people,
+        private ConversationParties $parties,
+    ) {}
 
     /**
      * @param  iterable<MessagingEntryModel>  $entries
@@ -37,8 +45,9 @@ final readonly class EntryPresenter
 
         $people = $this->people->describe($viewer, $ids);
         $viewerId = (string) $viewer->getAuthIdentifier();
+        $signers = $this->signers($rows);
 
-        return array_map(function (MessagingEntryModel $entry) use ($people, $viewerId): EntryDTO {
+        return array_map(function (MessagingEntryModel $entry) use ($people, $viewerId, $signers): EntryDTO {
             $isMessage = $entry->kind === EntryKind::Message;
             $state = match (true) {
                 ! $isMessage => EntryDTO::SHOWN,
@@ -47,6 +56,16 @@ final readonly class EntryPresenter
                 default => EntryDTO::SHOWN,
             };
             $mine = $isMessage && $entry->author_user_id === $viewerId;
+            $signer = $isMessage && $entry->participant_id !== null ? ($signers[$entry->participant_id] ?? null) : null;
+            $author = $isMessage ? ($people[$entry->author_user_id ?? ''] ?? $this->people->erased()) : null;
+            $party = null;
+            $writtenBy = null;
+            if ($signer instanceof MessagingParticipantModel) {
+                $party = $this->parties->label((string) $signer->party_type, (string) $signer->party_id) ?? (string) __('messaging.context.party_unavailable');
+                // Only the party's own members learn who wrote it
+                $writtenBy = ! $mine && $this->parties->isMember($viewerId, (string) $signer->party_type, (string) $signer->party_id) ? $author : null;
+                $author = new PersonDTO($party, null, null);
+            }
 
             return new EntryDTO(
                 id: $entry->id,
@@ -54,12 +73,35 @@ final readonly class EntryPresenter
                 kind: $entry->kind->value,
                 state: $state,
                 mine: $mine,
-                author: $isMessage ? ($people[$entry->author_user_id ?? ''] ?? $this->people->erased()) : null,
+                author: $author,
                 subject: $isMessage || $entry->subject_user_id === null ? null : ($people[$entry->subject_user_id] ?? $this->people->erased()),
                 lines: $isMessage && $state === EntryDTO::SHOWN ? MessageBody::linesOf((string) $entry->body) : [],
                 createdAt: $entry->created_at?->toIso8601String(),
                 canDelete: $mine && $state === EntryDTO::SHOWN,
+                party: $party,
+                writtenBy: $writtenBy,
             );
         }, $rows);
+    }
+
+    /**
+     * The party rows that sign these entries.
+     *
+     * @param  list<MessagingEntryModel>  $entries
+     * @return array<string, MessagingParticipantModel>
+     */
+    private function signers(array $entries): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn (MessagingEntryModel $entry): ?string => $entry->participant_id, $entries))));
+        if ($ids === []) {
+            return [];
+        }
+
+        return MessagingParticipantModel::query()
+            ->whereKey($ids)
+            ->where('kind', ParticipantKind::Party->value)
+            ->get()
+            ->keyBy('id')
+            ->all();
     }
 }

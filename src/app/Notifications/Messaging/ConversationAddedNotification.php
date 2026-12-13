@@ -9,9 +9,9 @@ namespace App\Notifications\Messaging;
  */
 final class ConversationAddedNotification extends ConversationNotification
 {
-    protected function title(bool $escaped): string
+    protected function title(object $notifiable, bool $escaped): string
     {
-        $name = $this->escape($this->actorName() ?? (string) __('messaging.notices.someone'), $escaped);
+        $name = $this->signer($notifiable, $escaped) ?? (string) __('messaging.notices.someone');
         $title = $this->conversationTitle();
 
         return $title === null || trim($title) === ''

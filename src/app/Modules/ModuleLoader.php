@@ -8,6 +8,8 @@ use App\Application\Activity\Services\ActivitySourceRegistryInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Bots\Services\BotRegistryInterface;
+use App\Application\Messaging\Services\ConversationContextRegistryInterface;
+use App\Application\Messaging\Services\ConversationPartyRegistryInterface;
 use App\Application\Calendar\Services\CalendarAttendanceSourceRegistryInterface;
 use App\Application\Calendar\Services\CalendarSourceRegistryInterface;
 use App\Application\Content\Services\EditorTextSourceRegistryInterface;
@@ -142,6 +144,9 @@ final class ModuleLoader
 
         // Register bots from the provider
         $this->registerProviderBots($provider, $module->name()->value);
+
+        // Register conversation contexts and parties from the provider (core#905)
+        $this->registerProviderConversationContributions($provider, $module->name()->value);
 
         // Register public profile sections and stats from the provider
         $this->registerProviderProfileSections($provider, $module->name()->value);
@@ -395,6 +400,22 @@ final class ModuleLoader
 
         if ($this->app->bound(BotRegistryInterface::class)) {
             $this->app->make(BotRegistryInterface::class)->registerMany($bots, $moduleName);
+        }
+    }
+
+    /**
+     * Register conversation contexts and parties (core#905) from a module provider.
+     */
+    private function registerProviderConversationContributions(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        $contexts = $provider->registerConversationContexts();
+        if ($contexts !== [] && $this->app->bound(ConversationContextRegistryInterface::class)) {
+            $this->app->make(ConversationContextRegistryInterface::class)->registerMany($contexts, $moduleName);
+        }
+
+        $parties = $provider->registerConversationParties();
+        if ($parties !== [] && $this->app->bound(ConversationPartyRegistryInterface::class)) {
+            $this->app->make(ConversationPartyRegistryInterface::class)->registerMany($parties, $moduleName);
         }
     }
 

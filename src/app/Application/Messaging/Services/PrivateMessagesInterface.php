@@ -37,6 +37,16 @@ interface PrivateMessagesInterface
     public function post(Authenticatable $author, ConversationId $conversation, string $body): EntryDTO;
 
     /**
+     * Write in the conversation about a module's thing (core#905), opening it with the first message.
+     * Only somebody the thing counts among its participants (as an account or a party member) may.
+     *
+     * @throws ConversationNotFoundException When the person does not take part, or nobody offers the type.
+     * @throws ConversationRefusedException When they may not write now.
+     * @throws InvalidMessageException When the text is blank or too long for the context.
+     */
+    public function postInContext(Authenticatable $author, string $type, string $contextId, string $body): EntryDTO;
+
+    /**
      * Adds people to a free conversation; each one reads it from the start.
      *
      * @param  list<string>  $handles
