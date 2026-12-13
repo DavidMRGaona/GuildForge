@@ -56,10 +56,19 @@ const blockable = computed(() => {
 
 type MenuKey = 'add' | 'mute' | 'block' | 'leave';
 const menuItems = computed(() => {
-    if (props.conversation.kind !== 'free') {
-        return [];
-    }
     const items: { key: MenuKey; label: string; icon: typeof UserPlus; danger?: boolean }[] = [];
+    // A module's conversation (core#905) only offers muting, when its category allows it
+    if (props.conversation.kind !== 'free') {
+        if (props.canMute) {
+            items.push(
+                props.muted
+                    ? { key: 'mute', label: t('messaging.show.unmute'), icon: Bell }
+                    : { key: 'mute', label: t('messaging.show.mute'), icon: BellOff }
+            );
+        }
+
+        return items;
+    }
     if (props.canAddPeople && roomLeft.value > 0) {
         items.push({ key: 'add', label: t('messaging.show.addPeople'), icon: UserPlus });
     }
@@ -166,7 +175,24 @@ function leave(): void {
                     >
                         {{ heading }}
                     </h1>
-                    <p v-if="conversation.title" class="mt-1 truncate text-sm text-base-secondary">
+                    <p
+                        v-if="conversation.kind === 'context' && conversation.contextLabel"
+                        class="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-base-secondary"
+                        data-testid="messaging-context"
+                    >
+                        <span>{{ conversation.contextLabel }}</span>
+                        <a
+                            v-if="conversation.contextUrl"
+                            :href="conversation.contextUrl"
+                            class="rounded-sm font-medium text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                            data-testid="messaging-context-link"
+                            >{{ t('messaging.show.openContext') }}</a
+                        >
+                    </p>
+                    <p
+                        v-else-if="conversation.title"
+                        class="mt-1 truncate text-sm text-base-secondary"
+                    >
                         {{ t('messaging.show.with', { names }) }}
                     </p>
                 </div>
@@ -183,6 +209,14 @@ function leave(): void {
     </div>
 
     <div class="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8">
+        <p
+            v-if="conversation.closedReason"
+            class="mb-4 rounded-md border border-default bg-surface px-4 py-3 text-sm text-base-secondary"
+            role="status"
+            data-testid="messaging-closed-reason"
+        >
+            {{ t('messaging.show.closedBecause', { reason: conversation.closedReason }) }}
+        </p>
         <ConversationThread :handle="thread" />
     </div>
 

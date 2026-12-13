@@ -39,12 +39,14 @@ final readonly class ProfileCardDTO
         public bool $isOwner,
         public array $stats,
         public array $badges = [],
+        /** «Enviar un mensaje» for this viewer (core#905), `/mensajes/nueva?para=…`; null when they cannot */
+        public ?string $messageUrl = null,
     ) {}
 
     /**
      * The JSON of `GET /miembros/{handle}/tarjeta` (docs/modules/profile-sections.md → Profile card).
      *
-     * @return array{handle: string, publicName: string|null, url: string, avatarUrl: string|null, bannerUrl: string|null, memberSince: string|null, showsMembership: bool, isOwner: bool, stats: list<array{key: string, label: string, value: int, url: string|null}>, badges: list<array{key: string, label: string, description: string, icon: string, colour: string, imageUrl: string|null, url: string|null}>}
+     * @return array{handle: string, publicName: string|null, url: string, avatarUrl: string|null, bannerUrl: string|null, memberSince: string|null, showsMembership: bool, isOwner: bool, stats: list<array{key: string, label: string, value: int, url: string|null}>, badges: list<array{key: string, label: string, description: string, icon: string, colour: string, imageUrl: string|null, url: string|null}>, messageUrl: string|null}
      */
     public function toArray(): array
     {
@@ -59,6 +61,7 @@ final readonly class ProfileCardDTO
             'isOwner' => $this->isOwner,
             'stats' => array_map(static fn (ResolvedProfileStatDTO $stat): array => $stat->toArray(), $this->stats),
             'badges' => array_map(static fn (ProfileBadgeDTO $badge): array => $badge->toArray(), $this->badges),
+            'messageUrl' => $this->messageUrl,
         ];
     }
 }

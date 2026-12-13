@@ -6,6 +6,7 @@ namespace App\Infrastructure\Profiles;
 
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Exceptions\NothingToDrawException;
+use App\Application\Messaging\Services\MessagingLinksInterface;
 use App\Application\Profiles\Contracts\ProfileSectionInterface;
 use App\Application\Profiles\Contracts\ProfileStatInterface;
 use App\Application\Profiles\DTOs\ProfileBadgeDTO;
@@ -293,7 +294,25 @@ final class ProfileRenderer implements ProfileRendererInterface, ProfileSummaryR
             $profile?->show_membership === true && $user instanceof UserModel && $this->isAssociationMember($user),
             $viewer instanceof Authenticatable && $this->isOwner($owner, $viewer),
             $this->badgesOf($owner),
+            $this->messageUrl($owner, $viewer),
         );
+    }
+
+    /**
+     * «Enviar un mensaje» (core#905): only for somebody else who could open a free conversation with
+     * the owner now. Resolved per call, and any failure draws the header without it.
+     */
+    private function messageUrl(ProfileOwnerDTO $owner, ?Authenticatable $viewer): ?string
+    {
+        if (! $viewer instanceof Authenticatable || $this->isOwner($owner, $viewer)) {
+            return null;
+        }
+
+        try {
+            return $this->container->make(MessagingLinksInterface::class)->startUrlsFor($viewer, [$owner->id])[$owner->id] ?? null;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

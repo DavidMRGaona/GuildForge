@@ -35,6 +35,10 @@ final readonly class EntryDTO
         public array $lines,
         public ?string $createdAt,
         public bool $canDelete,
+        /** The party a message signs as («La dirección de la campaña», core#905); null when an account signs */
+        public ?string $party = null,
+        /** Who of the party wrote it: only for the other members of that party */
+        public ?PersonDTO $writtenBy = null,
     ) {}
 
     /**
@@ -53,6 +57,8 @@ final readonly class EntryDTO
             'lines' => $this->lines,
             'createdAt' => $this->createdAt,
             'canDelete' => $this->canDelete,
+            'party' => $this->party,
+            'writtenBy' => $this->writtenBy?->toArray(),
         ];
     }
 }

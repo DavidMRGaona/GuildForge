@@ -33,6 +33,8 @@ final readonly class ConversationSummaryDTO
         public bool $previewMine,
         public ?string $lastActivityAt,
         public bool $unread,
+        /** The kind of thing a context conversation is about («Solicitud de campaña», core#905) */
+        public ?string $contextLabel = null,
     ) {}
 
     /**
@@ -51,6 +53,7 @@ final readonly class ConversationSummaryDTO
             'previewMine' => $this->previewMine,
             'lastActivityAt' => $this->lastActivityAt,
             'unread' => $this->unread,
+            'contextLabel' => $this->contextLabel,
             'url' => '/mensajes/'.$this->id,
         ];
     }

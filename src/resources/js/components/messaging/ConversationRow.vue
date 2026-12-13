@@ -76,9 +76,14 @@ const fullDate = computed(() =>
                     >{{ when }}</time
                 >
             </span>
-            <span v-if="conversation.title" class="block truncate text-xs text-base-secondary">{{
-                names
-            }}</span>
+            <span v-if="conversation.title" class="block truncate text-xs text-base-secondary"
+                ><span
+                    v-if="conversation.contextLabel"
+                    class="font-medium"
+                    data-testid="messaging-row-context"
+                    >{{ conversation.contextLabel }} · </span
+                >{{ names }}</span
+            >
             <span
                 class="mt-0.5 block truncate text-sm"
                 :class="[

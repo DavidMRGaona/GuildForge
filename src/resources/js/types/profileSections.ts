@@ -57,6 +57,8 @@ export interface ProfileHeader {
     isOwner: boolean;
     /** At most three, in the owner's order, drawn under the name */
     badges: ProfileBadge[];
+    /** «Enviar un mensaje» (core#905): `/mensajes/nueva?para=…` when the viewer could write; may be absent */
+    messageUrl?: string | null;
 }
 
 /** A counter counted for the person viewing, already filtered to what can be drawn */
@@ -124,4 +126,6 @@ export interface ProfileCard {
     stats: ResolvedProfileStat[];
     /** The featured badges, at most three, in the owner's order */
     badges: ProfileBadge[];
+    /** «Enviar un mensaje» (core#905): `/mensajes/nueva?para=…` when the viewer could write; may be absent */
+    messageUrl?: string | null;
 }

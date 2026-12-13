@@ -1,6 +1,6 @@
 # Private messaging
 
-The core keeps private conversations between people (core#902) and, later, conversations about something a module owns (core#905). Modules never store or draw private messages of their own: they extend the core's messaging through contracts. This page says what the core guarantees today and what a module may and may not do.
+The core keeps private conversations between people (core#902) and conversations about something a module owns (core#905). Modules never store or draw private messages of their own: they extend the core's messaging through contracts. This page says what the core guarantees today and what a module may and may not do.
 
 ## What the core does
 
@@ -44,11 +44,104 @@ From the browser, a module page blocks and unblocks through the core's routes (s
 
 A module never shows anybody whom someone blocked, and never tells the blocked person.
 
-## What a module may do
+## Conversations about a module's thing (core#905)
 
-Beyond blocks, nothing yet but linking to `/mensajes`. The contracts for a conversation about a module's thing, parties that sign as a group, the embeddable `ConversationThread.vue`, links to write to someone, and closing and forgetting conversations arrive with core#905. Until then:
+A module lets people talk privately about one of its things («a request to join a campaign») without keeping messages of its own. The core keeps **one conversation per thing**, opens it with the first message, stores and draws everything, sends the notices and decides who reads. Needs core ≥ the release with #905; set `requires.core` to it.
+
+### The context: `ConversationContextInterface`
+
+`App\Application\Messaging\Contracts\ConversationContextInterface`, returned from `registerConversationContexts()`:
+
+| Method | What it answers |
+|---|---|
+| `type()` | `<module>.<thing>` (site block key rules, ≤ 64), starting with the module's name; stable for ever |
+| `label()` | The kind of thing, translated («Solicitud de campaña»): the inbox and the thread show it |
+| `participants(contextId)` | `list<ParticipantRef>`: accounts (`ParticipantRef::account($uuid)`) and parties (`ParticipantRef::party($type, $id)`). Asked only when the conversation is opened; empty or throwing opens nothing |
+| `isOpen(contextId)` | Whether people may still write (the request is pending). Asked on every write |
+| `describe(contextId, viewerId)` | `ConversationContextDTO(title, ?url)` for that reader («Tu solicitud a «La tumba»» / «Solicitud de Ana a «La tumba»»). It only presents: it never decides who reads. Null shows «Conversación no disponible» with no link |
+| `mailCategory(ParticipantRef)` | The module's registered mail category for notices to that participant |
+| `maxBodyLength()` / `maxMessages()` | Characters per message (≤ 4000) and messages per conversation (null: no limit) |
+| `closedReasonLabel(reason)` | The text of a key given to `close()` («La solicitud se aceptó»), null if unknown |
+
+`contextId` is 1–191 characters (`ActivityIdentifierRule::stableId()`); UUIDs in lower case.
+
+**The thing decides who takes part, never whoever writes first.** Only an account the context names, or a member now of a party it names, can open the conversation and write in it; anybody else gets the same 404 as a conversation that does not exist. Who reads is decided by taking part alone: the inbox, the counter and the thread never ask the module. To stop somebody reading, take them out of the party, `close()` it (they keep reading, nobody writes) or `forget()` it (it is gone).
+
+**Failing closed.** A type nobody offers now (the module disabled or uninstalled), an exception or a malformed answer leave the conversation read-only for its readers, titled «Conversación no disponible», without a link and without notices; nothing new is opened. Warnings, once a day (`messaging:warned:`), name the type, the question and an exception's class only.
+
+Writing needs, besides a reader: the conversation open, `isOpen()` true, room left under `maxMessages()`, and somebody on another side who could read it (otherwise «Ahora mismo nadie puede leer esta conversación», `nobody_to_read`). Blocks and public names do not apply here: the module decides.
+
+### Parties: `ConversationPartyInterface`
+
+A group of accounts that takes part as one («the direction of a campaign»), returned from `registerConversationParties()`:
+
+| Method | What it answers |
+|---|---|
+| `type()` | `<module>.<thing>`, starting with the module's name |
+| `members(partyId)` | The accounts that form it now (UUIDs). Read at each moment |
+| `partiesOf(userId)` | The parties of this type the account belongs to now (for the inbox and counters) |
+| `label(partyId)` | How it signs before the other side |
+| `noticeRecipients(partyId)` | Which members get notices **by mail**; the bell and push go to every member |
+
+- A new member reads the whole history; one who leaves reads nothing more from that moment.
+- Bots, deactivated and anonymized accounts are left out of every list. A party that throws or whose type nobody offers has no members: nobody of it reads, writes or is told, and the other side sees «Participante no disponible».
+- **Signatures.** The other side sees the party's label, never which account wrote. The other members of the party see the label and «Escrito por Luis». Whoever wrote sees «Tú (como La dirección de la campaña)». Answers never carry the account behind a party to the other side.
+
+### What the module calls: `ConversationServiceInterface`
+
+| Method | What it does |
+|---|---|
+| `open(type, contextId): ?ConversationId` | Idempotent: the existing conversation, or a new one with `participants()`. Rarely needed: the first message opens it. Null while impersonating, for a type nobody offers, or without participants |
+| `close(type, contextId, reason)` | Read-only with a «La conversación se ha cerrado» note; `reason` is a key read back through `closedReasonLabel()`. Call it after the commit (a listener of the module's own event); it never throws |
+| `forget(type, contextId)` | Deletes it with its entries, reads, notices and mutes. Call it when the thing is deleted |
+| `forgetType(type)` | Deletes every conversation of the type: when the module is uninstalled with its data |
+
+All of them do nothing while somebody impersonates. Closed conversations are deleted 180 days after closing (`messages:prune`, daily). Anonymizing an account deletes whole the context conversations where it was a participant account.
+
+The optional event `App\Domain\Messaging\Events\ConversationEntryPosted(conversationId, number, ?contextType, ?contextId)` (ids only, after the commit) lets a module mark its own list.
+
+### Embedding the thread
+
+On the server, `ConversationViewInterface::forContext($type, $contextId, $viewer)` gives a `ConversationHandleDTO` for that viewer (null when they do not take part, while impersonating, for a type nobody offers, or on any failure). Pass its `toArray()` as a prop:
+
+```php
+'conversation' => app(ConversationViewInterface::class)
+    ->forContext('my-module.request', $request->id, $user)
+    ?->toArray(),
+```
+
+```vue
+<script setup lang="ts">
+import ConversationThread from '@/components/messaging/ConversationThread.vue';
+import type { ConversationHandle } from '@/types/messaging';
+
+defineProps<{ conversation: ConversationHandle | null }>();
+</script>
+
+<template>
+    <ConversationThread v-if="conversation" :handle="conversation" compact />
+</template>
+```
+
+`ConversationThread.vue` is public API. It loads the entries, marks read what it shows once it is seen (opening the module's page counts as reading), sends the first message to `POST /mensajes/contexto/{type}/{contextId}` (which opens the conversation) and the next ones to the conversation, shows how the viewer signs, the messages left and why they cannot write. Props: `handle`, `labelForOther` (a signature for others' messages the server leaves unnamed) and `compact`. If anything inside it fails, it is not drawn and the console says why.
+
+`/mensajes` lists these conversations too, with the context's label, and `/mensajes/{id}` shows the label, a link to the thing and why it was closed.
+
+### Notices
+
+Each reader on another side from the writer gets one notice until they read the conversation, as in free conversations, with the category `mailCategory()` gives for the participant they read as; the mail only reaches a party's `noticeRecipients()`. Titles name the thing as `describe()` tells it to that reader: «La dirección de la campaña te ha escrito: Tu solicitud a «La tumba»», or towards a party «Ana ha contestado: Solicitud de Ana a «La tumba»». A message a party signs has no `actorId`, so the bell never gives away who wrote. The thread offers «Silenciar» only when that category is optional.
+
+### «Enviar un mensaje» links
+
+`MessagingLinksInterface::startUrlsFor($viewer, $userIds)` gives `/mensajes/nueva?para=<profile address>` for each account (up to 100) the viewer could open a free conversation with now, the same rule as the recipients, and null for the rest: while impersonating, with the setting off, when somebody blocked, or without a profile the viewer may see. One call per page; it fails closed. The public profile and the profile card (`messageUrl`, last and optional in `ProfileHeaderDTO` and `ProfileCardDTO`) use it.
+
+### Tests
+
+Extend `Tests\Support\Messaging\ConversationContextTestCase` (set `$moduleName`, build the context and a thing with participants); the contract checks are in `ConversationContextContractTests`. `FakeConversationContext` and `FakeConversationParty` are doubles to fill and bind with `$this->app->instance()`.
+
+## What a module may never do
 
 - **Never read or write the `messaging_*` tables**, not even to count. They are the core's; their shape may change.
 - **Never put a message's text anywhere else**: notices, mails, logs, search documents or activity facts. The core's own notices name the author and the conversation's title, never what was written.
 - **Never notify about the core's conversations yourself**: the core sends the notices (one until read) and the bell rows are private.
-- **Never show a conversation to anybody but its participants**, including administrators and moderators.
+- **Never show a conversation to anybody but its participants**, including administrators and moderators, and never decide who reads in `describe()`.

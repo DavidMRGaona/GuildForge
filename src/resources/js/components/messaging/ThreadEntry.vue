@@ -14,7 +14,9 @@ import type { MessageEntry } from '@/types/messaging';
 /**
  * One entry of a conversation: a message (avatar, signature, time and text; «Mensaje borrado» or
  * «Mensaje ocultado por la moderación» in its place), or a note when somebody joins or leaves.
- * The signature is «Tú» for one's own messages and the author's public name otherwise.
+ * The signature is «Tú» for one's own messages and the author's public name otherwise; a message a
+ * party signs (core#905) shows the party's label, «Tú (como …)» to whoever wrote it, and «Escrito
+ * por …» under it only for the other members of the party.
  */
 interface Props {
     entry: DeepReadonly<MessageEntry>;
@@ -38,10 +40,19 @@ const { t, locale } = useI18n();
 const now = useNow();
 
 const isNote = computed(() => props.entry.kind !== 'message');
-const signature = computed(() =>
-    props.entry.mine
-        ? t('messaging.you')
-        : (props.entry.author?.name ?? props.labelForOther ?? t('messaging.thread.someone'))
+const signature = computed(() => {
+    if (props.entry.mine) {
+        return props.entry.party
+            ? t('messaging.thread.youAs', { party: props.entry.party })
+            : t('messaging.you');
+    }
+
+    return props.entry.author?.name ?? props.labelForOther ?? t('messaging.thread.someone');
+});
+const writtenBy = computed(() =>
+    props.entry.writtenBy
+        ? t('messaging.thread.writtenBy', { name: props.entry.writtenBy.name })
+        : null
 );
 const profileUrl = computed(() =>
     props.entry.mine ? null : (props.entry.author?.profileUrl ?? null)
@@ -131,6 +142,13 @@ const menuItems = computed(() =>
                     @select="emit('delete')"
                 />
             </div>
+            <p
+                v-if="writtenBy"
+                class="mt-0.5 text-xs text-base-muted"
+                data-testid="thread-written-by"
+            >
+                {{ writtenBy }}
+            </p>
             <div
                 class="mt-1 inline-block rounded-2xl text-left"
                 :class="[

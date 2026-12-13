@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Messaging\Services;
 
+use App\Application\Mail\DTOs\MailCategoryDTO;
+use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\Messaging\Services\ConversationAccessInterface;
 use App\Application\Messaging\Services\ConversationNoticesInterface;
@@ -11,7 +13,9 @@ use App\Domain\Messaging\Enums\ConversationKind;
 use App\Domain\Messaging\Exceptions\ConversationNotFoundException;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\ValueObjects\ConversationId;
+use App\Domain\Messaging\ValueObjects\ParticipantRef;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
+use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -22,12 +26,15 @@ final readonly class ConversationNotices implements ConversationNoticesInterface
         private ConversationAccessInterface $access,
         private MailSubjectMuteServiceInterface $mutes,
         private ConversationMailSubject $subjects,
+        private ConversationReaders $readers,
+        private ConversationContexts $contexts,
+        private MailCategoryRegistryInterface $categories,
     ) {}
 
     public function canMute(Authenticatable $viewer, ConversationId $conversation): bool
     {
         try {
-            return $this->readable($viewer, $conversation)->kind === ConversationKind::Free;
+            return $this->mutable($viewer, $this->readable($viewer, $conversation));
         } catch (Throwable $exception) {
             $this->warn($viewer, $conversation, $exception);
 
@@ -50,7 +57,7 @@ final readonly class ConversationNotices implements ConversationNoticesInterface
 
     public function mute(Authenticatable $viewer, ConversationId $conversation): void
     {
-        if ($this->readable($viewer, $conversation)->kind !== ConversationKind::Free) {
+        if (! $this->mutable($viewer, $this->readable($viewer, $conversation))) {
             throw ConversationRefusedException::because(ConversationRefusedException::NOT_FREE);
         }
 
@@ -61,6 +68,24 @@ final readonly class ConversationNotices implements ConversationNoticesInterface
     {
         $this->readable($viewer, $conversation);
         $this->mutes->unmute($viewer, ConversationMailSubject::TYPE, $conversation->value);
+    }
+
+    /**
+     * Whether the person's notices of it can be muted: a free conversation always; a context one
+     * (core#905) only when the category its module gives for this reader is optional.
+     */
+    private function mutable(Authenticatable $viewer, MessagingConversationModel $row): bool
+    {
+        if ($row->kind === ConversationKind::Free) {
+            return true;
+        }
+
+        $readsAs = $this->readers->readAs((string) $viewer->getAuthIdentifier(), $row->id);
+        $ref = $readsAs instanceof MessagingParticipantModel ? $this->readers->refOf($readsAs) : null;
+        $key = $ref instanceof ParticipantRef ? $this->contexts->mailCategory((string) $row->context_type, $ref) : null;
+        $category = $key === null ? null : $this->categories->find($key);
+
+        return $category instanceof MailCategoryDTO && $category->mandatoryReason === null;
     }
 
     private function readable(Authenticatable $viewer, ConversationId $conversation): MessagingConversationModel

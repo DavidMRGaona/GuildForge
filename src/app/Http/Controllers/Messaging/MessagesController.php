@@ -137,6 +137,10 @@ final class MessagesController extends Controller
                 'title' => $thread->title,
                 'others' => array_map(static fn (PersonDTO $person): array => $person->toArray(), $thread->others),
                 'canManagePeople' => $thread->canManagePeople,
+                // About a module's thing (core#905)
+                'contextLabel' => $thread->contextLabel,
+                'contextUrl' => $thread->contextUrl,
+                'closedReason' => $thread->closedReason,
             ],
             'thread' => [
                 'conversationId' => $thread->id,

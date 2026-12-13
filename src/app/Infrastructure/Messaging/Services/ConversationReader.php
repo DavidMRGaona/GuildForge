@@ -7,6 +7,7 @@ namespace App\Infrastructure\Messaging\Services;
 use App\Application\Messaging\DTOs\ConversationSummaryDTO;
 use App\Application\Messaging\DTOs\EntryPageDTO;
 use App\Application\Messaging\DTOs\InboxPageDTO;
+use App\Application\Messaging\DTOs\PersonDTO;
 use App\Application\Messaging\DTOs\ThreadDTO;
 use App\Application\Messaging\DTOs\WriteStateDTO;
 use App\Application\Messaging\Services\ConversationAccessInterface;
@@ -26,9 +27,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * A person's inbox and threads. The inbox lists the conversations where the person is a participant
- * account (parties join with core#905); a conversation has something unread when a message of
- * somebody else lies past the person's read mark.
+ * A person's inbox and threads. The inbox lists the conversations the person reads: as a participant
+ * account or as a member now of a participant party (core#905). A conversation has something unread
+ * when a message lies past the person's read mark that neither they nor their own party signed.
  */
 final readonly class ConversationReader implements ConversationReaderInterface
 {
@@ -42,6 +43,9 @@ final readonly class ConversationReader implements ConversationReaderInterface
         private ConversationAccessInterface $access,
         private EntryPresenter $presenter,
         private MessagingPeopleDirectory $people,
+        private ConversationReaders $readers,
+        private ConversationContexts $contexts,
+        private ConversationParties $parties,
     ) {}
 
     public function inbox(Authenticatable $viewer, int $page, bool $onlyUnread): InboxPageDTO
@@ -58,9 +62,9 @@ final readonly class ConversationReader implements ConversationReaderInterface
         $total = (clone $query)->count();
 
         $unreadExpression = $this->unreadSubquery($userId);
-        /** @var list<object{id: string, kind: string, title: string|null, last_activity_at: string|null, last_message_number: int|string}> $rows */
+        /** @var list<object{id: string, kind: string, title: string|null, context_type: string|null, context_id: string|null, last_activity_at: string|null, last_message_number: int|string}> $rows */
         $rows = $query
-            ->select(['c.id', 'c.kind', 'c.title', 'c.last_activity_at', 'c.last_message_number'])
+            ->select(['c.id', 'c.kind', 'c.title', 'c.context_type', 'c.context_id', 'c.last_activity_at', 'c.last_message_number'])
             ->selectSub($unreadExpression, 'has_unread')
             ->orderByDesc('c.last_activity_at')
             ->orderByDesc('c.id')
@@ -82,10 +86,10 @@ final readonly class ConversationReader implements ConversationReaderInterface
 
     public function readsAny(Authenticatable $viewer): bool
     {
-        return MessagingParticipantModel::query()
-            ->where('kind', ParticipantKind::Account->value)
-            ->where('user_id', (string) $viewer->getAuthIdentifier())
-            ->exists();
+        $query = DB::table('messaging_participants as p');
+        $this->readers->whereReadBy($query, (string) $viewer->getAuthIdentifier(), 'p');
+
+        return $query->exists();
     }
 
     public function thread(Authenticatable $viewer, ConversationId $conversation): ThreadDTO
@@ -99,29 +103,33 @@ final readonly class ConversationReader implements ConversationReaderInterface
             ->orderBy('number')
             ->get();
 
-        $otherIds = array_values(MessagingParticipantModel::query()
+        $writesAs = $this->readers->readAs($userId, $row->id);
+        $otherRows = array_values(MessagingParticipantModel::query()
             ->where('conversation_id', $row->id)
-            ->where('kind', ParticipantKind::Account->value)
-            ->where('user_id', '!=', $userId)
+            ->where('id', '!=', $writesAs?->id)
             ->orderBy('joined_at')
-            ->pluck('user_id')
-            ->map(static fn (mixed $id): string => (string) $id)
+            ->get()
             ->all());
-        $people = $this->people->describe($viewer, $otherIds);
 
         $refusal = $this->access->writeRefusal($userId, $conversation);
         $first = $entries->first();
+        $isContext = $row->kind === ConversationKind::Context;
+        $type = (string) $row->context_type;
+        $described = $isContext ? $this->contexts->describe($type, (string) $row->context_id, $userId) : null;
 
         return new ThreadDTO(
             id: $row->id,
             kind: $row->kind->value,
-            title: $row->title,
-            others: array_map(fn (string $id) => $people[$id] ?? $this->people->erased(), $otherIds),
+            title: $isContext ? ($described->title ?? (string) __('messaging.context.unavailable')) : $row->title,
+            others: $this->others($viewer, $otherRows),
             entries: $this->presenter->present($viewer, $entries),
             hasOlder: $first instanceof MessagingEntryModel && $first->number > 1,
             lastNumber: $row->last_number,
-            write: new WriteStateDTO($refusal === null, $refusal, MessagingRules::MAX_BODY_LENGTH),
+            write: new WriteStateDTO($refusal === null, $refusal, $isContext ? $this->contexts->maxBodyLength($type) : MessagingRules::MAX_BODY_LENGTH),
             canManagePeople: $row->kind === ConversationKind::Free,
+            contextLabel: $isContext ? $this->contexts->label($type) : null,
+            contextUrl: $described?->url,
+            closedReason: $isContext && $row->closed_reason !== null ? $this->contexts->closedReasonLabel($type, $row->closed_reason) : null,
         );
     }
 
@@ -171,10 +179,12 @@ final readonly class ConversationReader implements ConversationReaderInterface
     private function conversationsOf(string $userId): Builder
     {
         return DB::table('messaging_conversations as c')
-            ->join('messaging_participants as p', function ($join) use ($userId): void {
-                $join->on('p.conversation_id', '=', 'c.id')
-                    ->where('p.kind', '=', ParticipantKind::Account->value)
-                    ->where('p.user_id', '=', $userId);
+            // Through an EXISTS, so a person in two parties of one conversation sees it once
+            ->whereExists(function (Builder $participants) use ($userId): void {
+                $participants->selectRaw('1')
+                    ->from('messaging_participants as p')
+                    ->whereColumn('p.conversation_id', 'c.id');
+                $this->readers->whereReadBy($participants, $userId, 'p');
             })
             ->leftJoin('messaging_reads as r', function ($join) use ($userId): void {
                 $join->on('r.conversation_id', '=', 'c.id')
@@ -200,6 +210,20 @@ final readonly class ConversationReader implements ConversationReaderInterface
             ->whereRaw('m.number > COALESCE(r.read_through, 0)')
             ->where(function (Builder $author) use ($userId): void {
                 $author->whereNull('m.author_user_id')->orWhere('m.author_user_id', '!=', $userId);
+            })
+            // What the person's own party signed is theirs too (core#905)
+            ->when($this->readers->partiesByType($userId), static function (Builder $query, array $parties): void {
+                $query->whereNotExists(static function (Builder $signed) use ($parties): void {
+                    $signed->selectRaw('1')
+                        ->from('messaging_participants as sp')
+                        ->whereColumn('sp.id', 'm.participant_id')
+                        ->where('sp.kind', ParticipantKind::Party->value)
+                        ->where(static function (Builder $own) use ($parties): void {
+                            foreach ($parties as $type => $ids) {
+                                $own->orWhere(static fn (Builder $party) => $party->where('sp.party_type', $type)->whereIn('sp.party_id', $ids));
+                            }
+                        });
+                });
             });
     }
 
@@ -212,7 +236,7 @@ final readonly class ConversationReader implements ConversationReaderInterface
     }
 
     /**
-     * @param  list<object{id: string, kind: string, title: string|null, last_activity_at: string|null, last_message_number: int|string, has_unread?: int|string}>  $rows
+     * @param  list<object{id: string, kind: string, title: string|null, context_type: string|null, context_id: string|null, last_activity_at: string|null, last_message_number: int|string, has_unread?: int|string}>  $rows
      * @return list<ConversationSummaryDTO>
      */
     private function summaries(Authenticatable $viewer, array $rows): array
@@ -224,21 +248,33 @@ final readonly class ConversationReader implements ConversationReaderInterface
         $userId = (string) $viewer->getAuthIdentifier();
         $ids = array_map(static fn (object $row): string => (string) $row->id, $rows);
 
-        /** @var array<string, list<string>> $others conversation id => other participants, by joining order */
+        /** @var array<string, list<MessagingParticipantModel>> $others conversation id => participants on other sides, by joining order */
         $others = [];
+        /** @var array<string, true> $ownRows participant rows the person reads through */
+        $ownRows = [];
+        $ownParties = $this->readers->partiesByType($userId);
         MessagingParticipantModel::query()
             ->whereIn('conversation_id', $ids)
-            ->where('kind', ParticipantKind::Account->value)
-            ->where('user_id', '!=', $userId)
             ->orderBy('joined_at')
-            ->get(['conversation_id', 'user_id'])
-            ->each(function (MessagingParticipantModel $participant) use (&$others): void {
-                $others[$participant->conversation_id][] = (string) $participant->user_id;
+            ->get()
+            ->each(function (MessagingParticipantModel $participant) use (&$others, &$ownRows, $userId, $ownParties): void {
+                $own = $participant->kind === ParticipantKind::Account
+                    ? $participant->user_id === $userId
+                    : in_array((string) $participant->party_id, $ownParties[(string) $participant->party_type] ?? [], true);
+                if ($own) {
+                    $ownRows[$participant->id] = true;
+                } else {
+                    $others[$participant->conversation_id][] = $participant;
+                }
             });
 
         $named = [];
         foreach ($others as $list) {
-            $named = [...$named, ...array_slice($list, 0, self::PEOPLE_IN_ROW)];
+            foreach (array_slice($list, 0, self::PEOPLE_IN_ROW) as $participant) {
+                if ($participant->kind === ParticipantKind::Account && $participant->user_id !== null) {
+                    $named[] = $participant->user_id;
+                }
+            }
         }
         $people = $this->people->describe($viewer, $named);
 
@@ -252,30 +288,77 @@ final readonly class ConversationReader implements ConversationReaderInterface
                     });
                 }
             })
-            ->get(['conversation_id', 'number', 'author_user_id', 'body', 'deleted_at', 'hidden_at'])
+            ->get(['conversation_id', 'number', 'participant_id', 'author_user_id', 'body', 'deleted_at', 'hidden_at'])
             ->each(function (MessagingEntryModel $entry) use (&$last): void {
                 $last[$entry->conversation_id] = $entry;
             });
 
-        return array_map(function (object $row) use ($others, $people, $last, $userId): ConversationSummaryDTO {
+        return array_map(function (object $row) use ($others, $people, $last, $userId, $ownRows): ConversationSummaryDTO {
             $id = (string) $row->id;
             $list = $others[$id] ?? [];
             $message = $last[$id] ?? null;
             [$preview, $state] = $this->preview($message);
 
+            $isContext = $row->kind === ConversationKind::Context->value;
+            $type = (string) $row->context_type;
+
             return new ConversationSummaryDTO(
                 id: $id,
                 kind: (string) $row->kind,
-                title: $row->title,
-                people: array_map(fn (string $other): string => ($people[$other] ?? $this->people->erased())->name, array_slice($list, 0, self::PEOPLE_IN_ROW)),
+                title: $isContext
+                    ? ($this->contexts->describe($type, (string) $row->context_id, $userId)->title ?? (string) __('messaging.context.unavailable'))
+                    : $row->title,
+                people: array_map(fn (MessagingParticipantModel $other): string => $this->nameOf($other, $people), array_slice($list, 0, self::PEOPLE_IN_ROW)),
                 morePeople: max(0, count($list) - self::PEOPLE_IN_ROW),
                 preview: $preview,
                 previewState: $state,
-                previewMine: $message?->author_user_id === $userId,
+                // One's own, or one's party's (core#905)
+                previewMine: $message instanceof MessagingEntryModel
+                    && ($message->author_user_id === $userId || isset($ownRows[(string) $message->participant_id])),
                 lastActivityAt: $row->last_activity_at === null ? null : Carbon::parse($row->last_activity_at)->toIso8601String(),
                 unread: (int) ($row->has_unread ?? 0) > 0,
+                contextLabel: $isContext ? $this->contexts->label($type) : null,
             );
         }, $rows);
+    }
+
+    /**
+     * The other participants as people: accounts by their public name, parties by their label.
+     *
+     * @param  list<MessagingParticipantModel>  $rows
+     * @return list<PersonDTO>
+     */
+    private function others(Authenticatable $viewer, array $rows): array
+    {
+        $accounts = array_values(array_filter(array_map(
+            static fn (MessagingParticipantModel $row): ?string => $row->kind === ParticipantKind::Account ? $row->user_id : null,
+            $rows,
+        )));
+        $people = $this->people->describe($viewer, $accounts);
+
+        return array_map(fn (MessagingParticipantModel $row): PersonDTO => $row->kind === ParticipantKind::Account
+            ? ($people[(string) $row->user_id] ?? $this->people->erased())
+            : $this->party($row), $rows);
+    }
+
+    /**
+     * @param  array<string, PersonDTO>  $people
+     */
+    private function nameOf(MessagingParticipantModel $row, array $people): string
+    {
+        return $row->kind === ParticipantKind::Account
+            ? ($people[(string) $row->user_id] ?? $this->people->erased())->name
+            : $this->party($row)->name;
+    }
+
+    /**
+     * A party as the other side sees it: its label, no avatar and no profile.
+     */
+    private function party(MessagingParticipantModel $row): PersonDTO
+    {
+        $label = $this->parties->label((string) $row->party_type, (string) $row->party_id);
+
+        return new PersonDTO($label ?? (string) __('messaging.context.party_unavailable'), null, null);
     }
 
     /**

@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Application\Messaging\Services\ConversationAccessInterface;
+use App\Application\Messaging\Services\ConversationContextRegistryInterface;
 use App\Application\Messaging\Services\ConversationNoticesInterface;
+use App\Application\Messaging\Services\ConversationPartyRegistryInterface;
 use App\Application\Messaging\Services\ConversationReaderInterface;
+use App\Application\Messaging\Services\ConversationServiceInterface;
+use App\Application\Messaging\Services\ConversationViewInterface;
 use App\Application\Messaging\Services\MessagingErasureInterface;
+use App\Application\Messaging\Services\MessagingLinksInterface;
 use App\Application\Messaging\Services\MessagingPeopleInterface;
 use App\Application\Messaging\Services\MessagingPreferencesInterface;
 use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
@@ -15,10 +20,17 @@ use App\Application\Messaging\Services\PersonalMessagingInterface;
 use App\Application\Messaging\Services\PrivateMessagesInterface;
 use App\Application\Messaging\Services\UserBlocksInterface;
 use App\Domain\Messaging\MessagingRules;
+use App\Infrastructure\Messaging\Registries\ConversationContextRegistry;
+use App\Infrastructure\Messaging\Registries\ConversationPartyRegistry;
 use App\Infrastructure\Messaging\Services\ConversationAccess;
+use App\Infrastructure\Messaging\Services\ConversationContexts;
 use App\Infrastructure\Messaging\Services\ConversationNotices;
+use App\Infrastructure\Messaging\Services\ConversationParties;
 use App\Infrastructure\Messaging\Services\ConversationReader;
+use App\Infrastructure\Messaging\Services\ConversationService;
+use App\Infrastructure\Messaging\Services\ConversationView;
 use App\Infrastructure\Messaging\Services\MessagingErasure;
+use App\Infrastructure\Messaging\Services\MessagingLinks;
 use App\Infrastructure\Messaging\Services\MessagingPeople;
 use App\Infrastructure\Messaging\Services\MessagingPreferences;
 use App\Infrastructure\Messaging\Services\MessagingSettingsService;
@@ -48,6 +60,14 @@ final class MessagingServiceProvider extends ServiceProvider
         $this->app->bind(MessagingPreferencesInterface::class, MessagingPreferences::class);
         $this->app->bind(PersonalMessagingInterface::class, PersonalMessaging::class);
         $this->app->bind(ConversationNoticesInterface::class, ConversationNotices::class);
+        // Module contributions (core#905): classes kept for the process, instances per request or job
+        $this->app->singleton(ConversationContextRegistryInterface::class, ConversationContextRegistry::class);
+        $this->app->singleton(ConversationPartyRegistryInterface::class, ConversationPartyRegistry::class);
+        $this->app->scoped(ConversationContexts::class);
+        $this->app->scoped(ConversationParties::class);
+        $this->app->bind(ConversationServiceInterface::class, ConversationService::class);
+        $this->app->bind(ConversationViewInterface::class, ConversationView::class);
+        $this->app->bind(MessagingLinksInterface::class, MessagingLinks::class);
     }
 
     public function boot(): void

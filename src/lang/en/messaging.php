@@ -28,6 +28,9 @@ return [
         'not_free' => 'This conversation does not allow that change.',
         'not_own' => 'You can only delete your own messages.',
         'closed' => 'This conversation is closed.',
+        'unavailable' => 'This conversation is not available right now.',
+        'limit' => 'This conversation has reached its maximum of messages.',
+        'nobody_to_read' => 'Nobody can read this conversation right now.',
     ],
     'invalid' => [
         'blank_body' => 'Write a message.',
@@ -37,6 +40,8 @@ return [
     'notices' => [
         'wrote' => ':name has written to you',
         'wrote_in' => ':name has written in “:title”',
+        'wrote_context' => ':name has written to you: :title',
+        'answered_context' => ':name has answered: :title',
         'added' => ':name has added you to “:title”',
         'added_untitled' => ':name has added you to a conversation',
         'privacy' => 'For privacy, the message is not in this email.',
@@ -45,5 +50,9 @@ return [
         'subject_with' => 'Conversation with :names',
         'subject_alone' => 'Conversation with nobody else',
         'someone' => 'Somebody',
+    ],
+    'context' => [
+        'unavailable' => 'Conversation not available',
+        'party_unavailable' => 'Participant not available',
     ],
 ];

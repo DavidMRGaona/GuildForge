@@ -13,6 +13,8 @@ use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
 use App\Application\Linking\Contracts\LinkableRecordSourceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
+use App\Application\Messaging\Contracts\ConversationContextInterface;
+use App\Application\Messaging\Contracts\ConversationPartyInterface;
 use App\Application\Modules\DTOs\ModuleRouteDTO;
 use App\Application\Modules\DTOs\NavigationItemDTO;
 use App\Application\Modules\DTOs\PagePrefixDTO;
@@ -371,6 +373,29 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<BotInterface>>
      */
     public function registerBots(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the kinds of things people may talk about privately (core#905): «a request to join a
+     * campaign». Each type starts with the module name and a dot; the core keeps one conversation per
+     * thing and stores and draws everything. See docs/modules/messaging.md.
+     *
+     * @return array<class-string<ConversationContextInterface>>
+     */
+    public function registerConversationContexts(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the groups of accounts that take part in context conversations as one (core#905):
+     * «the direction of a campaign». Each type starts with the module name and a dot.
+     *
+     * @return array<class-string<ConversationPartyInterface>>
+     */
+    public function registerConversationParties(): array
     {
         return [];
     }

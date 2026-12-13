@@ -1,20 +1,33 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    onErrorCaptured,
+    onMounted,
+    onUnmounted,
+    ref,
+    useTemplateRef,
+    watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import MessageComposer from '@/components/messaging/MessageComposer.vue';
 import ThreadEntry from '@/components/messaging/ThreadEntry.vue';
-import { useConversationThread } from '@/composables/useConversationThread';
-import type { ThreadHandle } from '@/types/messaging';
+import { isContextHandle, useConversationThread } from '@/composables/useConversationThread';
+import type { ConversationHandle, ThreadHandle } from '@/types/messaging';
 
 /**
  * A private conversation (core#902): its entries oldest first, «Ver mensajes anteriores», a «⋯»
  * on one's own messages to delete them, and the composer (or why the person cannot write).
  * Whatever shows is marked read once the last entry is seen. It talks only to the JSON endpoints
- * of `/mensajes/{id}`, so a module can embed it as it is (public API from core#905).
+ * of `/mensajes/{id}`.
+ *
+ * Public API (core#905): a module page passes the `ConversationHandle` the server gives
+ * (`ConversationViewInterface::forContext()`); the thread loads its entries, and the first message
+ * opens the conversation. If anything inside it fails it is not drawn, and the console says why.
  */
 interface Props {
-    handle: ThreadHandle;
+    handle: ThreadHandle | ConversationHandle;
     /** Signature for messages of others whose author the server leaves out. */
     labelForOther?: string | undefined;
     /** A smaller thread, for a module's page. */
@@ -28,7 +41,21 @@ const props = withDefaults(defineProps<Props>(), {
 
 const { t } = useI18n();
 const thread = useConversationThread(() => props.handle);
-const { entries, hasOlder, loadingOlder, olderFailed, lastShownNumber } = thread;
+const { entries, hasOlder, loadingOlder, olderFailed, loadFailed, remaining, lastShownNumber } =
+    thread;
+const failed = ref(false);
+/** How a module's thread signs the viewer's messages (their name or the party's label) */
+const signature = computed(() => (isContextHandle(props.handle) ? props.handle.signature : null));
+/** The module's limit reached since the page was drawn: no more writing */
+const canWrite = computed(() => props.handle.canWrite && remaining.value !== 0);
+
+// Like SiteBlock.vue: a broken thread never takes the module's page with it
+onErrorCaptured((captured, _instance, info) => {
+    failed.value = true;
+    console.error('[ConversationThread] The conversation could not be drawn.', info, captured);
+
+    return false;
+});
 
 const body = ref('');
 const sending = ref(false);
@@ -149,6 +176,7 @@ onUnmounted(() => observer?.disconnect());
 
 <template>
     <section
+        v-if="!failed"
         class="flex flex-col overflow-hidden rounded-lg border border-default bg-page"
         :aria-label="t('messaging.thread.label')"
         data-testid="conversation-thread"
@@ -173,6 +201,15 @@ onUnmounted(() => observer?.disconnect());
                 </p>
             </div>
 
+            <p
+                v-if="loadFailed"
+                role="alert"
+                class="py-6 text-center text-sm text-red-700 dark:text-red-400"
+                data-testid="thread-load-failed"
+            >
+                {{ t('messaging.thread.loadFailed') }}
+            </p>
+
             <ol v-if="entries.length > 0" ref="list" class="space-y-4">
                 <li v-for="entry in entries" :key="entry.id" :data-entry-id="entry.id">
                     <ThreadEntry
@@ -185,7 +222,7 @@ onUnmounted(() => observer?.disconnect());
                 </li>
             </ol>
             <p
-                v-else
+                v-else-if="!loadFailed && !loadingOlder"
                 class="py-6 text-center text-sm text-base-secondary"
                 data-testid="thread-empty"
             >
@@ -196,8 +233,20 @@ onUnmounted(() => observer?.disconnect());
         <span class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</span>
 
         <div class="border-t border-default bg-surface" :class="compact ? 'p-3' : 'p-3 sm:p-4'">
+            <p
+                v-if="canWrite && (signature !== null || remaining !== null)"
+                class="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-base-muted"
+                data-testid="thread-signs-as"
+            >
+                <span v-if="signature !== null">{{
+                    t('messaging.thread.signsAs', { name: signature })
+                }}</span>
+                <span v-if="remaining !== null">{{
+                    t('messaging.thread.remaining', remaining)
+                }}</span>
+            </p>
             <MessageComposer
-                v-if="handle.canWrite"
+                v-if="canWrite"
                 ref="composer"
                 v-model="body"
                 :max-length="handle.maxLength"

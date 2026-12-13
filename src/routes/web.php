@@ -215,6 +215,12 @@ Route::middleware(['auth', KeepOutOfSearchEngines::class, EnsureMessagingIsAvail
         Route::post('/', [MessagesController::class, 'store'])
             ->middleware([ThrottleWhereListed::class.':messages-start', ThrottleWhereListed::class.':messages-post'])
             ->name('store');
+        // The conversation about a module's thing, opened by its first message (core#905)
+        Route::post('/contexto/{type}/{contextId}', [ConversationEntriesController::class, 'storeInContext'])
+            ->where('type', '[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:[-_][a-z0-9]+)*')
+            ->where('contextId', '[A-Za-z0-9][A-Za-z0-9._:-]{0,190}')
+            ->middleware(ThrottleWhereListed::class.':messages-post')
+            ->name('context.post');
         Route::delete('/entradas/{entry}', [ConversationEntriesController::class, 'destroy'])
             ->whereUuid('entry')
             ->name('entries.destroy');

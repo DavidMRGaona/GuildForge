@@ -7,7 +7,7 @@ import ConversationThread from '../ConversationThread.vue';
 import en from '@/locales/en';
 import es from '@/locales/es';
 import { resetMessagesCounterState } from '@/composables/useMessagesCounter';
-import type { MessageEntry, ThreadHandle } from '@/types/messaging';
+import type { ConversationHandle, MessageEntry, ThreadHandle } from '@/types/messaging';
 
 const page = reactive<{ url: string; props: Record<string, unknown> }>({
     url: '/mensajes/c1',
@@ -65,7 +65,22 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
-function mountThread(props: { handle: ThreadHandle }): VueWrapper {
+function contextHandle(overrides: Partial<ConversationHandle> = {}): ConversationHandle {
+    return {
+        conversationId: null,
+        contextType: 'game-tables.campaign-request',
+        contextId: 'r1',
+        signature: 'La dirección de la campaña',
+        canWrite: true,
+        refusal: null,
+        maxLength: 500,
+        remaining: 2,
+        unread: 0,
+        ...overrides,
+    };
+}
+
+function mountThread(props: { handle: ThreadHandle | ConversationHandle }): VueWrapper {
     const i18n = createI18n({ legacy: false, locale: 'es', messages: { es, en } });
 
     return mount(ConversationThread, {
@@ -315,5 +330,100 @@ describe('ConversationThread', () => {
         expect(notes[0]?.text()).toContain('Ana se ha unido a la conversación');
         expect(notes[1]?.text()).toContain('Una cuenta eliminada ha salido de la conversación');
         wrapper.unmount();
+    });
+
+    describe('embedded in a module page (core#905)', () => {
+        it('loads the entries of an existing conversation and shows who the viewer writes as', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse({ entries: [entry()], hasOlder: false, lastNumber: 1 })
+            );
+            const wrapper = mountThread({ handle: contextHandle({ conversationId: 'c9' }) });
+            await flushPromises();
+
+            expect(fetchMock.mock.calls[0]?.[0]).toBe('/mensajes/c9/entradas');
+            expect(wrapper.text()).toContain('¿Jugamos el sábado?');
+            expect(wrapper.find('[data-testid="thread-signs-as"]').text()).toContain(
+                'Escribes como La dirección de la campaña'
+            );
+            expect(wrapper.find('[data-testid="thread-signs-as"]').text()).toContain(
+                'Quedan 2 mensajes'
+            );
+            wrapper.unmount();
+        });
+
+        it('opens the conversation with the first message through the context route', async () => {
+            const wrapper = mountThread({ handle: contextHandle() });
+            await flushPromises();
+            expect(fetchMock).not.toHaveBeenCalled();
+            expect(wrapper.find('[data-testid="thread-empty"]').exists()).toBe(true);
+
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(
+                    { conversationId: 'c9', entry: entry({ id: 'e2', mine: true }), entries: [] },
+                    201
+                )
+            );
+            await wrapper.find('textarea').setValue('Hola');
+            await wrapper.find('form').trigger('submit');
+            await flushPromises();
+
+            expect(postCalls()[0]?.[0]).toBe('/mensajes/contexto/game-tables.campaign-request/r1');
+            expect(wrapper.find('[data-testid="thread-signs-as"]').text()).toContain(
+                'Queda 1 mensaje'
+            );
+
+            // The next one goes to the conversation it opened
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(
+                    { entry: entry({ id: 'e3', number: 2, mine: true }), entries: [] },
+                    201
+                )
+            );
+            await wrapper.find('textarea').setValue('Otra');
+            await wrapper.find('form').trigger('submit');
+            await flushPromises();
+            expect(postCalls()[1]?.[0]).toBe('/mensajes/c9');
+            // The limit is reached: no composer any more
+            expect(wrapper.find('textarea').exists()).toBe(false);
+            wrapper.unmount();
+        });
+
+        it('says when the entries could not be loaded', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse({}, 500));
+            const wrapper = mountThread({ handle: contextHandle({ conversationId: 'c9' }) });
+            await flushPromises();
+
+            expect(wrapper.find('[data-testid="thread-load-failed"]').exists()).toBe(true);
+            wrapper.unmount();
+        });
+
+        it('shows a party signature, «Tú (como …)» and who of the party wrote', () => {
+            const wrapper = mountThread({
+                handle: handle({
+                    entries: [
+                        entry({
+                            id: 'e1',
+                            author: {
+                                ...ANA,
+                                name: 'La dirección',
+                                handle: null,
+                                profileUrl: null,
+                            },
+                            party: 'La dirección',
+                            writtenBy: ANA,
+                        }),
+                        entry({ id: 'e2', number: 2, mine: true, party: 'La dirección' }),
+                    ],
+                }),
+            });
+
+            const signatures = wrapper.findAll('[data-testid="thread-signature"]');
+            expect(signatures[0]?.text()).toBe('La dirección');
+            expect(wrapper.find('[data-testid="thread-written-by"]').text()).toBe(
+                'Escrito por Ana'
+            );
+            expect(signatures[1]?.text()).toBe('Tú (como La dirección)');
+            wrapper.unmount();
+        });
     });
 });

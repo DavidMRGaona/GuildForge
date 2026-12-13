@@ -15,6 +15,7 @@ use App\Domain\Messaging\Enums\ConversationKind;
 use App\Domain\Messaging\Enums\ConversationStatus;
 use App\Domain\Messaging\Enums\EntryKind;
 use App\Domain\Messaging\Enums\ParticipantKind;
+use App\Domain\Messaging\Events\ConversationEntryPosted;
 use App\Domain\Messaging\Exceptions\ConversationNotFoundException;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\MessagingRules;
@@ -51,6 +52,9 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         private MessagingReads $reads,
         private SiteNotificationServiceInterface $notices,
         private MailSubjectMuteServiceInterface $mutes,
+        private ConversationReaders $readers,
+        private ConversationContexts $contexts,
+        private ConversationService $conversations,
     ) {}
 
     public function start(Authenticatable $author, ?string $title, array $handles, string $body): ConversationId
@@ -128,19 +132,30 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         $this->assertReadable($writerId, $conversation);
         $this->assertMayWrite($writerId, $conversation);
 
-        $body = MessageBody::fromInput($body);
+        $current = $this->readable($writerId, $conversation);
+        $type = $current->kind === ConversationKind::Context ? (string) $current->context_type : null;
+        $body = MessageBody::fromInput($body, $type === null ? MessagingRules::MAX_BODY_LENGTH : max(1, $this->contexts->maxBodyLength($type)));
 
         $caughtUp = false;
-        $entry = DB::transaction(function () use ($writerId, $conversation, $body, &$caughtUp): MessagingEntryModel {
+        $entry = DB::transaction(function () use ($writerId, $conversation, $body, $type, &$caughtUp): MessagingEntryModel {
             $row = $this->locked($conversation);
-            // Leaving or being removed between the check and the lock
-            $participant = $this->accountParticipant($row->id, $writerId);
+            // Leaving, being removed or leaving the party between the check and the lock
+            $participant = $this->readers->readAs($writerId, $row->id);
             if (! $participant instanceof MessagingParticipantModel) {
                 throw ConversationNotFoundException::make();
             }
             // Somebody else leaving between the check and the lock
-            if (array_diff($this->accountIds($row->id), [$writerId]) === []) {
-                throw ConversationRefusedException::because(ConversationRefusedException::ALONE);
+            if ($this->readers->othersThan($writerId, $participant) === []) {
+                throw ConversationRefusedException::because($type === null ? ConversationRefusedException::ALONE : ConversationRefusedException::NOBODY_TO_READ);
+            }
+            // Closed between the check and the lock (a module's close(), or its isOpen() turning false)
+            if ($row->status === ConversationStatus::Closed
+                || ($type !== null && $this->contexts->isOpen($type, (string) $row->context_id) !== true)) {
+                throw ConversationRefusedException::because(ConversationRefusedException::CLOSED);
+            }
+            // Another message taking the last room between the check and the lock
+            if ($type !== null && ConversationAccess::roomLeft($this->contexts->maxMessages($type), $row->id) === 0) {
+                throw ConversationRefusedException::because(ConversationRefusedException::LIMIT);
             }
 
             // Whether the writer had read everything before writing: only then is the conversation
@@ -172,12 +187,28 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         });
 
         $this->notifyMessage($entry->conversation_id, $entry->number, $writerId);
+        $contextId = $type === null ? null : (string) $current->context_id;
+        DB::afterCommit(static fn () => event(new ConversationEntryPosted($entry->conversation_id, $entry->number, $type, $contextId)));
         // Replying having read everything reads its notices in the writer's bell too
         if ($caughtUp) {
             $this->markNoticesRead($writerId, $entry->conversation_id);
         }
 
         return $this->presenter->present($writer, [$entry])[0];
+    }
+
+    public function postInContext(Authenticatable $author, string $type, string $contextId, string $body): EntryDTO
+    {
+        $writer = $this->writer($author);
+        // The text first: a refused message never leaves an empty conversation behind
+        MessageBody::fromInput($body, max(1, $this->contexts->maxBodyLength($type)));
+
+        // Opening and writing go together: any refusal of the message takes the new conversation back
+        return DB::transaction(function () use ($writer, $type, $contextId, $body): EntryDTO {
+            $conversation = $this->conversations->openFor((string) $writer->id, $type, $contextId);
+
+            return $this->post($writer, $conversation, $body);
+        });
     }
 
     public function addPeople(Authenticatable $actor, ConversationId $conversation, array $handles): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Messaging\Services;
 
 use App\Application\Mail\DTOs\MailSubjectDTO;
+use App\Domain\Messaging\Enums\ConversationKind;
 use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
@@ -27,7 +28,13 @@ final class ConversationMailSubject
 
     private function label(string $conversationId): string
     {
-        $title = MessagingConversationModel::query()->whereKey($conversationId)->value('title');
+        $row = MessagingConversationModel::query()->find($conversationId, ['id', 'kind', 'title', 'context_type']);
+        // A context conversation is named by its kind of thing (core#905): its title is told per reader
+        if ($row?->kind === ConversationKind::Context) {
+            return app(ConversationContexts::class)->label((string) $row->context_type) ?? (string) __('messaging.notices.subject_type');
+        }
+
+        $title = $row?->title;
         if (is_string($title) && trim($title) !== '') {
             return $title;
         }
