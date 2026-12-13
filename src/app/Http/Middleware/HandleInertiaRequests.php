@@ -9,6 +9,8 @@ use App\Application\Factories\ResponseDTOFactoryInterface;
 use App\Application\Footer\DTOs\FooterDTO;
 use App\Application\Footer\Services\FooterRendererInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Messaging\Services\ConversationReaderInterface;
+use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\ModulePageRegistryInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
@@ -138,6 +140,8 @@ final class HandleInertiaRequests extends Middleware
             // Where the browser opens the WebSocket (core#493); null without real time or session
             'realtime' => fn (): ?array => $this->getRealtimeConfig($request),
             'webPush' => fn (): ?array => $this->getWebPushConfig($request),
+            // Unread private conversations for the header's envelope (core#902); null hides it
+            'messaging' => fn (): ?array => $this->getMessaging($request),
             // Whether an enabled module is the cookie consent provider (core#700); lets the browser tell «no banner» from «not loaded yet»
             'cookieConsentModule' => $this->hasCookieConsentModule(...),
             // Whom the administrator is viewing the site as (core#580); null outside an impersonation
@@ -318,6 +322,40 @@ final class HandleInertiaRequests extends Middleware
         } catch (\Throwable $e) {
             // The bell is not worth a broken page
             $this->logDebugError('getSiteNotifications', $e);
+
+            return null;
+        }
+    }
+
+    /**
+     * The header's envelope (core#902): conversations with messages of others still unread. Null for
+     * guests, accounts that must verify their email, while impersonating (nothing of private messages
+     * is seen then), when it fails, and while the site keeps free conversations off and the account
+     * reads none (an envelope leading to an empty inbox would only confuse).
+     *
+     * @return array{unread: int}|null
+     */
+    private function getMessaging(Request $request): ?array
+    {
+        $user = $request->user();
+        if (! $user instanceof UserModel) {
+            return null;
+        }
+
+        try {
+            if (app(ImpersonationContextInterface::class)->isActive()
+                || app(EmailVerificationPolicyInterface::class)->mustVerify($user)) {
+                return null;
+            }
+
+            $reader = app(ConversationReaderInterface::class);
+            if (! app(MessagingSettingsServiceInterface::class)->openTo()->allowsFreeConversations() && ! $reader->readsAny($user)) {
+                return null;
+            }
+
+            return ['unread' => $reader->unreadCount($user)];
+        } catch (\Throwable $e) {
+            logger()->warning('[HandleInertiaRequests::getMessaging] Unread messages unavailable', ['exception' => $e::class]);
 
             return null;
         }

@@ -25,6 +25,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -221,6 +222,28 @@ final class PrivateMessagesTest extends TestCase
         $this->assertSame(0, $this->reader->unreadCount($eva));
 
         $this->assertRefused(ConversationRefusedException::ALREADY_IN, fn () => $this->messages->addPeople($ana, $id, [$this->handle($eva)]));
+    }
+
+    public function test_filling_again_a_conversation_one_was_left_alone_in_takes_one_of_the_days_starts(): void
+    {
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $id = $this->messages->start($ana, null, [$this->handle($luis)], 'Hola');
+        $this->messages->leave($luis, $id);
+        $this->assertSame(4, $this->messages->startsLeft($ana));
+
+        $this->messages->addPeople($ana, $id, [$this->handle($this->person('Eva'))]);
+        $this->assertSame(3, $this->messages->startsLeft($ana));
+
+        // While somebody else is in it, adding takes none
+        $this->messages->addPeople($ana, $id, [$this->handle($this->person('Mar'))]);
+        $this->assertSame(3, $this->messages->startsLeft($ana));
+
+        DB::table('messaging_starts')->insert(array_map(static fn (int $i): array => ['id' => (string) Str::uuid7(), 'user_id' => $ana->id, 'created_at' => now()], range(1, 3)));
+        foreach (['Eva', 'Mar'] as $name) {
+            $this->messages->leave(UserModel::query()->where('display_name', $name)->firstOrFail(), $id);
+        }
+        $this->assertRefused(ConversationRefusedException::DAILY_LIMIT, fn () => $this->messages->addPeople($ana, $id, [$this->handle($this->person('Sol'))]));
     }
 
     public function test_a_conversation_takes_ten_people_at_most(): void

@@ -34,16 +34,4 @@ return [
         'body_too_long' => 'The message cannot be longer than :limit characters.',
         'title_too_long' => 'The title cannot be longer than :limit characters.',
     ],
-    'settings' => [
-        'navigation' => 'Private messages',
-        'title' => 'Private messages',
-        'open_to' => 'Who can open conversations',
-        'open_to_help' => 'Conversations of activities (for example, a request to join a campaign) always work, whatever this setting.',
-        'options' => [
-            'off' => 'Nobody: only conversations of activities',
-            'public_names' => 'Any account with a public name',
-            'association_members' => 'Only members, and only between members',
-        ],
-        'saved' => 'Settings saved',
-    ],
 ];

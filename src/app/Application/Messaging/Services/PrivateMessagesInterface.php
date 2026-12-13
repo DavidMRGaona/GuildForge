@@ -70,6 +70,13 @@ interface PrivateMessagesInterface
     public function markRead(Authenticatable $reader, ConversationId $conversation, int $through): void;
 
     /**
+     * Why the account may not open free conversations or add people now (a
+     * ConversationRefusedException reason: the site's setting, a public name, membership); null
+     * when it may.
+     */
+    public function startRefusal(Authenticatable $author): ?string;
+
+    /**
      * New free conversations the account may still open today.
      */
     public function startsLeft(Authenticatable $author): int;

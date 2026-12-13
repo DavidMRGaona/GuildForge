@@ -73,10 +73,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         $writerId = (string) $writer->id;
 
         return DB::transaction(function () use ($writerId, $title, $body, $recipients): ConversationId {
-            UserModel::query()->whereKey($writerId)->lockForUpdate()->first(['id']);
-            if ($this->startsSince($writerId) >= MessagingRules::STARTS_PER_DAY) {
-                throw ConversationRefusedException::because(ConversationRefusedException::DAILY_LIMIT);
-            }
+            $this->takeStart($writerId);
 
             $now = Carbon::now();
             $conversation = MessagingConversationModel::query()->create([
@@ -106,12 +103,6 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             ]);
 
             $this->reads->markRead($conversation->id, $writerId, 1);
-
-            DB::table('messaging_starts')->insert([
-                'id' => (string) Str::uuid7(),
-                'user_id' => $writerId,
-                'created_at' => $now,
-            ]);
 
             return ConversationId::fromString($conversation->id);
         });
@@ -176,10 +167,15 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             throw ConversationRefusedException::because($refusal);
         }
 
-        // Adding somebody is what a conversation left alone needs
+        // Adding somebody is what a conversation left alone needs, but filling it again is opening a
+        // new one: it takes one of the day's starts, or leaving and refilling would get round them
         $refusal = $this->access->writeRefusal($writerId, $conversation);
         if ($refusal !== null && $refusal !== ConversationRefusedException::ALONE) {
             throw ConversationRefusedException::because($refusal);
+        }
+        $refills = $refusal === ConversationRefusedException::ALONE;
+        if ($refills && $this->startsLeft($writer) === 0) {
+            throw ConversationRefusedException::because(ConversationRefusedException::DAILY_LIMIT);
         }
 
         $handles = array_values(array_unique(array_map(static fn (string $handle): string => strtolower(trim($handle)), $handles)));
@@ -192,7 +188,11 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             throw ConversationRefusedException::because(ConversationRefusedException::UNAVAILABLE_PEOPLE);
         }
 
-        DB::transaction(function () use ($writerId, $conversation, $recipients): void {
+        DB::transaction(function () use ($writerId, $conversation, $recipients, $refills): void {
+            if ($refills) {
+                $this->takeStart($writerId);
+            }
+
             $row = $this->locked($conversation);
             $current = $this->accountIds($row->id);
             if (! in_array($writerId, $current, true)) {
@@ -311,9 +311,34 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         $this->reads->markRead($row->id, $userId, max(0, min($through, $row->last_number)));
     }
 
+    public function startRefusal(Authenticatable $author): ?string
+    {
+        return $author instanceof UserModel
+            ? $this->rule->writerRefusal($author, $this->settings->openTo())
+            : ConversationRefusedException::BARRED;
+    }
+
     public function startsLeft(Authenticatable $author): int
     {
         return max(0, MessagingRules::STARTS_PER_DAY - $this->startsSince((string) $author->getAuthIdentifier()));
+    }
+
+    /**
+     * Counts one of the day's starts under the writer's `users` row lock, so two requests at once
+     * never both get the fifth. Call it inside the transaction that opens or refills.
+     */
+    private function takeStart(string $userId): void
+    {
+        UserModel::query()->whereKey($userId)->lockForUpdate()->first(['id']);
+        if ($this->startsSince($userId) >= MessagingRules::STARTS_PER_DAY) {
+            throw ConversationRefusedException::because(ConversationRefusedException::DAILY_LIMIT);
+        }
+
+        DB::table('messaging_starts')->insert([
+            'id' => (string) Str::uuid7(),
+            'user_id' => $userId,
+            'created_at' => Carbon::now(),
+        ]);
     }
 
     private function startsSince(string $userId): int

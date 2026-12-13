@@ -37,6 +37,9 @@ use App\Http\Controllers\MailSubjectMuteController;
 use App\Http\Controllers\MailUnsubscribeController;
 use App\Http\Controllers\OneClickMailUnsubscribeController;
 use App\Http\Controllers\PersonalCalendarFeedController;
+use App\Http\Controllers\Messaging\ConversationEntriesController;
+use App\Http\Controllers\Messaging\ConversationPeopleController;
+use App\Http\Controllers\Messaging\MessagesController;
 use App\Http\Controllers\Profiles\PublicProfileCardController;
 use App\Http\Controllers\Profiles\PublicProfileController;
 use App\Http\Controllers\Profiles\PublicProfileEditController;
@@ -54,6 +57,7 @@ use App\Http\Controllers\WebApp\WebAppManifestController;
 use App\Http\Controllers\WebPush\WebPushDeviceController;
 use App\Http\Controllers\WebPush\WebPushNoticeController;
 use App\Http\Controllers\WebPush\WebPushSubscriptionController;
+use App\Http\Middleware\EnsureMessagingIsAvailable;
 use App\Http\Middleware\EnsureWebPushIsEnabled;
 use App\Http\Middleware\KeepOutOfSearchEngines;
 use App\Http\Middleware\ThrottleWhereListed;
@@ -189,6 +193,43 @@ Route::middleware(['auth', KeepOutOfSearchEngines::class])->group(function (): v
         ->middleware('throttle:profile-banner')
         ->name('profiles.banner.destroy');
 });
+
+// Private messages (core#902): only participants read a conversation, the same 404 otherwise; never
+// indexed; nothing of them while impersonating (EnsureMessagingIsAvailable). Limits per account inside
+// the web group (ThrottleWhereListed): every message, opening or refilling a conversation, the people
+// search and the header's counter
+Route::middleware(['auth', KeepOutOfSearchEngines::class, EnsureMessagingIsAvailable::class])
+    ->prefix('mensajes')
+    ->name('messages.')
+    ->group(function (): void {
+        Route::get('/', [MessagesController::class, 'index'])->name('index');
+        Route::get('/contador', [MessagesController::class, 'counter'])
+            ->middleware(ThrottleWhereListed::class.':messages-counter')
+            ->name('counter');
+        Route::get('/nueva', [MessagesController::class, 'create'])->name('create');
+        Route::get('/personas', [ConversationPeopleController::class, 'search'])
+            ->middleware(ThrottleWhereListed::class.':messages-people')
+            ->name('people');
+        Route::post('/', [MessagesController::class, 'store'])
+            ->middleware([ThrottleWhereListed::class.':messages-start', ThrottleWhereListed::class.':messages-post'])
+            ->name('store');
+        Route::delete('/entradas/{entry}', [ConversationEntriesController::class, 'destroy'])
+            ->whereUuid('entry')
+            ->name('entries.destroy');
+
+        Route::whereUuid('conversation')->group(function (): void {
+            Route::get('/{conversation}', [MessagesController::class, 'show'])->name('show');
+            Route::get('/{conversation}/entradas', [ConversationEntriesController::class, 'index'])->name('entries');
+            Route::post('/{conversation}', [ConversationEntriesController::class, 'store'])
+                ->middleware(ThrottleWhereListed::class.':messages-post')
+                ->name('post');
+            Route::post('/{conversation}/leido', [ConversationEntriesController::class, 'read'])->name('read');
+            Route::post('/{conversation}/personas', [ConversationPeopleController::class, 'store'])
+                ->middleware(ThrottleWhereListed::class.':messages-start')
+                ->name('add');
+            Route::post('/{conversation}/salir', [ConversationPeopleController::class, 'leave'])->name('leave');
+        });
+    });
 
 Route::get('/{slug}', [LegalPageController::class, 'show'])
     ->where('slug', 'politica-de-privacidad|aviso-legal|politica-de-cookies|terminos-y-condiciones')

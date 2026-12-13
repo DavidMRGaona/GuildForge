@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Messaging;
+
+use App\Application\Messaging\DTOs\EntryDTO;
+use App\Application\Messaging\Services\ConversationReaderInterface;
+use App\Application\Messaging\Services\PrivateMessagesInterface;
+use App\Domain\Messaging\ValueObjects\ConversationId;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Messaging\MarkReadRequest;
+use App\Http\Requests\Messaging\PostMessageRequest;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * The entries of one conversation, as JSON for the thread: older ones and what came since, writing,
+ * marking read and deleting one's own message. Answers are never cached.
+ */
+final class ConversationEntriesController extends Controller
+{
+    use RespondsWithMessagingErrors;
+
+    public function __construct(
+        private readonly ConversationReaderInterface $reader,
+        private readonly PrivateMessagesInterface $messages,
+    ) {}
+
+    public function index(Request $request, string $conversation): JsonResponse
+    {
+        $id = $this->conversation($conversation);
+        $validated = $request->validate([
+            'antes' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
+            'despues' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
+        ]);
+        $before = isset($validated['antes']) ? (int) $validated['antes'] : null;
+        $after = isset($validated['despues']) ? (int) $validated['despues'] : null;
+
+        $page = $this->guarded(fn () => $this->reader->entries($this->user($request), $id, $before, $after));
+
+        return $this->noStore(response()->json($page->toArray()));
+    }
+
+    public function store(PostMessageRequest $request, string $conversation): JsonResponse
+    {
+        $id = $this->conversation($conversation);
+        $entry = $this->guarded(fn (): EntryDTO => $this->messages->post($this->user($request), $id, $request->body()), 'body');
+
+        return $this->noStore(response()->json(['entry' => $entry->toArray()], 201));
+    }
+
+    public function read(MarkReadRequest $request, string $conversation): Response
+    {
+        $id = $this->conversation($conversation);
+        $this->guarded(fn () => $this->messages->markRead($this->user($request), $id, $request->through()));
+
+        return response()->noContent();
+    }
+
+    public function destroy(Request $request, string $entry): JsonResponse
+    {
+        $deleted = $this->guarded(fn (): EntryDTO => $this->messages->deleteMessage($this->user($request), $entry), 'entry');
+
+        return $this->noStore(response()->json(['entry' => $deleted->toArray()]));
+    }
+
+    private function conversation(string $value): ConversationId
+    {
+        return ConversationId::tryFrom($value) ?? throw new NotFoundHttpException;
+    }
+
+    private function noStore(JsonResponse $response): JsonResponse
+    {
+        return $response->header('Cache-Control', 'no-store, private');
+    }
+
+    private function user(Request $request): UserModel
+    {
+        $user = $request->user();
+        if (! $user instanceof UserModel) {
+            throw new NotFoundHttpException;
+        }
+
+        return $user;
+    }
+}
