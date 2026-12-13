@@ -36,6 +36,7 @@ final readonly class RecipientRule
         private MessagingBlocks $blocks,
         private MessagingPreferencesInterface $preferences,
         private LoggerInterface $logger,
+        private MessagingRestrictions $restrictions,
     ) {}
 
     /**
@@ -47,7 +48,9 @@ final readonly class RecipientRule
             return ConversationRefusedException::OFF;
         }
 
-        if ($writer->trashed() || $writer->anonymized_at !== null || $writer->bot_key !== null) {
+        // Private messages withdrawn by the moderation for a while count too (core#906)
+        if ($writer->trashed() || $writer->anonymized_at !== null || $writer->bot_key !== null
+            || $this->restrictions->isRestricted((string) $writer->id)) {
             return ConversationRefusedException::BARRED;
         }
 

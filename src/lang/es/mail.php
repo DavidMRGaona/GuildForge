@@ -45,6 +45,10 @@ return [
                 'label' => 'Mensajes privados',
                 'description' => 'Aviso cuando alguien te escribe un mensaje privado o te añade a una conversación. Uno por conversación hasta que la leas, y nunca con el texto del mensaje.',
             ],
+            'message_reports' => [
+                'label' => 'Mensajes privados denunciados',
+                'description' => 'Aviso cuando alguien denuncia un mensaje privado. Por correo, solo la primera denuncia de cada mensaje.',
+            ],
             'site_news' => [
                 'label' => 'Eventos, artículos y galerías nuevos',
                 'description' => 'Aviso en la web cuando se publica un evento, un artículo o una galería nuevos. Solo en la campana, nunca por correo.',

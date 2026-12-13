@@ -12,9 +12,11 @@ import {
 import { useI18n } from 'vue-i18n';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import MessageComposer from '@/components/messaging/MessageComposer.vue';
+import ReportMessageDialog from '@/components/messaging/ReportMessageDialog.vue';
 import ThreadEntry from '@/components/messaging/ThreadEntry.vue';
 import { isContextHandle, useConversationThread } from '@/composables/useConversationThread';
-import type { ConversationHandle, ThreadHandle } from '@/types/messaging';
+import { useNotifications } from '@/composables/useNotifications';
+import type { ConversationHandle, MessageReportReason, ThreadHandle } from '@/types/messaging';
 
 /**
  * A private conversation (core#902): its entries oldest first, «Ver mensajes anteriores», a «⋯»
@@ -40,6 +42,7 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const { t } = useI18n();
+const notifications = useNotifications();
 const thread = useConversationThread(() => props.handle);
 const { entries, hasOlder, loadingOlder, olderFailed, loadFailed, remaining, lastShownNumber } =
     thread;
@@ -62,6 +65,40 @@ const sending = ref(false);
 const sendError = ref<string | null>(null);
 const deleting = ref<string | null>(null);
 const confirmingDelete = ref<string | null>(null);
+const reporting = ref<string | null>(null);
+const reportSending = ref(false);
+const reportError = ref<string | null>(null);
+const reportOpen = computed({
+    get: () => reporting.value !== null,
+    set: (open: boolean) => {
+        if (!open) {
+            reporting.value = null;
+        }
+    },
+});
+
+function startReport(entryId: string): void {
+    reportError.value = null;
+    reporting.value = entryId;
+}
+
+async function sendReport(reason: MessageReportReason, note: string): Promise<void> {
+    const id = reporting.value;
+    if (id === null || reportSending.value) {
+        return;
+    }
+    reportSending.value = true;
+    const outcome = await thread.report(id, reason, note);
+    reportSending.value = false;
+    if (outcome.reported) {
+        reporting.value = null;
+        liveMessage.value = t('messaging.report.sent');
+        notifications.success(t('messaging.report.sent'));
+
+        return;
+    }
+    reportError.value = outcome.message ?? t('messaging.report.failed');
+}
 const liveMessage = ref('');
 const scroller = useTemplateRef<HTMLElement>('scroller');
 const list = useTemplateRef<HTMLElement>('list');
@@ -218,6 +255,7 @@ onUnmounted(() => observer?.disconnect());
                         :compact="compact"
                         :busy="deleting === entry.id"
                         @delete="confirmingDelete = entry.id"
+                        @report="startReport(entry.id)"
                     />
                 </li>
             </ol>
@@ -259,6 +297,13 @@ onUnmounted(() => observer?.disconnect());
                 {{ handle.refusal ?? t('messaging.thread.cannotWrite') }}
             </p>
         </div>
+
+        <ReportMessageDialog
+            v-model="reportOpen"
+            :sending="reportSending"
+            :error="reportError"
+            @report="sendReport"
+        />
 
         <ConfirmDialog
             v-model="confirmOpen"

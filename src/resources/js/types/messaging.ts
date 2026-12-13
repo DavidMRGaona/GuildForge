@@ -49,7 +49,14 @@ export interface MessageEntry {
     party?: string | null;
     /** Who of the party wrote it: only the other members of that party get it */
     writtenBy?: MessagingPerson | null;
+    /** «Denunciar» (core#906): somebody else's message, shown, not reported yet by the reader */
+    canReport?: boolean;
+    /** Why the moderation hid it: only its author gets it */
+    hiddenReason?: string | null;
 }
+
+/** Why a reader reports a private message (core#906). */
+export type MessageReportReason = 'spam' | 'offensive' | 'harassment' | 'personal_data' | 'other';
 
 /** What a thread needs to draw itself and talk to the server (public API from core#905). */
 export interface ThreadHandle {

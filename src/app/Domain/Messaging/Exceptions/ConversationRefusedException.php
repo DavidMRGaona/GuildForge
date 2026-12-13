@@ -60,6 +60,12 @@ final class ConversationRefusedException extends DomainException
     /** The context conversation took all the messages its module allows (core#905) */
     public const string LIMIT = 'limit';
 
+    /** Only a reader reports, and only somebody else's message that is shown (core#906) */
+    public const string NOT_REPORTABLE = 'not_reportable';
+
+    /** The person already reported the message and the report is still open (core#906) */
+    public const string ALREADY_REPORTED = 'already_reported';
+
     /** Nobody but the writer's own side could read it (core#905: a party with no members) */
     public const string NOBODY_TO_READ = 'nobody_to_read';
 

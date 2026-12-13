@@ -911,6 +911,7 @@ export interface RouteDefinitions {
         addPeople: (id: string) => string;
         leave: (id: string) => string;
         deleteEntry: (entryId: string) => string;
+        reportEntry: (entryId: string) => string;
         preference: string;
         mute: (id: string) => string;
         block: (id: string) => string;
@@ -1140,7 +1141,10 @@ export interface MessageEntry {
     canDelete: boolean;
     party?: string | null;
     writtenBy?: MessagingPerson | null;
+    canReport?: boolean;
+    hiddenReason?: string | null;
 }
+export type MessageReportReason = 'spam' | 'offensive' | 'harassment' | 'personal_data' | 'other';
 export interface ThreadHandle {
     conversationId: string;
     entries: MessageEntry[];

@@ -31,6 +31,8 @@ return [
         'unavailable' => 'Esta conversación no está disponible ahora.',
         'limit' => 'Esta conversación ha llegado al máximo de mensajes.',
         'nobody_to_read' => 'Ahora mismo nadie puede leer esta conversación.',
+        'not_reportable' => 'No puedes denunciar este mensaje.',
+        'already_reported' => 'Ya has denunciado este mensaje; la moderación lo está revisando.',
     ],
     'invalid' => [
         'blank_body' => 'Escribe un mensaje.',
@@ -54,5 +56,19 @@ return [
     'context' => [
         'unavailable' => 'Conversación no disponible',
         'party_unavailable' => 'Participante no disponible',
+    ],
+    'reports' => [
+        'notice_title' => 'Hay un mensaje privado denunciado',
+        'notice_body' => 'Alguien ha denunciado un mensaje privado. Revísalo en el panel, en «Mensajes denunciados».',
+        'notice_action' => 'Revisar las denuncias',
+        'subject_label' => 'Mensaje privado denunciado',
+        'subject_type' => 'Denuncia',
+        'reasons' => [
+            'spam' => 'Publicidad o spam',
+            'offensive' => 'Contenido ofensivo',
+            'harassment' => 'Acoso',
+            'personal_data' => 'Datos personales de otra persona',
+            'other' => 'Otro motivo',
+        ],
     ],
 ];

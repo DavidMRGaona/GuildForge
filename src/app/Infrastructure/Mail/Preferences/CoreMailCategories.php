@@ -52,6 +52,9 @@ final class CoreMailCategories
     /** New private messages in a free conversation, one notice until it is read (core#904). */
     public const string MESSAGES = 'core.messages';
 
+    /** Reported private messages, to whoever holds `messages.moderate` (core#906). */
+    public const string MESSAGE_REPORTS = 'core.message-reports';
+
     private static function mayHaveProposals(object $user): bool
     {
         if (! $user instanceof UserModel) {
@@ -150,6 +153,16 @@ final class CoreMailCategories
                 icon: 'message-circle',
                 site: true,
                 pushSuggested: true,
+            ),
+            MailCategoryDTO::optional(
+                key: self::MESSAGE_REPORTS,
+                section: 'mail.preferences.sections.site_management',
+                label: 'mail.preferences.categories.message_reports.label',
+                description: 'mail.preferences.categories.message_reports.description',
+                // The same permission that picks who gets MessageReportedNotification
+                audience: static fn (object $user): bool => app(AuthorizationServiceInterface::class)->can($user, 'messages.moderate'),
+                icon: 'flag',
+                site: true,
             ),
         ]);
 

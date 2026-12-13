@@ -45,4 +45,18 @@ final class MessagingRules
     public const int PEOPLE_SEARCH_MAX_LENGTH = 50;
 
     public const int PEOPLE_SEARCH_LIMIT = 10;
+
+    /** A report's note, and the reason the moderation gives for hiding or withdrawing (core#906) */
+    public const int REPORT_NOTE_MAX_LENGTH = 500;
+
+    /** Entries kept on each side of a reported message in its frozen copy */
+    public const int REPORT_CONTEXT_ENTRIES = 3;
+
+    /** Reports per account and minute */
+    public const int REPORTS_PER_MINUTE = 10;
+
+    /** How long private messages can be withdrawn from an account, in days */
+    public const int RESTRICTION_MIN_DAYS = 1;
+
+    public const int RESTRICTION_MAX_DAYS = 90;
 }

@@ -45,6 +45,7 @@ return [
         'pages' => 'Páginas',
         'footer' => 'Pie de página',
         'profiles' => 'Perfiles públicos',
+        'messages' => 'Mensajes privados',
         'bots' => 'Bots',
     ],
 
@@ -167,12 +168,18 @@ return [
         'profiles' => [
             'moderate' => 'Restablecer perfiles públicos',
         ],
+        'messages' => [
+            'moderate' => 'Moderar mensajes privados denunciados',
+        ],
         'bots' => [
             'manage' => 'Gestionar bots',
         ],
     ],
 
     'permission_descriptions' => [
+        'messages' => [
+            'moderate' => 'Ver la copia de los mensajes privados denunciados, ocultarlos y retirar los mensajes privados a una cuenta. Nunca da acceso a las conversaciones.',
+        ],
         'events' => [
             'propose' => 'Solo cuenta si el acceso a las propuestas de eventos es «Con el permiso».',
             'publish_proposals_directly' => 'Al enviar una propuesta de evento, se publica sin pasar por revisión.',

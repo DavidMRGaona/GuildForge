@@ -6,11 +6,13 @@ namespace App\Http\Controllers\Messaging;
 
 use App\Application\Messaging\DTOs\EntryDTO;
 use App\Application\Messaging\Services\ConversationReaderInterface;
+use App\Application\Messaging\Services\MessageReportsInterface;
 use App\Application\Messaging\Services\PrivateMessagesInterface;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Messaging\MarkReadRequest;
 use App\Http\Requests\Messaging\PostMessageRequest;
+use App\Http\Requests\Messaging\ReportMessageRequest;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +31,7 @@ final class ConversationEntriesController extends Controller
     public function __construct(
         private readonly ConversationReaderInterface $reader,
         private readonly PrivateMessagesInterface $messages,
+        private readonly MessageReportsInterface $reports,
     ) {}
 
     public function index(Request $request, string $conversation): JsonResponse
@@ -88,6 +91,16 @@ final class ConversationEntriesController extends Controller
         $this->guarded(fn () => $this->messages->markRead($this->user($request), $id, $request->through()));
 
         return response()->noContent();
+    }
+
+    /**
+     * Report somebody else's message (core#906); the answer says nothing but that it was taken.
+     */
+    public function report(ReportMessageRequest $request, string $entry): JsonResponse
+    {
+        $this->guarded(fn () => $this->reports->report($this->user($request), $entry, $request->reason(), $request->note()), 'reason');
+
+        return $this->noStore(response()->json(['reported' => true], 201));
     }
 
     public function destroy(Request $request, string $entry): JsonResponse

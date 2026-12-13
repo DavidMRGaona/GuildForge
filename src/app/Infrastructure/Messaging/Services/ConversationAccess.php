@@ -33,6 +33,7 @@ final readonly class ConversationAccess implements ConversationAccessInterface
         private LoggerInterface $logger,
         private ConversationReaders $readers,
         private ConversationContexts $contexts,
+        private MessagingRestrictions $restrictions,
     ) {}
 
     public function canRead(string $userId, ConversationId $conversation): bool
@@ -60,7 +61,8 @@ final readonly class ConversationAccess implements ConversationAccessInterface
     private function refusal(string $userId, ConversationId $conversation): ?string
     {
         $user = UserModel::withTrashed()->find($userId, ['id', 'display_name', 'deleted_at', 'anonymized_at']);
-        if (! $user instanceof UserModel || $user->trashed() || $user->anonymized_at !== null) {
+        // Private messages withdrawn by the moderation stop every write, free or context (core#906)
+        if (! $user instanceof UserModel || $user->trashed() || $user->anonymized_at !== null || $this->restrictions->isRestricted($userId)) {
             return ConversationRefusedException::BARRED;
         }
 

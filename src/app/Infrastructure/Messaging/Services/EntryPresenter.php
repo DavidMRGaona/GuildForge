@@ -6,6 +6,7 @@ namespace App\Infrastructure\Messaging\Services;
 
 use App\Application\Messaging\DTOs\EntryDTO;
 use App\Application\Messaging\DTOs\PersonDTO;
+use App\Application\Messaging\Services\MessageReportsInterface;
 use App\Domain\Messaging\Enums\EntryKind;
 use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Domain\Messaging\ValueObjects\MessageBody;
@@ -24,6 +25,7 @@ final readonly class EntryPresenter
     public function __construct(
         private MessagingPeopleDirectory $people,
         private ConversationParties $parties,
+        private MessageReportsInterface $reports,
     ) {}
 
     /**
@@ -46,8 +48,10 @@ final readonly class EntryPresenter
         $people = $this->people->describe($viewer, $ids);
         $viewerId = (string) $viewer->getAuthIdentifier();
         $signers = $this->signers($rows);
+        // What the reader reported already and is still open (core#906)
+        $reported = array_flip($this->reports->reportedBy($viewerId, array_map(static fn (MessagingEntryModel $entry): string => $entry->id, $rows)));
 
-        return array_map(function (MessagingEntryModel $entry) use ($people, $viewerId, $signers): EntryDTO {
+        return array_map(function (MessagingEntryModel $entry) use ($people, $viewerId, $signers, $reported): EntryDTO {
             $isMessage = $entry->kind === EntryKind::Message;
             $state = match (true) {
                 ! $isMessage => EntryDTO::SHOWN,
@@ -80,6 +84,8 @@ final readonly class EntryPresenter
                 canDelete: $mine && $state === EntryDTO::SHOWN,
                 party: $party,
                 writtenBy: $writtenBy,
+                canReport: $isMessage && ! $mine && $state === EntryDTO::SHOWN && $entry->author_user_id !== null && ! isset($reported[$entry->id]),
+                hiddenReason: $mine && $state === EntryDTO::HIDDEN ? $entry->hidden_reason : null,
             );
         }, $rows);
     }

@@ -64,6 +64,7 @@ final class CorePanelGuidesTest extends TestCase
         'core.panel.media-library',
         'core.panel.impersonation',
         'core.panel.review-proposals',
+        'core.panel.message-reports',
     ];
 
     protected function setUp(): void

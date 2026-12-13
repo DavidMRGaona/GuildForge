@@ -221,6 +221,11 @@ Route::middleware(['auth', KeepOutOfSearchEngines::class, EnsureMessagingIsAvail
             ->where('contextId', '[A-Za-z0-9][A-Za-z0-9._:-]{0,190}')
             ->middleware(ThrottleWhereListed::class.':messages-post')
             ->name('context.post');
+        // Reporting somebody else's message to the moderation (core#906)
+        Route::post('/entradas/{entry}/denuncias', [ConversationEntriesController::class, 'report'])
+            ->whereUuid('entry')
+            ->middleware(ThrottleWhereListed::class.':messages-reports')
+            ->name('reports.store');
         Route::delete('/entradas/{entry}', [ConversationEntriesController::class, 'destroy'])
             ->whereUuid('entry')
             ->name('entries.destroy');

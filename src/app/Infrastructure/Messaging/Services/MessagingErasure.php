@@ -11,6 +11,7 @@ use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
+use App\Infrastructure\Persistence\Eloquent\Models\MessagingReportModel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -28,6 +29,7 @@ final readonly class MessagingErasure implements MessagingErasureInterface
         private MessagingReads $reads,
         private MessagingBlocks $blocks,
         private ConversationService $conversations,
+        private MessagingRestrictions $restrictions,
     ) {}
 
     public function forget(string $userId): void
@@ -71,6 +73,11 @@ final readonly class MessagingErasure implements MessagingErasureInterface
             // Blocks made and received, and «Quién puede escribirme» (core#903)
             $this->blocks->forget($userId);
             DB::table('messaging_preferences')->where('user_id', $userId)->delete();
+            // Reports it made, and reports about its messages: their frozen copy holds its text (core#906)
+            MessagingReportModel::query()
+                ->where(static fn ($reports) => $reports->where('reporter_id', $userId)->orWhere('message_author_id', $userId))
+                ->delete();
+            $this->restrictions->forget($userId);
         });
     }
 }
