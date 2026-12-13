@@ -84,7 +84,7 @@ const { live, status } = useRealtimeChannel(
 watch(live, (isLive, wasLive) => {
     if (isLive) {
         stopPolling();
-        if (wasLive === false) {
+        if (wasLive !== true) {
             void fetchNewPosts();
         }
     } else {
@@ -95,7 +95,8 @@ watch(live, (isLive, wasLive) => {
 
 - One WebSocket per page, shared by every subscription; two components on the same channel subscribe once. The channel is left when the last one stops (component unmounted or effect scope stopped). A `null` channel name listens to nothing.
 - `status`: `off` (no real time on this page, or no channel), `connecting`, `live` (messages arrive), `offline` (connection lost or channel refused). `live` is `status === 'live'`.
-- It reconnects on its own after a drop, and tries again as soon as the browser is back online or the tab visible. Messages sent while it was not live are lost: when `live` turns true again, ask once for what is new.
+- It reconnects on its own after a drop, and tries again as soon as the browser is back online or the tab visible. Messages sent while it was not live are lost: every time `live` turns true, ask once for what is new, the first time included (something may have changed between drawing the page and subscribing). Watch `live` turning true, or `status` becoming `live` from any other value, never only from `offline`: a normal reconnection goes `live` → `connecting` → `live` without passing through `offline` (core#921).
+- That catch-up can meet a request a message started: ask one at a time and once more when it ends, so an older answer never overwrites a newer one (the bell and the private-message counter do).
 - Without settings (real time off, nobody signed in) it never connects and loads nothing: the WebSocket client is only downloaded by pages that have real time.
 - Logging in as someone else starts a new connection, so channels granted to the previous account are never kept.
 
