@@ -10,6 +10,7 @@ import {
     removeDevice,
     resyncThisDevice,
     sendTestNotice,
+    sendTestNoticeTo,
     subscribeThisDevice,
     thisDevicePushState,
     type TestNoticeOutcome,
@@ -19,8 +20,9 @@ import {
 /**
  * «Avisos en tus dispositivos» in the «Avisos» tab (core#804): turns push on for this browser (the
  * browser asks for permission only on that click), says why it cannot when it cannot, lists the
- * account's devices with «Quitar», and sends a test notice to this one. Which notices are pushed is
- * chosen per category below; these switches apply to every device listed here.
+ * account's devices with «Probar» and «Quitar», and sends a test notice to this one or to any
+ * device of the list (core#912). Which notices are pushed is chosen per category below; these
+ * switches apply to every device listed here.
  */
 interface Props {
     devices: PushDevice[];
@@ -50,10 +52,15 @@ const enableFailed = ref(false);
 const removing = ref<string | null>(null);
 const removeFailed = ref(false);
 const testing = ref(false);
+/** Id of the device of the list being tested, so only its button shows the spinner. */
+const testingDevice = ref<string | null>(null);
 const testOutcome = ref<TestNoticeOutcome | null>(null);
+/** Name of the device of the list the last test went to; null for this browser's own test. */
+const testedDevice = ref<string | null>(null);
 
 const hasCurrent = computed(() => props.devices.some((device) => device.current));
 const canTest = computed(() => state.value === 'subscribed' && hasCurrent.value);
+const anyTesting = computed(() => testing.value || testingDevice.value !== null);
 
 const dateFormat = computed(
     () =>
@@ -164,12 +171,13 @@ async function remove(device: PushDevice): Promise<void> {
 }
 
 async function test(): Promise<void> {
-    if (testing.value || props.blocked) {
+    if (anyTesting.value || props.blocked) {
         return;
     }
 
     testing.value = true;
     testOutcome.value = null;
+    testedDevice.value = null;
 
     try {
         testOutcome.value = await sendTestNotice(props.userId);
@@ -182,7 +190,41 @@ async function test(): Promise<void> {
     }
 }
 
+/**
+ * A test notice to one device of the list (core#912), sent from this browser. When the push service
+ * dropped it, the list is reloaded, and the state worked out again if it was this browser.
+ */
+async function testDevice(device: PushDevice): Promise<void> {
+    if (anyTesting.value || props.blocked) {
+        return;
+    }
+
+    testingDevice.value = device.id;
+    testOutcome.value = null;
+    testedDevice.value = deviceName(device);
+
+    try {
+        testOutcome.value = await sendTestNoticeTo(device.id, props.userId, device.current);
+        if (testOutcome.value === 'gone') {
+            if (device.current) {
+                state.value = await thisDevicePushState();
+            }
+            reloadDevices();
+        }
+    } finally {
+        testingDevice.value = null;
+    }
+}
+
 const testMessage = computed(() => {
+    const device = testedDevice.value;
+    if (device !== null && testOutcome.value === 'sent') {
+        return t('auth.profile.mail.push.devices.testSent', { device });
+    }
+    if (device !== null && testOutcome.value === 'gone') {
+        return t('auth.profile.mail.push.devices.testGone', { device });
+    }
+
     switch (testOutcome.value) {
         case 'sent':
             return t('auth.profile.mail.push.testSent');
@@ -299,21 +341,38 @@ const testMessage = computed(() => {
                             </p>
                         </div>
                     </div>
-                    <BaseButton
-                        variant="ghost"
-                        size="sm"
-                        :loading="removing === device.id"
-                        :disabled="blocked || (removing !== null && removing !== device.id)"
-                        :aria-label="
-                            t('auth.profile.mail.push.devices.removeLabel', {
-                                device: deviceName(device),
-                            })
-                        "
-                        data-action="remove"
-                        @click="remove(device)"
-                    >
-                        {{ t('auth.profile.mail.push.devices.remove') }}
-                    </BaseButton>
+                    <div class="flex shrink-0 items-center gap-1">
+                        <BaseButton
+                            variant="ghost"
+                            size="sm"
+                            :loading="testingDevice === device.id"
+                            :disabled="blocked || (anyTesting && testingDevice !== device.id)"
+                            :aria-label="
+                                t('auth.profile.mail.push.devices.testLabel', {
+                                    device: deviceName(device),
+                                })
+                            "
+                            data-action="test-device"
+                            @click="testDevice(device)"
+                        >
+                            {{ t('auth.profile.mail.push.devices.test') }}
+                        </BaseButton>
+                        <BaseButton
+                            variant="ghost"
+                            size="sm"
+                            :loading="removing === device.id"
+                            :disabled="blocked || (removing !== null && removing !== device.id)"
+                            :aria-label="
+                                t('auth.profile.mail.push.devices.removeLabel', {
+                                    device: deviceName(device),
+                                })
+                            "
+                            data-action="remove"
+                            @click="remove(device)"
+                        >
+                            {{ t('auth.profile.mail.push.devices.remove') }}
+                        </BaseButton>
+                    </div>
                 </li>
             </ul>
             <p v-if="removeFailed" role="alert" class="text-sm text-error">
@@ -330,7 +389,7 @@ const testMessage = computed(() => {
                 variant="outline"
                 size="sm"
                 :loading="testing"
-                :disabled="blocked"
+                :disabled="blocked || (anyTesting && !testing)"
                 data-action="test"
                 @click="test"
             >

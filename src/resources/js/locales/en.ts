@@ -1152,6 +1152,11 @@ export default {
                         lastUsed: 'Last used on {date}',
                         remove: 'Remove',
                         removeLabel: 'Stop getting notices on {device}',
+                        test: 'Test',
+                        testLabel: 'Send a test notice to {device}',
+                        testSent:
+                            'Test notice sent to {device}. It should arrive in a few seconds.',
+                        testGone: '{device} no longer got notices and was removed from the list.',
                         removeError: 'The device could not be removed. Try again.',
                     },
                     browsers: {

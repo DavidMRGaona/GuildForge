@@ -416,9 +416,14 @@ Route::middleware('auth')->group(function (): void {
                 ->whereUuid('subscription')
                 ->name('web-push.devices.destroy');
         });
-        Route::post('/avisos/push/prueba', [WebPushDeviceController::class, 'test'])
-            ->middleware(ThrottleWhereListed::class.':web-push-test')
-            ->name('web-push.test');
+        // A test notice for this browser, or for any device of the account's list (core#912): one limit
+        Route::middleware(ThrottleWhereListed::class.':web-push-test')->group(function (): void {
+            Route::post('/avisos/push/prueba', [WebPushDeviceController::class, 'test'])
+                ->name('web-push.test');
+            Route::post('/avisos/push/dispositivos/{subscription}/prueba', [WebPushDeviceController::class, 'testDevice'])
+                ->whereUuid('subscription')
+                ->name('web-push.devices.test');
+        });
         Route::get('/avisos/{notification}/push', WebPushNoticeController::class)
             ->whereUuid('notification')
             ->middleware('throttle:120,1,web-push-notice')

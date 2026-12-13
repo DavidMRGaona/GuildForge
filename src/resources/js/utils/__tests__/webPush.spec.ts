@@ -6,6 +6,7 @@ import {
     removeDevice,
     resyncThisDevice,
     sendTestNotice,
+    sendTestNoticeTo,
     subscribedWithKey,
     subscribeThisDevice,
     syncThisDevice,
@@ -366,6 +367,46 @@ describe('sendTestNotice', () => {
         const { env } = environment({ existing: subscription, status: 503 });
 
         expect(await sendTestNotice('user-a', env)).toBe('unavailable');
+        expect(subscription.unsubscribe).not.toHaveBeenCalled();
+    });
+});
+
+describe('sendTestNoticeTo', () => {
+    it('sends the test to the device chosen in the list', async () => {
+        const { env, fetch } = environment({ existing: fakeSubscription(), status: 204 });
+
+        expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toBe('sent');
+        expect(fetch).toHaveBeenCalledWith(
+            WEB_PUSH_DEVICE_URL + 'device-2/prueba',
+            expect.objectContaining({ method: 'POST' })
+        );
+    });
+
+    it('keeps this browser subscribed when another device was dropped', async () => {
+        const subscription = fakeSubscription();
+        const { env } = environment({ existing: subscription, status: 410 });
+
+        expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toBe('gone');
+        expect(subscription.unsubscribe).not.toHaveBeenCalled();
+    });
+
+    it('drops this browser subscription when it was the device dropped', async () => {
+        const subscription = fakeSubscription();
+        const { env, storage } = environment({ existing: subscription, status: 410 });
+        storage.set('webPush.synced:user-a', '1');
+
+        expect(await sendTestNoticeTo('device-1', 'user-a', true, env)).toBe('gone');
+        expect(subscription.unsubscribe).toHaveBeenCalled();
+        expect(storage.has('webPush.synced:user-a')).toBe(false);
+    });
+
+    it('says it could not be sent now, past the limit too', async () => {
+        const subscription = fakeSubscription();
+
+        for (const status of [503, 429]) {
+            const { env } = environment({ existing: subscription, status });
+            expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toBe('unavailable');
+        }
         expect(subscription.unsubscribe).not.toHaveBeenCalled();
     });
 });

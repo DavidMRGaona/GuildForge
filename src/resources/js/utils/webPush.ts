@@ -390,21 +390,45 @@ export async function sendTestNotice(
     userId: string,
     env: WebPushEnvironment = browserEnvironment()
 ): Promise<TestNoticeOutcome> {
-    const status = await request(env, 'POST', WEB_PUSH_TEST_URL);
+    return testOutcome(env, userId, await request(env, 'POST', WEB_PUSH_TEST_URL), true);
+}
 
+/**
+ * Sends a test notice to one device of the account's list, from any of its browsers (core#912).
+ * When the push service dropped it and it was this browser, the browser drops its subscription too.
+ */
+export async function sendTestNoticeTo(
+    deviceId: string,
+    userId: string,
+    isThisDevice: boolean,
+    env: WebPushEnvironment = browserEnvironment()
+): Promise<TestNoticeOutcome> {
+    const url = WEB_PUSH_DEVICE_URL + encodeURIComponent(deviceId) + '/prueba';
+
+    return testOutcome(env, userId, await request(env, 'POST', url), isThisDevice);
+}
+
+async function testOutcome(
+    env: WebPushEnvironment,
+    userId: string,
+    status: number | null,
+    isThisDevice: boolean
+): Promise<TestNoticeOutcome> {
     if (isSuccess(status)) {
         return 'sent';
     }
 
-    if (status === 410 || status === 404) {
+    if (status !== 410 && status !== 404) {
+        return 'unavailable';
+    }
+
+    if (isThisDevice) {
         forgetRemembered(env, userId);
         const subscription = await currentSubscription(await pushManager(env));
         await subscription?.unsubscribe().catch(() => false);
-
-        return 'gone';
     }
 
-    return 'unavailable';
+    return 'gone';
 }
 
 /**

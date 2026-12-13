@@ -1157,6 +1157,11 @@ export default {
                         lastUsed: 'Último uso el {date}',
                         remove: 'Quitar',
                         removeLabel: 'Dejar de recibir avisos en {device}',
+                        test: 'Probar',
+                        testLabel: 'Mandar un aviso de prueba a {device}',
+                        testSent:
+                            'Aviso de prueba enviado a {device}. Debería llegarle en unos segundos.',
+                        testGone: '{device} ya no recibía avisos y se ha quitado de la lista.',
                         removeError: 'No se ha podido quitar el dispositivo. Inténtalo de nuevo.',
                     },
                     browsers: {

@@ -17,8 +17,8 @@ use Illuminate\Http\Response;
 
 /**
  * The devices of the account from the «Avisos» tab (core#804): removing one of them and sending a
- * test notice to the browser in use. Only the account's own devices: any other answers like an
- * unknown one. Refused while impersonating.
+ * test notice to the browser in use or to any device of the list (core#912). Only the account's
+ * own devices: any other answers like an unknown one. Refused while impersonating.
  */
 final class WebPushDeviceController extends Controller
 {
@@ -56,7 +56,26 @@ final class WebPushDeviceController extends Controller
         }
 
         $id = $request->session()->get(WebPushSubscriptionServiceInterface::SESSION_KEY);
-        $subscription = is_string($id) ? $this->subscriptions->find($id) : null;
+
+        return $this->sendTest($request, $sender, is_string($id) ? $id : null);
+    }
+
+    /**
+     * A test notice to one device of the account's list, chosen from any of its browsers (core#912).
+     * Answers like test(): a device of someone else, like an unknown one.
+     */
+    public function testDevice(Request $request, WebPushSenderInterface $sender, string $subscription): JsonResponse|Response
+    {
+        if ($this->impersonation->isActive()) {
+            return $this->impersonating();
+        }
+
+        return $this->sendTest($request, $sender, $subscription);
+    }
+
+    private function sendTest(Request $request, WebPushSenderInterface $sender, ?string $id): JsonResponse|Response
+    {
+        $subscription = $id !== null ? $this->subscriptions->find($id) : null;
         abort_unless($subscription instanceof WebPushSubscriptionDTO && $subscription->userId === $this->userId($request), 404);
 
         return match ($sender->send($subscription, self::TEST_PAYLOAD)) {
@@ -76,7 +95,11 @@ final class WebPushDeviceController extends Controller
     private function gone(Request $request, WebPushSubscriptionDTO $subscription): JsonResponse
     {
         $this->subscriptions->forget($subscription->id);
-        $request->session()->forget(WebPushSubscriptionServiceInterface::SESSION_KEY);
+
+        // The session keeps its own browser when the device dropped was another one
+        if ($request->session()->get(WebPushSubscriptionServiceInterface::SESSION_KEY) === $subscription->id) {
+            $request->session()->forget(WebPushSubscriptionServiceInterface::SESSION_KEY);
+        }
 
         return response()->json(['error' => 'gone', 'message' => __('web_push.test_gone')], 410);
     }
