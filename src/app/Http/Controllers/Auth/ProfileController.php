@@ -9,11 +9,11 @@ use App\Application\Calendar\Services\PersonalCalendarServiceInterface;
 use App\Application\DTOs\UpdateUserDTO;
 use App\Application\Factories\ResponseDTOFactoryInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
-use App\Application\Messaging\Services\PersonalMessagingInterface;
 use App\Application\Mail\Services\MailDigestServiceInterface;
 use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
+use App\Application\Messaging\Services\PersonalMessagingInterface;
 use App\Application\Proposals\DTOs\OwnProposalDTO;
 use App\Application\Proposals\Services\ProposalEligibilityServiceInterface;
 use App\Application\Proposals\Services\ProposalQueryServiceInterface;
@@ -297,7 +297,7 @@ final class ProfileController extends Controller
 
         try {
             return $this->personalMessaging->settingsFor($user)->toArray();
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             logger()->warning('[ProfileController] Messaging settings unavailable', ['exception' => $e::class]);
 
             return null;

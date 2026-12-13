@@ -17,7 +17,7 @@ final class MessagingBlocks
 {
     public function block(string $blockerId, string $blockedId, ?DateTimeImmutable $at = null): void
     {
-        [$blockerId, $blockedId] = [self::id($blockerId), self::id($blockedId)];
+        [$blockerId, $blockedId] = [$this->id($blockerId), $this->id($blockedId)];
         if ($blockerId === null || $blockedId === null || $blockerId === $blockedId) {
             return;
         }
@@ -25,7 +25,7 @@ final class MessagingBlocks
         DB::table('messaging_blocks')->insertOrIgnore([
             'blocker_user_id' => $blockerId,
             'blocked_user_id' => $blockedId,
-            'created_at' => $at === null ? Carbon::now() : Carbon::instance($at)->setTimezone(config('app.timezone')),
+            'created_at' => $at instanceof DateTimeImmutable ? Carbon::instance($at)->setTimezone(config('app.timezone')) : Carbon::now(),
         ]);
     }
 
@@ -42,7 +42,7 @@ final class MessagingBlocks
      */
     public function blockedBy(string $blockerId): array
     {
-        return self::ids(DB::table('messaging_blocks')
+        return $this->ids(DB::table('messaging_blocks')
             ->where('blocker_user_id', strtolower($blockerId))
             ->orderByDesc('created_at')
             ->pluck('blocked_user_id')
@@ -55,12 +55,12 @@ final class MessagingBlocks
      */
     public function blockedAmong(string $viewerId, array $ids): array
     {
-        $ids = self::normalised($ids);
+        $ids = $this->normalised($ids);
         if ($ids === []) {
             return [];
         }
 
-        return self::ids(DB::table('messaging_blocks')
+        return $this->ids(DB::table('messaging_blocks')
             ->where('blocker_user_id', strtolower($viewerId))
             ->whereIn('blocked_user_id', $ids)
             ->pluck('blocked_user_id')
@@ -73,12 +73,12 @@ final class MessagingBlocks
      */
     public function blockersOf(string $blockedId, array $among): array
     {
-        $among = self::normalised($among);
+        $among = $this->normalised($among);
         if ($among === []) {
             return [];
         }
 
-        return self::ids(DB::table('messaging_blocks')
+        return $this->ids(DB::table('messaging_blocks')
             ->where('blocked_user_id', strtolower($blockedId))
             ->whereIn('blocker_user_id', $among)
             ->pluck('blocker_user_id')
@@ -90,7 +90,7 @@ final class MessagingBlocks
      */
     public function allBlockersOf(string $blockedId): array
     {
-        return self::ids(DB::table('messaging_blocks')
+        return $this->ids(DB::table('messaging_blocks')
             ->where('blocked_user_id', strtolower($blockedId))
             ->pluck('blocker_user_id')
             ->all());
@@ -105,7 +105,7 @@ final class MessagingBlocks
             ->delete();
     }
 
-    private static function id(string $value): ?string
+    private function id(string $value): ?string
     {
         return ActivityIdentifierRule::userId($value);
     }
@@ -114,16 +114,16 @@ final class MessagingBlocks
      * @param  list<string>  $ids
      * @return list<string>
      */
-    private static function normalised(array $ids): array
+    private function normalised(array $ids): array
     {
-        return array_values(array_unique(array_filter(array_map(self::id(...), $ids))));
+        return array_values(array_unique(array_filter(array_map($this->id(...), $ids))));
     }
 
     /**
      * @param  array<array-key, mixed>  $values
      * @return list<string>
      */
-    private static function ids(array $values): array
+    private function ids(array $values): array
     {
         return array_values(array_map(static fn (mixed $id): string => (string) $id, $values));
     }
