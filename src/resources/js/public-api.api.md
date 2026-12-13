@@ -876,6 +876,23 @@ export interface RouteDefinitions {
         unread: (id: string) => string;
         hide: (id: string) => string;
     };
+    messages: {
+        index: string;
+        unread: string;
+        create: string;
+        createFor: (handle: string) => string;
+        store: string;
+        count: string;
+        people: string;
+        show: (id: string) => string;
+        entriesBefore: (id: string, number: number) => string;
+        entriesAfter: (id: string, number: number) => string;
+        post: (id: string) => string;
+        read: (id: string) => string;
+        addPeople: (id: string) => string;
+        leave: (id: string) => string;
+        deleteEntry: (entryId: string) => string;
+    };
     proposals: {
         mine: string;
         events: {
@@ -1009,6 +1026,7 @@ import type { RealtimeSharedProps } from './realtime';
 import type { WebPushSharedProps } from './webPush';
 import type { ImpersonationSharedProps } from './impersonation';
 import type { SiteNotificationsSharedProps } from './siteNotifications';
+import type { MessagingSharedProps } from './messaging';
 import type { ModuleSlots } from './slots';
 
 interface ThemeSettings {
@@ -1037,6 +1055,11 @@ declare module '@inertiajs/vue3' {
         };
         /** Unread notices of the bell (core#491); null for guests. */
         siteNotifications: SiteNotificationsSharedProps | null;
+        /**
+         * Conversations with unread messages (core#902); null hides the envelope (guest, email to
+         * verify, impersonating, a failure, or free conversations off and none of the person's).
+         */
+        messaging: MessagingSharedProps | null;
         realtime: RealtimeSharedProps | null;
         /** Browser push notifications (core#803); null while off, for guests and while impersonating. */
         webPush: WebPushSharedProps | null;
