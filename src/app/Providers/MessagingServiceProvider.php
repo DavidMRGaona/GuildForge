@@ -67,6 +67,11 @@ final class MessagingServiceProvider extends ServiceProvider
             'messages-people',
             static fn (Request $request): Limit => Limit::perMinute(60)->by('user:'.self::key($request))
         );
+        // Blocking, unblocking and «Quién puede escribirme»
+        RateLimiter::for(
+            'messages-blocks',
+            static fn (Request $request): Limit => Limit::perMinute(20)->by('user:'.self::key($request))
+        );
         // The counter of the header, asked with the bell's
         RateLimiter::for(
             'messages-counter',

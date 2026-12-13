@@ -9,6 +9,7 @@ use App\Application\Calendar\Services\PersonalCalendarServiceInterface;
 use App\Application\DTOs\UpdateUserDTO;
 use App\Application\Factories\ResponseDTOFactoryInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Messaging\Services\PersonalMessagingInterface;
 use App\Application\Mail\Services\MailDigestServiceInterface;
 use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
@@ -66,6 +67,7 @@ final class ProfileController extends Controller
         private readonly WebPushConfigurationInterface $webPush,
         private readonly WebPushSubscriptionServiceInterface $webPushSubscriptions,
         private readonly ImpersonationContextInterface $impersonation,
+        private readonly PersonalMessagingInterface $personalMessaging,
     ) {}
 
     public function show(Request $request): Response
@@ -103,6 +105,8 @@ final class ProfileController extends Controller
             ],
             'proposals' => $this->proposalsFor($user),
             'security' => $this->securityFor($user),
+            // The «Mensajes» tab (core#903); null hides it (impersonating, or it cannot be read)
+            'messagingSettings' => $this->messagingSettingsFor($user),
         ];
 
         // Only for the «Avisos» tab (`?tab=mail`): listing the categories evaluates each one's
@@ -278,5 +282,25 @@ final class ProfileController extends Controller
         }
 
         return back()->with('success', __('auth.password_changed'));
+    }
+
+    /**
+     * «Quién puede escribirme» and the people the person blocked; never while impersonating.
+     *
+     * @return array{whoCanWrite: string, siteOpenTo: string, blocked: list<array{name: string, avatarUrl: string|null, key: string}>}|null
+     */
+    private function messagingSettingsFor(UserModel $user): ?array
+    {
+        if ($this->impersonation->isActive()) {
+            return null;
+        }
+
+        try {
+            return $this->personalMessaging->settingsFor($user)->toArray();
+        } catch (\Throwable $e) {
+            logger()->warning('[ProfileController] Messaging settings unavailable', ['exception' => $e::class]);
+
+            return null;
+        }
     }
 }

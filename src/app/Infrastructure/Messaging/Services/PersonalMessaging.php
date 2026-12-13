@@ -51,7 +51,7 @@ final readonly class PersonalMessaging implements PersonalMessagingInterface
         $blocked = [];
         foreach ($blockedIds as $blockedId) {
             $shown = $described[$blockedId] ?? $this->people->erased();
-            $blocked[] = new BlockedPersonDTO($shown->name, $shown->avatarUrl, $this->encrypter->encryptString(self::KEY_PURPOSE.$blockedId));
+            $blocked[] = new BlockedPersonDTO($shown->name, $shown->avatarUrl, $this->keyFor($blockedId));
         }
 
         return new PersonalMessagingDTO(
@@ -83,19 +83,42 @@ final readonly class PersonalMessaging implements PersonalMessagingInterface
             throw ConversationNotFoundException::make();
         }
 
+        $other = $this->onlyOtherIn($blockerId, $conversation);
+        if ($other === null) {
+            throw ConversationRefusedException::because(ConversationRefusedException::NOT_FREE);
+        }
+
+        $this->blocks->block($blockerId, $other);
+    }
+
+    public function canBlockIn(Authenticatable $person, ConversationId $conversation): bool
+    {
+        $id = (string) $person->getAuthIdentifier();
+        if (! $this->access->canRead($id, $conversation)) {
+            return false;
+        }
+
+        $other = $this->onlyOtherIn($id, $conversation);
+
+        return $other !== null && $this->blocks->blockedAmong($id, [$other]) === [];
+    }
+
+    /**
+     * The other account of a free conversation between two; null for anything else.
+     */
+    private function onlyOtherIn(string $userId, ConversationId $conversation): ?string
+    {
         $row = MessagingConversationModel::query()->find($conversation->value, ['id', 'kind']);
         $others = MessagingParticipantModel::query()
             ->where('conversation_id', $conversation->value)
             ->where('kind', ParticipantKind::Account->value)
-            ->where('user_id', '!=', $blockerId)
+            ->where('user_id', '!=', $userId)
             ->pluck('user_id')
             ->all();
 
-        if (! $row instanceof MessagingConversationModel || $row->kind !== ConversationKind::Free || count($others) !== 1) {
-            throw ConversationRefusedException::because(ConversationRefusedException::NOT_FREE);
-        }
-
-        $this->blocks->block($blockerId, (string) $others[0]);
+        return $row instanceof MessagingConversationModel && $row->kind === ConversationKind::Free && count($others) === 1
+            ? (string) $others[0]
+            : null;
     }
 
     public function unblock(Authenticatable $blocker, string $target): void
@@ -130,10 +153,25 @@ final readonly class PersonalMessaging implements PersonalMessagingInterface
         return $owner === null ? null : (string) $owner;
     }
 
+    /**
+     * An opaque key, safe in a URL path (base64url of the encrypted id), never the id itself.
+     */
+    private function keyFor(string $blockedId): string
+    {
+        return rtrim(strtr($this->encrypter->encryptString(self::KEY_PURPOSE.$blockedId), '+/', '-_'), '=');
+    }
+
     private function fromKey(string $key): ?string
     {
+        if (preg_match('/^[A-Za-z0-9_-]+$/D', $key) !== 1) {
+            return null;
+        }
+
+        $encrypted = strtr($key, '-_', '+/');
+        $encrypted .= str_repeat('=', (4 - strlen($encrypted) % 4) % 4);
+
         try {
-            $value = $this->encrypter->decryptString($key);
+            $value = $this->encrypter->decryptString($encrypted);
         } catch (DecryptException) {
             return null;
         }

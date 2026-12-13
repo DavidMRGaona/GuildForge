@@ -37,6 +37,12 @@ interface PersonalMessagingInterface
     public function blockInConversation(Authenticatable $blocker, ConversationId $conversation): void;
 
     /**
+     * Whether the thread offers «Bloquear a …»: a free conversation between two, whose other person
+     * the reader has not blocked yet. False for anything unreadable.
+     */
+    public function canBlockIn(Authenticatable $person, ConversationId $conversation): bool;
+
+    /**
      * Unblocks by profile address or by the opaque key of the person's own list. An unknown target
      * changes nothing.
      */

@@ -38,6 +38,7 @@ use App\Http\Controllers\MailUnsubscribeController;
 use App\Http\Controllers\Messaging\ConversationEntriesController;
 use App\Http\Controllers\Messaging\ConversationPeopleController;
 use App\Http\Controllers\Messaging\MessagesController;
+use App\Http\Controllers\Messaging\MessagingBlocksController;
 use App\Http\Controllers\OneClickMailUnsubscribeController;
 use App\Http\Controllers\PersonalCalendarFeedController;
 use App\Http\Controllers\Profiles\PublicProfileCardController;
@@ -216,6 +217,15 @@ Route::middleware(['auth', KeepOutOfSearchEngines::class, EnsureMessagingIsAvail
         Route::delete('/entradas/{entry}', [ConversationEntriesController::class, 'destroy'])
             ->whereUuid('entry')
             ->name('entries.destroy');
+        // Blocks and «Quién puede escribirme» (core#903); the forum's «Ignorar» uses the same routes
+        Route::middleware(ThrottleWhereListed::class.':messages-blocks')->group(function (): void {
+            Route::get('/bloqueos', [MessagingBlocksController::class, 'index'])->name('blocks.index');
+            Route::post('/bloqueos', [MessagingBlocksController::class, 'store'])->name('blocks.store');
+            Route::delete('/bloqueos/{target}', [MessagingBlocksController::class, 'destroy'])
+                ->where('target', '[A-Za-z0-9_-]{1,1024}')
+                ->name('blocks.destroy');
+            Route::put('/preferencia', [MessagingBlocksController::class, 'preference'])->name('preference');
+        });
 
         Route::whereUuid('conversation')->group(function (): void {
             Route::get('/{conversation}', [MessagesController::class, 'show'])->name('show');
@@ -228,6 +238,9 @@ Route::middleware(['auth', KeepOutOfSearchEngines::class, EnsureMessagingIsAvail
                 ->middleware(ThrottleWhereListed::class.':messages-start')
                 ->name('add');
             Route::post('/{conversation}/salir', [ConversationPeopleController::class, 'leave'])->name('leave');
+            Route::post('/{conversation}/bloquear', [MessagingBlocksController::class, 'blockInConversation'])
+                ->middleware(ThrottleWhereListed::class.':messages-blocks')
+                ->name('block');
         });
     });
 

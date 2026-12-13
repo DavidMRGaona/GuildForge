@@ -10,6 +10,7 @@ use App\Application\Messaging\DTOs\EntryDTO;
 use App\Application\Messaging\DTOs\PersonDTO;
 use App\Application\Messaging\Services\ConversationReaderInterface;
 use App\Application\Messaging\Services\MessagingPeopleInterface;
+use App\Application\Messaging\Services\PersonalMessagingInterface;
 use App\Application\Messaging\Services\PrivateMessagesInterface;
 use App\Application\Seo\DTOs\SeoPageDTO;
 use App\Application\Seo\Services\SeoMetadataFactoryInterface;
@@ -40,6 +41,7 @@ final class MessagesController extends Controller
     public function __construct(
         private readonly ConversationReaderInterface $reader,
         private readonly PrivateMessagesInterface $messages,
+        private readonly PersonalMessagingInterface $personal,
         private readonly MessagingPeopleInterface $people,
         private readonly SeoMetadataFactoryInterface $seo,
     ) {}
@@ -146,6 +148,8 @@ final class MessagesController extends Controller
             'canAddPeople' => $thread->canManagePeople && $this->startRefusal($user) === null,
             // The person and the others take part of the room
             'roomLeft' => max(0, MessagingRules::MAX_PARTICIPANTS - 1 - count($thread->others)),
+            // «Bloquear a …» in a conversation between two (core#903)
+            'canBlock' => $this->personal->canBlockIn($user, $id),
             'seo' => $this->seo->forPage(new SeoPageDTO(title: (string) __('messaging.title'), noindex: true))->toArray(),
         ]);
     }
