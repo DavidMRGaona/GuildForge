@@ -13,7 +13,7 @@ En {{site_name}} puedes escribir mensajes privados a otras personas del sitio. S
 Tus conversaciones están en **Mensajes**, el sobre de la cabecera, junto a la campana. El número del sobre dice cuántas conversaciones tienes sin leer.
 
 > [!IMPORTANT]
-> Cada sitio decide si se pueden abrir conversaciones: puede no permitirlo, permitirlo a quien tenga nombre público o solo a los socios. Si no puedes abrir una, la página **Nueva conversación** te dice por qué. Las conversaciones de las actividades, como una solicitud a una campaña, funcionan siempre.
+> Cada sitio decide si se pueden abrir conversaciones: puede no permitirlo, permitirlo a quien tenga nombre público o solo a quienes tienen el rol {{association_role}}. Si no puedes abrir una, la página **Nueva conversación** te dice por qué. Las conversaciones de las actividades, como una solicitud a una campaña, funcionan siempre.
 
 ## Escribir a alguien
 
@@ -71,7 +71,7 @@ En **Ajustes de la cuenta → Mensajes**, en **Personas bloqueadas**, ves a qui�
 En **Ajustes de la cuenta → Mensajes** eliges quién puede abrir una conversación contigo:
 
 - **Cualquier persona** que pueda escribir mensajes en el sitio;
-- **Solo socios**;
+- solo quienes tienen el rol {{association_role}};
 - **Nadie**: solo te escribirán desde las actividades, como una solicitud a una campaña.
 
 Las conversaciones que ya tienes abiertas siguen igual.
@@ -82,3 +82,5 @@ Las conversaciones que ya tienes abiertas siguen igual.
 - Quien administra el sitio y te impersona no ve tus mensajes ni sus avisos.
 - Las demás personas solo ven tu nombre público y tu avatar, nunca tu correo ni tu nombre de cuenta.
 - Si eliminas tu cuenta, tus mensajes pierden el texto y sales de todas tus conversaciones.
+
+[[action:messages.index|Ir a mis mensajes]]
