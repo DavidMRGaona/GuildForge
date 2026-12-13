@@ -1150,6 +1150,10 @@ export default {
                     test: 'Mandar un aviso de prueba',
                     testSent: 'Aviso de prueba enviado. Debería llegarte en unos segundos.',
                     testGone: 'Este dispositivo ya no recibía avisos. Vuelve a activarlos.',
+                    testLimited:
+                        'No se ha mandado el aviso de prueba: has llegado al límite de pruebas. Podrás volver a probar dentro de {count} minuto. | No se ha mandado el aviso de prueba: has llegado al límite de pruebas. Podrás volver a probar dentro de {count} minutos.',
+                    testLimitedNoTime:
+                        'No se ha mandado el aviso de prueba: has llegado al límite de pruebas. Vuelve a probar dentro de un rato.',
                     testUnavailable:
                         'No se ha podido mandar el aviso de prueba. Inténtalo dentro de un rato.',
                     devices: {

@@ -47,6 +47,7 @@ function environment(
         status?: number;
         supported?: boolean;
         homeScreen?: boolean;
+        retryAfter?: string | undefined;
     } = {}
 ): {
     env: WebPushEnvironment;
@@ -58,7 +59,10 @@ function environment(
     const created = fakeSubscription();
     const subscribe = vi.fn().mockResolvedValue(created);
     const status = options.status ?? 200;
-    const fetch = vi.fn().mockResolvedValue({ ok: status < 400, status });
+    const headers = new Headers(
+        options.retryAfter === undefined ? {} : { 'Retry-After': options.retryAfter }
+    );
+    const fetch = vi.fn().mockResolvedValue({ ok: status < 400, status, headers });
     const storage = new Map<string, string>();
     const pushManager = {
         getSubscription: vi.fn().mockResolvedValue(options.existing ?? null),
@@ -347,7 +351,10 @@ describe('sendTestNotice', () => {
     it('says the test was sent', async () => {
         const { env, fetch } = environment({ existing: fakeSubscription(), status: 204 });
 
-        expect(await sendTestNotice('user-a', env)).toBe('sent');
+        expect(await sendTestNotice('user-a', env)).toEqual({
+            outcome: 'sent',
+            retryAfterSeconds: null,
+        });
         expect(fetch).toHaveBeenCalledWith(
             WEB_PUSH_TEST_URL,
             expect.objectContaining({ method: 'POST' })
@@ -358,7 +365,10 @@ describe('sendTestNotice', () => {
         const subscription = fakeSubscription();
         const { env } = environment({ existing: subscription, status: 410 });
 
-        expect(await sendTestNotice('user-a', env)).toBe('gone');
+        expect(await sendTestNotice('user-a', env)).toEqual({
+            outcome: 'gone',
+            retryAfterSeconds: null,
+        });
         expect(subscription.unsubscribe).toHaveBeenCalled();
     });
 
@@ -366,7 +376,10 @@ describe('sendTestNotice', () => {
         const subscription = fakeSubscription();
         const { env } = environment({ existing: subscription, status: 503 });
 
-        expect(await sendTestNotice('user-a', env)).toBe('unavailable');
+        expect(await sendTestNotice('user-a', env)).toEqual({
+            outcome: 'unavailable',
+            retryAfterSeconds: null,
+        });
         expect(subscription.unsubscribe).not.toHaveBeenCalled();
     });
 });
@@ -375,7 +388,10 @@ describe('sendTestNoticeTo', () => {
     it('sends the test to the device chosen in the list', async () => {
         const { env, fetch } = environment({ existing: fakeSubscription(), status: 204 });
 
-        expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toBe('sent');
+        expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toEqual({
+            outcome: 'sent',
+            retryAfterSeconds: null,
+        });
         expect(fetch).toHaveBeenCalledWith(
             WEB_PUSH_DEVICE_URL + 'device-2/prueba',
             expect.objectContaining({ method: 'POST' })
@@ -386,7 +402,10 @@ describe('sendTestNoticeTo', () => {
         const subscription = fakeSubscription();
         const { env } = environment({ existing: subscription, status: 410 });
 
-        expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toBe('gone');
+        expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toEqual({
+            outcome: 'gone',
+            retryAfterSeconds: null,
+        });
         expect(subscription.unsubscribe).not.toHaveBeenCalled();
     });
 
@@ -395,19 +414,45 @@ describe('sendTestNoticeTo', () => {
         const { env, storage } = environment({ existing: subscription, status: 410 });
         storage.set('webPush.synced:user-a', '1');
 
-        expect(await sendTestNoticeTo('device-1', 'user-a', true, env)).toBe('gone');
+        expect(await sendTestNoticeTo('device-1', 'user-a', true, env)).toEqual({
+            outcome: 'gone',
+            retryAfterSeconds: null,
+        });
         expect(subscription.unsubscribe).toHaveBeenCalled();
         expect(storage.has('webPush.synced:user-a')).toBe(false);
     });
 
-    it('says it could not be sent now, past the limit too', async () => {
+    it('says it could not be sent now', async () => {
         const subscription = fakeSubscription();
+        const { env } = environment({ existing: subscription, status: 503 });
 
-        for (const status of [503, 429]) {
-            const { env } = environment({ existing: subscription, status });
-            expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toBe('unavailable');
-        }
+        expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toEqual({
+            outcome: 'unavailable',
+            retryAfterSeconds: null,
+        });
         expect(subscription.unsubscribe).not.toHaveBeenCalled();
+    });
+
+    it('says the limit was reached and how long is left, keeping everything', async () => {
+        const subscription = fakeSubscription();
+        const { env } = environment({ existing: subscription, status: 429, retryAfter: '1168' });
+
+        expect(await sendTestNoticeTo('device-2', 'user-a', false, env)).toEqual({
+            outcome: 'limited',
+            retryAfterSeconds: 1168,
+        });
+        expect(subscription.unsubscribe).not.toHaveBeenCalled();
+    });
+
+    it('says the limit was reached without a time when the site gave none it can read', async () => {
+        for (const retryAfter of [undefined, 'soon', '-5']) {
+            const { env } = environment({ existing: fakeSubscription(), status: 429, retryAfter });
+
+            expect(await sendTestNotice('user-a', env)).toEqual({
+                outcome: 'limited',
+                retryAfterSeconds: null,
+            });
+        }
     });
 });
 

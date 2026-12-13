@@ -204,11 +204,38 @@ final class WebPushDeviceControllerTest extends TestCase
         });
 
         foreach ([204, 204, 204, 429] as $status) {
-            $this->actingAs($user)
+            $response = $this->actingAs($user)
                 ->withSession([WebPushSubscriptionServiceInterface::SESSION_KEY => $phone->id])
                 ->postJson('/avisos/push/prueba')
                 ->assertStatus($status);
         }
+
+        // The page says how long to wait from this header (core#916)
+        $response->assertHeader('Retry-After');
+        $this->assertGreaterThan(0, (int) $response->headers->get('Retry-After'));
+    }
+
+    public function test_an_account_can_send_thirty_test_notices_an_hour(): void
+    {
+        $this->enableWebPush();
+        $user = UserModel::factory()->create();
+        $phone = $this->subscribe($user);
+        $this->mock(WebPushSenderInterface::class, static function (MockInterface $sender): void {
+            $sender->shouldReceive('send')->times(30)->andReturn(WebPushDeliveryOutcome::Delivered);
+        });
+
+        // Three a minute, so the hourly limit is the one reached
+        for ($sent = 0; $sent < 30; $sent++) {
+            if ($sent > 0 && $sent % 3 === 0) {
+                $this->travel(61)->seconds();
+            }
+            $this->actingAs($user)->postJson('/avisos/push/dispositivos/'.$phone->id.'/prueba')->assertNoContent();
+        }
+
+        $this->travel(61)->seconds();
+        $this->actingAs($user)->postJson('/avisos/push/dispositivos/'.$phone->id.'/prueba')
+            ->assertStatus(429)
+            ->assertHeader('Retry-After');
     }
 
     public function test_a_test_notice_goes_to_the_device_chosen_in_the_list(): void
