@@ -93,6 +93,8 @@ export interface RouteDefinitions {
         deleteEntry: (entryId: string) => string;
         /** «Quién puede escribirme» (core#903) */
         preference: string;
+        /** Mute (POST) or unmute (DELETE) a conversation's notices (core#904) */
+        mute: (id: string) => string;
         /** Block the only other person of a conversation between two */
         block: (id: string) => string;
         /** Unblock somebody, by the opaque key of the blocked list */
@@ -213,6 +215,7 @@ const routes: RouteDefinitions = {
         leave: (id: string) => `/mensajes/${encodeURIComponent(id)}/salir`,
         deleteEntry: (entryId: string) => `/mensajes/entradas/${encodeURIComponent(entryId)}`,
         preference: '/mensajes/preferencia',
+        mute: (id: string) => `/mensajes/${encodeURIComponent(id)}/silenciar`,
         block: (id: string) => `/mensajes/${encodeURIComponent(id)}/bloquear`,
         unblock: (key: string) => `/mensajes/bloqueos/${encodeURIComponent(key)}`,
     },

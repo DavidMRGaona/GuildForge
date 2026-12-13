@@ -8,6 +8,7 @@ use App\Application\DTOs\Response\PaginatedResponseDTO;
 use App\Application\Messaging\DTOs\ConversationSummaryDTO;
 use App\Application\Messaging\DTOs\EntryDTO;
 use App\Application\Messaging\DTOs\PersonDTO;
+use App\Application\Messaging\Services\ConversationNoticesInterface;
 use App\Application\Messaging\Services\ConversationReaderInterface;
 use App\Application\Messaging\Services\MessagingPeopleInterface;
 use App\Application\Messaging\Services\PersonalMessagingInterface;
@@ -42,6 +43,7 @@ final class MessagesController extends Controller
         private readonly ConversationReaderInterface $reader,
         private readonly PrivateMessagesInterface $messages,
         private readonly PersonalMessagingInterface $personal,
+        private readonly ConversationNoticesInterface $notices,
         private readonly MessagingPeopleInterface $people,
         private readonly SeoMetadataFactoryInterface $seo,
     ) {}
@@ -150,6 +152,9 @@ final class MessagesController extends Controller
             'roomLeft' => max(0, MessagingRules::MAX_PARTICIPANTS - 1 - count($thread->others)),
             // «Bloquear a …» in a conversation between two (core#903)
             'canBlock' => $this->personal->canBlockIn($user, $id),
+            // «Silenciar» / «Dejar de silenciar» its notices (core#904)
+            'canMute' => $this->notices->canMute($user, $id),
+            'muted' => $this->notices->isMuted($user, $id),
             'seo' => $this->seo->forPage(new SeoPageDTO(title: (string) __('messaging.title'), noindex: true))->toArray(),
         ]);
     }

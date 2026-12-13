@@ -893,6 +893,7 @@ export interface RouteDefinitions {
         leave: (id: string) => string;
         deleteEntry: (entryId: string) => string;
         preference: string;
+        mute: (id: string) => string;
         block: (id: string) => string;
         unblock: (key: string) => string;
     };

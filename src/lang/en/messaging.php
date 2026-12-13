@@ -34,4 +34,16 @@ return [
         'body_too_long' => 'The message cannot be longer than :limit characters.',
         'title_too_long' => 'The title cannot be longer than :limit characters.',
     ],
+    'notices' => [
+        'wrote' => ':name has written to you',
+        'wrote_in' => ':name has written in “:title”',
+        'added' => ':name has added you to “:title”',
+        'added_untitled' => ':name has added you to a conversation',
+        'privacy' => 'For privacy, the message is not in this email.',
+        'open' => 'Open the conversation',
+        'subject_type' => 'Conversation',
+        'subject_with' => 'Conversation with :names',
+        'subject_alone' => 'Conversation with nobody else',
+        'someone' => 'Somebody',
+    ],
 ];

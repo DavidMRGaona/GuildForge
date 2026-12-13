@@ -562,6 +562,10 @@ export default {
             leaveConfirm: 'Leave',
             cancel: 'Cancel',
             error: 'That could not be done. Please try again.',
+            mute: 'Mute',
+            unmute: 'Unmute',
+            muted: 'You will no longer get notices about this conversation',
+            unmuted: 'You get notices about this conversation again',
             block: 'Block {name}',
             blockTitle: 'Block {name}?',
             blockMessage:

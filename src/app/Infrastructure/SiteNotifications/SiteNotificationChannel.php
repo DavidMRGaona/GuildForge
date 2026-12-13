@@ -132,6 +132,7 @@ final class SiteNotificationChannel
             groupedTitle: static fn (int $count, int $otherActors): string => $notice->titleFor(
                 new SiteNotificationGroupDTO(count: $count, otherActors: $otherActors),
             ),
+            private: $notice->private,
         );
     }
 

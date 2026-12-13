@@ -71,6 +71,13 @@ interface SiteNotificationServiceInterface
     public function resolveSubject(string $category, string $type, string $id): int;
 
     /**
+     * The person has seen the thing (core#904: they read the conversation): mark as read their own
+     * notices about it, whatever the category, and nobody else's. How many notices changed; 0 for
+     * an id that is not an account's.
+     */
+    public function markSubjectReadFor(string $userId, string $type, string $id): int;
+
+    /**
      * Forget the notices about a thing that no longer exists, for everybody. Called together with
      * MailSubjectMuteServiceInterface::forgetSubject(), so modules make one call when they delete it.
      */

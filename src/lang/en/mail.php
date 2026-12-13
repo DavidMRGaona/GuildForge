@@ -41,6 +41,10 @@ return [
                 'label' => 'Status of my proposals',
                 'description' => 'Notice when an event or an article you proposed is approved, returned or rejected.',
             ],
+            'messages' => [
+                'label' => 'Private messages',
+                'description' => 'Notice when somebody writes you a private message or adds you to a conversation. One per conversation until you read it, and never with the text of the message.',
+            ],
             'site_news' => [
                 'label' => 'New events, articles and galleries',
                 'description' => 'Notice on the site when a new event, article or gallery is published. In the bell only, never by mail.',

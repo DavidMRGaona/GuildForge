@@ -12,7 +12,7 @@ interface VisitOptions {
     onSuccess?: () => void;
 }
 
-const router = vi.hoisted(() => ({ post: vi.fn() }));
+const router = vi.hoisted(() => ({ post: vi.fn(), delete: vi.fn() }));
 const page = reactive<{ url: string; props: Record<string, unknown> }>({
     url: '/mensajes/c1',
     props: {},
@@ -64,6 +64,8 @@ function props(overrides: Partial<MessagingShowPageProps> = {}): MessagingShowPa
         canAddPeople: false,
         roomLeft: 0,
         canBlock: true,
+        canMute: true,
+        muted: false,
         ...overrides,
     };
 }
@@ -88,6 +90,7 @@ async function openMenu(wrapper: VueWrapper): Promise<void> {
 describe('Messaging/Show', () => {
     beforeEach(() => {
         router.post.mockReset();
+        router.delete.mockReset();
         notifications.success.mockReset();
         // happy-dom has no modal dialogs
         HTMLDialogElement.prototype.showModal = vi.fn();
@@ -130,6 +133,40 @@ describe('Messaging/Show', () => {
 
         call?.[2].onSuccess?.();
         expect(notifications.success).toHaveBeenCalledWith('Has bloqueado a Ana');
+        wrapper.unmount();
+    });
+
+    it('mutes the conversation from its menu and tells the person', async () => {
+        const wrapper = mountShow();
+        await openMenu(wrapper);
+        await wrapper.find('[data-testid="conversation-menu-mute"]').trigger('click');
+
+        const call = router.post.mock.lastCall as [string, unknown, VisitOptions] | undefined;
+        expect(call?.[0]).toBe('/mensajes/c1/silenciar');
+        call?.[2].onSuccess?.();
+        expect(notifications.success).toHaveBeenCalledWith(
+            'Ya no recibirás avisos de esta conversación'
+        );
+        wrapper.unmount();
+    });
+
+    it('offers «Dejar de silenciar» once muted and unmutes with DELETE', async () => {
+        const wrapper = mountShow({ muted: true });
+        await openMenu(wrapper);
+        const item = wrapper.find('[data-testid="conversation-menu-mute"]');
+        expect(item.text()).toBe('Dejar de silenciar');
+        await item.trigger('click');
+
+        const call = router.delete.mock.lastCall as [string, VisitOptions] | undefined;
+        expect(call?.[0]).toBe('/mensajes/c1/silenciar');
+        wrapper.unmount();
+    });
+
+    it('leaves «Silenciar» out when the server does not offer it', async () => {
+        const wrapper = mountShow({ canMute: false });
+        await openMenu(wrapper);
+
+        expect(wrapper.find('[data-testid="conversation-menu-mute"]').exists()).toBe(false);
         wrapper.unmount();
     });
 });

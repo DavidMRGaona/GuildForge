@@ -562,6 +562,10 @@ export default {
             leaveConfirm: 'Salir',
             cancel: 'Cancelar',
             error: 'No se ha podido hacer. Inténtalo de nuevo.',
+            mute: 'Silenciar',
+            unmute: 'Dejar de silenciar',
+            muted: 'Ya no recibirás avisos de esta conversación',
+            unmuted: 'Vuelves a recibir avisos de esta conversación',
             block: 'Bloquear a {name}',
             blockTitle: '¿Bloquear a {name}?',
             blockMessage:
