@@ -645,7 +645,7 @@ export default {
         },
         report: {
             title: 'Denunciar el mensaje',
-            hint: 'La moderación verá una copia de este mensaje y de los anteriores para decidir. Quien lo escribió no sabrá quién lo ha denunciado.',
+            hint: 'La moderación verá una copia de este mensaje y de unos pocos de alrededor para decidir. Quien lo escribió no sabrá quién lo ha denunciado.',
             reasonLabel: 'Motivo',
             reasons: {
                 spam: 'Publicidad o spam',

@@ -645,7 +645,7 @@ export default {
         },
         report: {
             title: 'Report the message',
-            hint: 'The moderators will see a copy of this message and the earlier ones to decide. Whoever wrote it will not know who reported it.',
+            hint: 'The moderators will see a copy of this message and a few around it to decide. Whoever wrote it will not know who reported it.',
             reasonLabel: 'Reason',
             reasons: {
                 spam: 'Advertising or spam',
