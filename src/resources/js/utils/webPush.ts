@@ -377,10 +377,17 @@ export async function removeDevice(
 }
 
 /**
- * The outcome of a test notice (core#804): sent to the push service, this browser no longer
- * receives notices (the site forgot it), or it could not be sent now.
+ * The outcome of a test notice (core#804): sent to the push service, the device no longer
+ * receives notices (the site forgot it), it could not be sent now, or the account sent too many
+ * tests and must wait (core#916).
  */
-export type TestNoticeOutcome = 'sent' | 'gone' | 'unavailable';
+export type TestNoticeOutcome = 'sent' | 'gone' | 'unavailable' | 'limited';
+
+/** A test notice's outcome, with the seconds left when the limit was reached and the site said. */
+export interface TestNoticeResult {
+    outcome: TestNoticeOutcome;
+    retryAfterSeconds: number | null;
+}
 
 /**
  * Sends a test notice to this browser. When the push service dropped it, the browser drops its
@@ -389,8 +396,8 @@ export type TestNoticeOutcome = 'sent' | 'gone' | 'unavailable';
 export async function sendTestNotice(
     userId: string,
     env: WebPushEnvironment = browserEnvironment()
-): Promise<TestNoticeOutcome> {
-    return testOutcome(env, userId, await request(env, 'POST', WEB_PUSH_TEST_URL), true);
+): Promise<TestNoticeResult> {
+    return testOutcome(env, userId, await postTest(env, WEB_PUSH_TEST_URL), true);
 }
 
 /**
@@ -402,24 +409,54 @@ export async function sendTestNoticeTo(
     userId: string,
     isThisDevice: boolean,
     env: WebPushEnvironment = browserEnvironment()
-): Promise<TestNoticeOutcome> {
+): Promise<TestNoticeResult> {
     const url = WEB_PUSH_DEVICE_URL + encodeURIComponent(deviceId) + '/prueba';
 
-    return testOutcome(env, userId, await request(env, 'POST', url), isThisDevice);
+    return testOutcome(env, userId, await postTest(env, url), isThisDevice);
+}
+
+interface TestAnswer {
+    status: number | null;
+    retryAfterSeconds: number | null;
+}
+
+/** Posts a test notice, keeping `Retry-After` (whole seconds) for when the limit was reached. */
+async function postTest(env: WebPushEnvironment, url: string): Promise<TestAnswer> {
+    try {
+        const response = await env.fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json', ...csrfHeaders() },
+        });
+        const retryAfter = response.headers?.get('Retry-After') ?? '';
+
+        return {
+            status: response.status,
+            retryAfterSeconds: /^\d+$/.test(retryAfter) ? Number(retryAfter) : null,
+        };
+    } catch {
+        return { status: null, retryAfterSeconds: null };
+    }
 }
 
 async function testOutcome(
     env: WebPushEnvironment,
     userId: string,
-    status: number | null,
+    answer: TestAnswer,
     isThisDevice: boolean
-): Promise<TestNoticeOutcome> {
+): Promise<TestNoticeResult> {
+    const { status } = answer;
+
     if (isSuccess(status)) {
-        return 'sent';
+        return { outcome: 'sent', retryAfterSeconds: null };
+    }
+
+    if (status === 429) {
+        return { outcome: 'limited', retryAfterSeconds: answer.retryAfterSeconds };
     }
 
     if (status !== 410 && status !== 404) {
-        return 'unavailable';
+        return { outcome: 'unavailable', retryAfterSeconds: null };
     }
 
     if (isThisDevice) {
@@ -428,7 +465,7 @@ async function testOutcome(
         await subscription?.unsubscribe().catch(() => false);
     }
 
-    return 'gone';
+    return { outcome: 'gone', retryAfterSeconds: null };
 }
 
 /**

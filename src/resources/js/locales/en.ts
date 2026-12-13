@@ -1146,6 +1146,10 @@ export default {
                     test: 'Send a test notice',
                     testSent: 'Test notice sent. It should arrive in a few seconds.',
                     testGone: 'This device no longer got notices. Turn them on again.',
+                    testLimited:
+                        'The test notice was not sent: you reached the limit of tests. You can test again in {count} minute. | The test notice was not sent: you reached the limit of tests. You can test again in {count} minutes.',
+                    testLimitedNoTime:
+                        'The test notice was not sent: you reached the limit of tests. Try again in a while.',
                     testUnavailable: 'The test notice could not be sent. Try again in a while.',
                     devices: {
                         title: 'Devices that get notices',

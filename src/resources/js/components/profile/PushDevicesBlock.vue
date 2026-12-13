@@ -14,6 +14,7 @@ import {
     subscribeThisDevice,
     thisDevicePushState,
     type TestNoticeOutcome,
+    type TestNoticeResult,
     type ThisDevicePushState,
 } from '@/utils/webPush';
 
@@ -55,6 +56,8 @@ const testing = ref(false);
 /** Id of the device of the list being tested, so only its button shows the spinner. */
 const testingDevice = ref<string | null>(null);
 const testOutcome = ref<TestNoticeOutcome | null>(null);
+/** Seconds left before testing again, when the account reached the test limit (core#916). */
+const testRetryAfter = ref<number | null>(null);
 /** Name of the device of the list the last test went to; null for this browser's own test. */
 const testedDevice = ref<string | null>(null);
 
@@ -180,7 +183,7 @@ async function test(): Promise<void> {
     testedDevice.value = null;
 
     try {
-        testOutcome.value = await sendTestNotice(props.userId);
+        showResult(await sendTestNotice(props.userId));
         if (testOutcome.value === 'gone') {
             state.value = await thisDevicePushState();
             reloadDevices();
@@ -204,7 +207,7 @@ async function testDevice(device: PushDevice): Promise<void> {
     testedDevice.value = deviceName(device);
 
     try {
-        testOutcome.value = await sendTestNoticeTo(device.id, props.userId, device.current);
+        showResult(await sendTestNoticeTo(device.id, props.userId, device.current));
         if (testOutcome.value === 'gone') {
             if (device.current) {
                 state.value = await thisDevicePushState();
@@ -216,7 +219,22 @@ async function testDevice(device: PushDevice): Promise<void> {
     }
 }
 
+function showResult(result: TestNoticeResult): void {
+    testOutcome.value = result.outcome;
+    testRetryAfter.value = result.retryAfterSeconds;
+}
+
 const testMessage = computed(() => {
+    if (testOutcome.value === 'limited') {
+        // Whole minutes, never «0 minutos»: the limit frees up within the last one
+        return testRetryAfter.value === null
+            ? t('auth.profile.mail.push.testLimitedNoTime')
+            : t(
+                  'auth.profile.mail.push.testLimited',
+                  Math.max(1, Math.ceil(testRetryAfter.value / 60))
+              );
+    }
+
     const device = testedDevice.value;
     if (device !== null && testOutcome.value === 'sent') {
         return t('auth.profile.mail.push.devices.testSent', { device });

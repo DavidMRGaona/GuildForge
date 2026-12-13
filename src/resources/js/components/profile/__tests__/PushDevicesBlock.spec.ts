@@ -136,7 +136,7 @@ describe('PushDevicesBlock', () => {
 
     it('sends a test notice to this device and says it went out', async () => {
         webPush.thisDevicePushState.mockResolvedValue('subscribed');
-        webPush.sendTestNotice.mockResolvedValue('sent');
+        webPush.sendTestNotice.mockResolvedValue({ outcome: 'sent', retryAfterSeconds: null });
         const wrapper = await mountBlock([PHONE]);
 
         await wrapper.find('[data-action="test"]').trigger('click');
@@ -148,7 +148,7 @@ describe('PushDevicesBlock', () => {
 
     it('sends a test notice to the device chosen in the list and names it', async () => {
         webPush.thisDevicePushState.mockResolvedValue('subscribed');
-        webPush.sendTestNoticeTo.mockResolvedValue('sent');
+        webPush.sendTestNoticeTo.mockResolvedValue({ outcome: 'sent', retryAfterSeconds: null });
         const wrapper = await mountBlock([PHONE, LAPTOP]);
         const button = wrapper.find('[data-device="device-laptop"] [data-action="test-device"]');
 
@@ -175,7 +175,7 @@ describe('PushDevicesBlock', () => {
 
     it('says a chosen device no longer received notices and reloads the list', async () => {
         webPush.thisDevicePushState.mockResolvedValue('subscribed');
-        webPush.sendTestNoticeTo.mockResolvedValue('gone');
+        webPush.sendTestNoticeTo.mockResolvedValue({ outcome: 'gone', retryAfterSeconds: null });
         const wrapper = await mountBlock([PHONE, LAPTOP]);
 
         await wrapper
@@ -193,7 +193,7 @@ describe('PushDevicesBlock', () => {
         webPush.thisDevicePushState
             .mockResolvedValueOnce('subscribed')
             .mockResolvedValue('available');
-        webPush.sendTestNoticeTo.mockResolvedValue('gone');
+        webPush.sendTestNoticeTo.mockResolvedValue({ outcome: 'gone', retryAfterSeconds: null });
         const wrapper = await mountBlock([PHONE, LAPTOP]);
 
         await wrapper
@@ -203,6 +203,35 @@ describe('PushDevicesBlock', () => {
 
         expect(webPush.sendTestNoticeTo).toHaveBeenCalledWith('device-phone', 'user-a', true);
         expect(wrapper.find('[data-action="enable"]').exists()).toBe(true);
+    });
+
+    it('says the test limit was reached and how many minutes are left', async () => {
+        webPush.thisDevicePushState.mockResolvedValue('subscribed');
+        webPush.sendTestNoticeTo
+            .mockResolvedValueOnce({ outcome: 'limited', retryAfterSeconds: 1168 })
+            .mockResolvedValueOnce({ outcome: 'limited', retryAfterSeconds: 30 })
+            .mockResolvedValueOnce({ outcome: 'limited', retryAfterSeconds: null });
+        const wrapper = await mountBlock([PHONE, LAPTOP]);
+        const button = wrapper.find('[data-device="device-laptop"] [data-action="test-device"]');
+        const status = (): string => wrapper.find('[role="status"]').text();
+
+        await button.trigger('click');
+        await flushPromises();
+        expect(status()).toBe(
+            'No se ha mandado el aviso de prueba: has llegado al límite de pruebas. Podrás volver a probar dentro de 20 minutos.'
+        );
+
+        await button.trigger('click');
+        await flushPromises();
+        expect(status()).toBe(
+            'No se ha mandado el aviso de prueba: has llegado al límite de pruebas. Podrás volver a probar dentro de 1 minuto.'
+        );
+
+        await button.trigger('click');
+        await flushPromises();
+        expect(status()).toBe(
+            'No se ha mandado el aviso de prueba: has llegado al límite de pruebas. Vuelve a probar dentro de un rato.'
+        );
     });
 
     it('keeps the live region in the page before there is anything to announce', async () => {

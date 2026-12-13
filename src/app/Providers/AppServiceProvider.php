@@ -639,12 +639,14 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perHour(60)->by('user-hour:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
             ]
         );
-        // A test notice from the «Avisos» tab (core#804), each one a request to the push service
+        // A test notice from the «Avisos» tab (core#804), each one a request to the push service.
+        // Shared by this browser's test and the one of each device (core#912); 30 an hour leaves
+        // room to try several devices (core#916)
         RateLimiter::for(
             'web-push-test',
             static fn (Request $request): array => [
                 Limit::perMinute(3)->by('user:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
-                Limit::perHour(10)->by('user-hour:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
+                Limit::perHour(30)->by('user-hour:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
             ]
         );
         // Two-factor authentication from the account settings (core#769): six attempts a minute per
