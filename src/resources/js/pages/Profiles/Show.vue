@@ -2,7 +2,15 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
-import { BadgeCheck, Calendar, EyeOff, MailWarning, PencilLine, Send, UserRound } from '@lucide/vue';
+import {
+    BadgeCheck,
+    Calendar,
+    EyeOff,
+    MailWarning,
+    PencilLine,
+    Send,
+    UserRound,
+} from '@lucide/vue';
 import ProfileSection from '@/components/layout/ProfileSection.vue';
 import ProfileEditorPanel from '@/components/profileEditor/ProfileEditorPanel.vue';
 import ProfileBadges from '@/components/ui/ProfileBadges.vue';

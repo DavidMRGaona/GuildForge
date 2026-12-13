@@ -3,7 +3,12 @@ import type { ComputedRef, DeepReadonly, Ref } from 'vue';
 import { refreshMessagesCounter } from '@/composables/useMessagesCounter';
 import { useRoutes } from '@/composables/useRoutes';
 import { messagingRequest } from '@/utils/messagingApi';
-import type { MessageEntry, ThreadEntriesPage, ThreadHandle } from '@/types/messaging';
+import type {
+    ConversationHandle,
+    MessageEntry,
+    ThreadEntriesPage,
+    ThreadHandle,
+} from '@/types/messaging';
 
 /** Why a message was not sent: a refusal or invalid text (with the server's words), too fast, or anything else. */
 export type SendOutcome =
@@ -16,6 +21,10 @@ export interface UseConversationThreadReturn {
     hasOlder: Readonly<Ref<boolean>>;
     loadingOlder: Readonly<Ref<boolean>>;
     olderFailed: Readonly<Ref<boolean>>;
+    /** A module's thread whose entries could not be loaded (core#905). */
+    loadFailed: Readonly<Ref<boolean>>;
+    /** Messages left before the module's limit; null for no limit. */
+    remaining: Readonly<Ref<number | null>>;
     /** Highest number shown. */
     lastShownNumber: ComputedRef<number>;
     loadOlder: () => Promise<boolean>;
@@ -54,6 +63,22 @@ function isEntriesPage(value: unknown): value is ThreadEntriesPage {
     );
 }
 
+/** A module's handle carries no entries: the thread loads them (core#905). */
+export function isContextHandle(
+    handle: ThreadHandle | ConversationHandle
+): handle is ConversationHandle {
+    return !('entries' in handle);
+}
+
+function conversationIdOf(value: unknown): string | null {
+    return typeof value === 'object' &&
+        value !== null &&
+        'conversationId' in value &&
+        typeof value.conversationId === 'string'
+        ? value.conversationId
+        : null;
+}
+
 function entryOf(value: unknown): MessageEntry | null {
     if (typeof value === 'object' && value !== null && 'entry' in value && isEntry(value.entry)) {
         return value.entry;
@@ -81,30 +106,73 @@ function sinceOf(value: unknown): MessageEntry[] {
  * deleting one's own message and marking read. It talks only to the `/mensajes/{id}/…` endpoints,
  * so the thread works the same on the core's page and embedded in a module's (core#905).
  */
-export function useConversationThread(handle: () => ThreadHandle): UseConversationThreadReturn {
+export function useConversationThread(
+    handle: () => ThreadHandle | ConversationHandle
+): UseConversationThreadReturn {
     const routes = useRoutes();
     const entries = ref<MessageEntry[]>([]);
     const hasOlder = ref(false);
     const loadingOlder = ref(false);
     const olderFailed = ref(false);
+    const loadFailed = ref(false);
+    const remaining = ref<number | null>(null);
+    // The conversation, once there is one: a module's thread gets it with its first message
+    const currentId = ref<string | null>(null);
     // What the server already counts as read: opening the page read everything it brought
     let markedThrough = 0;
+
+    async function loadLatest(id: string): Promise<void> {
+        loadingOlder.value = true;
+        loadFailed.value = false;
+        const answer = await messagingRequest<unknown>(routes.messages.entries(id));
+        loadingOlder.value = false;
+        if (!answer.ok || !isEntriesPage(answer.data)) {
+            loadFailed.value = true;
+
+            return;
+        }
+        entries.value = [...answer.data.entries];
+        hasOlder.value = answer.data.hasOlder;
+    }
 
     watch(
         handle,
         (current, before) => {
+            olderFailed.value = false;
+            if (isContextHandle(current)) {
+                remaining.value = current.remaining;
+                const same =
+                    before !== undefined &&
+                    isContextHandle(before) &&
+                    before.contextType === current.contextType &&
+                    before.contextId === current.contextId;
+                if (same && currentId.value !== null) {
+                    return;
+                }
+                entries.value = [];
+                hasOlder.value = false;
+                // Nothing of it is read until it shows
+                markedThrough = 0;
+                currentId.value = current.conversationId;
+                if (current.conversationId !== null) {
+                    void loadLatest(current.conversationId);
+                }
+
+                return;
+            }
+            remaining.value = null;
             entries.value = [...current.entries];
             hasOlder.value = current.hasOlder;
-            olderFailed.value = false;
             markedThrough =
-                before?.conversationId === current.conversationId
+                currentId.value === current.conversationId
                     ? Math.max(markedThrough, current.lastNumber)
                     : current.lastNumber;
+            currentId.value = current.conversationId;
         },
         { immediate: true }
     );
 
-    const conversationId = (): string => handle().conversationId;
+    const conversationId = (): string | null => currentId.value;
 
     const lastShownNumber = computed(() =>
         entries.value.reduce((highest, entry) => Math.max(highest, entry.number), 0)
@@ -112,13 +180,14 @@ export function useConversationThread(handle: () => ThreadHandle): UseConversati
 
     async function loadOlder(): Promise<boolean> {
         const first = entries.value[0];
-        if (loadingOlder.value || first === undefined) {
+        const id = conversationId();
+        if (loadingOlder.value || first === undefined || id === null) {
             return false;
         }
         loadingOlder.value = true;
         olderFailed.value = false;
         const answer = await messagingRequest<unknown>(
-            routes.messages.entriesBefore(conversationId(), first.number)
+            routes.messages.entriesBefore(id, first.number)
         );
         loadingOlder.value = false;
         if (!answer.ok || !isEntriesPage(answer.data)) {
@@ -135,17 +204,24 @@ export function useConversationThread(handle: () => ThreadHandle): UseConversati
     }
 
     async function send(body: string): Promise<SendOutcome> {
-        const answer = await messagingRequest<unknown>(
-            routes.messages.post(conversationId()),
-            'POST',
-            {
-                body,
-                // What others wrote after this comes back with the reply, so it is never skipped
-                despues: lastShownNumber.value,
-            }
-        );
+        const id = conversationId();
+        const current = handle();
+        const url =
+            id === null && isContextHandle(current)
+                ? routes.messages.contextPost(current.contextType, current.contextId)
+                : routes.messages.post(id ?? '');
+        const answer = await messagingRequest<unknown>(url, 'POST', {
+            body,
+            // What others wrote after this comes back with the reply, so it is never skipped
+            despues: lastShownNumber.value,
+        });
         const entry = entryOf(answer.data);
         if (answer.ok && entry !== null) {
+            // The first message of a module's thread opened its conversation
+            currentId.value = currentId.value ?? conversationIdOf(answer.data);
+            if (remaining.value !== null) {
+                remaining.value = Math.max(0, remaining.value - 1);
+            }
             const arrived = [...sinceOf(answer.data), entry];
             const known = new Set(entries.value.map((shown) => shown.id));
             const added = arrived.filter((shown) => {
@@ -193,6 +269,10 @@ export function useConversationThread(handle: () => ThreadHandle): UseConversati
         if (through <= markedThrough) {
             return;
         }
+        const id = conversationId();
+        if (id === null) {
+            return;
+        }
         const previous = markedThrough;
         // Only one's own messages since the last mark: nothing to read
         const news = entries.value.filter(
@@ -202,13 +282,9 @@ export function useConversationThread(handle: () => ThreadHandle): UseConversati
         if (news.every((entry) => entry.mine)) {
             return;
         }
-        const answer = await messagingRequest<unknown>(
-            routes.messages.read(conversationId()),
-            'POST',
-            {
-                through,
-            }
-        );
+        const answer = await messagingRequest<unknown>(routes.messages.read(id), 'POST', {
+            through,
+        });
         if (!answer.ok) {
             // Asked again the next time something shows
             markedThrough = Math.min(markedThrough, previous);
@@ -223,6 +299,8 @@ export function useConversationThread(handle: () => ThreadHandle): UseConversati
         hasOlder: readonly(hasOlder),
         loadingOlder: readonly(loadingOlder),
         olderFailed: readonly(olderFailed),
+        loadFailed: readonly(loadFailed),
+        remaining: readonly(remaining),
         lastShownNumber,
         loadOlder,
         send,

@@ -45,6 +45,10 @@ export interface MessageEntry {
     /** ISO 8601 instant. */
     createdAt: string | null;
     canDelete: boolean;
+    /** The party a message signs as («La dirección de la campaña», core#905); null when an account signs */
+    party?: string | null;
+    /** Who of the party wrote it: only the other members of that party get it */
+    writtenBy?: MessagingPerson | null;
 }
 
 /** What a thread needs to draw itself and talk to the server (public API from core#905). */
@@ -59,6 +63,27 @@ export interface ThreadHandle {
     refusal: string | null;
     /** Longest message, counted in code points. */
     maxLength: number;
+}
+
+/**
+ * The conversation about a module's thing, for one viewer (core#905): what a module page passes to
+ * the public `ConversationThread.vue` (`ConversationViewInterface::forContext()` on the server).
+ */
+export interface ConversationHandle {
+    /** Null while nobody has written: the first message opens it */
+    conversationId: string | null;
+    contextType: string;
+    contextId: string;
+    /** How the viewer signs: their public name or the party's label */
+    signature: string;
+    canWrite: boolean;
+    /** Why not, already translated */
+    refusal: string | null;
+    maxLength: number;
+    /** Messages left before the module's limit; null for no limit */
+    remaining: number | null;
+    /** Messages of the other side the viewer has not read */
+    unread: number;
 }
 
 /** The answer of `GET /mensajes/{id}/entradas`. */
@@ -88,6 +113,8 @@ export interface ConversationSummary {
     lastActivityAt: string | null;
     unread: boolean;
     url: string;
+    /** The kind of thing a module's conversation is about («Solicitud de campaña», core#905) */
+    contextLabel?: string | null;
 }
 
 /** Shared prop of every page: null hides the envelope. */
@@ -129,6 +156,12 @@ export interface MessagingConversation {
     title: string | null;
     others: MessagingPerson[];
     canManagePeople: boolean;
+    /** The kind of thing a module's conversation is about («Solicitud de campaña», core#905) */
+    contextLabel?: string | null;
+    /** The thing's page for this reader */
+    contextUrl?: string | null;
+    /** Why the module closed it («La solicitud se aceptó») */
+    closedReason?: string | null;
 }
 
 /** Props of `Messaging/Show`. */

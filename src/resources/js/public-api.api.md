@@ -502,6 +502,23 @@ declare const _default: typeof __VLS_export;
 export default _default;
 ```
 
+## resources/js/components/messaging/ConversationThread.vue
+
+```ts
+import type { ConversationHandle, ThreadHandle } from '@/types/messaging';
+interface Props {
+    handle: ThreadHandle | ConversationHandle;
+    labelForOther?: string | undefined;
+    compact?: boolean;
+}
+declare const __VLS_export: import("vue").DefineComponent<Props, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<Props> & Readonly<{}>, {
+    compact: boolean;
+    labelForOther: string | undefined;
+}, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
+declare const _default: typeof __VLS_export;
+export default _default;
+```
+
 ## resources/js/components/ui/BaseButton.vue
 
 ```ts
@@ -885,6 +902,8 @@ export interface RouteDefinitions {
         count: string;
         people: string;
         show: (id: string) => string;
+        entries: (id: string) => string;
+        contextPost: (type: string, contextId: string) => string;
         entriesBefore: (id: string, number: number) => string;
         entriesAfter: (id: string, number: number) => string;
         post: (id: string) => string;
@@ -1089,6 +1108,131 @@ declare module '@inertiajs/vue3' {
 }
 
 export type { ThemeSettings, FaviconSettings };
+```
+
+## resources/js/types/messaging.ts
+
+```ts
+import type { PaginatedResponse } from '@/types';
+export interface MessagingPerson {
+    name: string;
+    avatarUrl: string | null;
+    handle: string | null;
+    profileUrl: string | null;
+    erased: boolean;
+}
+export interface MessageSegment {
+    text: string;
+    href: string | null;
+}
+export type MessageEntryKind = 'message' | 'added' | 'left' | 'closed';
+export type MessageEntryState = 'shown' | 'deleted' | 'hidden';
+export interface MessageEntry {
+    id: string;
+    number: number;
+    kind: MessageEntryKind;
+    state: MessageEntryState;
+    mine: boolean;
+    author: MessagingPerson | null;
+    subject: MessagingPerson | null;
+    lines: MessageSegment[][];
+    createdAt: string | null;
+    canDelete: boolean;
+    party?: string | null;
+    writtenBy?: MessagingPerson | null;
+}
+export interface ThreadHandle {
+    conversationId: string;
+    entries: MessageEntry[];
+    hasOlder: boolean;
+    lastNumber: number;
+    canWrite: boolean;
+    refusal: string | null;
+    maxLength: number;
+}
+export interface ConversationHandle {
+    conversationId: string | null;
+    contextType: string;
+    contextId: string;
+    signature: string;
+    canWrite: boolean;
+    refusal: string | null;
+    maxLength: number;
+    remaining: number | null;
+    unread: number;
+}
+export interface ThreadEntriesPage {
+    entries: MessageEntry[];
+    hasOlder: boolean;
+    lastNumber: number;
+}
+export type ConversationKind = 'free' | 'context';
+export type ConversationPreviewState = MessageEntryState | 'none';
+export interface ConversationSummary {
+    id: string;
+    kind: ConversationKind;
+    title: string | null;
+    people: string[];
+    morePeople: number;
+    preview: string | null;
+    previewState: ConversationPreviewState;
+    previewMine: boolean;
+    lastActivityAt: string | null;
+    unread: boolean;
+    url: string;
+    contextLabel?: string | null;
+}
+export interface MessagingSharedProps {
+    unread: number;
+}
+export interface MessagingIndexPageProps {
+    filter: 'all' | 'unread';
+    conversations: PaginatedResponse<ConversationSummary>;
+    canStart: boolean;
+}
+export type MessagingStartRefusal = 'off' | 'members_only' | 'no_public_name' | 'barred';
+export interface MessagingCreatePageProps {
+    refusal: MessagingStartRefusal | null;
+    refusalMessage: string | null;
+    preselected: MessagingPerson | null;
+    startsLeft: number;
+    limits: {
+        people: number;
+        title: number;
+        body: number;
+    };
+}
+export interface MessagingConversation {
+    id: string;
+    kind: ConversationKind;
+    title: string | null;
+    others: MessagingPerson[];
+    canManagePeople: boolean;
+    contextLabel?: string | null;
+    contextUrl?: string | null;
+    closedReason?: string | null;
+}
+export interface MessagingShowPageProps {
+    conversation: MessagingConversation;
+    thread: ThreadHandle;
+    canAddPeople: boolean;
+    roomLeft: number;
+    canBlock: boolean;
+    canMute: boolean;
+    muted: boolean;
+}
+export type WhoCanWrite = 'anyone' | 'association_members' | 'nobody';
+export type MessagingOpenTo = 'off' | 'public_names' | 'association_members';
+export interface BlockedPerson {
+    name: string;
+    avatarUrl: string | null;
+    key: string;
+}
+export interface MessagingSettingsProps {
+    whoCanWrite: WhoCanWrite;
+    siteOpenTo: MessagingOpenTo;
+    blocked: BlockedPerson[];
+}
 ```
 
 ## resources/js/types/models.ts
@@ -1349,6 +1493,7 @@ export interface ProfileHeader {
     showsMembership: boolean;
     isOwner: boolean;
     badges: ProfileBadge[];
+    messageUrl?: string | null;
 }
 export interface ResolvedProfileStat {
     key: string;
@@ -1384,6 +1529,7 @@ export interface ProfileCard {
     isOwner: boolean;
     stats: ResolvedProfileStat[];
     badges: ProfileBadge[];
+    messageUrl?: string | null;
 }
 ```
 

@@ -9,21 +9,17 @@ import { useOnNavigate } from '@/composables/useOnNavigate';
  * Tab moves through; the arrows go from one to the next and Escape closes it and gives the focus
  * back to the «⋯».
  */
-interface ActionsMenuItem {
-    key: Key;
-    label: string;
-    icon?: Component;
-    danger?: boolean;
-}
-
-interface Props {
-    label: string;
-    items: ActionsMenuItem[];
-    busy?: boolean;
-    testId?: string;
-}
-
-const props = withDefaults(defineProps<Props>(), { busy: false, testId: 'actions-menu' });
+// Inline types: the thread is public API (core#905), and a generic component's declaration cannot
+// name a private interface
+const props = withDefaults(
+    defineProps<{
+        label: string;
+        items: { key: Key; label: string; icon?: Component; danger?: boolean }[];
+        busy?: boolean;
+        testId?: string;
+    }>(),
+    { busy: false, testId: 'actions-menu' }
+);
 
 const emit = defineEmits<{
     select: [key: Key];

@@ -83,6 +83,10 @@ export interface RouteDefinitions {
         count: string;
         people: string;
         show: (id: string) => string;
+        /** The latest page of entries */
+        entries: (id: string) => string;
+        /** The first (or any) message about a module's thing, which opens its conversation (core#905) */
+        contextPost: (type: string, contextId: string) => string;
         /** Older entries (before number `n`) or newer ones (after it) */
         entriesBefore: (id: string, number: number) => string;
         entriesAfter: (id: string, number: number) => string;
@@ -205,6 +209,9 @@ const routes: RouteDefinitions = {
         count: '/mensajes/contador',
         people: '/mensajes/personas',
         show: (id: string) => `/mensajes/${encodeURIComponent(id)}`,
+        entries: (id: string) => `/mensajes/${encodeURIComponent(id)}/entradas`,
+        contextPost: (type: string, contextId: string) =>
+            `/mensajes/contexto/${encodeURIComponent(type)}/${encodeURIComponent(contextId)}`,
         entriesBefore: (id: string, number: number) =>
             `/mensajes/${encodeURIComponent(id)}/entradas?antes=${number}`,
         entriesAfter: (id: string, number: number) =>
