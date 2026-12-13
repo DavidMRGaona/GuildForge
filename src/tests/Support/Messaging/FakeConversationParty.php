@@ -45,7 +45,7 @@ final class FakeConversationParty implements ConversationPartyInterface
     {
         $this->failIfAsked();
 
-        return array_map('strval', array_keys(array_filter(
+        return array_map(strval(...), array_keys(array_filter(
             $this->members,
             static fn (array $members): bool => in_array($userId, $members, true),
         )));

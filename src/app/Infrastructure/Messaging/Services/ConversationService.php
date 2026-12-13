@@ -197,13 +197,7 @@ final readonly class ConversationService implements ConversationServiceInterface
      */
     private function takesPart(string $userId, array $participants): bool
     {
-        foreach ($participants as $ref) {
-            if ($ref->isAccount() ? $ref->id === $userId : $this->parties->isMember($userId, (string) $ref->partyType, $ref->id)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($participants, fn ($ref) => $ref->isAccount() ? $ref->id === $userId : $this->parties->isMember($userId, (string) $ref->partyType, $ref->id));
     }
 
     private function addParticipant(string $conversationId, ParticipantRef $ref, Carbon $now): void

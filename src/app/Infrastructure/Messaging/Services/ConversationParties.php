@@ -94,7 +94,6 @@ final class ConversationParties
     /** How it signs before the other side; null when the party cannot be read. */
     public function label(string $type, string $id): ?string
     {
-        /** @var mixed $label */
         $label = $this->ask($type, 'label', static fn (ConversationPartyInterface $party): string => $party->label($id));
         if (! is_string($label)) {
             return null;

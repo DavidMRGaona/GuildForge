@@ -13,6 +13,7 @@ use App\Domain\Messaging\Enums\ConversationKind;
 use App\Domain\Messaging\Exceptions\ConversationNotFoundException;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\ValueObjects\ConversationId;
+use App\Domain\Messaging\ValueObjects\ParticipantRef;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -81,7 +82,7 @@ final readonly class ConversationNotices implements ConversationNoticesInterface
 
         $readsAs = $this->readers->readAs((string) $viewer->getAuthIdentifier(), $row->id);
         $ref = $readsAs instanceof MessagingParticipantModel ? $this->readers->refOf($readsAs) : null;
-        $key = $ref === null ? null : $this->contexts->mailCategory((string) $row->context_type, $ref);
+        $key = $ref instanceof ParticipantRef ? $this->contexts->mailCategory((string) $row->context_type, $ref) : null;
         $category = $key === null ? null : $this->categories->find($key);
 
         return $category instanceof MailCategoryDTO && $category->mandatoryReason === null;

@@ -160,7 +160,7 @@ final readonly class ConversationView implements ConversationViewInterface
             $readers = $ref->isAccount()
                 ? ($ref->id === $userId ? [] : UserModel::query()->whereKey($ref->id)->whereNull('anonymized_at')->pluck('id')->all())
                 : $this->parties->members((string) $ref->partyType, $ref->id);
-            if (array_diff(array_map(strtolower(...), array_map('strval', $readers)), [$userId]) !== []) {
+            if (array_diff(array_map(strtolower(...), array_map(strval(...), $readers)), [$userId]) !== []) {
                 return null;
             }
         }

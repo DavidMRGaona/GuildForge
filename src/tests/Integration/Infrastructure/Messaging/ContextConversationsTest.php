@@ -6,6 +6,8 @@ namespace Tests\Integration\Infrastructure\Messaging;
 
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
+use App\Application\Messaging\Contracts\ConversationContextInterface;
+use App\Application\Messaging\DTOs\ConversationContextDTO;
 use App\Application\Messaging\Services\ConversationAccessInterface;
 use App\Application\Messaging\Services\ConversationContextRegistryInterface;
 use App\Application\Messaging\Services\ConversationPartyRegistryInterface;
@@ -289,9 +291,9 @@ final class ContextConversationsTest extends TestCase
 }
 
 /** A context whose type is not its module's. */
-final class ForeignConversationContext implements \App\Application\Messaging\Contracts\ConversationContextInterface
+final readonly class ForeignConversationContext implements ConversationContextInterface
 {
-    public function __construct(private readonly string $type) {}
+    public function __construct(private string $type) {}
 
     public function type(): string
     {
@@ -313,7 +315,7 @@ final class ForeignConversationContext implements \App\Application\Messaging\Con
         return true;
     }
 
-    public function describe(string $contextId, string $viewerId): ?\App\Application\Messaging\DTOs\ConversationContextDTO
+    public function describe(string $contextId, string $viewerId): ?ConversationContextDTO
     {
         return null;
     }
@@ -340,9 +342,9 @@ final class ForeignConversationContext implements \App\Application\Messaging\Con
 }
 
 /** A second class claiming a type already taken. */
-final class SecondConversationContext implements \App\Application\Messaging\Contracts\ConversationContextInterface
+final readonly class SecondConversationContext implements ConversationContextInterface
 {
-    public function __construct(private readonly string $type) {}
+    public function __construct(private string $type) {}
 
     public function type(): string
     {
@@ -364,7 +366,7 @@ final class SecondConversationContext implements \App\Application\Messaging\Cont
         return true;
     }
 
-    public function describe(string $contextId, string $viewerId): ?\App\Application\Messaging\DTOs\ConversationContextDTO
+    public function describe(string $contextId, string $viewerId): ?ConversationContextDTO
     {
         return null;
     }

@@ -6,8 +6,6 @@ namespace App\Modules;
 
 use App\Application\Activity\Contracts\ActivitySourceInterface;
 use App\Application\Bots\Contracts\BotInterface;
-use App\Application\Messaging\Contracts\ConversationContextInterface;
-use App\Application\Messaging\Contracts\ConversationPartyInterface;
 use App\Application\Calendar\Contracts\CalendarAttendanceSourceInterface;
 use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;
 use App\Application\Content\Contracts\EditorTextSourceInterface;
@@ -15,6 +13,8 @@ use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
 use App\Application\Linking\Contracts\LinkableRecordSourceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
+use App\Application\Messaging\Contracts\ConversationContextInterface;
+use App\Application\Messaging\Contracts\ConversationPartyInterface;
 use App\Application\Modules\DTOs\ModuleRouteDTO;
 use App\Application\Modules\DTOs\NavigationItemDTO;
 use App\Application\Modules\DTOs\PagePrefixDTO;

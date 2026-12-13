@@ -7,6 +7,7 @@ namespace App\Infrastructure\Messaging\Jobs;
 use App\Domain\Messaging\Enums\ConversationKind;
 use App\Domain\Messaging\Enums\EntryKind;
 use App\Domain\Messaging\Enums\ParticipantKind;
+use App\Domain\Messaging\ValueObjects\ParticipantRef;
 use App\Infrastructure\Messaging\Services\ConversationContexts;
 use App\Infrastructure\Messaging\Services\ConversationParties;
 use App\Infrastructure\Messaging\Services\ConversationReaders;
@@ -118,7 +119,7 @@ final class NotifyConversationEntryJob implements ShouldQueue
         }
 
         $ref = $readers->refOf($readsAs);
-        $category = $ref === null ? null : $contexts->mailCategory($context, $ref);
+        $category = $ref instanceof ParticipantRef ? $contexts->mailCategory($context, $ref) : null;
         $mail = $readsAs->kind === ParticipantKind::Account
             || in_array($userId, $parties->noticeRecipients((string) $readsAs->party_type, (string) $readsAs->party_id), true);
 
