@@ -26,6 +26,7 @@ final readonly class SiteNotice
         public ?string $subjectType = null,
         public ?string $subjectId = null,
         public ?Closure $groupedTitle = null,
+        public bool $private = false,
     ) {}
 
     public function titleFor(int $count, int $otherActors): string

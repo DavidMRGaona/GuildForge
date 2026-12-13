@@ -142,6 +142,13 @@ final readonly class SiteNotificationService implements SiteNotificationServiceI
         return $resolved;
     }
 
+    public function markSubjectReadFor(string $userId, string $type, string $id): int
+    {
+        return Str::isUuid($userId)
+            ? $this->notices->markReadForUserSubject(UserId::fromString(strtolower($userId)), $type, $id)
+            : 0;
+    }
+
     public function forgetSubject(string $type, string $id): void
     {
         $this->notices->deleteForSubject($type, $id);

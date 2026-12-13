@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property int $sort_key
  * @property Carbon|null $read_at
  * @property Carbon|null $hidden_at
+ * @property bool $is_private
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
@@ -52,6 +53,7 @@ final class SiteNotificationModel extends Model
         'sort_key',
         'read_at',
         'hidden_at',
+        'is_private',
     ];
 
     /**
@@ -66,6 +68,7 @@ final class SiteNotificationModel extends Model
             'notified_at' => 'datetime',
             'read_at' => 'datetime',
             'hidden_at' => 'datetime',
+            'is_private' => 'boolean',
         ];
     }
 }

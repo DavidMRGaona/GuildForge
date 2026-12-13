@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Application\Messaging\Services\ConversationAccessInterface;
+use App\Application\Messaging\Services\ConversationNoticesInterface;
 use App\Application\Messaging\Services\ConversationReaderInterface;
 use App\Application\Messaging\Services\MessagingErasureInterface;
 use App\Application\Messaging\Services\MessagingPeopleInterface;
@@ -15,6 +16,7 @@ use App\Application\Messaging\Services\PrivateMessagesInterface;
 use App\Application\Messaging\Services\UserBlocksInterface;
 use App\Domain\Messaging\MessagingRules;
 use App\Infrastructure\Messaging\Services\ConversationAccess;
+use App\Infrastructure\Messaging\Services\ConversationNotices;
 use App\Infrastructure\Messaging\Services\ConversationReader;
 use App\Infrastructure\Messaging\Services\MessagingErasure;
 use App\Infrastructure\Messaging\Services\MessagingPeople;
@@ -45,6 +47,7 @@ final class MessagingServiceProvider extends ServiceProvider
         $this->app->bind(UserBlocksInterface::class, UserBlocks::class);
         $this->app->bind(MessagingPreferencesInterface::class, MessagingPreferences::class);
         $this->app->bind(PersonalMessagingInterface::class, PersonalMessaging::class);
+        $this->app->bind(ConversationNoticesInterface::class, ConversationNotices::class);
     }
 
     public function boot(): void

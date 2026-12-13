@@ -166,6 +166,20 @@ app(MailSubjectMuteServiceInterface::class)->forgetSubject('my-module.topic', $t
 
 It deletes every notice whose `HasMailSubject` was that thing, for everybody, so the bell never links to a page that is gone; lines about it still waiting for the daily digest go too (core#681). `SiteNotificationServiceInterface::forgetSubject()` does the same for site notices alone.
 
+## When the person has seen the thing
+
+When the person reads what a notice was about somewhere else (a conversation opened from the inbox, not from the bell), mark their own notices about it read, whatever the category, and nobody else's (core#904):
+
+```php
+app(SiteNotificationServiceInterface::class)->markSubjectReadFor($userId, 'my-module.thread', $thread->id);
+```
+
+It returns how many rows changed (0 for an id that is not an account's). Like `resolveSubject()`, it needs a `HasMailSubject` on the notice, and should not fail what the person did: catch and log any error. Needs core ≥ the release with #904.
+
+## Private notices
+
+A notice whose very existence is private (who writes to whom) sets `private: true`, the last and optional argument of `SiteNotificationDTO` (core#904). It is stored in `site_notifications.is_private` and, while somebody impersonates the person, it is not there at all: not in the bell, the «Avisos» page, the counters or the push endpoint, and opening it answers 404. A private notice never joins a public row of the same group key, nor the other way round. Outside an impersonation it behaves like any other. The core's private messages use it; a module should only for something just as private. Needs core ≥ the release with #904.
+
 ## When the task is done
 
 A notice that asks someone to act (review a proposal, moderate a report, check an agreement) often goes to several people, and one of them does it. Mark the others' notices read once the change is saved, so nobody is asked again for what is already done (core#668):

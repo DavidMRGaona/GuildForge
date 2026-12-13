@@ -8,13 +8,17 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\RoleGrantPolicy;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
+use App\Application\Messaging\Services\ConversationReaderInterface;
+use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
 use App\Application\Proposals\Services\ProposalEligibilityServiceInterface;
+use App\Domain\Messaging\Enums\MessagingOpenTo;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
  * The core's own mail categories.
@@ -44,6 +48,9 @@ final class CoreMailCategories
 
     /** The first publication of an event, an article or a gallery, in the bell only (core#613). */
     public const string SITE_NEWS = 'core.site-news';
+
+    /** New private messages in a free conversation, one notice until it is read (core#904). */
+    public const string MESSAGES = 'core.messages';
 
     private static function mayHaveProposals(object $user): bool
     {
@@ -130,6 +137,19 @@ final class CoreMailCategories
                 // Every account, grouped in the bell while unread; never mailed
                 site: true,
                 mail: false,
+            ),
+            MailCategoryDTO::optional(
+                key: self::MESSAGES,
+                section: 'mail.preferences.sections.account',
+                label: 'mail.preferences.categories.messages.label',
+                description: 'mail.preferences.categories.messages.description',
+                // Whoever may write or still reads a conversation, as for the header's envelope
+                audience: static fn (object $user): bool => $user instanceof Authenticatable
+                    && (app(MessagingSettingsServiceInterface::class)->openTo() !== MessagingOpenTo::Off
+                        || app(ConversationReaderInterface::class)->readsAny($user)),
+                icon: 'message-circle',
+                site: true,
+                pushSuggested: true,
             ),
         ]);
 

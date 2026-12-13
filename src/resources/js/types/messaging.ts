@@ -143,6 +143,10 @@ export interface MessagingShowPageProps {
      * has not blocked yet.
      */
     canBlock: boolean;
+    /** «Silenciar» (core#904): a free conversation, whose notices the viewer may mute */
+    canMute: boolean;
+    /** The viewer muted the conversation's notices */
+    muted: boolean;
 }
 
 /** «Quién puede escribirme» (core#903): who may open a free conversation with the person. */

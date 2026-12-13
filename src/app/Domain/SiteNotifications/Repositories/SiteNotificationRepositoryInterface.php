@@ -70,6 +70,12 @@ interface SiteNotificationRepositoryInterface
     public function deleteForSubject(string $type, string $id): void;
 
     /**
+     * Mark as read the person's unread rows about the thing, whatever their category (core#904: the
+     * person read the conversation); how many rows changed.
+     */
+    public function markReadForUserSubject(UserId $userId, string $type, string $id): int;
+
+    /**
      * Mark as read, whoever they belong to, the unread rows of the category about the thing; how
      * many rows changed. Rows already read keep their first read instant.
      */

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
-import { ArrowLeft, Ban, LogOut, UserPlus } from '@lucide/vue';
+import { ArrowLeft, Ban, Bell, BellOff, LogOut, UserPlus } from '@lucide/vue';
 import ActionsMenu from '@/components/messaging/ActionsMenu.vue';
 import AddPeopleDialog from '@/components/messaging/AddPeopleDialog.vue';
 import BlockPersonDialog from '@/components/messaging/BlockPersonDialog.vue';
@@ -16,8 +16,8 @@ import type { MessagingShowPageProps } from '@/types/messaging';
 
 /**
  * One private conversation (core#902): its title or the others' names and avatars, the «⋯» of a
- * free conversation («Añadir personas», «Salir de la conversación» and, between two, «Bloquear a …»,
- * core#903) and the whole thread below.
+ * free conversation («Añadir personas», «Silenciar» (core#904), «Salir de la conversación» and,
+ * between two, «Bloquear a …», core#903) and the whole thread below.
  * Opening it already marked read on the server everything it brought.
  */
 const props = defineProps<MessagingShowPageProps>();
@@ -31,6 +31,7 @@ const confirmingLeave = ref(false);
 const leaving = ref(false);
 const confirmingBlock = ref(false);
 const blocking = ref(false);
+const muting = ref(false);
 
 const names = computed(() =>
     peopleNames(
@@ -53,7 +54,7 @@ const blockable = computed(() => {
         : null;
 });
 
-type MenuKey = 'add' | 'block' | 'leave';
+type MenuKey = 'add' | 'mute' | 'block' | 'leave';
 const menuItems = computed(() => {
     if (props.conversation.kind !== 'free') {
         return [];
@@ -61,6 +62,13 @@ const menuItems = computed(() => {
     const items: { key: MenuKey; label: string; icon: typeof UserPlus; danger?: boolean }[] = [];
     if (props.canAddPeople && roomLeft.value > 0) {
         items.push({ key: 'add', label: t('messaging.show.addPeople'), icon: UserPlus });
+    }
+    if (props.canMute) {
+        items.push(
+            props.muted
+                ? { key: 'mute', label: t('messaging.show.unmute'), icon: Bell }
+                : { key: 'mute', label: t('messaging.show.mute'), icon: BellOff }
+        );
     }
     if (blockable.value) {
         items.push({
@@ -78,10 +86,37 @@ const menuItems = computed(() => {
 function onMenu(key: MenuKey): void {
     if (key === 'add') {
         addingPeople.value = true;
+    } else if (key === 'mute') {
+        toggleMute();
     } else if (key === 'block') {
         confirmingBlock.value = true;
     } else {
         confirmingLeave.value = true;
+    }
+}
+
+/** Mutes or unmutes the conversation's notices, as the mail's footer does. */
+function toggleMute(): void {
+    if (muting.value) {
+        return;
+    }
+    const url = routes.messages.mute(props.conversation.id);
+    const done = props.muted ? t('messaging.show.unmuted') : t('messaging.show.muted');
+    const options = {
+        preserveScroll: true,
+        onStart: () => {
+            muting.value = true;
+        },
+        onSuccess: () => notifications.success(done),
+        onError: () => notifications.error(t('messaging.show.error')),
+        onFinish: () => {
+            muting.value = false;
+        },
+    };
+    if (props.muted) {
+        router.delete(url, options);
+    } else {
+        router.post(url, {}, options);
     }
 }
 

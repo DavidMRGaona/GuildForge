@@ -79,6 +79,8 @@ final class MessagesEndpointsTest extends TestCase
                 ->where('thread.entries.0.lines.0.1.href', 'https://example.com')
                 ->where('thread.canWrite', true)
                 ->where('roomLeft', 8)
+                ->where('canMute', true)
+                ->where('muted', false)
                 ->where('messaging.unread', 0));
     }
 
@@ -99,6 +101,8 @@ final class MessagesEndpointsTest extends TestCase
         $this->postJson('/mensajes/'.$id->value.'/salir')->assertNotFound();
         $this->deleteJson('/mensajes/entradas/'.$entry)->assertNotFound();
         $this->getJson('/mensajes/personas?q=ana&conversacion='.$id->value)->assertNotFound();
+        $this->postJson('/mensajes/'.$id->value.'/silenciar')->assertNotFound();
+        $this->deleteJson('/mensajes/'.$id->value.'/silenciar')->assertNotFound();
 
         $this->assertSame(1, MessagingEntryModel::query()->count());
     }
@@ -299,6 +303,22 @@ final class MessagesEndpointsTest extends TestCase
 
         $this->actingAs($ana)->post('/mensajes/'.$id->value.'/salir')->assertRedirect('/mensajes');
         $this->assertSame(1, DB::table('messaging_participants')->count());
+    }
+
+    public function test_muting_from_the_thread_is_the_mail_footers_mute(): void
+    {
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $id = $this->start($ana, $luis, 'Hola');
+
+        $this->actingAs($luis)->from('/mensajes/'.$id->value)
+            ->post('/mensajes/'.$id->value.'/silenciar')
+            ->assertRedirect('/mensajes/'.$id->value);
+        $this->assertSame(1, DB::table('user_mail_subject_mutes')->where('subject_type', 'core.conversation')->where('subject_id', $id->value)->count());
+        $this->get('/mensajes/'.$id->value)->assertInertia(fn (Assert $page) => $page->where('muted', true));
+
+        $this->from('/mensajes/'.$id->value)->delete('/mensajes/'.$id->value.'/silenciar')->assertRedirect('/mensajes/'.$id->value);
+        $this->assertSame(0, DB::table('user_mail_subject_mutes')->count());
     }
 
     private function start(UserModel $from, UserModel $to, string $body): ConversationId

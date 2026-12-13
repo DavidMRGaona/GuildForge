@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Eloquent\Repositories;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationRepositoryInterface;
 use App\Domain\SiteNotifications\ValueObjects\SiteNotice;
@@ -13,6 +14,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\SiteNotificationModel;
 use Carbon\CarbonInterface;
 use DateTimeImmutable;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -26,6 +28,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
 
     public function __construct(
         private TimezoneServiceInterface $timezone,
+        private ImpersonationContextInterface $impersonation,
     ) {}
 
     public function deliver(UserId $userId, SiteNotice $notice): string
@@ -34,6 +37,8 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
             $group = $notice->groupKey === null ? null : SiteNotificationModel::query()
                 ->where('user_id', $userId->value())
                 ->where('group_key', $notice->groupKey)
+                // A private notice never joins a public row, nor the other way round
+                ->where('is_private', $notice->private)
                 ->whereNull('read_at')
                 ->whereNull('hidden_at')
                 ->orderByDesc('sort_key')
@@ -49,6 +54,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
                     'actor_ids' => $notice->actorId === null ? null : [$notice->actorId],
                     'notified_at' => now(),
                     'sort_key' => $this->sortKey(),
+                    'is_private' => $notice->private,
                 ])->id;
             }
 
@@ -75,8 +81,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
             return null;
         }
 
-        $row = SiteNotificationModel::query()
-            ->where('user_id', $userId->value())
+        $row = $this->own($userId)
             ->whereKey($id)
             ->whereNull('hidden_at')
             ->first();
@@ -86,8 +91,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
 
     public function unreadCount(UserId $userId): int
     {
-        return SiteNotificationModel::query()
-            ->where('user_id', $userId->value())
+        return $this->own($userId)
             ->whereNull('read_at')
             ->whereNull('hidden_at')
             ->count();
@@ -95,8 +99,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
 
     public function unseenCount(UserId $userId): int
     {
-        return SiteNotificationModel::query()
-            ->where('user_id', $userId->value())
+        return $this->own($userId)
             ->whereNull('read_at')
             ->whereNull('hidden_at')
             // One query: no mark yet means everything unread is new
@@ -113,7 +116,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
         // transaction, before the commit, so a notice being delivered while the person looks has
         // a key below the clock and would never count as new. One not committed yet is not seen
         // here, so it stays above the mark
-        $key = SiteNotificationModel::query()->where('user_id', $userId->value())->max('sort_key');
+        $key = $this->own($userId)->max('sort_key');
 
         if (! is_numeric($key)) {
             // Nothing stored: no mark, everything that arrives counts
@@ -132,8 +135,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
 
     public function count(UserId $userId, bool $onlyUnread = false): int
     {
-        return SiteNotificationModel::query()
-            ->where('user_id', $userId->value())
+        return $this->own($userId)
             ->whereNull('hidden_at')
             ->when($onlyUnread, static fn ($query) => $query->whereNull('read_at'))
             ->count();
@@ -145,8 +147,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
             return [];
         }
 
-        return array_values(SiteNotificationModel::query()
-            ->where('user_id', $userId->value())
+        return array_values($this->own($userId)
             ->whereNull('hidden_at')
             ->when($onlyUnread, static fn ($query) => $query->whereNull('read_at'))
             ->orderByDesc('sort_key')
@@ -160,8 +161,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
 
     public function markRead(UserId $userId, string $id): ?StoredSiteNotice
     {
-        $row = SiteNotificationModel::query()
-            ->where('user_id', $userId->value())
+        $row = $this->own($userId)
             ->whereKey($id)
             ->first();
 
@@ -179,8 +179,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
 
     public function markUnread(UserId $userId, string $id): bool
     {
-        $row = SiteNotificationModel::query()
-            ->where('user_id', $userId->value())
+        $row = $this->own($userId)
             ->whereNull('hidden_at')
             ->whereKey($id)
             ->first();
@@ -199,8 +198,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
 
     public function hide(UserId $userId, string $id): bool
     {
-        $row = SiteNotificationModel::query()
-            ->where('user_id', $userId->value())
+        $row = $this->own($userId)
             ->whereKey($id)
             ->first();
 
@@ -219,8 +217,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
 
     public function markAllRead(UserId $userId): int
     {
-        return SiteNotificationModel::query()
-            ->where('user_id', $userId->value())
+        return $this->own($userId)
             ->whereNull('read_at')
             ->update(['read_at' => $this->bound(now()), 'updated_at' => $this->bound(now())]);
     }
@@ -236,6 +233,15 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
             ->where('subject_type', $type)
             ->where('subject_id', $id)
             ->delete();
+    }
+
+    public function markReadForUserSubject(UserId $userId, string $type, string $id): int
+    {
+        return $this->own($userId)
+            ->where('subject_type', $type)
+            ->where('subject_id', $id)
+            ->whereNull('read_at')
+            ->update(['read_at' => $this->bound(now()), 'updated_at' => $this->bound(now())]);
     }
 
     public function markReadForSubject(string $category, string $type, string $id): int
@@ -266,6 +272,20 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
             ->delete();
 
         return $read + $unread;
+    }
+
+    /**
+     * The person's rows as whoever is looking may see them: while somebody impersonates the
+     * person, private notices (private messages, core#904) are not there at all, so neither the
+     * lists nor the counters nor opening one gives away who writes to whom.
+     *
+     * @return Builder<SiteNotificationModel>
+     */
+    private function own(UserId $userId): Builder
+    {
+        return SiteNotificationModel::query()
+            ->where('user_id', $userId->value())
+            ->when($this->impersonation->isActive(), static fn (Builder $query) => $query->where('is_private', false));
     }
 
     /**

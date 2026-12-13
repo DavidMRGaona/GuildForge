@@ -36,6 +36,7 @@ use App\Http\Controllers\MailLogoController;
 use App\Http\Controllers\MailSubjectMuteController;
 use App\Http\Controllers\MailUnsubscribeController;
 use App\Http\Controllers\Messaging\ConversationEntriesController;
+use App\Http\Controllers\Messaging\ConversationMuteController;
 use App\Http\Controllers\Messaging\ConversationPeopleController;
 use App\Http\Controllers\Messaging\MessagesController;
 use App\Http\Controllers\Messaging\MessagingBlocksController;
@@ -238,6 +239,9 @@ Route::middleware(['auth', KeepOutOfSearchEngines::class, EnsureMessagingIsAvail
                 ->middleware(ThrottleWhereListed::class.':messages-start')
                 ->name('add');
             Route::post('/{conversation}/salir', [ConversationPeopleController::class, 'leave'])->name('leave');
+            // Muting its notices, as from the mail's footer (core#904)
+            Route::post('/{conversation}/silenciar', [ConversationMuteController::class, 'store'])->name('mute');
+            Route::delete('/{conversation}/silenciar', [ConversationMuteController::class, 'destroy'])->name('unmute');
             Route::post('/{conversation}/bloquear', [MessagingBlocksController::class, 'blockInConversation'])
                 ->middleware(ThrottleWhereListed::class.':messages-blocks')
                 ->name('block');

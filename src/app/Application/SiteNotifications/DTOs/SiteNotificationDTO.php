@@ -48,6 +48,8 @@ final readonly class SiteNotificationDTO
      *                                and the group counts distinct actors with it.
      * @param  (Closure(SiteNotificationGroupDTO): string)|null  $groupedTitle  Title of the row once the group
      *                                                                          holds more than one notice.
+     * @param  bool  $private  A private notice (a private message, core#904): left out of the bell, the
+     *                         notices page, the counters and push while somebody is impersonating.
      *
      * @throws InvalidArgumentException When something could not be stored or would leave the site.
      */
@@ -59,6 +61,7 @@ final readonly class SiteNotificationDTO
         public ?string $groupKey = null,
         public ?string $actorId = null,
         public ?Closure $groupedTitle = null,
+        public bool $private = false,
     ) {
         $normalizedTitle = $this->oneLine($title, self::TITLE_MAX_LENGTH);
 

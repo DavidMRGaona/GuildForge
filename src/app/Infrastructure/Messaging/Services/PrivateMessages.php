@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Messaging\Services;
 
+use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\Messaging\DTOs\EntryDTO;
 use App\Application\Messaging\Services\ConversationAccessInterface;
 use App\Application\Messaging\Services\MessagingPeopleInterface;
 use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
 use App\Application\Messaging\Services\PrivateMessagesInterface;
+use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Domain\Messaging\Enums\ConversationKind;
 use App\Domain\Messaging\Enums\ConversationStatus;
 use App\Domain\Messaging\Enums\EntryKind;
@@ -19,14 +21,19 @@ use App\Domain\Messaging\MessagingRules;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Messaging\ValueObjects\ConversationTitle;
 use App\Domain\Messaging\ValueObjects\MessageBody;
+use App\Infrastructure\Messaging\Jobs\NotifyConversationEntryJob;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Notifications\Messaging\ConversationAddedNotification;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Every write of a conversation takes the conversation's row lock first, so entry numbers follow
@@ -42,6 +49,8 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         private RecipientRule $rule,
         private EntryPresenter $presenter,
         private MessagingReads $reads,
+        private SiteNotificationServiceInterface $notices,
+        private MailSubjectMuteServiceInterface $mutes,
     ) {}
 
     public function start(Authenticatable $author, ?string $title, array $handles, string $body): ConversationId
@@ -72,7 +81,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
 
         $writerId = (string) $writer->id;
 
-        return DB::transaction(function () use ($writerId, $title, $body, $recipients): ConversationId {
+        $id = DB::transaction(function () use ($writerId, $title, $body, $recipients): ConversationId {
             $this->takeStart($writerId);
 
             $now = Carbon::now();
@@ -106,6 +115,10 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
 
             return ConversationId::fromString($conversation->id);
         });
+
+        $this->notifyMessage($id->value, 1, $writerId);
+
+        return $id;
     }
 
     public function post(Authenticatable $author, ConversationId $conversation, string $body): EntryDTO
@@ -156,6 +169,8 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
 
             return $entry;
         });
+
+        $this->notifyMessage($entry->conversation_id, $entry->number, $writerId);
 
         return $this->presenter->present($writer, [$entry])[0];
     }
@@ -236,6 +251,12 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
 
             $row->forceFill(['last_number' => $number])->save();
         });
+
+        // Each person added hears of it, after the commit
+        Notification::send(
+            UserModel::query()->whereKey($recipients)->get(),
+            new ConversationAddedNotification($conversation->value, $writerId),
+        );
     }
 
     public function leave(Authenticatable $actor, ConversationId $conversation): void
@@ -275,6 +296,8 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
 
             if ($this->accountIds($row->id) === []) {
                 $row->delete();
+                // Its notices and mutes would lead nowhere
+                $this->mutes->forgetSubject(ConversationMailSubject::TYPE, $row->id);
 
                 return;
             }
@@ -289,6 +312,9 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             ]);
             $row->forceFill(['last_number' => $number])->save();
         });
+
+        // Nothing of it stays unread in their bell (after the commit: a failing bell never undoes leaving)
+        $this->markNoticesRead($userId, $conversation->value);
     }
 
     public function deleteMessage(Authenticatable $actor, string $entryId): EntryDTO
@@ -321,6 +347,8 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         $row = $this->readable($userId, $conversation);
 
         $this->reads->markRead($row->id, $userId, max(0, min($through, $row->last_number)));
+        // Reading the conversation reads its notices in the person's bell
+        $this->markNoticesRead($userId, $row->id);
     }
 
     public function startRefusal(Authenticatable $author): ?string
@@ -339,6 +367,30 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
      * Counts one of the day's starts under the writer's `users` row lock, so two requests at once
      * never both get the fifth. Call it inside the transaction that opens or refills.
      */
+    /**
+     * Tell the readers about message $number once it is saved (a queued job, after the commit).
+     */
+    private function notifyMessage(string $conversationId, int $number, string $authorId): void
+    {
+        dispatch(new NotifyConversationEntryJob($conversationId, $number, $authorId))->afterCommit();
+    }
+
+    /**
+     * A failing bell never costs reading or leaving the conversation.
+     */
+    private function markNoticesRead(string $userId, string $conversationId): void
+    {
+        try {
+            $this->notices->markSubjectReadFor($userId, ConversationMailSubject::TYPE, $conversationId);
+        } catch (Throwable $exception) {
+            Log::warning('Could not mark the notices of a conversation as read.', [
+                'conversation_id' => $conversationId,
+                'user_id' => $userId,
+                'exception' => $exception::class,
+            ]);
+        }
+    }
+
     private function takeStart(string $userId): void
     {
         UserModel::query()->whereKey($userId)->lockForUpdate()->first(['id']);

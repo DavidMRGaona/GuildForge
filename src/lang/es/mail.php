@@ -41,6 +41,10 @@ return [
                 'label' => 'Estado de mis propuestas',
                 'description' => 'Aviso cuando se aprueba, se devuelve o se rechaza un evento o un artículo que has propuesto.',
             ],
+            'messages' => [
+                'label' => 'Mensajes privados',
+                'description' => 'Aviso cuando alguien te escribe un mensaje privado o te añade a una conversación. Uno por conversación hasta que la leas, y nunca con el texto del mensaje.',
+            ],
             'site_news' => [
                 'label' => 'Eventos, artículos y galerías nuevos',
                 'description' => 'Aviso en la web cuando se publica un evento, un artículo o una galería nuevos. Solo en la campana, nunca por correo.',
