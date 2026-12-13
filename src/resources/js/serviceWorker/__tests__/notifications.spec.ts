@@ -58,7 +58,7 @@ describe('isTestPush', () => {
 });
 
 describe('testNotification', () => {
-    it('shows the fixed test text and leads to the «Avisos» tab', () => {
+    it('shows the fixed test text, alerts again over an earlier test and leads to the «Avisos» tab', () => {
         expect(
             testNotification({
                 fallbackTitle: 'Tienes un aviso nuevo',
@@ -73,6 +73,7 @@ describe('testNotification', () => {
                 body: 'Los avisos llegan a este dispositivo.',
                 icon: '/icon.png',
                 tag: 'push-test',
+                renotify: true,
                 data: { url: '/perfil?tab=mail' },
             },
         });
