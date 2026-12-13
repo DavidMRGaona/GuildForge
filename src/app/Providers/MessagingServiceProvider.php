@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Providers;
+
+use App\Application\Messaging\Services\ConversationAccessInterface;
+use App\Application\Messaging\Services\ConversationReaderInterface;
+use App\Application\Messaging\Services\MessagingErasureInterface;
+use App\Application\Messaging\Services\MessagingPeopleInterface;
+use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
+use App\Application\Messaging\Services\PrivateMessagesInterface;
+use App\Domain\Messaging\MessagingRules;
+use App\Infrastructure\Messaging\Services\ConversationAccess;
+use App\Infrastructure\Messaging\Services\ConversationReader;
+use App\Infrastructure\Messaging\Services\MessagingErasure;
+use App\Infrastructure\Messaging\Services\MessagingPeople;
+use App\Infrastructure\Messaging\Services\MessagingSettingsService;
+use App\Infrastructure\Messaging\Services\PrivateMessages;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Private messaging (core#901): conversations between people, and from core#905 about something a
+ * module owns. Only participants read a conversation.
+ */
+final class MessagingServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->bind(MessagingSettingsServiceInterface::class, MessagingSettingsService::class);
+        $this->app->bind(ConversationAccessInterface::class, ConversationAccess::class);
+        $this->app->bind(PrivateMessagesInterface::class, PrivateMessages::class);
+        $this->app->bind(ConversationReaderInterface::class, ConversationReader::class);
+        $this->app->bind(MessagingPeopleInterface::class, MessagingPeople::class);
+        $this->app->bind(MessagingErasureInterface::class, MessagingErasure::class);
+    }
+
+    public function boot(): void
+    {
+        // Every message, in every conversation, per account (with the routes in ThrottleWhereListed)
+        RateLimiter::for(
+            'messages-post',
+            static fn (Request $request): array => [
+                Limit::perMinute(MessagingRules::MESSAGES_PER_MINUTE)->by('user:'.self::key($request)),
+                Limit::perHour(MessagingRules::MESSAGES_PER_HOUR)->by('user-hour:'.self::key($request)),
+            ]
+        );
+        // Opening conversations, on top of the five a day the service counts
+        RateLimiter::for(
+            'messages-start',
+            static fn (Request $request): Limit => Limit::perMinute(5)->by('user:'.self::key($request))
+        );
+        // The people search, asked while typing
+        RateLimiter::for(
+            'messages-people',
+            static fn (Request $request): Limit => Limit::perMinute(60)->by('user:'.self::key($request))
+        );
+        // The counter of the header, asked with the bell's
+        RateLimiter::for(
+            'messages-counter',
+            static fn (Request $request): Limit => Limit::perMinute(120)->by('user:'.self::key($request))
+        );
+    }
+
+    private static function key(Request $request): string
+    {
+        return (string) ($request->user()?->getAuthIdentifier() ?? $request->ip());
+    }
+}

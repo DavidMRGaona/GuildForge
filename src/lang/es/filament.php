@@ -1511,4 +1511,16 @@ return [
             'footer_logo' => 'Logotipo del pie',
         ],
     ],
+    'messaging_settings' => [
+        'navigation' => 'Mensajes privados',
+        'title' => 'Mensajes privados',
+        'open_to' => 'Quién puede abrir conversaciones',
+        'open_to_help' => 'Las conversaciones de las actividades (por ejemplo, una solicitud a una campaña) funcionan siempre, sea cual sea este ajuste.',
+        'options' => [
+            'off' => 'Nadie: solo conversaciones de las actividades',
+            'public_names' => 'Cualquier cuenta con nombre público',
+            'association_members' => 'Solo socios, y solo entre socios',
+        ],
+        'saved' => 'Ajustes guardados',
+    ],
 ];

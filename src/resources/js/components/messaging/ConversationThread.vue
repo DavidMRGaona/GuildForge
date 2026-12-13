@@ -1,0 +1,224 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
+import MessageComposer from '@/components/messaging/MessageComposer.vue';
+import ThreadEntry from '@/components/messaging/ThreadEntry.vue';
+import { useConversationThread } from '@/composables/useConversationThread';
+import type { ThreadHandle } from '@/types/messaging';
+
+/**
+ * A private conversation (core#902): its entries oldest first, «Ver mensajes anteriores», a «⋯»
+ * on one's own messages to delete them, and the composer (or why the person cannot write).
+ * Whatever shows is marked read once the last entry is seen. It talks only to the JSON endpoints
+ * of `/mensajes/{id}`, so a module can embed it as it is (public API from core#905).
+ */
+interface Props {
+    handle: ThreadHandle;
+    /** Signature for messages of others whose author the server leaves out. */
+    labelForOther?: string | undefined;
+    /** A smaller thread, for a module's page. */
+    compact?: boolean;
+}
+
+const props = withDefaults(defineProps<Props>(), {
+    labelForOther: undefined,
+    compact: false,
+});
+
+const { t } = useI18n();
+const thread = useConversationThread(() => props.handle);
+const { entries, hasOlder, loadingOlder, olderFailed, lastShownNumber } = thread;
+
+const body = ref('');
+const sending = ref(false);
+const sendError = ref<string | null>(null);
+const deleting = ref<string | null>(null);
+const confirmingDelete = ref<string | null>(null);
+const liveMessage = ref('');
+const scroller = useTemplateRef<HTMLElement>('scroller');
+const list = useTemplateRef<HTMLElement>('list');
+const composer = useTemplateRef<InstanceType<typeof MessageComposer>>('composer');
+
+const confirmOpen = computed({
+    get: () => confirmingDelete.value !== null,
+    set: (open: boolean) => {
+        if (!open) {
+            confirmingDelete.value = null;
+        }
+    },
+});
+
+function scrollToEnd(): void {
+    const element = scroller.value;
+    if (element) {
+        element.scrollTop = element.scrollHeight;
+    }
+}
+
+async function loadOlder(): Promise<void> {
+    const element = scroller.value;
+    const fromBottom = element ? element.scrollHeight - element.scrollTop : 0;
+    if (!(await thread.loadOlder())) {
+        return;
+    }
+    await nextTick();
+    // The entries the person was reading stay where they were
+    if (element) {
+        element.scrollTop = element.scrollHeight - fromBottom;
+    }
+}
+
+async function send(text: string): Promise<void> {
+    sending.value = true;
+    sendError.value = null;
+    const outcome = await thread.send(text);
+    sending.value = false;
+    if (outcome.sent) {
+        body.value = '';
+        liveMessage.value = t('messaging.thread.sent');
+        await nextTick();
+        scrollToEnd();
+        composer.value?.focus();
+
+        return;
+    }
+    sendError.value =
+        outcome.reason === 'invalid'
+            ? (outcome.message ?? t('messaging.thread.failed'))
+            : outcome.reason === 'too_fast'
+              ? t('messaging.thread.tooFast')
+              : t('messaging.thread.failed');
+}
+
+async function confirmDelete(): Promise<void> {
+    const id = confirmingDelete.value;
+    if (id === null) {
+        return;
+    }
+    confirmingDelete.value = null;
+    deleting.value = id;
+    const done = await thread.remove(id);
+    deleting.value = null;
+    liveMessage.value = done
+        ? t('messaging.thread.deletedLive')
+        : t('messaging.thread.deleteFailed');
+    await nextTick();
+    // The «⋯» is gone with the text: the focus goes to the message itself
+    list.value?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(id)}"] article`)?.focus();
+}
+
+// Marking read: once the last entry shows, everything up to it was seen
+let observer: IntersectionObserver | null = null;
+
+function observeLast(): void {
+    observer?.disconnect();
+    const last = list.value?.lastElementChild;
+    if (observer && last) {
+        observer.observe(last);
+    }
+}
+
+onMounted(() => {
+    scrollToEnd();
+    if (typeof IntersectionObserver !== 'undefined') {
+        observer = new IntersectionObserver((records) => {
+            if (records.some((record) => record.isIntersecting)) {
+                void thread.markRead(lastShownNumber.value);
+            }
+        });
+        observeLast();
+    }
+});
+
+watch(
+    () => entries.value.length,
+    () => void nextTick(observeLast)
+);
+
+watch(
+    () => props.handle,
+    () => {
+        sendError.value = null;
+        void nextTick(scrollToEnd);
+    }
+);
+
+onUnmounted(() => observer?.disconnect());
+</script>
+
+<template>
+    <section
+        class="flex flex-col overflow-hidden rounded-lg border border-default bg-page"
+        :aria-label="t('messaging.thread.label')"
+        data-testid="conversation-thread"
+    >
+        <div
+            ref="scroller"
+            class="overflow-y-auto"
+            :class="compact ? 'max-h-96 px-3 py-3' : 'max-h-[min(65vh,48rem)] px-3 py-4 sm:px-5'"
+        >
+            <div v-if="hasOlder" class="mb-4 flex flex-col items-center gap-1">
+                <button
+                    type="button"
+                    class="rounded-md px-3 py-1.5 text-sm font-medium text-primary hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-50"
+                    :disabled="loadingOlder"
+                    data-testid="thread-older"
+                    @click="loadOlder"
+                >
+                    {{ t('messaging.thread.older') }}
+                </button>
+                <p v-if="olderFailed" role="alert" class="text-xs text-red-700 dark:text-red-400">
+                    {{ t('messaging.thread.olderFailed') }}
+                </p>
+            </div>
+
+            <ol v-if="entries.length > 0" ref="list" class="space-y-4">
+                <li v-for="entry in entries" :key="entry.id" :data-entry-id="entry.id">
+                    <ThreadEntry
+                        :entry="entry"
+                        :label-for-other="labelForOther"
+                        :compact="compact"
+                        :busy="deleting === entry.id"
+                        @delete="confirmingDelete = entry.id"
+                    />
+                </li>
+            </ol>
+            <p
+                v-else
+                class="py-6 text-center text-sm text-base-secondary"
+                data-testid="thread-empty"
+            >
+                {{ t('messaging.thread.empty') }}
+            </p>
+        </div>
+
+        <span class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</span>
+
+        <div class="border-t border-default bg-surface" :class="compact ? 'p-3' : 'p-3 sm:p-4'">
+            <MessageComposer
+                v-if="handle.canWrite"
+                ref="composer"
+                v-model="body"
+                :max-length="handle.maxLength"
+                :sending="sending"
+                :error="sendError"
+                :compact="compact"
+                @send="send"
+            />
+            <p v-else class="text-sm text-base-secondary" data-testid="thread-refusal">
+                {{ handle.refusal ?? t('messaging.thread.cannotWrite') }}
+            </p>
+        </div>
+
+        <ConfirmDialog
+            v-model="confirmOpen"
+            :title="t('messaging.thread.deleteTitle')"
+            :message="t('messaging.thread.deleteMessage')"
+            :confirm-label="t('messaging.thread.deleteConfirm')"
+            :cancel-label="t('messaging.thread.cancel')"
+            confirm-variant="danger"
+            @confirm="confirmDelete"
+        />
+    </section>
+</template>

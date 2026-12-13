@@ -8,6 +8,7 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\RoleAuditLoggerInterface;
 use App\Application\Calendar\Services\CalendarFeedTokenServiceInterface;
 use App\Application\DTOs\AnonymizeUserDTO;
+use App\Application\Messaging\Services\MessagingErasureInterface;
 use App\Application\Profiles\Services\UserProfileServiceInterface;
 use App\Application\Proposals\Services\ProposalServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
@@ -43,6 +44,7 @@ final readonly class UserService implements UserServiceInterface
         private MailDigestItemRepositoryInterface $mailDigestItems,
         private ProposalServiceInterface $proposals,
         private UserProfileServiceInterface $profiles,
+        private MessagingErasureInterface $messaging,
     ) {}
 
     public function canAccessPanel(string $userId): bool
@@ -80,6 +82,8 @@ final readonly class UserService implements UserServiceInterface
             $this->proposals->deleteUnpublishedOf($userId);
             // The public profile goes; its addresses stay reserved as bare hashes (core#740)
             $this->profiles->forget($userId);
+            // Private messages lose its text and it leaves every conversation (core#902)
+            $this->messaging->forget($userId);
 
             $userModel->update([
                 'name' => $anonymousName,
@@ -140,6 +144,7 @@ final readonly class UserService implements UserServiceInterface
             $this->mailPreferences->deleteForUser(UserId::fromString($dto->userId));
             $this->forgetSiteNotifications(UserId::fromString($dto->userId));
             $this->profiles->forget($dto->userId);
+            $this->messaging->forget($dto->userId);
 
             $userModel->update([
                 'name' => $anonymousName,

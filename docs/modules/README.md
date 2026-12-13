@@ -61,6 +61,8 @@ Letting people choose which of the module's mail they receive is covered in [Mai
 
 Showing notices in the notification centre (the bell in the header) is covered in [Site notifications](./site-notifications.md): mark a mail category with `site: true`, implement `HasSiteNotification` and add the `site` channel to `via()`.
 
+Private messages belong to the core: modules never keep conversations of their own and never read the `messaging_*` tables. What the core guarantees, and the contracts that let a module open a conversation about its own things, are in [Private messaging](./messaging.md).
+
 Telling open pages at once that something changed (a new post, a like) is covered in [Real time](./realtime.md): offer private channels with `registerRealtimeChannels()`, publish ids and numbers with `RealtimePublisherInterface`, and listen with `useRealtimeChannel`, keeping the page's polling for when it is not live.
 
 Offering blocks the administration places in the footer or inside a popup (a subscription form, a button) is covered in [Site blocks](./site-blocks.md): implement `SiteBlockInterface` with flat settings fields, return it from `registerSiteBlocks()` and draw it with a Vue component; whoever owns a placement resolves the stored blocks with `SiteBlockRendererInterface` and draws them with `SiteBlock.vue`.
@@ -882,7 +884,7 @@ protected static ?string $cluster = SettingsCluster::class;
 protected static ?int $navigationSort = 130;
 ```
 
-Core settings use 10–50 (Configuración del sitio 10 · Correo 20 · Estadísticas de correo 30 · Escritorio 40 · Propuestas 50). Module slots: Anuncios 105 · Banner de cookies 110 · Boletín 115 · Encuestas 120 · Foro 125 · Inscripciones 127 · Logros 128 · Mesas 130 · Notificaciones a canales 140 · Página de enlaces 150 · Reservas 160 · Socios 170 · Torneos 180. A module declares its page with `getSettingsPage()` too, so the «Configuración» button of *Módulos* opens it (see [Module settings](#module-settings)). A clustered page's path and route name gain the cluster prefix (`/admin/configuracion/<slug>`, `filament.admin.configuracion.pages.<slug>`). The core keeps a redirect under the old path and route name, query string included, so existing links and guides keep working; new guides use the new name.
+Core settings use 10–60 (Configuración del sitio 10 · Correo 20 · Estadísticas de correo 30 · Escritorio 40 · Propuestas 50 · Mensajes privados 60). Module slots: Anuncios 105 · Banner de cookies 110 · Boletín 115 · Encuestas 120 · Foro 125 · Inscripciones 127 · Logros 128 · Mesas 130 · Notificaciones a canales 140 · Página de enlaces 150 · Reservas 160 · Socios 170 · Torneos 180. A module declares its page with `getSettingsPage()` too, so the «Configuración» button of *Módulos* opens it (see [Module settings](#module-settings)). A clustered page's path and route name gain the cluster prefix (`/admin/configuracion/<slug>`, `filament.admin.configuracion.pages.<slug>`). The core keeps a redirect under the old path and route name, query string included, so existing links and guides keep working; new guides use the new name.
 
 Modules declare no groups of their own: `registerNavigationGroups()` was removed from `ModuleServiceProvider` once every module had migrated (core#429).
 

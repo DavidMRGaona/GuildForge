@@ -67,6 +67,8 @@ final class LoginController extends Controller
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        // Pages kept encrypted in the browser's history (private messages) become unreadable
+        Inertia::clearHistory();
 
         return redirect()->route('home');
     }

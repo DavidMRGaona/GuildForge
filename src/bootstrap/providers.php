@@ -13,6 +13,7 @@ use App\Providers\KnowledgeServiceProvider;
 use App\Providers\LinkingServiceProvider;
 use App\Providers\MailPreferencesServiceProvider;
 use App\Providers\MediaServiceProvider;
+use App\Providers\MessagingServiceProvider;
 use App\Providers\ProfilesServiceProvider;
 use App\Providers\ProposalsServiceProvider;
 use App\Providers\PublicationServiceProvider;
@@ -37,6 +38,7 @@ return [
     LinkingServiceProvider::class,
     MailPreferencesServiceProvider::class,
     MediaServiceProvider::class,
+    MessagingServiceProvider::class,
     ProfilesServiceProvider::class,
     ProposalsServiceProvider::class,
     PublicationServiceProvider::class,

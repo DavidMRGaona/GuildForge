@@ -1,0 +1,141 @@
+import type { PaginatedResponse } from '@/types';
+
+/**
+ * Private messages (core#902). Everything here comes from the server already decided for the
+ * person viewing: names, links and refusals. Nobody's id or email ever reaches the browser.
+ */
+
+/** Somebody in a conversation, as the viewer may see them. */
+export interface MessagingPerson {
+    /** Public name, or «Una cuenta eliminada» for an erased account (already translated). */
+    name: string;
+    /** Absolute https URL of the avatar, or null for the initials. */
+    avatarUrl: string | null;
+    /** Profile address (`/miembros/<handle>`): what the forms send to name people. */
+    handle: string | null;
+    /** Their public profile, when the viewer may open it. */
+    profileUrl: string | null;
+    erased: boolean;
+}
+
+/** A piece of a line of a message: text, or a link (only http/https). Never HTML. */
+export interface MessageSegment {
+    text: string;
+    href: string | null;
+}
+
+export type MessageEntryKind = 'message' | 'added' | 'left' | 'closed';
+
+export type MessageEntryState = 'shown' | 'deleted' | 'hidden';
+
+/** One entry of a conversation: a message, or a note (somebody joined or left, it closed). */
+export interface MessageEntry {
+    id: string;
+    /** Position in the conversation, from 1: the thread pages and marks read by it. */
+    number: number;
+    kind: MessageEntryKind;
+    state: MessageEntryState;
+    /** Written by the viewer. */
+    mine: boolean;
+    author: MessagingPerson | null;
+    /** Who joined or left, for the notes. */
+    subject: MessagingPerson | null;
+    /** The text cut into lines and segments on the server; empty unless shown. */
+    lines: MessageSegment[][];
+    /** ISO 8601 instant. */
+    createdAt: string | null;
+    canDelete: boolean;
+}
+
+/** What a thread needs to draw itself and talk to the server (public API from core#905). */
+export interface ThreadHandle {
+    conversationId: string;
+    /** The latest entries, oldest first. */
+    entries: MessageEntry[];
+    hasOlder: boolean;
+    lastNumber: number;
+    canWrite: boolean;
+    /** Why the viewer cannot write, already translated; null when they can. */
+    refusal: string | null;
+    /** Longest message, counted in code points. */
+    maxLength: number;
+}
+
+/** The answer of `GET /mensajes/{id}/entradas`. */
+export interface ThreadEntriesPage {
+    entries: MessageEntry[];
+    hasOlder: boolean;
+    lastNumber: number;
+}
+
+export type ConversationKind = 'free' | 'context';
+
+export type ConversationPreviewState = MessageEntryState | 'none';
+
+/** One row of «Mensajes». */
+export interface ConversationSummary {
+    id: string;
+    kind: ConversationKind;
+    title: string | null;
+    /** Public names of the others, the first few. */
+    people: string[];
+    /** How many others are not named in `people`. */
+    morePeople: number;
+    /** The last message, on one line. */
+    preview: string | null;
+    previewState: ConversationPreviewState;
+    previewMine: boolean;
+    lastActivityAt: string | null;
+    unread: boolean;
+    url: string;
+}
+
+/** Shared prop of every page: null hides the envelope. */
+export interface MessagingSharedProps {
+    /** Conversations with messages of others the person has not read. */
+    unread: number;
+}
+
+/** Props of `Messaging/Index`. */
+export interface MessagingIndexPageProps {
+    filter: 'all' | 'unread';
+    conversations: PaginatedResponse<ConversationSummary>;
+    canStart: boolean;
+}
+
+export type MessagingStartRefusal = 'off' | 'members_only' | 'no_public_name' | 'barred';
+
+/** Props of `Messaging/Create`. */
+export interface MessagingCreatePageProps {
+    refusal: MessagingStartRefusal | null;
+    /** The refusal said for the person, already translated. */
+    refusalMessage: string | null;
+    /** Somebody chosen through `?para=<handle>`, when they may be written to. */
+    preselected: MessagingPerson | null;
+    /** Free conversations the person may still open today. */
+    startsLeft: number;
+    limits: {
+        /** Others who may be named (the opener not counted). */
+        people: number;
+        title: number;
+        body: number;
+    };
+}
+
+/** The conversation of `Messaging/Show`. */
+export interface MessagingConversation {
+    id: string;
+    kind: ConversationKind;
+    title: string | null;
+    others: MessagingPerson[];
+    canManagePeople: boolean;
+}
+
+/** Props of `Messaging/Show`. */
+export interface MessagingShowPageProps {
+    conversation: MessagingConversation;
+    thread: ThreadHandle;
+    canAddPeople: boolean;
+    /** People that can still be added before the conversation is full */
+    roomLeft: number;
+}
