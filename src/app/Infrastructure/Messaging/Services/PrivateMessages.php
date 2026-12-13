@@ -124,7 +124,14 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             if (! $participant instanceof MessagingParticipantModel) {
                 throw ConversationNotFoundException::make();
             }
+            // Somebody else leaving between the check and the lock
+            if (array_diff($this->accountIds($row->id), [$writerId]) === []) {
+                throw ConversationRefusedException::because(ConversationRefusedException::ALONE);
+            }
 
+            // Whether the writer had read everything before writing: only then is the conversation
+            // read up to the new message; messages of others they have not seen stay unread
+            $caughtUp = $this->reads->readThrough($row->id, $writerId) >= $row->last_number;
             $now = Carbon::now();
             $number = $row->last_number + 1;
             $row->forceFill([
@@ -143,8 +150,9 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
                 'created_at' => $now,
             ]);
 
-            // One's own message is read
-            $this->reads->markRead($row->id, $writerId, $number);
+            if ($caughtUp) {
+                $this->reads->markRead($row->id, $writerId, $number);
+            }
 
             return $entry;
         });
@@ -254,12 +262,16 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
                 return;
             }
 
-            MessagingParticipantModel::query()
+            $left = MessagingParticipantModel::query()
                 ->where('conversation_id', $row->id)
                 ->where('kind', ParticipantKind::Account->value)
                 ->where('user_id', $userId)
                 ->delete();
             $this->reads->forget($row->id, $userId);
+            // Leaving twice (a second click, a race) leaves no second note
+            if ($left === 0) {
+                return;
+            }
 
             if ($this->accountIds($row->id) === []) {
                 $row->delete();

@@ -27,6 +27,14 @@ final class MessagingReads
             ->update(['read_through' => $through]);
     }
 
+    public function readThrough(string $conversationId, string $userId): int
+    {
+        return (int) DB::table('messaging_reads')
+            ->where('conversation_id', $conversationId)
+            ->where('user_id', $userId)
+            ->value('read_through');
+    }
+
     public function forget(string $conversationId, string $userId): void
     {
         DB::table('messaging_reads')

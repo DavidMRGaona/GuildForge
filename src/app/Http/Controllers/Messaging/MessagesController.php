@@ -51,6 +51,9 @@ final class MessagesController extends Controller
         $page = max(1, (int) $request->query('page', '1'));
         $inbox = $this->reader->inbox($user, $page, $onlyUnread);
 
+        // Private: the browser keeps this page in its history only encrypted (cleared on signing out)
+        Inertia::encryptHistory();
+
         return Inertia::render('Messaging/Index', [
             'filter' => $onlyUnread ? 'unread' : 'all',
             'conversations' => PaginatedResponseDTO::create(
@@ -80,6 +83,9 @@ final class MessagesController extends Controller
         $preselected = $refusal === null && is_string($handle) && $handle !== ''
             ? $this->people->byHandle($user, $handle)
             : null;
+
+        // Private: the browser keeps this page in its history only encrypted (cleared on signing out)
+        Inertia::encryptHistory();
 
         return Inertia::render('Messaging/Create', [
             'refusal' => $refusal,
@@ -116,6 +122,9 @@ final class MessagesController extends Controller
 
         // Opening the conversation reads what it shows
         $this->guarded(fn () => $this->messages->markRead($user, $id, $thread->lastNumber));
+
+        // Private: the browser keeps this page in its history only encrypted (cleared on signing out)
+        Inertia::encryptHistory();
 
         return Inertia::render('Messaging/Show', [
             'conversation' => [

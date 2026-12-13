@@ -12,6 +12,7 @@ use App\Domain\Messaging\Enums\MessagingOpenTo;
 use App\Domain\Messaging\MessagingRules;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Profiles\ProfileVisibility;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KeepOutOfSearchEngines;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
@@ -163,6 +164,38 @@ final class MessagesEndpointsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('entry.state', 'deleted')
             ->assertJsonPath('entry.lines', []);
+    }
+
+    public function test_a_reply_brings_back_what_others_wrote_since_the_page_last_showed(): void
+    {
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $id = $this->start($ana, $luis, 'Hola');
+        app(PrivateMessagesInterface::class)->post($ana, $id, 'Mientras tanto');
+
+        $this->actingAs($luis)
+            ->postJson('/mensajes/'.$id->value, ['body' => 'Respuesta', 'despues' => 1])
+            ->assertCreated()
+            ->assertJsonPath('entry.number', 3)
+            ->assertJsonPath('entries.0.number', 2)
+            ->assertJsonPath('entries.0.lines.0.0.text', 'Mientras tanto')
+            ->assertJsonPath('entries.1.number', 3);
+    }
+
+    public function test_message_pages_are_kept_encrypted_in_the_browser_history_and_signing_out_clears_it(): void
+    {
+        $ana = $this->person('Ana');
+        $id = $this->start($ana, $this->person('Luis'), 'Hola');
+        $this->actingAs($ana);
+
+        foreach (['/mensajes', '/mensajes/nueva', '/mensajes/'.$id->value] as $url) {
+            $this->get($url, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
+                ->assertJsonPath('encryptHistory', true);
+        }
+
+        $this->post('/cerrar-sesion')->assertRedirect(route('home'));
+        $this->get('/', ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
+            ->assertJsonPath('clearHistory', true);
     }
 
     public function test_an_empty_or_too_long_message_is_refused_on_the_server(): void

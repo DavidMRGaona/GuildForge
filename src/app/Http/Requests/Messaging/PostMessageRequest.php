@@ -23,7 +23,16 @@ final class PostMessageRequest extends FormRequest
     {
         return [
             'body' => ['required', 'string', 'max:20000'],
+            // The last entry the page shows: what came after it is sent back with the new message
+            'despues' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
         ];
+    }
+
+    public function shownThrough(): ?int
+    {
+        $after = $this->validated('despues');
+
+        return $after === null ? null : (int) $after;
     }
 
     public function body(): string

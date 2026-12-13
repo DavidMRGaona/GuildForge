@@ -160,9 +160,53 @@ describe('ConversationThread', () => {
         expect(posts[0]?.[0]).toBe('/mensajes/c1');
         expect(JSON.parse(String((posts[0]?.[1] as RequestInit).body))).toEqual({
             body: 'Sí, a las cinco',
+            despues: 1,
         });
         expect(wrapper.findAll('[data-testid="thread-message"]')).toHaveLength(2);
         expect((field.element as HTMLTextAreaElement).value).toBe('');
+        wrapper.unmount();
+    });
+
+    it('shows what others wrote meanwhile, sent back with the reply, in order', async () => {
+        fetchMock.mockResolvedValue(
+            jsonResponse(
+                {
+                    entry: entry({
+                        id: 'e3',
+                        number: 3,
+                        mine: true,
+                        author: null,
+                        lines: [[{ text: 'Respuesta', href: null }]],
+                    }),
+                    entries: [
+                        entry({
+                            id: 'e2',
+                            number: 2,
+                            lines: [[{ text: 'Mientras tanto', href: null }]],
+                        }),
+                        entry({
+                            id: 'e3',
+                            number: 3,
+                            mine: true,
+                            author: null,
+                            lines: [[{ text: 'Respuesta', href: null }]],
+                        }),
+                    ],
+                },
+                201
+            )
+        );
+        const wrapper = mountThread({ handle: handle() });
+        const field = wrapper.get('[data-testid="message-composer-body"]');
+
+        await field.setValue('Respuesta');
+        await field.trigger('keydown', { key: 'Enter', ctrlKey: true });
+        await flushPromises();
+
+        const messages = wrapper.findAll('[data-testid="thread-message"]');
+        expect(messages).toHaveLength(3);
+        expect(messages[1]?.text()).toContain('Mientras tanto');
+        expect(messages[2]?.text()).toContain('Respuesta');
         wrapper.unmount();
     });
 

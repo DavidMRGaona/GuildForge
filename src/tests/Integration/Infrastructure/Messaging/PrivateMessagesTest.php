@@ -18,6 +18,7 @@ use App\Domain\Messaging\Exceptions\ConversationNotFoundException;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Profiles\ProfileVisibility;
+use App\Infrastructure\Messaging\Services\PrivateMessages;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -185,13 +186,49 @@ final class PrivateMessagesTest extends TestCase
         $this->assertSame(0, $this->reader->unreadCount($ana));
         $this->assertSame(1, $this->reader->unreadCount($luis));
 
-        // Replying reads up to one's own message
+        // Opening it reads it, and replying then reads up to one's own message
+        $this->messages->markRead($luis, $id, 1);
         $this->messages->post($luis, $id, 'Buenas');
         $this->assertSame(0, $this->reader->unreadCount($luis));
         $this->assertSame(1, $this->reader->unreadCount($ana));
 
         $this->messages->markRead($ana, $id, 2);
         $this->assertSame(0, $this->reader->unreadCount($ana));
+    }
+
+    public function test_replying_without_having_seen_the_others_messages_leaves_them_unread(): void
+    {
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $id = $this->messages->start($ana, null, [$this->handle($luis)], 'Hola');
+        $this->messages->markRead($luis, $id, 1);
+        // Ana writes twice while Luis still shows the first message only
+        $this->messages->post($ana, $id, 'Dos');
+        $this->messages->post($ana, $id, 'Tres');
+
+        $this->messages->post($luis, $id, 'Respuesta');
+
+        $this->assertSame(1, $this->readThrough($id, $luis));
+        $this->assertSame(1, $this->reader->unreadCount($luis));
+
+        // Once caught up, replying reads up to one's own message
+        $this->messages->markRead($luis, $id, 4);
+        $this->messages->post($luis, $id, 'Otra');
+        $this->assertSame(5, $this->readThrough($id, $luis));
+    }
+
+    public function test_leaving_twice_leaves_a_single_note(): void
+    {
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $eva = $this->person('Eva');
+        $id = $this->messages->start($ana, null, [$this->handle($luis), $this->handle($eva)], 'Hola');
+
+        app(PrivateMessages::class)->leaveAs((string) $eva->id, $id);
+        app(PrivateMessages::class)->leaveAs((string) $eva->id, $id);
+
+        $this->assertSame(1, MessagingEntryModel::query()->where('conversation_id', $id->value)->where('kind', 'left')->count());
+        $this->assertSame(2, MessagingConversationModel::query()->whereKey($id->value)->value('last_number'));
     }
 
     public function test_marking_read_never_goes_back_nor_past_the_end(): void

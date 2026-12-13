@@ -48,9 +48,17 @@ final class ConversationEntriesController extends Controller
     public function store(PostMessageRequest $request, string $conversation): JsonResponse
     {
         $id = $this->conversation($conversation);
-        $entry = $this->guarded(fn (): EntryDTO => $this->messages->post($this->user($request), $id, $request->body()), 'body');
+        $user = $this->user($request);
+        $entry = $this->guarded(fn (): EntryDTO => $this->messages->post($user, $id, $request->body()), 'body');
 
-        return $this->noStore(response()->json(['entry' => $entry->toArray()], 201));
+        // What others wrote since the page last showed, so it never goes unseen behind the reply
+        $after = $request->shownThrough();
+        $since = $after === null ? [] : $this->reader->entries($user, $id, null, $after)->entries;
+
+        return $this->noStore(response()->json([
+            'entry' => $entry->toArray(),
+            'entries' => array_map(static fn (EntryDTO $shown): array => $shown->toArray(), $since),
+        ], 201));
     }
 
     public function read(MarkReadRequest $request, string $conversation): Response

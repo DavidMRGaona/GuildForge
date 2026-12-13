@@ -62,6 +62,20 @@ function entryOf(value: unknown): MessageEntry | null {
     return null;
 }
 
+/** Entries others wrote since the page last showed, sent back with one's reply. */
+function sinceOf(value: unknown): MessageEntry[] {
+    if (
+        typeof value === 'object' &&
+        value !== null &&
+        'entries' in value &&
+        Array.isArray(value.entries)
+    ) {
+        return value.entries.filter(isEntry);
+    }
+
+    return [];
+}
+
 /**
  * The state of one conversation's thread (core#902) and its JSON requests: older entries, sending,
  * deleting one's own message and marking read. It talks only to the `/mensajes/{id}/…` endpoints,
@@ -126,15 +140,25 @@ export function useConversationThread(handle: () => ThreadHandle): UseConversati
             'POST',
             {
                 body,
+                // What others wrote after this comes back with the reply, so it is never skipped
+                despues: lastShownNumber.value,
             }
         );
         const entry = entryOf(answer.data);
         if (answer.ok && entry !== null) {
-            if (!entries.value.some((known) => known.id === entry.id)) {
-                entries.value = [...entries.value, entry];
-            }
-            // One's own message is never unread
-            if (entries.value.every((known) => known.number <= entry.number)) {
+            const arrived = [...sinceOf(answer.data), entry];
+            const known = new Set(entries.value.map((shown) => shown.id));
+            const added = arrived.filter((shown) => {
+                if (known.has(shown.id)) {
+                    return false;
+                }
+                known.add(shown.id);
+
+                return true;
+            });
+            entries.value = [...entries.value, ...added].sort((a, b) => a.number - b.number);
+            // One's own message is never unread; what others wrote meanwhile is marked once seen
+            if (added.every((shown) => shown.mine || shown.kind !== 'message')) {
                 markedThrough = Math.max(markedThrough, entry.number);
             }
 
