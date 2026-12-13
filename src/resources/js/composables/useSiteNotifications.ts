@@ -20,6 +20,12 @@ export const POLL_INTERVAL_MS = 60_000;
  */
 export const HIDDEN_POLL_INTERVAL_MS = 5 * 60_000;
 
+/**
+ * How long a counter question may take: questions go one at a time, so one that never answers
+ * would otherwise hold back every later one.
+ */
+export const COUNT_TIMEOUT_MS = 15_000;
+
 /** What the account's channel says when a notice is delivered (core#493): nothing but that. */
 export const DELIVERED_EVENT = 'site-notification.delivered';
 
@@ -68,6 +74,8 @@ const loading = ref(false);
 const failed = ref(false);
 let pollers = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
+// One listener for the whole page too, so a return to the tab asks once
+let visibilityListener: (() => void) | null = null;
 // One subscription for the whole page, however many bells it has
 let realtimeScope: EffectScope | null = null;
 let live = false;
@@ -76,6 +84,12 @@ let lastAskedAt = 0;
 // Bumped by every look (markSeen, core#800). An answer to a request sent before the latest look
 // carries the counters from before it, and would bring the old number back until the next poll
 let looks = 0;
+// One counter question at a time, so an older answer never overwrites a newer one: a question
+// asked meanwhile (a delivered notice, real time back) asks once more when it ends
+let counting: Promise<void> | null = null;
+let countAgain = false;
+// Which run of questions `counting` belongs to, so a run cut short by a reset never forgets the next
+let countingRun = 0;
 
 function readNumber(value: unknown): number | null {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -107,10 +121,14 @@ function applyCounts(
     return true;
 }
 
-async function getJson(url: string): Promise<Record<string, unknown>> {
+async function getJson(
+    url: string,
+    signal: AbortSignal | null = null
+): Promise<Record<string, unknown>> {
     const response = await fetch(url, {
         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
+        signal,
     });
     if (!response.ok) {
         throw new Error(`${url} answered ${response.status}`);
@@ -119,37 +137,66 @@ async function getJson(url: string): Promise<Record<string, unknown>> {
     return (await response.json()) as Record<string, unknown>;
 }
 
-function onVisibilityChange(routes: ReturnType<typeof useRoutes>): () => void {
-    return () => {
-        if (document.visibilityState === 'visible') {
-            void refresh(routes);
-        }
-    };
-}
-
 function isHidden(): boolean {
     return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
 
 /**
  * Ask for the counter. A hidden tab asks only when told to (a notice delivered in real time, or
- * the few-minutes question): its tab title shows the count (core#672).
+ * the few-minutes question): its tab title shows the count (core#672). One question at a time:
+ * asked while one is on its way, it asks once more after it, and resolves with the last answer.
  */
-async function refresh(
+function refresh(
     routes: ReturnType<typeof useRoutes>,
     { evenHidden = false }: { evenHidden?: boolean } = {}
 ): Promise<void> {
     if (isHidden() && !evenHidden) {
-        return;
+        return Promise.resolve();
+    }
+    if (counting !== null) {
+        countAgain = true;
+
+        return counting;
     }
 
+    const run = ++countingRun;
+    counting = (async (): Promise<void> => {
+        try {
+            do {
+                countAgain = false;
+                await fetchCount(routes);
+            } while (countAgain && run === countingRun);
+        } finally {
+            if (run === countingRun) {
+                counting = null;
+            }
+        }
+    })();
+
+    return counting;
+}
+
+async function fetchCount(routes: ReturnType<typeof useRoutes>): Promise<void> {
     lastAskedAt = Date.now();
     const look = looks;
+    const controller = new AbortController();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
 
     try {
-        applyCounts(await getJson(routes.notifications.count), look);
+        const body = await Promise.race([
+            getJson(routes.notifications.count, controller.signal),
+            new Promise<never>((_resolve, reject) => {
+                timeout = setTimeout(() => {
+                    controller.abort();
+                    reject(new Error('The counter did not answer in time'));
+                }, COUNT_TIMEOUT_MS);
+            }),
+        ]);
+        applyCounts(body, look);
     } catch {
-        // Offline, signed out in another tab or rate limited: keep the last count
+        // Offline, signed out in another tab, rate limited or too slow: keep the last count
+    } finally {
+        clearTimeout(timeout);
     }
 }
 
@@ -288,16 +335,17 @@ export function useSiteNotifications(): UseSiteNotificationsReturn {
             );
             watch(status, (now, before) => {
                 live = now === 'live';
-                // Back after a drop: a notice may have arrived meanwhile
-                if (live && before === 'offline') {
-                    void refresh(routes);
+                // Live at last (the first time, or back after a drop through «connecting» or
+                // «offline»): a notice may have arrived before the channel listened. A hidden
+                // tab asks too, for its title, since the timer rests while live
+                if (live && before !== 'live') {
+                    void refresh(routes, { evenHidden: true });
                 }
             });
         });
     }
 
     function startPolling(): () => void {
-        const listener = onVisibilityChange(routes);
         pollers++;
         if (pollers === 1) {
             timer = setInterval(() => {
@@ -311,20 +359,25 @@ export function useSiteNotifications(): UseSiteNotificationsReturn {
                 }
             }, POLL_INTERVAL_MS);
             listenInRealTime();
+            visibilityListener = (): void => {
+                if (document.visibilityState === 'visible') {
+                    void refresh(routes);
+                }
+            };
+            document.addEventListener('visibilitychange', visibilityListener);
         }
-        document.addEventListener('visibilitychange', listener);
+
+        let stopped = false;
 
         return () => {
-            document.removeEventListener('visibilitychange', listener);
+            // Only once per start, so the other bell of the page keeps its timer
+            if (stopped) {
+                return;
+            }
+            stopped = true;
             pollers = Math.max(0, pollers - 1);
             if (pollers === 0) {
-                if (timer !== null) {
-                    clearInterval(timer);
-                    timer = null;
-                }
-                realtimeScope?.stop();
-                realtimeScope = null;
-                live = false;
+                stopPolling();
             }
         };
     }
@@ -345,6 +398,20 @@ export function useSiteNotifications(): UseSiteNotificationsReturn {
     };
 }
 
+function stopPolling(): void {
+    if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+    }
+    realtimeScope?.stop();
+    realtimeScope = null;
+    live = false;
+    if (visibilityListener !== null) {
+        document.removeEventListener('visibilitychange', visibilityListener);
+        visibilityListener = null;
+    }
+}
+
 /** Only for tests: forget the shared state between them. */
 export function resetSiteNotificationsState(): void {
     unread.value = 0;
@@ -353,13 +420,10 @@ export function resetSiteNotificationsState(): void {
     loading.value = false;
     failed.value = false;
     pollers = 0;
-    if (timer !== null) {
-        clearInterval(timer);
-        timer = null;
-    }
-    realtimeScope?.stop();
-    realtimeScope = null;
-    live = false;
+    stopPolling();
     lastAskedAt = 0;
     looks = 0;
+    counting = null;
+    countAgain = false;
+    countingRun++;
 }

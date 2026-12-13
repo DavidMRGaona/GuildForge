@@ -7,10 +7,12 @@ import NotificationBell from '../NotificationBell.vue';
 import en from '@/locales/en';
 import es from '@/locales/es';
 import {
+    COUNT_TIMEOUT_MS,
     DELIVERED_EVENT,
     HIDDEN_POLL_INTERVAL_MS,
     POLL_INTERVAL_MS,
     resetSiteNotificationsState,
+    useSiteNotifications,
 } from '@/composables/useSiteNotifications';
 import { resetRealtimeConnection, setRealtimeClientFactory } from '@/utils/realtime/connection';
 import type {
@@ -528,6 +530,52 @@ describe('NotificationBell', () => {
         wrapper.unmount();
     });
 
+    it('asks once on return to the tab, however many bells the page has', async () => {
+        fetchMock.mockImplementation(async () => jsonResponse({ unread: 4 }));
+        const desktop = mountBell();
+        const narrow = mountBell();
+
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flushPromises();
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        desktop.unmount();
+        narrow.unmount();
+    });
+
+    it('keeps asking for the other bell when one stops twice', async () => {
+        vi.useFakeTimers();
+        fetchMock.mockImplementation(async () => jsonResponse({ unread: 4 }));
+        const desktop = mountBell();
+        const narrow = mountBell();
+        const stop = useSiteNotifications().startPolling();
+        stop();
+        stop();
+        desktop.unmount();
+
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        narrow.unmount();
+    });
+
+    it('gives up on a counter question that never answers and asks again later', async () => {
+        vi.useFakeTimers();
+        fetchMock
+            .mockReturnValueOnce(new Promise<Response>(() => undefined))
+            .mockImplementation(async () => jsonResponse({ unread: 8, unseen: 8 }));
+        const wrapper = mountBell();
+
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(COUNT_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS - COUNT_TIMEOUT_MS);
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(wrapper.get('[data-testid="notification-badge"]').text()).toBe('8');
+        wrapper.unmount();
+    });
+
     it('stops asking once unmounted', async () => {
         vi.useFakeTimers();
         fetchMock.mockImplementation(async () => jsonResponse({ unread: 5 }));
@@ -630,18 +678,99 @@ describe('NotificationBell', () => {
             wrapper.unmount();
         });
 
+        it('asks for the counter once when it first turns live', async () => {
+            fetchMock.mockImplementation(async () => jsonResponse({ unread: 4, unseen: 2 }));
+            const wrapper = mountBell();
+            await goLive();
+
+            // A notice may have arrived between drawing the page and subscribing
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(fetchMock).toHaveBeenCalledWith('/avisos/contador', expect.anything());
+            expect(wrapper.get('[data-testid="notification-badge"]').text()).toBe('2');
+            wrapper.unmount();
+        });
+
+        it.each([
+            ['only through «connecting»', 'connecting'],
+            ['through «offline»', 'unavailable'],
+        ] as const)(
+            'asks again when it is back after a drop %s',
+            async (_label, dropState: RealtimeConnectionState) => {
+                fetchMock.mockImplementation(async () => jsonResponse({ unread: 3 }));
+                const wrapper = mountBell();
+                await goLive();
+                expect(fetchMock).toHaveBeenCalledTimes(1);
+
+                fetchMock.mockImplementation(async () => jsonResponse({ unread: 6, unseen: 6 }));
+                stateListeners.forEach((listener) => listener(dropState));
+                await flushPromises();
+                expect(fetchMock).toHaveBeenCalledTimes(1);
+
+                await goLive();
+
+                expect(fetchMock).toHaveBeenCalledTimes(2);
+                expect(wrapper.get('[data-testid="notification-badge"]').text()).toBe('6');
+                wrapper.unmount();
+            }
+        );
+
+        it('catches up in a hidden tab too, for its title', async () => {
+            fetchMock.mockImplementation(async () => jsonResponse({ unread: 3 }));
+            const wrapper = mountBell();
+            await goLive();
+            hideTab();
+
+            fetchMock.mockImplementation(async () => jsonResponse({ unread: 5, unseen: 5 }));
+            stateListeners.forEach((listener) => listener('connecting'));
+            await goLive();
+
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            expect(wrapper.get('[data-testid="notification-badge"]').text()).toBe('5');
+            wrapper.unmount();
+        });
+
+        it('never lets an older counter answer overwrite a newer one', async () => {
+            let release: (value: Response) => void = () => undefined;
+            fetchMock
+                .mockImplementationOnce(async () => jsonResponse({ unread: 3 }))
+                .mockReturnValueOnce(
+                    new Promise<Response>((resolve) => {
+                        release = resolve;
+                    })
+                )
+                .mockImplementation(async () => jsonResponse({ unread: 5, unseen: 5 }));
+            const wrapper = mountBell();
+            await goLive();
+
+            events.get(DELIVERED_EVENT)?.({});
+            // Notices delivered while the first question is on its way ask once more after it
+            events.get(DELIVERED_EVENT)?.({});
+            events.get(DELIVERED_EVENT)?.({});
+            await flushPromises();
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+
+            release(jsonResponse({ unread: 4, unseen: 4 }));
+            await flushPromises();
+
+            expect(fetchMock).toHaveBeenCalledTimes(3);
+            expect(wrapper.get('[data-testid="notification-badge"]').text()).toBe('5');
+            wrapper.unmount();
+        });
+
         it('skips the minute question while live and asks again once it is not', async () => {
             vi.useFakeTimers();
             fetchMock.mockImplementation(async () => jsonResponse({ unread: 3 }));
             const wrapper = mountBell();
             await goLive();
+            // Turning live asks once; then the timer rests
+            expect(fetchMock).toHaveBeenCalledTimes(1);
 
-            await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
-            expect(fetchMock).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
 
             stateListeners.forEach((listener) => listener('unavailable'));
             await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
-            expect(fetchMock).toHaveBeenCalledWith('/avisos/contador', expect.anything());
+            expect(fetchMock).toHaveBeenCalledTimes(2);
             wrapper.unmount();
         });
 
