@@ -130,7 +130,8 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
 
         $body = MessageBody::fromInput($body);
 
-        $entry = DB::transaction(function () use ($writerId, $conversation, $body): MessagingEntryModel {
+        $caughtUp = false;
+        $entry = DB::transaction(function () use ($writerId, $conversation, $body, &$caughtUp): MessagingEntryModel {
             $row = $this->locked($conversation);
             // Leaving or being removed between the check and the lock
             $participant = $this->accountParticipant($row->id, $writerId);
@@ -171,6 +172,10 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         });
 
         $this->notifyMessage($entry->conversation_id, $entry->number, $writerId);
+        // Replying having read everything reads its notices in the writer's bell too
+        if ($caughtUp) {
+            $this->markNoticesRead($writerId, $entry->conversation_id);
+        }
 
         return $this->presenter->present($writer, [$entry])[0];
     }
@@ -269,6 +274,9 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         }
 
         $this->leaveAs($userId, $conversation);
+
+        // Nothing of it stays unread in their bell (after the commit: a failing bell never undoes leaving)
+        $this->markNoticesRead($userId, $conversation->value);
     }
 
     /**
@@ -312,9 +320,6 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             ]);
             $row->forceFill(['last_number' => $number])->save();
         });
-
-        // Nothing of it stays unread in their bell (after the commit: a failing bell never undoes leaving)
-        $this->markNoticesRead($userId, $conversation->value);
     }
 
     public function deleteMessage(Authenticatable $actor, string $entryId): EntryDTO

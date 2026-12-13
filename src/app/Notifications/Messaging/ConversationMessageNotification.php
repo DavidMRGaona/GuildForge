@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Notifications\Messaging;
 
+use App\Domain\Messaging\Enums\EntryKind;
+use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -32,6 +34,18 @@ final class ConversationMessageNotification extends ConversationNotification
 
     protected function stillWanted(string $userId): bool
     {
+        // Deleted or hidden by the moderation in the meantime: nothing to tell
+        $message = MessagingEntryModel::query()
+            ->where('conversation_id', $this->conversationId)
+            ->where('number', $this->number)
+            ->where('kind', EntryKind::Message->value)
+            ->whereNull('deleted_at')
+            ->whereNull('hidden_at')
+            ->exists();
+        if (! $message) {
+            return false;
+        }
+
         // Read in the meantime: nothing to tell
         $readThrough = DB::table('messaging_reads')
             ->where('conversation_id', $this->conversationId)

@@ -24,6 +24,7 @@ use App\Notifications\Messaging\ConversationAddedNotification;
 use App\Notifications\Messaging\ConversationMessageNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Mockery;
 use Tests\TestCase;
 
@@ -272,6 +273,58 @@ final class MessageNoticesTest extends TestCase
         $this->assertFalse($notices->canMute($outsider, $id));
         $this->expectException(ConversationNotFoundException::class);
         $notices->mute($outsider, $id);
+    }
+
+    public function test_while_impersonating_the_muted_list_names_no_conversation(): void
+    {
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $id = $this->messages->start($ana, 'Partida secreta', [$this->handle($luis)], 'Hola');
+        app(ConversationNoticesInterface::class)->mute($luis, $id);
+        $this->assertCount(1, app(MailSubjectMuteServiceInterface::class)->mutedFor($luis));
+
+        $impersonation = Mockery::mock(ImpersonationContextInterface::class);
+        $impersonation->allows('isActive')->andReturnTrue();
+        $this->app->instance(ImpersonationContextInterface::class, $impersonation);
+
+        $this->assertSame([], app(MailSubjectMuteServiceInterface::class)->mutedFor($luis));
+    }
+
+    public function test_replying_having_read_everything_reads_the_writers_own_notices(): void
+    {
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $id = $this->messages->start($ana, null, [$this->handle($luis)], 'Hola');
+        $this->messages->post($luis, $id, 'Buenas');
+        $this->assertNull($this->bellRow($id, $ana)->read_at);
+
+        // Ana answers from the inbox without opening the thread first: nothing was read
+        $this->messages->post($ana, $id, 'Sin leer');
+        $this->assertNull($this->bellRow($id, $ana)->read_at);
+
+        $this->messages->markRead($ana, $id, 3);
+        $this->messages->post($luis, $id, 'Otra');
+        $this->messages->markRead($ana, $id, 3);
+        $this->messages->post($ana, $id, 'Leído todo');
+        $this->assertSame(0, SiteNotificationModel::query()->where('user_id', $ana->id)->whereNull('read_at')->count());
+    }
+
+    public function test_an_author_without_a_public_name_takes_nobodys_claim(): void
+    {
+        Notification::fake();
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        $id = $this->messages->start($ana, null, [$this->handle($luis)], 'Hola');
+        $this->messages->markRead($luis, $id, 1);
+
+        Queue::fake();
+        $this->messages->post($ana, $id, 'Otra');
+        $ana->forceFill(['display_name' => null])->save();
+        (new NotifyConversationEntryJob($id->value, 2, (string) $ana->id))->handle(app(MessagingReads::class));
+
+        Notification::assertSentToTimes($luis, ConversationMessageNotification::class, 1);
+        // The claim is still there for a notice that can be sent
+        $this->assertTrue(app(MessagingReads::class)->claimNotice($id->value, (string) $luis->id, 2));
     }
 
     private function bellRow(ConversationId $id, UserModel $user): SiteNotificationModel

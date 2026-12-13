@@ -51,6 +51,29 @@ final class MessagingReads
             ->update(['notified_through' => $number]) === 1;
     }
 
+    /**
+     * Give back a claim whose notice could not be sent, so the next message tells the reader:
+     * only while nothing claimed after it.
+     */
+    public function releaseNotice(string $conversationId, string $userId, int $number, ?int $previous): void
+    {
+        DB::table('messaging_reads')
+            ->where('conversation_id', $conversationId)
+            ->where('user_id', $userId)
+            ->where('notified_through', $number)
+            ->update(['notified_through' => $previous]);
+    }
+
+    public function notifiedThrough(string $conversationId, string $userId): ?int
+    {
+        $value = DB::table('messaging_reads')
+            ->where('conversation_id', $conversationId)
+            ->where('user_id', $userId)
+            ->value('notified_through');
+
+        return is_numeric($value) ? (int) $value : null;
+    }
+
     public function readThrough(string $conversationId, string $userId): int
     {
         return (int) DB::table('messaging_reads')

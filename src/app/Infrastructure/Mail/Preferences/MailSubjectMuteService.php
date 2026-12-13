@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Mail\Preferences;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
@@ -11,6 +12,7 @@ use App\Domain\Mail\Repositories\MailSubjectMuteRepositoryInterface;
 use App\Domain\Mail\ValueObjects\MutedMailSubject;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationRepositoryInterface;
 use App\Domain\ValueObjects\UserId;
+use App\Infrastructure\Messaging\Services\ConversationMailSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 
 final readonly class MailSubjectMuteService implements MailSubjectMuteServiceInterface
@@ -19,11 +21,22 @@ final readonly class MailSubjectMuteService implements MailSubjectMuteServiceInt
         private MailSubjectMuteRepositoryInterface $mutes,
         private SiteNotificationRepositoryInterface $siteNotifications,
         private MailDigestItemRepositoryInterface $digestItems,
+        private ImpersonationContextInterface $impersonation,
     ) {}
 
     public function mutedFor(object $user): array
     {
-        return $user instanceof UserModel ? $this->mutes->mutedFor(UserId::fromString($user->id)) : [];
+        if (! $user instanceof UserModel) {
+            return [];
+        }
+
+        $muted = $this->mutes->mutedFor(UserId::fromString($user->id));
+
+        // A muted conversation names its title or the people in it (core#904): nothing of private
+        // messages shows while somebody impersonates the person
+        return $this->impersonation->isActive()
+            ? array_values(array_filter($muted, static fn (MutedMailSubject $subject): bool => $subject->type !== ConversationMailSubject::TYPE))
+            : $muted;
     }
 
     public function isMuted(object $user, MailSubjectDTO $subject): bool

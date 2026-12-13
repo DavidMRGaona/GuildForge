@@ -52,7 +52,7 @@ Cuando alguien te escribe recibes **un aviso por conversación hasta que la leas
 
 Por privacidad, los avisos nunca llevan el texto de los mensajes: ni el correo, ni la campana, ni las notificaciones del dispositivo. Solo dicen quién te ha escrito y, si la conversación tiene título, cuál.
 
-Puedes elegir cómo te llegan en **Ajustes de la cuenta → Avisos**, en el tipo **Mensajes privados**: por correo, en la campana o en tus dispositivos.
+Puedes elegir cómo te llegan en **Ajustes de la cuenta → Avisos**, en el tipo **Mensajes privados**: por correo, en la campana o, si el sitio lo permite, en tus dispositivos.
 
 ### Silenciar una conversación
 

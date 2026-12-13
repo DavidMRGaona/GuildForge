@@ -48,24 +48,29 @@ final class NotifyConversationEntryJob implements ShouldQueue
             ->whereNull('hidden_at')
             ->exists();
 
-        if (! $message) {
+        // A notice that would be dropped on delivery never takes a reader's claim
+        $author = UserModel::query()->whereNull('anonymized_at')->whereKey($this->authorId)->value('display_name');
+        if (! $message || ! is_string($author) || trim($author) === '') {
             return;
         }
 
         foreach ($this->readers() as $userId) {
-            if (! $reads->claimNotice($this->conversationId, $userId, $this->number)) {
-                continue;
-            }
-
             // People only: the scope leaves bots out, and deactivated accounts are not found
             $reader = UserModel::query()->whereNull('anonymized_at')->find($userId);
             if (! $reader instanceof UserModel) {
                 continue;
             }
 
+            $previous = $reads->notifiedThrough($this->conversationId, $userId);
+            if (! $reads->claimNotice($this->conversationId, $userId, $this->number)) {
+                continue;
+            }
+
             try {
                 $reader->notify(new ConversationMessageNotification($this->conversationId, $this->number, $this->authorId));
             } catch (Throwable $exception) {
+                // Not sent: the claim goes back, so the next message tells them
+                $reads->releaseNotice($this->conversationId, $userId, $this->number, $previous);
                 Log::warning('A private message notice could not be sent.', [
                     'conversation_id' => $this->conversationId,
                     'user_id' => $userId,
