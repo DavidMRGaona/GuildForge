@@ -13,6 +13,7 @@ const ENTRIES = [
     '@/components/layout/ModuleSlot.vue',
     '@/components/layout/ProfileSection.vue',
     '@/components/layout/SiteBlock.vue',
+    '@/components/messaging/ConversationThread.vue',
     '@/components/ui/BaseButton.vue',
     '@/components/ui/BaseCard.vue',
     '@/components/ui/BotBadge.vue',
