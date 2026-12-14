@@ -6,14 +6,17 @@ namespace Tests\Feature\Http\Middleware;
 
 use App\Http\Middleware\AllowCameraOnThisPage;
 use App\Http\Middleware\PanelPermissionsPolicy;
+use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Pages\Page;
+use Filament\Resources\Resource as FilamentResource;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Filament\AdminPanel;
 use Tests\Support\Filament\CameraFixturePage;
+use Tests\Support\Filament\CameraFixtureResource;
 use Tests\TestCase;
 
 /**
@@ -133,11 +136,31 @@ final class AllowCameraOnThisPageTest extends TestCase
     public function test_a_panel_page_declaring_it_in_its_route_middleware_opens_the_camera(): void
     {
         $this->registerPanelPage(CameraFixturePage::class);
+        $this->assertTrue(Route::has('filament.admin.pages.camera-fixture'));
         $this->actingAs(UserModel::factory()->admin()->create());
 
         $this->get('/admin/camera-fixture')
             ->assertOk()
             ->assertHeader('Permissions-Policy', self::OPEN);
+    }
+
+    public function test_resource_pages_declaring_it_open_the_camera_and_the_list_keeps_it_closed(): void
+    {
+        // The real case: a scanner on the create and edit pages of a module's resource
+        $this->registerPanelResource(CameraFixtureResource::class);
+        $this->assertTrue(Route::has('filament.admin.resources.camera-things.create'));
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $thing = TagModel::factory()->create();
+
+        $this->get('/admin/camera-things/create')
+            ->assertOk()
+            ->assertHeader('Permissions-Policy', self::OPEN);
+        $this->get("/admin/camera-things/{$thing->getKey()}/edit")
+            ->assertOk()
+            ->assertHeader('Permissions-Policy', self::OPEN);
+        $this->get('/admin/camera-things')
+            ->assertOk()
+            ->assertHeader('Permissions-Policy', self::CLOSED);
     }
 
     public function test_a_page_class_that_declares_it_but_is_not_registered_has_no_route(): void
@@ -175,9 +198,31 @@ final class AllowCameraOnThisPageTest extends TestCase
             ->prefix($panel->getPath())
             ->name("filament.{$panel->getId()}.")
             ->group(function () use ($panel, $page): void {
+                // The page names its own route `pages.<slug>`
                 Route::middleware($panel->getAuthMiddleware())
-                    ->name('pages.')
                     ->group(fn () => $page::registerRoutes($panel));
+            });
+
+        Route::getRoutes()->refreshNameLookups();
+    }
+
+    /**
+     * Registers a resource the way the panel registers its own (its pages through Filament's own
+     * page registration), for a resource the panel does not list.
+     *
+     * @param  class-string<FilamentResource>  $resource
+     */
+    private function registerPanelResource(string $resource): void
+    {
+        $panel = AdminPanel::get();
+
+        Route::middleware($panel->getMiddleware())
+            ->prefix($panel->getPath())
+            ->name("filament.{$panel->getId()}.")
+            ->group(function () use ($panel, $resource): void {
+                // The resource names its own routes `resources.<slug>.<page>`
+                Route::middleware($panel->getAuthMiddleware())
+                    ->group(fn () => $resource::registerRoutes($panel));
             });
 
         Route::getRoutes()->refreshNameLookups();

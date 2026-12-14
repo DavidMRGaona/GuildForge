@@ -2,7 +2,7 @@
 
 The core closes the camera on every page: the site (`SecurityHeadersMiddleware`) and the panel (`PanelPermissionsPolicy`, first in the panel's middleware) send `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, so the browser refuses `getUserMedia()` without asking. Both take the value from one place, `AllowCameraOnThisPage::permissionsPolicy()`. Before core#929 the panel sent no `Permissions-Policy` at all, so any panel page could ask for the camera; it now follows the same rule as the site. A page that really needs the camera (reading a barcode with the phone, for instance a scanner that fills an inventory form) declares it, and only its answers carry `camera=(self)`. For the rest of the module SDK, see the [module development guide](./README.md).
 
-Requirement: set `requires.core` in `module.json` to the core release that introduces it (the one with core#929). On an older core the class does not exist, so a page naming it fails to load, and the site keeps refusing the camera.
+Requirement: set `requires.core` in `module.json` to the core release that introduces it (the one with core#929). On an older core the page class still loads (`AllowCameraOnThisPage::class` is only a name), but every request to a page declaring it answers 500, because Laravel cannot resolve the middleware class or the `camera` alias.
 
 ## What changes
 
