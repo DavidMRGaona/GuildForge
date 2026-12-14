@@ -10,14 +10,14 @@ use Filament\Navigation\NavigationGroup;
 use Tests\TestCase;
 
 /**
- * The sidebar groups: only the core's, in PanelNavigationGroup order (core#409, #429).
+ * The sidebar groups: only the core's, in PanelNavigationGroup order (core#409, #429; «Asociación», core#928).
  */
 final class PanelNavigationGroupsTest extends TestCase
 {
     public function test_core_groups_come_in_enum_order(): void
     {
         $this->assertSame(
-            ['Contenido', 'Actividades', 'Comunicación', 'Personas', 'Sitio web', 'Catálogos', 'Sistema'],
+            ['Contenido', 'Actividades', 'Comunicación', 'Personas', 'Asociación', 'Sitio web', 'Catálogos', 'Sistema'],
             $this->labels(PanelNavigationGroups::build()),
         );
     }
@@ -34,6 +34,7 @@ final class PanelNavigationGroupsTest extends TestCase
             ['Actividades', false],
             ['Comunicación', false],
             ['Personas', false],
+            ['Asociación', false],
             ['Sitio web', false],
             ['Catálogos', true],
             ['Sistema', true],

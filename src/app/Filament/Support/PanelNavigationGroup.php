@@ -20,6 +20,7 @@ enum PanelNavigationGroup: string implements HasLabel
     case Activities = 'activities';
     case Communication = 'communication';
     case People = 'people';
+    case Association = 'association';
     case Site = 'site';
     case Catalogues = 'catalogues';
     case System = 'system';
