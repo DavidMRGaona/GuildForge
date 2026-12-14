@@ -27,6 +27,7 @@ use App\Filament\Support\PanelSidebarMode;
 use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\AuthenticatePanel;
 use App\Http\Middleware\EnsureSessionPassedTwoFactor;
+use App\Http\Middleware\PanelPermissionsPolicy;
 use App\Http\Middleware\RedirectImpersonatedAccountWithoutPanelAccess;
 use App\Infrastructure\Impersonation\ImpersonatedName;
 use App\Infrastructure\Impersonation\ImpersonationContext;
@@ -119,6 +120,8 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets($this->discoverModuleWidgets())
             ->middleware([
+                // The site's Permissions-Policy: the camera only on pages that declare it (core#929)
+                PanelPermissionsPolicy::class,
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,

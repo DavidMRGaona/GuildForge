@@ -55,6 +55,8 @@ Reading uploaded `.csv` and `.xlsx` files into rows of text (for imports) and wr
 
 Letting the pages frame players of other services (a video, a post) is covered in [Content Security Policy](./content-security-policy.md): register the exact https origins for `frame-src`; without any, it stays `'self'`.
 
+Opening the phone's camera on one page (a barcode scanner) is covered in [Camera](./camera.md): declare `AllowCameraOnThisPage` (alias `camera`) on that page alone; every other page keeps `camera=()`.
+
 Mirroring accounts and roles in another system is covered in [Account and role events](./account-events.md): the domain events the core dispatches when an account is anonymized, deactivated or restored, and when roles or role permissions change.
 
 Letting people choose which of the module's mail they receive is covered in [Mail categories](./mail-categories.md): declare the categories, mark each notification and notify the account with `$user->notify()`.

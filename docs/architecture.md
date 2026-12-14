@@ -1187,6 +1187,8 @@ X-Frame-Options: DENY                    -> Prevents clickjacking
 X-Content-Type-Options: nosniff          -> Prevents MIME type sniffing
 Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=(self)
+    -> camera=(self) only on pages that declare AllowCameraOnThisPage (alias camera, core#929);
+       the panel, outside the web group, gets this header alone from PanelPermissionsPolicy
 Strict-Transport-Security: max-age=31536000; includeSubDomains  -> sent on HTTPS requests only
 Content-Security-Policy:
     default-src 'self'

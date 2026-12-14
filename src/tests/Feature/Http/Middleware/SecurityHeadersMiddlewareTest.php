@@ -52,11 +52,8 @@ final class SecurityHeadersMiddlewareTest extends TestCase
         $response = $this->get('/test-security-headers');
 
         $response->assertStatus(200);
-        $policy = $response->headers->get('Permissions-Policy');
-        $this->assertNotNull($policy);
-        $this->assertStringContainsString('camera=()', $policy);
-        $this->assertStringContainsString('microphone=()', $policy);
-        $this->assertStringContainsString('geolocation=(self)', $policy);
+        // The camera only opens on pages that declare it (AllowCameraOnThisPage, core#929)
+        $response->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
     }
 
     public function test_it_adds_content_security_policy_header(): void
