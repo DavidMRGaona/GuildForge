@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\AllowCameraOnThisPage;
 use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\BlockBotsMiddleware;
 use App\Http\Middleware\BlockSiteWritesWhenImpersonatingReadOnly;
@@ -73,6 +74,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             'registration.enabled' => EnsureRegistrationIsEnabled::class,
             'login.enabled' => EnsureLoginIsEnabled::class,
             'bot-protection' => BlockBotsMiddleware::class,
+            AllowCameraOnThisPage::ALIAS => AllowCameraOnThisPage::class,
             EnsureEmailIsVerifiedWhenRequired::ALIAS => EnsureEmailIsVerifiedWhenRequired::class,
         ]);
     })
