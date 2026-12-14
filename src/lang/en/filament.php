@@ -24,6 +24,7 @@ return [
         'activities' => 'Activities',
         'communication' => 'Communication',
         'people' => 'People',
+        'association' => 'Association',
         'site' => 'Website',
         'catalogues' => 'Catalogues',
         'system' => 'System',

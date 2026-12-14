@@ -24,6 +24,7 @@ return [
         'activities' => 'Actividades',
         'communication' => 'Comunicación',
         'people' => 'Personas',
+        'association' => 'Asociación',
         'site' => 'Sitio web',
         'catalogues' => 'Catálogos',
         'system' => 'Sistema',

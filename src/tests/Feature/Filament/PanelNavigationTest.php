@@ -6,6 +6,7 @@ namespace Tests\Feature\Filament;
 
 use App\Filament\Pages\KnowledgeBasePage;
 use App\Filament\Resources\HeroSlideResource;
+use App\Filament\Support\PanelNavigationGroup;
 use App\Filament\Support\PlainLabel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Facades\Filament;
@@ -61,9 +62,35 @@ final class PanelNavigationTest extends TestCase
     public function test_the_panel_registers_only_the_core_groups(): void
     {
         $this->assertSame(
-            ['Contenido', 'Actividades', 'Comunicación', 'Personas', 'Sitio web', 'Catálogos', 'Sistema'],
+            ['Contenido', 'Actividades', 'Comunicación', 'Personas', 'Asociación', 'Sitio web', 'Catálogos', 'Sistema'],
             array_keys(AdminPanel::get()->getNavigationGroups()),
         );
+    }
+
+    /**
+     * Module entries for the association's own records (members, inventory) name the group with its label (core#928).
+     */
+    public function test_an_entry_naming_the_association_group_sits_between_people_and_the_website(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        Filament::setCurrentPanel('admin');
+        $panel = AdminPanel::get();
+        $panel->navigationItems([
+            NavigationItem::make('Association item')->group(PanelNavigationGroup::Association->getLabel())->url('/association'),
+        ]);
+
+        $tree = [];
+        foreach ($panel->getNavigation() as $group) {
+            $tree[PlainLabel::of($group->getLabel())] = collect($group->getItems())
+                ->map(static fn (NavigationItem $item): string => PlainLabel::of($item->getLabel()))
+                ->values()
+                ->all();
+        }
+
+        $this->assertSame(['Association item'], $tree['Asociación']);
+        $labels = array_keys($tree);
+        $this->assertSame(array_search('Personas', $labels, true) + 1, array_search('Asociación', $labels, true));
+        $this->assertSame(array_search('Asociación', $labels, true) + 1, array_search('Sitio web', $labels, true));
     }
 
     public function test_admin_sees_the_core_entries_grouped_by_task(): void
