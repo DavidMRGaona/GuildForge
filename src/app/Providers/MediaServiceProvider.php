@@ -10,6 +10,7 @@ use App\Application\Media\Services\MediaDeletionServiceInterface;
 use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaFileReleaserInterface;
 use App\Application\Media\Services\MediaIndexerInterface;
+use App\Application\Media\Services\MediaOriginalsInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Application\Media\Services\MediaUrlExtractorInterface;
 use App\Domain\Knowledge\Enums\GuideSource;
@@ -30,6 +31,7 @@ use App\Filament\Media\Sources\RichTextMediaSource;
 use App\Filament\Media\Sources\SiteSettingsMediaSource;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
 use App\Infrastructure\Media\Cloudinary\CloudinaryMediaCatalog;
+use App\Infrastructure\Media\Cloudinary\CloudinaryMediaOriginals;
 use App\Infrastructure\Media\Cloudinary\DeferredMediaCatalog;
 use App\Infrastructure\Media\Listeners\SyncMediaLibraryOnModuleChange;
 use App\Infrastructure\Media\Observers\RefreshMediaUsagesObserver;
@@ -51,6 +53,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Cloudinary\Cloudinary;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -81,6 +84,16 @@ final class MediaServiceProvider extends ServiceProvider
                     $app->make(MediaFileIdResolverInterface::class),
                     $app->make(ImpersonationContextInterface::class),
                 ),
+            ),
+        );
+        // The stored bytes of those files, read and replaced in place by media:strip-metadata (core#962)
+        $this->app->bind(
+            MediaOriginalsInterface::class,
+            static fn ($app): MediaOriginalsInterface => new CloudinaryMediaOriginals(
+                static fn (): Cloudinary => new Cloudinary(config('filesystems.disks.images.url') ?? config('cloudinary.cloud_url')),
+                $app->make(MediaFileIdResolverInterface::class),
+                $app->make(ImpersonationContextInterface::class),
+                $app->make(HttpFactory::class),
             ),
         );
         // Not a singleton: it takes the bus dispatcher at resolution time, so Bus::fake() reaches it

@@ -426,6 +426,8 @@ Cloudinary handles image storage, transformation, and delivery.
 | `IMAGE_OPTIMIZATION_MAX_HEIGHT` | `2048` |
 | `IMAGE_OPTIMIZATION_QUALITY` | `85` |
 
+Uploaded JPEG, PNG and WebP images are stored without EXIF (GPS position included), IPTC and XMP, whatever these settings say (core#962). Images stored by an earlier version keep theirs until `php artisan media:strip-metadata` cleans them: run it once without `--apply` to see how many there are, back up the Cloudinary folder of the site, then run it with `--apply` (`--folder=` and `--limit=` split the work; it resumes where it stopped). Details in [Media sources → Image metadata](./modules/media-sources.md#image-metadata).
+
 The `DeletesCloudinaryImages` trait automatically deletes old Cloudinary images when the fields configured in `$cloudinaryImageFields` are updated.
 
 **After deploying a new core version, run `php artisan media:sync`** (`docker exec guildforge_app php artisan media:sync`, or the **Actualizar** button of **Contenido → Biblioteca de medios**). The media library shows an image only while its index rows were written by the version of each source running now (core#837): until the first sync after a new release, every image of the core sources is listed with the «Imagen oculta» placeholder and is not offered in «Elegir de la biblioteca». The daily sync settles it if nobody runs it. Module updates from the panel queue it on their own.
