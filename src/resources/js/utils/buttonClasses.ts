@@ -56,3 +56,5 @@ export function buttonClasses(options: ButtonClassOptions = {}): string {
         .filter((part) => part !== '')
         .join(' ');
 }
+
+// CI check for front-end-only changes: this pull request is closed without merging
