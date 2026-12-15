@@ -196,13 +196,20 @@ Categories group guides by area, by what the person wants to do, not by module: 
 | event-registrations | `events-and-games` | `activities` |
 | tournaments | `tournaments` | `activities` |
 | venue-bookings | `venue` | `activities` |
-| memberships | `membership` | its own category (fees fit no core one) |
+| memberships | `membership` | `memberships`, its own (fees fit no core category) |
+| inventory | none | `inventory`, its own (the association's belongings fit no core category) |
+| contacts | none | `activities` |
 | surveys | `community` | `content` |
 | announcements | `community` | `content` |
+| forum | `community`; `events-and-games` (table topics), `campaigns` (campaign spaces) | `content` |
+| achievements | `community` | `users-and-roles` (what is granted to people) |
+| newsletter | `community` | `site-settings` |
+| link-page | none | `content` |
 | cookie-consent | `account` (cookie preferences) | `site-settings` |
-| channel-notifications | `account`, only if people subscribe to something | `site-settings` |
+| channel-notifications | none (`account` if people ever subscribe to something) | `site-settings` |
 
-- `activities` is the panel category for running the guild's activities: tables, campaigns, registrations, tournaments and bookings.
+- `activities` is the panel category for running the guild's activities: tables, campaigns, registrations, tournaments, bookings and the contacts and agreements behind them.
+- A forum guide about a module's own space goes where that module's guides are: table topics next to the tables, campaign spaces next to the campaigns.
 - `content` is for what editors publish; `site-settings` for modules that are only configured.
 - A guide about a module's settings page goes in the same category as the guides on managing it: people look for the reminder settings next to the tables, not under `modules`, which is for installing, enabling and updating modules.
 - A new module follows the same rule. It defines its own category only when no core one fits, and never one per module just to group its guides.
