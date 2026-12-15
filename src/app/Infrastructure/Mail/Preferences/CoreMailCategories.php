@@ -11,6 +11,7 @@ use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\Messaging\Services\ConversationReaderInterface;
 use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
 use App\Application\Proposals\Services\ProposalEligibilityServiceInterface;
+use App\Application\SystemErrors\Services\SystemErrorsInterface;
 use App\Domain\Messaging\Enums\MessagingOpenTo;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
@@ -54,6 +55,8 @@ final class CoreMailCategories
 
     /** Reported private messages, to whoever holds `messages.moderate` (core#906). */
     public const string MESSAGE_REPORTS = 'core.message-reports';
+
+    public const string SYSTEM_ERRORS = 'core.system-errors';
 
     private static function mayHaveProposals(object $user): bool
     {
@@ -162,6 +165,16 @@ final class CoreMailCategories
                 // The same permission that picks who gets MessageReportedNotification
                 audience: static fn (object $user): bool => app(AuthorizationServiceInterface::class)->can($user, 'messages.moderate'),
                 icon: 'flag',
+                site: true,
+            ),
+            MailCategoryDTO::optional(
+                key: self::SYSTEM_ERRORS,
+                section: 'mail.preferences.sections.site_management',
+                label: 'mail.preferences.categories.system_errors.label',
+                description: 'mail.preferences.categories.system_errors.description',
+                // The same permission that picks who gets the server error notices (core#955)
+                audience: static fn (object $user): bool => app(AuthorizationServiceInterface::class)->can($user, SystemErrorsInterface::PERMISSION),
+                icon: 'triangle-alert',
                 site: true,
             ),
         ]);

@@ -27,7 +27,7 @@ final readonly class PermissionCatalog
     private const array CORE_TABS = [
         'content' => ['events', 'articles', 'galleries', 'hero_slides', 'tags', 'menu_items', 'footer', 'pages', 'knowledge', 'media'],
         'users' => ['users', 'profiles', 'messages', 'roles', 'bots'],
-        'site' => ['settings', 'updates', 'mail', 'modules', 'dashboard', 'analytics'],
+        'site' => ['settings', 'updates', 'system_errors', 'mail', 'modules', 'dashboard', 'analytics'],
     ];
 
     public function __construct(

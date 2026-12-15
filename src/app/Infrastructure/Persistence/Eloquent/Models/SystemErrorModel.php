@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Persistence\Eloquent\Models;
+
+use App\Domain\SystemErrors\Enums\SystemErrorNotice;
+use App\Domain\SystemErrors\Enums\SystemErrorStatus;
+use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+
+/**
+ * A server error grouped by fingerprint (core#955). Written by the recorder through a connection of
+ * its own (SystemErrorDatabase); read and changed through this model on the default connection.
+ *
+ * @property string $id
+ * @property string $fingerprint
+ * @property string $exception_class
+ * @property string $file
+ * @property int $line
+ * @property string $module
+ * @property string|null $context_type route, job or command
+ * @property string|null $context
+ * @property int $occurrences
+ * @property int $summarized_occurrences
+ * @property SystemErrorStatus $status
+ * @property SystemErrorNotice|null $pending_notice
+ * @property Carbon|null $notified_at
+ * @property Carbon $first_seen_at
+ * @property Carbon $last_seen_at
+ * @property Carbon|null $status_changed_at
+ */
+final class SystemErrorModel extends Model
+{
+    use HasUuids;
+    use StoresInstantsInStorageTimezone;
+
+    public $timestamps = false;
+
+    protected $table = 'system_errors';
+
+    protected $fillable = [
+        'fingerprint',
+        'exception_class',
+        'file',
+        'line',
+        'module',
+        'context_type',
+        'context',
+        'occurrences',
+        'summarized_occurrences',
+        'status',
+        'pending_notice',
+        'notified_at',
+        'first_seen_at',
+        'last_seen_at',
+        'status_changed_at',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'line' => 'integer',
+            'occurrences' => 'integer',
+            'summarized_occurrences' => 'integer',
+            'status' => SystemErrorStatus::class,
+            'pending_notice' => SystemErrorNotice::class,
+            'notified_at' => 'datetime',
+            'first_seen_at' => 'datetime',
+            'last_seen_at' => 'datetime',
+            'status_changed_at' => 'datetime',
+        ];
+    }
+}

@@ -38,6 +38,7 @@ return [
         'messages' => 'Private messages',
         'bots' => 'Bots',
         'analytics' => 'Analytics',
+        'system_errors' => 'Server errors',
     ],
 
     'actions' => [
@@ -168,9 +169,15 @@ return [
         'analytics' => [
             'configure' => 'Configure usage analytics',
         ],
+        'system_errors' => [
+            'view' => 'See server errors and get their notices',
+        ],
     ],
 
     'permission_descriptions' => [
+        'system_errors' => [
+            'view' => 'See the panel\'s «Errores» page (what fails, how often and in which module, never the error\'s text), mark errors as resolved or ignore them, and get the notice of each new error.',
+        ],
         'messages' => [
             'moderate' => 'See the copy of reported private messages, hide them and withdraw private messages from an account. It never gives access to the conversations.',
         ],

@@ -51,4 +51,36 @@ final class ScheduleTest extends TestCase
                 && $event->expression === '0 0 * * *'
         ));
     }
+
+    public function test_server_error_notices_are_swept_every_five_minutes(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+
+        $this->assertTrue($events->contains(
+            fn (Event $event): bool => str_contains($event->command ?? '', 'system-errors:notify')
+                && $event->expression === '*/5 * * * *'
+                && $event->withoutOverlapping
+        ));
+    }
+
+    public function test_the_server_errors_summary_goes_daily_at_the_display_zones_hour(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+
+        $this->assertTrue($events->contains(
+            fn (Event $event): bool => str_contains($event->command ?? '', 'system-errors:summarize')
+                && $event->expression === '0 9 * * *'
+                && $event->timezone === config('app.display_timezone')
+        ));
+    }
+
+    public function test_old_server_errors_are_pruned_daily(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+
+        $this->assertTrue($events->contains(
+            fn (Event $event): bool => str_contains($event->command ?? '', 'system-errors:prune')
+                && $event->expression === '0 0 * * *'
+        ));
+    }
 }

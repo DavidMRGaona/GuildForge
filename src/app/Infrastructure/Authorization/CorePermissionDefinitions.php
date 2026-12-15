@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Authorization;
 
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
+use App\Application\SystemErrors\Services\SystemErrorsInterface;
 
 final class CorePermissionDefinitions
 {
@@ -340,6 +341,15 @@ final class CorePermissionDefinitions
                 label: __('authorization.permissions.settings.maintenance'),
                 resource: 'settings',
                 action: 'maintenance',
+            ),
+
+            // Server errors (core#955): no default role, granted by hand in the role editor
+            new PermissionDefinitionDTO(
+                key: SystemErrorsInterface::PERMISSION,
+                label: __('authorization.permissions.system_errors.view'),
+                resource: 'system_errors',
+                action: 'view',
+                description: __('authorization.permission_descriptions.system_errors.view'),
             ),
 
             // Updates

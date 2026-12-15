@@ -1602,4 +1602,43 @@ return [
             'description' => 'Cuando alguien denuncie un mensaje privado aparecerá aquí.',
         ],
     ],
+    'system_errors' => [
+        'title' => 'Errores',
+        'subheading' => 'Errores del servidor agrupados: dónde ocurren, cuántas veces y en qué módulo. El texto de cada error no se guarda aquí: está en el registro del servidor.',
+        'fields' => [
+            'error' => 'Error',
+            'status' => 'Estado',
+            'module' => 'Módulo',
+            'occurrences' => 'Veces',
+            'last_seen_at' => 'Última vez',
+            'first_seen_at' => 'Primera vez',
+            'context' => 'Dónde',
+            'status_changed_at' => 'Estado cambiado',
+        ],
+        'statuses' => [
+            'open' => 'Abierto',
+            'resolved' => 'Resuelto',
+            'ignored' => 'Ignorado',
+        ],
+        'contexts' => [
+            'route' => 'Ruta :name',
+            'job' => 'Tarea :name',
+            'command' => 'Orden :name',
+        ],
+        'actions' => [
+            'resolve' => 'Marcar como resuelto',
+            'resolved' => 'Error marcado como resuelto. Si vuelve a ocurrir, se abrirá y te llegará otro aviso.',
+            'ignore' => 'Ignorar',
+            'ignore_heading' => '¿Ignorar este error?',
+            'ignore_description' => 'Se seguirá contando, pero no volverá a avisar aunque se repita. Puedes volver a abrirlo cuando quieras.',
+            'ignored' => 'Error ignorado',
+            'reopen' => 'Volver a abrir',
+            'reopened' => 'Error abierto otra vez',
+            'gone' => 'No había nada que cambiar: el error ya estaba así o ya no existe.',
+        ],
+        'empty' => [
+            'heading' => 'No hay errores',
+            'description' => 'Cuando el servidor falle, el error aparecerá aquí.',
+        ],
+    ],
 ];

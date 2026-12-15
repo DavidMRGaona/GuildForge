@@ -46,6 +46,7 @@ final class SiteNotificationIcons
         'swords',
         'thumbs-up',
         'ticket',
+        'triangle-alert',
         'trophy',
         'user-plus',
         'users',

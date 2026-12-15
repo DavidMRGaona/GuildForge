@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Filament\Pages;
+
+use App\Application\SystemErrors\Services\SystemErrorRecorderInterface;
+use App\Application\SystemErrors\Services\SystemErrorsInterface;
+use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\SystemErrors\Enums\SystemErrorNotice;
+use App\Domain\SystemErrors\Enums\SystemErrorStatus;
+use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Pages\SystemErrorsPage;
+use App\Filament\Support\PanelNavigationGroup;
+use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Persistence\Eloquent\Models\SystemErrorModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\Testing\TestAction;
+use Filament\Tables\Columns\Column;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Livewire\Livewire;
+use RuntimeException;
+use Tests\Support\Authorization\CreatesUsersWithPermissions;
+use Tests\Support\SystemErrors\InteractsWithSystemErrors;
+use Tests\TestCase;
+
+/**
+ * «Errores» (core#955): only `system_errors.view`, open errors first, and marking them as resolved
+ * or ignored changes them for everybody (so never in a read-only impersonation).
+ */
+final class SystemErrorsPageTest extends TestCase
+{
+    use CreatesUsersWithPermissions;
+    use InteractsWithSystemErrors;
+    use RefreshDatabase;
+
+    private UserModel $watcher;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->clearSystemErrors();
+        $this->watcher = $this->editorWithPermissions([SystemErrorsInterface::PERMISSION]);
+    }
+
+    public function test_it_sits_in_system_with_its_slot_and_counts_open_errors(): void
+    {
+        $this->assertSame(PanelNavigationGroup::System->getLabel(), SystemErrorsPage::getNavigationGroup());
+        $this->assertSame(50, SystemErrorsPage::getNavigationSort());
+        $this->assertStringEndsWith('/admin/errores', SystemErrorsPage::getUrl());
+
+        $this->assertNull(SystemErrorsPage::getNavigationBadge());
+        $this->error();
+        $this->error(['status' => SystemErrorStatus::Ignored]);
+        $this->assertSame('1', SystemErrorsPage::getNavigationBadge());
+    }
+
+    public function test_it_needs_the_permission(): void
+    {
+        $this->actingAs(UserModel::factory()->editor()->create());
+        $this->get(SystemErrorsPage::getUrl())->assertForbidden();
+
+        $this->actingAs($this->watcher);
+        $this->get(SystemErrorsPage::getUrl())->assertOk()->assertSee('Errores');
+    }
+
+    public function test_the_list_shows_open_errors_by_default_and_filters_by_module(): void
+    {
+        $open = $this->error(['module' => 'forum']);
+        $resolved = $this->error(['status' => SystemErrorStatus::Resolved]);
+        $core = $this->error();
+        $this->actingAs($this->watcher);
+
+        Livewire::test(SystemErrorsPage::class)
+            ->assertCanSeeTableRecords([$open, $core])
+            ->assertCanNotSeeTableRecords([$resolved])
+            ->assertSee('app/Example.php:42')
+            ->filterTable('module', 'forum')
+            ->assertCanSeeTableRecords([$open])
+            ->assertCanNotSeeTableRecords([$core])
+            ->filterTable('status', SystemErrorStatus::Resolved->value)
+            ->filterTable('module', null)
+            ->assertCanSeeTableRecords([$resolved]);
+    }
+
+    public function test_marking_as_resolved_ignoring_and_reopening(): void
+    {
+        $error = $this->error(['pending_notice' => SystemErrorNotice::New]);
+        $this->actingAs($this->watcher);
+
+        Livewire::test(SystemErrorsPage::class)
+            ->callAction(TestAction::make('resolveError')->table($error))
+            ->assertNotified(__('filament.system_errors.actions.resolved'));
+        $error->refresh();
+        $this->assertSame(SystemErrorStatus::Resolved, $error->status);
+        $this->assertNull($error->pending_notice);
+        $this->assertNotNull($error->status_changed_at);
+
+        Livewire::test(SystemErrorsPage::class)
+            ->filterTable('status', SystemErrorStatus::Resolved->value)
+            ->callAction(TestAction::make('ignoreError')->table($error))
+            ->assertNotified(__('filament.system_errors.actions.ignored'));
+        $this->assertSame(SystemErrorStatus::Ignored, $error->refresh()->status);
+
+        Livewire::test(SystemErrorsPage::class)
+            ->filterTable('status', SystemErrorStatus::Ignored->value)
+            ->callAction(TestAction::make('reopenError')->table($error))
+            ->assertNotified(__('filament.system_errors.actions.reopened'));
+        $error->refresh();
+        $this->assertSame(SystemErrorStatus::Open, $error->status);
+        $this->assertSame($error->occurrences, $error->summarized_occurrences);
+    }
+
+    public function test_changes_are_refused_while_impersonating_in_read_only_mode(): void
+    {
+        $error = $this->error();
+        $this->watcher->forceFill(['display_name' => 'Marta'])->save();
+        $this->actingAs($this->watcher);
+        app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $this->watcher, ImpersonationMode::ReadOnly, 'log-id');
+
+        Livewire::test(SystemErrorsPage::class)
+            ->callAction(TestAction::make('resolveError')->table($error))
+            ->assertNotified(__('filament.impersonation_read_only.refused', ['name' => 'Marta']));
+
+        $this->assertSame(SystemErrorStatus::Open, $error->refresh()->status);
+    }
+
+    public function test_the_table_fits_and_keeps_its_actions_in_one_menu(): void
+    {
+        $this->actingAs($this->watcher);
+        $table = Livewire::test(SystemErrorsPage::class)->instance()->getTable();
+
+        $visibleFrom = array_map(static fn (Column $column): ?string => $column->getVisibleFrom(), $table->getColumns());
+        $this->assertSame([
+            'exception_class' => null,
+            'status' => null,
+            'module' => 'sm',
+            'occurrences' => 'md',
+            'last_seen_at' => 'sm',
+            'first_seen_at' => 'xl',
+            'context' => '2xl',
+            'status_changed_at' => '2xl',
+        ], $visibleFrom);
+
+        $actions = $table->getRecordActions();
+        $this->assertCount(1, $actions);
+        $this->assertInstanceOf(ActionGroup::class, $actions[0]);
+        $this->assertSame(
+            [RowDetailsAction::NAME, 'resolveError', 'ignoreError', 'reopenError'],
+            array_map(static fn (Action $action): string => $action->getName(), $actions[0]->getActions()),
+        );
+    }
+
+    public function test_the_page_never_shows_an_errors_message(): void
+    {
+        $this->actingAs($this->watcher);
+        app(SystemErrorRecorderInterface::class)
+            ->reported(new RuntimeException('failed for secret@example.com'));
+
+        Livewire::test(SystemErrorsPage::class)
+            ->assertSee(RuntimeException::class)
+            ->assertDontSee('secret@example.com');
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function error(array $attributes = []): SystemErrorModel
+    {
+        $now = Carbon::now();
+
+        return SystemErrorModel::query()->create([
+            'fingerprint' => hash('sha256', uniqid('', true)),
+            'exception_class' => RuntimeException::class,
+            'file' => 'app/Example.php',
+            'line' => 42,
+            'module' => 'core',
+            'context_type' => 'route',
+            'context' => 'events.show',
+            'occurrences' => 3,
+            'summarized_occurrences' => 1,
+            'status' => SystemErrorStatus::Open,
+            'first_seen_at' => $now,
+            'last_seen_at' => $now,
+            ...$attributes,
+        ]);
+    }
+}
