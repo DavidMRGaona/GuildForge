@@ -7,7 +7,7 @@ declare(strict_types=1);
  * separate machines at the same time.
  *
  * Usage, from the host's src/ directory:
- *   php ../.github/scripts/phpunit-part.php [--configuration=<phpunit.xml>] [--allow-empty] <part> <parts> <output.xml>
+ *   php ../.github/scripts/phpunit-part.php [--configuration=<phpunit.xml>] [--allow-empty] [--select=front] <part> <parts> <output.xml>
  *
  * The configuration is the core's phpunit.xml by default, or a module's
  * (--configuration=modules/<name>/phpunit.xml, run with the host's vendor/ like the suite itself).
@@ -22,6 +22,14 @@ declare(strict_types=1);
  * A part gets no files only when there are fewer files than parts. That is an error unless
  * --allow-empty is given (modules, some of which have only a few test files): the part then writes
  * no output, and removes an output left by an earlier run, so the caller runs nothing.
+ *
+ * --select=front keeps only the test files whose code reads the front end, before dealing them
+ * out: the ones that name its files or folders (resources/js, resources/css, resource_path('js…'),
+ * .vue and .ts files, locales/, public-api) or check Inertia pages (assertInertia, ->component(),
+ * which fail when the page's .vue file is missing). CI runs them for a diff that only changes the
+ * front end (ci-blocks.sh). The selection is worked out from the tests' code on every run, so a new
+ * test of that kind is picked up without touching anything. An empty selection is an error unless
+ * --allow-empty is given: in the core it would mean the patterns stopped matching.
  */
 
 function fail(string $message): never
@@ -30,16 +38,22 @@ function fail(string $message): never
     exit(1);
 }
 
-const USAGE = 'Usage: php ../.github/scripts/phpunit-part.php [--configuration=<phpunit.xml>] [--allow-empty] <part> <parts> <output.xml>';
+const USAGE = 'Usage: php ../.github/scripts/phpunit-part.php [--configuration=<phpunit.xml>] [--allow-empty] [--select=front] <part> <parts> <output.xml>';
+
+// What a test file's code holds when it reads the front end (see --select=front above)
+const FRONT_END_PATTERN = '~resources/(?:js|css)/|resource_path\(\s*[\'"](?:js|css)\b|\.(?:vue|ts)[\'"]|locales/|public-api|assertInertia|->component\(~';
 
 $configuration = 'phpunit.xml';
 $allowEmpty = false;
+$selectFront = false;
 $positional = [];
 foreach (array_slice(array_values(array_filter((array) ($_SERVER['argv'] ?? []), is_string(...))), 1) as $argument) {
     if (str_starts_with($argument, '--configuration=')) {
         $configuration = substr($argument, strlen('--configuration='));
     } elseif ($argument === '--allow-empty') {
         $allowEmpty = true;
+    } elseif ($argument === '--select=front') {
+        $selectFront = true;
     } elseif (str_starts_with($argument, '--')) {
         fail("Unknown option '{$argument}'. ".USAGE);
     } else {
@@ -119,6 +133,29 @@ if ($files === []) {
     fail("PHPUnit listed no test files with {$configuration}");
 }
 sort($files, SORT_STRING);
+
+if ($selectFront) {
+    $listed = count($files);
+    $files = array_values(array_filter($files, static function (string $file) use ($base): bool {
+        $code = file_get_contents($base.'/'.$file);
+        if ($code === false) {
+            fail("Could not read the test file {$file}");
+        }
+
+        return preg_match(FRONT_END_PATTERN, $code) === 1;
+    }));
+    if ($files === []) {
+        if (! $allowEmpty) {
+            fail("No test file of the {$listed} listed reads the front end: the patterns of --select=front no longer match anything, so they need updating");
+        }
+        if (file_exists($target) && ! unlink($target)) {
+            fail("Could not remove the {$output} of an earlier run");
+        }
+        echo "No test file of the {$listed} listed reads the front end, so it runs nothing\n";
+        exit(0);
+    }
+    echo count($files)." of {$listed} test files read the front end\n";
+}
 
 $selected = [];
 foreach ($files as $index => $file) {

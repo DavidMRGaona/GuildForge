@@ -31,6 +31,10 @@ jobs:
     outputs:
       reuse: ${{ steps.decide.outputs.reuse }}
       zones: ${{ steps.zones.outputs.zones }}
+      php: ${{ steps.blocks.outputs.php }}
+      suite: ${{ steps.blocks.outputs.suite }}
+      lint: ${{ steps.blocks.outputs.lint }}
+      parts: ${{ steps.blocks.outputs.parts }}
 
     steps:
       - uses: actions/checkout@v7
@@ -188,6 +192,59 @@ jobs:
           echo "zones=${zones}" >> "${GITHUB_OUTPUT}"
           echo "Storage zones ${zones}: ${reason}" | tee -a "${GITHUB_STEP_SUMMARY}"
 
+      # Which jobs the diff needs, from the paths it changes (.github/scripts/ci-blocks.sh says
+      # which path runs what). Jobs skip only on the literal false or none, so a failure here, or
+      # an answer that is not exactly what the script prints, runs every job. A diff that touches
+      # .github/ runs everything before the script is even asked, so a change to the rules never
+      # decides what tests it
+      - name: Decide the blocks
+        id: blocks
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set +e -uo pipefail
+
+          everything() {
+            printf 'php=true\nsuite=all\nlint=true\nmode=full\nsummary=everything: %s\n' "$1"
+          }
+
+          if [ "${EVENT}" = "schedule" ] || [ "${EVENT}" = "workflow_dispatch" ]; then
+            answer="$(everything "event ${EVENT}")"
+          elif ! base="$(git rev-parse --verify 'HEAD^1')" || ! files="$(git diff --name-only "${base}" HEAD)"; then
+            answer="$(everything "could not read the diff")"
+          elif grep -q '^\.github/' <<< "${files}"; then
+            answer="$(everything "the diff changes .github/")"
+          elif ! answer="$(bash .github/scripts/ci-blocks.sh <<< "${files}")"; then
+            answer="$(everything "ci-blocks.sh failed")"
+          fi
+
+          php="$(sed -n 's/^php=//p' <<< "${answer}")"
+          suite="$(sed -n 's/^suite=//p' <<< "${answer}")"
+          lint="$(sed -n 's/^lint=//p' <<< "${answer}")"
+          mode="$(sed -n 's/^mode=//p' <<< "${answer}")"
+          summary="$(sed -n 's/^summary=//p' <<< "${answer}")"
+          if ! [[ "${php}" =~ ^(true|false)$ && "${suite}" =~ ^(all|front|none)$ && "${lint}" =~ ^(true|false)$ && "${mode}" =~ ^(full|php|front|docs)$ ]]; then
+            php=true suite=all lint=true mode=full summary="everything: ci-blocks.sh gave an answer it should not"
+          fi
+
+          if [ "${suite}" = "front" ]; then
+            parts='[1]'
+          else
+            parts="$(jq -cn --argjson n "${TEST_PARTS}" '[range(1; $n + 1)]')"
+          fi
+
+          {
+            echo "php=${php}"
+            echo "suite=${suite}"
+            echo "lint=${lint}"
+            echo "parts=${parts}"
+          } >> "${GITHUB_OUTPUT}"
+          if [ -f "${RUNNER_TEMP}/tested-tree" ]; then
+            echo "blocks=${mode}" >> "${RUNNER_TEMP}/tested-tree"
+          fi
+          echo "Blocks: quality ${php}, suite ${suite}, lint ${lint} (${summary})" | tee -a "${GITHUB_STEP_SUMMARY}"
+
       # The tree this run tests, so the push to main after merging can tell whether it is the same
       - name: Record the tested tree
         if: ${{ github.event_name == 'pull_request' && steps.decide.outcome == 'success' }}
@@ -204,7 +261,7 @@ jobs:
   # services, so it starts with the parts below instead of holding them back
   quality:
     needs: gate
-    if: ${{ !cancelled() && needs.gate.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.gate.outputs.reuse != 'true' && needs.gate.outputs.php != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -220,13 +277,16 @@ jobs:
       - name: Check that the parts run every test once
         run: bash ../.github/scripts/check-phpunit-parts.sh "$TEST_PARTS"
 
+      - name: Check the rules that decide the blocks
+        run: bash ../.github/scripts/ci-blocks-test.sh
+
   # The suite in TEST_PARTS parts on as many machines, each part with one process per core, once
   # per storage zone the gate chose: UTC, as production and fresh installs store; Europe/Madrid
   # (sites not converted yet, and --reverse) weekly and when the diff touches the date base
   suite:
     name: suite (${{ matrix.storage }} storage, part ${{ matrix.part }})
     needs: gate
-    if: ${{ !cancelled() && needs.gate.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.gate.outputs.reuse != 'true' && needs.gate.outputs.suite != 'none' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -238,8 +298,9 @@ jobs:
       matrix:
         # Every zone when the gate gave none (its step failed)
         storage: ${{ fromJSON(needs.gate.outputs.zones || '["UTC","Europe/Madrid"]') }}
-        # 1 to TEST_PARTS (top of the file); the first step checks they agree
-        part: [1, 2]
+        # 1 to TEST_PARTS (top of the file) for the whole suite, a single part for the tests that
+        # read the front end; the first step checks they agree
+        part: ${{ fromJSON(needs.gate.outputs.parts || '[1, 2]') }}
 
     services:
       postgres:
@@ -273,10 +334,15 @@ jobs:
         env:
           JOBS: ${{ strategy.job-total }}
           ZONES: ${{ needs.gate.outputs.zones || '["UTC","Europe/Madrid"]' }}
+          PARTS: ${{ needs.gate.outputs.parts || '[1, 2]' }}
+          SELECTION: ${{ needs.gate.outputs.suite }}
         run: |
-          count="$(jq 'length' <<< "${ZONES}")"
-          if [ "${JOBS}" -ne $((count * TEST_PARTS)) ]; then
-            echo "::error::The matrix has ${JOBS} jobs; ${count} storage zones of ${TEST_PARTS} parts need $((count * TEST_PARTS))"
+          zones="$(jq 'length' <<< "${ZONES}")"
+          parts="$(jq 'length' <<< "${PARTS}")"
+          want="${TEST_PARTS}"
+          if [ "${SELECTION}" = "front" ]; then want=1; fi
+          if [ "${parts}" -ne "${want}" ] || [ "${JOBS}" -ne $((zones * parts)) ]; then
+            echo "::error::The matrix has ${JOBS} jobs of ${parts} parts; ${zones} storage zones of ${want} parts need $((zones * want))"
             exit 1
           fi
 
@@ -303,10 +369,19 @@ jobs:
           DB_USERNAME: guildforge
           DB_PASSWORD: secret
 
+      # The whole suite, or for a diff that only changes the front end the tests that read it
       - name: Select this part of the suite
         env:
           PART: ${{ matrix.part }}
-        run: php ../.github/scripts/phpunit-part.php "$PART" "$TEST_PARTS" phpunit.part.xml
+          PARTS: ${{ needs.gate.outputs.parts || '[1, 2]' }}
+          SELECTION: ${{ needs.gate.outputs.suite }}
+        run: |
+          count="$(jq 'length' <<< "${PARTS}")"
+          if [ "${SELECTION}" = "front" ]; then
+            php ../.github/scripts/phpunit-part.php --select=front "$PART" "$count" phpunit.part.xml
+          else
+            php ../.github/scripts/phpunit-part.php "$PART" "$count" phpunit.part.xml
+          fi
 
       # One process per core; Laravel creates a database per process (guildforge_test_test_1…),
       # which the service's POSTGRES_USER may do as the image makes it a superuser
@@ -323,10 +398,10 @@ jobs:
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
 
-  # The required check: passes only when the quality job and every part of the suite passed.
-  # always() so a cancelled or failed part fails it instead of skipping it, since the ruleset
-  # counts a skipped check as passed; it is skipped only when the gate reuses an earlier result,
-  # as every other job then is
+  # The required check: passes only when the quality job and every part of the suite passed, or
+  # were skipped because the gate said the diff does not need them. always() so a cancelled or
+  # failed part fails it instead of skipping it, since the ruleset counts a skipped check as
+  # passed; it is skipped only when the gate reuses an earlier result, as every other job then is
   test:
     needs: [gate, quality, suite]
     if: ${{ always() && needs.gate.outputs.reuse != 'true' }}
@@ -337,16 +412,26 @@ jobs:
         env:
           QUALITY: ${{ needs.quality.result }}
           SUITE: ${{ needs.suite.result }}
+          NEEDS_QUALITY: ${{ needs.gate.outputs.php }}
+          NEEDS_SUITE: ${{ needs.gate.outputs.suite }}
         run: |
-          echo "quality: ${QUALITY}, suite: ${SUITE}"
-          if [ "${QUALITY}" != "success" ] || [ "${SUITE}" != "success" ]; then
-            echo "::error::The quality job or a part of the suite did not pass"
+          echo "quality: ${QUALITY} (gate: ${NEEDS_QUALITY:-unknown}), suite: ${SUITE} (gate: ${NEEDS_SUITE:-unknown})"
+          quality_ok=false
+          suite_ok=false
+          if [ "${QUALITY}" = "success" ] || { [ "${QUALITY}" = "skipped" ] && [ "${NEEDS_QUALITY}" = "false" ]; }; then
+            quality_ok=true
+          fi
+          if [ "${SUITE}" = "success" ] || { [ "${SUITE}" = "skipped" ] && [ "${NEEDS_SUITE}" = "none" ]; }; then
+            suite_ok=true
+          fi
+          if [ "${quality_ok}" != true ] || [ "${suite_ok}" != true ]; then
+            echo "::error::The quality job or a part of the suite did not pass, and the gate did not skip it"
             exit 1
           fi
 
   lint:
     needs: gate
-    if: ${{ !cancelled() && needs.gate.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.gate.outputs.reuse != 'true' && needs.gate.outputs.lint != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
