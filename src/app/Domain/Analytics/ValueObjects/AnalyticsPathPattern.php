@@ -104,6 +104,57 @@ final readonly class AnalyticsPathPattern
         return $this->prefix;
     }
 
+    /**
+     * The path itself, or the one everything below is matched for a prefix (`/` for `/*`).
+     */
+    public function path(): string
+    {
+        return $this->path;
+    }
+
+    /**
+     * Whether some path matches both patterns.
+     */
+    public function overlaps(self $other): bool
+    {
+        if (! $this->prefix && ! $other->prefix) {
+            return $this->path === $other->path;
+        }
+
+        if (! $this->prefix) {
+            return $other->matches($this->path);
+        }
+
+        if (! $other->prefix) {
+            return $this->matches($other->path);
+        }
+
+        return $this->isWithin($this->path, $other->path) || $this->isWithin($other->path, $this->path);
+    }
+
+    /**
+     * Whether `$path` is `$base` or below it.
+     */
+    private function isWithin(string $path, string $base): bool
+    {
+        return $base === '/' || $path === $base || str_starts_with($path, $base.'/');
+    }
+
+    /**
+     * A segment that is an id or a token rather than words: a UUID, a long hexadecimal string, or a
+     * long opaque one mixing digits, capitals and small letters (slugs are written in small letters).
+     * The browser's tracker writes such segments as `*` (resources/js/utils/analytics/paths.ts).
+     */
+    public static function looksLikeIdentifier(string $segment): bool
+    {
+        $bare = (string) preg_replace('/\.[a-z0-9]{1,5}$/i', '', $segment);
+
+        return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $bare) === 1
+            || preg_match('/^[0-9a-f]{24,}$/iD', $bare) === 1
+            || (preg_match('/^[A-Za-z0-9_-]{24,}$/D', $bare) === 1
+                && preg_match('/\d/', $bare) === 1 && preg_match('/[A-Z]/', $bare) === 1 && preg_match('/[a-z]/', $bare) === 1);
+    }
+
     public function toString(): string
     {
         if (! $this->prefix) {

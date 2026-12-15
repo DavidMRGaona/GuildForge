@@ -37,9 +37,13 @@ use App\Infrastructure\Social\SocialLinkResolver;
 use App\Modules\ModuleLoader;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as IlluminateResponse;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Middleware;
+use Inertia\Support\Header as InertiaHeader;
 use Symfony\Component\HttpFoundation\Response;
 
 final class HandleInertiaRequests extends Middleware
@@ -64,7 +68,61 @@ final class HandleInertiaRequests extends Middleware
             return $next($request);
         }
 
-        return parent::handle($request, $next);
+        return $this->withoutAnalyticsOnErrors(parent::handle($request, $next));
+    }
+
+    /**
+     * An Inertia page answered with a status of 400 or more is never measured (core#942): its
+     * `analytics` prop is emptied once the status is known, whoever set it (a controller, a
+     * middleware inside this one, a module).
+     */
+    private function withoutAnalyticsOnErrors(Response $response): Response
+    {
+        if ($response->getStatusCode() < 400) {
+            return $response;
+        }
+
+        try {
+            if ($response instanceof JsonResponse && $response->headers->get(InertiaHeader::INERTIA) === 'true') {
+                $page = $response->getData(true);
+                if (is_array($page) && is_array($page['props'] ?? null) && ($page['props']['analytics'] ?? null) !== null) {
+                    $page['props']['analytics'] = null;
+                    $response->setData($page);
+                }
+
+                return $response;
+            }
+
+            if ($response instanceof IlluminateResponse && $response->original instanceof View) {
+                $page = $response->original->getData()['page'] ?? null;
+                if (is_array($page) && is_array($page['props'] ?? null) && ($page['props']['analytics'] ?? null) !== null) {
+                    $page['props']['analytics'] = null;
+                    // The view itself, so the response keeps it as its original (and renders it again)
+                    $response->setContent($response->original->with('page', $page));
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->logDebugError('withoutAnalyticsOnErrors', $e);
+        }
+
+        return $response;
+    }
+
+    /**
+     * The browser tracker's settings (core#942): null while off, excluded, asked not to track or
+     * impersonating, and on any failure.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function getAnalytics(Request $request): ?array
+    {
+        try {
+            return app(AnalyticsBrowserConfig::class)->forSite($request);
+        } catch (\Throwable $e) {
+            $this->logDebugError('getAnalytics', $e);
+
+            return null;
+        }
     }
 
     /**
@@ -143,7 +201,7 @@ final class HandleInertiaRequests extends Middleware
             'realtime' => fn (): ?array => $this->getRealtimeConfig($request),
             'webPush' => fn (): ?array => $this->getWebPushConfig($request),
             // Usage analytics (core#942): null while off, excluded, asked not to track or impersonating
-            'analytics' => fn (): ?array => app(AnalyticsBrowserConfig::class)->forSite($request),
+            'analytics' => fn (): ?array => $this->getAnalytics($request),
             // Unread private conversations for the header's envelope (core#902); null hides it
             'messaging' => fn (): ?array => $this->getMessaging($request),
             // Whether an enabled module is the cookie consent provider (core#700); lets the browser tell «no banner» from «not loaded yet»

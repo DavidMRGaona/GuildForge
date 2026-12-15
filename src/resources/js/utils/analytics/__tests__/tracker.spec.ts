@@ -300,6 +300,130 @@ describe('usage analytics tracker', () => {
         expect(sent).toHaveLength(0);
     });
 
+    describe('pages that replace the current one', () => {
+        function replaced(
+            url: string,
+            component: string,
+            analytics: AnalyticsSharedProps | null,
+            visitId: string,
+            partial = false
+        ): void {
+            fire('start', {
+                visit: { id: visitId, only: partial ? ['notices'] : [], except: [] },
+            });
+            fire('success', { page: { url, component, props: { analytics } }, visitId });
+        }
+
+        function visits(): Array<Record<string, unknown>> {
+            return sent
+                .filter((entry) => entry.type === 'event' && entry.payload.name === undefined)
+                .map((entry) => entry.payload);
+        }
+
+        it('counts a visit that replaces the page with another one', async () => {
+            navigate('/encuestas', 'Surveys/Index', CONFIG, 'initial');
+            replaced('/encuestas/tendencias?anio=2026', 'Surveys/Trends', CONFIG, 'v1');
+            await settle();
+
+            expect(visits().map((visit) => [visit.url, visit.referrer, visit.title])).toEqual([
+                ['/encuestas', '', 'Surveys/Index'],
+                ['/encuestas/tendencias', '/encuestas', 'Surveys/Trends'],
+            ]);
+        });
+
+        it('counts nothing for fresh data of the same page, nor for a partial reload', async () => {
+            navigate('/encuestas/tendencias', 'Surveys/Trends', CONFIG, 'initial');
+            replaced('/encuestas/tendencias?anio=2025', 'Surveys/Trends', CONFIG, 'v1');
+            replaced('/encuestas/tendencias', 'Surveys/Trends', CONFIG, 'v2', true);
+            await settle();
+
+            expect(visits()).toHaveLength(1);
+        });
+
+        it('lets navigate count the visits it handles, never twice', async () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            fire('navigate', {
+                page: {
+                    url: '/articulos',
+                    component: 'Articles/Index',
+                    props: { analytics: CONFIG },
+                },
+                type: 'visit',
+                visitId: 'v1',
+            });
+            fire('success', {
+                page: {
+                    url: '/articulos',
+                    component: 'Articles/Index',
+                    props: { analytics: CONFIG },
+                },
+                visitId: 'v1',
+            });
+            await settle();
+
+            expect(visits()).toHaveLength(2);
+        });
+
+        it('takes the new pseudonym and audience after signing out on the same page', async () => {
+            const guest = { ...CONFIG, pseudonym: 'b'.repeat(32), audience: 'guest' as const };
+            navigate('/', 'Home', CONFIG, 'initial');
+            replaced('/', 'Home', guest, 'logout');
+            await settle();
+
+            const identifies = sent.filter((entry) => entry.type === 'identify');
+            expect(identifies.map((entry) => entry.payload.id)).toEqual([
+                CONFIG.pseudonym,
+                guest.pseudonym,
+            ]);
+            expect(visits()).toHaveLength(2);
+            expect(sent.at(-1)?.payload).toMatchObject({ data: { audience: 'guest' } });
+        });
+    });
+
+    describe('Back and Forward', () => {
+        it('never sends the pseudonym or audience the history restores', async () => {
+            const guest = { ...CONFIG, pseudonym: 'b'.repeat(32), audience: 'guest' as const };
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            // Signing out answers with a new session
+            navigate('/', 'Home', guest);
+            // Back restores the page as it was, props of the closed session included
+            navigate('/eventos', 'Events/Index', CONFIG, 'history');
+            await settle();
+
+            expect(sent.filter((entry) => entry.type === 'identify').at(-1)?.payload.id).toBe(
+                guest.pseudonym
+            );
+            const last = sent.at(-1)?.payload;
+            expect(last).toMatchObject({ url: '/eventos', data: { audience: 'guest' } });
+            expect(JSON.stringify(sent.slice(2))).not.toContain(CONFIG.pseudonym as string);
+        });
+
+        it('sends nothing when the latest answer said nothing may be measured', async () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            // Impersonating from here on: the server answers null on a page that is measured
+            navigate('/articulos', 'Articles/Index', null);
+            await settle();
+            sent.length = 0;
+
+            navigate('/eventos', 'Events/Index', CONFIG, 'history');
+            await settle();
+
+            expect(sent).toHaveLength(0);
+        });
+
+        it('keeps measuring after a page that is never measured', async () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            navigate('/perfil', 'Profile/Show', null);
+            await settle();
+            sent.length = 0;
+
+            navigate('/eventos', 'Events/Index', CONFIG, 'history');
+            await settle();
+
+            expect(sent.at(-1)?.payload).toMatchObject({ url: '/eventos', referrer: '' });
+        });
+    });
+
     describe('heatmaps', () => {
         const HEATMAP = { ...CONFIG, recorderUrl: 'https://umami.example.org/recorder.js' };
 
@@ -397,6 +521,41 @@ describe('usage analytics tracker', () => {
             delete (window.history as unknown as Record<string, unknown>).replaceState;
             expect(window.history.pushState).toBe(pushState);
             app.remove();
+        });
+
+        it('counts the page after a form once: the full load does, the page Inertia draws does not', async () => {
+            vi.spyOn(fullNavigation, 'assign').mockImplementation(() => undefined);
+            window.history.replaceState(null, '', '/eventos');
+            navigate('/eventos', 'Events/Index', HEATMAP, 'initial');
+            await settle();
+            sent.length = 0;
+
+            fire('beforeUpdate', { page: { url: '/inscripciones/gracias' } });
+            fire('navigate', {
+                page: {
+                    url: '/inscripciones/gracias',
+                    component: 'Registrations/Thanks',
+                    props: { analytics: CONFIG },
+                },
+                type: 'visit',
+                visitId: 'v1',
+            });
+            await settle();
+
+            expect(sent).toHaveLength(0);
+
+            delete (window.history as unknown as Record<string, unknown>).pushState;
+            delete (window.history as unknown as Record<string, unknown>).replaceState;
+        });
+
+        it('never loads the recorder when the browser asks not to be tracked', async () => {
+            Object.defineProperty(navigator, 'doNotTrack', { value: '1', configurable: true });
+            window.history.replaceState(null, '', '/eventos');
+            navigate('/eventos', 'Events/Index', HEATMAP, 'initial');
+            await settle();
+
+            expect(scripts()).toHaveLength(0);
+            Object.defineProperty(navigator, 'doNotTrack', { value: null, configurable: true });
         });
 
         it('does nothing special without the recorder', async () => {

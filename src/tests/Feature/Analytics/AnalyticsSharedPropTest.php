@@ -9,10 +9,16 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Infrastructure\Analytics\AnalyticsBrowserConfig;
+use App\Infrastructure\Analytics\AnalyticsExclusions;
 use App\Infrastructure\Analytics\SessionAnalyticsVisitor;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Analytics\EnablesAnalytics;
@@ -101,6 +107,55 @@ final class AnalyticsSharedPropTest extends TestCase
         $target = UserModel::factory()->create();
         $this->actingAs($admin);
         $this->app->make(ImpersonationServiceInterface::class)->start($admin, $target, ImpersonationMode::Simulate);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->where('analytics', null));
+    }
+
+    public function test_nothing_while_impersonating_only_to_look(): void
+    {
+        $this->enableAnalytics();
+        $admin = UserModel::factory()->admin()->create();
+        $target = UserModel::factory()->create();
+        $this->actingAs($admin);
+        $this->app->make(ImpersonationServiceInterface::class)->start($admin, $target, ImpersonationMode::ReadOnly);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->where('analytics', null));
+    }
+
+    public function test_nothing_on_a_page_answered_with_an_error_status(): void
+    {
+        $this->enableAnalytics();
+        Route::get('/pagina-con-error', static fn (Request $request) => Inertia::render('Home')->toResponse($request)->setStatusCode(404))
+            ->middleware('web');
+
+        $html = $this->get('/pagina-con-error');
+        $html->assertNotFound();
+        $html->assertInertia(fn (Assert $page) => $page->component('Home')->where('analytics', null));
+        $this->assertStringNotContainsString(self::ANALYTICS_WEBSITE_ID, (string) $html->getContent());
+
+        $json = $this->get('/pagina-con-error', ['X-Inertia' => 'true', 'X-Inertia-Version' => $this->inertiaVersion()]);
+        $json->assertNotFound();
+        $this->assertArrayHasKey('analytics', $json->json('props'));
+        $this->assertNull($json->json('props.analytics'));
+        $this->assertStringNotContainsString(self::ANALYTICS_WEBSITE_ID, (string) $json->getContent());
+    }
+
+    public function test_a_page_marked_by_a_module_is_not_measured(): void
+    {
+        $this->enableAnalytics();
+        Route::get('/pagina-apartada', static function (Request $request) {
+            AnalyticsExclusions::exclude($request);
+
+            return Inertia::render('Home');
+        })->middleware('web');
+
+        $this->get('/pagina-apartada')->assertOk()->assertInertia(fn (Assert $page) => $page->where('analytics', null));
+    }
+
+    public function test_a_failing_tracker_configuration_leaves_the_prop_empty_and_the_page_working(): void
+    {
+        $this->enableAnalytics();
+        $this->app->bind(AnalyticsBrowserConfig::class, static fn () => throw new \RuntimeException('unavailable'));
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->where('analytics', null));
     }
@@ -205,6 +260,11 @@ final class AnalyticsSharedPropTest extends TestCase
         $this->enableAnalytics(['analytics.heatmap_paths' => '/']);
 
         $this->assertSame('https://umami.example.org/recorder.js', $this->analytics($this->get('/'))['recorderUrl'] ?? null);
+    }
+
+    private function inertiaVersion(): string
+    {
+        return (string) app(HandleInertiaRequests::class)->version(request());
     }
 
     /**

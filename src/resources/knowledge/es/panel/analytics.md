@@ -28,7 +28,7 @@ La analítica de uso cuenta qué páginas se visitan y qué partes de la web y d
 - Desde qué otra web llega la gente (solo el nombre de la web).
 - Si quien mira es un invitado, un miembro, un socio o alguien del equipo.
 
-Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia cada día y con cada sesión: con él no se puede saber quién es la persona ni enlazar un día con otro.
+Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia cada día y con cada sesión, y que nunca se envía junto a ningún dato de la cuenta.
 
 ## Qué no se mide nunca
 
@@ -45,7 +45,7 @@ En **Páginas con mapa de calor** escribe una ruta por línea:
 - `/eventos` para esa página.
 - `/eventos/*` para todas las páginas que cuelgan de ella (las fichas de los eventos, por ejemplo).
 
-En esas páginas Umami graba dónde se pulsa y hasta dónde se baja, y guarda grabaciones de la visita. Elige pocas páginas públicas. Cuántas visitas se graban y cuánto se oculta de cada página se ajusta en Umami: deja el enmascarado en el nivel más alto, que oculta todos los textos y formularios.
+En esas páginas Umami graba dónde se pulsa y hasta dónde se baja, y guarda grabaciones de la visita con la dirección completa. Elige pocas páginas públicas. El panel no deja guardar páginas que nunca se miden, perfiles públicos ni páginas cuya dirección lleve un identificador o un código. Cuántas visitas se graban y cuánto se oculta de cada página se ajusta en Umami: deja el enmascarado en el nivel más alto, que oculta todos los textos y formularios.
 
 > [!TIP]
 > Al salir de una página con mapa de calor, la siguiente se carga entera. Es normal: así deja de grabarse.

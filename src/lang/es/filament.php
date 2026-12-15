@@ -1537,7 +1537,11 @@ return [
         'heatmap_paths' => 'Páginas con mapa de calor',
         'heatmap_paths_help' => 'Una por línea: /eventos para esa página o /eventos/* para todas las que cuelgan de ella. Cuántas visitas se graban y cuánto se oculta de cada página se ajusta en Umami.',
         'invalid_path' => '«:path» no es una ruta válida: empieza por / y no lleva consulta (?) ni fragmento (#).',
-        'excluded_path' => '«:path» es una página que nunca se mide.',
+        'refused_path' => [
+            'excluded' => '«:path» incluye páginas que nunca se miden.',
+            'grouped' => '«:path» incluye perfiles públicos, que nunca se graban.',
+            'identifier' => '«:path» incluye direcciones con un identificador o un código, y el grabador las guardaría enteras.',
+        ],
         'too_many_paths' => 'Como mucho :max páginas.',
         'saved' => 'Ajustes guardados',
     ],

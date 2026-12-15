@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Support\Analytics;
 
+use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
-use App\Application\Services\SettingsServiceInterface;
 
 /**
  * Turns usage analytics on for a test (core#942): an example Umami installation and the panel's
@@ -45,8 +45,10 @@ trait EnablesAnalytics
 
     protected function switchAnalytics(bool $enabled, bool $measurePanel = true): void
     {
-        $settings = app(SettingsServiceInterface::class);
-        $settings->set(AnalyticsSettingsServiceInterface::ENABLED_KEY, $enabled ? '1' : '0');
-        $settings->set(AnalyticsSettingsServiceInterface::MEASURE_PANEL_KEY, $measurePanel ? '1' : '0');
+        // Through the service, so what the rest of the test reads is what was just saved
+        app(AnalyticsSettingsServiceInterface::class)->save(new AnalyticsSettingsDTO(
+            enabled: $enabled,
+            measurePanel: $measurePanel,
+        ));
     }
 }

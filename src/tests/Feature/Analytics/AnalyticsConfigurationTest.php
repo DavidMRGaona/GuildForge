@@ -7,8 +7,12 @@ namespace Tests\Feature\Analytics;
 use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use App\Providers\AnalyticsServiceProvider;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Analytics\EnablesAnalytics;
@@ -159,6 +163,45 @@ final class AnalyticsConfigurationTest extends TestCase
         ));
 
         $this->assertSame(['/foro'], $this->paths());
+    }
+
+    public function test_heatmap_pages_that_may_name_somebody_are_left_out_with_a_warning(): void
+    {
+        $log = Log::spy();
+        $this->enableAnalytics(['analytics.heatmap_paths' => '/, /miembros/*, /*, /eventos']);
+
+        $this->assertSame(['/', '/eventos'], $this->paths());
+        $this->assertSame(['/', '/eventos'], $this->paths());
+
+        $log->shouldHaveReceived('warning')
+            ->with('A heatmap page is left out: it may name somebody or something secret.', \Mockery::on(
+                static fn (array $context): bool => $context['path'] === '/miembros/*' && $context['reason'] === 'grouped' && $context['source'] === 'environment',
+            ))
+            ->once();
+    }
+
+    public function test_a_stored_heatmap_page_that_became_unsafe_is_left_out_too(): void
+    {
+        $this->enableAnalytics();
+        app(AnalyticsSettingsServiceInterface::class)->save(new AnalyticsSettingsDTO(enabled: true, heatmapPaths: ['/foro']));
+        config(['analytics.heatmap_paths' => null]);
+        Route::get('/foro/{id}', static fn (): string => 'x');
+        app(SettingsServiceInterface::class)->set(AnalyticsSettingsServiceInterface::HEATMAP_PATHS_KEY, "/foro/*\n/");
+        $this->app->forgetScopedInstances();
+
+        $this->assertSame(['/'], $this->paths());
+    }
+
+    public function test_an_incomplete_installation_is_reported_once_a_day(): void
+    {
+        $log = Log::spy();
+        $this->installAnalytics(['analytics.website_id' => 'not-a-uuid']);
+        $provider = new AnalyticsServiceProvider($this->app);
+
+        $provider->boot($this->configuration());
+        $provider->boot($this->configuration());
+
+        $log->shouldHaveReceived('warning')->with('A UMAMI_* setting is missing or invalid; usage analytics is off.', [])->once();
     }
 
     public function test_no_heatmap_page_while_off(): void

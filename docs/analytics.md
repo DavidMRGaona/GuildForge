@@ -2,7 +2,7 @@
 
 Usage analytics is optional per installation (core#942). With it, the site and the panel send their visits to [Umami](https://umami.is), self-hosted or in the cloud, so the dashboards there can tell which pages, modules and features are used and which are not. Without it nothing changes: no script loads, nothing is sent and the security policy stays as it is.
 
-What matters is behaviour, never who did what: visits carry no account, name, email, profile address or anything somebody wrote, and a pseudonym that changes every day links the visits of one browser within one day only.
+What matters is behaviour, not who did what: visits carry no account, name, email, profile address or anything somebody wrote, only a pseudonym that changes every day and is never sent with any data of the account.
 
 ## Turning it on
 
@@ -40,12 +40,12 @@ Umami keeps no data on a visit, so each visit goes with an event `page` carrying
 
 **Audience.** `guest` (nobody signed in), `member`, `socio` (association member, through `AssociationMembershipServiceInterface`) or `staff` (`admin.access`). A failing check counts as `member`.
 
-**Pseudonym.** Each browser session gets a random seed, kept in the session (never in a table and never in a cookie of its own); the pseudonym is an HMAC of the seed and the day in the display zone, with a key derived from `APP_KEY` for this use alone, cut to 32 hexadecimal characters. The browser hands it to Umami with `umami.identify()` (Umami's distinct id). Signing in keeps the seed, so the day's journey goes on; signing out empties the session and with it the seed; the next day gives another pseudonym. Dashboards can follow one browser within a day, never across days or back to a person.
+**Pseudonym.** Each browser session gets a random seed, kept in the session (never in a table and never in a cookie of its own); the pseudonym is an HMAC of the seed and the day in the display zone, with a key derived from `APP_KEY` for this use alone, cut to 32 hexadecimal characters. The browser hands it to Umami with `umami.identify()` (Umami's distinct id). Signing in keeps the seed, so the day's journey goes on; signing out empties the session and with it the seed; the next day gives another pseudonym. Umami can follow one browser within a day, and nothing it receives names the account. The installation itself could link them: with the database sessions driver the `sessions` row keeps the seed next to the account's `user_id`, so whoever holds the database and `APP_KEY` can work out an account's pseudonym for that day. That is the same trust as the rest of the site's data; the pseudonym only keeps the account out of Umami.
 
 **Never measured.**
 
 - Private messages (`/mensajes*`), account settings (`/perfil*`), notices (`/avisos*`), signing in with a code, email verification, password resets, mail links (unsubscribe and mute links name the account), the personal calendar feed, `/broadcasting/auth`, `/sw.js`, `/manifest.webmanifest`, `/up`. The list lives on the server (`AnalyticsExclusions`: route names and paths), which also hands it to the browser, whose tracker checks it again.
-- Error answers: they are not Inertia pages, and the maintenance page (503) is marked as excluded.
+- Error answers: Laravel's error pages are not Inertia pages, and an Inertia page answered with a status of 400 or more gets a null `analytics` prop, whoever set the status (`HandleInertiaRequests`).
 - Anything while impersonating, in either mode.
 - Anything from a browser that asks not to be tracked: `DNT: 1` or `Sec-GPC: 1` on the server, `navigator.doNotTrack` or `navigator.globalPrivacyControl` in the browser.
 - Performance and error reports of Umami's tracker (`data-performance`, `data-errors` stay off).
@@ -58,10 +58,20 @@ The tracker only sends from the host of `APP_URL` (`data-domains`): a copy of th
 
 Umami's heatmaps come from its session recorder (`recorder.js`, next to the tracker), which also stores replays of those visits. It loads only:
 
-- on the pages listed in *Analítica* → **Páginas con mapa de calor** (`UMAMI_HEATMAP_PATHS` until the page saves its own list, even an empty one): `/eventos` for that page, `/eventos/*` for every page below it, never a page that is never measured;
-- when the page was reached without query or fragment, since the recorder keeps the whole address.
+- on the pages listed in *Analítica* → **Páginas con mapa de calor** (`UMAMI_HEATMAP_PATHS` until the page saves its own list, even an empty one): `/eventos` for that page, `/eventos/*` for every page below it;
+- when the page was reached without query or fragment;
+- never when the browser asks not to be tracked.
 
-The recorder cannot be unloaded, so leaving a page that loaded it always loads the next page in full: links, Back and Forward and forms that land on another page (a form answered by the same page stays). It is not loaded again on the next page unless that page has a heatmap too.
+The recorder is a script of its own: it does not go through `data-before-send`, ignores `data-domains` and «do not track», and keeps the address as the browser shows it (`location.href`, query and fragment included) with every click and scroll, following `pushState`, `replaceState` and Back and Forward. None of the cleaning above reaches it. So a heatmap page must be one whose address names nobody and nothing secret, and the core refuses (`AnalyticsHeatmapRule`) any pattern that:
+
+- meets a page that is never measured, or `/*`;
+- meets a page measured as a group (public profiles);
+- has a segment that looks like an id or a token;
+- for a prefix, covers pages addressed by an id or a token: a route parameter named like one (`id`, `token`, `user`, `…_id`…), constrained to digits, hexadecimal or UUIDs, or bound to a model by its primary key.
+
+The panel refuses such a line when saving; one in `UMAMI_HEATMAP_PATHS` (or saved before a route changed) is left out with a warning in the log, once a day.
+
+The recorder cannot be unloaded, so leaving a page that loaded it always loads the next page in full: links, Back and Forward, and forms that land on another page (a form answered by the same page stays). A form's answer is drawn by Inertia before the full load starts, but hidden from the recorder (`rr-block` on the app's root) and with the address frozen, and only the full load counts as a visit. It is not loaded again on the next page unless that page has a heatmap too.
 
 How many visits are recorded and how much of each page is hidden is set in Umami, per website (recorder on, heatmaps, sample rates, mask level): leave the mask at `strict`, which hides every text and form field. The recorder needs nothing more from the security policy than the tracker (no worker, no `blob:`).
 
@@ -75,6 +85,8 @@ While analytics is on, the site's `script-src` gets the script's origin and `con
 
 Modules record a use from the browser with `trackUsage(name, data)` (`@/utils/analytics`, public API): a name of `[A-Za-z0-9_.:-]`, up to 50 characters, and flat data of short texts, numbers and booleans, never anything somebody wrote. The page's `module`, `page` and `audience` go with it. It does nothing while the page is not measured.
 
+A page that must never be measured, whatever its status, calls `AnalyticsExclusions::exclude($request)` (`App\Infrastructure\Analytics`) before rendering it; its `analytics` prop is then null.
+
 Code that will send events from the server reads who a request is with `AnalyticsVisitorInterface::current($request)` (`App\Application\Analytics\Services`): null when nothing about the request may be measured (off, «do not track», impersonating), otherwise an `AnalyticsVisitorDTO` with the pseudonym and the audience, plain values a job can carry.
 
 ## Changing Umami instance
@@ -85,4 +97,4 @@ Nothing in the code names a host: moving to another instance, self-hosted or in 
 
 Say it in the privacy policy (*Sitio web → Páginas legales*). An example to adapt:
 
-> Para saber qué partes de la web se usan, medimos las visitas con Umami, una herramienta de estadísticas sin cookies alojada por [quien la aloje]. No guardamos tu nombre, tu email ni nada que escribas. Para enlazar las páginas que visitas en un mismo día usamos un seudónimo que cambia cada día y no permite saber quién eres. En algunas páginas públicas se registra dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos. No medimos los mensajes privados, los ajustes de tu cuenta ni tus avisos, y si tu navegador pide «No rastrear» (Do Not Track o Global Privacy Control), no medimos nada.
+> Para saber qué partes de la web se usan, medimos las visitas con Umami, una herramienta de estadísticas sin cookies alojada por [quien la aloje]. A Umami no le enviamos tu nombre, tu email ni nada que escribas. Para enlazar las páginas que visitas en un mismo día usamos un seudónimo que cambia cada día y que nunca se envía junto a ningún dato de tu cuenta. En algunas páginas públicas se registra dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos. No medimos los mensajes privados, los ajustes de tu cuenta ni tus avisos, y si tu navegador pide «No rastrear» (Do Not Track o Global Privacy Control), no medimos nada.

@@ -15,7 +15,7 @@ use Illuminate\Routing\Router;
  * (they name the account), machine endpoints and any page marked as an error. One list on the
  * server, checked on every request and handed to the browser, whose tracker checks it again.
  */
-final readonly class AnalyticsExclusions
+final class AnalyticsExclusions
 {
     /** A request attribute: this answer is an error page (4xx, 5xx) rendered as a page */
     public const string ATTRIBUTE = 'analytics.excluded';
@@ -54,12 +54,19 @@ final readonly class AnalyticsExclusions
     /** Paths measured as one page: a public profile is never told apart from another */
     public const array GROUPED_PATHS = ['/miembros/*'];
 
+    /** @var array<string, list<string>> per process: routes only change with a deploy */
+    private static array $browserPatterns = [];
+
     public function __construct(
-        private Router $router,
+        private readonly Router $router,
     ) {}
 
     /**
-     * Marks an answer as an error page, so nothing of it is measured.
+     * Marks the answer to a request as never measured: an Inertia page answered with an error
+     * status (403, 404, 503…) from a middleware or a controller, or any page a module wants left
+     * out. Call it before the page is rendered; the shared prop `analytics` is then null. A page
+     * answered with a status of 400 or more is left out anyway (HandleInertiaRequests), so this is
+     * for what must never be measured whatever its status.
      */
     public static function exclude(Request $request): void
     {
@@ -88,6 +95,17 @@ final readonly class AnalyticsExclusions
      * @return list<string>
      */
     public function browserPatterns(): array
+    {
+        $routes = $this->router->getRoutes();
+        $key = spl_object_id($routes).'|'.count($routes->getRoutes());
+
+        return self::$browserPatterns[$key] ??= $this->collectBrowserPatterns();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function collectBrowserPatterns(): array
     {
         $patterns = self::PATHS;
 

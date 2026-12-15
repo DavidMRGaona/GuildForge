@@ -12,7 +12,7 @@ use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
-use App\Infrastructure\Analytics\AnalyticsExclusions;
+use App\Infrastructure\Analytics\AnalyticsHeatmapRule;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -155,7 +155,8 @@ final class AnalyticsSettings extends Page implements HasForms
     }
 
     /**
-     * One path per line, each a plain path or a prefix, never a page analytics leaves out.
+     * One path per line, each a plain path or a prefix, never a page that names somebody or
+     * something secret (AnalyticsHeatmapRule): Umami's recorder keeps whole addresses.
      */
     private function heatmapPathsRule(): Closure
     {
@@ -171,7 +172,7 @@ final class AnalyticsSettings extends Page implements HasForms
                 return;
             }
 
-            $excluded = AnalyticsPathPattern::listFrom(AnalyticsExclusions::PATHS);
+            $rule = app(AnalyticsHeatmapRule::class);
             foreach ($lines as $line) {
                 $pattern = AnalyticsPathPattern::tryFrom($line);
                 if (! $pattern instanceof AnalyticsPathPattern) {
@@ -180,9 +181,9 @@ final class AnalyticsSettings extends Page implements HasForms
                     return;
                 }
 
-                $probe = $pattern->isPrefix() ? rtrim(substr($pattern->toString(), 0, -2), '/').'/x' : $pattern->toString();
-                if (AnalyticsPathPattern::anyMatches($excluded, $probe)) {
-                    $fail(__('filament.analytics_settings.excluded_path', ['path' => $line]));
+                $refusal = $rule->refusal($pattern);
+                if ($refusal !== null) {
+                    $fail(__('filament.analytics_settings.refused_path.'.$refusal, ['path' => $line]));
 
                     return;
                 }

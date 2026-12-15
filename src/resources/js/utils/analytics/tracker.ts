@@ -65,6 +65,8 @@ interface MeasuredPage {
     component: string;
     module: string;
     audience: AnalyticsSharedProps['audience'];
+    /** Pseudonym and audience it was measured with */
+    who: string | null;
 }
 
 /** How the browser leaves a page in full; replaced in tests */
@@ -87,7 +89,22 @@ let identity: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 /** The path the recorder was loaded on; null while it is not loaded */
 let recorderPath: string | null = null;
+/** Leaving a recorded page: the next page loads in full, nothing more is sent from this one */
+let leaving = false;
+/**
+ * The settings of the server's latest answer, the only ones trusted for who is looking: the page
+ * the history restores after Back or Forward carries those of its own day and session. Null
+ * while nothing may be measured (off, «do not track», impersonating, an error page).
+ */
+let fresh: AnalyticsSharedProps | null = null;
+/** Visits whose page `navigate` handled; the others replaced the page (`success` handles them) */
+const navigatedVisits = new Set<string>();
+/** Partial reloads in flight: fresh data for the same page, never a visit */
+const partialVisits = new Set<string>();
 let started = false;
+
+/** Where a page comes from */
+type PageSource = 'initial' | 'visit' | 'history' | 'replace';
 
 function browserAsksNotToTrack(): boolean {
     const legacy = (window as unknown as { doNotTrack?: string }).doNotTrack;
@@ -273,8 +290,42 @@ function loadRecorder(settings: AnalyticsSharedProps): void {
     });
 }
 
-function onPage(page: Page, initial: boolean): void {
-    const settings = (page.props as { analytics?: AnalyticsSharedProps | null }).analytics ?? null;
+function identityOf(settings: AnalyticsSharedProps): string | null {
+    return settings.pseudonym === null ? null : `${settings.pseudonym}|${settings.audience}`;
+}
+
+/**
+ * What the server's answer says about who is looking. A page left out of analytics answers null
+ * too, and keeps who was looking; any other null stops measuring until an answer says otherwise.
+ */
+function trustServer(page: Page, settings: AnalyticsSharedProps | null): void {
+    if (settings !== null) {
+        fresh = settings;
+
+        return;
+    }
+
+    const path = new URL(page.url, window.location.origin).pathname;
+    if (fresh === null || analyticsPath(path, window.location.origin, fresh) !== null) {
+        fresh = null;
+    }
+}
+
+function onPage(page: Page, source: PageSource, partial = false): void {
+    if (leaving) {
+        return;
+    }
+
+    const own = (page.props as { analytics?: AnalyticsSharedProps | null }).analytics ?? null;
+    let settings: AnalyticsSharedProps | null;
+    if (source === 'history') {
+        // Never the restored props' pseudonym or audience: those of the server's latest answer
+        settings = fresh === null ? null : { ...fresh, recorderUrl: own?.recorderUrl ?? null };
+    } else {
+        trustServer(page, own);
+        settings = own;
+    }
+
     config = settings;
 
     const origin = window.location.origin;
@@ -290,12 +341,30 @@ function onPage(page: Page, initial: boolean): void {
         return;
     }
 
+    if (
+        source === 'replace' &&
+        current !== null &&
+        (partial ||
+            (current.path === path &&
+                current.component === page.component &&
+                current.who === identityOf(settings)))
+    ) {
+        // The same page with fresh data: no new visit
+        current = { ...current, audience: settings.audience, who: identityOf(settings) };
+
+        return;
+    }
+
     current = {
         path,
-        referrer: initial ? analyticsReferrer(document.referrer, origin, settings) : previousPath,
+        referrer:
+            source === 'initial'
+                ? analyticsReferrer(document.referrer, origin, settings)
+                : previousPath,
         component: page.component,
         module: getModuleForPage(page.component) ?? 'core',
         audience: settings.audience,
+        who: identityOf(settings),
     };
     previousPath = path;
 
@@ -308,6 +377,8 @@ function onPage(page: Page, initial: boolean): void {
  * Stops whatever the recorder would see next and loads the address in full.
  */
 function leaveRecordedPage(url: string): void {
+    // The page Inertia still draws is never counted: the full load of the next one is
+    leaving = true;
     // Neither Inertia nor the recorder changes the address any more: the next page loads in full
     history.pushState = (): void => undefined;
     history.replaceState = (): void => undefined;
@@ -326,7 +397,33 @@ export function startUsageAnalytics(): void {
     started = true;
 
     router.on('navigate', (event) => {
-        onPage(event.detail.page, event.detail.type === 'initial');
+        const { page, type, visitId } = event.detail;
+        if (visitId !== undefined) {
+            navigatedVisits.add(visitId);
+        }
+
+        onPage(page, type);
+    });
+
+    router.on('start', (event) => {
+        const visit = event.detail.visit;
+        if (visit.only.length > 0 || visit.except.length > 0) {
+            partialVisits.add(visit.id);
+        }
+    });
+
+    // A visit that replaces the page (`replace`, or an answer at the same address, such as signing
+    // out from the page one is on) fires no `navigate`
+    router.on('success', (event) => {
+        const { page, visitId } = event.detail;
+        if (visitId !== undefined && navigatedVisits.delete(visitId)) {
+            partialVisits.delete(visitId);
+
+            return;
+        }
+
+        const partial = visitId !== undefined && partialVisits.delete(visitId);
+        onPage(page, 'replace', partial);
     });
 
     // A page with the recorder is left by loading the next one in full
@@ -423,5 +520,9 @@ export function resetUsageAnalyticsForTests(): void {
     queue = Promise.resolve();
     recorderPath = null;
     started = false;
+    leaving = false;
+    fresh = null;
+    navigatedVisits.clear();
+    partialVisits.clear();
     delete window[BEFORE_SEND_NAME];
 }

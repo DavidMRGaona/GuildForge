@@ -630,7 +630,11 @@ return [
         'heatmap_paths' => 'Pages with a heatmap',
         'heatmap_paths_help' => 'One per line: /events for that page or /events/* for every page below it. How many visits are recorded and how much of each page is hidden is set in Umami.',
         'invalid_path' => '«:path» is not a valid path: it starts with / and has no query (?) or fragment (#).',
-        'excluded_path' => '«:path» is a page that is never measured.',
+        'refused_path' => [
+            'excluded' => '«:path» covers pages that are never measured.',
+            'grouped' => '«:path» covers public profiles, which are never recorded.',
+            'identifier' => '«:path» covers addresses with an id or a code, and the recorder would keep them whole.',
+        ],
         'too_many_paths' => 'At most :max pages.',
         'saved' => 'Settings saved',
     ],

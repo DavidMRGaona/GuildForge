@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Analytics;
 
+use App\Application\Analytics\DTOs\AnalyticsInstallationDTO;
+use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use RuntimeException;
 use Tests\Support\Analytics\EnablesAnalytics;
 use Tests\TestCase;
 
@@ -38,6 +41,59 @@ final class AnalyticsContentSecurityPolicyTest extends TestCase
         $this->enableAnalytics(['analytics.website_id' => 'not-a-uuid']);
 
         $this->assertStringNotContainsString('umami.example.org', $this->sitePolicy());
+    }
+
+    public function test_a_failing_configuration_never_opens_the_policy_nor_breaks_the_page(): void
+    {
+        $this->enableAnalytics();
+        $this->app->instance(AnalyticsConfigurationInterface::class, new class implements AnalyticsConfigurationInterface
+        {
+            public function installation(): ?AnalyticsInstallationDTO
+            {
+                throw new RuntimeException('unavailable');
+            }
+
+            public function isIncomplete(): bool
+            {
+                return false;
+            }
+
+            public function enabled(): bool
+            {
+                throw new RuntimeException('unavailable');
+            }
+
+            public function site(): ?AnalyticsInstallationDTO
+            {
+                throw new RuntimeException('unavailable');
+            }
+
+            public function measuresPanel(): bool
+            {
+                throw new RuntimeException('unavailable');
+            }
+
+            public function heatmapPaths(): array
+            {
+                throw new RuntimeException('unavailable');
+            }
+
+            public function scriptSource(bool $panel): ?string
+            {
+                throw new RuntimeException('unavailable');
+            }
+
+            public function connectSource(bool $panel): ?string
+            {
+                throw new RuntimeException('unavailable');
+            }
+        });
+
+        $response = $this->get('/');
+
+        $response->assertOk();
+        $this->assertStringNotContainsString('umami.example.org', (string) $response->headers->get('Content-Security-Policy'));
+        $this->assertStringContainsString("script-src 'self'", (string) $response->headers->get('Content-Security-Policy'));
     }
 
     public function test_an_api_apart_opens_connect_src_to_it_alone(): void

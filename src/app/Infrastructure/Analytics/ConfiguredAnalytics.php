@@ -9,7 +9,9 @@ use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Support\Facades\Cache;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -17,20 +19,30 @@ use Throwable;
  * Usage analytics from `config/analytics.php` and the «Analítica» settings (core#942). Every
  * address must be https, without user, query or fragment, and the websites UUIDs; anything else
  * keeps it off. Settings that cannot be read count as off.
+ *
+ * Bound `scoped`, like its settings service, which reads the settings once per request or
+ * queued job: the security policy, the shared prop and the panel all ask.
  */
 final readonly class ConfiguredAnalytics implements AnalyticsConfigurationInterface
 {
+    public const string WARNING_PREFIX = 'analytics:warned:';
+
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
 
     private const string HOST = '/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/D';
 
     private const string PATH = '#^(?:/[A-Za-z0-9._~-]+)*/?$#D';
 
+    private DailyWarnings $warnings;
+
     public function __construct(
         private Repository $config,
         private AnalyticsSettingsServiceInterface $settings,
+        private AnalyticsHeatmapRule $heatmapRule,
         private LoggerInterface $logger,
-    ) {}
+    ) {
+        $this->warnings = new DailyWarnings(self::WARNING_PREFIX, static fn () => Cache::store());
+    }
 
     public function installation(): ?AnalyticsInstallationDTO
     {
@@ -105,7 +117,24 @@ final readonly class ConfiguredAnalytics implements AnalyticsConfigurationInterf
             return [];
         }
 
-        return AnalyticsPathPattern::listFrom($settings->heatmapPaths ?? ($this->string('heatmap_paths') ?? ''));
+        $fromEnvironment = $settings->heatmapPaths === null;
+        $patterns = AnalyticsPathPattern::listFrom($settings->heatmapPaths ?? ($this->string('heatmap_paths') ?? ''));
+
+        // Umami's recorder keeps whole addresses: a page that names somebody never gets it
+        return array_values(array_filter($patterns, function (AnalyticsPathPattern $pattern) use ($fromEnvironment): bool {
+            $refusal = $this->heatmapRule->refusal($pattern);
+            if ($refusal === null) {
+                return true;
+            }
+
+            $this->warnings->warn(
+                'heatmap|'.$pattern->toString(),
+                'A heatmap page is left out: it may name somebody or something secret.',
+                ['path' => $pattern->toString(), 'reason' => $refusal, 'source' => $fromEnvironment ? 'environment' : 'settings'],
+            );
+
+            return false;
+        }));
     }
 
     public function scriptSource(bool $panel): ?string

@@ -93,7 +93,7 @@ final class AnalyticsSettingsTest extends TestCase
         $this->installAnalytics();
         $this->actingAs(UserModel::factory()->admin()->create());
 
-        foreach (['eventos', '/eventos?page=2', 'https://example.org/', '/perfil', '/mensajes/*', '/avisos'] as $path) {
+        foreach (['eventos', '/eventos?page=2', 'https://example.org/', '/perfil', '/mensajes/*', '/avisos', '/miembros/*', '/miembros/ana', '/*', '/correos/*', '/eventos/0190a8d2-7c1e-7cc4-9f3e-0123456789ab'] as $path) {
             Livewire::test(AnalyticsSettings::class)
                 ->fillForm(['enabled' => true, 'heatmap_paths' => $path])
                 ->call('save')
