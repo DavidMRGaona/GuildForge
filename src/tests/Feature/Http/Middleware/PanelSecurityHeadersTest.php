@@ -41,16 +41,31 @@ final class PanelSecurityHeadersTest extends TestCase
         $this->assertSecurityHeaders($response);
     }
 
-    public function test_the_panel_sends_the_site_policy_with_blob_workers_alone_added(): void
+    public function test_the_panel_sends_the_site_policy_with_its_own_two_additions_alone(): void
     {
         $site = (string) $this->get('/')->headers->get('Content-Security-Policy');
         $panel = (string) $this->get('/admin/login')->headers->get('Content-Security-Policy');
 
         $this->assertStringContainsString("worker-src 'self';", $site);
+        $this->assertStringContainsString("frame-src 'self';", $site);
         $this->assertSame(
-            str_replace("worker-src 'self';", "worker-src 'self' blob:;", $site),
+            str_replace(
+                ["worker-src 'self';", "frame-src 'self';"],
+                ["worker-src 'self' blob:;", "frame-src 'self' https://www.openstreetmap.org;"],
+                $site,
+            ),
             $panel,
         );
+    }
+
+    public function test_the_panel_lets_the_about_page_settings_show_their_map_preview(): void
+    {
+        // «Nosotros» previews the location in OpenStreetMap's embedded map; the site draws tiles instead
+        $panel = (string) $this->get('/admin/login')->headers->get('Content-Security-Policy');
+        $site = (string) $this->get('/')->headers->get('Content-Security-Policy');
+
+        $this->assertStringContainsString("frame-src 'self' https://www.openstreetmap.org;", $panel);
+        $this->assertStringNotContainsString('https://www.openstreetmap.org', $site);
     }
 
     public function test_the_panel_lets_file_uploads_build_their_previews_in_a_blob_worker(): void
@@ -93,7 +108,7 @@ final class PanelSecurityHeadersTest extends TestCase
 
         $csp = (string) $this->get('/admin/login')->headers->get('Content-Security-Policy');
 
-        $this->assertStringContainsString("frame-src 'self' https://player.example.com;", $csp);
+        $this->assertStringContainsString("frame-src 'self' https://www.openstreetmap.org https://player.example.com;", $csp);
     }
 
     public function test_the_panel_sends_its_security_headers_before_any_other_of_its_middleware(): void

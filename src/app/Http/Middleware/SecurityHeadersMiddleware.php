@@ -14,13 +14,16 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The security headers of every page: prepended to the web group and first in the panel's own
  * middleware (core#932, `forPanel()`), so the site and the panel share one policy; the panel's only
- * adds blob workers (workerSrc()). The web server adds none of them to the application's answers
+ * adds blob workers (workerSrc()) and OpenStreetMap's embedded map (frameSrc()). The web server adds none of them to the application's answers
  * but nosniff, which it sends once in place of this copy.
  */
 final readonly class SecurityHeadersMiddleware
 {
-    /** The parameter the panel passes: its policy also lets workers start from blob URLs */
+    /** The parameter the panel passes: its policy adds blob workers and the map preview frame */
     private const string PANEL = 'panel';
+
+    /** OpenStreetMap's embedded map, the location preview of the panel's «Nosotros» settings */
+    private const string PANEL_MAP_FRAME = 'https://www.openstreetmap.org';
 
     public function __construct(
         private ContentSecurityPolicySourcesInterface $sources,
@@ -76,7 +79,7 @@ final readonly class SecurityHeadersMiddleware
             // The site serves its own fonts (resources/css/fonts.css, core#557)
             "font-src 'self' data:",
             $this->connectSrc(),
-            $this->frameSrc(),
+            $this->frameSrc($panel),
             $this->workerSrc($panel),
             "manifest-src 'self'",
             "frame-ancestors 'none'",
@@ -145,10 +148,17 @@ final readonly class SecurityHeadersMiddleware
     /**
      * Frames from the site itself, and from the exact https origins modules registered
      * (ContentSecurityPolicySourcesInterface): the players of content the reader chose to load.
+     * The panel's also OpenStreetMap's embedded map, the location preview of the «Nosotros»
+     * settings (core#932); the site draws its maps from tiles instead.
      */
-    private function frameSrc(): string
+    private function frameSrc(bool $panel): string
     {
-        return trim("frame-src 'self' ".implode(' ', $this->sources->frameOrigins()));
+        $origins = $this->sources->frameOrigins();
+        if ($panel) {
+            $origins = array_values(array_unique([self::PANEL_MAP_FRAME, ...$origins]));
+        }
+
+        return trim("frame-src 'self' ".implode(' ', $origins));
     }
 
     /**

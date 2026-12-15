@@ -1200,6 +1200,8 @@ Content-Security-Policy:
     font-src 'self' data:                -> the site serves its own fonts (resources/css/fonts.css, core#557)
                                             and the panel Filament's (/fonts/filament)
     connect-src 'self'
+    frame-src 'self' + module origins    -> the panel also https://www.openstreetmap.org, the
+                                            location preview of its «Nosotros» settings
     worker-src 'self'                    -> the service worker (core#802); the panel adds blob:,
                                             where Filament's file upload builds its previews
     manifest-src 'self'
