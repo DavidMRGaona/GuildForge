@@ -498,6 +498,15 @@ final class CorePermissionDefinitions
                 description: __('authorization.permission_descriptions.bots.manage'),
             ),
 
+            // Usage analytics (core#942): no default role, granted by hand in the role editor
+            new PermissionDefinitionDTO(
+                key: 'analytics.configure',
+                label: __('authorization.permissions.analytics.configure'),
+                resource: 'analytics',
+                action: 'configure',
+                description: __('authorization.permission_descriptions.analytics.configure'),
+            ),
+
             // Admin panel access
             new PermissionDefinitionDTO(
                 key: 'admin.access',

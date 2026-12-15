@@ -1,0 +1,427 @@
+/**
+ * Usage analytics in the site's browser (core#942): loads Umami's tracker when the server hands
+ * the page an `analytics` prop and sends one visit per Inertia page, with the address already
+ * cleaned (paths.ts), the Inertia component as its title (never the tab's) and, alongside it, a
+ * `page` event with the page's module, component and audience (Umami keeps no data on a visit).
+ *
+ * Nothing loads or leaves while the prop is null (off, excluded page, «do not track» asked,
+ * impersonating) or the browser asks not to be tracked. `beforeSend` is the last barrier: only
+ * visits, events and identify calls of a page being measured, always with that page's clean
+ * address, referrer and title, and flat, short data.
+ *
+ * Heatmaps: Umami's recorder loads only on a page with a heatmap reached without query or
+ * fragment. It cannot be unloaded, so leaving that page always loads the next one in full.
+ */
+import { router } from '@inertiajs/vue3';
+import type { Page } from '@inertiajs/core';
+import type { AnalyticsSharedProps, UsageEventData } from '@/types/analytics';
+import { getModuleForPage } from '@/utils/resolveModulePage';
+import { onHistoryPop } from '@/utils/historyPops';
+import { analyticsPath, analyticsReferrer } from './paths';
+
+/** What Umami's tracker sends: the fields this code reads or writes */
+export interface UmamiPayload {
+    url?: string;
+    referrer?: string;
+    title?: string;
+    name?: string;
+    data?: unknown;
+    [field: string]: unknown;
+}
+
+/** The part of `window.umami` this code uses */
+export interface UmamiTracker {
+    track(payload: (props: UmamiPayload) => UmamiPayload): Promise<unknown> | void;
+    track(name: string, data?: Record<string, unknown>): Promise<unknown> | void;
+    identify(id: string, data?: Record<string, unknown>): Promise<unknown> | void;
+}
+
+declare global {
+    interface Window {
+        umami?: UmamiTracker;
+        usageAnalyticsBeforeSend?: (type: string, payload: UmamiPayload) => UmamiPayload | false;
+    }
+
+    interface Navigator {
+        globalPrivacyControl?: boolean;
+    }
+}
+
+/** The global function Umami's `data-before-send` names */
+const BEFORE_SEND_NAME = 'usageAnalyticsBeforeSend' as const;
+
+/** rrweb records nothing inside an element with this class (Umami's recorder uses rrweb) */
+const RECORDER_BLOCK_CLASS = 'rr-block';
+
+const EVENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,49}$/;
+const DATA_KEY = /^[A-Za-z0-9_.-]{1,50}$/;
+const MAX_DATA_KEYS = 20;
+const MAX_DATA_TEXT = 100;
+
+/** A page being measured, as every payload sent from it carries it */
+interface MeasuredPage {
+    path: string;
+    referrer: string;
+    component: string;
+    module: string;
+    audience: AnalyticsSharedProps['audience'];
+}
+
+/** How the browser leaves a page in full; replaced in tests */
+export const fullNavigation = {
+    assign(url: string): void {
+        window.location.assign(url);
+    },
+    reload(): void {
+        window.location.reload();
+    },
+};
+
+let config: AnalyticsSharedProps | null = null;
+let current: MeasuredPage | null = null;
+/** The page whose payload is being built: Umami calls beforeSend while track() runs */
+let sending: MeasuredPage | null = null;
+let previousPath = '';
+let tracker: Promise<UmamiTracker | null> | null = null;
+let identity: string | null = null;
+let queue: Promise<unknown> = Promise.resolve();
+/** The path the recorder was loaded on; null while it is not loaded */
+let recorderPath: string | null = null;
+let started = false;
+
+function browserAsksNotToTrack(): boolean {
+    const legacy = (window as unknown as { doNotTrack?: string }).doNotTrack;
+
+    return (
+        navigator.globalPrivacyControl === true || navigator.doNotTrack === '1' || legacy === '1'
+    );
+}
+
+function cleanData(data: unknown): Record<string, string | number | boolean> | undefined {
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+        return undefined;
+    }
+
+    const clean: Record<string, string | number | boolean> = {};
+    for (const [key, value] of Object.entries(data as Record<string, unknown>).slice(
+        0,
+        MAX_DATA_KEYS
+    )) {
+        if (!DATA_KEY.test(key)) {
+            continue;
+        }
+
+        if (typeof value === 'string') {
+            clean[key] = value.slice(0, MAX_DATA_TEXT);
+        } else if (
+            (typeof value === 'number' && Number.isFinite(value)) ||
+            typeof value === 'boolean'
+        ) {
+            clean[key] = value;
+        }
+    }
+
+    return clean;
+}
+
+/**
+ * Umami's `data-before-send`: what may leave, and how.
+ */
+export function beforeSend(type: string, payload: UmamiPayload): UmamiPayload | false {
+    const page = sending ?? current;
+
+    if ((type !== 'event' && type !== 'identify') || page === null || config === null) {
+        return false;
+    }
+
+    if (
+        payload.name !== undefined &&
+        (typeof payload.name !== 'string' || !EVENT_NAME.test(payload.name))
+    ) {
+        return false;
+    }
+
+    const cleaned: UmamiPayload = {
+        ...payload,
+        url: page.path,
+        referrer: page.referrer,
+        title: page.component,
+    };
+
+    if (payload.data !== undefined) {
+        cleaned.data = cleanData(payload.data);
+    }
+
+    return cleaned;
+}
+
+/** Runs a call to Umami with the page its payloads belong to */
+function from<T>(page: MeasuredPage, call: () => T): T {
+    const previous = sending;
+    sending = page;
+    try {
+        return call();
+    } finally {
+        sending = previous;
+    }
+}
+
+function setAttributes(script: HTMLScriptElement, attributes: Record<string, string>): void {
+    for (const [name, value] of Object.entries(attributes)) {
+        script.setAttribute(name, value);
+    }
+}
+
+function load(settings: AnalyticsSharedProps): Promise<UmamiTracker | null> {
+    if (tracker !== null) {
+        return tracker;
+    }
+
+    window[BEFORE_SEND_NAME] = beforeSend;
+
+    tracker = new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = settings.scriptUrl;
+        script.defer = true;
+        setAttributes(script, {
+            'data-website-id': settings.websiteId,
+            'data-host-url': settings.hostUrl,
+            // Visits are sent by this code, per Inertia page and with a clean address
+            'data-auto-track': 'false',
+            'data-do-not-track': 'true',
+            'data-exclude-search': 'true',
+            'data-exclude-hash': 'true',
+            'data-domains': settings.domain,
+            'data-before-send': BEFORE_SEND_NAME,
+        });
+        script.addEventListener('load', () => resolve(window.umami ?? null));
+        // Blocked or unreachable: nothing is measured and nothing breaks
+        script.addEventListener('error', () => resolve(null));
+        document.head.appendChild(script);
+    });
+
+    return tracker;
+}
+
+function send(page: MeasuredPage, pseudonym: string | null): void {
+    const loading = tracker;
+    if (loading === null) {
+        return;
+    }
+
+    queue = queue
+        .then(() => loading)
+        .then(async (umami) => {
+            if (umami === null) {
+                return;
+            }
+
+            const who = pseudonym === null ? null : `${pseudonym}|${page.audience}`;
+            if (who !== null && who !== identity) {
+                identity = who;
+                await from(page, () =>
+                    umami.identify(pseudonym as string, { audience: page.audience })
+                );
+            }
+
+            await from(page, () =>
+                umami.track((props) => ({
+                    ...props,
+                    url: page.path,
+                    referrer: page.referrer,
+                    title: page.component,
+                }))
+            );
+            await from(page, () =>
+                umami.track('page', {
+                    module: page.module,
+                    page: page.component,
+                    audience: page.audience,
+                })
+            );
+        })
+        .catch(() => undefined);
+}
+
+function loadRecorder(settings: AnalyticsSharedProps): void {
+    const recorderUrl = settings.recorderUrl;
+    // Only an address without query or fragment: the recorder keeps the whole address
+    if (
+        recorderPath !== null ||
+        recorderUrl === null ||
+        window.location.search !== '' ||
+        window.location.hash !== ''
+    ) {
+        return;
+    }
+
+    recorderPath = window.location.pathname;
+
+    void tracker?.then((umami) => {
+        if (umami === null) {
+            return;
+        }
+
+        const script = document.createElement('script');
+        script.src = recorderUrl;
+        script.defer = true;
+        setAttributes(script, {
+            'data-website-id': settings.websiteId,
+            'data-host-url': settings.hostUrl,
+        });
+        document.head.appendChild(script);
+    });
+}
+
+function onPage(page: Page, initial: boolean): void {
+    const settings = (page.props as { analytics?: AnalyticsSharedProps | null }).analytics ?? null;
+    config = settings;
+
+    const origin = window.location.origin;
+    const path =
+        settings === null || browserAsksNotToTrack()
+            ? null
+            : analyticsPath(page.url, origin, settings);
+
+    if (settings === null || path === null) {
+        current = null;
+        previousPath = '';
+
+        return;
+    }
+
+    current = {
+        path,
+        referrer: initial ? analyticsReferrer(document.referrer, origin, settings) : previousPath,
+        component: page.component,
+        module: getModuleForPage(page.component) ?? 'core',
+        audience: settings.audience,
+    };
+    previousPath = path;
+
+    void load(settings);
+    send(current, settings.pseudonym);
+    loadRecorder(settings);
+}
+
+/**
+ * Stops whatever the recorder would see next and loads the address in full.
+ */
+function leaveRecordedPage(url: string): void {
+    // Neither Inertia nor the recorder changes the address any more: the next page loads in full
+    history.pushState = (): void => undefined;
+    history.replaceState = (): void => undefined;
+    document.getElementById('app')?.classList.add(RECORDER_BLOCK_CLASS);
+    fullNavigation.assign(url);
+}
+
+/**
+ * Starts listening to Inertia's pages: once, before the app starts, so the first page counts.
+ */
+export function startUsageAnalytics(): void {
+    if (started || typeof window === 'undefined') {
+        return;
+    }
+
+    started = true;
+
+    router.on('navigate', (event) => {
+        onPage(event.detail.page, event.detail.type === 'initial');
+    });
+
+    // A page with the recorder is left by loading the next one in full
+    router.on('before', (event) => {
+        if (recorderPath === null) {
+            return;
+        }
+
+        const visit = event.detail.visit;
+        if (visit.prefetch) {
+            return false;
+        }
+
+        if (visit.method !== 'get') {
+            // A form: its answer is checked before it is drawn (beforeUpdate)
+            return;
+        }
+
+        if (
+            visit.url.pathname === window.location.pathname &&
+            visit.url.search === window.location.search
+        ) {
+            // The same page asking for fresh data
+            return;
+        }
+
+        fullNavigation.assign(visit.url.href);
+
+        return false;
+    });
+
+    router.on('beforeUpdate', (event) => {
+        if (recorderPath === null) {
+            return;
+        }
+
+        const next = new URL(event.detail.page.url, window.location.origin);
+        if (next.pathname === recorderPath && next.search === '' && next.hash === '') {
+            // A form answered by the same page
+            return;
+        }
+
+        leaveRecordedPage(next.href);
+    });
+
+    // Back and Forward: the address has already changed, so that one loads in full
+    onHistoryPop((event) => {
+        if (recorderPath === null) {
+            return;
+        }
+
+        event.stopImmediatePropagation();
+        fullNavigation.reload();
+    });
+}
+
+/**
+ * Sends an event from the current page with its module, component and audience (trackUsage()).
+ */
+export function recordUsage(name: string, data: UsageEventData): void {
+    const page = current;
+    if (page === null || tracker === null || !EVENT_NAME.test(name)) {
+        return;
+    }
+
+    const loading = tracker;
+    queue = queue
+        .then(() => loading)
+        .then((umami) => {
+            if (umami === null) {
+                return;
+            }
+
+            return from(page, () =>
+                umami.track(name, {
+                    ...data,
+                    module: page.module,
+                    page: page.component,
+                    audience: page.audience,
+                })
+            );
+        })
+        .catch(() => undefined);
+}
+
+/** Back to the first load: for tests */
+export function resetUsageAnalyticsForTests(): void {
+    config = null;
+    current = null;
+    sending = null;
+    previousPath = '';
+    tracker = null;
+    identity = null;
+    queue = Promise.resolve();
+    recorderPath = null;
+    started = false;
+    delete window[BEFORE_SEND_NAME];
+}

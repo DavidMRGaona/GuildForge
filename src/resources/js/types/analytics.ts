@@ -1,0 +1,28 @@
+/**
+ * Shared prop `analytics` (core#942): what the browser's Umami tracker needs. Null, so nothing
+ * loads or is sent, while usage analytics is off, the page is excluded, the browser asks not to
+ * be tracked or someone is impersonating.
+ */
+export interface AnalyticsSharedProps {
+    /** The tracker, `https://…/script.js` */
+    scriptUrl: string;
+    /** Base of Umami's API */
+    hostUrl: string;
+    websiteId: string;
+    /** The site's host: Umami sends nothing from any other */
+    domain: string;
+    /** Changes every day and with every session; never who the person is */
+    pseudonym: string | null;
+    audience: AnalyticsAudience;
+    /** Umami's session recorder, only on a page with a heatmap */
+    recorderUrl: string | null;
+    /** Paths never sent: `/perfil` exactly or `/mensajes/*` for everything below */
+    excludedPaths: string[];
+    /** Paths sent as their pattern (`/miembros/*`), so no single page is told apart */
+    groupedPaths: string[];
+}
+
+export type AnalyticsAudience = 'guest' | 'member' | 'socio' | 'staff';
+
+/** Values an event may carry: flat, short and never written by anybody */
+export type UsageEventData = Record<string, string | number | boolean>;

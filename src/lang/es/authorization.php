@@ -47,6 +47,7 @@ return [
         'profiles' => 'Perfiles públicos',
         'messages' => 'Mensajes privados',
         'bots' => 'Bots',
+        'analytics' => 'Analítica',
     ],
 
     'actions' => [
@@ -174,6 +175,9 @@ return [
         'bots' => [
             'manage' => 'Gestionar bots',
         ],
+        'analytics' => [
+            'configure' => 'Configurar la analítica de uso',
+        ],
     ],
 
     'permission_descriptions' => [
@@ -214,6 +218,9 @@ return [
         ],
         'bots' => [
             'manage' => 'Ver los bots de los módulos y cambiarles el nombre y el avatar.',
+        ],
+        'analytics' => [
+            'configure' => 'Encender o apagar la medición del uso del sitio con Umami, medir o no el panel y elegir las páginas con mapa de calor.',
         ],
         'admin' => [
             'access' => 'Entrar en el panel de administración.',

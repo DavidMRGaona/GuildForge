@@ -995,6 +995,24 @@ export declare function onCookieConsentDecided(listener: CookieConsentDecidedLis
 export declare function whenConsentDecided(options?: WhenConsentDecidedOptions): Promise<void>;
 ```
 
+## resources/js/types/analytics.ts
+
+```ts
+export interface AnalyticsSharedProps {
+    scriptUrl: string;
+    hostUrl: string;
+    websiteId: string;
+    domain: string;
+    pseudonym: string | null;
+    audience: AnalyticsAudience;
+    recorderUrl: string | null;
+    excludedPaths: string[];
+    groupedPaths: string[];
+}
+export type AnalyticsAudience = 'guest' | 'member' | 'socio' | 'staff';
+export type UsageEventData = Record<string, string | number | boolean>;
+```
+
 ## resources/js/types/env.d.ts
 
 ```ts
@@ -1048,6 +1066,7 @@ import type { AuthSettings, User } from './models';
 import type { SeoProps } from './seo';
 import type { RealtimeSharedProps } from './realtime';
 import type { WebPushSharedProps } from './webPush';
+import type { AnalyticsSharedProps } from './analytics';
 import type { ImpersonationSharedProps } from './impersonation';
 import type { SiteNotificationsSharedProps } from './siteNotifications';
 import type { MessagingSharedProps } from './messaging';
@@ -1087,6 +1106,11 @@ declare module '@inertiajs/vue3' {
         realtime: RealtimeSharedProps | null;
         /** Browser push notifications (core#803); null while off, for guests and while impersonating. */
         webPush: WebPushSharedProps | null;
+        /**
+         * Usage analytics (core#942); null while off, on an excluded page, when the browser asks
+         * not to be tracked and while impersonating.
+         */
+        analytics: AnalyticsSharedProps | null;
         /** Whether an enabled module declares itself the cookie consent provider (core#700). */
         cookieConsentModule: boolean;
         /** Whom an administrator is viewing the site as (core#580); null outside an impersonation. */
@@ -1590,6 +1614,14 @@ export interface SlotRegistration {
     profileTab?: ProfileTabMeta;
 }
 export type ModuleSlots = Record<string, SlotRegistration[]>;
+```
+
+## resources/js/utils/analytics/index.ts
+
+```ts
+import type { UsageEventData } from '@/types/analytics';
+export type { AnalyticsAudience, UsageEventData } from '@/types/analytics';
+export declare function trackUsage(name: string, data?: UsageEventData): void;
 ```
 
 ## resources/js/utils/buttonClasses.ts

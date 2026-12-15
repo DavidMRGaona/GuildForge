@@ -8,6 +8,7 @@ use App\Application\Seo\DTOs\SeoPageDTO;
 use App\Application\Seo\Services\SeoMetadataFactoryInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Http\Middleware\Concerns\IdentifiesLivewireRequests;
+use App\Infrastructure\Analytics\AnalyticsExclusions;
 use App\Infrastructure\Authorization\Services\TwoFactorPanelAccess;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
@@ -103,6 +104,9 @@ final readonly class EnsureSiteIsNotInMaintenance
                 'Cache-Control' => 'no-store',
             ]);
         }
+
+        // A 503 is never measured (core#942)
+        AnalyticsExclusions::exclude($request);
 
         $response = Inertia::render('Maintenance', [
             'message' => $this->settings->getMaintenanceMessage(),

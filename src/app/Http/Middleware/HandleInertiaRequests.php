@@ -27,6 +27,7 @@ use App\Application\Social\SocialNetwork;
 use App\Application\WebPush\Services\WebPushConfigurationInterface;
 use App\Domain\Modules\Entities\Module;
 use App\Http\Middleware\Concerns\IdentifiesLivewireRequests;
+use App\Infrastructure\Analytics\AnalyticsBrowserConfig;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -141,6 +142,8 @@ final class HandleInertiaRequests extends Middleware
             // Where the browser opens the WebSocket (core#493); null without real time or session
             'realtime' => fn (): ?array => $this->getRealtimeConfig($request),
             'webPush' => fn (): ?array => $this->getWebPushConfig($request),
+            // Usage analytics (core#942): null while off, excluded, asked not to track or impersonating
+            'analytics' => fn (): ?array => app(AnalyticsBrowserConfig::class)->forSite($request),
             // Unread private conversations for the header's envelope (core#902); null hides it
             'messaging' => fn (): ?array => $this->getMessaging($request),
             // Whether an enabled module is the cookie consent provider (core#700); lets the browser tell «no banner» from «not loaded yet»

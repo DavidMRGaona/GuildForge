@@ -19,6 +19,7 @@
 - [What CI and local checks run](./ci-and-tests.md) — Blocks by path, storage zones, `make test-changed`, changing a rule
 - [Real time](./realtime.md) — Optional WebSockets: variables, the Reverb process and the proxy rule
 - [Push notifications](./web-push.md) — Optional browser push: VAPID keys, push services, privacy
+- [Usage analytics](./analytics.md) — Optional Umami analytics: variables, what is and is never measured, heatmaps, privacy
 - [Module development guide](./modules/README.md) — Structure, SDK, scaffolding, testing
 - [Writing knowledge guides](./modules/knowledge-guides.md) — In-app help guides for modules
 - [Module CI/CD](./module-ci-cd.md) — Release pipeline with GitHub Actions

@@ -37,6 +37,7 @@ return [
         'profiles' => 'Public profiles',
         'messages' => 'Private messages',
         'bots' => 'Bots',
+        'analytics' => 'Analytics',
     ],
 
     'actions' => [
@@ -164,6 +165,9 @@ return [
         'bots' => [
             'manage' => 'Manage bots',
         ],
+        'analytics' => [
+            'configure' => 'Configure usage analytics',
+        ],
     ],
 
     'permission_descriptions' => [
@@ -204,6 +208,9 @@ return [
         ],
         'bots' => [
             'manage' => 'See the bots of the modules and change their name and avatar.',
+        ],
+        'analytics' => [
+            'configure' => 'Turn measuring the use of the site with Umami on or off, measure the panel or not and choose the pages with a heatmap.',
         ],
         'admin' => [
             'access' => 'Enter the admin panel.',

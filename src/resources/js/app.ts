@@ -22,6 +22,7 @@ import { useUnreadTitle } from '@/composables/useUnreadTitle';
 import { useWebPushSync } from '@/composables/useWebPushSync';
 import { listenToHistoryFirst } from '@/utils/historyPops';
 import { registerServiceWorkerAfterLoad } from '@/utils/serviceWorker';
+import { startUsageAnalytics } from '@/utils/analytics/tracker';
 
 // Before Inertia adds its own listener: a dialog may then keep Back from swapping the page under it
 listenToHistoryFirst();
@@ -116,6 +117,9 @@ loadModuleTranslationsFromProps(
     i18n as Parameters<typeof loadModuleTranslationsFromProps>[0],
     initialData.moduleTranslations
 );
+
+// Usage analytics (core#942): listening before Inertia starts, so the first page counts too
+startUsageAnalytics();
 
 // Create page resolver that handles both core and module pages
 const pageResolver = createPageResolver({
