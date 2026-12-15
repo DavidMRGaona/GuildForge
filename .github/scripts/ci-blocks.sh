@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Decides which parts of the core's CI a diff needs, from the paths it changes (one per line on
-# standard input, as `git diff --name-only` prints them). Prints, for $GITHUB_OUTPUT:
+# Decides which parts of CI a diff needs, from the paths it changes (one per line on standard
+# input, as `git diff --name-only` prints them). Prints, for $GITHUB_OUTPUT:
 #
-#   php=true|false        Rector, Pint and PHPStan (job quality)
+#   php=true|false        Rector, Pint and PHPStan (core: job quality; module: PHP part of Quality)
 #   suite=all|front|none  the whole suite, only the tests that read the front end, or nothing
-#   lint=true|false       actionlint, type check, ESLint, Prettier, Vitest and the build (job lint)
+#   lint=true|false       core: actionlint, type check, ESLint, Prettier, Vitest and the build
+#                         (job lint); module: the JS part of Quality
 #   mode=full|php|front|docs
 #   summary=<one line saying which paths decided it>
 #
-# Every path falls in one block:
+# Usage: ci-blocks.sh [--layout=core|module] < paths
+#
+# --layout=core (the default) reads the core's paths. Every path falls in one block:
 #
 #   docs   docs/**, the root README.md                         runs nothing
 #   front  src/resources/js/**, src/resources/css/**           lint + the PHP tests that read the
@@ -21,13 +24,37 @@
 #   other  anything else (dependencies, build and tool         everything
 #          configuration, .github/**, docker/**…)
 #
+# --layout=module reads a module repository's paths (reusable-module-tests.yml):
+#
+#   docs   docs/**, README.md                                  runs nothing
+#   front  resources/js/**, resources/css/**                   the JS part of Quality + the PHP
+#                                                              tests that read the front end
+#   php    src/**, config/**, database/**, routes/**, lang/**, the PHP part of Quality + suite
+#          tests/**, resources/{views,knowledge}/**,
+#          phpunit.xml
+#   other  anything else (module.json, npm packages, build     everything
+#          and tool configuration, .github/**…)
+#
+# A module has no panel rule: the panel theme does not scan modules, and the JS part of Quality
+# reads no PHP.
+#
 # A diff with paths of several blocks runs what each of them needs. An empty diff runs
 # everything. When in doubt a path belongs in other: running too much is the only acceptable
 # mistake. The cases in ci-blocks-test.sh show what each kind of path runs.
 
 set -euo pipefail
 
-block_of() {
+layout=core
+case "${1:-}" in
+    '' | --layout=core) ;;
+    --layout=module) layout=module ;;
+    *)
+        echo "::error::Usage: ci-blocks.sh [--layout=core|module] < paths" >&2
+        exit 2
+        ;;
+esac
+
+core_block_of() {
     case "$1" in
         docs/* | README.md) echo docs ;;
         src/resources/js/* | src/resources/css/*) echo front ;;
@@ -36,6 +63,20 @@ block_of() {
             | src/stubs/* | src/tests/* | src/resources/knowledge/*) echo php ;;
         *) echo other ;;
     esac
+}
+
+module_block_of() {
+    case "$1" in
+        docs/* | README.md) echo docs ;;
+        resources/js/* | resources/css/*) echo front ;;
+        src/* | config/* | database/* | routes/* | lang/* | tests/* | resources/views/* \
+            | resources/knowledge/* | phpunit.xml) echo php ;;
+        *) echo other ;;
+    esac
+}
+
+block_of() {
+    if [ "${layout}" = module ]; then module_block_of "$1"; else core_block_of "$1"; fi
 }
 
 docs=0
@@ -63,6 +104,7 @@ while IFS= read -r path || [ -n "${path}" ]; do
 done
 
 counts="docs ${docs}, front ${front}, php ${php} (panel ${panel}), other ${other}"
+if [ "${layout}" = module ]; then counts="docs ${docs}, front ${front}, php ${php}, other ${other}"; fi
 
 if [ "${other}" -gt 0 ]; then
     echo "php=true"
