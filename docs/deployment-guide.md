@@ -759,3 +759,5 @@ Required settings for each instance on the deployment platform:
 | `REDIS_PREFIX` | A different value per instance sharing a Redis | Keeps session and queue keys apart in the shared database |
 
 To roll back, redeploy the previous image from the deployment platform's history. Modules are not part of the image, so rolling back the core does not roll back modules. It does not roll migrations back either (see [Migration strategy](#migration-strategy)).
+
+<!-- CI check for documentation-only changes: this pull request is closed without merging -->
