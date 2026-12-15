@@ -94,11 +94,7 @@ final class DatabaseSystemErrorRecorder implements SystemErrorRecorderInterface
         $contextType = $context[0] ?? null;
         $contextName = $context === null ? null : mb_substr($context[1], 0, SystemErrorRules::MAX_CONTEXT_LENGTH);
 
-        $connection->transaction(function (Connection $connection) use ($fingerprint, $now, $contextType, $contextName): void {
-            if ($connection->getDriverName() === 'pgsql') {
-                $connection->statement("SET LOCAL lock_timeout = '".self::LOCK_TIMEOUT."'");
-                $connection->statement("SET LOCAL statement_timeout = '".self::STATEMENT_TIMEOUT."'");
-            }
+        $upsert = function (Connection $connection) use ($fingerprint, $now, $contextType, $contextName): void {
 
             $inserted = $connection->table(self::TABLE)->insertOrIgnore([
                 'id' => (string) Str::uuid7(),
@@ -145,6 +141,23 @@ final class DatabaseSystemErrorRecorder implements SystemErrorRecorderInterface
             if ($reopened === 0) {
                 $connection->table(self::TABLE)->where('fingerprint', $fingerprint->hash())->update($seen);
             }
+        };
+
+        // The request's own connection (in-memory SQLite, tests only): no transaction of ours around
+        // whatever the request has open
+        if (! $this->database->isOwn()) {
+            $upsert($connection);
+
+            return;
+        }
+
+        $connection->transaction(function (Connection $connection) use ($upsert): void {
+            if ($connection->getDriverName() === 'pgsql') {
+                $connection->statement("SET LOCAL lock_timeout = '".self::LOCK_TIMEOUT."'");
+                $connection->statement("SET LOCAL statement_timeout = '".self::STATEMENT_TIMEOUT."'");
+            }
+
+            $upsert($connection);
         });
     }
 

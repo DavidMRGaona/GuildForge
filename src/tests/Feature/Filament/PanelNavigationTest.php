@@ -113,7 +113,7 @@ final class PanelNavigationTest extends TestCase
             'Personas' => ['Usuarios', 'Roles', 'Bots'],
             'Sitio web' => ['Hero slides', 'Navegación', 'Pie de página', 'Nosotros', 'Páginas legales'],
             'Catálogos' => ['Etiquetas'],
-            'Sistema' => ['Configuración', 'Módulos', 'Actualizaciones de módulos', 'Actualización del core'],
+            'Sistema' => ['Configuración', 'Módulos', 'Actualizaciones de módulos', 'Actualización del core', 'Errores'],
         ], $tree);
     }
 
