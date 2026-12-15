@@ -7,6 +7,7 @@ namespace App\Infrastructure\Services;
 use App\Application\DTOs\ImageOptimizationSettingsDTO;
 use App\Application\Services\ImageOptimizationServiceInterface;
 use App\Infrastructure\Images\AnimatedImageDetector;
+use App\Infrastructure\Images\ImageMetadataStripper;
 use finfo;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
@@ -30,7 +31,11 @@ use Throwable;
  * - Optional format conversion
  * - Skips animated images (GIF, APNG, animated WebP; detected from their bytes, whatever
  *   MIME type is claimed) and returns their original bytes, so no frame is lost
- * - Graceful fallback to original image on any error
+ * - Removes EXIF (GPS included), IPTC and XMP from every JPEG, PNG and WebP, also when the
+ *   optimization is off or skipped, keeping the colour profile and setting the picture upright
+ *   first (core#962, ImageMetadataStripper)
+ * - Graceful fallback on any error: an image that cannot be optimized is stored without its
+ *   metadata, and one whose metadata cannot be removed is stored as uploaded, with a warning
  * - Prefers Imagick driver, falls back to GD
  */
 final readonly class ImageOptimizationService implements ImageOptimizationServiceInterface
@@ -45,56 +50,41 @@ final readonly class ImageOptimizationService implements ImageOptimizationServic
 
     private ImageManager $imageManager;
 
+    private ImageMetadataStripper $metadata;
+
     public function __construct(
         private LoggerInterface $logger,
         ?DriverInterface $driver = null,
         private AnimatedImageDetector $animation = new AnimatedImageDetector,
+        ?ImageMetadataStripper $metadata = null,
     ) {
-        $this->imageManager = new ImageManager($driver ?? $this->defaultDriver());
+        $driver ??= $this->defaultDriver();
+        // The EXIF orientation is applied by the metadata stripper, the same way with every driver
+        $this->imageManager = new ImageManager($driver, autoOrientation: false);
+        $this->metadata = $metadata ?? new ImageMetadataStripper($driver, $animation);
     }
 
     public function optimize(string $contents, ?string $mimeType = null, ?ImageOptimizationSettingsDTO $settings = null): string
     {
         $settings ??= ImageOptimizationSettingsDTO::fromConfig();
 
-        // Skip if disabled
-        if (! $this->isEnabled()) {
-            return $contents;
-        }
-
         // Auto-detect MIME type if not provided
         $mimeType ??= $this->detectMimeType($contents);
 
-        // Skip non-optimizable types
-        if (! $this->isOptimizableMimeType($mimeType)) {
-            return $contents;
+        if ($mimeType !== null && $this->shouldOptimize($contents, $mimeType, $settings)) {
+            try {
+                return $this->metadata->cleanEncoded($this->processImage($contents, $mimeType, $settings), $contents);
+            } catch (Throwable $e) {
+                // The message only: the exception's arguments are never logged
+                $this->logger->warning('Image optimization failed, storing the image without optimizing it', [
+                    'error' => $e->getMessage(),
+                    'mime_type' => $mimeType,
+                    'size' => strlen($contents),
+                ]);
+            }
         }
 
-        // Skip small files
-        $size = strlen($contents);
-        if ($size < $settings->minSizeBytes) {
-            return $contents;
-        }
-
-        // Skip animated images if configured (the setting keeps its historical GIF-only name)
-        if ($settings->skipAnimatedGif && $this->animation->isAnimated($contents)) {
-            return $contents;
-        }
-
-        // At this point, mimeType is guaranteed to be non-null because isOptimizableMimeType() returns false for null
-        assert($mimeType !== null);
-
-        try {
-            return $this->processImage($contents, $mimeType, $settings);
-        } catch (Throwable $e) {
-            $this->logger->warning('Image optimization failed, returning original', [
-                'error' => $e->getMessage(),
-                'mime_type' => $mimeType,
-                'size' => $size,
-            ]);
-
-            return $contents;
-        }
+        return $this->withoutMetadata($contents, $mimeType);
     }
 
     public function isEnabled(): bool
@@ -111,12 +101,40 @@ final readonly class ImageOptimizationService implements ImageOptimizationServic
         return in_array(strtolower($mimeType), self::OPTIMIZABLE_MIME_TYPES, true);
     }
 
+    private function shouldOptimize(string $contents, string $mimeType, ImageOptimizationSettingsDTO $settings): bool
+    {
+        return $this->isEnabled()
+            && $this->isOptimizableMimeType($mimeType)
+            && strlen($contents) >= $settings->minSizeBytes
+            // Animated images keep their frames (the setting keeps its historical GIF-only name)
+            && (! $settings->skipAnimatedGif || ! $this->animation->isAnimated($contents));
+    }
+
+    /**
+     * The image without EXIF, IPTC and XMP, or as uploaded when they cannot be removed. Only the
+     * type, the size and the exception class are logged: never its contents or a position.
+     */
+    private function withoutMetadata(string $contents, ?string $mimeType): string
+    {
+        try {
+            return $this->metadata->clean($contents);
+        } catch (Throwable $e) {
+            $this->logger->warning('Image metadata could not be removed, storing the image as uploaded', [
+                'exception' => $e::class,
+                'mime_type' => $mimeType,
+                'size' => strlen($contents),
+            ]);
+
+            return $contents;
+        }
+    }
+
     /**
      * Process and optimize the image.
      */
     private function processImage(string $contents, string $mimeType, ImageOptimizationSettingsDTO $settings): string
     {
-        $image = $this->imageManager->decodeBinary($contents);
+        $image = $this->metadata->upright($this->imageManager->decodeBinary($contents), $contents);
 
         // Get original dimensions
         $originalWidth = $image->width();
