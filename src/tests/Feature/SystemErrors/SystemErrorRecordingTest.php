@@ -9,6 +9,7 @@ use App\Application\SystemErrors\Services\SystemErrorRecorderInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\SystemErrors\Enums\SystemErrorNotice;
 use App\Domain\SystemErrors\Enums\SystemErrorStatus;
+use App\Infrastructure\Persistence\Eloquent\Models\SystemErrorModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\SystemErrors\SystemErrorContext;
 use App\Infrastructure\SystemErrors\SystemErrorDatabase;
@@ -183,7 +184,7 @@ final class SystemErrorRecordingTest extends TestCase
     public function test_a_resolved_error_that_happens_again_opens_and_waits_for_its_notice(): void
     {
         $this->get('/_test/errors/fail')->assertServerError();
-        DB::table('system_errors')->update(['status' => SystemErrorStatus::Resolved->value, 'pending_notice' => null]);
+        SystemErrorModel::query()->update(['status' => SystemErrorStatus::Resolved->value, 'pending_notice' => null]);
 
         $this->get('/_test/errors/fail')->assertServerError();
 
@@ -198,7 +199,7 @@ final class SystemErrorRecordingTest extends TestCase
     public function test_an_ignored_error_only_counts(): void
     {
         $this->get('/_test/errors/fail')->assertServerError();
-        DB::table('system_errors')->update(['status' => SystemErrorStatus::Ignored->value, 'pending_notice' => null]);
+        SystemErrorModel::query()->update(['status' => SystemErrorStatus::Ignored->value, 'pending_notice' => null]);
 
         $this->get('/_test/errors/fail')->assertServerError();
 

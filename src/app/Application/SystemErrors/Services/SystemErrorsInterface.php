@@ -6,7 +6,8 @@ namespace App\Application\SystemErrors\Services;
 
 /**
  * What whoever looks after the site does with the server errors (core#955), from the panel's
- * «Errores» page. Changes go through the default connection, so a simulated impersonation keeps none.
+ * «Errores» page. Changes are kept apart from the request's transaction, as the errors are, so every
+ * change is refused (false) while impersonating, in either mode.
  */
 interface SystemErrorsInterface
 {

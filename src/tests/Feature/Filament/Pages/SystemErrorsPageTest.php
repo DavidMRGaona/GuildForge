@@ -22,6 +22,7 @@ use Filament\Tables\Columns\Column;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\Support\SystemErrors\InteractsWithSystemErrors;
@@ -115,18 +116,32 @@ final class SystemErrorsPageTest extends TestCase
         $this->assertSame($error->occurrences, $error->summarized_occurrences);
     }
 
-    public function test_changes_are_refused_while_impersonating_in_read_only_mode(): void
+    #[DataProvider('impersonationModes')]
+    public function test_changes_are_neither_offered_nor_made_while_impersonating(ImpersonationMode $mode): void
     {
         $error = $this->error();
-        $this->watcher->forceFill(['display_name' => 'Marta'])->save();
         $this->actingAs($this->watcher);
-        app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $this->watcher, ImpersonationMode::ReadOnly, 'log-id');
+        app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $this->watcher, $mode, 'log-id');
 
         Livewire::test(SystemErrorsPage::class)
-            ->callAction(TestAction::make('resolveError')->table($error))
-            ->assertNotified(__('filament.impersonation_read_only.refused', ['name' => 'Marta']));
+            ->assertCanSeeTableRecords([$error])
+            ->assertActionHidden(TestAction::make('resolveError')->table($error))
+            ->assertActionHidden(TestAction::make('ignoreError')->table($error));
 
+        $this->assertFalse(app(SystemErrorsInterface::class)->markResolved($error->id));
+        $this->assertFalse(app(SystemErrorsInterface::class)->ignore($error->id));
         $this->assertSame(SystemErrorStatus::Open, $error->refresh()->status);
+    }
+
+    /**
+     * @return array<string, array{ImpersonationMode}>
+     */
+    public static function impersonationModes(): array
+    {
+        return [
+            'read only' => [ImpersonationMode::ReadOnly],
+            'simulate' => [ImpersonationMode::Simulate],
+        ];
     }
 
     public function test_the_table_fits_and_keeps_its_actions_in_one_menu(): void

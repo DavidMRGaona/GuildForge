@@ -63,6 +63,7 @@ final class SystemErrorNoticesTest extends TestCase
         $this->notices()->sendPending();
 
         $this->assertSame(1, $sweep->told);
+        $this->assertSame(3, $this->only()->occurrences);
         Notification::assertSentToTimes($this->watcher, SystemErrorNotification::class, 1);
         Notification::assertNotSentTo($this->other, SystemErrorNotification::class);
         Notification::assertSentTo($this->watcher, SystemErrorNotification::class, function (SystemErrorNotification $notice): bool {

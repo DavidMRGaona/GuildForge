@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\SystemErrors;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Application\SystemErrors\Services\SystemErrorsInterface;
 use App\Domain\SystemErrors\Enums\SystemErrorStatus;
@@ -13,13 +14,14 @@ use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Carbon;
 
 /**
- * The panel's changes to server errors (core#955), through the default connection: inside a
- * simulated impersonation they are undone with everything else.
+ * The panel's changes to server errors (core#955). They go through the errors' own connection, which
+ * the impersonation's safety net never rolls back, so none is made while impersonating, in either mode.
  */
 final readonly class SystemErrors implements SystemErrorsInterface
 {
     public function __construct(
         private TimezoneServiceInterface $timezone,
+        private ImpersonationContextInterface $impersonation,
     ) {}
 
     public function markResolved(string $id): bool
@@ -54,6 +56,10 @@ final readonly class SystemErrors implements SystemErrorsInterface
      */
     private function change(string $id, SystemErrorStatus $to, array $from, array $extra = []): bool
     {
+        if ($this->impersonation->isActive()) {
+            return false;
+        }
+
         return SystemErrorModel::query()
             ->whereKey($id)
             ->whereIn('status', array_map(static fn (SystemErrorStatus $status): string => $status->value, $from))

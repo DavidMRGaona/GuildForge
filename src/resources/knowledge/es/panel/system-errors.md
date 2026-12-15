@@ -55,4 +55,4 @@ En el menú **⋯** de cada error:
 Los errores resueltos o ignorados que no se repiten en 90 días se borran solos. Los abiertos se quedan hasta que los resuelvas o los ignores.
 
 > [!TIP]
-> Si impersonas a otra cuenta en modo **Solo mirar**, puedes ver la lista pero no cambiar el estado de los errores.
+> Mientras impersonas a otra cuenta, en cualquier modo, ves la lista pero no puedes cambiar el estado de los errores.

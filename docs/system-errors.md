@@ -22,7 +22,7 @@ What the exception handler does not log is not an error here either: validation 
 
 ## Written apart from the request
 
-The row is written through a connection of its own, `system_errors`, which the core copies from the default connection the first time it is used. So:
+The table is read and written through a connection of its own, `system_errors`, which the core copies from the default connection the first time it is used. The recorder, the notices and the panel page all use it. So:
 
 - an error that rolls back its transaction is still kept;
 - an error while impersonating is kept too: the impersonation's safety net rolls back everything on the default connection, never this one (the row names no account either way);
@@ -55,4 +55,4 @@ The scheduler must run (`schedule:run` every minute, as for the rest of the core
 
 ## The panel page
 
-*Sistema → Errores* (`/admin/errores`, permission `system_errors.view`) lists the fingerprints, open ones first, with filters by status and module. The ⋯ menu of each row has «Ver detalles», «Marcar como resuelto», «Ignorar» and «Volver a abrir». Marking or ignoring goes through the default connection: a read-only impersonation refuses it, and a simulated one keeps nothing. Help guide: `core.panel.system-errors`.
+*Sistema → Errores* (`/admin/errores`, permission `system_errors.view`) lists the fingerprints, open ones first, with filters by status and module. The ⋯ menu of each row has «Ver detalles», «Marcar como resuelto», «Ignorar» and «Volver a abrir». A change of status is kept apart from the request's transaction too, so while impersonating (in either mode) those three actions are not offered and `SystemErrorsInterface` refuses them. Help guide: `core.panel.system-errors`.

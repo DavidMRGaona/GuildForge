@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\SystemErrors\Services\SystemErrorsInterface;
 use App\Domain\SystemErrors\Enums\SystemErrorStatus;
 use App\Filament\Actions\RowDetailsAction;
@@ -24,8 +25,8 @@ use Filament\Tables\Table;
 
 /**
  * «Errores» (core#955): server errors grouped by fingerprint, with their module, how many times and
- * when. Never the error's text: the log has it. Marking one as resolved or ignored changes it for
- * everybody, so a read-only impersonation refuses both.
+ * when. Never the error's text: the log has it. Changing an error's status is kept apart from the
+ * request's transaction, so it is not offered while impersonating (and the service refuses it).
  */
 final class SystemErrorsPage extends Page implements HasTable
 {
@@ -168,7 +169,7 @@ final class SystemErrorsPage extends Page implements HasTable
             ->icon('heroicon-o-check-circle')
             ->color('success')
             ->authorize(static fn (): bool => self::userCan(SystemErrorsInterface::PERMISSION))
-            ->visible(static fn (SystemErrorModel $record): bool => $record->status !== SystemErrorStatus::Resolved)
+            ->visible(static fn (SystemErrorModel $record): bool => $record->status !== SystemErrorStatus::Resolved && self::mayChange())
             ->action(static function (SystemErrorModel $record): void {
                 self::tell(app(SystemErrorsInterface::class)->markResolved($record->id), 'filament.system_errors.actions.resolved');
             });
@@ -180,7 +181,7 @@ final class SystemErrorsPage extends Page implements HasTable
             ->label(__('filament.system_errors.actions.ignore'))
             ->icon('heroicon-o-bell-slash')
             ->authorize(static fn (): bool => self::userCan(SystemErrorsInterface::PERMISSION))
-            ->visible(static fn (SystemErrorModel $record): bool => $record->status !== SystemErrorStatus::Ignored)
+            ->visible(static fn (SystemErrorModel $record): bool => $record->status !== SystemErrorStatus::Ignored && self::mayChange())
             ->requiresConfirmation()
             ->modalHeading(__('filament.system_errors.actions.ignore_heading'))
             ->modalDescription(__('filament.system_errors.actions.ignore_description'))
@@ -196,10 +197,15 @@ final class SystemErrorsPage extends Page implements HasTable
             ->label(__('filament.system_errors.actions.reopen'))
             ->icon('heroicon-o-arrow-uturn-left')
             ->authorize(static fn (): bool => self::userCan(SystemErrorsInterface::PERMISSION))
-            ->visible(static fn (SystemErrorModel $record): bool => $record->status !== SystemErrorStatus::Open)
+            ->visible(static fn (SystemErrorModel $record): bool => $record->status !== SystemErrorStatus::Open && self::mayChange())
             ->action(static function (SystemErrorModel $record): void {
                 self::tell(app(SystemErrorsInterface::class)->reopen($record->id), 'filament.system_errors.actions.reopened');
             });
+    }
+
+    private static function mayChange(): bool
+    {
+        return ! app(ImpersonationContextInterface::class)->isActive();
     }
 
     private static function tell(bool $done, string $key): void

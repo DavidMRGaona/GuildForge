@@ -7,13 +7,15 @@ namespace App\Infrastructure\Persistence\Eloquent\Models;
 use App\Domain\SystemErrors\Enums\SystemErrorNotice;
 use App\Domain\SystemErrors\Enums\SystemErrorStatus;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use App\Infrastructure\SystemErrors\SystemErrorDatabase;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * A server error grouped by fingerprint (core#955). Written by the recorder through a connection of
- * its own (SystemErrorDatabase); read and changed through this model on the default connection.
+ * A server error grouped by fingerprint (core#955). Every query goes through the connection of
+ * SystemErrorDatabase, apart from the request's transaction, as the recorder's writes do: changes made
+ * here are kept whatever the request does afterwards, so SystemErrors refuses them while impersonating.
  *
  * @property string $id
  * @property string $fingerprint
@@ -40,6 +42,11 @@ final class SystemErrorModel extends Model
     public $timestamps = false;
 
     protected $table = 'system_errors';
+
+    public function getConnectionName(): string
+    {
+        return app(SystemErrorDatabase::class)->name();
+    }
 
     protected $fillable = [
         'fingerprint',
