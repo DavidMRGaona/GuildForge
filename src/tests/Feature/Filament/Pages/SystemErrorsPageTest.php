@@ -192,6 +192,11 @@ final class SystemErrorsPageTest extends TestCase
             'status_changed_at' => '2xl',
         ], $visibleFrom);
 
+        // Class names and paths have no spaces: they must break, or they widen the table on phones
+        foreach (['exception_class', 'context'] as $name) {
+            $this->assertStringContainsString('[overflow-wrap:anywhere]', (string) ($table->getColumn($name)?->getExtraAttributes()['class'] ?? ''), $name);
+        }
+
         $actions = $table->getRecordActions();
         $this->assertCount(1, $actions);
         $this->assertInstanceOf(ActionGroup::class, $actions[0]);

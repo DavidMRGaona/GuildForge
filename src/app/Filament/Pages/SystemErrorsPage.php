@@ -41,6 +41,9 @@ final class SystemErrorsPage extends Page implements HasTable
 
     protected static ?string $slug = 'errores';
 
+    /** Written out so the panel theme, which scans this folder, compiles it */
+    private const string BREAK_ANYWHERE = '[overflow-wrap:anywhere]';
+
     protected string $view = 'filament.pages.system-errors';
 
     public static function getNavigationGroup(): string
@@ -101,7 +104,9 @@ final class SystemErrorsPage extends Page implements HasTable
                             'origin' => $record->origin_file.':'.$record->origin_line,
                         ]))
                     ->searchable(['exception_class', 'file'])
-                    ->wrap(),
+                    ->wrap()
+                    // Class names and paths have no spaces: without it they set the table's width
+                    ->extraAttributes(['class' => self::BREAK_ANYWHERE]),
                 TextColumn::make('status')
                     ->label(__('filament.system_errors.fields.status'))
                     ->formatStateUsing(static fn (SystemErrorStatus $state): string => __('filament.system_errors.statuses.'.$state->value))
@@ -137,6 +142,7 @@ final class SystemErrorsPage extends Page implements HasTable
                     ->formatStateUsing(static fn (SystemErrorModel $record, string $state): string => self::contextLabel($record->context_type, $state))
                     ->placeholder('—')
                     ->wrap()
+                    ->extraAttributes(['class' => self::BREAK_ANYWHERE])
                     ->visibleFrom('2xl'),
                 TextColumn::make('status_changed_at')
                     ->label(__('filament.system_errors.fields.status_changed_at'))
