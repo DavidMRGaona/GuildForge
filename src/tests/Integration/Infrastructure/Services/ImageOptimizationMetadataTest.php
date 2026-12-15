@@ -164,6 +164,23 @@ final class ImageOptimizationMetadataTest extends TestCase
         $this->assertSame([], $this->logger->records);
     }
 
+    /**
+     * @param  Closure(): DriverInterface  $driver
+     */
+    #[DataProvider('drivers')]
+    public function test_a_jpeg_with_bytes_between_segments_loses_its_gps_position(Closure $driver): void
+    {
+        // libjpeg reads it with a warning: the upload must not keep its metadata
+        $jpeg = MetadataImageFixtures::jpeg(orientation: 6, extra: "\x00\x11garbage");
+
+        foreach ([new ImageOptimizationSettingsDTO(minSizeBytes: 0), new ImageOptimizationSettingsDTO(minSizeBytes: 50 * 1024)] as $settings) {
+            $result = $this->service($driver)->optimize($jpeg, 'image/jpeg', $settings);
+
+            $this->assertNoMetadata($result);
+            $this->assertUpright($result);
+        }
+    }
+
     public function test_when_the_metadata_cannot_be_removed_the_original_is_stored_with_a_warning(): void
     {
         // The EXIF segment says it runs past the end of the file

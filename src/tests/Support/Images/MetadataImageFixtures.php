@@ -36,7 +36,7 @@ final class MetadataImageFixtures
      * A minimal ICC profile: a v2 display profile with a copyright tag holding a marker, so it
      * can be found in the output.
      */
-    public static function iccProfile(): string
+    public static function iccProfile(string $colourSpace = 'RGB '): string
     {
         // One tag: a copyright text, whose words are the marker the tests look for
         $text = 'text'."\x00\x00\x00\x00".'kept-icc-profile'."\x00";
@@ -46,7 +46,7 @@ final class MetadataImageFixtures
         $header = pack('N', $size)                     // profile size
             .'none'                                    // preferred CMM
             ."\x02\x10\x00\x00"                        // version 2.1
-            .'mntr'.'RGB '.'XYZ '                      // class, colour space, connection space
+            .'mntr'.$colourSpace.'XYZ '                      // class, colour space, connection space
             .pack('nnnnnn', 2026, 12, 15, 0, 0, 0)     // creation date
             .'acsp'                                    // signature
             .'APPL'                                    // platform
@@ -98,13 +98,27 @@ final class MetadataImageFixtures
 
     /**
      * A JPEG with APP1 EXIF, APP1 XMP, APP13 IPTC and APP2 ICC, followed by $trailer after the
-     * end of the image (where phones append depth maps and motion videos).
+     * end of the image (where phones append depth maps and motion videos). GD's comment segment is
+     * left out, so the file without metadata is exactly what a clean upload keeps.
+     *
+     * Without $app0 the JFIF segment is dropped and the metadata comes right after SOI, as phones
+     * write it; $progressive writes several scans; $extra goes right before the scans.
      */
-    public static function jpeg(int $orientation = 1, bool $icc = true, bool $metadata = true, string $trailer = '', int $quality = 95): string
-    {
+    public static function jpeg(
+        int $orientation = 1,
+        bool $icc = true,
+        bool $metadata = true,
+        string $trailer = '',
+        int $quality = 95,
+        bool $app0 = true,
+        bool $progressive = false,
+        string $extra = '',
+    ): string {
+        $canvas = self::canvas();
+        imageinterlace($canvas, $progressive);
         ob_start();
-        imagejpeg(self::canvas(), null, $quality);
-        $jpeg = (string) ob_get_clean();
+        imagejpeg($canvas, null, $quality);
+        $jpeg = self::withoutComments((string) ob_get_clean());
 
         $segments = '';
 
@@ -120,8 +134,20 @@ final class MetadataImageFixtures
 
         // After SOI and the JFIF APP0 segment GD writes first
         $app0End = 4 + self::uint('n', substr($jpeg, 4, 2));
+        $head = $app0 ? substr($jpeg, 0, $app0End) : "\xFF\xD8";
+        $body = substr($jpeg, $app0End);
 
-        return substr($jpeg, 0, $app0End).$segments.substr($jpeg, $app0End).$trailer;
+        if ($extra !== '') {
+            $scan = (int) strpos($body, "\xFF\xDA");
+            $body = substr($body, 0, $scan).$extra.substr($body, $scan);
+        }
+
+        return $head.$segments.$body.$trailer;
+    }
+
+    public static function jpegSegment(int $marker, string $payload): string
+    {
+        return "\xFF".pack('C', $marker).pack('n', strlen($payload) + 2).$payload;
     }
 
     /**
@@ -153,10 +179,10 @@ final class MetadataImageFixtures
     /**
      * An extended WebP with ICCP, EXIF and XMP chunks around the lossy bitstream GD writes.
      */
-    public static function webp(int $orientation = 1, bool $icc = true, bool $metadata = true): string
+    public static function webp(int $orientation = 1, bool $icc = true, bool $metadata = true, bool $lossless = false): string
     {
         ob_start();
-        imagewebp(self::canvas(), null, 90);
+        imagewebp(self::canvas(), null, $lossless ? IMG_WEBP_LOSSLESS : 90);
         $simple = (string) ob_get_clean();
 
         if (! str_starts_with($simple, 'RIFF') || substr($simple, 8, 4) !== 'WEBP') {
@@ -292,21 +318,38 @@ final class MetadataImageFixtures
         return '8BIM'.pack('n', 0x0404)."\x00\x00".pack('N', strlen($iptc)).$iptc;
     }
 
-    private static function jpegSegment(int $marker, string $payload): string
-    {
-        return "\xFF".pack('C', $marker).pack('n', strlen($payload) + 2).$payload;
-    }
-
-    private static function pngChunk(string $type, string $data): string
+    public static function pngChunk(string $type, string $data): string
     {
         return pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
     }
 
-    private static function riffChunk(string $fourCc, string $payload): string
+    public static function riffChunk(string $fourCc, string $payload): string
     {
         $size = strlen($payload);
 
         return $fourCc.pack('V', $size).$payload.($size % 2 === 1 ? "\x00" : '');
+    }
+
+    /**
+     * GD writes a comment segment naming itself; a clean upload drops comments.
+     */
+    private static function withoutComments(string $jpeg): string
+    {
+        $offset = 2;
+
+        while ($offset + 4 <= strlen($jpeg) && $jpeg[$offset] === "\xFF" && $jpeg[$offset + 1] !== "\xDA") {
+            $size = self::uint('n', substr($jpeg, $offset + 2, 2));
+
+            if ($jpeg[$offset + 1] === "\xFE") {
+                $jpeg = substr($jpeg, 0, $offset).substr($jpeg, $offset + 2 + $size);
+
+                continue;
+            }
+
+            $offset += 2 + $size;
+        }
+
+        return $jpeg;
     }
 
     private static function uint(string $format, string $bytes): int

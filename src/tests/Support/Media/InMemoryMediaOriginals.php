@@ -7,6 +7,7 @@ namespace Tests\Support\Media;
 use App\Application\Media\DTOs\MediaAssetDTO;
 use App\Application\Media\Services\MediaOriginalsInterface;
 use App\Domain\Media\Exceptions\MediaCatalogUnavailableException;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -31,6 +32,12 @@ final class InMemoryMediaOriginals implements MediaOriginalsInterface
     /** @var array<string, int> How many more overwrites of a file fail */
     public array $failingWrites = [];
 
+    /** @var list<string> Ids whose reads are refused for good (a missing file) */
+    public array $refusedReads = [];
+
+    /** @var (Closure(MediaAssetDTO): void)|null Runs after every read, e.g. to delete the file meanwhile */
+    public ?Closure $afterRead = null;
+
     /**
      * @param  InMemoryMediaCatalog|null  $catalog  Lists an overwritten file as the store now describes it
      */
@@ -49,13 +56,28 @@ final class InMemoryMediaOriginals implements MediaOriginalsInterface
         return $reads;
     }
 
+    public function storeName(): string
+    {
+        return 'memory-cloud';
+    }
+
     public function read(MediaAssetDTO $asset): string
     {
         $id = $asset->id->value;
         $this->reads[] = $id;
         $this->failIfAsked($this->failingReads, $id);
 
-        return $this->files[$id] ?? throw MediaCatalogUnavailableException::because('test file missing');
+        if (in_array($id, $this->refusedReads, true)) {
+            throw MediaCatalogUnavailableException::refused('test file refused');
+        }
+
+        $contents = $this->files[$id] ?? throw MediaCatalogUnavailableException::refused('test file missing');
+
+        if ($this->afterRead instanceof Closure) {
+            ($this->afterRead)($asset);
+        }
+
+        return $contents;
     }
 
     public function overwrite(MediaAssetDTO $asset, string $contents): MediaAssetDTO

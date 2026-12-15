@@ -20,6 +20,9 @@ final class PngMetadata implements ImageMetadataContainer
 
     private const string SIGNATURE = "\x89PNG\r\n\x1A\n";
 
+    /** Largest colour profile inflated: real ones are a few kilobytes, a few hundred at most */
+    private const int MAX_PROFILE_BYTES = 4 << 20;
+
     private const array KEPT_ANCILLARY_CHUNKS = [
         'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'bKGD', 'pHYs', 'hIST', 'sPLT',
         'cICP', 'mDCv', 'cLLi', 'acTL', 'fcTL', 'fdAT',
@@ -80,11 +83,26 @@ final class PngMetadata implements ImageMetadataContainer
                 return;
             }
 
-            $inflated = @gzuncompress(substr($data, $nameEnd + 2));
+            $inflated = @gzuncompress(substr($data, $nameEnd + 2), self::MAX_PROFILE_BYTES);
             $profile = is_string($inflated) && $inflated !== '' ? $inflated : null;
         });
 
         return $profile;
+    }
+
+    public function isRgb(string $contents): bool
+    {
+        $colourType = null;
+
+        $this->walk($contents, static function (string $type, int $start, int $end) use (&$colourType, $contents): void {
+            if ($colourType === null && $type === 'IHDR' && $end - $start >= 25) {
+                // Width (4), height (4), bit depth (1), then the colour type
+                $colourType = ord($contents[$start + 17]);
+            }
+        });
+
+        // Truecolour, palette (always RGB entries) and truecolour with alpha; 0 and 4 are grey
+        return in_array($colourType, [2, 3, 6], true);
     }
 
     public function withIccProfile(string $contents, string $profile): string

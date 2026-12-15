@@ -69,6 +69,22 @@ final class WebpMetadata implements ImageMetadataContainer
         return $profile === '' ? null : $profile;
     }
 
+    public function isRgb(string $contents): bool
+    {
+        // WebP pictures are always RGB (with or without alpha)
+        return $this->matches($contents);
+    }
+
+    /**
+     * Whether the picture is coded without loss (a VP8L bitstream), so it is encoded again the same way.
+     *
+     * @throws UnreadableImageException
+     */
+    public function isLossless(string $contents): bool
+    {
+        return $this->payloadOf($contents, 'VP8L') !== null;
+    }
+
     public function withIccProfile(string $contents, string $profile): string
     {
         if ($profile === '' || $this->iccProfile($contents) !== null) {

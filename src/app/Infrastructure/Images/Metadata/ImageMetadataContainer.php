@@ -36,6 +36,14 @@ interface ImageMetadataContainer
     public function iccProfile(string $contents): ?string;
 
     /**
+     * Whether the picture is stored in an RGB colour space (so an RGB profile describes it), as
+     * opposed to grey or CMYK.
+     *
+     * @throws UnreadableImageException
+     */
+    public function isRgb(string $contents): bool;
+
+    /**
      * The image with this colour profile, unchanged when it already has one.
      *
      * @throws UnreadableImageException

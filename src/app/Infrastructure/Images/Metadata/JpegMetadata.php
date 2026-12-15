@@ -7,18 +7,26 @@ namespace App\Infrastructure\Images\Metadata;
 /**
  * JPEG as a sequence of marker segments.
  *
- * Of the application segments (APP0–APP15) only these stay: APP0 (JFIF), APP2 holding the ICC
- * profile and APP14 (Adobe, which tells how the colours were transformed). The rest go: APP1
- * (EXIF with GPS, XMP), APP13 (IPTC) and vendor segments (MPF, FlashPix, JUMBF…). Comments and
- * every segment that codes the picture stay as they are, and so does the coded data of each
- * scan. Whatever follows the end of the image goes too: phones append depth maps, gain maps and
- * motion videos there, with metadata of their own.
+ * Of the application segments (APP0–APP15) only these stay: APP0 with the basic JFIF fields (its
+ * thumbnail is dropped, and so are JFXX extensions), APP2 holding the ICC profile and APP14 (Adobe,
+ * which tells how the colours were transformed). The rest go: APP1 (EXIF with GPS, XMP), APP13
+ * (IPTC), vendor segments (MPF, FlashPix, JUMBF…) and comments. Every segment that codes the
+ * picture stays as it is, and so does the coded data of each scan. Whatever follows the end of the
+ * image goes too: phones append depth maps, gain maps and motion videos there, with metadata of
+ * their own.
+ *
+ * Bytes between segments are skipped up to the next marker, as decoders do.
  */
 final class JpegMetadata implements ImageMetadataContainer
 {
     private const string FORMAT = 'JPEG';
 
     private const string ICC_SIGNATURE = "ICC_PROFILE\x00";
+
+    private const string JFIF_SIGNATURE = "JFIF\x00";
+
+    /** JFIF fields without a thumbnail: signature, version, units, densities, thumbnail size 0×0 */
+    private const int JFIF_BASIC_LENGTH = 14;
 
     /** Payload of one APP2 segment: 65535 minus the length field, the signature and the chunk numbers */
     private const int ICC_CHUNK_SIZE = 65519;
@@ -37,6 +45,8 @@ final class JpegMetadata implements ImageMetadataContainer
 
     private const int APP15 = 0xEF;
 
+    private const int COM = 0xFE;
+
     public function matches(string $contents): bool
     {
         return str_starts_with($contents, "\xFF\xD8\xFF");
@@ -45,19 +55,36 @@ final class JpegMetadata implements ImageMetadataContainer
     public function strip(string $contents): string
     {
         $parts = ["\xFF\xD8"];
-        $removed = false;
+        $changed = false;
+        $expected = 2;
 
-        $end = $this->walk($contents, function (int $marker, int $start, int $end, string $payloadStart) use (&$parts, &$removed, $contents): void {
+        $end = $this->walk($contents, function (int $marker, int $start, int $end, string $payloadStart) use (&$parts, &$changed, &$expected, $contents): void {
+            // Skipped bytes, fill bytes or a rewritten segment: the output is no longer the input
+            if ($start !== $expected) {
+                $changed = true;
+            }
+
+            $expected = $end;
+
             if ($this->isMetadata($marker, $payloadStart)) {
-                $removed = true;
+                $changed = true;
 
                 return;
             }
 
-            $parts[] = substr($contents, $start, $end - $start);
+            $segment = substr($contents, $start, $end - $start);
+
+            if ($marker === self::APP0 && strlen($segment) > 4 + self::JFIF_BASIC_LENGTH) {
+                // A JFIF thumbnail is a small copy of the picture as it was: it goes
+                $payload = substr($segment, 4, self::JFIF_BASIC_LENGTH - 2)."\x00\x00";
+                $segment = "\xFF".pack('C', self::APP0).pack('n', strlen($payload) + 2).$payload;
+                $changed = true;
+            }
+
+            $parts[] = $segment;
         });
 
-        if (! $removed && $end === strlen($contents)) {
+        if (! $changed && $end === strlen($contents)) {
             return $contents;
         }
 
@@ -128,14 +155,38 @@ final class JpegMetadata implements ImageMetadataContainer
         return substr($contents, 0, $offset).$segments.substr($contents, $offset);
     }
 
+    public function isRgb(string $contents): bool
+    {
+        $components = null;
+        $adobeTransform = null;
+
+        $this->walk($contents, static function (int $marker, int $start, int $end, string $payloadStart) use (&$components, &$adobeTransform, $contents): void {
+            // Start of frame: every SOFn but DHT (C4), JPG (C8) and DAC (CC); components at byte 9
+            if ($components === null && $marker >= 0xC0 && $marker <= 0xCF && ! in_array($marker, [0xC4, 0xC8, 0xCC], true) && $end - $start > 9) {
+                $components = ord($contents[$start + 9]);
+            }
+
+            if ($marker === self::APP14 && str_starts_with($payloadStart, 'Adobe') && strlen($payloadStart) >= 12) {
+                $adobeTransform = ord($payloadStart[11]);
+            }
+        });
+
+        // Three components are YCbCr or RGB; Adobe's transform 2 marks YCCK, a four-component space
+        return $components === 3 && $adobeTransform !== 2;
+    }
+
     private function isMetadata(int $marker, string $payloadStart): bool
     {
+        if ($marker === self::COM) {
+            return true;
+        }
+
         if ($marker < self::APP0 || $marker > self::APP15) {
             return false;
         }
 
         return match ($marker) {
-            self::APP0 => false,
+            self::APP0 => ! str_starts_with($payloadStart, self::JFIF_SIGNATURE),
             self::APP2 => ! str_starts_with($payloadStart, self::ICC_SIGNATURE),
             self::APP14 => ! str_starts_with($payloadStart, 'Adobe'),
             default => true,
@@ -161,16 +212,9 @@ final class JpegMetadata implements ImageMetadataContainer
         $offset = 2;
 
         while ($offset < $length) {
-            if ($contents[$offset] !== "\xFF") {
-                throw UnreadableImageException::because(self::FORMAT, 'expected a marker');
-            }
+            $offset = $this->nextMarker($contents, $offset);
 
-            // Fill bytes before a marker
-            while ($offset + 1 < $length && $contents[$offset + 1] === "\xFF") {
-                $offset++;
-            }
-
-            if ($offset + 1 >= $length) {
+            if ($offset === null) {
                 return $length;
             }
 
@@ -211,6 +255,39 @@ final class JpegMetadata implements ImageMetadataContainer
         }
 
         return $length;
+    }
+
+    /**
+     * Where the next marker starts (its last fill byte), skipping anything before it as libjpeg
+     * does; null when there is none.
+     */
+    private function nextMarker(string $contents, int $offset): ?int
+    {
+        $length = strlen($contents);
+
+        while (($offset = strpos($contents, "\xFF", $offset)) !== false) {
+            if ($offset + 1 >= $length) {
+                return null;
+            }
+
+            $next = ord($contents[$offset + 1]);
+
+            if ($next === 0xFF) {
+                $offset++;
+
+                continue;
+            }
+
+            if ($next === 0x00) {
+                $offset += 2;
+
+                continue;
+            }
+
+            return $offset;
+        }
+
+        return null;
     }
 
     private function endOfScan(string $contents, int $offset): int

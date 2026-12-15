@@ -240,8 +240,11 @@ final class ImageOptimizationServiceTest extends TestCase
 
         $result = $this->service->optimize($contents, 'image/jpeg', $options);
 
-        // Should return original unchanged
-        $this->assertSame($contents, $result);
+        // Not resized nor encoded again: only GD's comment segment goes (core#962)
+        $this->assertSame([4000, 3000], $this->getImageDimensions($result));
+        $scan = strpos($contents, "\xFF\xDA");
+        $this->assertIsInt($scan);
+        $this->assertSame(substr($contents, $scan), substr($result, -(strlen($contents) - $scan)));
     }
 
     public function test_auto_detects_mime_type_when_not_provided(): void

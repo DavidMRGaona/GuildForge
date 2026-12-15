@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Unit\Infrastructure\Images;
 
 use App\Infrastructure\Images\ImageMetadataStripper;
-use App\Infrastructure\Images\Metadata\UnreadableImageException;
 use Closure;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
@@ -14,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\Images\ImageFixtures;
 use Tests\Support\Images\MetadataImageFixtures;
+use Throwable;
 
 final class ImageMetadataStripperTest extends TestCase
 {
@@ -38,6 +38,16 @@ final class ImageMetadataStripperTest extends TestCase
             'PNG' => [static fn (bool $icc, bool $metadata): string => MetadataImageFixtures::png(icc: $icc, metadata: $metadata)],
             'WebP' => [static fn (bool $icc, bool $metadata): string => MetadataImageFixtures::webp(icc: $icc, metadata: $metadata)],
         ];
+    }
+
+    public function test_imagick_is_loaded_in_continuous_integration(): void
+    {
+        // Production encodes with Imagick: its tests must never be skipped there
+        if (getenv('CI') === false) {
+            $this->markTestSkipped('Only checked in continuous integration.');
+        }
+
+        $this->assertTrue(extension_loaded('imagick'), 'CI must load imagick, or the Imagick tests are skipped');
     }
 
     /**
@@ -137,7 +147,7 @@ final class ImageMetadataStripperTest extends TestCase
     }
 
     /**
-     * @return array<string, array{int, int, int, int, int}>
+     * @return array<string, array{Closure(): DriverInterface, int, int, int, int, int}>
      */
     public static function orientations(): array
     {
@@ -146,8 +156,7 @@ final class ImageMetadataStripperTest extends TestCase
         $w = MetadataImageFixtures::WIDTH;
         $h = MetadataImageFixtures::HEIGHT;
         $in = intdiv(MetadataImageFixtures::MARK, 2);
-
-        return [
+        $cases = [
             'mirrored' => [2, $w - 1 - $in, $in, $w, $h],
             'upside down' => [3, $w - 1 - $in, $h - 1 - $in, $w, $h],
             'mirrored upside down' => [4, $in, $h - 1 - $in, $w, $h],
@@ -156,12 +165,24 @@ final class ImageMetadataStripperTest extends TestCase
             'transversed' => [7, $h - 1 - $in, $w - 1 - $in, $h, $w],
             'turned left' => [8, $in, $w - 1 - $in, $h, $w],
         ];
+        $data = [];
+
+        foreach (self::drivers() as $driver => [$factory]) {
+            foreach ($cases as $case => $expected) {
+                $data["{$case} with {$driver}"] = [$factory, ...$expected];
+            }
+        }
+
+        return $data;
     }
 
+    /**
+     * @param  Closure(): DriverInterface  $driver
+     */
     #[DataProvider('orientations')]
-    public function test_every_orientation_is_applied(int $orientation, int $x, int $y, int $width, int $height): void
+    public function test_every_orientation_is_applied(Closure $driver, int $orientation, int $x, int $y, int $width, int $height): void
     {
-        $cleaned = $this->stripper(static fn (): DriverInterface => new GdDriver)->clean(MetadataImageFixtures::png(orientation: $orientation));
+        $cleaned = $this->stripper($driver)->clean(MetadataImageFixtures::png(orientation: $orientation));
 
         $image = imagecreatefromstring($cleaned);
         $this->assertNotFalse($image);
@@ -226,7 +247,8 @@ final class ImageMetadataStripperTest extends TestCase
         // Cut inside the EXIF segment: its length points past the end of the file
         $broken = substr(MetadataImageFixtures::jpeg(), 0, 60);
 
-        $this->expectException(UnreadableImageException::class);
+        // The structure cannot be followed and the driver cannot decode it either
+        $this->expectException(Throwable::class);
 
         $this->stripper()->clean($broken);
     }
@@ -235,7 +257,8 @@ final class ImageMetadataStripperTest extends TestCase
     {
         $broken = substr(MetadataImageFixtures::png(), 0, 45);
 
-        $this->expectException(UnreadableImageException::class);
+        // The structure cannot be followed and the driver cannot decode it either
+        $this->expectException(Throwable::class);
 
         $this->stripper()->clean($broken);
     }

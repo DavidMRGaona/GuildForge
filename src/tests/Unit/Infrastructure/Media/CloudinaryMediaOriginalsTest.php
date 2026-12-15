@@ -34,13 +34,45 @@ final class CloudinaryMediaOriginalsTest extends TestCase
             && str_starts_with($request->url(), 'https://res.cloudinary.com/test-cloud/image/upload/v1/guildforge/events/2026/11/photo'));
     }
 
-    public function test_a_failed_download_is_reported_as_an_unavailable_store(): void
+    public function test_read_downloads_the_versioned_url_the_listing_gave(): void
+    {
+        $url = 'https://res.cloudinary.com/test-cloud/image/upload/v1765800000/guildforge/events/2026/11/photo.jpg';
+        Http::fake([$url => Http::response('original bytes')]);
+
+        $this->assertSame('original bytes', $this->originals()->read($this->asset($url)));
+
+        Http::assertSent(static fn (Request $request): bool => $request->url() === $url);
+    }
+
+    public function test_a_missing_file_is_a_refusal_that_retrying_will_not_change(): void
     {
         Http::fake(['res.cloudinary.com/*' => Http::response('', 404)]);
 
-        $this->expectException(MediaCatalogUnavailableException::class);
+        try {
+            $this->originals()->read($this->asset());
+            $this->fail('A missing file must be refused');
+        } catch (MediaCatalogUnavailableException $e) {
+            $this->assertTrue($e->isPermanent());
+        }
+    }
 
-        $this->originals()->read($this->asset());
+    public function test_a_server_error_or_a_rate_limit_may_pass(): void
+    {
+        foreach ([429, 503] as $status) {
+            Http::fake(['res.cloudinary.com/*' => Http::response('', $status)]);
+
+            try {
+                $this->originals()->read($this->asset());
+                $this->fail('A failed download must throw');
+            } catch (MediaCatalogUnavailableException $e) {
+                $this->assertFalse($e->isPermanent(), "status {$status}");
+            }
+        }
+    }
+
+    public function test_the_store_is_named_by_its_cloud(): void
+    {
+        $this->assertSame('test-cloud', $this->originals()->storeName());
     }
 
     public function test_an_empty_download_is_not_an_image(): void
@@ -176,7 +208,7 @@ final class CloudinaryMediaOriginalsTest extends TestCase
         return $impersonation;
     }
 
-    private static function asset(): MediaAssetDTO
+    private static function asset(?string $deliveryUrl = null): MediaAssetDTO
     {
         return new MediaAssetDTO(
             id: new MediaFileId('events/2026/11/photo'),
@@ -186,6 +218,7 @@ final class CloudinaryMediaOriginalsTest extends TestCase
             width: 60,
             height: 30,
             uploadedAt: new DateTimeImmutable('2026-11-01 10:00:00', new DateTimeZone('UTC')),
+            deliveryUrl: $deliveryUrl,
         );
     }
 }

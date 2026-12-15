@@ -19,8 +19,10 @@ use Illuminate\Http\Client\Factory as HttpFactory;
 use Throwable;
 
 /**
- * Stored files of the site in Cloudinary (core#962). Originals are downloaded from their delivery
- * URL without transformations (the CDN, not the rate-limited Admin API); a file is replaced by
+ * Stored files of the site in Cloudinary (core#962). Originals are downloaded from the versioned
+ * delivery URL the listing gave (the CDN, not the rate-limited Admin API; a URL without version
+ * could be a copy the CDN still keeps), built without transformations only when the listing gave
+ * none; a file is replaced by
  * uploading it again at the same public id with `overwrite` and `invalidate`, so its URLs keep
  * working and the CDN drops the copies it kept. The client is built on first use, like the catalog's.
  */
@@ -42,12 +44,21 @@ final class CloudinaryMediaOriginals implements MediaOriginalsInterface
         private readonly HttpFactory $http,
     ) {}
 
+    public function storeName(): string
+    {
+        $name = $this->client()->configuration->cloud->cloudName;
+
+        return is_string($name) && $name !== '' ? $name : '?';
+    }
+
     public function read(MediaAssetDTO $asset): string
     {
         $publicId = $this->publicId($asset);
 
         try {
-            $url = (string) $this->client()->image($publicId)->toUrl();
+            $url = is_string($asset->deliveryUrl) && str_starts_with($asset->deliveryUrl, 'https://')
+                ? $asset->deliveryUrl
+                : (string) $this->client()->image($publicId)->toUrl();
             $response = $this->http->timeout(self::DOWNLOAD_TIMEOUT_SECONDS)->get($url);
         } catch (MediaCatalogUnavailableException $e) {
             throw $e;
@@ -56,7 +67,12 @@ final class CloudinaryMediaOriginals implements MediaOriginalsInterface
         }
 
         if (! $response->successful()) {
-            throw MediaCatalogUnavailableException::because('download answered '.$response->status());
+            $status = $response->status();
+
+            // A missing or forbidden file stays so; timeouts, rate limits and server errors pass
+            throw $response->clientError() && ! in_array($status, [408, 425, 429], true)
+                ? MediaCatalogUnavailableException::refused('download answered '.$status)
+                : MediaCatalogUnavailableException::because('download answered '.$status);
         }
 
         $contents = $response->body();
@@ -72,7 +88,7 @@ final class CloudinaryMediaOriginals implements MediaOriginalsInterface
     {
         // Cloudinary is outside the rolled back transaction of an impersonation (core#572)
         if ($this->impersonation->isActive()) {
-            throw MediaCatalogUnavailableException::because('an impersonation is in progress');
+            throw MediaCatalogUnavailableException::refused('an impersonation is in progress');
         }
 
         $publicId = $this->publicId($asset);
@@ -129,6 +145,7 @@ final class CloudinaryMediaOriginals implements MediaOriginalsInterface
             width: is_numeric($answer['width'] ?? null) ? (int) $answer['width'] : null,
             height: is_numeric($answer['height'] ?? null) ? (int) $answer['height'] : null,
             uploadedAt: $uploadedAt,
+            deliveryUrl: is_string($answer['secure_url'] ?? null) ? $answer['secure_url'] : null,
         );
     }
 
@@ -140,11 +157,11 @@ final class CloudinaryMediaOriginals implements MediaOriginalsInterface
         $prefix = $this->resolver->prefix();
 
         if ($prefix === '') {
-            throw MediaCatalogUnavailableException::because('empty prefix: the store would not be scoped to the site');
+            throw MediaCatalogUnavailableException::refused('empty prefix: the store would not be scoped to the site');
         }
 
         if ($asset->resourceType !== self::RESOURCE_TYPE) {
-            throw MediaCatalogUnavailableException::because('only images are read and written');
+            throw MediaCatalogUnavailableException::refused('only images are read and written');
         }
 
         return $prefix.'/'.$asset->id->value;

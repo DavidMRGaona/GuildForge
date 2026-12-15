@@ -46,6 +46,21 @@ final class CloudinaryMediaCatalogTest extends TestCase
         $this->assertSame(10, $assets[0]->bytes);
     }
 
+    public function test_assets_carry_their_versioned_delivery_url(): void
+    {
+        $admin = $this->createStub(AdminApi::class);
+        $admin->method('assets')->willReturn(new ApiResponse(['resources' => [[
+            'public_id' => 'guildforge/events/b',
+            'created_at' => '2026-01-01T00:00:00Z',
+            'secure_url' => 'https://res.cloudinary.com/demo/image/upload/v1767225600/guildforge/events/b.jpg',
+        ]]], []));
+
+        $this->assertSame(
+            'https://res.cloudinary.com/demo/image/upload/v1767225600/guildforge/events/b.jpg',
+            $this->catalog(admin: $admin)->all()[0]->deliveryUrl,
+        );
+    }
+
     public function test_prefix_filter_has_trailing_slash(): void
     {
         $admin = $this->createMock(AdminApi::class);

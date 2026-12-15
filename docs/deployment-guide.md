@@ -426,7 +426,7 @@ Cloudinary handles image storage, transformation, and delivery.
 | `IMAGE_OPTIMIZATION_MAX_HEIGHT` | `2048` |
 | `IMAGE_OPTIMIZATION_QUALITY` | `85` |
 
-Uploaded JPEG, PNG and WebP images are stored without EXIF (GPS position included), IPTC and XMP, whatever these settings say (core#962). Images stored by an earlier version keep theirs until `php artisan media:strip-metadata` cleans them: run it once without `--apply` to see how many there are, back up the Cloudinary folder of the site, then run it with `--apply` (`--folder=` and `--limit=` split the work; it resumes where it stopped). Details in [Media sources → Image metadata](./modules/media-sources.md#image-metadata).
+Uploaded JPEG, PNG and WebP images are stored without EXIF (GPS position included), IPTC, XMP and comments, whatever these settings say (core#962). Images stored by an earlier version keep theirs until `php artisan media:strip-metadata` cleans them: run it once without `--apply` to see how many there are, back up the Cloudinary folder of the site, then run it with `--apply`, which asks for confirmation naming the cloud and the prefix (`--folder=` and `--limit=` split the work; it resumes where it stopped). Details in [Media sources → Image metadata](./modules/media-sources.md#image-metadata).
 
 The `DeletesCloudinaryImages` trait automatically deletes old Cloudinary images when the fields configured in `$cloudinaryImageFields` are updated.
 

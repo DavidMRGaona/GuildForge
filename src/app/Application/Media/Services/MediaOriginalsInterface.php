@@ -14,7 +14,15 @@ use App\Domain\Media\Exceptions\MediaCatalogUnavailableException;
 interface MediaOriginalsInterface
 {
     /**
-     * The file as it was uploaded, without any transformation.
+     * The account that holds the files (the Cloudinary cloud name), to show before changing them.
+     *
+     * @throws MediaCatalogUnavailableException
+     */
+    public function storeName(): string;
+
+    /**
+     * The file as it was uploaded, without any transformation. Refusals that asking again will not
+     * change (a missing file, an empty prefix) are MediaCatalogUnavailableException::refused().
      *
      * @throws MediaCatalogUnavailableException on any failure
      */
