@@ -199,6 +199,17 @@ Every tool runs even when an earlier one fails, so one run lists everything. A m
 
 **Release pull requests skip both checks.** A `test / Gate` job runs first. On a pull request whose only change is the `version` in `module.json` (what `gf-flow release` opens), it skips `Test module` and `Quality`: they end as `skipped`, which counts as passed for the required checks. Running them there would repeat the feature pull request's run, and the tag runs `Test module` again before anything is published (the release job needs it to succeed). Any other change to `module.json`, any other file, the tag and weekly runs, and any error in `Gate` run both checks; the run summary says why. If the tag's tests fail, the version is already in `main` but nothing is published: fix it in a pull request and release a new version.
 
+**Pull requests run only what their diff can break.** The `Host` job sorts the paths the pull request changes into blocks with the host's rules (`.github/scripts/ci-blocks.sh --layout=module`, from `host_ref`, so a pull request never changes the rules that decide what it runs):
+
+| Block | Paths | Runs |
+|---|---|---|
+| Documentation | `README.md`, `docs/**` | nothing: `Test module` and `Quality` pass as skipped |
+| Front end | `resources/js/**`, `resources/css/**` | the JS part of `Quality`, and in one job (`test / Tests (reading the front end)`) only the PHP tests whose code reads the front end (`phpunit-part.php --select=front`: file names, `.vue`/`.ts` paths, Inertia page checks); a module with none runs no test |
+| PHP | `src/**`, `config/**`, `database/**`, `routes/**`, `lang/**`, `tests/**`, `resources/views/**`, `resources/knowledge/**`, `phpunit.xml` | the PHP part of `Quality` and the whole suite |
+| Anything else | `module.json` (beyond the version-only case above), npm packages, build and tool configuration, `.github/**`… | everything |
+
+A diff with paths of several blocks runs what each needs. Only pull requests are sorted: the tag and weekly runs run everything. Jobs skip only on the literal answers of `Host`, and `Test module` accepts skipped parts only when `Host` said no test is needed; any error, an unexpected answer or a `host_ref` without the rules (or without the front selection) runs everything. The run summary says which block decided it.
+
 ```yaml
 jobs:
   test:

@@ -2,17 +2,33 @@
 # Run a module's PHPUnit suite inside the host application, whole or one part of it.
 # Usage, from the host's src/ directory:
 #   sh ../.github/scripts/run-module-tests.sh <module-name> [<part> <parts>]
+#   sh ../.github/scripts/run-module-tests.sh <module-name> <part> <parts> front
 # The module must be checked out at src/modules/<module-name> and the host's
 # Composer dependencies installed (module phpunit.xml files boot ../../vendor/autoload.php).
 # With <part> <parts>, it runs the files phpunit-part.php deals to that part, and part 1 first
 # checks with check-phpunit-parts.sh that the parts together run every test exactly once.
-# reusable-module-tests.yml looks for the usage line above to tell whether the host it checked
-# out splits the suite: keep it as it is
+# With front, it runs only the test files whose code reads the front end (phpunit-part.php
+# --select=front), for a diff that only changes the module's front end; none means no test runs.
+# reusable-module-tests.yml looks for the usage lines above to tell whether the host it checked
+# out splits the suite and selects those tests: keep them as they are
 set -eu
 
 MODULE="${1:-}"
 PART="${2:-}"
 PARTS="${3:-}"
+SELECT="${4:-}"
+
+case "$SELECT" in
+    '' | front) ;;
+    *)
+        echo "::error::Invalid selection '$SELECT': it can only be front"
+        exit 1
+        ;;
+esac
+if [ -n "$SELECT" ] && [ -z "$PARTS" ]; then
+    echo "::error::The front selection needs <part> <parts>"
+    exit 1
+fi
 
 case "$MODULE" in
     '' | *[!a-z0-9-]*)
@@ -56,14 +72,20 @@ CONFIG="$DIR/phpunit.xml"
 if [ -n "$PARTS" ]; then
     SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 
-    # Once per run rather than in every part; listing runs no test, so it needs no database
-    if [ "$PART" -eq 1 ]; then
+    # Once per run rather than in every part; listing runs no test, so it needs no database. A
+    # front selection is not dealt into the suite's parts, so there is nothing to check
+    if [ "$PART" -eq 1 ] && [ -z "$SELECT" ]; then
         bash "$SCRIPTS/check-phpunit-parts.sh" "$PARTS" "$CONFIG"
     fi
 
-    # A module with fewer test files than parts leaves the last parts with none: they write no
-    # configuration and pass without running anything
-    php "$SCRIPTS/phpunit-part.php" --configuration="$CONFIG" --allow-empty "$PART" "$PARTS" phpunit.part.xml
+    # A module with fewer test files than parts leaves the last parts with none, and one with no
+    # test reading its front end leaves the front selection empty: they write no configuration
+    # and pass without running anything
+    if [ "$SELECT" = front ]; then
+        php "$SCRIPTS/phpunit-part.php" --configuration="$CONFIG" --allow-empty --select=front "$PART" "$PARTS" phpunit.part.xml
+    else
+        php "$SCRIPTS/phpunit-part.php" --configuration="$CONFIG" --allow-empty "$PART" "$PARTS" phpunit.part.xml
+    fi
     if [ ! -f "$DIR/phpunit.part.xml" ]; then
         exit 0
     fi

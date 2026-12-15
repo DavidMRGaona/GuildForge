@@ -6,7 +6,9 @@ name: Reusable module tests
 # by reusable-module-release.yml before a release. A pull request that only bumps the version
 # in module.json skips both (gate job), since the tag runs the tests before publishing.
 # The suite runs in TEST_PARTS parts on as many machines (part job); the required check
-# test / Test module is the job that passes only when all of them pass.
+# test / Test module is the job that passes only when all of them pass. On a pull request the
+# host job also decides, from the paths the module's diff changes, which of the tests and of
+# the quality checks it needs (ci-blocks.sh --layout=module); anything else runs them all.
 
 on:
   workflow_call:
@@ -97,7 +99,8 @@ jobs:
   # while the parts start, and parts on different commits could split the suite differently. It
   # also tells whether that commit splits the suite: a host_ref older than the split (core#355)
   # has neither phpunit-part.php for modules nor run-module-tests.sh with <part> <parts>, so the
-  # suite then runs whole in a single job
+  # suite then runs whole in a single job. It then decides what the module's diff needs (Decide
+  # the blocks)
   host:
     name: Host
     needs: gate
@@ -107,8 +110,13 @@ jobs:
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
       split: ${{ steps.resolve.outputs.split }}
-      parts: ${{ steps.resolve.outputs.parts }}
-      count: ${{ steps.resolve.outputs.count }}
+      # A single part for the tests that read the front end; the resolved parts otherwise, also
+      # when the blocks step failed
+      parts: ${{ steps.blocks.outputs.parts || steps.resolve.outputs.parts }}
+      count: ${{ steps.blocks.outputs.count || steps.resolve.outputs.count }}
+      php: ${{ steps.blocks.outputs.php }}
+      suite: ${{ steps.blocks.outputs.suite }}
+      lint: ${{ steps.blocks.outputs.lint }}
 
     steps:
       - name: Checkout host scripts
@@ -143,11 +151,70 @@ jobs:
             echo "count=${count}"
           } >> "${GITHUB_OUTPUT}"
 
+      - name: Checkout module
+        uses: actions/checkout@v7
+        with:
+          path: module
+          fetch-depth: 2
+          persist-credentials: false
+
+      # What the module's diff needs, from the paths it changes, with the host's rules
+      # (.github/scripts/ci-blocks.sh --layout=module), so a pull request never changes the rules
+      # that decide what it runs. Only on a pull request; the weekly run and a release run
+      # everything. Jobs skip only on the literal false or none: a failure here, an answer that
+      # is not exactly what the script prints, or a host_ref without the script or the front
+      # selection runs everything
+      - name: Decide the blocks
+        id: blocks
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+          SPLIT: ${{ steps.resolve.outputs.split }}
+        run: |
+          set +e -uo pipefail
+
+          everything() {
+            printf 'php=true\nsuite=all\nlint=true\nmode=full\nsummary=everything: %s\n' "$1"
+          }
+
+          if [ "${EVENT}" != "pull_request" ]; then
+            answer="$(everything "event ${EVENT}")"
+          elif [ "${SPLIT}" != true ] || [ ! -f .github/scripts/ci-blocks.sh ] \
+            || ! grep -qF -- '--layout=module' .github/scripts/ci-blocks.sh \
+            || ! grep -qF -- '--select=front' .github/scripts/phpunit-part.php \
+            || ! grep -qF 'run-module-tests.sh <module-name> <part> <parts> front' .github/scripts/run-module-tests.sh; then
+            answer="$(everything "this host_ref cannot decide the blocks of a module")"
+          elif ! base="$(git -C module rev-parse --verify 'HEAD^1')" || ! files="$(git -C module diff --name-only "${base}" HEAD)"; then
+            answer="$(everything "could not read the diff")"
+          elif ! answer="$(bash .github/scripts/ci-blocks.sh --layout=module <<< "${files}")"; then
+            answer="$(everything "ci-blocks.sh failed")"
+          fi
+
+          php="$(sed -n 's/^php=//p' <<< "${answer}")"
+          suite="$(sed -n 's/^suite=//p' <<< "${answer}")"
+          lint="$(sed -n 's/^lint=//p' <<< "${answer}")"
+          mode="$(sed -n 's/^mode=//p' <<< "${answer}")"
+          summary="$(sed -n 's/^summary=//p' <<< "${answer}")"
+          if ! [[ "${php}" =~ ^(true|false)$ && "${suite}" =~ ^(all|front|none)$ && "${lint}" =~ ^(true|false)$ && "${mode}" =~ ^(full|php|front|docs)$ ]]; then
+            php=true suite=all lint=true summary="everything: ci-blocks.sh gave an answer it should not"
+          fi
+
+          {
+            echo "php=${php}"
+            echo "suite=${suite}"
+            echo "lint=${lint}"
+            if [ "${suite}" = "front" ]; then
+              echo "parts=[1]"
+              echo "count=1"
+            fi
+          } >> "${GITHUB_OUTPUT}"
+          echo "Blocks: PHP quality ${php}, tests ${suite}, JS quality ${lint} (${summary})" | tee -a "${GITHUB_STEP_SUMMARY}"
+
   # The suite in TEST_PARTS parts on as many machines, each part with one process per core
   part:
-    name: ${{ needs.host.outputs.split == 'true' && format('Tests (part {0} of {1})', matrix.part, needs.host.outputs.count) || 'Tests (whole suite)' }}
+    name: ${{ needs.host.outputs.suite == 'front' && 'Tests (reading the front end)' || needs.host.outputs.split == 'true' && format('Tests (part {0} of {1})', matrix.part, needs.host.outputs.count) || 'Tests (whole suite)' }}
     needs: [gate, host]
-    if: ${{ !cancelled() && needs.gate.outputs.skip != 'true' && needs.host.result == 'success' }}
+    if: ${{ !cancelled() && needs.gate.outputs.skip != 'true' && needs.host.result == 'success' && needs.host.outputs.suite != 'none' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -252,6 +319,8 @@ jobs:
           MODULE_NAME: ${{ inputs.module_name }}
           SPLIT: ${{ needs.host.outputs.split }}
           PART: ${{ matrix.part }}
+          COUNT: ${{ needs.host.outputs.count }}
+          SELECTION: ${{ needs.host.outputs.suite }}
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
@@ -259,16 +328,18 @@ jobs:
           DB_USERNAME: guildforge
           DB_PASSWORD: secret
         run: |
-          if [ "${SPLIT}" = true ]; then
-            sh ../.github/scripts/run-module-tests.sh "$MODULE_NAME" "$PART" "$TEST_PARTS"
+          if [ "${SPLIT}" = true ] && [ "${SELECTION}" = front ]; then
+            sh ../.github/scripts/run-module-tests.sh "$MODULE_NAME" "$PART" "$COUNT" front
+          elif [ "${SPLIT}" = true ]; then
+            sh ../.github/scripts/run-module-tests.sh "$MODULE_NAME" "$PART" "$COUNT"
           else
             sh ../.github/scripts/run-module-tests.sh "$MODULE_NAME"
           fi
 
-  # The required check, test / Test module: passes only when every part of the suite passed.
-  # always() so a cancelled or failed part fails it instead of skipping it, since the ruleset
-  # counts a skipped check as passed; it is skipped only when the gate skips the tests, as every
-  # other job then is
+  # The required check, test / Test module: passes only when every part of the suite passed, or
+  # the parts were skipped because the host job said the diff needs no test. always() so a
+  # cancelled or failed part fails it instead of skipping it, since the ruleset counts a skipped
+  # check as passed; it is skipped only when the gate skips the tests, as every other job then is
   test:
     name: Test module
     needs: [gate, host, part]
@@ -280,17 +351,24 @@ jobs:
         env:
           HOST: ${{ needs.host.result }}
           PART: ${{ needs.part.result }}
+          NEEDS_TESTS: ${{ needs.host.outputs.suite }}
         run: |
-          echo "host: ${HOST}, parts: ${PART}"
-          if [ "${HOST}" != "success" ] || [ "${PART}" != "success" ]; then
-            echo "::error::A part of the suite did not pass"
+          echo "host: ${HOST}, parts: ${PART} (host decided: ${NEEDS_TESTS:-unknown})"
+          if [ "${HOST}" != "success" ]; then
+            echo "::error::The host job did not pass"
+            exit 1
+          fi
+          if [ "${PART}" != "success" ] && ! { [ "${PART}" = "skipped" ] && [ "${NEEDS_TESTS}" = "none" ]; }; then
+            echo "::error::A part of the suite did not pass, and the host job did not skip it"
             exit 1
           fi
 
+  # The PHP part, the JS part or both, as the host job decided; every part when it gave no answer.
+  # Skipped only when it said neither part is needed
   quality:
     name: Quality
-    needs: gate
-    if: ${{ inputs.quality && !cancelled() && needs.gate.outputs.skip != 'true' }}
+    needs: [gate, host]
+    if: ${{ inputs.quality && !cancelled() && needs.gate.outputs.skip != 'true' && !(needs.host.outputs.php == 'false' && needs.host.outputs.lint == 'false') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -325,11 +403,13 @@ jobs:
         run: composer install --prefer-dist --no-progress --no-interaction
 
       - name: Setup Node
+        if: ${{ needs.host.outputs.lint != 'false' }}
         uses: actions/setup-node@v7
         with:
           node-version: '24'
 
       - name: Read the Node version
+        if: ${{ needs.host.outputs.lint != 'false' }}
         id: node
         run: echo "version=$(node --version)" >> "$GITHUB_OUTPUT"
 
@@ -337,6 +417,7 @@ jobs:
       # Exact key, no fallback: the tree npm ci installs depends only on package-lock.json and on
       # the platform and Node it runs on, so a hit is what npm ci would install
       - name: Restore host node_modules
+        if: ${{ needs.host.outputs.lint != 'false' }}
         id: node-modules
         uses: actions/cache/restore@v6
         with:
@@ -344,12 +425,12 @@ jobs:
           key: host-node-modules-${{ runner.os }}-${{ runner.arch }}-node${{ steps.node.outputs.version }}-${{ hashFiles('src/package-lock.json') }}
 
       - name: Install host npm dependencies
-        if: ${{ steps.node-modules.outputs.cache-hit != 'true' }}
+        if: ${{ needs.host.outputs.lint != 'false' && steps.node-modules.outputs.cache-hit != 'true' }}
         run: npm ci
 
       # Right after npm ci, before the module is checked out and anything else lands in node_modules
       - name: Save host node_modules
-        if: ${{ steps.node-modules.outputs.cache-hit != 'true' }}
+        if: ${{ needs.host.outputs.lint != 'false' && steps.node-modules.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: src/node_modules
@@ -366,4 +447,11 @@ jobs:
       - name: Run quality checks
         env:
           MODULE_NAME: ${{ inputs.module_name }}
-        run: sh scripts/check-module-quality.sh all "$MODULE_NAME"
+          PHP: ${{ needs.host.outputs.php }}
+          JS: ${{ needs.host.outputs.lint }}
+        run: |
+          checks=all
+          if [ "${JS}" = "false" ]; then checks=php; fi
+          if [ "${PHP}" = "false" ]; then checks=js; fi
+          echo "Quality checks: ${checks}"
+          sh scripts/check-module-quality.sh "$checks" "$MODULE_NAME"
