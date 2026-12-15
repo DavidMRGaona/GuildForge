@@ -18,6 +18,7 @@ return [
         'site-settings' => 'Configuración del sitio',
         'modules' => 'Módulos y actualizaciones',
         'activities' => 'Actividades',
+        'association' => 'Asociación',
     ],
     'callouts' => [
         'tip' => 'Consejo',

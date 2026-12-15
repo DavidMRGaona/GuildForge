@@ -29,6 +29,7 @@ final class CoreKnowledgeCategories
             ['site-settings', GuideAudience::Panel, 'heroicon-o-cog-6-tooth'],
             ['modules', GuideAudience::Panel, 'heroicon-o-puzzle-piece'],
             ['activities', GuideAudience::Panel, 'heroicon-o-ticket'],
+            ['association', GuideAudience::Panel, 'heroicon-o-building-library'],
         ];
 
         $categories = [];

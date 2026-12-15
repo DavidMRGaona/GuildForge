@@ -18,6 +18,7 @@ return [
         'site-settings' => 'Site settings',
         'modules' => 'Modules and updates',
         'activities' => 'Activities',
+        'association' => 'Association',
     ],
     'callouts' => [
         'tip' => 'Tip',
