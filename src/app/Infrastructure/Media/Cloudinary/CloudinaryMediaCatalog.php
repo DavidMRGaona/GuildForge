@@ -187,6 +187,7 @@ final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
             width: is_numeric($resource['width'] ?? null) ? (int) $resource['width'] : null,
             height: is_numeric($resource['height'] ?? null) ? (int) $resource['height'] : null,
             uploadedAt: $uploadedAt,
+            deliveryUrl: is_string($resource['secure_url'] ?? null) ? $resource['secure_url'] : null,
         );
     }
 }

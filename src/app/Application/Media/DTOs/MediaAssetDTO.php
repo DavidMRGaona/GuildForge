@@ -17,5 +17,7 @@ final readonly class MediaAssetDTO
         public ?int $width,
         public ?int $height,
         public DateTimeImmutable $uploadedAt,
+        /** Delivery URL of the stored original with its version, when the store gave it */
+        public ?string $deliveryUrl = null,
     ) {}
 }

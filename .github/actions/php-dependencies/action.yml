@@ -8,7 +8,8 @@ runs:
       uses: shivammathur/setup-php@v2
       with:
         php-version: '8.5'
-        extensions: pdo_pgsql, redis, gd, zip, bcmath, intl
+        # imagick and exif: the image driver production runs and what GD reads orientations with (core#962)
+        extensions: pdo_pgsql, redis, gd, imagick, exif, zip, bcmath, intl
         coverage: none
 
     - name: Get Composer cache directory

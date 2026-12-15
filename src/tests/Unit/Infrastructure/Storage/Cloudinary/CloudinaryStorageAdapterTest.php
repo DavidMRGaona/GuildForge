@@ -22,6 +22,7 @@ use League\Flysystem\UnableToDeleteFile;
 use League\Flysystem\UnableToRetrieveMetadata;
 use LogicException;
 use Mockery;
+use Tests\Support\Images\MetadataImageFixtures;
 use Tests\TestCase;
 use Throwable;
 use TypeError;
@@ -62,6 +63,20 @@ final class CloudinaryStorageAdapterTest extends TestCase
         rewind($stream);
 
         $this->adapter(upload: $upload, optimizer: $optimizer)->writeStream('hero/slide.png', $stream, new Config);
+    }
+
+    public function test_a_photo_is_uploaded_without_its_metadata_even_with_the_optimization_turned_off(): void
+    {
+        // Core#962: GPS position, camera, XMP and IPTC never reach Cloudinary
+        config(['images.optimization.enabled' => false]);
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->once())->method('upload')->with(
+            'data:image/jpeg;base64,'.base64_encode(MetadataImageFixtures::jpeg(metadata: false)),
+            $this->anything(),
+        );
+
+        $this->adapter(upload: $upload, optimizer: $this->app->make(ImageOptimizationServiceInterface::class))
+            ->write('inventory/2026/12/photo.jpg', MetadataImageFixtures::jpeg(), new Config);
     }
 
     public function test_upload_errors_reach_the_caller(): void
