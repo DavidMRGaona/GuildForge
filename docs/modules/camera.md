@@ -14,7 +14,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 - `camera=(self)`: the site itself, never a frame of another service and never `camera=*`.
 - The microphone stays closed and geolocation stays as it is, whatever a page declares.
 - The browser still asks the person before opening the camera; the header only lets it ask.
-- In the panel this is the only security header the core adds; the panel's other headers are not part of this contract.
+- The panel sends the site's security headers too (core#932), so this rule is the same on both.
 
 ## Declaring it
 
