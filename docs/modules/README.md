@@ -57,6 +57,8 @@ Letting the pages frame players of other services (a video, a post) is covered i
 
 Opening the phone's camera on one page (a barcode scanner) is covered in [Camera](./camera.md): declare `AllowCameraOnThisPage` (alias `camera`) on that page alone; every other page keeps `camera=()`.
 
+Running a script of the module on some panel pages (that scanner, a live preview) is covered in [Panel scripts](./panel-scripts.md): put it under `resources/js/panel/` and list it with its pages in `registerPanelScripts()`; it bundles what it needs, since the panel has no import map.
+
 Mirroring accounts and roles in another system is covered in [Account and role events](./account-events.md): the domain events the core dispatches when an account is anonymized, deactivated or restored, and when roles or role permissions change.
 
 Letting people choose which of the module's mail they receive is covered in [Mail categories](./mail-categories.md): declare the categories, mark each notification and notify the account with `$user->notify()`.
@@ -1191,7 +1193,7 @@ export default defineModuleConfig({ name: 'my-module', root: import.meta.dirname
 
 The path is the same in development (`src/modules/<name>`), in the production image and in the release workflow (`modules/<name>` inside the core). `defineModuleConfig` builds with the core's Vite and plugins, and holds what the core and the release workflow rely on:
 
-- **Entries**: every `.vue` file under `resources/js/components` and `resources/js/pages`, keyed by its path (`resources/js/components/GameCard.vue`), plus `resources/css/module.css` as the `module-styles` entry when it exists.
+- **Entries**: every `.vue` file under `resources/js/components` and `resources/js/pages`, keyed by its path (`resources/js/components/GameCard.vue`), every `.ts` file under `resources/js/panel` (scripts of the admin panel, which may import neither a shared package nor the core's public API: see [Panel scripts](./panel-scripts.md)), plus `resources/css/module.css` as the `module-styles` entry when it exists.
 - **Manifest**: `manifest.json`, at the root of the output directory (not `.vite/manifest.json`): the site looks for `/build/modules/<name>/manifest.json`.
 - **Output**: the core's `public/build/modules/<name>/` with `base: '/build/modules/<name>/'`; with `MODULE_STANDALONE_OUTPUT=true`, the module's own `public/build/` with `base: '/'`, as the release workflow builds (it fails without `public/build/manifest.json`).
 - **Externals**: every specifier of the [public frontend API](#public-frontend-api), served by the import map.

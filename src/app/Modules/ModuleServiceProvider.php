@@ -18,6 +18,7 @@ use App\Application\Messaging\Contracts\ConversationPartyInterface;
 use App\Application\Modules\DTOs\ModuleRouteDTO;
 use App\Application\Modules\DTOs\NavigationItemDTO;
 use App\Application\Modules\DTOs\PagePrefixDTO;
+use App\Application\Modules\DTOs\PanelScriptDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\Modules\DTOs\SlotRegistrationDTO;
 use App\Application\Modules\Services\ModuleSettingsConfigInterface;
@@ -530,6 +531,21 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return list<MailCategoryDTO>
      */
     public function registerMailCategories(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the scripts this module loads in the admin panel (core#946): TypeScript entries
+     * under `resources/js/panel/`, which defineModuleConfig builds with the rest of the module, each
+     * loaded only on the pages it lists (Filament page or resource classes). A panel script bundles
+     * what it needs: the panel has no import map, so the build stops if it imports a shared package
+     * or the core's public frontend API. Without a build it is left out with a warning, never an
+     * error. See docs/modules/panel-scripts.md.
+     *
+     * @return list<PanelScriptDTO>
+     */
+    public function registerPanelScripts(): array
     {
         return [];
     }

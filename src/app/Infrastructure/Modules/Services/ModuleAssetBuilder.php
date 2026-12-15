@@ -6,8 +6,12 @@ namespace App\Infrastructure\Modules\Services;
 
 use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Exceptions\ModuleNotFoundException;
+use FilesystemIterator;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 use Throwable;
 
 final readonly class ModuleAssetBuilder
@@ -22,7 +26,8 @@ final readonly class ModuleAssetBuilder
     ) {}
 
     /**
-     * Check if a module has Vue components or pages that need building.
+     * Check if a module has Vue components or pages, or scripts of the admin panel (core#946),
+     * that need building.
      */
     public function hasComponents(Module $module): bool
     {
@@ -32,6 +37,25 @@ final readonly class ModuleAssetBuilder
             $path = $modulePath.'/resources/js/'.$directory;
 
             if (is_dir($path) && ((glob($path.'/*.vue') ?: []) !== [] || (glob($path.'/**/*.vue') ?: []) !== [])) {
+                return true;
+            }
+        }
+
+        return $this->hasPanelScripts($modulePath.'/resources/js/panel');
+    }
+
+    /**
+     * Any `.ts` file under the panel scripts folder, at any depth, as defineModuleConfig finds them.
+     */
+    private function hasPanelScripts(string $path): bool
+    {
+        if (! is_dir($path)) {
+            return false;
+        }
+
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if ($file instanceof SplFileInfo && $file->isFile() && str_ends_with($file->getFilename(), '.ts')) {
                 return true;
             }
         }
