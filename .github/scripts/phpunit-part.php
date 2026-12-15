@@ -27,9 +27,11 @@ declare(strict_types=1);
  * out: the ones that name its files or folders (resources/js, resources/css, resource_path('js…'),
  * .vue and .ts files, locales/, public-api) or check Inertia pages (assertInertia, ->component(),
  * which fail when the page's .vue file is missing). CI runs them for a diff that only changes the
- * front end (ci-blocks.sh). The selection is worked out from the tests' code on every run, so a new
- * test of that kind is picked up without touching anything. An empty selection is an error unless
- * --allow-empty is given: in the core it would mean the patterns stopped matching.
+ * front end (ci-blocks.sh). The pattern lives in src/scripts/front-end-test-pattern.php, shared
+ * with local runs (src/scripts/test-changed.php). The selection is worked out from the tests' code
+ * on every run, so a new test of that kind is picked up without touching anything. An empty
+ * selection is an error unless --allow-empty is given: in the core it would mean the patterns
+ * stopped matching.
  */
 
 function fail(string $message): never
@@ -39,9 +41,6 @@ function fail(string $message): never
 }
 
 const USAGE = 'Usage: php ../.github/scripts/phpunit-part.php [--configuration=<phpunit.xml>] [--allow-empty] [--select=front] <part> <parts> <output.xml>';
-
-// What a test file's code holds when it reads the front end (see --select=front above)
-const FRONT_END_PATTERN = '~resources/(?:js|css)/|resource_path\(\s*[\'"](?:js|css)\b|\.(?:vue|ts)[\'"]|locales/|public-api|assertInertia|->component\(~';
 
 $configuration = 'phpunit.xml';
 $allowEmpty = false;
@@ -135,14 +134,19 @@ if ($files === []) {
 sort($files, SORT_STRING);
 
 if ($selectFront) {
+    $patternFile = $root.'/scripts/front-end-test-pattern.php';
+    $frontEndPattern = is_file($patternFile) ? require $patternFile : null;
+    if (! is_string($frontEndPattern) || @preg_match($frontEndPattern, '') === false) {
+        fail("Could not read the front-end test pattern from {$patternFile}");
+    }
     $listed = count($files);
-    $files = array_values(array_filter($files, static function (string $file) use ($base): bool {
+    $files = array_values(array_filter($files, static function (string $file) use ($base, $frontEndPattern): bool {
         $code = file_get_contents($base.'/'.$file);
         if ($code === false) {
             fail("Could not read the test file {$file}");
         }
 
-        return preg_match(FRONT_END_PATTERN, $code) === 1;
+        return preg_match($frontEndPattern, $code) === 1;
     }));
     if ($files === []) {
         if (! $allowEmpty) {

@@ -220,7 +220,7 @@ jobs:
       quality: true
 ```
 
-Locally, from the host root with the containers running: `make check MODULE=<module>`.
+Locally, from the host root with the containers running: `make check MODULE=<module>`. Before pushing, `make test-changed MODULE=<module>` runs the module's tests related to the change against its `origin/main` (see the development guide), and `make test MODULE=<module>` its whole suite.
 
 ## Workflow options
 
