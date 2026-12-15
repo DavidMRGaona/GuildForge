@@ -88,6 +88,54 @@ describe('defineModuleConfig', () => {
         expect(output.output.map((item) => item.fileName)).toContain('manifest.json');
     });
 
+    it('builds every script under resources/js/panel as an entry of its own', async () => {
+        const output = await buildFixture('panel-module');
+        const entries = output.output
+            .filter((item) => item.type === 'chunk' && item.isEntry)
+            .map((item) => (item.type === 'chunk' ? item.facadeModuleId : null))
+            .map((id) => (id === null ? '' : id.split('panel-module/')[1]));
+
+        expect(entries).toEqual(
+            expect.arrayContaining([
+                'resources/js/panel/scanner.ts',
+                'resources/js/panel/forms/autofill.ts',
+                'resources/js/pages/Demo.vue',
+            ])
+        );
+        expect(entries.filter((entry) => entry.endsWith('.md'))).toEqual([]);
+    });
+
+    it('lists the panel scripts in the manifest under their path', async () => {
+        const output = await buildFixture('panel-module');
+        const manifest = output.output.find((item) => item.fileName === 'manifest.json');
+        const source = manifest?.type === 'asset' ? String(manifest.source) : '{}';
+        const entries = JSON.parse(source) as Record<string, { file: string; isEntry?: boolean }>;
+
+        expect(entries['resources/js/panel/scanner.ts']?.isEntry).toBe(true);
+        expect(entries['resources/js/panel/forms/autofill.ts']?.file).toMatch(/\.js$/);
+    });
+
+    it('lets a panel script share the module own code with its pages', async () => {
+        const output = await buildFixture('panel-module');
+        const scanner = output.output.find(
+            (item) => item.type === 'chunk' && item.facadeModuleId?.endsWith('panel/scanner.ts')
+        );
+
+        expect(scanner?.type === 'chunk' ? scanner.code : '').not.toMatch(/from\s*"vue"/);
+    });
+
+    it('stops the build when a panel script imports a shared package', async () => {
+        await expect(buildFixture('panel-shared-module')).rejects.toThrow(
+            `resources/js/panel/scanner.ts reaches "vue", which the site gets through its import map: the panel has none, so a panel script bundles what it needs and imports neither a shared package nor the core's public API`
+        );
+    });
+
+    it('stops the build when a panel script reaches the core public API through another file', async () => {
+        await expect(buildFixture('panel-transitive-module')).rejects.toThrow(
+            `resources/js/panel/scanner.ts reaches "@/utils/datetime"`
+        );
+    });
+
     it('writes into the module with MODULE_STANDALONE_OUTPUT, into the core otherwise', async () => {
         const configFile = resolve(fixtures, 'demo-module', 'vite.config.ts');
 

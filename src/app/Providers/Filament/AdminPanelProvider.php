@@ -7,6 +7,7 @@ namespace App\Providers\Filament;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Modules\DTOs\RejectedModuleDTO;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
+use App\Application\Modules\Services\ModulePanelScriptsInterface;
 use App\Application\Services\EmailVerificationPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
@@ -146,6 +147,11 @@ class AdminPanelProvider extends PanelProvider
                 // Filament's, sending to «Seguridad» rather than the 403 when only two-factor is missing (core#772)
                 AuthenticatePanel::class,
             ])
+            // Module scripts, each only on the pages that ask for it (core#946)
+            ->renderHook(
+                PanelsRenderHook::SCRIPTS_AFTER,
+                static fn (array $scopes = []): string => app(ModulePanelScriptsInterface::class)->tagsFor($scopes),
+            )
             // Static JS is served as immutable for a year, so the script URL changes with its content.
             // A missing script leaves the URL unversioned: a 404 for the script, not a broken panel.
             // Our own scripts live in public/js/admin. public/js/filament is where filament:upgrade

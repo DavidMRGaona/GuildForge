@@ -114,6 +114,27 @@ final class ModuleAssetBuilderTest extends TestCase
         $this->assertTrue($this->builder->hasComponents($module));
     }
 
+    public function test_has_components_returns_true_when_only_panel_scripts_exist(): void
+    {
+        // A module whose only frontend is a script of the admin panel (core#946) still needs its build
+        $module = $this->createModule('test-module');
+        $this->createModuleDirectory('test-module');
+        mkdir($this->testModulesPath.'/test-module/resources/js/panel/forms/inventory', 0755, true);
+        file_put_contents($this->testModulesPath.'/test-module/resources/js/panel/forms/inventory/scanner.ts', 'export {};');
+
+        $this->assertTrue($this->builder->hasComponents($module));
+    }
+
+    public function test_has_components_returns_false_when_the_panel_folder_holds_no_script(): void
+    {
+        $module = $this->createModule('test-module');
+        $this->createModuleDirectory('test-module');
+        mkdir($this->testModulesPath.'/test-module/resources/js/panel', 0755, true);
+        file_put_contents($this->testModulesPath.'/test-module/resources/js/panel/notes.md', 'Not a script');
+
+        $this->assertFalse($this->builder->hasComponents($module));
+    }
+
     public function test_build_runs_the_core_build_script_for_a_module_on_the_core_toolchain(): void
     {
         Process::fake();

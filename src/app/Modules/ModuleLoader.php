@@ -21,6 +21,7 @@ use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\ModuleNavigationRegistryInterface;
 use App\Application\Modules\Services\ModulePageRegistryInterface;
+use App\Application\Modules\Services\ModulePanelScriptsInterface;
 use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
@@ -176,6 +177,9 @@ final class ModuleLoader
 
         // Register mail categories from the provider
         $this->registerProviderMailCategories($provider, $module->name()->value);
+
+        // Register the scripts the module loads in the admin panel (core#946)
+        $this->registerProviderPanelScripts($provider, $module->name()->value);
 
         // Register navigation from the provider
         $this->registerProviderNavigation($provider);
@@ -384,6 +388,22 @@ final class ModuleLoader
 
         if ($this->app->bound(SiteBlockRegistryInterface::class)) {
             $this->app->make(SiteBlockRegistryInterface::class)->registerMany($blocks, $moduleName);
+        }
+    }
+
+    /**
+     * Register the scripts a module loads in the admin panel (core#946).
+     */
+    private function registerProviderPanelScripts(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        $scripts = $provider->registerPanelScripts();
+
+        if ($scripts === []) {
+            return;
+        }
+
+        if ($this->app->bound(ModulePanelScriptsInterface::class)) {
+            $this->app->make(ModulePanelScriptsInterface::class)->register($moduleName, $scripts);
         }
     }
 

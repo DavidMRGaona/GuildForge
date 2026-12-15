@@ -42,6 +42,7 @@ use App\Application\Modules\Services\ModuleManagerServiceInterface;
 use App\Application\Modules\Services\ModuleMigrationAnalyzerInterface;
 use App\Application\Modules\Services\ModuleNavigationRegistryInterface;
 use App\Application\Modules\Services\ModulePageRegistryInterface;
+use App\Application\Modules\Services\ModulePanelScriptsInterface;
 use App\Application\Modules\Services\ModulePermissionRegistryInterface;
 use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleScaffoldingServiceInterface;
@@ -168,6 +169,7 @@ use App\Infrastructure\Modules\Services\ModuleMigrationAnalyzer;
 use App\Infrastructure\Modules\Services\ModuleMigrationRunner;
 use App\Infrastructure\Modules\Services\ModuleNavigationRegistry;
 use App\Infrastructure\Modules\Services\ModulePageRegistry;
+use App\Infrastructure\Modules\Services\ModulePanelScripts;
 use App\Infrastructure\Modules\Services\ModulePermissionRegistry;
 use App\Infrastructure\Modules\Services\ModuleRouteRegistry;
 use App\Infrastructure\Modules\Services\ModuleScaffoldingService;
@@ -429,6 +431,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ModuleSlotRegistryInterface::class, ModuleSlotRegistry::class);
         $this->app->singleton(ModulePageRegistryInterface::class, ModulePageRegistry::class);
         $this->app->singleton(ModuleRouteRegistryInterface::class, ModuleRouteRegistry::class);
+        // Module scripts of the admin panel (core#946), filled as each module loads
+        $this->app->singleton(ModulePanelScriptsInterface::class, static fn (): ModulePanelScripts => new ModulePanelScripts(
+            public_path('build/modules'),
+            public_path('hot'),
+        ));
 
         // Calendar system bindings
         $this->app->singleton(CalendarSourceRegistryInterface::class, CalendarSourceRegistry::class);

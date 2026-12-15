@@ -34,8 +34,8 @@ export interface ModuleConfigOptions {
 const coreDir = import.meta.dirname;
 const coreJs = resolve(coreDir, 'resources/js');
 
-/** Every .vue file under a directory, entry name (relative to the module root) => path. */
-function discoverEntries(root: string, dir: string): Record<string, string> {
+/** Every file of an extension under a directory, entry name (relative to the module root) => path. */
+function discoverEntries(root: string, dir: string, extension = '.vue'): Record<string, string> {
     const absolute = resolve(root, dir);
     if (!existsSync(absolute)) {
         return {};
@@ -45,8 +45,8 @@ function discoverEntries(root: string, dir: string): Record<string, string> {
     for (const file of readdirSync(absolute)) {
         const path = resolve(absolute, file);
         if (statSync(path).isDirectory()) {
-            Object.assign(entries, discoverEntries(root, `${dir}/${file}`));
-        } else if (file.endsWith('.vue')) {
+            Object.assign(entries, discoverEntries(root, `${dir}/${file}`, extension));
+        } else if (file.endsWith(extension)) {
             entries[`${dir}/${file}`] = path;
         }
     }
@@ -144,16 +144,62 @@ function publicApiGuard(root: string, api: PublicApi): Plugin {
     };
 }
 
+/** Where a module keeps the scripts the admin panel loads (core#946). */
+const PANEL_SCRIPTS = 'resources/js/panel';
+
+/**
+ * Stops the build when a panel script reaches, directly or through other files, anything the
+ * build leaves out for the import map: a shared package or a public entry of the core. The site
+ * serves those through its import map; the panel has none, so the import would fail there.
+ */
+function panelScriptsGuard(root: string, api: PublicApi, panelEntries: string[]): Plugin {
+    const panelPaths = new Set(panelEntries.map((entry) => resolve(root, entry)));
+
+    return {
+        name: 'guildforge:panel-scripts',
+        buildEnd(error): void {
+            if (error !== undefined) {
+                return;
+            }
+            for (const entry of panelPaths) {
+                const seen = new Set<string>();
+                const pending = [entry];
+                while (pending.length > 0) {
+                    const id = pending.pop() as string;
+                    if (seen.has(id)) {
+                        continue;
+                    }
+                    seen.add(id);
+                    // The build's own rule for what stays out (rolldown leaves isExternal unset)
+                    if (isSharedWithModules(id, api)) {
+                        this.error(
+                            `${relative(root, entry)} reaches "${id}", which the site gets through its import map: the panel has none, so a panel script bundles what it needs and imports neither a shared package nor the core's public API`
+                        );
+                    }
+                    const info = this.getModuleInfo(id);
+                    if (info !== null) {
+                        pending.push(...info.importedIds, ...info.dynamicallyImportedIds);
+                    }
+                }
+            }
+        },
+    };
+}
+
 export function defineModuleConfig({ name, root }: ModuleConfigOptions): UserConfig {
     const api = readPublicApi(coreDir);
     const standaloneOutput = process.env.MODULE_STANDALONE_OUTPUT === 'true';
+    // Scripts of the admin panel (core#946): TypeScript entries the panel loads on the pages
+    // that ask for them (ModuleServiceProvider::registerPanelScripts()), bundled whole
+    const panelEntries = discoverEntries(root, PANEL_SCRIPTS, '.ts');
     const entries = {
         ...discoverEntries(root, 'resources/js/components'),
         ...discoverEntries(root, 'resources/js/pages'),
+        ...panelEntries,
     };
     if (Object.keys(entries).length === 0) {
         console.warn(
-            `[${name}] No Vue files found in resources/js/components/ or resources/js/pages/`
+            `[${name}] No Vue files found in resources/js/components/ or resources/js/pages/, nor scripts in ${PANEL_SCRIPTS}/`
         );
     }
     const styles = resolve(root, 'resources/css/module.css');
@@ -161,7 +207,12 @@ export function defineModuleConfig({ name, root }: ModuleConfigOptions): UserCon
     return defineConfig({
         root,
         base: standaloneOutput ? '/' : `/build/modules/${name}/`,
-        plugins: [publicApiGuard(root, api), vue(), tailwindcss()],
+        plugins: [
+            publicApiGuard(root, api),
+            panelScriptsGuard(root, api, Object.keys(panelEntries)),
+            vue(),
+            tailwindcss(),
+        ],
         publicDir: false,
         build: {
             outDir: standaloneOutput
