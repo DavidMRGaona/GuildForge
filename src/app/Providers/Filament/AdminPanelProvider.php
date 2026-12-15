@@ -27,8 +27,8 @@ use App\Filament\Support\PanelSidebarMode;
 use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\AuthenticatePanel;
 use App\Http\Middleware\EnsureSessionPassedTwoFactor;
-use App\Http\Middleware\PanelPermissionsPolicy;
 use App\Http\Middleware\RedirectImpersonatedAccountWithoutPanelAccess;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Impersonation\ImpersonatedName;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -120,8 +120,10 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets($this->discoverModuleWidgets())
             ->middleware([
-                // The site's Permissions-Policy: the camera only on pages that declare it (core#929)
-                PanelPermissionsPolicy::class,
+                // The site's security headers, Content-Security-Policy included (core#932), and its
+                // Permissions-Policy: the camera only on pages that declare it (core#929). First, so
+                // every answer of the panel carries them, also those another middleware ends early
+                SecurityHeadersMiddleware::forPanel(),
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,

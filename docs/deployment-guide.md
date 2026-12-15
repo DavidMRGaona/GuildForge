@@ -694,7 +694,7 @@ The image does not load `php.ini-production`: only this file is added to PHP's b
 Relevant configuration from `docker/prod/nginx.conf`:
 
 - Listens on port 8000
-- Security headers: `X-Frame-Options`, `X-Content-Type-Options`, `X-XSS-Protection`, `Referrer-Policy`
+- Security headers: only `X-Content-Type-Options: nosniff`, once on every answer (the PHP location hides the application's copy, and the locations with an `add_header` of their own repeat it). The application sends the rest on the site and the panel (`SecurityHeadersMiddleware`, core#932), so nginx never adds a second, conflicting `X-Frame-Options`
 - Gzip compression enabled
 - Static assets with 1-year cache (`Cache-Control: public, immutable`)
 - Laravel routes whose URL ends like a static asset get an exact `location =` ahead of that rule: `/correos/logo.png`, the web app manifest `/manifest.webmanifest` and the service worker `/sw.js`, which keeps its URL and must be revalidated on every check. A custom proxy in front of the site must not cache `/sw.js` either

@@ -1,6 +1,6 @@
 # Camera
 
-The core closes the camera on every page: the site (`SecurityHeadersMiddleware`) and the panel (`PanelPermissionsPolicy`, first in the panel's middleware) send `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, so the browser refuses `getUserMedia()` without asking. Both take the value from one place, `AllowCameraOnThisPage::permissionsPolicy()`. Before core#929 the panel sent no `Permissions-Policy` at all, so any panel page could ask for the camera; it now follows the same rule as the site. A page that really needs the camera (reading a barcode with the phone, for instance a scanner that fills an inventory form) declares it, and only its answers carry `camera=(self)`. For the rest of the module SDK, see the [module development guide](./README.md).
+The core closes the camera on every page: `SecurityHeadersMiddleware`, in the site's `web` group and first in the panel's middleware (core#932), sends `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, so the browser refuses `getUserMedia()` without asking. The value comes from one place, `AllowCameraOnThisPage::permissionsPolicy()`. Before core#929 the panel sent no `Permissions-Policy` at all, so any panel page could ask for the camera; it now follows the same rule as the site. A page that really needs the camera (reading a barcode with the phone, for instance a scanner that fills an inventory form) declares it, and only its answers carry `camera=(self)`. For the rest of the module SDK, see the [module development guide](./README.md).
 
 Requirement: set `requires.core` in `module.json` to the core release that introduces it (the one with core#929). On an older core the page class still loads (`AllowCameraOnThisPage::class` is only a name), but every request to a page declaring it answers 500, because Laravel cannot resolve the middleware class or the `camera` alias.
 
@@ -14,7 +14,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 - `camera=(self)`: the site itself, never a frame of another service and never `camera=*`.
 - The microphone stays closed and geolocation stays as it is, whatever a page declares.
 - The browser still asks the person before opening the camera; the header only lets it ask.
-- In the panel this is the only security header the core adds; the panel's other headers are not part of this contract.
+- The panel sends the site's security headers too (core#932), so this rule is the same on both.
 
 ## Declaring it
 

@@ -397,7 +397,7 @@ Registered in `bootstrap/app.php`:
 |------------|-----------|---------|
 | `BlockBotsMiddleware` | Global (every request, alias `bot-protection`) | Malicious bot blocking by User-Agent |
 | `HandleInertiaRequests` | `web` group | Shared props (auth, theme, navigation, module slots/pages/translations, `cloudinary`, site `seo` defaults) |
-| `SecurityHeadersMiddleware` | `web` group | Security headers (CSP, X-Frame-Options, HSTS on HTTPS, etc.) |
+| `SecurityHeadersMiddleware` | `web` group, and first in the panel's middleware (core#932) | Security headers (CSP, X-Frame-Options, HSTS on HTTPS, etc.) |
 | `EnsureSiteIsNotInMaintenance` | `web` group | Maintenance mode (see below) |
 | `EnsureEmailIsVerifiedWhenRequired` | `web` group, and alias `email.verified-if-required` | Required email verification on routes with `auth` or the alias (see [Required email verification](#required-email-verification)) |
 | `EnsureLoginIsEnabled` | Alias `login.enabled`, on the login routes | Verification that login is enabled |
@@ -1182,21 +1182,29 @@ MessageSent -> LogSentEmail (records email in email_logs)
 
 ### Security headers (SecurityHeadersMiddleware)
 
+The site and the panel send the same headers: the middleware is prepended to the `web` group and comes first in the panel's own middleware (`AdminPanelProvider`), so every panel answer carries them, also those another middleware ends early. Until core#932 the panel sent only its `Permissions-Policy`. The web server adds none of them to the application's answers except `X-Content-Type-Options`, which nginx sends once on every answer (it hides the application's copy), so static files and PHP routes outside the web group (Livewire's scripts, local storage) keep it.
+
 ```
 X-Frame-Options: DENY                    -> Prevents clickjacking
 X-Content-Type-Options: nosniff          -> Prevents MIME type sniffing
 Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=(self)
-    -> camera=(self) only on pages that declare AllowCameraOnThisPage (alias camera, core#929);
-       the panel, outside the web group, gets this header alone from PanelPermissionsPolicy
+    -> camera=(self) only on pages that declare AllowCameraOnThisPage (alias camera, core#929),
+       site and panel pages alike
 Strict-Transport-Security: max-age=31536000; includeSubDomains  -> sent on HTTPS requests only
 Content-Security-Policy:
     default-src 'self'
     script-src 'self' 'unsafe-inline' 'unsafe-eval'
     style-src 'self' 'unsafe-inline'
-    img-src 'self' https://res.cloudinary.com https://*.tile.openstreetmap.org data:
+    img-src 'self' https://res.cloudinary.com https://*.tile.openstreetmap.org data: blob:
     font-src 'self' data:                -> the site serves its own fonts (resources/css/fonts.css, core#557)
+                                            and the panel Filament's (/fonts/filament)
     connect-src 'self'
+    frame-src 'self' + module origins    -> the panel also https://www.openstreetmap.org, the
+                                            location preview of its «Nosotros» settings
+    worker-src 'self'                    -> the service worker (core#802); the panel adds blob:,
+                                            where Filament's file upload builds its previews
+    manifest-src 'self'
     frame-ancestors 'none'
     base-uri 'self'
     form-action 'self'
