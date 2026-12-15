@@ -139,6 +139,9 @@ All commands are executed through `make` and run inside Docker containers.
 | Command | Description |
 |---------|-------------|
 | `make test` | Run all tests (parallel, 8 processes) |
+| `make test MODULE=<name>` | Run a module's whole suite inside the host (parallel, 4 processes) |
+| `make test-changed` | Run only the tests related to the change against `origin/main`, and Vitest on the changed front-end files |
+| `make test-changed MODULE=<name>` | The same inside `src/modules/<name>` (PHP tests only) |
 | `make test-q` | Run tests with compact output |
 | `make test-unit` | Unit tests only |
 | `make test-feature` | Feature tests only |
@@ -146,11 +149,14 @@ All commands are executed through `make` and run inside Docker containers.
 | `make test-filter FILTER=EventTest` | Run a specific test |
 | `make test-serial` | Run tests without parallelization |
 
+**Before pushing**, `make test-changed` runs the tests a change is likely to break instead of the whole suite (`src/scripts/test-changed.php` picks them; `src/scripts/test-changed.sh` runs it). The change is everything since the branch left `origin/main`, committed or not, plus new files. It selects the changed test files; for a PHP class, its `<Class>Test.php`, the tests that name the class and those that name the `…Interface` interfaces it implements; for the front end, the PHP tests that read it (the same pattern CI uses, `src/scripts/front-end-test-pattern.php`); for help guides and `stubs/`, their tests; documentation selects nothing. When the change touches the base (service providers, middleware, the date base, `bootstrap/`, `config/`, `routes/`, `lang/`, views, migrations, dependencies, build or test configuration), it still runs the related tests and ends with a warning to run `make test` as well. The selection is approximate on purpose: CI runs everything the change can break before it is merged (see the [deployment guide](deployment-guide.md#1-ci-ciyml)).
+
 ### Code quality
 
 | Command | Description |
 |---------|-------------|
 | `make check` | Run all linters (Rector + Pint + PHPStan + ESLint + Prettier + types) |
+| `make check-changed` | The same on the change against `origin/main`: Rector and Pint on the changed PHP files, PHPStan on everything when PHP changed, ESLint and Prettier on the changed front-end files and vue-tsc when they changed |
 | `make check-fix` | Fix what can be fixed, in order: Rector, Pint, ESLint, Prettier |
 | `make check-q` | Same checks with one line per tool (always exits 0: read the ✗ marks) |
 | `make format` | Format all code (Pint + ESLint + Prettier) |

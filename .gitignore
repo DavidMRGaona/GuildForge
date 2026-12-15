@@ -27,6 +27,8 @@ src/public/build/
 src/.phpunit.result.cache
 # One part of the suite, written by .github/scripts/phpunit-part.php
 src/phpunit.part*.xml
+# The tests a local change selects, written by src/scripts/test-changed.php
+src/phpunit.changed.xml
 src/coverage/
 src/_ide_helper.php
 src/_ide_helper_models.php

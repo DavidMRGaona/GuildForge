@@ -3,8 +3,8 @@
 .PHONY: help up down build restart recreate logs ps shell shell-node shell-db \
         es-test es-logs es-health es-indices knowledge-sync knowledge-lint \
         install setup fresh migrate migrate-rollback seed db-backup db-restore \
-        test test-unit test-feature test-coverage test-filter test-serial \
-        check check-fix cs cs-fix phpstan lint-js lint-js-fix types \
+        test test-unit test-feature test-coverage test-filter test-serial test-changed \
+        check check-changed check-fix cs cs-fix phpstan lint-js lint-js-fix types \
         check-q test-q lint format db-reset \
         dev build-assets cache cache-clear routes tinker ide-helper \
         make-model make-migration make-controller make-resource \
@@ -137,8 +137,22 @@ db-restore: ## Restore from latest backup
 # Never in Xdebug's develop mode, which tests/bootstrap.php refuses (see XdebugDevelopModeGuard)
 # =============================================================================
 
-test: ## Run all tests (parallel)
+ifdef MODULE
+# make test MODULE=<name>: the module's whole suite inside the host, as its CI runs it (its help
+# line is the one below, so `make help` lists the target once)
+test:
+	docker exec -e XDEBUG_MODE=off $(PHP_CONTAINER) php -d memory_limit=512M artisan test --parallel --processes=4 --configuration=modules/$(MODULE)/phpunit.xml
+else
+test: ## Run all tests (parallel; MODULE=<name>: that module's suite)
 	docker exec -e XDEBUG_MODE=off $(PHP_CONTAINER) php -d memory_limit=512M artisan test --parallel --processes=8
+endif
+
+# Only the tests a change against origin/main is likely to break, and Vitest on the core's changed
+# front-end files (src/scripts/test-changed.sh). A quicker check before pushing: CI still runs
+# everything the change can break. It warns when the change touches the base, which any test can
+# depend on: then run `make test` too
+test-changed: ## Run the tests related to the change against origin/main (MODULE=<name>: in that module)
+	@sh src/scripts/test-changed.sh $(PHP_CONTAINER) $(NODE_CONTAINER) $(MODULE)
 
 test-unit: ## Run unit tests only (parallel)
 	docker exec -e XDEBUG_MODE=off $(PHP_CONTAINER) php artisan test --testsuite=Unit --parallel --processes=8
@@ -170,6 +184,11 @@ else
 check: rector cs phpstan lint-js format-check types
 	@echo "All checks passed!"
 endif
+
+# Rector and Pint on the changed PHP files, PHPStan, ESLint and Prettier on the changed front end
+# and vue-tsc, for the change against origin/main (src/scripts/check-changed.sh)
+check-changed: ## Run the checks on the change against origin/main (the core)
+	@sh src/scripts/check-changed.sh $(PHP_CONTAINER) $(NODE_CONTAINER)
 
 check-fix: rector-fix cs-fix lint-js-fix format-fix ## Fix all auto-fixable issues (Rector before Pint)
 	@echo "All auto-fixable issues resolved!"
