@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Http\Middleware;
 
 use App\Http\Middleware\AllowCameraOnThisPage;
-use App\Http\Middleware\PanelPermissionsPolicy;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Pages\Page;
@@ -96,7 +95,8 @@ final class AllowCameraOnThisPageTest extends TestCase
 
     public function test_the_panel_login_keeps_the_camera_closed(): void
     {
-        // Until core#929 the panel sent no Permissions-Policy at all, so the browser let any page use the camera
+        // Until core#929 the panel sent no Permissions-Policy at all, so the browser let any page use the camera;
+        // since core#932 it comes from the site's SecurityHeadersMiddleware (PanelSecurityHeadersTest)
         $this->get('/admin/login')
             ->assertOk()
             ->assertHeader('Permissions-Policy', self::CLOSED);
@@ -109,28 +109,6 @@ final class AllowCameraOnThisPageTest extends TestCase
         $this->get(AdminPanel::get()->getUrl() ?? '/admin')
             ->assertOk()
             ->assertHeader('Permissions-Policy', self::CLOSED);
-    }
-
-    public function test_the_panel_gets_the_permissions_policy_only_not_the_site_content_security_policy(): void
-    {
-        // The panel's other headers are a matter of their own: this change adds the camera rule alone
-        $this->actingAs(UserModel::factory()->admin()->create());
-
-        $response = $this->get(AdminPanel::get()->getUrl() ?? '/admin');
-
-        $response->assertOk();
-        $this->assertFalse($response->headers->has('Content-Security-Policy'));
-    }
-
-    public function test_the_panel_sends_the_permissions_policy_before_any_other_of_its_middleware(): void
-    {
-        // First, so every answer of the panel carries it, also those another middleware ends early
-        $ownMiddleware = array_values(array_filter(
-            AdminPanel::get()->getMiddleware(),
-            static fn (string $middleware): bool => ! str_starts_with($middleware, 'panel:'),
-        ));
-
-        $this->assertSame(PanelPermissionsPolicy::class, $ownMiddleware[0] ?? null);
     }
 
     public function test_a_panel_page_declaring_it_in_its_route_middleware_opens_the_camera(): void

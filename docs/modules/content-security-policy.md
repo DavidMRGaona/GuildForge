@@ -1,6 +1,6 @@
 # Content Security Policy
 
-The core sends one Content Security Policy for every page (`SecurityHeadersMiddleware`). Modules cannot change it, with two exceptions: a module that shows content of another service in a frame (a video player, a post) can add the origins of those frames to `frame-src`, and a single response can bring a stricter policy of its own (see [A response with its own policy](#a-response-with-its-own-policy)). For the rest of the module SDK, see the [module development guide](./README.md).
+The core sends one Content Security Policy for every page, site and panel alike (`SecurityHeadersMiddleware`; the panel since core#932). Modules cannot change it, with two exceptions: a module that shows content of another service in a frame (a video player, a post) can add the origins of those frames to `frame-src`, and a single response can bring a stricter policy of its own (see [A response with its own policy](#a-response-with-its-own-policy)). For the rest of the module SDK, see the [module development guide](./README.md).
 
 Requirement: set `requires.core` in `module.json` to the core release that introduces the registry (the one with core#538). On an older core there is no `frame-src` directive, frames fall back to `default-src 'self'` and a third-party player stays blank.
 

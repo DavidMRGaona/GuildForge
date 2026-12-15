@@ -11,14 +11,31 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * The security headers of every page: prepended to the web group and first in the panel's own
+ * middleware (core#932, `forPanel()`), so the site and the panel share one policy; the panel's only
+ * adds blob workers (workerSrc()). The web server adds none of them to the application's answers
+ * but nosniff, which it sends once in place of this copy.
+ */
 final readonly class SecurityHeadersMiddleware
 {
+    /** The parameter the panel passes: its policy also lets workers start from blob URLs */
+    private const string PANEL = 'panel';
+
     public function __construct(
         private ContentSecurityPolicySourcesInterface $sources,
         private RealtimeConfigurationInterface $realtime,
     ) {}
 
-    public function handle(Request $request, Closure $next): Response
+    /**
+     * How the panel lists this middleware.
+     */
+    public static function forPanel(): string
+    {
+        return self::class.':'.self::PANEL;
+    }
+
+    public function handle(Request $request, Closure $next, ?string $context = null): Response
     {
         /** @var Response $response */
         $response = $next($request);
@@ -30,7 +47,7 @@ final readonly class SecurityHeadersMiddleware
         $response->headers->set('Permissions-Policy', AllowCameraOnThisPage::permissionsPolicy($request));
 
         if (! $this->hasOwnPolicy($response)) {
-            $response->headers->set('Content-Security-Policy', $this->buildCsp());
+            $response->headers->set('Content-Security-Policy', $this->buildCsp($context === self::PANEL));
         }
 
         if ($request->isSecure()) {
@@ -49,7 +66,7 @@ final readonly class SecurityHeadersMiddleware
         return trim((string) $response->headers->get('Content-Security-Policy')) !== '';
     }
 
-    private function buildCsp(): string
+    private function buildCsp(bool $panel): string
     {
         $directives = [
             "default-src 'self'",
@@ -60,8 +77,7 @@ final readonly class SecurityHeadersMiddleware
             "font-src 'self' data:",
             $this->connectSrc(),
             $this->frameSrc(),
-            // The site's own service worker at /sw.js and manifest (core#802), nothing else
-            "worker-src 'self'",
+            $this->workerSrc($panel),
             "manifest-src 'self'",
             "frame-ancestors 'none'",
             "base-uri 'self'",
@@ -101,7 +117,8 @@ final readonly class SecurityHeadersMiddleware
 
     /**
      * blob: is the preview of an image picked in the browser before it is sent (proposal forms);
-     * a blob URL is only ever created by the page's own scripts. Never in any other directive.
+     * a blob URL is only ever created by the page's own scripts. Never in any other directive but the
+     * panel's worker-src (workerSrc()).
      */
     private function imgSrc(): string
     {
@@ -112,6 +129,17 @@ final readonly class SecurityHeadersMiddleware
         }
 
         return "img-src {$sources}";
+    }
+
+    /**
+     * The site's own service worker at /sw.js (core#802), nothing else. The panel also lets workers
+     * start from blob URLs: Filament's file upload (FilePond) builds its image previews in one, and
+     * refused, the upload never finishes (core#932). A blob URL is only ever made by the page's own
+     * scripts, and a service worker can never come from one.
+     */
+    private function workerSrc(bool $panel): string
+    {
+        return $panel ? "worker-src 'self' blob:" : "worker-src 'self'";
     }
 
     /**
