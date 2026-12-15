@@ -53,13 +53,12 @@ final class SystemErrorNoticesTest extends TestCase
 
     public function test_a_new_error_is_told_once_and_its_repetitions_are_not(): void
     {
-        $exception = new RuntimeException('failed for '.self::SECRET);
-        $this->recorder()->reported($exception);
-        $this->recorder()->reported($exception);
+        $this->recorder()->reported($this->failure());
+        $this->recorder()->reported($this->failure());
 
         $sweep = $this->notices()->sendPending();
         $this->notices()->sendPending();
-        $this->recorder()->reported($exception);
+        $this->recorder()->reported($this->failure());
         $this->notices()->sendPending();
 
         $this->assertSame(1, $sweep->told);
@@ -82,12 +81,11 @@ final class SystemErrorNoticesTest extends TestCase
 
     public function test_a_resolved_error_that_comes_back_is_told_again(): void
     {
-        $exception = new RuntimeException('failed');
-        $this->recorder()->reported($exception);
+        $this->recorder()->reported($this->failure());
         $this->notices()->sendPending();
         $this->assertTrue(app(SystemErrorsInterface::class)->markResolved($this->only()->id));
 
-        $this->recorder()->reported($exception);
+        $this->recorder()->reported($this->failure());
         $this->notices()->sendPending();
 
         Notification::assertSentToTimes($this->watcher, SystemErrorNotification::class, 2);
@@ -106,7 +104,13 @@ final class SystemErrorNoticesTest extends TestCase
         $this->assertTrue($sweep->groupedNotice);
         Notification::assertSentToTimes($this->watcher, SystemErrorNotification::class, SystemErrorRules::NOTICES_PER_HOUR);
         Notification::assertSentToTimes($this->watcher, ManySystemErrorsNotification::class, 1);
-        Notification::assertSentTo($this->watcher, ManySystemErrorsNotification::class, static fn (ManySystemErrorsNotification $notice): bool => $notice->errors === 3);
+        Notification::assertSentTo($this->watcher, ManySystemErrorsNotification::class, function (ManySystemErrorsNotification $notice): bool {
+            $mail = (string) json_encode($notice->toMail($this->watcher)->toArray(), JSON_UNESCAPED_UNICODE);
+
+            return $notice->errors === 3
+                && str_contains($mail, 'al menos 3 errores nuevos')
+                && str_contains($mail, '«Errores»');
+        });
         $this->assertSame(0, SystemErrorModel::query()->whereNotNull('pending_notice')->count());
 
         // More within the hour: no notice one by one, and no second «many» notice
@@ -117,6 +121,19 @@ final class SystemErrorNoticesTest extends TestCase
         $this->assertSame(2, $later->grouped);
         $this->assertFalse($later->groupedNotice);
         Notification::assertSentToTimes($this->watcher, ManySystemErrorsNotification::class, 1);
+    }
+
+    public function test_errors_covered_only_by_the_grouped_notice_are_named_in_the_next_summary(): void
+    {
+        $this->pending(SystemErrorRules::NOTICES_PER_HOUR + 2);
+        $this->notices()->sendPending();
+
+        $this->assertSame(2, $this->notices()->sendSummary());
+        Notification::assertSentTo($this->watcher, SystemErrorsSummaryNotification::class, static fn (SystemErrorsSummaryNotification $notice): bool => $notice->errors === 2
+            && $notice->times === 2
+            && $notice->listed[0]->times === 1);
+        // Told: not again tomorrow unless they happen again
+        $this->assertSame(0, $this->notices()->sendSummary());
     }
 
     public function test_the_hourly_limit_counts_only_the_last_hour(): void
@@ -163,13 +180,11 @@ final class SystemErrorNoticesTest extends TestCase
 
     public function test_the_daily_summary_lists_open_errors_that_happened_again(): void
     {
-        $repeated = new RuntimeException('repeated');
-        $once = new \LogicException('once');
-        $this->recorder()->reported($repeated);
-        $this->recorder()->reported($once);
+        $this->recorder()->reported($this->failure('repeated'));
+        $this->recorder()->reported(new \LogicException('once'));
         $this->notices()->sendPending();
-        $this->recorder()->reported($repeated);
-        $this->recorder()->reported($repeated);
+        $this->recorder()->reported($this->failure('repeated'));
+        $this->recorder()->reported($this->failure('repeated'));
 
         $this->assertSame(1, $this->notices()->sendSummary());
         // Nothing happened again since
@@ -191,10 +206,9 @@ final class SystemErrorNoticesTest extends TestCase
 
     public function test_ignored_and_resolved_errors_stay_out_of_the_summary(): void
     {
-        $ignored = new RuntimeException('ignored');
-        $this->recorder()->reported($ignored);
+        $this->recorder()->reported($this->failure());
         app(SystemErrorsInterface::class)->ignore($this->only()->id);
-        $this->recorder()->reported($ignored);
+        $this->recorder()->reported($this->failure());
 
         $this->assertSame(0, $this->notices()->sendSummary());
         Notification::assertNothingSent();
@@ -239,6 +253,12 @@ final class SystemErrorNoticesTest extends TestCase
                 ...$attributes,
             ]);
         }
+    }
+
+    /** A new exception each time, thrown from the same line: one fingerprint */
+    private function failure(string $message = 'failed for '.self::SECRET): RuntimeException
+    {
+        return new RuntimeException($message);
     }
 
     private function only(): SystemErrorModel

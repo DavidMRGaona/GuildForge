@@ -19,7 +19,7 @@ Esta página la ve quien tiene el permiso **Ver los errores del servidor y recib
 
 Cada error se agrupa por su tipo y por el sitio del código donde ocurre: si el mismo error se repite cien veces, ves una sola fila con el número de veces.
 
-De cada error se guarda el tipo, el archivo y la línea, el módulo (o «core» si es del propio sitio), dónde ocurrió (la ruta, la tarea o la orden, solo por su nombre), cuántas veces, la primera y la última vez, y su estado.
+De cada error se guarda el tipo, el archivo y la línea (y, si falló dentro de una librería, también dónde), el módulo (o «core» si es del propio sitio), dónde ocurrió (la ruta, la tarea o la orden, solo por su nombre), cuántas veces, la primera y la última vez, y su estado.
 
 **Nunca se guarda el texto del error**, ni los datos de la petición, de la sesión o de la cuenta que lo provocó: el texto puede llevar datos personales o contraseñas. Para el detalle completo está el registro del servidor, que lo mira quien lo administra.
 
@@ -40,7 +40,7 @@ Te llega un aviso en la campana y por correo:
 - cuando vuelve a ocurrir un error que habías marcado como resuelto;
 - una vez al día, un resumen de los errores abiertos que se han repetido desde el resumen anterior y cuántas veces.
 
-Las repeticiones de un error abierto no avisan una a una. Si en una hora aparecen más de diez errores nuevos (por ejemplo, porque algo se ha caído), recibes un único aviso de «muchos errores nuevos» en lugar de uno por cada uno.
+Las repeticiones de un error abierto no avisan una a una. Si en una hora aparecen más de diez errores nuevos (por ejemplo, porque algo se ha caído), recibes un único aviso de «muchos errores nuevos» en lugar de uno por cada uno. Los que lleguen durante el resto de esa hora tampoco avisan: míralos en esta página. Todos ellos salen en el siguiente resumen diario.
 
 Los avisos solo dicen el tipo, el módulo, el archivo y la línea, y te llevan a esta página. Puedes elegir cómo te llegan en **Ajustes de la cuenta → Avisos**, en el tipo **Errores del servidor**.
 

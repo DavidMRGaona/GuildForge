@@ -7,6 +7,7 @@ namespace App\Infrastructure\SystemErrors;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
+use PDO;
 
 /**
  * The connection every read and write of `system_errors` goes through (core#955): a copy of the
@@ -15,13 +16,19 @@ use Illuminate\Database\DatabaseManager;
  * model uses it too, so nothing waits on a row the request's own transaction keeps locked.
  *
  * Installations never configure it: it is copied from the default connection when first used, after
- * the parallel test runner has chosen its database. A configuration named so is used as it is (tests
+ * the parallel test runner has chosen its database, with short waits: CONNECT_TIMEOUT seconds to
+ * connect (PDO::ATTR_TIMEOUT, which PostgreSQL takes as its connect timeout) and, on SQLite, a
+ * BUSY_TIMEOUT_MS busy timeout, so a database that does not answer never holds a request for long. A configuration named so is used as it is (tests
  * point it at a database of their own). An in-memory SQLite database cannot be opened twice, so there
  * (tests only) the default connection itself is used.
  */
 final readonly class SystemErrorDatabase
 {
     public const string CONNECTION = 'system_errors';
+
+    public const int CONNECT_TIMEOUT = 2;
+
+    public const int BUSY_TIMEOUT_MS = 1000;
 
     private const string MEMORY = ':memory:';
 
@@ -69,8 +76,27 @@ final readonly class SystemErrorDatabase
             return $default;
         }
 
-        $this->config->set($key, $settings);
+        $this->config->set($key, $this->bounded($settings));
 
         return self::CONNECTION;
+    }
+
+    /**
+     * @param  array<mixed>  $settings
+     * @return array<mixed>
+     */
+    private function bounded(array $settings): array
+    {
+        if (($settings['driver'] ?? null) === 'sqlite') {
+            $settings['busy_timeout'] = self::BUSY_TIMEOUT_MS;
+
+            return $settings;
+        }
+
+        $options = is_array($settings['options'] ?? null) ? $settings['options'] : [];
+        $options[PDO::ATTR_TIMEOUT] = self::CONNECT_TIMEOUT;
+        $settings['options'] = $options;
+
+        return $settings;
     }
 }

@@ -22,6 +22,8 @@ use Illuminate\Support\Carbon;
  * @property string $exception_class
  * @property string $file
  * @property int $line
+ * @property string|null $origin_file where it was thrown, when outside the site's own code
+ * @property int|null $origin_line
  * @property string $module
  * @property string|null $context_type route, job or command
  * @property string|null $context
@@ -53,6 +55,8 @@ final class SystemErrorModel extends Model
         'exception_class',
         'file',
         'line',
+        'origin_file',
+        'origin_line',
         'module',
         'context_type',
         'context',
@@ -73,6 +77,7 @@ final class SystemErrorModel extends Model
     {
         return [
             'line' => 'integer',
+            'origin_line' => 'integer',
             'occurrences' => 'integer',
             'summarized_occurrences' => 'integer',
             'status' => SystemErrorStatus::class,

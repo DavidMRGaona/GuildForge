@@ -119,18 +119,47 @@ final class SystemErrorsPageTest extends TestCase
     #[DataProvider('impersonationModes')]
     public function test_changes_are_neither_offered_nor_made_while_impersonating(ImpersonationMode $mode): void
     {
-        $error = $this->error();
+        $open = $this->error();
+        $resolved = $this->error(['status' => SystemErrorStatus::Resolved]);
         $this->actingAs($this->watcher);
         app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $this->watcher, $mode, 'log-id');
 
-        Livewire::test(SystemErrorsPage::class)
-            ->assertCanSeeTableRecords([$error])
-            ->assertActionHidden(TestAction::make('resolveError')->table($error))
-            ->assertActionHidden(TestAction::make('ignoreError')->table($error));
+        $page = Livewire::test(SystemErrorsPage::class)->instance();
+        $this->assertInstanceOf(SystemErrorsPage::class, $page);
+        $table = $page->getTable();
+        foreach (['resolveError' => $open, 'ignoreError' => $open, 'reopenError' => $resolved] as $name => $record) {
+            $this->assertTrue($table->getAction($name)?->record($record)->isHidden(), $name);
+        }
+        $this->assertFalse($table->getAction(RowDetailsAction::NAME)?->record($open)->isHidden());
 
-        $this->assertFalse(app(SystemErrorsInterface::class)->markResolved($error->id));
-        $this->assertFalse(app(SystemErrorsInterface::class)->ignore($error->id));
-        $this->assertSame(SystemErrorStatus::Open, $error->refresh()->status);
+        $this->assertFalse(app(SystemErrorsInterface::class)->markResolved($open->id));
+        $this->assertFalse(app(SystemErrorsInterface::class)->ignore($open->id));
+        $this->assertFalse(app(SystemErrorsInterface::class)->reopen($resolved->id));
+        $this->assertSame(SystemErrorStatus::Open, $open->refresh()->status);
+        $this->assertSame(SystemErrorStatus::Resolved, $resolved->refresh()->status);
+    }
+
+    public function test_each_change_is_offered_only_where_it_changes_something(): void
+    {
+        $this->actingAs($this->watcher);
+        $page = Livewire::test(SystemErrorsPage::class)->instance();
+        $this->assertInstanceOf(SystemErrorsPage::class, $page);
+        $table = $page->getTable();
+
+        foreach (SystemErrorStatus::cases() as $status) {
+            $record = $this->error(['status' => $status]);
+            $this->assertSame($status === SystemErrorStatus::Resolved, $table->getAction('resolveError')?->record($record)->isHidden());
+            $this->assertSame($status === SystemErrorStatus::Ignored, $table->getAction('ignoreError')?->record($record)->isHidden());
+            $this->assertSame($status === SystemErrorStatus::Open, $table->getAction('reopenError')?->record($record)->isHidden());
+        }
+    }
+
+    public function test_an_error_thrown_in_a_library_says_where(): void
+    {
+        $this->error(['origin_file' => 'vendor/acme/lib/Thing.php', 'origin_line' => 7]);
+        $this->actingAs($this->watcher);
+
+        Livewire::test(SystemErrorsPage::class)->assertSee('app/Example.php:42 (lanzado en vendor/acme/lib/Thing.php:7)');
     }
 
     /**

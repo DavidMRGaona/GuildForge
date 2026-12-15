@@ -707,6 +707,7 @@ return [
             'first_seen_at' => 'First time',
             'context' => 'Where',
             'status_changed_at' => 'Status changed',
+            'thrown_in' => ':file (thrown in :origin)',
         ],
         'statuses' => [
             'open' => 'Open',

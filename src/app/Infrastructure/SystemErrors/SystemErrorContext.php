@@ -12,6 +12,11 @@ use WeakMap;
  * Where a server error happens (core#955), by name only: the job running, the route of the request
  * or the console command. Never a URL, a parameter or an argument.
  *
+ * Jobs are pushed on JobProcessing and popped on JobAttempted, which the worker and the sync queue
+ * both raise in a `finally`. The command is the one `artisan` was started with, read from its command
+ * line (first argument only): events around commands are skipped when Artisan::call() throws, and the
+ * scheduler starts each command in a process of its own.
+ *
  * Also remembers the exceptions of failed job attempts, which the worker reports on every attempt:
  * the recorder leaves those reports out and counts the job once, when it fails for good. A singleton,
  * since a worker runs many jobs in one process.
@@ -26,9 +31,6 @@ final class SystemErrorContext
 
     /** @var list<string> */
     private array $jobs = [];
-
-    /** @var list<string> */
-    private array $commands = [];
 
     /** @var WeakMap<Throwable, true> */
     private WeakMap $jobAttempts;
@@ -47,16 +49,6 @@ final class SystemErrorContext
     public function jobEnded(): void
     {
         array_pop($this->jobs);
-    }
-
-    public function commandStarted(string $command): void
-    {
-        $this->commands[] = $command;
-    }
-
-    public function commandEnded(): void
-    {
-        array_pop($this->commands);
     }
 
     public function jobAttemptFailed(Throwable $exception): void
@@ -86,8 +78,25 @@ final class SystemErrorContext
             return [self::ROUTE, is_string($name) && $name !== '' ? $name : $route->uri()];
         }
 
-        $command = end($this->commands);
+        $command = $this->command();
 
-        return is_string($command) && $command !== '' ? [self::COMMAND, $command] : null;
+        return $command !== null ? [self::COMMAND, $command] : null;
+    }
+
+    private function command(): ?string
+    {
+        $argv = $_SERVER['argv'] ?? null;
+        if (! is_array($argv) || ! is_string($argv[0] ?? null) || basename($argv[0]) !== 'artisan') {
+            return null;
+        }
+
+        foreach (array_slice($argv, 1) as $argument) {
+            // Options come before the command name at times (`artisan --env=x name`)
+            if (is_string($argument) && $argument !== '' && ! str_starts_with($argument, '-')) {
+                return preg_match('/\A[A-Za-z0-9:_-]+\z/', $argument) === 1 ? $argument : null;
+            }
+        }
+
+        return null;
     }
 }

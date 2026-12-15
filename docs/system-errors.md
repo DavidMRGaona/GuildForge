@@ -4,14 +4,17 @@ Server errors are kept in the site's own database, grouped by fingerprint, and w
 
 ## What is kept
 
-Every exception the application reports (through the exception handler, or `report()` by hand) and every queued job that fails for good is grouped by a fingerprint: the exception's class plus the first file and line of the site's own code it went through (the core or a module; files under any `vendor/` directory are skipped). The module is the one whose directory holds that file, `core` otherwise.
+Every exception the application reports (through the exception handler, or `report()` by hand) and every queued job that fails for good is grouped by a fingerprint: the exception's class plus the first file and line of the site's own code it went through (the core or a module; files under any `vendor/` directory are skipped). When it was thrown outside that code (a library), the file and line where it was thrown count too, relative to the root (`vendor/...`): otherwise every library error would share the frame of the innermost middleware or of the entry script. The module is the one whose directory holds the first own file, `core` otherwise. An anonymous exception class is kept as `Parent@anonymous`, without the path PHP adds to its name.
+
+The same exception object reported twice (caught, reported and thrown again) counts once.
 
 Each fingerprint is one row of `system_errors`:
 
 | Column | What it holds |
 |---|---|
 | `exception_class`, `file`, `line`, `module` | The fingerprint; `file` is relative to the application root |
-| `context_type`, `context` | Where it last happened: a route (its name, or its URI pattern without values), a job (its class) or a console command (its name) |
+| `origin_file`, `origin_line` | Where it was thrown, only when that is outside the site's own code |
+| `context_type`, `context` | Where it last happened: a route (its name, or its URI pattern without values), a job (its class) or the command `artisan` was started with (its name, never its arguments) |
 | `occurrences`, `first_seen_at`, `last_seen_at` | How many times and when |
 | `status` | `open`, `resolved` or `ignored` |
 | `pending_notice`, `notified_at`, `summarized_occurrences` | Bookkeeping of the notices |
@@ -26,12 +29,19 @@ The table is read and written through a connection of its own, `system_errors`, 
 
 - an error that rolls back its transaction is still kept;
 - an error while impersonating is kept too: the impersonation's safety net rolls back everything on the default connection, never this one (the row names no account either way);
-- on PostgreSQL, the connection waits for no lock longer than 2 seconds and no statement longer than 5, so it never hangs a request;
-- the connection is closed after each write, so a worker keeps no idle session open.
+- the connection is closed after each write, and the panel's menu counter closes it again too, so a worker keeps no idle session open.
 
-Nothing needs configuring. An in-memory SQLite database cannot be opened twice, so there (tests only) the default connection itself is used.
+Its waits are short, but connecting can still hold a failing request for a few seconds:
 
-Recording never throws. If the row cannot be written (the database is down), the log gets one warning, `A server error could not be recorded.`, with the class of what failed and never the original message, and the request goes on as it would.
+- connecting gives up after 2 seconds (`PDO::ATTR_TIMEOUT`, which PostgreSQL takes as its connect timeout; Laravel tries a lost connection once more, so up to about 4 seconds);
+- on PostgreSQL, the write waits for no lock longer than 2 seconds and no statement longer than 5;
+- on an SQLite file, the busy timeout is 1 second.
+
+Each error opens one more database session while it is written. Should writing fail, recording pauses for 30 seconds (a marker in the cache, shared by every process that shares it): a database that does not answer costs one connect timeout, not one per failing request, and a flood of errors cannot keep adding sessions while the database refuses them.
+
+Nothing needs configuring. An in-memory SQLite database cannot be opened twice, so there (tests only) the default connection itself is used, without a transaction of its own.
+
+Recording never throws. If the row cannot be written (the database is down), the log gets one warning, `A server error could not be recorded.`, with the class of what failed and never the original message, and the request goes on as it would. Errors happening during the pause are only in the log.
 
 ## Jobs and retries
 
@@ -45,8 +55,8 @@ The request or job that fails only writes the row. The scheduler sends the notic
 
 | Command | When | What |
 |---|---|---|
-| `system-errors:notify` | Every 5 minutes, without overlapping | One notice per new error and per resolved error that came back. Up to 10 within an hour; past that, a single «many new errors» notice for the rest of the hour |
-| `system-errors:summarize` | Daily at 09:00 in the display zone | One notice with the open errors that happened again since the previous summary, the most repeated first (20 listed, the rest counted) |
+| `system-errors:notify` | Every 5 minutes, without overlapping | One notice per new error and per resolved error that came back. Up to 10 within an hour; past that, a single «many new errors» notice an hour, saying «at least» how many and pointing to the page: those arriving later in that hour are not told one by one |
+| `system-errors:summarize` | Daily at 09:00 in the display zone | One notice with the open errors that happened since the previous summary without a notice of their own (repetitions, and errors covered only by the «many new errors» notice), the most repeated first (20 listed, the rest counted) |
 | `system-errors:prune` | Daily | Deletes resolved or ignored errors not seen for 90 days; open ones stay |
 
 Repetitions of an open error never notify on their own: only the daily summary counts them. An ignored error keeps counting and never notifies. Each pending notice is claimed with a conditional update before it is sent, so two sweeps never tell it twice.

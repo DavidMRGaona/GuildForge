@@ -10,11 +10,13 @@ use App\Domain\SystemErrors\Enums\SystemErrorNotice;
 use App\Domain\SystemErrors\Enums\SystemErrorStatus;
 use App\Domain\SystemErrors\SystemErrorRules;
 use App\Domain\SystemErrors\ValueObjects\SystemErrorFingerprint;
+use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
+use WeakMap;
 
 /**
  * Writes each server error into `system_errors` (core#955), one row per fingerprint, through the
@@ -23,8 +25,10 @@ use Throwable;
  * The sweep (SystemErrorNotices) sends the notices: nothing is queued from here.
  *
  * Never throws and never reports: anything that fails leaves one warning in the log with the class of
- * what failed, never the original exception's message. An error raised while recording is not
- * recorded again.
+ * what failed, never the original exception's message, and recording pauses for PAUSE_SECONDS (a
+ * database that does not answer would otherwise cost every failing request another connect timeout).
+ * An error raised while recording is not recorded again, and the same exception reported twice (caught,
+ * reported and thrown again) counts once.
  */
 final class DatabaseSystemErrorRecorder implements SystemErrorRecorderInterface
 {
@@ -35,14 +39,25 @@ final class DatabaseSystemErrorRecorder implements SystemErrorRecorderInterface
 
     private const string STATEMENT_TIMEOUT = '5s';
 
+    /** After a failure, nothing is written for this long, in any process sharing the cache */
+    public const int PAUSE_SECONDS = 30;
+
+    public const string PAUSE_KEY = 'system-errors:paused';
+
     private bool $recording = false;
+
+    /** @var WeakMap<Throwable, true> */
+    private WeakMap $recorded;
 
     public function __construct(
         private readonly SystemErrorDatabase $database,
         private readonly SystemErrorLocator $locator,
         private readonly SystemErrorContext $context,
         private readonly TimezoneServiceInterface $timezone,
-    ) {}
+        private readonly Cache $cache,
+    ) {
+        $this->recorded = new WeakMap;
+    }
 
     public function reported(Throwable $exception): void
     {
@@ -63,16 +78,20 @@ final class DatabaseSystemErrorRecorder implements SystemErrorRecorderInterface
      */
     private function record(Throwable $exception, ?array $context): void
     {
-        if ($this->recording) {
+        if ($this->recording || isset($this->recorded[$exception])) {
             return;
         }
 
         $this->recording = true;
+        $this->recorded[$exception] = true;
 
         try {
-            $this->write($this->locator->locate($exception), $context ?? $this->context->current());
+            if (! $this->isPaused()) {
+                $this->write($this->locator->locate($exception), $context ?? $this->context->current());
+            }
         } catch (Throwable $failure) {
             $this->warn($failure);
+            $this->pause();
         } finally {
             $this->recording = false;
 
@@ -102,6 +121,8 @@ final class DatabaseSystemErrorRecorder implements SystemErrorRecorderInterface
                 'exception_class' => $fingerprint->exceptionClass,
                 'file' => $fingerprint->file,
                 'line' => $fingerprint->line,
+                'origin_file' => $fingerprint->originFile,
+                'origin_line' => $fingerprint->originLine,
                 'module' => $fingerprint->module,
                 'context_type' => $contextType,
                 'context' => $contextName,
@@ -159,6 +180,25 @@ final class DatabaseSystemErrorRecorder implements SystemErrorRecorderInterface
 
             $upsert($connection);
         });
+    }
+
+    private function isPaused(): bool
+    {
+        try {
+            return $this->cache->has(self::PAUSE_KEY);
+        } catch (Throwable) {
+            // Without the cache there is no pause to honour
+            return false;
+        }
+    }
+
+    private function pause(): void
+    {
+        try {
+            $this->cache->put(self::PAUSE_KEY, true, self::PAUSE_SECONDS);
+        } catch (Throwable) {
+            // Without the cache, every failing request tries again
+        }
     }
 
     private function warn(Throwable $failure): void

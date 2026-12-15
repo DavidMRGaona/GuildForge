@@ -11,10 +11,10 @@ use Illuminate\Contracts\Foundation\Application;
 use Throwable;
 
 /**
- * Builds the fingerprint of an exception (core#955): its class and the first file and line of the
- * site's own code it went through (the core or a module, never a `vendor` directory). The file of a
- * module gives the module's name. Only file names and lines are read from the trace: never its
- * arguments.
+ * Builds the fingerprint of an exception (core#955): its class, the first file and line of the site's
+ * own code it went through (the core or a module, never a `vendor` directory) and, when it was thrown
+ * elsewhere, the file and line where it was thrown. The file of a module gives the module's name. Only
+ * file names and lines are read from the trace: never its arguments.
  */
 final readonly class SystemErrorLocator
 {
@@ -28,13 +28,19 @@ final readonly class SystemErrorLocator
         $root = $this->directory($this->app->basePath());
         $modules = $this->directory((string) $this->config->get('modules.path', $this->app->basePath('modules')));
 
-        [$file, $line] = $this->firstOwnFrame($exception, $root) ?? [$exception->getFile(), $exception->getLine()];
+        $thrownFile = $exception->getFile();
+        $thrownLine = $exception->getLine();
+        [$file, $line] = $this->firstOwnFrame($exception, $root) ?? [$thrownFile, $thrownLine];
+        // Thrown outside the site's own code: where, so two library errors seen from the same frame differ
+        $fromElsewhere = $file !== $thrownFile || $line !== $thrownLine;
 
         return new SystemErrorFingerprint(
             $exception::class,
             $this->relative($file, $root),
             $line,
             $this->module($file, $modules),
+            $fromElsewhere ? $this->relative($thrownFile, $root) : null,
+            $fromElsewhere ? $thrownLine : null,
         );
     }
 

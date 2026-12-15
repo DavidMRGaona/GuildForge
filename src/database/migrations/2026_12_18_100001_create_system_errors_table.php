@@ -22,6 +22,9 @@ return new class extends Migration
             // Relative to the application's root: the first file of the site's own code it went through
             $table->string('file', 255);
             $table->unsignedInteger('line');
+            // Where it was thrown, when that is outside the site's own code (a `vendor` file), relative too
+            $table->string('origin_file', 255)->nullable();
+            $table->unsignedInteger('origin_line')->nullable();
             // `core` or the module the file belongs to
             $table->string('module', 64)->index();
             // Where it last happened: route, job or command, by name only

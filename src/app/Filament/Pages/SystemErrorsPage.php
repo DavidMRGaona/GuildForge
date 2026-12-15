@@ -13,6 +13,7 @@ use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\SystemErrorModel;
 use App\Infrastructure\SystemErrors\SystemErrorContext;
+use App\Infrastructure\SystemErrors\SystemErrorDatabase;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Notifications\Notification;
@@ -54,7 +55,13 @@ final class SystemErrorsPage extends Page implements HasTable
 
     public static function getNavigationBadge(): ?string
     {
-        $open = SystemErrorModel::query()->where('status', SystemErrorStatus::Open->value)->count();
+        // Drawn on every panel page: the errors' own connection is closed again at once
+        $database = app(SystemErrorDatabase::class);
+        try {
+            $open = SystemErrorModel::query()->where('status', SystemErrorStatus::Open->value)->count();
+        } finally {
+            $database->release();
+        }
 
         return $open > 0 ? (string) $open : null;
     }
@@ -87,7 +94,12 @@ final class SystemErrorsPage extends Page implements HasTable
             ->columns([
                 TextColumn::make('exception_class')
                     ->label(__('filament.system_errors.fields.error'))
-                    ->description(static fn (SystemErrorModel $record): string => $record->file.':'.$record->line)
+                    ->description(static fn (SystemErrorModel $record): string => $record->origin_file === null
+                        ? $record->file.':'.$record->line
+                        : __('filament.system_errors.fields.thrown_in', [
+                            'file' => $record->file.':'.$record->line,
+                            'origin' => $record->origin_file.':'.$record->origin_line,
+                        ]))
                     ->searchable(['exception_class', 'file'])
                     ->wrap(),
                 TextColumn::make('status')

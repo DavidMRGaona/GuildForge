@@ -12,8 +12,6 @@ use App\Infrastructure\SystemErrors\SystemErrorContext;
 use App\Infrastructure\SystemErrors\SystemErrorDatabase;
 use App\Infrastructure\SystemErrors\SystemErrorNotices;
 use App\Infrastructure\SystemErrors\SystemErrors;
-use Illuminate\Console\Events\CommandFinished;
-use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobExceptionOccurred;
@@ -60,12 +58,6 @@ final class SystemErrorsServiceProvider extends ServiceProvider
                     $this->app->make(SystemErrorRecorderInterface::class)->jobFailed($event->exception, $event->job->resolveName());
                 }
             });
-        });
-        Event::listen(CommandStarting::class, function (CommandStarting $event): void {
-            $this->quietly(fn () => $this->app->make(SystemErrorContext::class)->commandStarted($event->command));
-        });
-        Event::listen(CommandFinished::class, function (): void {
-            $this->quietly(fn () => $this->app->make(SystemErrorContext::class)->commandEnded());
         });
     }
 

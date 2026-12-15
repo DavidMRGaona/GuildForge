@@ -11,15 +11,23 @@ use App\Domain\SystemErrors\Enums\SystemErrorNotice;
 use App\Domain\SystemErrors\Enums\SystemErrorStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\SystemErrorModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\SystemErrors\DatabaseSystemErrorRecorder;
 use App\Infrastructure\SystemErrors\SystemErrorContext;
 use App\Infrastructure\SystemErrors\SystemErrorDatabase;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
+use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\SystemErrors\FailingJob;
 use Tests\Support\SystemErrors\InteractsWithSystemErrors;
@@ -52,6 +60,18 @@ final class SystemErrorRecordingTest extends TestCase
             Route::get('/_test/errors/missing', static function (): never {
                 abort(404);
             });
+            Route::get('/_test/errors/forbidden', static function (): never {
+                throw new AuthorizationException;
+            });
+            Route::get('/_test/errors/guest', static function (): never {
+                throw new AuthenticationException;
+            });
+            Route::get('/_test/errors/token', static function (): never {
+                throw new TokenMismatchException;
+            });
+            Route::get('/_test/errors/model', static function (): never {
+                throw (new ModelNotFoundException)->setModel(UserModel::class);
+            });
             Route::get('/_test/errors/rolled-back', static function (): never {
                 DB::transaction(static function (): never {
                     UserModel::query()->update(['name' => 'Changed']);
@@ -83,12 +103,26 @@ final class SystemErrorRecordingTest extends TestCase
         $this->assertStringNotContainsString('abc123', (string) json_encode($rows));
     }
 
-    public function test_validation_and_missing_pages_are_not_errors(): void
+    public function test_what_the_handler_does_not_log_is_not_an_error(): void
     {
         $this->get('/_test/errors/validation')->assertRedirect();
         $this->get('/_test/errors/missing')->assertNotFound();
+        $this->get('/_test/errors/forbidden')->assertForbidden();
+        $this->getJson('/_test/errors/guest')->assertUnauthorized();
+        $this->get('/_test/errors/token')->assertStatus(419);
+        $this->get('/_test/errors/model')->assertNotFound();
 
         $this->assertSame([], $this->recordedSystemErrors());
+    }
+
+    public function test_the_same_exception_reported_twice_counts_once(): void
+    {
+        $exception = new RuntimeException('caught, reported and thrown again');
+
+        report($exception);
+        report($exception);
+
+        $this->assertSame(1, (int) $this->recordedSystemErrors()[0]['occurrences']);
     }
 
     public function test_an_error_that_rolls_its_transaction_back_is_still_kept(): void
@@ -115,13 +149,14 @@ final class SystemErrorRecordingTest extends TestCase
         $this->assertCount(1, $this->recordedSystemErrors());
     }
 
-    public function test_an_error_while_impersonating_is_kept_without_the_account(): void
+    #[DataProvider('impersonationModes')]
+    public function test_an_error_while_impersonating_is_kept_without_the_account(ImpersonationMode $mode): void
     {
         $this->useOwnSystemErrorsDatabase();
         $admin = UserModel::factory()->admin()->create();
         $member = UserModel::factory()->create();
         $this->actingAs($admin);
-        $this->app->make(ImpersonationServiceInterface::class)->start($admin, $member, ImpersonationMode::Simulate);
+        $this->app->make(ImpersonationServiceInterface::class)->start($admin, $member, $mode);
 
         $this->get('/_test/errors/fail')->assertServerError();
 
@@ -130,6 +165,17 @@ final class SystemErrorRecordingTest extends TestCase
         $encoded = (string) json_encode($rows);
         $this->assertStringNotContainsString((string) $admin->id, $encoded);
         $this->assertStringNotContainsString((string) $member->id, $encoded);
+    }
+
+    /**
+     * @return array<string, array{ImpersonationMode}>
+     */
+    public static function impersonationModes(): array
+    {
+        return [
+            'read only' => [ImpersonationMode::ReadOnly],
+            'simulate' => [ImpersonationMode::Simulate],
+        ];
     }
 
     public function test_a_database_that_cannot_be_written_throws_nothing_and_logs_no_message(): void
@@ -143,9 +189,14 @@ final class SystemErrorRecordingTest extends TestCase
             $warnings[] = $message;
         });
 
-        $this->app->make(SystemErrorRecorderInterface::class)->reported(new RuntimeException('failed for '.self::SECRET));
+        $recorder = $this->app->make(SystemErrorRecorderInterface::class);
+        $recorder->reported(new RuntimeException('failed for '.self::SECRET));
+        // Paused: the next ones do not try again for a while, so a database that does not answer
+        // costs one connect timeout, not one per failing request
+        $recorder->reported(new RuntimeException('another one'));
 
         $this->assertCount(1, $warnings);
+        $this->assertTrue(Cache::has(DatabaseSystemErrorRecorder::PAUSE_KEY));
         $this->assertSame('A server error could not be recorded.', $warnings[0]->message);
         $this->assertStringNotContainsString('secret', (string) json_encode($warnings[0]->context));
     }
@@ -166,6 +217,41 @@ final class SystemErrorRecordingTest extends TestCase
         $this->assertSame(FailingJob::class, $rows[0]['context']);
         $this->assertSame('tests/Support/SystemErrors/FailingJob.php', $rows[0]['file']);
         $this->assertStringNotContainsString('secret', (string) json_encode($rows));
+    }
+
+    public function test_a_job_retried_by_the_worker_counts_once_when_it_fails_for_good(): void
+    {
+        config(['queue.default' => 'database', 'queue.failed.driver' => 'database-uuids', 'queue.failed.database' => config('database.default')]);
+        dispatch((new FailingJob)->onConnection('database'));
+
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            $this->artisanCommand('queue:work', ['connection' => 'database', '--once' => true, '--tries' => 3, '--backoff' => 0, '--sleep' => 0])
+                ->assertExitCode(0);
+            $rows = $this->recordedSystemErrors();
+            // Nothing while it is still retried; once when the third attempt fails it for good
+            $this->assertCount($attempt < 3 ? 0 : 1, $rows, 'attempt '.$attempt);
+        }
+
+        $this->assertSame(1, (int) $rows[0]['occurrences']);
+        $this->assertSame(FailingJob::class, $rows[0]['context']);
+        $this->assertSame(1, DB::table('failed_jobs')->count());
+    }
+
+    public function test_a_job_that_failed_leaves_no_job_behind_for_later_errors(): void
+    {
+        try {
+            dispatch(new FailingJob);
+        } catch (RuntimeException) {
+            // The sync queue throws it again
+        }
+
+        report(new LogicException('after the job'));
+
+        $contexts = [];
+        foreach ($this->recordedSystemErrors() as $row) {
+            $contexts[(string) $row['exception_class']] = $row['context_type'];
+        }
+        $this->assertSame([RuntimeException::class => SystemErrorContext::JOB, LogicException::class => null], $contexts);
     }
 
     public function test_the_workers_report_of_a_failed_attempt_is_left_out(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'notices' => [
         'line' => ':class · :module · :file::line',
+        'line_with_origin' => ':error (lanzado en :file::line)',
         'action' => 'Ver los errores',
         'new' => [
             'subject' => 'Nuevo error en el servidor',
@@ -18,12 +19,13 @@ return [
         ],
         'many' => [
             'subject' => 'Muchos errores nuevos en el servidor',
-            'body' => '{1} En la última hora ha aparecido :count error nuevo más de los :limit que se avisan uno a uno.|[2,*] En la última hora han aparecido :count errores nuevos más de los :limit que se avisan uno a uno. Puede que algo esté caído.',
-            'site_title' => '{1} :count error nuevo más en la última hora|[2,*] :count errores nuevos más en la última hora',
+            'body' => '{1} En la última hora ha aparecido al menos :count error nuevo más de los :limit que se avisan uno a uno.|[2,*] En la última hora han aparecido al menos :count errores nuevos más de los :limit que se avisan uno a uno. Puede que algo esté caído.',
+            'more' => 'Los que aparezcan durante el resto de la hora no avisarán uno a uno: mira la página «Errores». Todos ellos saldrán en el próximo resumen diario.',
+            'site_title' => '{1} Al menos :count error nuevo más en la última hora|[2,*] Al menos :count errores nuevos más en la última hora',
         ],
         'summary' => [
             'subject' => 'Errores del servidor que siguen ocurriendo',
-            'body' => '{1} :count error abierto se ha repetido desde el resumen anterior (:times veces en total).|[2,*] :count errores abiertos se han repetido desde el resumen anterior (:times veces en total).',
+            'body' => '{1} :count error abierto ha ocurrido desde el resumen anterior sin un aviso propio (:times veces en total).|[2,*] :count errores abiertos han ocurrido desde el resumen anterior sin un aviso propio (:times veces en total).',
             'line' => '{1} :error: :times vez (:total desde que apareció)|[2,*] :error: :times veces (:total desde que apareció)',
             'more' => '{1} Y :count error más.|[2,*] Y :count errores más.',
             'site_title' => '{1} :count error sigue ocurriendo|[2,*] :count errores siguen ocurriendo',

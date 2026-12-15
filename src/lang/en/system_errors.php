@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'notices' => [
         'line' => ':class · :module · :file::line',
+        'line_with_origin' => ':error (thrown in :file::line)',
         'action' => 'See the errors',
         'new' => [
             'subject' => 'New server error',
@@ -18,12 +19,13 @@ return [
         ],
         'many' => [
             'subject' => 'Many new server errors',
-            'body' => '{1} In the last hour :count new error appeared beyond the :limit told one by one.|[2,*] In the last hour :count new errors appeared beyond the :limit told one by one. Something may be down.',
-            'site_title' => '{1} :count more new error in the last hour|[2,*] :count more new errors in the last hour',
+            'body' => '{1} In the last hour at least :count new error appeared beyond the :limit told one by one.|[2,*] In the last hour at least :count new errors appeared beyond the :limit told one by one. Something may be down.',
+            'more' => 'Those appearing during the rest of the hour are not told one by one: see the «Errores» page. All of them show in the next daily summary.',
+            'site_title' => '{1} At least :count more new error in the last hour|[2,*] At least :count more new errors in the last hour',
         ],
         'summary' => [
             'subject' => 'Server errors still happening',
-            'body' => '{1} :count open error happened again since the previous summary (:times times in all).|[2,*] :count open errors happened again since the previous summary (:times times in all).',
+            'body' => '{1} :count open error happened since the previous summary without a notice of its own (:times times in all).|[2,*] :count open errors happened since the previous summary without a notice of their own (:times times in all).',
             'line' => '{1} :error: :times time (:total since it appeared)|[2,*] :error: :times times (:total since it appeared)',
             'more' => '{1} And :count more error.|[2,*] And :count more errors.',
             'site_title' => '{1} :count error still happening|[2,*] :count errors still happening',

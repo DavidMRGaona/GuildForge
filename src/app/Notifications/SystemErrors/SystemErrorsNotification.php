@@ -58,11 +58,17 @@ abstract class SystemErrorsNotification extends Notification implements HasMailC
 
     protected static function plainLine(SystemErrorNoticeDTO $error): string
     {
-        return __('system_errors.notices.line', [
+        $line = __('system_errors.notices.line', [
             'class' => $error->exceptionClass,
             'module' => $error->module,
             'file' => $error->file,
             'line' => $error->line,
+        ]);
+
+        return $error->originFile === null ? $line : __('system_errors.notices.line_with_origin', [
+            'error' => $line,
+            'file' => $error->originFile,
+            'line' => (int) $error->originLine,
         ]);
     }
 

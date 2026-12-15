@@ -26,6 +26,7 @@ final class ManySystemErrorsNotification extends SystemErrorsNotification
                 'count' => $this->errors,
                 'limit' => SystemErrorRules::NOTICES_PER_HOUR,
             ]))
+            ->line(__('system_errors.notices.many.more'))
             ->action(__('system_errors.notices.action'), url($this->path()));
     }
 

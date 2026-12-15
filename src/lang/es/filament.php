@@ -1614,6 +1614,7 @@ return [
             'first_seen_at' => 'Primera vez',
             'context' => 'Dónde',
             'status_changed_at' => 'Estado cambiado',
+            'thrown_in' => ':file (lanzado en :origin)',
         ],
         'statuses' => [
             'open' => 'Abierto',
