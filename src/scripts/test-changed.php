@@ -32,6 +32,8 @@ declare(strict_types=1);
  * The selection is written as phpunit.changed.xml next to the phpunit.xml (removed afterwards)
  * and run with artisan test, in parallel when it is large. --dry-run prints it instead, one
  * "<kind> <path>" line per entry (test, base, front), and runs nothing.
+ *
+ * docs/ci-and-tests.md explains how this fits with what CI runs.
  */
 
 const TEST_CHANGED_PARALLEL_FROM = 10;

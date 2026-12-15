@@ -40,7 +40,8 @@
 #
 # A diff with paths of several blocks runs what each of them needs. An empty diff runs
 # everything. When in doubt a path belongs in other: running too much is the only acceptable
-# mistake. The cases in ci-blocks-test.sh show what each kind of path runs.
+# mistake. The cases in ci-blocks-test.sh show what each kind of path runs; docs/ci-and-tests.md
+# explains the rules and how to change them.
 
 set -euo pipefail
 
