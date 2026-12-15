@@ -184,7 +184,7 @@ Also:
 Every guide belongs to a category, shown as a group in the help centre.
 
 - Core categories (site): `getting-started`, `account`, `events-and-games`, `campaigns`, `tournaments`, `membership`, `venue`, `community`.
-- Core categories (panel): `panel-basics`, `content`, `users-and-roles`, `site-settings`, `modules`, `activities`.
+- Core categories (panel): `panel-basics`, `content`, `users-and-roles`, `site-settings`, `modules`, `activities`, `association` (core ≥ the release with #964).
 
 ### Choosing a category
 
@@ -196,8 +196,8 @@ Categories group guides by area, by what the person wants to do, not by module: 
 | event-registrations | `events-and-games` | `activities` |
 | tournaments | `tournaments` | `activities` |
 | venue-bookings | `venue` | `activities` |
-| memberships | `membership` | `memberships`, its own (fees fit no core category) |
-| inventory | none | `inventory`, its own (the association's belongings fit no core category) |
+| memberships | `membership` | `association` (before core#964, its own `memberships`) |
+| inventory | none | `association` (before core#964, its own `inventory`) |
 | contacts | none | `activities` |
 | surveys | `community` | `content` |
 | announcements | `community` | `content` |
@@ -209,6 +209,7 @@ Categories group guides by area, by what the person wants to do, not by module: 
 | channel-notifications | none (`account` if people ever subscribe to something) | `site-settings` |
 
 - `activities` is the panel category for running the guild's activities: tables, campaigns, registrations, tournaments, bookings and the contacts and agreements behind them.
+- `association` is the panel category for the association's own records, like the panel group «Asociación» (core#928): members and fees, belongings. A module in that group writes its panel guides there, and requires the core that has it.
 - A forum guide about a module's own space goes where that module's guides are: table topics next to the tables, campaign spaces next to the campaigns.
 - `content` is for what editors publish; `site-settings` for modules that are only configured.
 - A guide about a module's settings page goes in the same category as the guides on managing it: people look for the reminder settings next to the tables, not under `modules`, which is for installing, enabling and updating modules.
