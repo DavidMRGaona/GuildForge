@@ -228,14 +228,14 @@ The project uses GitHub Actions for CI/CD:
 
 | Workflow | Trigger           | Description                                                      |
 |----------|-------------------|------------------------------------------------------------------|
-| CI       | Push/PR to main   | Tests and linting                                                |
+| CI       | Push/PR to main, weekly, by hand | Tests and linting                                 |
 | Deploy   | CI passed on main | Deploy to production: canary first, the rest once it is healthy |
 
 ### CI jobs
 
 - **gate**: runs first and skips the jobs below only when they would repeat a result already obtained: a push to `main` whose tree its pull request's CI tested, or a release pull request that only changes `src/VERSION` on top of a `main` whose CI passed. Anything else runs them; the run summary says why. Details in the [deployment guide](docs/deployment-guide.md#1-ci-ciyml).
 - **test**: PHP 8.5, PostgreSQL 17, Redis 7.2. Checks Rector (`vendor/bin/rector process --dry-run`), PHP style (`vendor/bin/pint --test`) and static analysis (`vendor/bin/phpstan analyse`, PHPStan level 8), builds the assets, checks the module import map (`npm run verify:build`), then runs the migrations and the test suite (`--parallel`, on PostgreSQL, instants stored in UTC).
-- **test (Madrid storage)**: the same suite, in parallel, with instants stored in `Europe/Madrid`.
+- **test (Madrid storage)**: the same suite, in parallel, with instants stored in `Europe/Madrid`. Production stores in UTC, so it runs only on the weekly schedule (Mondays), when started by hand, and on pull requests whose diff touches the date base (what stores, converts or resolves instants); the gate's summary says which zones run and why.
 - **lint**: actionlint on the workflows, TypeScript type-check, public API report (`npm run check:public-api`), ESLint, Prettier (`npm run format:check`) and Vitest.
 
 ### Required secrets
