@@ -191,7 +191,7 @@ The project uses two main workflows, a dependency audit and one reusable workflo
 
 #### 1. CI (`ci.yml`)
 
-Runs on every push or pull request to `main`. The ruleset of `main` requires the `test` and `lint` checks.
+Runs on every push or pull request to `main`, weekly (Mondays at 05:00 UTC) and by hand (`workflow_dispatch`). The ruleset of `main` requires the `test` and `lint` checks. Scheduled and manual runs never deploy: `deploy.yml` starts only after the CI of a push.
 
 **Job `gate`:**
 - Runs first and decides whether the suite has to run; `test`, `test (Madrid storage)` and `lint` are skipped only when it answers exactly `reuse=true`, so any failure of `gate` runs everything
@@ -199,6 +199,7 @@ Runs on every push or pull request to `main`. The ruleset of `main` requires the
 - On a push to `main` it skips the suite when the commit is the merge commit of a pull request and a successful CI run of that pull request tested the same tree. When another pull request was merged in between, the tree differs and the suite runs
 - On a pull request that only changes `src/VERSION` (a release) it skips the suite when CI of the base commit on `main` passed; while that run is still going, or after it failed, the suite runs
 - The run summary says which result was reused, or why the suite runs
+- It also decides the storage zones the suite runs in (output `zones`): UTC alone on pull requests and pushes, every zone on the weekly and manual runs and when the diff touches the date base (`src/app/Infrastructure/Time/`, the `StoresInstantsInStorageTimezone` trait, `TimezoneService`, the storage zone converter and its command, `config/app.php`, `bootstrap/app.php`, the migrations that record the storage zone, `tests/Support/Time/` and `ci.yml` itself). If it cannot decide, every zone runs
 - Skipped jobs report `skipped`, which counts as passed for the required checks, and the run ends in `success`, so `deploy.yml` starts as usual
 
 **Job `test`:**
@@ -206,7 +207,8 @@ Runs on every push or pull request to `main`. The ruleset of `main` requires the
 - Steps: checkout, setup PHP 8.5, composer install, Rector (`vendor/bin/rector process --dry-run`), Pint (`vendor/bin/pint --test`), PHPStan (`vendor/bin/phpstan analyse`), setup Node 24, npm ci, build assets, check the module import map (`npm run verify:build`), prepare `.env`, run migrations, run tests (`php artisan test --parallel`, on PostgreSQL, instants stored in UTC)
 
 **Job `test (Madrid storage)`:**
-- Runs in parallel with `test`: the same suite, without the static checks, with `APP_STORAGE_TIMEZONE_DEFAULT=Europe/Madrid` (sites not converted to UTC yet)
+- Runs in parallel with `test`: the same suite, without the static checks, with `APP_STORAGE_TIMEZONE_DEFAULT=Europe/Madrid` (sites not converted to UTC yet, and `timezone:convert-storage --reverse`)
+- Only when `gate` chose every zone: weekly, by hand, or on a diff that touches the date base. A failure of the weekly run reaches whoever last edited the schedule through GitHub's notification
 
 > **Note on PostgreSQL versions:** CI, development and prod-local use PostgreSQL 17, the major version production runs. Migrations use Laravel's schema builder, so they also run on SQLite (local tests); CI runs migrations and tests on PostgreSQL 17.
 

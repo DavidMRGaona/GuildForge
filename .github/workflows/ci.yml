@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Weekly, the suite with instants stored in every zone (see the storage zones step of the gate)
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,6 +30,7 @@ jobs:
 
     outputs:
       reuse: ${{ steps.decide.outputs.reuse }}
+      zones: ${{ steps.zones.outputs.zones }}
 
     steps:
       - uses: actions/checkout@v7
@@ -138,6 +143,51 @@ jobs:
             echo "Full suite: ${reason}" | tee -a "${GITHUB_STEP_SUMMARY}"
           fi
 
+      # Production stores instants in UTC, so pull requests and pushes test that zone alone. Every
+      # zone runs on the weekly schedule, by hand, and when the diff touches the date base: what
+      # stores, converts or resolves instants. A missing output (this step failed) means every zone
+      - name: Decide the storage zones
+        id: zones
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set +e -uo pipefail
+
+          every='["UTC","Europe/Madrid"]'
+          date_base=(
+            -e '^src/app/Infrastructure/Time/'
+            -e '^src/app/Infrastructure/Persistence/Eloquent/Concerns/StoresInstantsInStorageTimezone\.php$'
+            -e '^src/app/Infrastructure/Services/TimezoneService\.php$'
+            -e '^src/app/Application/Services/(TimezoneServiceInterface|StorageTimezoneConverterInterface)\.php$'
+            -e '^src/app/Console/Commands/ConvertStorageTimezoneCommand\.php$'
+            -e '^src/(config|bootstrap)/app\.php$'
+            -e '^src/database/migrations/[^/]*record_storage_timezone[^/]*\.php$'
+            -e '^src/tests/Support/Time/'
+            -e '^\.github/workflows/ci\.yml$'
+          )
+
+          zones="${every}"
+          if [ "${EVENT}" = "schedule" ] || [ "${EVENT}" = "workflow_dispatch" ]; then
+            reason="event ${EVENT}"
+          elif ! base="$(git rev-parse --verify 'HEAD^1')" || ! files="$(git diff --name-only "${base}" HEAD)"; then
+            reason="could not read the diff"
+          else
+            touched="$(grep -E "${date_base[@]}" <<< "${files}")"
+            status=$?
+            if [ "${status}" -gt 1 ]; then
+              reason="could not match the diff against the date base"
+            elif [ -n "${touched}" ]; then
+              reason="the diff touches the date base: $(paste -sd ' ' - <<< "${touched}")"
+            else
+              zones='["UTC"]'
+              reason="the diff does not touch the date base"
+            fi
+          fi
+
+          echo "zones=${zones}" >> "${GITHUB_OUTPUT}"
+          echo "Storage zones ${zones}: ${reason}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
       # The tree this run tests, so the push to main after merging can tell whether it is the same
       - name: Record the tested tree
         if: ${{ github.event_name == 'pull_request' && steps.decide.outcome == 'success' }}
@@ -170,9 +220,9 @@ jobs:
       - name: Check that the parts run every test once
         run: bash ../.github/scripts/check-phpunit-parts.sh "$TEST_PARTS"
 
-  # The suite in TEST_PARTS parts on as many machines, each part with one process per core. The
-  # regular jobs store in UTC, as fresh installs do; the others run the same suite with instants
-  # stored in Europe/Madrid (sites not converted yet, and --reverse)
+  # The suite in TEST_PARTS parts on as many machines, each part with one process per core, once
+  # per storage zone the gate chose: UTC, as production and fresh installs store; Europe/Madrid
+  # (sites not converted yet, and --reverse) weekly and when the diff touches the date base
   suite:
     name: suite (${{ matrix.storage }} storage, part ${{ matrix.part }})
     needs: gate
@@ -186,7 +236,8 @@ jobs:
       # Every part runs to the end, so one run shows every failure
       fail-fast: false
       matrix:
-        storage: [UTC, Europe/Madrid]
+        # Every zone when the gate gave none (its step failed)
+        storage: ${{ fromJSON(needs.gate.outputs.zones || '["UTC","Europe/Madrid"]') }}
         # 1 to TEST_PARTS (top of the file); the first step checks they agree
         part: [1, 2]
 
@@ -221,9 +272,11 @@ jobs:
         working-directory: .
         env:
           JOBS: ${{ strategy.job-total }}
+          ZONES: ${{ needs.gate.outputs.zones || '["UTC","Europe/Madrid"]' }}
         run: |
-          if [ "${JOBS}" -ne $((2 * TEST_PARTS)) ]; then
-            echo "::error::The matrix has ${JOBS} jobs; two storage zones of ${TEST_PARTS} parts need $((2 * TEST_PARTS))"
+          count="$(jq 'length' <<< "${ZONES}")"
+          if [ "${JOBS}" -ne $((count * TEST_PARTS)) ]; then
+            echo "::error::The matrix has ${JOBS} jobs; ${count} storage zones of ${TEST_PARTS} parts need $((count * TEST_PARTS))"
             exit 1
           fi
 
