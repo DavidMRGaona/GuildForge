@@ -16,6 +16,7 @@
 - [README.md](../README.md) — Quick start guide
 - [Development guide](./development-guide.md) — Installation, commands, testing
 - [Deployment guide](./deployment-guide.md) — Docker, CI/CD, environment variables, monitoring
+- [What CI and local checks run](./ci-and-tests.md) — Blocks by path, storage zones, `make test-changed`, changing a rule
 - [Real time](./realtime.md) — Optional WebSockets: variables, the Reverb process and the proxy rule
 - [Push notifications](./web-push.md) — Optional browser push: VAPID keys, push services, privacy
 - [Module development guide](./modules/README.md) — Structure, SDK, scaffolding, testing

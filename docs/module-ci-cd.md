@@ -208,7 +208,7 @@ Every tool runs even when an earlier one fails, so one run lists everything. A m
 | PHP | `src/**`, `config/**`, `database/**`, `routes/**`, `lang/**`, `tests/**`, `resources/views/**`, `resources/knowledge/**`, `phpunit.xml` | the PHP part of `Quality` and the whole suite |
 | Anything else | `module.json` (beyond the version-only case above), npm packages, build and tool configuration, `.github/**`… | everything |
 
-A diff with paths of several blocks runs what each needs. Only pull requests are sorted: the tag and weekly runs run everything. Jobs skip only on the literal answers of `Host`, and `Test module` accepts skipped parts only when `Host` said no test is needed; any error, an unexpected answer or a `host_ref` without the rules (or without the front selection) runs everything. The run summary says which block decided it.
+A diff with paths of several blocks runs what each needs. Only pull requests are sorted: the tag and weekly runs run everything. Jobs skip only on the literal answers of `Host`, and `Test module` accepts skipped parts only when `Host` said no test is needed; any error, an unexpected answer or a `host_ref` without the rules (or without the front selection) runs everything. The run summary says which block decided it. The rules and how to change them: [What CI and local checks run](ci-and-tests.md).
 
 ```yaml
 jobs:
