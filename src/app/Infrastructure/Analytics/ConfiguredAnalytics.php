@@ -130,7 +130,8 @@ final readonly class ConfiguredAnalytics implements AnalyticsConfigurationInterf
             $this->warnings->warn(
                 'heatmap|'.$pattern->toString(),
                 'A heatmap page is left out: it may name somebody or something secret.',
-                ['path' => $pattern->toString(), 'reason' => $refusal, 'source' => $fromEnvironment ? 'environment' : 'settings'],
+                // Never the pattern itself: it may carry a token. A short hash tells two apart
+                ['pattern_hash' => substr(sha1($pattern->toString()), 0, 12), 'reason' => $refusal, 'source' => $fromEnvironment ? 'environment' : 'settings'],
             );
 
             return false;

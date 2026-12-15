@@ -7,8 +7,11 @@ namespace Tests\Feature\Analytics;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Infrastructure\Analytics\AnalyticsHeatmapRule;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\Analytics\SluggedThing;
+use Tests\Support\Analytics\UnbuildableThing;
 use Tests\TestCase;
 
 /**
@@ -65,6 +68,46 @@ final class AnalyticsHeatmapRuleTest extends TestCase
     {
         $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/eventos/0190a8d2-7c1e-7cc4-9f3e-0123456789ab'));
         $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/descargas/'.str_repeat('a1', 16)));
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/partidas/123'));
+    }
+
+    public function test_a_parameter_counts_as_an_id_unless_something_says_it_holds_words(): void
+    {
+        Route::get('/fichas-libres/{reference}', static fn (string $reference): string => $reference);
+        Route::get('/fichas-cerradas/{reference}', static fn (string $reference): string => $reference)->where('reference', '[a-z-]+');
+        Route::get('/fichas-abiertas/{reference}', static fn (string $reference): string => $reference)->where('reference', '[a-z0-9-]+');
+        Route::get('/fichas-por-slug/{thing}', static fn (SluggedThing $thing): string => 'x');
+        Route::get('/fichas-rotas/{thing}', static fn (UnbuildableThing $thing): string => 'x');
+        Route::get('/fichas-por-categoria/{category}', static fn (string $category): string => $category);
+
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/fichas-libres/*'));
+        $this->assertNull($this->refusal('/fichas-cerradas/*'));
+        // A constraint an id fits is no help
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/fichas-abiertas/*'));
+        $this->assertNull($this->refusal('/fichas-por-slug/*'));
+        // How the model is found cannot be read: it may be an id
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/fichas-rotas/*'));
+        $this->assertNull($this->refusal('/fichas-por-categoria/*'));
+    }
+
+    public function test_never_a_page_only_signed_in_people_see(): void
+    {
+        Route::get('/foro', static fn (): string => 'x');
+        Route::get('/foro/conversaciones', static fn (): string => 'x')->middleware('auth');
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/foro/conversaciones'));
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/foro/*'));
+        $this->assertNull($this->refusal('/foro'));
+    }
+
+    public function test_decisions_are_kept_in_the_cache_and_not_worked_out_on_every_page(): void
+    {
+        $pattern = AnalyticsPathPattern::tryFrom('/eventos');
+        $this->assertNotNull($pattern);
+        $rule = app(AnalyticsHeatmapRule::class);
+        Cache::put($rule->cacheKey($pattern), AnalyticsHeatmapRule::PRIVATE);
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $rule->refusal($pattern));
     }
 
     public function test_never_a_prefix_over_pages_addressed_by_an_id(): void

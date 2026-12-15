@@ -175,7 +175,7 @@ final class AnalyticsConfigurationTest extends TestCase
 
         $log->shouldHaveReceived('warning')
             ->with('A heatmap page is left out: it may name somebody or something secret.', \Mockery::on(
-                static fn (array $context): bool => $context['path'] === '/miembros/*' && $context['reason'] === 'grouped' && $context['source'] === 'environment',
+                static fn (array $context): bool => $context === ['pattern_hash' => substr(sha1('/miembros/*'), 0, 12), 'reason' => 'grouped', 'source' => 'environment'],
             ))
             ->once();
     }

@@ -634,6 +634,7 @@ return [
             'excluded' => '«:path» covers pages that are never measured.',
             'grouped' => '«:path» covers public profiles, which are never recorded.',
             'identifier' => '«:path» covers addresses with an id or a code, and the recorder would keep them whole.',
+            'private' => '«:path» covers pages only signed-in people see.',
         ],
         'too_many_paths' => 'At most :max pages.',
         'saved' => 'Settings saved',

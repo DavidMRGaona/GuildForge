@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Analytics;
 
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Contracts\Routing\UrlRoutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Routing\Route;
@@ -15,10 +16,16 @@ use Throwable;
 /**
  * Which pages may carry a heatmap (core#942). Umami's recorder reads neither `data-before-send` nor
  * «do not track» and keeps the whole address of what it sees, so none of the browser's cleaning
- * reaches it: a heatmap page must be one whose address names nobody and nothing secret. Refused:
- * a pattern that meets a page never measured or one measured as a group (public profiles), a
- * segment that looks like an id or a token, and a prefix that covers pages addressed by an id or a
- * token (`/correos/*`, a resource bound by its primary key).
+ * reaches it: a heatmap page must be a public one whose address names nobody and nothing secret.
+ *
+ * It fails closed. Refused: a pattern that meets a page never measured or one measured as a group
+ * (public profiles); a segment that looks like an id or a token (numbers too); and any pattern that
+ * covers a page behind `auth` or, for a prefix, a page whose address carries a parameter not known
+ * to be words: only a name of ALLOWED_NAMES, a `where` constraint that refuses ids and tokens, or a
+ * binding to a model by another key than its primary one say so.
+ *
+ * Decisions are kept in the cache under the route table (AnalyticsExclusions::routesFingerprint()),
+ * so the routes are walked once per pattern and deploy, never on every page.
  */
 final class AnalyticsHeatmapRule
 {
@@ -28,14 +35,21 @@ final class AnalyticsHeatmapRule
 
     public const string IDENTIFIER = 'identifier';
 
-    /** Route parameters that hold an id or a token by their name */
-    private const array IDENTIFYING_NAMES = ['id', 'uuid', 'token', 'hash', 'signature', 'user', 'account', 'key', 'code', 'secret', 'record'];
+    public const string PRIVATE = 'private';
 
-    /** Values a constraint of an identifying parameter accepts */
-    private const array IDENTIFIER_SAMPLES = ['0190a8d2-7c1e-7cc4-9f3e-0123456789ab', '12345', '0123456789abcdef0123456789abcdef'];
+    /** Parameter names that hold words, never an id or a token */
+    public const array ALLOWED_NAMES = ['slug', 'category', 'tag', 'section', 'year', 'month', 'day', 'locale'];
 
-    /** @var array<string, string|null> per process: routes only change with a deploy */
-    private static array $refusals = [];
+    /** Values that must not fit a parameter's constraint for it to count as words */
+    private const array IDENTIFIER_SAMPLES = [
+        '0190a8d2-7c1e-7cc4-9f3e-0123456789ab',
+        '12345',
+        '0123456789abcdef0123456789abcdef',
+        'Ab3dEf-hIjKlMnOpQrStUvWxYz012345678_abcdefg',
+    ];
+
+    /** @var array<string, string> per process too (one request under PHP-FPM); '' means allowed */
+    private static array $decisions = [];
 
     public function __construct(
         private readonly Router $router,
@@ -47,14 +61,18 @@ final class AnalyticsHeatmapRule
      */
     public function refusal(AnalyticsPathPattern $pattern): ?string
     {
-        $routes = $this->router->getRoutes();
-        $key = spl_object_id($routes).'|'.count($routes->getRoutes()).'|'.$pattern->toString();
+        $key = $this->cacheKey($pattern);
+        $decision = self::$decisions[$key] ??= $this->exclusions->remembered($key, fn (): string => $this->decide($pattern) ?? '');
 
-        if (! array_key_exists($key, self::$refusals)) {
-            self::$refusals[$key] = $this->decide($pattern);
-        }
+        return $decision === '' ? null : $decision;
+    }
 
-        return self::$refusals[$key];
+    /**
+     * Where the decision about a pattern is kept: it changes with the route table.
+     */
+    public function cacheKey(AnalyticsPathPattern $pattern): string
+    {
+        return 'analytics:heatmap:'.sha1($this->exclusions->routesFingerprint().'|'.$pattern->toString());
     }
 
     private function decide(AnalyticsPathPattern $pattern): ?string
@@ -65,8 +83,7 @@ final class AnalyticsHeatmapRule
             }
         }
 
-        $excluded = [...AnalyticsExclusions::PATHS, ...$this->exclusions->browserPatterns()];
-        foreach (array_unique($excluded) as $path) {
+        foreach (array_unique([...AnalyticsExclusions::PATHS, ...$this->exclusions->browserPatterns()]) as $path) {
             $other = AnalyticsPathPattern::tryFrom($path);
             if ($other instanceof AnalyticsPathPattern && $pattern->overlaps($other)) {
                 return self::EXCLUDED;
@@ -79,19 +96,17 @@ final class AnalyticsHeatmapRule
             }
         }
 
-        if ($pattern->isPrefix() && $this->coversIdentifyingRoute($pattern)) {
-            return self::IDENTIFIER;
-        }
-
-        return null;
+        return $this->coveredRoutesRefusal($pattern);
     }
 
     /**
-     * Whether a page below the prefix is addressed by an id or a token.
+     * The pages the pattern covers: none may be behind `auth` and, for a prefix, none may be
+     * addressed by something that could be an id or a token.
      */
-    private function coversIdentifyingRoute(AnalyticsPathPattern $pattern): bool
+    private function coveredRoutesRefusal(AnalyticsPathPattern $pattern): ?string
     {
         $base = $this->segments($pattern->path());
+        $identifier = false;
 
         foreach ($this->router->getRoutes()->getRoutes() as $route) {
             if (! in_array('GET', $route->methods(), true)) {
@@ -99,18 +114,28 @@ final class AnalyticsHeatmapRule
             }
 
             $segments = $this->segments('/'.ltrim($route->uri(), '/'));
-            if (count($segments) <= count($base) || ! $this->startsWith($segments, $base)) {
+            $covered = $pattern->isPrefix()
+                ? count($segments) > count($base) && $this->startsWith($segments, $base)
+                : count($segments) === count($base) && $this->startsWith($segments, $base);
+
+            if (! $covered) {
                 continue;
             }
 
-            foreach (array_slice($segments, count($base)) as $segment) {
-                if (preg_match('/\{(\w+)\??\}/', $segment, $match) === 1 && $this->identifies($route, $match[1])) {
-                    return true;
+            if ($this->isPrivate($route)) {
+                return self::PRIVATE;
+            }
+
+            if ($pattern->isPrefix() && ! $identifier) {
+                foreach (array_slice($segments, count($base)) as $segment) {
+                    if (preg_match('/\{(\w+)\??\}/', $segment, $match) === 1 && ! $this->holdsWords($route, $match[1])) {
+                        $identifier = true;
+                    }
                 }
             }
         }
 
-        return false;
+        return $identifier ? self::IDENTIFIER : null;
     }
 
     /**
@@ -129,34 +154,64 @@ final class AnalyticsHeatmapRule
         return true;
     }
 
-    private function identifies(Route $route, string $parameter): bool
+    /**
+     * A page only signed-in people reach. Anything that cannot be read counts as private.
+     */
+    private function isPrivate(Route $route): bool
     {
-        $name = strtolower($parameter);
-        if (in_array($name, self::IDENTIFYING_NAMES, true) || preg_match('/(_id|id|token|hash|uuid)$/', $name) === 1) {
+        try {
+            foreach ($route->gatherMiddleware() as $middleware) {
+                if (! is_string($middleware)) {
+                    continue;
+                }
+
+                $name = explode(':', $middleware, 2)[0];
+                if ($name === 'auth' || str_starts_with($name, 'auth.') || is_a($name, Authenticate::class, true)) {
+                    return true;
+                }
+            }
+        } catch (Throwable) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a parameter is known to hold words: an allowed name, a constraint that refuses ids and
+     * tokens, or a binding to a model by another key than its primary one. Anything else, a
+     * failure included, may be an id.
+     */
+    private function holdsWords(Route $route, string $parameter): bool
+    {
+        if (in_array(strtolower($parameter), self::ALLOWED_NAMES, true)) {
             return true;
         }
 
         $constraint = $route->wheres[$parameter] ?? null;
         if (is_string($constraint)) {
             foreach (self::IDENTIFIER_SAMPLES as $sample) {
-                if (@preg_match('#^(?:'.$constraint.')$#D', $sample) === 1) {
-                    return true;
+                $fits = @preg_match('#^(?:'.$constraint.')$#D', $sample);
+                if ($fits !== 0) {
+                    return false;
                 }
             }
+
+            return true;
         }
 
         $field = $route->bindingFieldFor($parameter);
         if (is_string($field)) {
-            return in_array(strtolower($field), ['id', 'uuid'], true);
+            return ! in_array(strtolower($field), ['id', 'uuid'], true);
         }
 
-        return $this->boundByPrimaryKey($route, $parameter);
+        return $this->boundByAnotherKey($route, $parameter);
     }
 
     /**
-     * A parameter bound to a model that is found by its primary key (implicit binding).
+     * A parameter bound to a model found by another key than its primary one (a slug, say).
      */
-    private function boundByPrimaryKey(Route $route, string $parameter): bool
+    private function boundByAnotherKey(Route $route, string $parameter): bool
     {
         try {
             foreach ($route->signatureParameters(['subClass' => UrlRoutable::class]) as $signature) {
@@ -172,10 +227,10 @@ final class AnalyticsHeatmapRule
 
                 $model = new $class;
 
-                return $model->getRouteKeyName() === $model->getKeyName();
+                return $model->getRouteKeyName() !== $model->getKeyName();
             }
         } catch (Throwable) {
-            // A controller that cannot be read: the name and the constraint decided already
+            // A controller or a model that cannot be read: it may be an id
         }
 
         return false;

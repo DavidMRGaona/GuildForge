@@ -1541,6 +1541,7 @@ return [
             'excluded' => '«:path» incluye páginas que nunca se miden.',
             'grouped' => '«:path» incluye perfiles públicos, que nunca se graban.',
             'identifier' => '«:path» incluye direcciones con un identificador o un código, y el grabador las guardaría enteras.',
+            'private' => '«:path» incluye páginas que solo ven las personas con cuenta.',
         ],
         'too_many_paths' => 'Como mucho :max páginas.',
         'saved' => 'Ajustes guardados',

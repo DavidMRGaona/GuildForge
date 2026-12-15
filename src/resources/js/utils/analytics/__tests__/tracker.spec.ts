@@ -21,8 +21,13 @@ vi.mock(
     })
 );
 
-const { beforeSend, fullNavigation, resetUsageAnalyticsForTests, startUsageAnalytics } =
-    await import('../tracker');
+const {
+    beforeSend,
+    fullNavigation,
+    resetUsageAnalyticsForTests,
+    startUsageAnalytics,
+    trackedVisitsForTests,
+} = await import('../tracker');
 const { trackUsage } = await import('../index');
 
 interface Sent {
@@ -380,6 +385,97 @@ describe('usage analytics tracker', () => {
         });
     });
 
+    describe('partial reloads', () => {
+        function partial(
+            url: string,
+            component: string,
+            analytics: AnalyticsSharedProps | null,
+            visitId: string,
+            only: string[]
+        ): void {
+            fire('start', { visit: { id: visitId, only, except: [] } });
+            fire('success', { page: { url, component, props: { analytics } }, visitId });
+            fire('finish', { visit: { id: visitId } });
+        }
+
+        it('never takes back who was looking from props the answer did not carry', async () => {
+            const guest = { ...CONFIG, pseudonym: 'b'.repeat(32), audience: 'guest' as const };
+            navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+            navigate('/', 'Home', guest);
+            // Back restores the search with the closed session's props
+            navigate('/buscar', 'Search/Index', CONFIG, 'history');
+            // «Cargar más»: the answer carries the results only, Inertia keeps the restored props
+            partial('/buscar', 'Search/Index', CONFIG, 'more', ['results']);
+            await settle();
+            sent.length = 0;
+
+            trackUsage('core.search.more');
+            await settle();
+
+            expect(sent[0]?.payload).toMatchObject({ data: { audience: 'guest' } });
+        });
+
+        it('takes who is looking from an answer that carries it, without a new visit', async () => {
+            const socio = { ...CONFIG, audience: 'socio' as const };
+            navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+            partial('/buscar', 'Search/Index', socio, 'reload', ['analytics']);
+            await settle();
+            sent.length = 0;
+
+            trackUsage('core.search.more');
+            await settle();
+
+            expect(sent.filter((entry) => entry.payload.name === undefined)).toHaveLength(0);
+            expect(sent[0]?.payload).toMatchObject({ data: { audience: 'socio' } });
+        });
+
+        it('forgets every visit once it ends', () => {
+            navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+            fire('start', { visit: { id: 'a', only: ['results'], except: [] } });
+            fire('navigate', {
+                page: { url: '/eventos', component: 'Events/Index', props: { analytics: CONFIG } },
+                type: 'visit',
+                visitId: 'b',
+            });
+            fire('finish', { visit: { id: 'a' } });
+            fire('finish', { visit: { id: 'b' } });
+
+            expect(trackedVisitsForTests()).toBe(0);
+        });
+    });
+
+    describe('pages changed in the browser alone', () => {
+        it('counts another page with who the server said was looking', async () => {
+            navigate('/perfil-publico', 'Profiles/Index', CONFIG, 'initial');
+            fire('clientVisit', {
+                page: {
+                    url: '/perfil-publico/editar',
+                    component: 'Profiles/Edit',
+                    props: { analytics: { ...CONFIG, audience: 'staff' } },
+                },
+                replace: false,
+            });
+            fire('clientVisit', {
+                page: {
+                    url: '/perfil-publico/editar',
+                    component: 'Profiles/Edit',
+                    props: { analytics: CONFIG },
+                },
+                replace: true,
+            });
+            await settle();
+
+            const visits = sent.filter(
+                (entry) => entry.type === 'event' && entry.payload.name === undefined
+            );
+            expect(visits.map((entry) => entry.payload.url)).toEqual([
+                '/perfil-publico',
+                '/perfil-publico/editar',
+            ]);
+            expect(sent.at(-1)?.payload).toMatchObject({ data: { audience: 'member' } });
+        });
+    });
+
     describe('Back and Forward', () => {
         it('never sends the pseudonym or audience the history restores', async () => {
             const guest = { ...CONFIG, pseudonym: 'b'.repeat(32), audience: 'guest' as const };
@@ -409,6 +505,33 @@ describe('usage analytics tracker', () => {
             await settle();
 
             expect(sent).toHaveLength(0);
+        });
+
+        it('counts a full load through Back with what the server served the document with', async () => {
+            const served = { ...CONFIG, pseudonym: 'c'.repeat(32), audience: 'socio' as const };
+            resetUsageAnalyticsForTests();
+            for (const key of Object.keys(handlers)) {
+                delete handlers[key];
+            }
+            const page = document.createElement('script');
+            page.setAttribute('data-page', 'app');
+            page.setAttribute('type', 'application/json');
+            page.textContent = JSON.stringify({ props: { analytics: served } });
+            document.body.appendChild(page);
+            startUsageAnalytics();
+
+            // Inertia draws the page the history kept, with the props of an older session
+            navigate('/eventos', 'Events/Index', CONFIG, 'history');
+            await settle();
+            page.remove();
+
+            expect(sent.filter((entry) => entry.type === 'identify').at(-1)?.payload.id).toBe(
+                served.pseudonym
+            );
+            expect(sent.at(-1)?.payload).toMatchObject({
+                url: '/eventos',
+                data: { audience: 'socio' },
+            });
         });
 
         it('keeps measuring after a page that is never measured', async () => {

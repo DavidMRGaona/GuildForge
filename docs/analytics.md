@@ -62,14 +62,15 @@ Umami's heatmaps come from its session recorder (`recorder.js`, next to the trac
 - when the page was reached without query or fragment;
 - never when the browser asks not to be tracked.
 
-The recorder is a script of its own: it does not go through `data-before-send`, ignores `data-domains` and «do not track», and keeps the address as the browser shows it (`location.href`, query and fragment included) with every click and scroll, following `pushState`, `replaceState` and Back and Forward. None of the cleaning above reaches it. So a heatmap page must be one whose address names nobody and nothing secret, and the core refuses (`AnalyticsHeatmapRule`) any pattern that:
+The recorder is a script of its own: it does not go through `data-before-send`, ignores `data-domains` and «do not track», and keeps the address as the browser shows it (`location.href`, query and fragment included) with every click and scroll, following `pushState`, `replaceState` and Back and Forward. None of the cleaning above reaches it. So a heatmap page must be a public one whose address names nobody and nothing secret, and the core refuses (`AnalyticsHeatmapRule`, which fails closed) any pattern that:
 
 - meets a page that is never measured, or `/*`;
 - meets a page measured as a group (public profiles);
-- has a segment that looks like an id or a token;
-- for a prefix, covers pages addressed by an id or a token: a route parameter named like one (`id`, `token`, `user`, `…_id`…), constrained to digits, hexadecimal or UUIDs, or bound to a model by its primary key.
+- has a segment that looks like an id or a token (digits alone too);
+- covers a page only signed-in people reach (`auth` middleware);
+- for a prefix, covers a page whose address carries a parameter not known to hold words. A parameter counts as words only when its name is one of `AnalyticsHeatmapRule::ALLOWED_NAMES` (`slug`, `category`, `tag`…), when a `where` constraint refuses ids and tokens (`[a-z-]+`, not `[a-z0-9-]+`), or when it is bound to a model by another key than its primary one (`{table:slug}`, or a model whose `getRouteKeyName()` is not its key). Anything else, a model that cannot be read included, may be an id.
 
-The panel refuses such a line when saving; one in `UMAMI_HEATMAP_PATHS` (or saved before a route changed) is left out with a warning in the log, once a day.
+The panel refuses such a line when saving; one in `UMAMI_HEATMAP_PATHS` (or saved before a route changed) is left out with a warning in the log, once a day, naming the reason and a short hash of the pattern, never the pattern. Decisions are kept in the cache under the route table (the compiled routes file when routes are cached), so the routes are walked once per pattern and deploy.
 
 The recorder cannot be unloaded, so leaving a page that loaded it always loads the next page in full: links, Back and Forward, and forms that land on another page (a form answered by the same page stays). A form's answer is drawn by Inertia before the full load starts, but hidden from the recorder (`rr-block` on the app's root) and with the address frozen, and only the full load counts as a visit. It is not loaded again on the next page unless that page has a heatmap too.
 
@@ -84,6 +85,8 @@ While analytics is on, the site's `script-src` gets the script's origin and `con
 ## Modules
 
 Modules record a use from the browser with `trackUsage(name, data)` (`@/utils/analytics`, public API): a name of `[A-Za-z0-9_.:-]`, up to 50 characters, and flat data of short texts, numbers and booleans, never anything somebody wrote. The page's `module`, `page` and `audience` go with it. It does nothing while the page is not measured.
+
+Pages a module changes in the browser alone (`router.push()` or `router.replace()` from Inertia, without a request) count as a visit when the address or the component changes, with who the server last said was looking.
 
 A page that must never be measured, whatever its status, calls `AnalyticsExclusions::exclude($request)` (`App\Infrastructure\Analytics`) before rendering it; its `analytics` prop is then null.
 

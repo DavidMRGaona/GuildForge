@@ -102,7 +102,11 @@ final class HandleInertiaRequests extends Middleware
                 }
             }
         } catch (\Throwable $e) {
-            $this->logDebugError('withoutAnalyticsOnErrors', $e);
+            // Fails closed: an error page whose prop could not be emptied goes out without a body
+            logger()->warning('[HandleInertiaRequests] Analytics could not be removed from an error page', [
+                'exception' => $e::class,
+            ]);
+            $response->setContent('');
         }
 
         return $response;

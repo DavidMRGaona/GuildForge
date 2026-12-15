@@ -141,15 +141,17 @@ final readonly class AnalyticsPathPattern
     }
 
     /**
-     * A segment that is an id or a token rather than words: a UUID, a long hexadecimal string, or a
-     * long opaque one mixing digits, capitals and small letters (slugs are written in small letters).
-     * The browser's tracker writes such segments as `*` (resources/js/utils/analytics/paths.ts).
+     * A segment that is an id or a token rather than words: digits alone, a UUID, a long
+     * hexadecimal string, or a long opaque one mixing digits, capitals and small letters (slugs are
+     * written in small letters). The browser's tracker writes the same ones as `*`
+     * (resources/js/utils/analytics/paths.ts), except digits alone, which a visit's address keeps.
      */
     public static function looksLikeIdentifier(string $segment): bool
     {
         $bare = (string) preg_replace('/\.[a-z0-9]{1,5}$/i', '', $segment);
 
-        return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $bare) === 1
+        return preg_match('/^\d+$/D', $bare) === 1
+            || preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $bare) === 1
             || preg_match('/^[0-9a-f]{24,}$/iD', $bare) === 1
             || (preg_match('/^[A-Za-z0-9_-]{24,}$/D', $bare) === 1
                 && preg_match('/\d/', $bare) === 1 && preg_match('/[A-Z]/', $bare) === 1 && preg_match('/[a-z]/', $bare) === 1);

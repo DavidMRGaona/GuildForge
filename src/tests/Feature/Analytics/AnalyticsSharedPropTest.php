@@ -22,6 +22,7 @@ use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Analytics\EnablesAnalytics;
+use Tests\Support\Analytics\UnreadableInertiaResponse;
 use Tests\TestCase;
 
 /**
@@ -138,6 +139,21 @@ final class AnalyticsSharedPropTest extends TestCase
         $this->assertArrayHasKey('analytics', $json->json('props'));
         $this->assertNull($json->json('props.analytics'));
         $this->assertStringNotContainsString(self::ANALYTICS_WEBSITE_ID, (string) $json->getContent());
+    }
+
+    public function test_an_error_page_whose_prop_cannot_be_emptied_goes_out_without_it(): void
+    {
+        $this->enableAnalytics();
+        Route::get('/pagina-ilegible', fn () => new UnreadableInertiaResponse(
+            ['component' => 'Home', 'props' => ['analytics' => ['websiteId' => self::ANALYTICS_WEBSITE_ID]]],
+            404,
+            ['X-Inertia' => 'true'],
+        ))->middleware('web');
+
+        $response = $this->get('/pagina-ilegible', ['X-Inertia' => 'true', 'X-Inertia-Version' => $this->inertiaVersion()]);
+
+        $response->assertNotFound();
+        $this->assertStringNotContainsString(self::ANALYTICS_WEBSITE_ID, (string) $response->getContent());
     }
 
     public function test_a_page_marked_by_a_module_is_not_measured(): void

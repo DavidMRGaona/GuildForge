@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Infrastructure\Analytics;
 
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
  * What usage analytics never measures in the browser (core#942): private messages, account
@@ -54,7 +57,10 @@ final class AnalyticsExclusions
     /** Paths measured as one page: a public profile is never told apart from another */
     public const array GROUPED_PATHS = ['/miembros/*'];
 
-    /** @var array<string, list<string>> per process: routes only change with a deploy */
+    /** How long the browser's list is kept: routes only change with a deploy or a module */
+    private const int CACHE_SECONDS = 86_400;
+
+    /** @var array<string, list<string>> per process too (one request under PHP-FPM) */
     private static array $browserPatterns = [];
 
     public function __construct(
@@ -96,10 +102,46 @@ final class AnalyticsExclusions
      */
     public function browserPatterns(): array
     {
-        $routes = $this->router->getRoutes();
-        $key = spl_object_id($routes).'|'.count($routes->getRoutes());
+        $key = 'analytics:excluded:'.sha1($this->routesFingerprint());
 
-        return self::$browserPatterns[$key] ??= $this->collectBrowserPatterns();
+        return self::$browserPatterns[$key] ??= $this->remembered($key, fn (): array => $this->collectBrowserPatterns());
+    }
+
+    /**
+     * What tells one route table from another without walking it: the compiled routes file when
+     * routes are cached (building a compiled collection's routes rebuilds every one of them), the
+     * number of routes otherwise (cheap on a live collection).
+     */
+    public function routesFingerprint(): string
+    {
+        $application = app();
+        if ($application->routesAreCached()) {
+            $path = $application->getCachedRoutesPath();
+
+            return 'cached:'.$path.':'.@filemtime($path);
+        }
+
+        $routes = $this->router->getRoutes();
+
+        return 'live:'.spl_object_id($routes).':'.count($routes->getRoutes());
+    }
+
+    /**
+     * A value kept in the cache for a day under a key of the route table; worked out again when the
+     * cache cannot be used.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $compute
+     * @return T
+     */
+    public function remembered(string $key, Closure $compute): mixed
+    {
+        try {
+            return Cache::remember($key, self::CACHE_SECONDS, $compute);
+        } catch (Throwable) {
+            return $compute();
+        }
     }
 
     /**
