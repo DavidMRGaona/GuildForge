@@ -57,17 +57,17 @@ trait InteractsWithSystemErrors
     /**
      * Rows as the recorder's connection sees them, released afterwards.
      *
-     * @return list<array<string, mixed>>
+     * @return list<array<array-key, mixed>>
      */
     protected function recordedSystemErrors(): array
     {
         $database = app(SystemErrorDatabase::class);
 
         try {
-            return array_map(
+            return array_values(array_map(
                 static fn (object $row): array => (array) $row,
                 $database->connection()->table('system_errors')->orderBy('first_seen_at')->get()->all(),
-            );
+            ));
         } finally {
             $database->release();
         }

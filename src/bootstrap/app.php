@@ -87,10 +87,10 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // Server errors grouped by fingerprint, for the panel's «Errores» page and its notices
         // (core#955). Only what the handler logs gets here (no validation, 404, 403...); the log line
         // is written all the same, and the recorder never throws
-        $exceptions->report(static function (\Throwable $exception): void {
+        $exceptions->report(static function (Throwable $exception): void {
             try {
                 app(SystemErrorRecorderInterface::class)->reported($exception);
-            } catch (\Throwable) {
+            } catch (Throwable) {
                 // An exception before the providers registered: the log keeps it
             }
         });

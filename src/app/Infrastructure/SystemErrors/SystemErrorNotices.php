@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\SystemErrors;
 
+use App\Application\Services\TimezoneServiceInterface;
 use App\Application\SystemErrors\DTOs\SystemErrorNoticeDTO;
 use App\Application\SystemErrors\DTOs\SystemErrorSweepDTO;
 use App\Application\SystemErrors\Services\SystemErrorNoticesInterface;
 use App\Application\SystemErrors\Services\SystemErrorsInterface;
-use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\SystemErrors\Enums\SystemErrorNotice;
 use App\Domain\SystemErrors\Enums\SystemErrorStatus;
 use App\Domain\SystemErrors\SystemErrorRules;
@@ -17,12 +17,12 @@ use App\Infrastructure\Persistence\Eloquent\Models\SystemErrorModel;
 use App\Notifications\SystemErrors\ManySystemErrorsNotification;
 use App\Notifications\SystemErrors\SystemErrorNotification;
 use App\Notifications\SystemErrors\SystemErrorsSummaryNotification;
+use DateTimeImmutable;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Notifications\Notification as BaseNotification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
-use DateTimeImmutable;
 use Throwable;
 
 /**
@@ -68,7 +68,7 @@ final readonly class SystemErrorNotices implements SystemErrorNoticesInterface
 
             if ($told < $room) {
                 $told++;
-                $this->tell(new SystemErrorNotification(self::describe($error), $notice === SystemErrorNotice::Returned));
+                $this->tell(new SystemErrorNotification($this->describe($error), $notice === SystemErrorNotice::Returned));
             } else {
                 $grouped++;
             }
@@ -97,7 +97,7 @@ final readonly class SystemErrorNotices implements SystemErrorNoticesInterface
                 ->where('summarized_occurrences', $error->summarized_occurrences)
                 ->update(['summarized_occurrences' => $error->occurrences]);
             if ($claimed === 1) {
-                $lines[] = self::describe($error, $error->occurrences - $error->summarized_occurrences);
+                $lines[] = $this->describe($error, $error->occurrences - $error->summarized_occurrences);
             }
         }
 
@@ -144,7 +144,7 @@ final readonly class SystemErrorNotices implements SystemErrorNoticesInterface
         }
     }
 
-    private static function describe(SystemErrorModel $error, int $times = 1): SystemErrorNoticeDTO
+    private function describe(SystemErrorModel $error, int $times = 1): SystemErrorNoticeDTO
     {
         return new SystemErrorNoticeDTO($error->exception_class, $error->module, $error->file, $error->line, $times, $error->occurrences);
     }

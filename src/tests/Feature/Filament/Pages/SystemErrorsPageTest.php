@@ -132,7 +132,9 @@ final class SystemErrorsPageTest extends TestCase
     public function test_the_table_fits_and_keeps_its_actions_in_one_menu(): void
     {
         $this->actingAs($this->watcher);
-        $table = Livewire::test(SystemErrorsPage::class)->instance()->getTable();
+        $page = Livewire::test(SystemErrorsPage::class)->instance();
+        $this->assertInstanceOf(SystemErrorsPage::class, $page);
+        $table = $page->getTable();
 
         $visibleFrom = array_map(static fn (Column $column): ?string => $column->getVisibleFrom(), $table->getColumns());
         $this->assertSame([
@@ -151,7 +153,7 @@ final class SystemErrorsPageTest extends TestCase
         $this->assertInstanceOf(ActionGroup::class, $actions[0]);
         $this->assertSame(
             [RowDetailsAction::NAME, 'resolveError', 'ignoreError', 'reopenError'],
-            array_map(static fn (Action $action): string => $action->getName(), $actions[0]->getActions()),
+            array_map(static fn (Action|ActionGroup $action): ?string => $action instanceof Action ? $action->getName() : null, $actions[0]->getActions()),
         );
     }
 

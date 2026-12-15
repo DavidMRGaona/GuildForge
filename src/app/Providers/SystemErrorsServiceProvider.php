@@ -44,17 +44,17 @@ final class SystemErrorsServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(JobProcessing::class, function (JobProcessing $event): void {
-            self::quietly(fn () => $this->app->make(SystemErrorContext::class)->jobStarted($event->job->resolveName()));
+            $this->quietly(fn () => $this->app->make(SystemErrorContext::class)->jobStarted($event->job->resolveName()));
         });
         Event::listen(JobAttempted::class, function (): void {
-            self::quietly(fn () => $this->app->make(SystemErrorContext::class)->jobEnded());
+            $this->quietly(fn () => $this->app->make(SystemErrorContext::class)->jobEnded());
         });
         // Raised before the worker reports the same exception, on every failed attempt
         Event::listen(JobExceptionOccurred::class, function (JobExceptionOccurred $event): void {
-            self::quietly(fn () => $this->app->make(SystemErrorContext::class)->jobAttemptFailed($event->exception));
+            $this->quietly(fn () => $this->app->make(SystemErrorContext::class)->jobAttemptFailed($event->exception));
         });
         Event::listen(JobFailed::class, function (JobFailed $event): void {
-            self::quietly(function () use ($event): void {
+            $this->quietly(function () use ($event): void {
                 // The same exceptions the handler leaves out of the log are no errors here either
                 if ($this->app->make(ExceptionHandler::class)->shouldReport($event->exception)) {
                     $this->app->make(SystemErrorRecorderInterface::class)->jobFailed($event->exception, $event->job->resolveName());
@@ -62,14 +62,14 @@ final class SystemErrorsServiceProvider extends ServiceProvider
             });
         });
         Event::listen(CommandStarting::class, function (CommandStarting $event): void {
-            self::quietly(fn () => $this->app->make(SystemErrorContext::class)->commandStarted((string) $event->command));
+            $this->quietly(fn () => $this->app->make(SystemErrorContext::class)->commandStarted($event->command));
         });
         Event::listen(CommandFinished::class, function (): void {
-            self::quietly(fn () => $this->app->make(SystemErrorContext::class)->commandEnded());
+            $this->quietly(fn () => $this->app->make(SystemErrorContext::class)->commandEnded());
         });
     }
 
-    private static function quietly(callable $callback): void
+    private function quietly(callable $callback): void
     {
         try {
             $callback();

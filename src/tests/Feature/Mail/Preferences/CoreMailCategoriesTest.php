@@ -103,9 +103,23 @@ final class CoreMailCategoriesTest extends TestCase
             __('mail.preferences.sections.news'),
         ], $this->labels($sections));
         $this->assertSame(
-            [CoreMailCategories::ROLE_MANAGEMENT, CoreMailCategories::MESSAGE_REPORTS],
+            [CoreMailCategories::ROLE_MANAGEMENT, CoreMailCategories::MESSAGE_REPORTS, CoreMailCategories::SYSTEM_ERRORS],
             array_map(static fn (MailPreferenceDTO $category): string => $category->key, $sections[1]->categories),
         );
+    }
+
+    public function test_server_errors_show_only_to_whoever_sees_them(): void
+    {
+        $service = $this->app->make(MailPreferenceServiceInterface::class);
+        $editor = UserModel::factory()->editor()->create();
+
+        $keys = static fn (array $sections): array => array_merge(...array_map(
+            static fn (MailPreferenceSectionDTO $section): array => array_map(static fn (MailPreferenceDTO $category): string => $category->key, $section->categories),
+            $sections,
+        ));
+
+        $this->assertNotContains(CoreMailCategories::SYSTEM_ERRORS, $keys($service->sectionsFor($editor)));
+        $this->assertContains(CoreMailCategories::SYSTEM_ERRORS, $keys($service->sectionsFor(UserModel::factory()->admin()->create())));
     }
 
     /**

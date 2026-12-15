@@ -18,24 +18,22 @@ use Illuminate\Database\DatabaseManager;
  * point it at a database of their own). An in-memory SQLite database cannot be opened twice, so there
  * (tests only) the default connection itself is used.
  */
-final class SystemErrorDatabase
+final readonly class SystemErrorDatabase
 {
     public const string CONNECTION = 'system_errors';
 
     private const string MEMORY = ':memory:';
 
     public function __construct(
-        private readonly DatabaseManager $database,
-        private readonly Config $config,
+        private DatabaseManager $database,
+        private Config $config,
     ) {}
 
     public function connection(): Connection
     {
         $name = $this->name();
-        $connection = $this->database->connection($name);
-        assert($connection instanceof Connection);
 
-        return $connection;
+        return $this->database->connection($name);
     }
 
     /** Whether the errors go through a connection apart from the request's */

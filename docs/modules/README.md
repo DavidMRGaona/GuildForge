@@ -841,7 +841,7 @@ The sidebar groups belong to the core (`App\Filament\Support\PanelNavigationGrou
 | Asociación | The association's own records (Ley Orgánica 1/2002, art. 14): members, inventory of assets |
 | Sitio web | Hero slides, public menu, footer, «Nosotros», legal pages, link page, cookies |
 | Catálogos (collapsed) | Lists other entries use: game systems, publishers, content warnings, genres, tournament profiles, tags |
-| Sistema (collapsed) | «Configuración» (every settings page), modules, updates |
+| Sistema (collapsed) | «Configuración» (every settings page), modules, updates, server errors |
 
 A resource or page names its group with the enum's label, **as a string**:
 
@@ -867,7 +867,7 @@ Sort slots, so modules never depend on each other's numbers (core entries in bra
 | Asociación | memberships Socios 10 · inventory Inventario 20 |
 | Sitio web | [Hero slides 10 · Navegación 20 · Pie de página 25 · Nosotros 30 · Páginas legales 40] · link-page Página de enlaces 50 · cookie-consent Cookies 60 |
 | Catálogos | game-tables Sistemas de juego 10, Editoriales 20, Avisos de contenido 30, Géneros 35 · tournaments Perfiles de torneo 40 · inventory Categorías de inventario 50, Ubicaciones de inventario 55 · [Etiquetas 90] |
-| Sistema | [Configuración 10 · Módulos 20 · Actualizaciones de módulos 30 · Actualización del core 40] |
+| Sistema | [Configuración 10 · Módulos 20 · Actualizaciones de módulos 30 · Actualización del core 40 · Errores 50] |
 
 A new module takes a free number in the group that fits and adds its row here.
 

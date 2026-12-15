@@ -41,7 +41,7 @@ final class SystemErrorsCommandsTest extends TestCase
         $watcher = $this->editorWithPermissions([SystemErrorsInterface::PERMISSION]);
         $this->error(['pending_notice' => SystemErrorNotice::New]);
 
-        $this->artisan('system-errors:notify')->expectsOutputToContain('Told: 1')->assertSuccessful();
+        $this->artisanCommand('system-errors:notify')->expectsOutputToContain('Told: 1')->assertSuccessful();
 
         Notification::assertSentTo($watcher, SystemErrorNotification::class);
     }
@@ -51,7 +51,7 @@ final class SystemErrorsCommandsTest extends TestCase
         $watcher = $this->editorWithPermissions([SystemErrorsInterface::PERMISSION]);
         $this->error(['occurrences' => 4, 'summarized_occurrences' => 1]);
 
-        $this->artisan('system-errors:summarize')->expectsOutputToContain('Errors in the summary: 1')->assertSuccessful();
+        $this->artisanCommand('system-errors:summarize')->expectsOutputToContain('Errors in the summary: 1')->assertSuccessful();
 
         Notification::assertSentTo($watcher, SystemErrorsSummaryNotification::class);
     }
@@ -65,7 +65,7 @@ final class SystemErrorsCommandsTest extends TestCase
         $oldOpen = $this->error(['last_seen_at' => $old]);
         $recentResolved = $this->error(['status' => SystemErrorStatus::Resolved, 'last_seen_at' => $recent]);
 
-        $this->artisan('system-errors:prune')->expectsOutputToContain('Pruned: 2')->assertSuccessful();
+        $this->artisanCommand('system-errors:prune')->expectsOutputToContain('Pruned: 2')->assertSuccessful();
 
         $this->assertModelMissing($oldResolved);
         $this->assertModelMissing($oldIgnored);

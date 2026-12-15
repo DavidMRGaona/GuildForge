@@ -20,6 +20,7 @@
 - [Real time](./realtime.md) — Optional WebSockets: variables, the Reverb process and the proxy rule
 - [Push notifications](./web-push.md) — Optional browser push: VAPID keys, push services, privacy
 - [Usage analytics](./analytics.md) — Optional Umami analytics: variables, what is and is never measured, heatmaps, privacy
+- [Server errors](./system-errors.md) — Errors grouped by fingerprint, their notices and the «Errores» page
 - [Module development guide](./modules/README.md) — Structure, SDK, scaffolding, testing
 - [Writing knowledge guides](./modules/knowledge-guides.md) — In-app help guides for modules
 - [Module CI/CD](./module-ci-cd.md) — Release pipeline with GitHub Actions

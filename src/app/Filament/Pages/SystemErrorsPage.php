@@ -134,7 +134,7 @@ final class SystemErrorsPage extends Page implements HasTable
             ->filters([
                 SelectFilter::make('status')
                     ->label(__('filament.system_errors.fields.status'))
-                    ->options(self::statusOptions())
+                    ->options($this->statusOptions())
                     ->default(SystemErrorStatus::Open->value),
                 SelectFilter::make('module')
                     ->label(__('filament.system_errors.fields.module'))
@@ -219,7 +219,7 @@ final class SystemErrorsPage extends Page implements HasTable
     /**
      * @return array<string, string>
      */
-    private static function statusOptions(): array
+    private function statusOptions(): array
     {
         $options = [];
         foreach (SystemErrorStatus::cases() as $status) {

@@ -19,7 +19,7 @@ final class FailingJob implements ShouldQueue
 
     public int $tries = 3;
 
-    public function handle(): void
+    public function handle(): never
     {
         throw new RuntimeException(self::MESSAGE);
     }
