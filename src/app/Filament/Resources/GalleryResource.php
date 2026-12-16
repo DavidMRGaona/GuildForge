@@ -6,6 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\MediaLibraryPicker;
+use App\Filament\Forms\ImageUploads;
 use App\Filament\Resources\GalleryResource\Pages\CreateGallery;
 use App\Filament\Resources\GalleryResource\Pages\EditGallery;
 use App\Filament\Resources\GalleryResource\Pages\ListGalleries;
@@ -133,7 +134,7 @@ class GalleryResource extends BaseResource
                         MediaLibraryPicker::attachTo(
                             FileUpload::make('image_public_id')
                                 ->label(__('Imagen'))
-                                ->image()
+                                ->tap(ImageUploads::images(...))
                                 ->disk('images')
                                 ->directory(fn (): string => 'galleries/'.now()->format('Y/m'))
                                 ->getUploadedFileNameForStorageUsing(

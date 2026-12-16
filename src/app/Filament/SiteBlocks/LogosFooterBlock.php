@@ -10,6 +10,7 @@ use App\Application\SiteBlocks\Exceptions\NothingToDrawException;
 use App\Domain\Footer\FooterLogos;
 use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Filament\Forms\Components\MediaLibraryPicker;
+use App\Filament\Forms\ImageUploads;
 use App\Infrastructure\Media\Persistence\Eloquent\Models\MediaFileModel;
 use App\Infrastructure\Seo\CloudinaryImageUrlBuilder;
 use Filament\Forms\Components\FileUpload;
@@ -55,7 +56,7 @@ final class LogosFooterBlock extends CoreFooterBlock
                     MediaLibraryPicker::attachTo(
                         FileUpload::make('image')
                             ->label(__('filament.footer.blocks.logos.image'))
-                            ->image()
+                            ->tap(ImageUploads::logos(...))
                             ->disk('images')
                             ->directory(FooterLogos::DIRECTORY)
                             ->getUploadedFileNameForStorageUsing(

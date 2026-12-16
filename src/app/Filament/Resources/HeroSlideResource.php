@@ -6,6 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\MediaLibraryPicker;
+use App\Filament\Forms\ImageUploads;
 use App\Filament\Resources\HeroSlideResource\Pages\CreateHeroSlide;
 use App\Filament\Resources\HeroSlideResource\Pages\EditHeroSlide;
 use App\Filament\Resources\HeroSlideResource\Pages\ListHeroSlides;
@@ -70,7 +71,7 @@ class HeroSlideResource extends BaseResource
                 MediaLibraryPicker::attachTo(
                     FileUpload::make('image_public_id')
                         ->label(__('Imagen'))
-                        ->image()
+                        ->tap(ImageUploads::images(...))
                         ->disk('images')
                         ->directory(fn (): string => 'hero-slides/'.now()->format('Y/m'))
                         ->getUploadedFileNameForStorageUsing(

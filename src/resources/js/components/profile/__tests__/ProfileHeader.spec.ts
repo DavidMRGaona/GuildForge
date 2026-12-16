@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { reactive } from 'vue';
 import { createI18n } from 'vue-i18n';
@@ -6,6 +6,7 @@ import ProfileHeader from '../ProfileHeader.vue';
 import en from '@/locales/en';
 import es from '@/locales/es';
 import type { User } from '@/types/models';
+import { useNotifications } from '@/composables/useNotifications';
 
 const forms = vi.hoisted(() => ({ created: [] as Record<string, unknown>[] }));
 
@@ -104,6 +105,41 @@ describe('ProfileHeader', () => {
         expect(form).not.toHaveProperty('email');
         expect(form).not.toHaveProperty('name');
         expect(form).not.toHaveProperty('display_name');
+    });
+
+    // core#968: the server names the formats it takes; a generic message would hide why
+    it.each([
+        [
+            {
+                avatar: 'Este formato de imagen no se admite. Formatos admitidos: JPEG, PNG, WebP, GIF.',
+            },
+            'Este formato de imagen no se admite. Formatos admitidos: JPEG, PNG, WebP, GIF.',
+        ],
+        [{}, es.auth.profile.avatarError],
+    ])('shows why the photo was refused (%o)', async (errors, shown) => {
+        forms.created.length = 0;
+        const createObjectURL = URL.createObjectURL;
+        onTestFinished(() => {
+            URL.createObjectURL = createObjectURL;
+        });
+        const { notifications, clearAll } = useNotifications();
+        clearAll();
+        const wrapper = mountHeader(OWN_PATH);
+        const input = wrapper.get('input[type="file"]');
+        Object.defineProperty(input.element, 'files', {
+            value: [new File(['image'], 'avatar.jpg', { type: 'image/jpeg' })],
+        });
+        URL.createObjectURL = vi.fn(() => 'blob:avatar');
+
+        await input.trigger('change');
+
+        const post = forms.created.at(-1)?.post as ReturnType<typeof vi.fn>;
+        const options = post.mock.calls[0]?.[1] as {
+            onError: (errors: Record<string, string>) => void;
+        };
+        options.onError(errors);
+
+        expect(notifications.value.at(-1)).toMatchObject({ type: 'error', message: shown });
     });
 
     it('links the profile guide next to the name', () => {

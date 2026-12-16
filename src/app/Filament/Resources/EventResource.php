@@ -11,6 +11,7 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Concerns\HasExtendableFormSections;
 use App\Filament\Concerns\HasExtendableRelations;
 use App\Filament\Forms\Components\MediaLibraryPicker;
+use App\Filament\Forms\ImageUploads;
 use App\Filament\Forms\RichEditor\EditorImages;
 use App\Filament\Proposals\ProposalRequestsSection;
 use App\Filament\Proposals\ProposalReviewPanel;
@@ -153,7 +154,7 @@ class EventResource extends BaseResource
                 MediaLibraryPicker::attachTo(
                     FileUpload::make('image_public_id')
                         ->label(__('Imagen'))
-                        ->image()
+                        ->tap(ImageUploads::images(...))
                         ->disk('images')
                         ->directory(fn (): string => 'events/'.now()->format('Y/m'))
                         ->getUploadedFileNameForStorageUsing(

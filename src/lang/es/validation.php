@@ -71,6 +71,8 @@ return [
     ],
     'hex_color' => 'El campo :attribute debe ser un color hexadecimal válido.',
     'image' => 'El campo :attribute debe ser una imagen.',
+    'image_format' => 'Este formato de imagen no se admite. Formatos admitidos: :formats.',
+    'image_format_none' => 'Este campo no admite ningún formato de imagen.',
     'in' => 'El valor seleccionado en el campo :attribute no es válido.',
     'in_array' => 'El campo :attribute debe existir en :other.',
     'integer' => 'El campo :attribute debe ser un número entero.',

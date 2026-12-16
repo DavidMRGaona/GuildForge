@@ -9,6 +9,7 @@ use App\Application\Bots\Services\BotsInterface;
 use App\Application\Modules\Services\ModuleManagerServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\Media\UploadedImageFormats;
 use App\Domain\Modules\Collections\ModuleCollection;
 use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Enums\ModuleStatus;
@@ -23,6 +24,8 @@ use App\Infrastructure\Bots\BotRegistry;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\FileUpload;
+use Filament\Schemas\Schema;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -31,6 +34,7 @@ use Livewire\Livewire;
 use Mockery;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\Support\Bots\FakeBot;
+use Tests\Support\Images\ImageFixtures;
 use Tests\TestCase;
 
 /**
@@ -197,6 +201,38 @@ final class BotsPageTest extends TestCase
         $avatar = (string) $bot->refresh()->avatar_public_id;
         $this->assertMatchesRegularExpression('#^bots/\d{4}/\d{2}/[^/]+$#', $avatar);
         Storage::disk('images')->assertExists($avatar);
+    }
+
+    /**
+     * core#968: avatar() sets any image again; the field must still name the formats the site cleans.
+     */
+    public function test_the_avatar_field_names_the_formats_the_site_cleans(): void
+    {
+        $bot = $this->bot();
+        $this->actingAs($this->manager());
+
+        $page = Livewire::test(BotsPage::class)->mountTableAction('edit', $bot)->instance();
+        $this->assertInstanceOf(BotsPage::class, $page);
+        $schema = (fn (): ?Schema => $this->getMountedActionSchema())->call($page);
+        $field = $schema?->getFlatFields(withHidden: true)['avatar_public_id'] ?? null;
+
+        $this->assertInstanceOf(FileUpload::class, $field);
+        $this->assertSame(UploadedImageFormats::IMAGES, $field->getAcceptedFileTypes());
+    }
+
+    public function test_the_avatar_refuses_a_format_the_site_cannot_clean(): void
+    {
+        Storage::fake('images');
+        $bot = $this->bot();
+        $this->actingAs($this->manager());
+
+        Livewire::test(BotsPage::class)
+            ->mountTableAction('edit', $bot)
+            ->setTableActionData(['avatar_public_id' => [Str::uuid()->toString() => UploadedFile::fake()->createWithContent('bot.jpg', ImageFixtures::heic())]])
+            ->callMountedTableAction()
+            ->assertHasTableActionErrors(['avatar_public_id']);
+
+        $this->assertNull($bot->refresh()->avatar_public_id);
     }
 
     public function test_the_name_is_capped_like_a_public_name(): void

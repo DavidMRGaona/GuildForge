@@ -15,6 +15,7 @@ use App\Application\Services\UserServiceInterface;
 use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Forms\ImageUploads;
 use App\Filament\Resources\UserResource\Pages\CreateUser;
 use App\Filament\Resources\UserResource\Pages\EditUser;
 use App\Filament\Resources\UserResource\Pages\ListUsers;
@@ -146,7 +147,7 @@ class UserResource extends BaseResource
                     ->maxLength(255),
                 FileUpload::make('avatar_public_id')
                     ->label(__('Avatar'))
-                    ->image()
+                    ->tap(ImageUploads::images(...))
                     ->disk('images')
                     ->directory(fn (): string => 'avatars/'.now()->format('Y/m'))
                     ->saveUploadedFileUsing(static function (TemporaryUploadedFile $file): string {

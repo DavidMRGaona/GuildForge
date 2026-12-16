@@ -111,6 +111,61 @@ final class ImageFixtures
         return (string) ob_get_clean();
     }
 
+    /**
+     * The first bytes of a HEIC photo (the iPhone's format): an ISO base media "ftyp" box with the brand
+     * "heic", which is all a type detector reads.
+     */
+    public static function heic(): string
+    {
+        return self::isoBaseMedia('heic', 'mif1heic');
+    }
+
+    /** The first bytes of a HEIF image: an "ftyp" box with the generic brand "mif1". */
+    public static function heif(): string
+    {
+        return self::isoBaseMedia('mif1', 'mif1heic');
+    }
+
+    /** The first bytes of an AVIF image: an "ftyp" box with the brand "avif". */
+    public static function avif(): string
+    {
+        return self::isoBaseMedia('avif', 'avifmif1miaf');
+    }
+
+    /** The first bytes of a little-endian TIFF image: "II*\0" and the offset of its first directory. */
+    public static function tiff(): string
+    {
+        return "II*\x00".pack('V', 8).str_repeat("\x00", 32);
+    }
+
+    /** A 1x1 BMP image, as GD writes it ("BM" and its headers). */
+    public static function bmp(): string
+    {
+        $image = imagecreatetruecolor(1, 1);
+        ob_start();
+        imagebmp($image);
+
+        return (string) ob_get_clean();
+    }
+
+    /** A 1x1 SVG image. */
+    public static function svg(): string
+    {
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1"/></svg>';
+    }
+
+    /** The headers of an ICO file with one 1x1 image. */
+    public static function ico(): string
+    {
+        // ICONDIR (reserved, type 1, one image) and its ICONDIRENTRY, then a BITMAPINFOHEADER
+        return "\x00\x00\x01\x00\x01\x00\x01\x01\x00\x00\x01\x00\x20\x00".pack('VV', 40, 22).pack('VVVvv', 40, 1, 2, 1, 32).str_repeat("\x00", 28);
+    }
+
+    private static function isoBaseMedia(string $brand, string $compatibleBrands): string
+    {
+        return pack('N', 16 + strlen($compatibleBrands)).'ftyp'.$brand."\x00\x00\x00\x00".$compatibleBrands.str_repeat("\x00", 32);
+    }
+
     private static function gdWebp(): string
     {
         $image = imagecreatetruecolor(1, 1);

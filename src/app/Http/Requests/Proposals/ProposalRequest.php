@@ -9,6 +9,7 @@ use App\Application\Proposals\Services\ProposalEligibilityServiceInterface;
 use App\Application\Proposals\Services\ProposalTagOptionsInterface;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Filament\Forms\RichEditor\EditorImages;
+use App\Http\Rules\AcceptedImageFormat;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -43,7 +44,7 @@ abstract class ProposalRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             // Real content type, not the name: no SVG, same types and size as the editor's images
-            'image' => ['nullable', 'file', 'mimetypes:'.implode(',', EditorImages::ACCEPTED_TYPES), 'max:'.EditorImages::MAX_SIZE],
+            'image' => ['nullable', 'file', new AcceptedImageFormat(EditorImages::ACCEPTED_TYPES), 'max:'.EditorImages::MAX_SIZE],
             'remove_image' => ['nullable', 'boolean'],
             'tags' => ['nullable', 'array', 'max:20'],
             'tags.*' => ['uuid'],

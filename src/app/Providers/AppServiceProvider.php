@@ -111,6 +111,8 @@ use App\Domain\Repositories\PhotoRepositoryInterface;
 use App\Domain\Repositories\SlugRedirectRepositoryInterface;
 use App\Domain\Repositories\UserRepositoryInterface;
 use App\Domain\TwoFactor\TwoFactorChallengeRule;
+use App\Filament\Forms\Components\CleanImageFileUpload;
+use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSelects;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
 use App\Infrastructure\Calendar\Export\AddToCalendarLinksFactory;
@@ -296,6 +298,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Image fields name the formats the site can clean, never any image/* (core#968)
+        $this->app->bind(FileUpload::class, CleanImageFileUpload::class);
+
         // Domain Repository bindings
         $this->app->bind(ArticleRepositoryInterface::class, EloquentArticleRepository::class);
         $this->app->bind(EventRepositoryInterface::class, EloquentEventRepository::class);
@@ -766,6 +771,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->preserveFilamentV3Defaults();
         $this->centreIconColumns();
+        $this->refuseImagesTheSiteCannotClean();
         PanelSelects::apply();
         $this->showFilamentDatesInDisplayTimezone();
         $this->keepSentenceCaseInBulkDeleteHeadings();
@@ -809,6 +815,15 @@ class AppServiceProvider extends ServiceProvider
         FileUpload::configureUsing(fn (FileUpload $upload): FileUpload => $upload->visibility('public'));
         ImageColumn::configureUsing(fn (ImageColumn $column): ImageColumn => $column->visibility('public'));
         ImageEntry::configureUsing(fn (ImageEntry $entry): ImageEntry => $entry->visibility('public'));
+    }
+
+    /**
+     * Image fields, core and modules alike, refuse the formats whose metadata the site cannot remove,
+     * HEIC, AVIF, TIFF and BMP among them, whatever list they accept (core#968).
+     */
+    private function refuseImagesTheSiteCannotClean(): void
+    {
+        FileUpload::configureUsing(fn (FileUpload $upload): FileUpload => ImageUploads::guard($upload));
     }
 
     /**
