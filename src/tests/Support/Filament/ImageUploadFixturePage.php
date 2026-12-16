@@ -45,6 +45,8 @@ final class ImageUploadFixturePage extends Page implements HasForms
         return $schema
             ->components([
                 FileUpload::make('photo')->label('Foto')->image()->disk('images')->directory('fixtures'),
+                // A module's own list (link-page's QR logos take SVG)
+                FileUpload::make('logo')->label('Logo')->image()->acceptedFileTypes(['image/png', 'image/svg+xml'])->disk('images')->directory('fixtures'),
                 FileUpload::make('document')->label('Documento')->disk('images')->directory('fixtures'),
             ])
             ->statePath('data');

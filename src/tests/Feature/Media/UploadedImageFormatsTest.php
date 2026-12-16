@@ -6,8 +6,11 @@ namespace Tests\Feature\Media;
 
 use App\Application\Content\Services\EditorImageUploadAuthorizerInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
+use App\Domain\Media\UploadedImageFormats;
 use App\Filament\Pages\SiteSettings;
 use App\Filament\Resources\EventResource\Pages\CreateEvent;
+use App\Filament\Resources\EventResource\Pages\EditEvent;
+use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Filament\Forms\Components\FileUpload;
@@ -16,6 +19,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Js;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Filament\ImageUploadFixturePage;
@@ -272,6 +276,68 @@ final class UploadedImageFormatsTest extends TestCase
     private function panelUpload(string $contents, string $name): UploadedFile
     {
         return UploadedFile::fake()->createWithContent($name, $contents);
+    }
+
+    public function test_a_module_field_with_its_own_list_keeps_it_within_what_the_site_cleans(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(ImageUploadFixturePage::class)
+            ->fillForm(['logo' => [$this->panelUpload(ImageFixtures::svg(), 'logo.svg')]])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        Livewire::test(ImageUploadFixturePage::class)
+            ->fillForm(['logo' => [$this->panelUpload(ImageFixtures::heic(), 'logo.png')]])
+            ->call('save')
+            ->assertHasFormErrors(['logo'])
+            ->assertSee($this->message('PNG, SVG'));
+    }
+
+    /**
+     * iOS Safari hands the page a JPEG instead of the camera's HEIC only when the field names the types it
+     * takes: the browser is told the concrete list, never `image/*` (core#968).
+     */
+    public function test_the_browser_is_told_the_concrete_types_never_any_image(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        $event = Livewire::test(CreateEvent::class)->html();
+        $module = Livewire::test(ImageUploadFixturePage::class)->html();
+
+        foreach ([$event, $module] as $html) {
+            $this->assertStringContainsString('fileUploadFormComponent', $html);
+            $this->assertStringNotContainsString($this->acceptedTypesScript(['image/*']), $html);
+            $this->assertStringNotContainsString('heic', $html);
+        }
+
+        $this->assertStringContainsString($this->acceptedTypesScript(UploadedImageFormats::IMAGES), $event);
+        $this->assertStringContainsString($this->acceptedTypesScript(UploadedImageFormats::IMAGES), $module);
+        $this->assertStringContainsString($this->acceptedTypesScript(['image/png', 'image/svg+xml']), $module);
+    }
+
+    public function test_an_image_already_stored_is_not_checked_again_when_the_form_is_saved(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        // An SVG taken as an event image before core#968
+        Storage::disk('images')->put('events/2026/11/cartel.svg', ImageFixtures::svg());
+        $event = EventModel::factory()->create(['image_public_id' => 'events/2026/11/cartel.svg']);
+
+        Livewire::test(EditEvent::class, ['record' => $event->getRouteKey()])
+            ->call('save')
+            ->assertHasNoFormErrors(['image_public_id']);
+
+        Storage::disk('images')->assertExists('events/2026/11/cartel.svg');
+    }
+
+    /**
+     * How Filament writes a field's accepted types into the page.
+     *
+     * @param  list<string>  $types
+     */
+    private function acceptedTypesScript(array $types): string
+    {
+        return 'acceptedFileTypes: '.Js::from($types)->toHtml();
     }
 
     /**

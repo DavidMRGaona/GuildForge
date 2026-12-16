@@ -9,13 +9,14 @@ use App\Http\Rules\AcceptedImageFormat;
 use Filament\Forms\Components\FileUpload;
 
 /**
- * Image upload fields take only the formats the site can clean (core#968): what the browser offers
- * (`acceptedFileTypes`), what the server takes (read from the bytes) and the message saying which
- * formats are taken, set at once. Call it instead of `image()` or `acceptedFileTypes()`, after them if
- * both are kept.
+ * Image upload fields take only the formats the site can clean (core#968). images(), logos() and
+ * favicons() set what the browser offers and the message saying which formats are taken; call them
+ * instead of `image()` or `acceptedFileTypes()`, after them if both are kept.
  *
- * A field left with Filament's own `image()` (any `image/*`, as modules write them) is guarded too:
- * guard() runs on every FileUpload and refuses there any image but JPEG, PNG, WebP and GIF.
+ * Whatever a field accepts, guard() keeps it within what the site cleans: it runs on every FileUpload,
+ * reads each uploaded image's type from its bytes and refuses any image outside the field's list or
+ * outside UploadedImageFormats::ANYWHERE. Filament's own `image()` names the concrete types too
+ * (CleanImageFileUpload), so module fields need nothing to get either.
  */
 final class ImageUploads
 {
@@ -50,20 +51,42 @@ final class ImageUploads
     {
         return $field
             ->acceptedFileTypes($formats)
-            ->rule(new AcceptedImageFormat($formats))
-            // Filament's own rule for acceptedFileTypes() says the same
+            // Filament's own rule for acceptedFileTypes() says what guard() says
             ->validationMessages([...$field->getValidationMessages(), 'mimetypes' => AcceptedImageFormat::message($formats)]);
     }
 
     /**
-     * The safety net for fields that take any image (`image()`): registered for every FileUpload, it
-     * acts only while the field accepts `image/*`, and leaves alone files that are not images.
+     * The server's check, registered for every FileUpload: it acts only on a field that accepts images,
+     * and leaves alone the files that are not images (a field taking images and PDFs).
      */
     public static function guard(FileUpload $field): FileUpload
     {
         return $field->rule(
-            new AcceptedImageFormat(UploadedImageFormats::IMAGES, onlyImages: true),
-            static fn (FileUpload $component): bool => in_array('image/*', $component->getAcceptedFileTypes() ?? [], true),
+            static fn (FileUpload $component): AcceptedImageFormat => new AcceptedImageFormat(self::formatsOf($component) ?? [], onlyImages: true),
+            static fn (FileUpload $component): bool => self::formatsOf($component) !== null,
         );
+    }
+
+    /**
+     * The image formats a field takes, within what the site cleans; null when it takes no image.
+     *
+     * @return list<string>|null
+     */
+    public static function formatsOf(FileUpload $field): ?array
+    {
+        $images = array_values(array_filter(
+            array_map(static fn (string $type): string => strtolower(trim($type)), $field->getAcceptedFileTypes() ?? []),
+            static fn (string $type): bool => str_starts_with($type, 'image/'),
+        ));
+
+        if ($images === []) {
+            return null;
+        }
+
+        if (in_array('image/*', $images, true)) {
+            return UploadedImageFormats::IMAGES;
+        }
+
+        return array_values(array_intersect($images, UploadedImageFormats::ANYWHERE));
     }
 }

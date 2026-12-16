@@ -25,6 +25,9 @@ final class UploadedImageFormats
     /** Favicons, as before */
     public const array FAVICONS = ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml'];
 
+    /** Every format some field takes: a field's own list is kept within it */
+    public const array ANYWHERE = [...self::LOGOS, 'image/x-icon', 'image/vnd.microsoft.icon'];
+
     /** The name people know each format by */
     private const array NAMES = [
         'image/jpeg' => 'JPEG',

@@ -111,6 +111,7 @@ use App\Domain\Repositories\PhotoRepositoryInterface;
 use App\Domain\Repositories\SlugRedirectRepositoryInterface;
 use App\Domain\Repositories\UserRepositoryInterface;
 use App\Domain\TwoFactor\TwoFactorChallengeRule;
+use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSelects;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
@@ -297,6 +298,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Image fields name the formats the site can clean, never any image/* (core#968)
+        $this->app->bind(FileUpload::class, CleanImageFileUpload::class);
+
         // Domain Repository bindings
         $this->app->bind(ArticleRepositoryInterface::class, EloquentArticleRepository::class);
         $this->app->bind(EventRepositoryInterface::class, EloquentEventRepository::class);
@@ -814,9 +818,8 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Fields that take any image (`FileUpload::image()`, as modules write them) refuse the formats whose
-     * metadata the site cannot remove, HEIC, AVIF, TIFF and BMP among them (core#968). Core fields say
-     * what they take through ImageUploads.
+     * Image fields, core and modules alike, refuse the formats whose metadata the site cannot remove,
+     * HEIC, AVIF, TIFF and BMP among them, whatever list they accept (core#968).
      */
     private function refuseImagesTheSiteCannotClean(): void
     {
