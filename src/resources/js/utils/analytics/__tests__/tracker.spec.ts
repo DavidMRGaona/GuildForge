@@ -586,7 +586,12 @@ describe('usage analytics tracker', () => {
 
         describe('instant visits (the `component` option)', () => {
             /** Inertia swaps in a placeholder page of the target's component, then asks the server */
-            function instantVisit(url: string, component: string, visitId: string): void {
+            function instantVisit(
+                url: string,
+                component: string | string[],
+                visitId: string,
+                extra: Record<string, unknown> = {}
+            ): void {
                 fire('before', {
                     visit: {
                         id: visitId,
@@ -596,11 +601,16 @@ describe('usage analytics tracker', () => {
                         prefetch: false,
                         component,
                         url: new URL(url, window.location.origin),
+                        ...extra,
                     },
                 });
                 // The placeholder carries props copied from the page being left, `analytics` too
                 fire('navigate', {
-                    page: { url, component, props: { analytics: CONFIG } },
+                    page: {
+                        url,
+                        component: Array.isArray(component) ? 'Events/Show' : component,
+                        props: { analytics: CONFIG },
+                    },
                     type: 'visit',
                     visitId,
                 });
@@ -649,6 +659,77 @@ describe('usage analytics tracker', () => {
                     'Events/Index',
                     'Auth/Login',
                 ]);
+            });
+
+            it('counts an instant visit that replaces the page and ends with validation errors', async () => {
+                navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+                instantVisit('/eventos/campeonato', 'Events/Show', 'i1', { replace: true });
+                await settle();
+                expect(visits().map((visit) => visit.title)).toEqual(['Events/Index']);
+
+                fire('error', {
+                    errors: { name: 'required' },
+                    page: {
+                        url: '/eventos/campeonato',
+                        component: 'Events/Show',
+                        props: { analytics: CONFIG },
+                    },
+                    visitId: 'i1',
+                });
+                fire('finish', { visit: { id: 'i1' } });
+                await settle();
+
+                expect(visits().map((visit) => visit.title)).toEqual([
+                    'Events/Index',
+                    'Events/Show',
+                ]);
+                expect(trackedVisitsForTests()).toBe(0);
+            });
+
+            it('ignores an error without a page', async () => {
+                navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+                fire('error', { errors: {}, visitId: 'nada' });
+                await settle();
+
+                expect(visits()).toHaveLength(1);
+            });
+
+            it('treats an array of components as a plain visit (Inertia refuses it)', async () => {
+                navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+                instantVisit('/eventos/campeonato', ['Events/Show', 'Events/Other'], 'i1');
+                fire('success', {
+                    page: {
+                        url: '/eventos/campeonato',
+                        component: 'Events/Show',
+                        props: { analytics: CONFIG },
+                    },
+                    visitId: 'i1',
+                });
+                await settle();
+
+                expect(visits().map((visit) => visit.title)).toEqual([
+                    'Events/Index',
+                    'Events/Show',
+                ]);
+            });
+
+            it('follows nothing for the prefetch of an instant visit', async () => {
+                navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+                fire('before', {
+                    visit: {
+                        id: 'p1',
+                        only: [],
+                        except: [],
+                        method: 'get',
+                        prefetch: true,
+                        component: 'Events/Show',
+                        url: new URL('/eventos/campeonato', window.location.origin),
+                    },
+                });
+                await settle();
+
+                expect(trackedVisitsForTests()).toBe(0);
+                expect(visits()).toHaveLength(1);
             });
 
             it('counts nothing for an instant visit that never gets an answer', async () => {

@@ -24,6 +24,7 @@ use App\Infrastructure\Analytics\Usage\UsagePagePath;
 use App\Infrastructure\Impersonation\SafetyNet\ImpersonationSafetyNet;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
+use Filament\Facades\Filament;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -432,6 +433,24 @@ final class UsagePublisherTest extends TestCase
         $this->put('/logros/miembros/ana-garcia', [], ['Referer' => 'https://otro.example/eventos'])->assertOk();
 
         $this->assertSame(['/_server/example', '/_server/example'], array_map(
+            static fn (UsageEventDTO $event): string => $event->url,
+            $this->pushedEvents(),
+        ));
+    }
+
+    public function test_a_panel_form_without_a_same_site_referer_goes_as_the_panel_root(): void
+    {
+        Route::middleware('web')->post('/admin/acciones/{thing}', static function (): string {
+            Filament::setServingStatus(true);
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+
+            return 'ok';
+        })->withoutMiddleware(VerifyCsrfToken::class);
+
+        $this->post('/admin/acciones/ana-garcia')->assertOk();
+
+        // The panel's root names nobody; the request's own path might
+        $this->assertSame(['/admin'], array_map(
             static fn (UsageEventDTO $event): string => $event->url,
             $this->pushedEvents(),
         ));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Analytics;
 
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use App\Http\Middleware\ThrottleWhereListed;
 use App\Infrastructure\Analytics\AnalyticsExclusions;
 use App\Infrastructure\Analytics\AnalyticsHeatmapRule;
 use App\Infrastructure\Analytics\RouteFilesFingerprint;
@@ -211,36 +212,113 @@ final class AnalyticsHeatmapRuleTest extends TestCase
     public function test_a_new_deploy_without_a_commit_or_cached_routes_never_reads_an_old_decision(): void
     {
         config(['updates.core.commit' => '']);
-        $dir = sys_get_temp_dir().'/routes-'.bin2hex(random_bytes(4));
-        mkdir($dir);
-        file_put_contents($dir.'/web.php', '<?php // one');
+        $dir = $this->routesFolder('<?php // one');
         $this->app->instance(RouteFilesFingerprint::class, new RouteFilesFingerprint([$dir]));
-        $exclusions = app(AnalyticsExclusions::class);
-        $before = $exclusions->routesFingerprint();
+        $before = app(AnalyticsExclusions::class)->routesFingerprint();
 
-        file_put_contents($dir.'/web.php', '<?php // another, longer');
+        // The same size and, for the file system, nothing else that tells it apart
+        file_put_contents($dir.'/web.php', '<?php // two');
         $this->app->instance(RouteFilesFingerprint::class, new RouteFilesFingerprint([$dir]));
         $after = app(AnalyticsExclusions::class)->routesFingerprint();
-        array_map(unlink(...), glob($dir.'/*') ?: []);
-        rmdir($dir);
+        $this->removeFolder($dir);
 
         $this->assertNotSame($before, $after);
     }
 
-    public function test_the_route_files_fingerprint_tells_a_changed_file_from_an_unchanged_one(): void
+    public function test_the_route_files_fingerprint_follows_the_contents_and_the_extra_files(): void
+    {
+        $dir = $this->routesFolder('a');
+        $extra = $dir.'/app-bootstrap.txt';
+        file_put_contents($extra, 'one');
+        $value = (new RouteFilesFingerprint([$dir], [$extra]))->value();
+
+        $this->assertSame($value, (new RouteFilesFingerprint([$dir], [$extra]))->value());
+        $this->assertNotSame($value, (new RouteFilesFingerprint([$dir]))->value());
+
+        file_put_contents($extra, 'two');
+        $this->assertNotSame($value, (new RouteFilesFingerprint([$dir], [$extra]))->value());
+        $this->removeFolder($dir);
+    }
+
+    public function test_the_application_fingerprint_covers_bootstrap_and_the_routes_folder(): void
+    {
+        $this->assertNotSame(RouteFilesFingerprint::UNREADABLE, RouteFilesFingerprint::forApplication()->value());
+    }
+
+    public function test_something_unreadable_gives_a_constant_mark_and_nothing_is_cached(): void
+    {
+        $this->app->instance(RouteFilesFingerprint::class, new RouteFilesFingerprint(['/no/existe']));
+        $exclusions = app(AnalyticsExclusions::class);
+        $pattern = AnalyticsPathPattern::tryFrom('/eventos');
+        $this->assertNotNull($pattern);
+        $rule = app(AnalyticsHeatmapRule::class);
+
+        $this->assertSame(RouteFilesFingerprint::UNREADABLE, (new RouteFilesFingerprint(['/no/existe']))->value());
+        $this->assertSame($rule->cacheKey($pattern), $rule->cacheKey($pattern));
+        $this->assertStringContainsString(RouteFilesFingerprint::UNREADABLE, $rule->cacheKey($pattern));
+
+        $this->assertNull($rule->refusal($pattern));
+        $exclusions->browserPatterns();
+        $this->assertFalse(Cache::has($rule->cacheKey($pattern)));
+        $this->assertFalse(Cache::has($exclusions->cacheKey('analytics:excluded:')));
+        // A decision made from something unreadable is never read back either
+        Cache::put($rule->cacheKey($pattern), AnalyticsHeatmapRule::PRIVATE);
+        $this->assertNull($exclusions->remembered($rule->cacheKey($pattern), static fn (): ?string => null));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function corePublicPages(): array
+    {
+        return [
+            'home' => ['/'],
+            'about' => ['/nosotros'],
+            'gallery' => ['/galeria'],
+            'search' => ['/buscar'],
+            'an event' => ['/eventos/*'],
+            'an article' => ['/articulos/*'],
+            'a gallery' => ['/galeria/*'],
+            'a legal page' => ['/aviso-legal'],
+        ];
+    }
+
+    #[DataProvider('corePublicPages')]
+    public function test_the_core_public_pages_are_never_private(string $path): void
+    {
+        $this->assertNotSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal($path));
+    }
+
+    public function test_guest_and_parameterised_middleware_keep_a_page_public(): void
+    {
+        Route::middleware(['web', 'guest', ThrottleWhereListed::class.':messages-people'])->get('/entrada', static fn (): string => 'x');
+
+        $this->assertNull($this->refusal('/entrada'));
+    }
+
+    public function test_a_middleware_taken_off_a_route_no_longer_makes_it_private(): void
+    {
+        Route::middleware('auth')->group(static function (): void {
+            Route::get('/zona-a', static fn (): string => 'x');
+            Route::get('/zona-b', static fn (): string => 'x')->withoutMiddleware('auth');
+        });
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/zona-a'));
+        $this->assertNull($this->refusal('/zona-b'));
+    }
+
+    private function routesFolder(string $contents): string
     {
         $dir = sys_get_temp_dir().'/routes-'.bin2hex(random_bytes(4));
         mkdir($dir);
-        file_put_contents($dir.'/web.php', 'a');
-        $same = (new RouteFilesFingerprint([$dir]))->value();
-        $this->assertSame($same, (new RouteFilesFingerprint([$dir]))->value());
+        file_put_contents($dir.'/web.php', $contents);
 
-        file_put_contents($dir.'/extra.php', 'a');
-        $this->assertNotSame($same, (new RouteFilesFingerprint([$dir]))->value());
+        return $dir;
+    }
+
+    private function removeFolder(string $dir): void
+    {
         array_map(unlink(...), glob($dir.'/*') ?: []);
         rmdir($dir);
-
-        // A folder that cannot be read never gives the same answer twice
-        $this->assertNotSame((new RouteFilesFingerprint(['/no/existe']))->value(), (new RouteFilesFingerprint(['/no/existe']))->value());
     }
 }

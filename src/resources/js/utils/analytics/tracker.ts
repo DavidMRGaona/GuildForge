@@ -681,6 +681,29 @@ function leaveRecordedPage(url: string): void {
 }
 
 /**
+ * The server answered a visit: counts it unless `navigate` already did, as the page that replaces
+ * the one shown (a partial reload that lands on another page is a whole answer of the server).
+ */
+function answered(page: Page, visitId: string | undefined): void {
+    if (visitId !== undefined && navigatedVisits.delete(visitId)) {
+        serverVisits.delete(visitId);
+
+        return;
+    }
+
+    const visit = visitId === undefined ? undefined : serverVisits.get(visitId);
+    if (visitId !== undefined) {
+        serverVisits.delete(visitId);
+    }
+
+    const partial =
+        visit !== undefined && visit.partial && visit.component === page.component
+            ? { carriesAnalytics: visit.carriesAnalytics }
+            : null;
+    onPage(page, 'replace', partial);
+}
+
+/**
  * Starts listening to Inertia's pages: once, before the app starts, so the first page counts.
  */
 export function startUsageAnalytics(): void {
@@ -754,25 +777,16 @@ export function startUsageAnalytics(): void {
     // A visit that replaces the page (`replace`, or an answer at the same address, such as signing
     // out from the page one is on) fires no `navigate`
     router.on('success', (event) => {
+        answered(event.detail.page, event.detail.visitId);
+    });
+
+    // An answer with validation errors fires `error` instead of `success`: an instant visit that
+    // ends there (its swap is a `replace`) was never counted by `navigate` either
+    router.on('error', (event) => {
         const { page, visitId } = event.detail;
-        if (visitId !== undefined && navigatedVisits.delete(visitId)) {
-            serverVisits.delete(visitId);
-
-            return;
+        if (page !== undefined) {
+            answered(page, visitId);
         }
-
-        const visit = visitId === undefined ? undefined : serverVisits.get(visitId);
-        if (visitId !== undefined) {
-            serverVisits.delete(visitId);
-        }
-
-        // A partial reload that lands on another page (an expired session sent to sign in) is a
-        // whole answer of the server
-        const partial =
-            visit !== undefined && visit.partial && visit.component === page.component
-                ? { carriesAnalytics: visit.carriesAnalytics }
-                : null;
-        onPage(page, 'replace', partial);
     });
 
     // Whatever way a visit ends, it is forgotten

@@ -7,23 +7,29 @@ namespace App\Infrastructure\Analytics;
 use Throwable;
 
 /**
- * A cheap mark of the files that define routes (the core's `routes/` folder and every module's),
- * for the key of the decisions analytics keeps about routes. A deploy that changes a route changes
- * a file (its size or, at the very least, its modification time), so a decision made before it is
- * never read after it, even when no commit is known and routes are not cached. A few `stat` calls,
- * made once per process; no file is opened.
+ * A mark of the files that define routes (the core's `routes/` folder and every module's) and of
+ * `bootstrap/app.php`, which defines the web group and the middleware aliases the route decisions
+ * read, for the key of the decisions analytics keeps about routes. It hashes their contents (a few
+ * small files, read once per process), so a change to any of them gives another key whatever its
+ * size or modification date: an image that normalises dates, or an edit of the same size, still
+ * changes it. It does not see routes defined elsewhere (a provider, a vendor package): those follow
+ * the core's version, the deployed commit, the enabled modules and the number of routes.
  *
- * It never fails open: a folder that cannot be read gives a value of its own every time, so what
- * depends on it is worked out again instead of reusing an old decision.
+ * It never fails open: a file or folder that cannot be read gives UNREADABLE, which
+ * AnalyticsExclusions never keeps in the cache (decisions are worked out per process instead).
  */
 final class RouteFilesFingerprint
 {
+    /** What the mark says when something could not be read: its decisions are never cached */
+    public const string UNREADABLE = 'unreadable';
+
     private ?string $value = null;
 
     /**
-     * @param  list<string>  $directories  folders whose `*.php` files define routes (searched one level into each module)
+     * @param  list<string>  $directories  folders whose `*.php` files define routes
+     * @param  list<string>  $files  other files the route decisions depend on
      */
-    public function __construct(private readonly array $directories) {}
+    public function __construct(private readonly array $directories, private readonly array $files = []) {}
 
     public static function forApplication(): self
     {
@@ -35,7 +41,7 @@ final class RouteFilesFingerprint
             }
         }
 
-        return new self($directories);
+        return new self($directories, [base_path('bootstrap/app.php')]);
     }
 
     public function value(): string
@@ -48,24 +54,27 @@ final class RouteFilesFingerprint
         $parts = [];
 
         try {
+            $files = $this->files;
             foreach ($this->directories as $directory) {
-                $files = glob(rtrim($directory, '/').'/*.php');
-                if ($files === false || ! is_dir($directory)) {
-                    return 'unreadable:'.bin2hex(random_bytes(8));
+                $found = is_dir($directory) ? glob(rtrim($directory, '/').'/*.php') : false;
+                if ($found === false) {
+                    return self::UNREADABLE;
                 }
 
-                sort($files);
-                foreach ($files as $file) {
-                    $stat = @stat($file);
-                    if ($stat === false) {
-                        return 'unreadable:'.bin2hex(random_bytes(8));
-                    }
+                $files = [...$files, ...$found];
+            }
 
-                    $parts[] = $file.':'.$stat['size'].':'.$stat['mtime'];
+            sort($files);
+            foreach ($files as $file) {
+                $hash = @md5_file($file);
+                if ($hash === false) {
+                    return self::UNREADABLE;
                 }
+
+                $parts[] = $file.':'.$hash;
             }
         } catch (Throwable) {
-            return 'unreadable:'.bin2hex(random_bytes(8));
+            return self::UNREADABLE;
         }
 
         return sha1(implode('|', $parts));

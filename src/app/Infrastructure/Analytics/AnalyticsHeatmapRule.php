@@ -130,7 +130,7 @@ final class AnalyticsHeatmapRule
      */
     public function cacheKey(AnalyticsPathPattern $pattern): string
     {
-        return 'analytics:heatmap:'.sha1($this->exclusions->routesFingerprint().'|'.$pattern->toString());
+        return $this->exclusions->cacheKey('analytics:heatmap:', '|'.$pattern->toString());
     }
 
     private function decide(AnalyticsPathPattern $pattern): ?string
@@ -224,15 +224,23 @@ final class AnalyticsHeatmapRule
     {
         try {
             // What the route itself names: the site's verification is inert for guests inside the web
-            // group, but a route that asks for it by name is a page for signed-in people
+            // group, but a route that asks for it by name is a page for signed-in people. Only that
+            // is read here: the rest comes expanded below, with `withoutMiddleware()` applied
+            $excluded = $route->excludedMiddleware();
             foreach ($route->gatherMiddleware() as $middleware) {
-                if (! is_string($middleware) || $this->refusesGuests($middleware, named: true)) {
+                if (! is_string($middleware)) {
+                    return true;
+                }
+
+                $name = explode(':', $middleware, 2)[0];
+                $class = $this->router->getMiddleware()[$name] ?? $name;
+                if ($class === EnsureEmailIsVerifiedWhenRequired::class && ! in_array($name, $excluded, true) && ! in_array($class, $excluded, true)) {
                     return true;
                 }
             }
 
             foreach ($this->router->gatherRouteMiddleware($route) as $middleware) {
-                if (! is_string($middleware) || $this->refusesGuests($middleware, named: false)) {
+                if (! is_string($middleware) || $this->refusesGuests($middleware)) {
                     return true;
                 }
             }
@@ -243,17 +251,18 @@ final class AnalyticsHeatmapRule
         return false;
     }
 
-    private function refusesGuests(string $middleware, bool $named): bool
+    private function refusesGuests(string $middleware): bool
     {
         $name = explode(':', $middleware, 2)[0];
         $class = $this->router->getMiddleware()[$name] ?? $name;
         $class = is_string($class) ? explode(':', $class, 2)[0] : $name;
 
+        // Inside the web group it is inert for guests (a route that names it is read in isPrivate())
         if ($class === EnsureEmailIsVerifiedWhenRequired::class) {
-            return $named;
+            return false;
         }
 
-        // Named or not, these refuse guests; anything else not listed is unknown, so treated alike
+        // These refuse guests; anything else not listed is unknown, so treated alike
         return ! in_array($name, self::PUBLIC_ALIASES, true) && ! in_array($class, self::PUBLIC_MIDDLEWARE, true);
     }
 
