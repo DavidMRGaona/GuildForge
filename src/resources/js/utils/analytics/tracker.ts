@@ -9,14 +9,15 @@
  * Nothing loads or leaves while the prop is null (off, excluded page, «do not track» asked,
  * impersonating) or the browser asks not to be tracked. `beforeSend` is the last barrier: only
  * visits, events and identify calls of a page being measured, always with that page's clean
- * address, referrer and title, and flat, short data.
+ * address, referrer and title; events only when the catalogue declares them for the browser
+ * (core#943), with their declared properties and the page's own.
  *
  * Heatmaps: Umami's recorder loads only on a page with a heatmap reached without query or
  * fragment. It cannot be unloaded, so leaving that page always loads the next one in full.
  */
 import { router } from '@inertiajs/vue3';
 import type { Page } from '@inertiajs/core';
-import type { AnalyticsSharedProps, UsageEventData } from '@/types/analytics';
+import type { AnalyticsSharedProps, UsageEventData, UsagePropertyRule } from '@/types/analytics';
 import { getModuleForPage } from '@/utils/resolveModulePage';
 import { onHistoryPop } from '@/utils/historyPops';
 import { analyticsPath, analyticsReferrer } from './paths';
@@ -58,10 +59,24 @@ const BEFORE_SEND_NAME = 'usageAnalyticsBeforeSend' as const;
 /** rrweb records nothing inside an element with this class (Umami's recorder uses rrweb) */
 const RECORDER_BLOCK_CLASS = 'rr-block';
 
-const EVENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,49}$/;
-const DATA_KEY = /^[A-Za-z0-9_.-]{1,50}$/;
+/** Sent with every visit (Umami keeps no data on a visit) */
+export const PAGE_EVENT = 'core.page.viewed';
+
+/** Who sets a use going from the site's pages */
+const ORIGIN = 'person';
+/** Longest value of a declared property */
+const MAX_VALUE_TEXT = 50;
+/** A closed key (core#944): `set` and `none` included */
+const KEY = /^[a-z0-9][a-z0-9_.:-]{0,49}$/;
+/** Digits in a text past which it may be a phone, an id or a date of birth */
+const MAX_TEXT_DIGITS = 6;
+/** A word this long may be a token or an address */
+const MAX_TEXT_WORD = 19;
+const BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const;
+/** An event's name: `<owner>.<thing>.<verb>` (the catalogue decides whether it is declared) */
+const EVENT_NAME = /^[a-z0-9][a-z0-9_.-]{0,49}$/;
 /** The server's rule for a value of a declared list (UsageFilterRule): checked again here */
-const FILTER_VALUE = /^[a-z0-9][a-z0-9_.:-]{0,49}$/;
+const FILTER_VALUE = KEY;
 const FILTER_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const MAX_FILTER_VALUES = 200;
 /** What a filter reports when it is cleared, and when its value is open or not in the declared list */
@@ -70,8 +85,6 @@ const FILTER_SET = 'set';
 /** How long an event waits for its page to be registered */
 const PENDING_MILLISECONDS = 3000;
 const MAX_PENDING = 5;
-const MAX_DATA_KEYS = 20;
-const MAX_DATA_TEXT = 100;
 
 /** A page being measured, as every payload sent from it carries it */
 interface MeasuredPage {
@@ -160,31 +173,109 @@ function browserAsksNotToTrack(): boolean {
     );
 }
 
-function cleanData(data: unknown): Record<string, string | number | boolean> | undefined {
-    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
-        return undefined;
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** The bucket of a count: `0`, `1`, `2-5`, `6-20` or `21+`; null for anything else */
+export function bucketOf(count: number): string | null {
+    if (!Number.isInteger(count) || count < 0) {
+        return null;
     }
 
-    const clean: Record<string, string | number | boolean> = {};
-    for (const [key, value] of Object.entries(data as Record<string, unknown>).slice(
-        0,
-        MAX_DATA_KEYS
-    )) {
-        if (!DATA_KEY.test(key)) {
+    if (count <= 1) {
+        return String(count);
+    }
+
+    return count <= 5 ? '2-5' : count <= 20 ? '6-20' : '21+';
+}
+
+/** A short text as it may leave: control, bidi and format characters dropped, cut */
+function shortText(value: string, maxLength: number): string {
+    const clean = value
+        .replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ')
+        .replace(/\s+/gu, ' ')
+        .trim();
+
+    return Array.from(clean)
+        .slice(0, Math.max(0, Math.min(maxLength, MAX_VALUE_TEXT)))
+        .join('');
+}
+
+/**
+ * Whether a short text may leave at all: never one with `@`, `://`, seven digits or more, or a
+ * word of 20 characters or more. The server's rule for search terms comes first (core#944); this
+ * is a second barrier.
+ */
+function isSafeText(text: string): boolean {
+    return (
+        !text.includes('@') &&
+        !text.includes('://') &&
+        (text.match(/\d/gu) ?? []).length <= MAX_TEXT_DIGITS &&
+        text.split(/\s+/u).every((word) => Array.from(word).length <= MAX_TEXT_WORD)
+    );
+}
+
+function valueOf(rule: UsagePropertyRule, value: unknown): string | boolean | null {
+    switch (rule.type) {
+        case 'choice':
+            return typeof value === 'string' && rule.choices.includes(value) ? value : null;
+        case 'bucket':
+            if (typeof value === 'number') {
+                return bucketOf(value);
+            }
+
+            return typeof value === 'string' && (BUCKETS as readonly string[]).includes(value)
+                ? value
+                : null;
+        case 'boolean':
+            return typeof value === 'boolean' ? value : null;
+        case 'text': {
+            const text = typeof value === 'string' ? shortText(value, rule.maxLength) : '';
+
+            return text === '' || !isSafeText(text) ? null : text;
+        }
+        case 'key':
+            return typeof value === 'string' && KEY.test(value) ? value : null;
+        default:
+            return null;
+    }
+}
+
+/**
+ * The declared properties of an event as they may leave; anything undeclared, or out of its
+ * type, is dropped. Null when the event is not declared for the browser.
+ */
+function declaredData(name: string, data: unknown): Record<string, string | boolean> | null {
+    const rules = config?.events?.[name];
+    if (rules === undefined || !Object.prototype.hasOwnProperty.call(config?.events, name)) {
+        return null;
+    }
+
+    const given = isRecord(data) ? data : {};
+    const clean: Record<string, string | boolean> = {};
+    for (const [key, rule] of Object.entries(rules)) {
+        if (!Object.prototype.hasOwnProperty.call(given, key)) {
             continue;
         }
 
-        if (typeof value === 'string') {
-            clean[key] = value.slice(0, MAX_DATA_TEXT);
-        } else if (
-            (typeof value === 'number' && Number.isFinite(value)) ||
-            typeof value === 'boolean'
-        ) {
+        const value = valueOf(rule, given[key]);
+        if (value !== null) {
             clean[key] = value;
         }
     }
 
     return clean;
+}
+
+/** The properties every event gets from the page it is sent from: never what the caller says */
+function pageData(page: MeasuredPage): Record<string, string> {
+    return {
+        module: page.module,
+        page: page.component,
+        audience: page.audience,
+        origin: ORIGIN,
+    };
 }
 
 /**
@@ -239,13 +330,6 @@ export function beforeSend(type: string, payload: UmamiPayload): UmamiPayload | 
         return false;
     }
 
-    if (
-        payload.name !== undefined &&
-        (typeof payload.name !== 'string' || !EVENT_NAME.test(payload.name))
-    ) {
-        return false;
-    }
-
     const cleaned: UmamiPayload = {
         ...payload,
         url: page.path,
@@ -253,9 +337,28 @@ export function beforeSend(type: string, payload: UmamiPayload): UmamiPayload | 
         title: page.component,
     };
 
-    if (payload.data !== undefined) {
-        cleaned.data = cleanData(payload.data);
+    if (type === 'identify') {
+        // Who is looking, as the page was measured, never anything else
+        cleaned.data = { audience: page.audience };
+
+        return cleaned;
     }
+
+    if (payload.name === undefined) {
+        // A visit: Umami keeps no data on it
+        delete cleaned.data;
+
+        return cleaned;
+    }
+
+    // Only events the catalogue declares for the browser, with their declared properties
+    const declared =
+        typeof payload.name === 'string' ? declaredData(payload.name, payload.data) : null;
+    if (declared === null) {
+        return false;
+    }
+
+    cleaned.data = { ...declared, ...pageData(page) };
 
     return cleaned;
 }
@@ -339,13 +442,7 @@ function send(page: MeasuredPage, pseudonym: string | null): void {
                     title: page.component,
                 }))
             );
-            await from(page, () =>
-                umami.track('page', {
-                    module: page.module,
-                    page: page.component,
-                    audience: page.audience,
-                })
-            );
+            await from(page, () => umami.track(PAGE_EVENT, pageData(page)));
         })
         .catch(() => undefined);
 }
@@ -694,11 +791,14 @@ export function startUsageAnalytics(): void {
 }
 
 /**
- * Sends an event from the current page with its module, component and audience (trackUsage()).
+ * Sends a declared event from the current page with its module, component, audience and origin.
+ * An undeclared event is dropped, and so is any undeclared property or value out of its type. The
+ * core's own entry point: it may send `core.*` events, which the public `trackUsage()` refuses.
  */
 export function recordUsage(name: string, data: UsageEventData): void {
     const page = current;
-    if (page === null || tracker === null || !EVENT_NAME.test(name)) {
+    const declared = page === null ? null : declaredData(name, data);
+    if (page === null || tracker === null || declared === null) {
         return;
     }
 
@@ -710,14 +810,7 @@ export function recordUsage(name: string, data: UsageEventData): void {
                 return;
             }
 
-            return from(page, () =>
-                umami.track(name, {
-                    ...data,
-                    module: page.module,
-                    page: page.component,
-                    audience: page.audience,
-                })
-            );
+            return from(page, () => umami.track(name, { ...declared, ...pageData(page) }));
         })
         .catch(() => undefined);
 }

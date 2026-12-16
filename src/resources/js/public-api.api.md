@@ -1010,7 +1010,22 @@ export interface AnalyticsSharedProps {
     excludedPaths: string[];
     groupedPaths: string[];
     filters?: Record<string, string[] | null>;
+    events: UsageEventCatalog;
 }
+export type UsagePropertyRule = {
+    type: 'choice';
+    choices: string[];
+} | {
+    type: 'bucket';
+} | {
+    type: 'boolean';
+} | {
+    type: 'text';
+    maxLength: number;
+} | {
+    type: 'key';
+};
+export type UsageEventCatalog = Record<string, Record<string, UsagePropertyRule>>;
 export type AnalyticsAudience = 'guest' | 'member' | 'socio' | 'staff';
 export type UsageEventData = Record<string, string | number | boolean>;
 ```

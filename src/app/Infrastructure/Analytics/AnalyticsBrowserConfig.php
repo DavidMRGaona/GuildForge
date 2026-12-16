@@ -8,9 +8,8 @@ use App\Application\Analytics\DTOs\AnalyticsInstallationDTO;
 use App\Application\Analytics\DTOs\AnalyticsVisitorDTO;
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Application\Analytics\Services\AnalyticsVisitorInterface;
-use App\Application\Modules\Services\EnabledModulesResolverInterface;
+use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
-use App\Domain\Modules\Entities\Module;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Psr\Log\LoggerInterface;
@@ -27,12 +26,13 @@ final readonly class AnalyticsBrowserConfig
         private AnalyticsConfigurationInterface $configuration,
         private AnalyticsVisitorInterface $visitor,
         private AnalyticsExclusions $exclusions,
-        private EnabledModulesResolverInterface $modules,
+        private ClassModuleOwner $owners,
+        private UsageEventCatalogInterface $catalog,
         private LoggerInterface $logger,
     ) {}
 
     /**
-     * @return array{scriptUrl: string, hostUrl: string, websiteId: string, domain: string, pseudonym: string|null, audience: string, recorderUrl: string|null, captureErrors: bool, excludedPaths: list<string>, groupedPaths: list<string>}|null
+     * @return array{scriptUrl: string, hostUrl: string, websiteId: string, domain: string, pseudonym: string|null, audience: string, recorderUrl: string|null, captureErrors: bool, excludedPaths: list<string>, groupedPaths: list<string>, events: object}|null
      */
     public function forSite(Request $request): ?array
     {
@@ -60,6 +60,7 @@ final readonly class AnalyticsBrowserConfig
                 'captureErrors' => $this->configuration->capturesErrors(false),
                 'excludedPaths' => $this->exclusions->browserPatterns(),
                 'groupedPaths' => AnalyticsExclusions::GROUPED_PATHS,
+                'events' => $this->browserEvents(),
             ];
         } catch (Throwable $e) {
             $this->logger->warning('Analytics unavailable for this page', ['exception' => $e::class]);
@@ -72,7 +73,7 @@ final readonly class AnalyticsBrowserConfig
      * The panel's page: its address as the route writes it (`/admin/events/{record}/edit`, never a
      * record), the Filament page or resource that answers it and the module it belongs to.
      *
-     * @return array{scriptUrl: string, hostUrl: string, websiteId: string, domain: string, pseudonym: string|null, audience: string, captureErrors: bool, url: string, page: string, module: string}|null
+     * @return array{scriptUrl: string, hostUrl: string, websiteId: string, domain: string, pseudonym: string|null, audience: string, captureErrors: bool, url: string, page: string, module: string, events: object}|null
      */
     public function forPanel(Request $request): ?array
     {
@@ -104,6 +105,7 @@ final readonly class AnalyticsBrowserConfig
                 'url' => '/'.ltrim($route->uri(), '/'),
                 'page' => $class === null ? (string) ($route->getName() ?? 'panel') : self::panelPageName($class),
                 'module' => $class === null ? 'core' : $this->moduleOf($class),
+                'events' => $this->browserEvents(),
             ];
         } catch (Throwable $e) {
             $this->logger->warning('Analytics unavailable for this panel page', ['exception' => $e::class]);
@@ -138,19 +140,23 @@ final readonly class AnalyticsBrowserConfig
     }
 
     /**
-     * The enabled module whose namespace holds the class, `core` otherwise.
+     * The usage events the browser may send (core#943), as JSON objects even when empty: the
+     * tracker reads them by name and key.
      */
+    private function browserEvents(): object
+    {
+        return (object) array_map(
+            static fn (array $properties): object => (object) array_map(
+                static fn (array $property): object => (object) $property,
+                $properties,
+            ),
+            $this->catalog->forBrowser(),
+        );
+    }
+
     private function moduleOf(string $class): string
     {
-        foreach ($this->modules->modules() as $module) {
-            /** @var Module $module */
-            $namespace = trim($module->namespace(), '\\').'\\';
-            if (str_starts_with($class, $namespace)) {
-                return $module->name()->value;
-            }
-        }
-
-        return 'core';
+        return $this->owners->moduleOf($class);
     }
 
     private function domain(): string

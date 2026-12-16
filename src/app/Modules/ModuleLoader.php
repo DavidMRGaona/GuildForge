@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules;
 
 use App\Application\Activity\Services\ActivitySourceRegistryInterface;
+use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
@@ -183,6 +184,9 @@ final class ModuleLoader
 
         // Register the scripts the module loads in the admin panel (core#946)
         $this->registerProviderPanelScripts($provider, $module->name()->value);
+
+        // Register the usage events the module sends (core#943)
+        $this->registerProviderUsageEvents($provider, $module->name()->value);
 
         // Register navigation from the provider
         $this->registerProviderNavigation($provider);
@@ -641,6 +645,22 @@ final class ModuleLoader
 
         if ($this->app->bound(MailCategoryRegistryInterface::class)) {
             $this->app->make(MailCategoryRegistryInterface::class)->registerMany($categories, $moduleName);
+        }
+    }
+
+    /**
+     * Register the usage events a module declares (core#943).
+     */
+    private function registerProviderUsageEvents(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        $definitions = $provider->registerUsageEvents();
+
+        if ($definitions === []) {
+            return;
+        }
+
+        if ($this->app->bound(UsageEventCatalogInterface::class)) {
+            $this->app->make(UsageEventCatalogInterface::class)->registerMany($definitions, $moduleName);
         }
     }
 

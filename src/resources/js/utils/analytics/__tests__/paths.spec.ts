@@ -52,6 +52,10 @@ describe('analyticsPath', () => {
             )
         ).toBe('/correos/baja/*/core.account');
         expect(analyticsPath(`/descargas/${'a1'.repeat(20)}`, ORIGIN, RULES)).toBe('/descargas/*');
+        // Digits alone too, as the server writes them
+        expect(analyticsPath('/foro/hilos/1234/pagina/2', ORIGIN, RULES)).toBe(
+            '/foro/hilos/*/pagina/*'
+        );
         expect(
             analyticsPath(
                 '/calendario/personal/Ab3dEf-hIjKlMnOpQrStUvWxYz012345678_abcdefg.ics',

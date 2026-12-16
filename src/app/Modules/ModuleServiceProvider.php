@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules;
 
 use App\Application\Activity\Contracts\ActivitySourceInterface;
+use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
 use App\Application\Analytics\DTOs\UsageFilterDTO;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Calendar\Contracts\CalendarAttendanceSourceInterface;
@@ -522,6 +523,19 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<RegistrationFieldInterface>>
      */
     public function registerRegistrationFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * Declare the usage events this module sends (core#943): `<module>.<thing>.<verb>` names of the
+     * module's own, each with the properties it may carry (closed values, counts in buckets,
+     * yes/no) and where it may be sent from. Nothing undeclared leaves, an event or a property;
+     * renaming one breaks dashboards, so it is a change of API. See docs/modules/usage-events.md.
+     *
+     * @return list<UsageEventDefinitionDTO>
+     */
+    public function registerUsageEvents(): array
     {
         return [];
     }
