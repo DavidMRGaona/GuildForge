@@ -29,7 +29,7 @@ final class RefreshPageSearchDocumentsObserver
     /**
      * A row saved: the documents it feeds are noted, only when its value really changed. Nothing is queued yet,
      * because the settings cache is renewed after the write and a job that read it earlier would index old text:
-     * SettingsService::set() calls flush() once the cache is cleared.
+     * SettingsService::set() calls queuePending() once the cache is cleared.
      */
     public function changed(SettingModel $setting): void
     {
@@ -46,7 +46,7 @@ final class RefreshPageSearchDocumentsObserver
     public function deleted(SettingModel $setting): void
     {
         $this->note($setting);
-        $this->flush();
+        $this->queuePending();
     }
 
     /**
@@ -60,13 +60,13 @@ final class RefreshPageSearchDocumentsObserver
     public function release(): void
     {
         $this->holding = false;
-        $this->flush();
+        $this->queuePending();
     }
 
     /**
-     * Queues one refresh per document noted since the last flush.
+     * Queues one refresh per document noted since the last queuing.
      */
-    public function flush(): void
+    public function queuePending(): void
     {
         if ($this->holding || $this->pending === []) {
             return;

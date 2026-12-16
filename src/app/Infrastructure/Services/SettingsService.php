@@ -87,7 +87,7 @@ final class SettingsService implements SettingsServiceInterface, SettingsVersion
         $this->clearCache();
 
         // After the cache is cleared, so the queued job reads the text just saved
-        resolve(RefreshPageSearchDocumentsObserver::class)->flush();
+        resolve(RefreshPageSearchDocumentsObserver::class)->queuePending();
     }
 
     /**
