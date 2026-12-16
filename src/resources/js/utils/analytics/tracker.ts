@@ -15,7 +15,7 @@
  * Heatmaps: Umami's recorder loads only on a page with a heatmap reached without query or
  * fragment. It cannot be unloaded, so leaving that page always loads the next one in full.
  */
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import type { Page } from '@inertiajs/core';
 import type { AnalyticsSharedProps, UsageEventData, UsagePropertyRule } from '@/types/analytics';
 import { getModuleForPage } from '@/utils/resolveModulePage';
@@ -102,6 +102,8 @@ interface MeasuredPage {
 /** An event of a page that was not on screen yet when it was asked for (a page's own first search) */
 interface PendingEvent {
     component: string;
+    /** The address it was asked for, when known: never sent on another one of the same component */
+    path: string | null;
     name: string;
     data: UsageEventData;
     expires: number;
@@ -125,6 +127,12 @@ let previousPath = '';
 let tracker: Promise<UmamiTracker | null> | null = null;
 let identity: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
+/** Umami's tracker once its script settled (null: unavailable); undefined while it loads */
+let loadedTracker: UmamiTracker | null | undefined;
+/** Whether the current page's visit has begun to go out (its first call to Umami was made) */
+let visitStarted = true;
+/** Settles when the current page's visit has begun: events of that page go out after it */
+let visitStart: Promise<void> = Promise.resolve();
 /** The path the recorder was loaded on; null while it is not loaded */
 let recorderPath: string | null = null;
 /** Leaving a recorded page: the next page loads in full, nothing more is sent from this one */
@@ -404,9 +412,15 @@ function load(settings: AnalyticsSharedProps): Promise<UmamiTracker | null> {
             // Umami's own capture of uncaught errors and unhandled rejections (core#954)
             'data-errors': settings.captureErrors ? 'true' : 'false',
         });
-        script.addEventListener('load', () => resolve(window.umami ?? null));
+        script.addEventListener('load', () => {
+            loadedTracker = window.umami ?? null;
+            resolve(loadedTracker);
+        });
         // Blocked or unreachable: nothing is measured and nothing breaks
-        script.addEventListener('error', () => resolve(null));
+        script.addEventListener('error', () => {
+            loadedTracker = null;
+            resolve(null);
+        });
         document.head.appendChild(script);
     });
 
@@ -419,6 +433,16 @@ function send(page: MeasuredPage, pseudonym: string | null): void {
         return;
     }
 
+    // Events of this page wait for the visit to begin, never for its answers (core#990)
+    let begin: () => void = () => undefined;
+    visitStarted = false;
+    visitStart = new Promise<void>((resolve) => {
+        begin = (): void => {
+            visitStarted = true;
+            resolve();
+        };
+    });
+
     queue = queue
         .then(() => loading)
         .then(async (umami) => {
@@ -427,24 +451,35 @@ function send(page: MeasuredPage, pseudonym: string | null): void {
             }
 
             const who = pseudonym === null ? null : `${pseudonym}|${page.audience}`;
+            // Everything of the visit is started in this turn and in order (identify, page view,
+            // its event); only then do events of the page go out, and none waits for the answers
+            const answers: unknown[] = [];
             if (who !== null && who !== identity) {
                 identity = who;
-                await from(page, () =>
-                    umami.identify(pseudonym as string, { audience: page.audience })
+                answers.push(
+                    from(page, () =>
+                        umami.identify(pseudonym as string, { audience: page.audience })
+                    )
                 );
             }
 
-            await from(page, () =>
-                umami.track((props) => ({
-                    ...props,
-                    url: page.path,
-                    referrer: page.referrer,
-                    title: page.component,
-                }))
+            answers.push(
+                from(page, () =>
+                    umami.track((props) => ({
+                        ...props,
+                        url: page.path,
+                        referrer: page.referrer,
+                        title: page.component,
+                    }))
+                )
             );
-            await from(page, () => umami.track(PAGE_EVENT, pageData(page)));
+            answers.push(from(page, () => umami.track(PAGE_EVENT, pageData(page))));
+            begin();
+
+            await Promise.all(answers);
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(begin);
 }
 
 function loadRecorder(settings: AnalyticsSharedProps): void {
@@ -559,7 +594,7 @@ function onPage(
     ) {
         // The same page with fresh data: no new visit
         current = { ...current, audience: settings.audience, who: identityOf(settings), filters };
-        flushPending(page.component);
+        flushPending(page.component, path);
 
         return;
     }
@@ -578,17 +613,21 @@ function onPage(
     void load(settings);
     send(current, settings.pseudonym);
     loadRecorder(settings);
-    flushPending(page.component);
+    flushPending(page.component, path);
 }
 
 /** Sends what a page asked for before it was registered, and forgets whatever is left */
-function flushPending(component: string): void {
+function flushPending(component: string, path: string): void {
     const events = pending;
     pending = [];
     const now = Date.now();
 
     for (const event of events) {
-        if (event.component === component && event.expires > now) {
+        if (
+            event.component === component &&
+            (event.path === null || event.path === path) &&
+            event.expires > now
+        ) {
             recordUsage(event.name, event.data);
         }
     }
@@ -803,14 +842,34 @@ export function recordUsage(name: string, data: UsageEventData): void {
     }
 
     const loading = tracker;
-    queue = queue
-        .then(() => loading)
-        .then((umami) => {
-            if (umami === null) {
-                return;
-            }
+    const begun = visitStart;
+    const track = (umami: UmamiTracker | null): void => {
+        if (umami === null) {
+            return;
+        }
 
-            return from(page, () => umami.track(name, { ...declared, ...pageData(page) }));
+        try {
+            // Not awaited: an event never waits for the answers to earlier sends. Umami sends with
+            // `keepalive`, so a request still in flight survives the page being left
+            void Promise.resolve(
+                from(page, () => umami.track(name, { ...declared, ...pageData(page) }))
+            ).catch(() => undefined);
+        } catch {
+            // Nothing is measured and nothing breaks
+        }
+    };
+
+    // The script is loaded and the visit has begun: the event leaves in this very turn
+    if (loadedTracker !== undefined && visitStarted) {
+        track(loadedTracker);
+
+        return;
+    }
+
+    void loading
+        .then(async (umami) => {
+            await begun;
+            track(umami);
         })
         .catch(() => undefined);
 }
@@ -849,8 +908,13 @@ export function reportError(error: unknown): void {
  * (its first search) is ahead of Inertia's `navigate`, which registers it. It goes out once that
  * page is on screen and is forgotten if another page, or none, is.
  */
-export function recordUsageForPage(component: string, name: string, data: UsageEventData): void {
-    if (current?.component === component) {
+export function recordUsageForPage(
+    component: string,
+    name: string,
+    data: UsageEventData,
+    path: string | null = null
+): void {
+    if (current?.component === component && (path === null || current.path === path)) {
         recordUsage(name, data);
 
         return;
@@ -862,8 +926,44 @@ export function recordUsageForPage(component: string, name: string, data: UsageE
 
     pending = [
         ...pending.slice(-(MAX_PENDING - 1)),
-        { component, name, data, expires: Date.now() + PENDING_MILLISECONDS },
+        { component, path, name, data: { ...data }, expires: Date.now() + PENDING_MILLISECONDS },
     ];
+}
+
+/**
+ * The public `trackUsage()` (core#987): a component that asks while it is drawn runs ahead of
+ * Inertia's `navigate`, which registers the page. The page being drawn is the router's current
+ * one, never what the caller says; its event waits like `recordUsageForPage()`'s (short expiry,
+ * cap, forgotten if another page, or none, is registered). It goes out at once only when the page
+ * on screen is that page, same component and same address. With no page to read it is sent as is.
+ */
+export function recordUsageOfDrawnPage(name: string, data: UsageEventData): void {
+    let component: unknown;
+    let url: unknown;
+    try {
+        const drawn = usePage();
+        component = drawn.component;
+        url = drawn.url;
+    } catch {
+        component = null;
+    }
+
+    if (typeof component !== 'string' || component === '') {
+        recordUsage(name, data);
+
+        return;
+    }
+
+    // The same component on another address is another page: it waits for its own `navigate`
+    let path: string | null = null;
+    if (config !== null && typeof url === 'string' && url !== '') {
+        path = analyticsPath(url, window.location.origin, config);
+        if (path === null) {
+            return;
+        }
+    }
+
+    recordUsageForPage(component, name, data, path);
 }
 
 /**
@@ -894,6 +994,9 @@ export function resetUsageAnalyticsForTests(): void {
     tracker = null;
     identity = null;
     queue = Promise.resolve();
+    loadedTracker = undefined;
+    visitStarted = true;
+    visitStart = Promise.resolve();
     recorderPath = null;
     started = false;
     leaving = false;

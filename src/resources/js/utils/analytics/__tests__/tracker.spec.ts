@@ -9,9 +9,24 @@ import { resetErrorLimitsForTests } from '../errors';
 type Handler = (event: { detail: Record<string, unknown> }) => unknown;
 const handlers: Record<string, Handler[]> = {};
 
+// The component Inertia is drawing now (`usePage().component`); empty while nothing is
+let drawnComponent = '';
+let drawnUrl = '';
+let drawnFails = false;
+
 vi.mock(
     '@inertiajs/vue3',
-    (): { router: { on: (name: string, callback: Handler) => () => undefined } } => ({
+    (): {
+        router: { on: (name: string, callback: Handler) => () => undefined };
+        usePage: () => { component: string; url: string };
+    } => ({
+        usePage: (): { component: string; url: string } => {
+            if (drawnFails) {
+                throw new Error('no page');
+            }
+
+            return { component: drawnComponent, url: drawnUrl };
+        },
         router: {
             on: (name: string, callback: Handler): (() => undefined) => {
                 (handlers[name] ??= []).push(callback);
@@ -24,6 +39,7 @@ vi.mock(
 
 const {
     beforeSend,
+    bucketOf,
     fullNavigation,
     recordUsage,
     reportError,
@@ -1368,6 +1384,315 @@ describe('usage analytics tracker', () => {
             expect(
                 sent.filter((entry) => entry.payload.name === 'core.search.performed')
             ).toHaveLength(1);
+        });
+    });
+
+    describe('trackUsage() while the page is being drawn', () => {
+        const SHARED = 'forum.post.shared';
+
+        beforeEach(() => {
+            drawnComponent = '';
+            drawnUrl = '';
+            drawnFails = false;
+        });
+
+        afterEach(() => {
+            drawnComponent = '';
+            drawnUrl = '';
+            drawnFails = false;
+            vi.useRealTimers();
+        });
+
+        const shared = (): Sent[] => sent.filter((entry) => entry.payload.name === SHARED);
+
+        it('goes out once Inertia registers the page, with its module and component', async () => {
+            navigate('/', 'Home', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, { first: true });
+            await settle();
+            expect(shared()).toHaveLength(0);
+
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+            expect(shared()[0]?.payload).toMatchObject({
+                url: '/foro/hilo',
+                data: { first: true, module: 'forum', page: 'Forum/Thread' },
+            });
+        });
+
+        it('goes out at the first page of the document', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+        });
+
+        it('goes out at once when the page is already registered', async () => {
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+        });
+
+        it('is forgotten when another page is registered', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('is forgotten when the page is not measured', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            navigate('/foro/hilo', 'Forum/Thread', null, 'initial');
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('sends nothing when analytics is off', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            await settle();
+
+            expect(sent).toHaveLength(0);
+        });
+
+        it('still refuses core and panel events', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage('core.search.performed', { scope: 'all' });
+            trackUsage('panel.thing.done', {});
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(
+                sent.filter((entry) => entry.payload.name === 'core.search.performed')
+            ).toHaveLength(0);
+            expect(
+                sent.filter((entry) => String(entry.payload.name).startsWith('panel.'))
+            ).toHaveLength(0);
+        });
+
+        it('keeps only the latest events up to the cap', async () => {
+            drawnComponent = 'Forum/Thread';
+            for (let i = 1; i <= 8; i++) {
+                trackUsage(SHARED, { replies: i });
+            }
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(shared()).toHaveLength(5);
+        });
+
+        it('waits for its own address when another page of the same component is on screen', async () => {
+            navigate('/eventos/a', 'Events/Show', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Events/Show';
+            drawnUrl = '/eventos/b';
+            trackUsage(SHARED, {});
+            await settle();
+            expect(shared()).toHaveLength(0);
+
+            navigate('/eventos/b', 'Events/Show', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+            expect(shared()[0]?.payload).toMatchObject({ url: '/eventos/b' });
+        });
+
+        it('goes out at once when the page on screen has the same address', async () => {
+            navigate('/eventos/a', 'Events/Show', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Events/Show';
+            drawnUrl = '/eventos/a?x=1';
+            trackUsage(SHARED, {});
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+        });
+
+        it('is dropped when the drawn address is excluded', async () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Profile/Show';
+            drawnUrl = '/perfil';
+            trackUsage(SHARED, {});
+            navigate('/perfil', 'Profile/Show', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('is forgotten after three seconds', async () => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            vi.setSystemTime(Date.now() + 3001);
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            vi.useRealTimers();
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('is sent as it is when the page cannot be read', async () => {
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnFails = true;
+            trackUsage(SHARED, {});
+            await settle();
+            expect(shared()).toHaveLength(1);
+
+            drawnFails = false;
+            drawnComponent = '';
+            trackUsage(SHARED, {});
+            await settle();
+            expect(shared()).toHaveLength(2);
+        });
+
+        it('is forgotten when the browser asks not to be tracked', async () => {
+            Object.defineProperty(navigator, 'doNotTrack', { value: '1', configurable: true });
+            try {
+                drawnComponent = 'Forum/Thread';
+                trackUsage(SHARED, {});
+                navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+                await settle();
+            } finally {
+                Object.defineProperty(navigator, 'doNotTrack', { value: null, configurable: true });
+            }
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('is forgotten while impersonating (the server sends no analytics)', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            navigate('/foro/hilo', 'Forum/Thread', null, 'initial');
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('drops an undeclared event and undeclared properties when it goes out', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage('forum.unknown.thing', {});
+            trackUsage(SHARED, { first: true, bogus: 'x' });
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(
+                sent.filter((entry) => entry.payload.name === 'forum.unknown.thing')
+            ).toHaveLength(0);
+            expect(shared()).toHaveLength(1);
+            expect(JSON.stringify(shared()[0]?.payload)).not.toContain('bogus');
+        });
+
+        it('keeps what it was asked for even if the caller changes its data', async () => {
+            drawnComponent = 'Forum/Thread';
+            const data = { replies: 3 };
+            trackUsage(SHARED, data);
+            data.replies = 99;
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(shared()[0]?.payload).toMatchObject({
+                data: { replies: bucketOf(3) },
+            });
+        });
+    });
+
+    describe('events and the visit that is still being answered (core#990)', () => {
+        const NAME = 'forum.thread.followed';
+        const followed = (): Sent[] => sent.filter((entry) => entry.payload.name === NAME);
+
+        /** Umami's track() whose answer never arrives until the gate opens */
+        function slowAnswers(): () => void {
+            let open: () => void = () => undefined;
+            const gate = new Promise<void>((resolve) => {
+                open = resolve;
+            });
+            const umami = window.umami as unknown as {
+                track: (...args: unknown[]) => Promise<void>;
+            };
+            const track = umami.track.bind(umami);
+            umami.track = (...args: unknown[]): Promise<void> => track(...args).then(() => gate);
+
+            return open;
+        }
+
+        it('goes out without waiting for the visit to be answered', async () => {
+            const open = slowAnswers();
+            navigate('/foro', 'Forum/Index', CONFIG, 'initial');
+            await settle();
+
+            trackUsage(NAME, { category: 'rol' });
+            await settle();
+
+            expect(followed()).toHaveLength(1);
+            open();
+        });
+
+        it('does not make two events in a row wait for each other', async () => {
+            const open = slowAnswers();
+            navigate('/foro', 'Forum/Index', CONFIG, 'initial');
+            await settle();
+
+            trackUsage(NAME, { category: 'rol' });
+            trackUsage(NAME, { category: 'wargames' });
+            await settle();
+
+            expect(
+                followed().map((entry) => (entry.payload.data as { category: string }).category)
+            ).toEqual(['rol', 'wargames']);
+            open();
+        });
+
+        it('leaves in the same turn once the script has loaded', async () => {
+            navigate('/foro', 'Forum/Index', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackUsage(NAME, { category: 'rol' });
+
+            expect(followed()).toHaveLength(1);
+        });
+
+        it('goes out after the visit once the script finishes loading', async () => {
+            navigate('/foro', 'Forum/Index', CONFIG, 'initial');
+            trackUsage(NAME, { category: 'rol' });
+            expect(sent).toHaveLength(0);
+            await settle();
+
+            const names = sent.map((entry) => entry.payload.name ?? entry.type);
+            expect(followed()).toHaveLength(1);
+            expect(names.indexOf(NAME)).toBeGreaterThan(names.indexOf('core.page.viewed'));
         });
     });
 });
