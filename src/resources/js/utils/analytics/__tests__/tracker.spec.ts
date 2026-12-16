@@ -9,9 +9,16 @@ import { resetErrorLimitsForTests } from '../errors';
 type Handler = (event: { detail: Record<string, unknown> }) => unknown;
 const handlers: Record<string, Handler[]> = {};
 
+// The component Inertia is drawing now (`usePage().component`); empty while nothing is
+let drawnComponent = '';
+
 vi.mock(
     '@inertiajs/vue3',
-    (): { router: { on: (name: string, callback: Handler) => () => undefined } } => ({
+    (): {
+        router: { on: (name: string, callback: Handler) => () => undefined };
+        usePage: () => { component: string };
+    } => ({
+        usePage: (): { component: string } => ({ component: drawnComponent }),
         router: {
             on: (name: string, callback: Handler): (() => undefined) => {
                 (handlers[name] ??= []).push(callback);
@@ -1368,6 +1375,114 @@ describe('usage analytics tracker', () => {
             expect(
                 sent.filter((entry) => entry.payload.name === 'core.search.performed')
             ).toHaveLength(1);
+        });
+    });
+    describe('trackUsage() while the page is being drawn', () => {
+        const SHARED = 'forum.post.shared';
+
+        beforeEach(() => {
+            drawnComponent = '';
+        });
+
+        afterEach(() => {
+            drawnComponent = '';
+        });
+
+        const shared = (): Sent[] => sent.filter((entry) => entry.payload.name === SHARED);
+
+        it('goes out once Inertia registers the page, with its module and component', async () => {
+            navigate('/', 'Home', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, { first: true });
+            await settle();
+            expect(shared()).toHaveLength(0);
+
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+            expect(shared()[0]?.payload).toMatchObject({
+                url: '/foro/hilo',
+                data: { first: true, module: 'forum', page: 'Forum/Thread' },
+            });
+        });
+
+        it('goes out at the first page of the document', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+        });
+
+        it('goes out at once when the page is already registered', async () => {
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+        });
+
+        it('is forgotten when another page is registered', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('is forgotten when the page is not measured', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            navigate('/foro/hilo', 'Forum/Thread', null, 'initial');
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('sends nothing when analytics is off', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            await settle();
+
+            expect(sent).toHaveLength(0);
+        });
+
+        it('still refuses core and panel events', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage('core.search.performed', { scope: 'all' });
+            trackUsage('panel.thing.done', {});
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(
+                sent.filter((entry) => entry.payload.name === 'core.search.performed')
+            ).toHaveLength(0);
+            expect(
+                sent.filter((entry) => String(entry.payload.name).startsWith('panel.'))
+            ).toHaveLength(0);
+        });
+
+        it('keeps only the latest events up to the cap', async () => {
+            drawnComponent = 'Forum/Thread';
+            for (let i = 1; i <= 8; i++) {
+                trackUsage(SHARED, { replies: i });
+            }
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(shared()).toHaveLength(5);
         });
     });
 });

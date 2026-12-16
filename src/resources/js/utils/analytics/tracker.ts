@@ -15,7 +15,7 @@
  * Heatmaps: Umami's recorder loads only on a page with a heatmap reached without query or
  * fragment. It cannot be unloaded, so leaving that page always loads the next one in full.
  */
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import type { Page } from '@inertiajs/core';
 import type { AnalyticsSharedProps, UsageEventData, UsagePropertyRule } from '@/types/analytics';
 import { getModuleForPage } from '@/utils/resolveModulePage';
@@ -864,6 +864,29 @@ export function recordUsageForPage(component: string, name: string, data: UsageE
         ...pending.slice(-(MAX_PENDING - 1)),
         { component, name, data, expires: Date.now() + PENDING_MILLISECONDS },
     ];
+}
+
+/**
+ * The public `trackUsage()` (core#987): a component that asks while it is drawn runs ahead of
+ * Inertia's `navigate`, which registers the page. The page being drawn is the router's current
+ * one, never what the caller says; its event waits like `recordUsageForPage()`'s (short expiry,
+ * cap, forgotten if another page, or none, is registered). With no page to read it is sent as is.
+ */
+export function recordUsageOfDrawnPage(name: string, data: UsageEventData): void {
+    let component: unknown;
+    try {
+        component = usePage().component;
+    } catch {
+        component = null;
+    }
+
+    if (typeof component !== 'string' || component === '') {
+        recordUsage(name, data);
+
+        return;
+    }
+
+    recordUsageForPage(component, name, data);
 }
 
 /**

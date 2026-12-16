@@ -3,7 +3,7 @@
  * with the core through the import map.
  */
 import type { UsageEventData } from '@/types/analytics';
-import { recordFilter, recordUsage } from './tracker';
+import { recordFilter, recordUsageOfDrawnPage } from './tracker';
 
 export type { AnalyticsAudience, UsageEventData } from '@/types/analytics';
 
@@ -12,7 +12,9 @@ export type { AnalyticsAudience, UsageEventData } from '@/types/analytics';
  * with `registerUsageEvents()` (core#943), `<module>.<thing>.<verb>`, and its declared properties
  * (closed values, counts, yes/no). Anything undeclared is dropped, and so is any `core.*` or
  * `panel.*` event: those are the core's alone. The page's module, component,
- * audience and origin go with it. Does nothing while the page is not measured (analytics off,
+ * audience and origin go with it. An event sent while the page is being drawn (before Inertia
+ * registers it) waits and goes out once that page is registered, for 3 seconds at most and five
+ * events at most; it is forgotten if another page, or none, is registered. Does nothing while the page is not measured (analytics off,
  * excluded page, «do not track», impersonating) or Umami cannot load.
  */
 export function trackUsage(name: string, data: UsageEventData = {}): void {
@@ -21,7 +23,7 @@ export function trackUsage(name: string, data: UsageEventData = {}): void {
         return;
     }
 
-    recordUsage(name, data);
+    recordUsageOfDrawnPage(name, data);
 }
 
 /**

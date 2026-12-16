@@ -75,6 +75,8 @@ Server events sent once the action is done (after the commit; nothing when it fa
 
 `core.*` and `panel.*` events are the core's alone: the public `trackUsage()` refuses them. The core sends its own through `recordUsage()` (`@/utils/analytics/tracker`, not part of the public API); modules report filters with `trackFilter()`, which sends `core.filter.applied` for a filter their page declared (see [Filters and search](#filters-and-search)). Before core#943 the visit's event was called `page`; there is no exception to the naming rule.
 
+**Events sent while the page is drawn (core#987).** A component that calls `trackUsage()` while it is drawn (a banner counting that it was shown) runs before Inertia registers the page. The event is not lost: it waits for the page the router is drawing (read from the router, never from the caller) and goes out, with that page's module and component, as soon as that page is registered. It waits 3 seconds at most, at most five events wait (the oldest go first), and it is forgotten if another page, or none, is registered, if the page is not measured, analytics is off, «No rastrear» is on or somebody is impersonating. With the page already registered nothing changes: it goes out at once. `core.*` and `panel.*` events are still refused. `trackFilter()` does not wait: a filter changes from the handler of a visible page.
+
 ## Publisher
 
 From the server, record a declared event with `UsagePublisherInterface` (`App\Application\Analytics\Services`):
