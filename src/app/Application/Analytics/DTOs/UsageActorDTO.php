@@ -10,6 +10,10 @@ use App\Domain\Analytics\Enums\UsageOrigin;
  * Who a usage event is recorded for (core#943), captured from a request: plain values a job can
  * carry, so an event recorded later says what the request said. Never who the person is: a
  * pseudonym that changes every day, the audience and the page's clean address.
+ *
+ * Get one from UsagePublisherInterface::currentActor(), never build it: only the core makes them
+ * (RequestUsageActor), and the publisher checks every value again (the pseudonym's format, a known
+ * audience, a clean address) and drops the event when anything does not hold.
  */
 final readonly class UsageActorDTO
 {
@@ -29,6 +33,9 @@ final readonly class UsageActorDTO
         public ?string $url,
     ) {}
 
+    /**
+     * @internal the core's RequestUsageActor alone
+     */
     public static function measured(?string $pseudonym, string $audience, UsageOrigin $origin, bool $panel, ?string $url): self
     {
         return new self(true, $pseudonym, $audience, $origin, $panel, $url);
@@ -44,6 +51,8 @@ final readonly class UsageActorDTO
 
     /**
      * The same person acting from a panel page at $url: the panel's website, origin `staff`.
+     *
+     * @internal the core's panel recorder alone
      */
     public function inPanel(string $url): self
     {

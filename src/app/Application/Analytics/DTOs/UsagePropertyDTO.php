@@ -24,7 +24,8 @@ final readonly class UsagePropertyDTO
     ) {}
 
     /**
-     * One of these values (`[a-z0-9]` words joined by `-` or `_`). A backed enum's cases may be
+     * One of these values (`[a-z0-9]` words joined by `-` or `_`, a final `+` allowed for a
+     * range such as `21+`). A backed enum's cases may be
      * given as they are: their values count.
      *
      * @param  list<string|BackedEnum>|class-string<BackedEnum>  $choices

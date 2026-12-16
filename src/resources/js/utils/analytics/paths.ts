@@ -33,13 +33,15 @@ const HEX_TOKEN = /^[0-9a-f]{24,}$/i;
 const OPAQUE_TOKEN = /^[A-Za-z0-9_-]{24,}$/;
 
 /**
- * An id or a token rather than words: a UUID, a long hexadecimal string, or a long opaque one
- * mixing digits, capitals and small letters (slugs are written in small letters)
+ * An id or a token rather than words: digits alone, a UUID, a long hexadecimal string, or a long
+ * opaque one mixing digits, capitals and small letters (slugs are written in small letters). The
+ * server writes the same ones as `*` (AnalyticsPathPattern::looksLikeIdentifier()).
  */
 function looksLikeSecret(segment: string): boolean {
     const bare = segment.replace(/\.[a-z0-9]{1,5}$/i, '');
 
     return (
+        /^\d+$/.test(bare) ||
         UUID.test(bare) ||
         HEX_TOKEN.test(bare) ||
         (OPAQUE_TOKEN.test(bare) && /\d/.test(bare) && /[A-Z]/.test(bare) && /[a-z]/.test(bare))

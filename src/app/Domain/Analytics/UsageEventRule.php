@@ -38,6 +38,15 @@ final class UsageEventRule
 
     private const string PROPERTY_KEY = '/^[a-z][a-z0-9_]{0,39}$/D';
 
+    /** A closed key such as a filter or its value (core#944) or a panel resource: `set` and `none` included */
+    private const string KEY = '/^[a-z0-9][a-z0-9_.:-]{0,49}$/D';
+
+    /** Digits in a text past which it may be a phone, an id or a date of birth */
+    private const int MAX_TEXT_DIGITS = 6;
+
+    /** A word this long may be a token or an address */
+    private const int MAX_TEXT_WORD = 19;
+
     public static function isPropertyKey(string $key): bool
     {
         return preg_match(self::PROPERTY_KEY, $key) === 1;
@@ -49,6 +58,35 @@ final class UsageEventRule
     public static function isWord(string $value): bool
     {
         return strlen($value) <= self::MAX_VALUE_LENGTH && preg_match('/^'.self::WORD.'$/D', $value) === 1;
+    }
+
+    /**
+     * A value of a `choice` property: a code word, or a range such as `2-5` or `21+`.
+     */
+    public static function isChoice(string $value): bool
+    {
+        return strlen($value) <= self::MAX_VALUE_LENGTH && preg_match('/^'.self::WORD.'\+?$/D', $value) === 1;
+    }
+
+    /**
+     * A closed key: `[a-z0-9]` first, then `[a-z0-9_.:-]`, 50 at most.
+     */
+    public static function isKey(string $value): bool
+    {
+        return preg_match(self::KEY, $value) === 1;
+    }
+
+    /**
+     * Whether a short text may leave at all: never one with `@`, `://`, seven digits or more, or a
+     * word of 20 characters or more (an email, an address, a phone, a token).
+     */
+    public static function isSafeText(string $value): bool
+    {
+        if (str_contains($value, '@') || str_contains($value, '://') || preg_match_all('/\d/u', $value) > self::MAX_TEXT_DIGITS) {
+            return false;
+        }
+
+        return array_all(preg_split('/\s+/u', $value) ?: [], fn ($word) => mb_strlen($word) <= self::MAX_TEXT_WORD);
     }
 
     /**

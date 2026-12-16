@@ -8,9 +8,12 @@ use App\Application\Analytics\DTOs\UsageActorDTO;
 use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
 use App\Application\Analytics\DTOs\UsageEventDTO;
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
+use App\Application\Analytics\Services\AnalyticsPseudonymInterface;
+use App\Application\Analytics\Services\PanelUsagePublisherInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Domain\Analytics\Enums\AnalyticsAudience;
 use App\Domain\Analytics\UsageEventRule;
 use App\Domain\Analytics\ValueObjects\UsageEventName;
 use App\Infrastructure\Impersonation\SafetyNet\ImpersonationSafetyNet;
@@ -26,23 +29,22 @@ use Throwable;
  * per request or job in UsageEventBuffer and sent by one queued job. Nothing while an
  * impersonation lasts or inside its safety net, for a request that asked not to be tracked or
  * while analytics is off. Never throws: a failure is warned once a day by its class.
+ *
+ * Like RealtimeMessageRule, nothing is taken on trust: the actor an event comes with is checked
+ * again (a pseudonym of the pseudonym's format, a known audience, a clean address), and an event
+ * whose actor does not hold is dropped. `panel.*` events only come from the panel's recorder.
+ *
+ * Everything that lives per request or job (the settings, the impersonation, the buffer) is asked
+ * for on each call, so a module keeping the publisher in a singleton never writes to an old one.
  */
-final readonly class QueuedUsagePublisher implements UsagePublisherInterface
+final readonly class QueuedUsagePublisher implements PanelUsagePublisherInterface, UsagePublisherInterface
 {
-    /** The address of events recorded away from a measured page: one per module */
-    public const string FIXED_URL_PREFIX = '/_server/';
-
     private DailyWarnings $warnings;
 
     public function __construct(
-        private AnalyticsConfigurationInterface $configuration,
         private UsageEventCatalogInterface $catalog,
-        private RequestUsageActor $actors,
-        private UsageEventBuffer $buffer,
-        private ImpersonationContextInterface $impersonation,
-        private ImpersonationSafetyNet $safetyNet,
         private DatabaseManager $database,
-        Container $container,
+        private Container $container,
     ) {
         $this->warnings = new DailyWarnings(UsageEventCatalog::WARNING_PREFIX, static fn (): Cache => $container->make(Cache::class));
     }
@@ -50,83 +52,139 @@ final readonly class QueuedUsagePublisher implements UsagePublisherInterface
     public function record(string $name, array $properties = [], ?UsageActorDTO $actor = null): void
     {
         try {
-            if ($this->impersonation->isActive() || $this->safetyNet->isEngaged() || ! $this->configuration->enabled()) {
-                return;
-            }
-
-            $definition = $this->catalog->find($name);
             $parsed = UsageEventName::tryFrom($name);
-            if (! $definition instanceof UsageEventDefinitionDTO || ! $parsed instanceof UsageEventName || ! $definition->source->allowsServer()) {
-                // The name only when it is one: anything else may be whatever a module passed
-                $this->warnings->warn('publisher|undeclared|'.($parsed instanceof UsageEventName ? $parsed->value : 'invalid'), 'An undeclared usage event was recorded; it was dropped.', [
-                    'name' => $parsed?->value,
-                    'reason' => 'undeclared',
+            if ($parsed instanceof UsageEventName && $parsed->isPanel()) {
+                $this->warnings->warn('publisher|panel', 'A panel usage event was recorded outside the panel recorder; it was dropped.', [
+                    'name' => $parsed->value,
+                    'reason' => 'panel_reserved',
                 ]);
 
                 return;
             }
 
-            $actor ??= $this->actors->current();
-            if (! $actor->measured) {
+            $this->publish($name, $properties, $actor, null);
+        } catch (Throwable $e) {
+            $this->warnFailure($e);
+        }
+    }
+
+    public function recordPanel(string $resource, string $verb, string $action, string $module, string $url): void
+    {
+        try {
+            if (! UsageEventRule::isWord($module)) {
                 return;
             }
 
-            $module = $this->moduleOf($parsed, $properties);
-            $data = $this->catalog->clean($definition, $properties);
-            $this->warnDropped($parsed, $properties, $data);
-
-            $event = new UsageEventDTO(
-                name: $parsed->value,
-                data: $data + [
-                    'module' => $module,
-                    'audience' => $actor->audience,
-                    'origin' => $actor->origin->value,
-                ],
-                url: $actor->url ?? self::FIXED_URL_PREFIX.$module,
-                pseudonym: $actor->pseudonym,
-                panel: $actor->panel,
-                timestamp: time(),
+            $this->publish(
+                'panel.'.$resource.'.'.$verb,
+                ['resource' => $resource, 'action' => $action],
+                $this->currentActor()->inPanel($url),
+                $module,
             );
-
-            $this->database->connection()->afterCommit(function () use ($event): void {
-                $this->buffer->add($event);
-            });
         } catch (Throwable $e) {
-            $this->warnings->warn('publisher|failed|'.$e::class, 'A usage event could not be recorded; it was dropped.', [
-                'reason' => 'failed',
-                'exception' => $e::class,
-            ]);
+            $this->warnFailure($e);
         }
     }
 
     public function currentActor(): UsageActorDTO
     {
         try {
-            if ($this->impersonation->isActive() || $this->safetyNet->isEngaged()) {
+            if ($this->outOfBounds()) {
                 return UsageActorDTO::untracked();
             }
 
-            return $this->actors->current();
+            return $this->container->make(RequestUsageActor::class)->current();
         } catch (Throwable) {
             return UsageActorDTO::untracked();
         }
     }
 
     /**
-     * The event's owner, or for the panel's automatic events the module owning the resource,
-     * which the core's panel recorder passes as `module`.
-     *
      * @param  array<array-key, mixed>  $properties
      */
-    private function moduleOf(UsageEventName $name, array $properties): string
+    private function publish(string $name, array $properties, ?UsageActorDTO $actor, ?string $module): void
     {
-        if (! $name->isPanel()) {
-            return $name->owner;
+        if ($this->outOfBounds() || ! $this->container->make(AnalyticsConfigurationInterface::class)->enabled()) {
+            return;
         }
 
-        $module = $properties['module'] ?? null;
+        $definition = $this->catalog->find($name);
+        $parsed = UsageEventName::tryFrom($name);
+        if (! $definition instanceof UsageEventDefinitionDTO || ! $parsed instanceof UsageEventName || ! $definition->source->allowsServer()) {
+            // The name only when it is one: anything else may be whatever a module passed
+            $this->warnings->warn('publisher|undeclared|'.($parsed instanceof UsageEventName ? $parsed->value : 'invalid'), 'An undeclared usage event was recorded; it was dropped.', [
+                'name' => $parsed?->value,
+                'reason' => 'undeclared',
+            ]);
 
-        return is_string($module) && UsageEventRule::isWord($module) ? $module : UsageEventRule::CORE_OWNER;
+            return;
+        }
+
+        $actor ??= $this->container->make(RequestUsageActor::class)->current();
+        if (! $actor->measured) {
+            return;
+        }
+
+        $module ??= $parsed->owner;
+        $url = $actor->url ?? UsagePagePath::fixed($module);
+        $invalid = $this->invalidActorField($actor, $url);
+        if ($invalid !== null) {
+            // Which value, never what it held
+            $this->warnings->warn('publisher|actor|'.$invalid, 'A usage event came with an actor the core did not make; it was dropped.', [
+                'name' => $parsed->value,
+                'reason' => 'invalid_actor',
+                'field' => $invalid,
+            ]);
+
+            return;
+        }
+
+        $data = $this->catalog->clean($definition, $properties);
+        $this->warnDropped($parsed, $properties, $data);
+
+        $event = new UsageEventDTO(
+            name: $parsed->value,
+            data: $data + [
+                'module' => $module,
+                'audience' => $actor->audience,
+                'origin' => $actor->origin->value,
+            ],
+            url: $url,
+            pseudonym: $actor->pseudonym,
+            panel: $actor->panel,
+            timestamp: time(),
+        );
+
+        $this->database->connection()->afterCommit(function () use ($event): void {
+            // The buffer of the request or job that commits, whatever this publisher was built in
+            $this->container->make(UsageEventBuffer::class)->add($event);
+        });
+    }
+
+    private function outOfBounds(): bool
+    {
+        return $this->container->make(ImpersonationContextInterface::class)->isActive()
+            || $this->container->make(ImpersonationSafetyNet::class)->isEngaged();
+    }
+
+    /**
+     * The field of an actor that does not hold, null when every one does.
+     */
+    private function invalidActorField(UsageActorDTO $actor, string $url): ?string
+    {
+        if ($actor->pseudonym !== null && preg_match('/^[0-9a-f]{'.AnalyticsPseudonymInterface::LENGTH.'}$/D', $actor->pseudonym) !== 1) {
+            return 'pseudonym';
+        }
+
+        if ($actor->audience !== UsageActorDTO::SYSTEM_AUDIENCE && ! AnalyticsAudience::tryFrom($actor->audience) instanceof AnalyticsAudience) {
+            return 'audience';
+        }
+
+        if (! UsagePagePath::isClean($url) || ($actor->panel && ! UsagePagePath::isPanel($url))) {
+            return 'url';
+        }
+
+        return null;
     }
 
     /**
@@ -136,7 +194,7 @@ final readonly class QueuedUsagePublisher implements UsagePublisherInterface
     private function warnDropped(UsageEventName $name, array $properties, array $data): void
     {
         foreach (array_keys($properties) as $key) {
-            if (array_key_exists($key, $data) || ($name->isPanel() && $key === 'module')) {
+            if (array_key_exists($key, $data)) {
                 continue;
             }
 
@@ -148,5 +206,13 @@ final readonly class QueuedUsagePublisher implements UsagePublisherInterface
                 'reason' => 'dropped_property',
             ]);
         }
+    }
+
+    private function warnFailure(Throwable $e): void
+    {
+        $this->warnings->warn('publisher|failed|'.$e::class, 'A usage event could not be recorded; it was dropped.', [
+            'reason' => 'failed',
+            'exception' => $e::class,
+        ]);
     }
 }

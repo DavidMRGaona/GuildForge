@@ -1,6 +1,152 @@
 # Usage events
 
-Modules take part in the site's usage analytics ([docs/analytics.md](../analytics.md)) from the browser with `trackUsage()` and `trackFilter()` (`@/utils/analytics`, public API). Nothing here is sent while analytics is off, the page is excluded, the person asks not to be tracked or someone is impersonating.
+Usage analytics (core#942, [installation guide](../analytics.md)) counts visits in the browser. Modules also say what was really used, from the server or from the browser, with **usage events** declared beforehand (core#943): a thread created, a registration confirmed, a filter applied. They end up in Umami next to the visits, so a dashboard can answer «is this used?» even for what happens without visiting a page (from a notice, a mail, the panel) or what a content blocker hides from the browser.
+
+Nothing about a person leaves: no account, email, name, profile address, record id, nor anything anybody wrote. An event carries its name, the properties it declares (closed values, counts in buckets, yes or no) and what the core adds to every event. Analytics is optional per installation and switched on from the panel: while it is off, nothing is queued and nothing is sent, and a module never needs to check.
+
+From the browser, modules send their declared events with `trackUsage()` and say which filter changed with `trackFilter()` (`@/utils/analytics`, public API; see [Filters and search](#filters-and-search)).
+
+## Catalogue
+
+Declare every event the module sends in its service provider:
+
+```php
+use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
+use App\Application\Analytics\DTOs\UsagePropertyDTO;
+use App\Domain\Analytics\Enums\UsageEventSource;
+
+public function registerUsageEvents(): array
+{
+    return [
+        new UsageEventDefinitionDTO('forum.thread.created', 'Hilo creado', [
+            'kind' => UsagePropertyDTO::choice(['free', 'game', 'campaign']),
+            'replies' => UsagePropertyDTO::bucket(),
+            'first' => UsagePropertyDTO::boolean(),
+        ]),
+        new UsageEventDefinitionDTO('forum.reply.quoted', 'Cita usada', [], UsageEventSource::Browser),
+    ];
+}
+```
+
+**Names** are `<module>.<thing>.<verb>`: the module's own name (kebab-case), then the thing and what happened to it (snake_case or kebab-case, `[a-z0-9]`), 50 characters at most (Umami's limit). The verb in the past: `created`, `confirmed`, `applied`. The core's events start with `core.`; `panel.` belongs to the [panel's automatic events](#panel-events) and nobody declares it. Dashboards and reports are built on names, so **renaming an event is a change of API**: say so in the module's changelog, and prefer a new event to a changed meaning.
+
+**Label**: what it counts, in Spanish, for whoever builds dashboards. Never sent.
+
+**Properties**, up to 10, keys of `[a-z][a-z0-9_]` (40 characters at most), each with its type:
+
+| Type | Declared with | What leaves |
+|---|---|---|
+| Closed values | `UsagePropertyDTO::choice(['a', 'b'])` or `::choice(SomeEnum::class)` | One of the values (`[a-z0-9]` words joined by `-` or `_`, 50 at most per event). A backed enum's case may be passed as it is. |
+| Count | `UsagePropertyDTO::bucket()` | Its bucket: `0`, `1`, `2-5`, `6-20` or `21+`. Pass the integer; the core turns it into the bucket. |
+| Yes or no | `UsagePropertyDTO::boolean()` | `true` or `false` |
+
+Two more types are the core's alone: `key()` (a closed key of `[a-z0-9][a-z0-9_.:-]`, 50 at most, such as a filter, its value or a panel resource) and `text()` (a short text cut to 50 characters, for a search term the page already filtered; never one with `@`, `://`, seven digits or more, or a word of 20 characters or more, on the server and in the browser). A module declaring them is left out.
+
+**Source**: where the event may be sent from, `UsageEventSource::Server` (the default), `Browser` or `Both`. The browser only gets the names and properties declared for it.
+
+**Added to every event** (no event declares them, and whatever a caller passes under these keys is ignored): `module` (the event's owner; for the panel, the module owning the page), `audience` (`guest`, `member`, `socio`, `staff`, or `system` for the system's own: `system` is not one of the visitors' audiences, `AnalyticsAudience`), `origin` (`person`, `staff` from the panel, `system` from a job or a command nobody started from a page) and, in the browser, `page` (the Inertia component). In the browser they always come from the page being measured, never from the caller.
+
+**What is left out**: a definition with an invalid name, one of another owner, an invalid label, a reserved or invalid key, a core-only type or invalid choices, and a name declared twice (both copies). Each is warned once a day in the log (`analytics:warned:`), naming the module, the reason and the name when it is one, never the label. Check them in the module's suite with the [test helper](#test-helper).
+
+### The core's events
+
+| Event | Source | Properties | What |
+|---|---|---|---|
+| `core.page.viewed` | browser | none | Sent with every visit, site and panel (Umami keeps no data on a visit), with the automatic `module`, `page`, `audience` and `origin` |
+| `core.filter.applied` | browser | `filter`, `value` (keys) | A filter applied on a list (core#944); keys of the closed lists each page declares, `set` for an open value, `none` when cleared |
+| `core.search.performed` | browser | `scope` (key), `results_bucket`, `length_bucket` (counts), `term` (short text) | A search of the site (core#944); `term` only when it passes the server's rule (no `@`, not many digits), cut, and the catalogue's own |
+
+`core.*` and `panel.*` events are the core's alone: the public `trackUsage()` refuses them, and the core sends its own through `recordUsage()` (`@/utils/analytics/tracker`, not part of the public API). Before core#943 the visit's event was called `page`; there is no exception to the naming rule.
+
+## Publisher
+
+From the server, record a declared event with `UsagePublisherInterface` (`App\Application\Analytics\Services`):
+
+```php
+public function __construct(private UsagePublisherInterface $usage) {}
+
+$this->usage->record('forum.thread.created', ['kind' => 'free', 'replies' => 0]);
+```
+
+- **After the commit.** Recorded inside a transaction, the event waits for it; a rollback drops it. Outside one, it is kept at once.
+- **Queued, in batches.** The events a request, a command or a queued job commits are sent together once it ends, by one queued job (`SendUsageEventsJob`) to Umami's `/api/batch`. The job asks again whether analytics is on before sending: switched off meanwhile, what is left is dropped. A failure of Umami never reaches a page.
+- **Never throws.** A module never wraps it in `try`.
+- **Nothing while impersonating**, in either mode, nor inside the impersonation's safety net, **nor for a request that asked not to be tracked** (`DNT: 1` or `Sec-GPC: 1`), **nor while analytics is off**.
+- **Only what is declared.** An undeclared event never leaves (warned once a day by name); an undeclared property, or a value that does not fit its type, is dropped (warned by key, never by value). `panel.*` names are refused: only the core's panel recorder publishes them.
+- **Nothing taken on trust.** Like the real-time messages, the publisher checks every event's actor again: a pseudonym of the pseudonym's format, a known audience (or `system`) and a clean address. An event whose actor does not hold is dropped, warned by the field that failed, never its value.
+- **Resolved per call.** The publisher asks for the settings, the impersonation and the batch of the current request or job on every call, so keeping it in a singleton (a queue worker runs many jobs) never sends to an old batch.
+- **Who.** From a request: the pseudonym and the audience the browser's tracker uses that day (so server and browser events of one browser can be followed together), origin `person`, or `staff` from the panel. A page that is never measured (private messages, account settings…) is never named: the event leaves with its module's fixed address.
+- **Address.** The page the person was on: the page itself for a visit, the page a Livewire call was made on, and for a form sent to another address (an Inertia `POST`, `PUT` or `DELETE`) the page of the same site it was sent from (`Referer`), or the address it was sent to without one. It is cleaned with the browser's very rule: no query, `/miembros/*` for public profiles, any segment that is digits alone, a UUID, a long hexadecimal string or a long mixed-case code as `*`. A panel page goes as its route (`/admin/events/{record}/edit`). A page never measured (by its path or its route's name), a job or a command gives the module's fixed address `/_server/<module>`.
+
+### From a queued job or a command
+
+A job runs without the request. Capture who the request was when queueing, and record with it:
+
+```php
+// In the request
+SendWelcomeJob::dispatch($userId, $this->usage->currentActor());
+
+// In the job
+$this->usage->record('forum.welcome.sent', [], $this->actor);
+```
+
+`UsageActorDTO` holds plain values (pseudonym, audience, origin, address), so it travels in the job. Only take it from `currentActor()`: never build one (its constructors are the core's), since the publisher refuses any it did not make. A request that asked not to be tracked, or an impersonation, gives an actor nothing is recorded for, later included. Without an actor, a job or a command (a console process with no request) records as the **system**: no pseudonym, origin and audience `system`. Use that only for what the system does on its own (a waiting list moved by the scheduler). A web request is never the system, not even one no route answers.
+
+### Where events go
+
+Events go to the site's Umami website. The panel's (automatic ones, and those a module records while the team works in the panel) go to the panel's website while the panel is measured (`UMAMI_PANEL_WEBSITE_ID` and **Medir también el panel**); otherwise to the site's, with the audience `staff`.
+
+The server sends with a fixed browser User-Agent (Umami records nothing for one its bot check flags) and never the person's address or User-Agent, so Umami sees the server: see [Server events in Umami](../analytics.md#server-events-in-umami). Each event carries the time it was recorded.
+
+## Panel events
+
+Every resource and page of the panel, the core's and the modules', is counted without any work of the module:
+
+| Event | When | `action` |
+|---|---|---|
+| `panel.<resource>.created` | A record created from its create page or a `create` action | `create` |
+| `panel.<resource>.updated` | A record saved from its edit page or an `edit` action | `save`, `edit` |
+| `panel.<resource>.deleted` | A `delete` or `forceDelete` action, of a row, the header or in bulk | `delete`, `force-delete` |
+| `panel.<resource>.restored` | A `restore` action | `restore` |
+| `panel.<resource>.action` | Any other named action (header, row or bulk) once it has run | its name in kebab-case (`reset-two-factor`) |
+
+Properties: `module` (the module owning the resource or page), `resource` and `action`. Never the record, its id or its data.
+
+`<resource>` comes from the class: a resource without `Resource` (`EventResource` → `event`, `KnowledgeGuideResource` → `knowledge-guide`), a page without `Page` (`SiteSettings` → `site-settings`, `ModulesPage` → `modules`), a relation manager without `RelationManager` (`PhotosRelationManager` → `photos`), a widget without `Widget`. **Renaming a resource or a page class renames its events.** Two modules may have classes with the same name: tell them apart with `module`.
+
+They are heard from Filament's own events, once an action completes: an action that halts, fails validation, or is refused while only looking at someone else's account is never counted, nor one whose transaction rolls back, and opening or drawing a page counts nothing (that is the panel's visit). Actions of a form's fields (adding, deleting or moving a repeater's or a builder's items, the rich editor's toolbar, a select's «create option») are not counted either: they change nothing until the form is saved, and saving counts. «Create another» counts one creation. Name actions with care: the name is what dashboards show.
+
+## Test helper
+
+Module suites use the trait `Tests\Support\Analytics\InteractsWithUsageEvents`:
+
+```php
+use Tests\Support\Analytics\InteractsWithUsageEvents;
+
+final class ForumUsageEventsTest extends ModuleTestCase
+{
+    use InteractsWithUsageEvents;
+
+    public function test_the_declarations_are_valid(): void
+    {
+        $this->assertUsageEventsAreValid(new ForumServiceProvider($this->app));
+    }
+
+    public function test_creating_a_thread_is_counted(): void
+    {
+        $usage = $this->fakeUsageEvents();
+
+        // … create a thread …
+
+        $usage->assertRecorded('forum.thread.created', ['kind' => 'free']);
+        $usage->assertNothingUndeclared();
+    }
+}
+```
+
+- `assertUsageEventsAreValid($provider)` fails with the reason a definition would be left out, or when a name is declared twice.
+- `fakeUsageEvents()` installs `FakeUsagePublisher`: it keeps what would leave (after the commit, with the catalogue's cleaning) instead of queueing it. `assertRecorded($name, $properties = null, $times = 1)` compares the cleaned properties (without the automatic ones), `assertNotRecorded()`, `assertNothingRecorded()`, `assertNothingUndeclared()` (an event recorded without a declaration), `recorded()`.
+- The module's declarations must be in the catalogue: they are once the module is enabled in the test.
 
 ## Filters and search
 

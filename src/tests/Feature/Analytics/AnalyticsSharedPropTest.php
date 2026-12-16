@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Tests\Feature\Analytics;
 
 use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
+use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
+use App\Application\Analytics\DTOs\UsagePropertyDTO;
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
+use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Analytics\Enums\UsageEventSource;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Infrastructure\Analytics\AnalyticsBrowserConfig;
@@ -70,6 +74,27 @@ final class AnalyticsSharedPropTest extends TestCase
         app(AnalyticsSettingsServiceInterface::class)->save(new AnalyticsSettingsDTO(enabled: true, captureErrors: false));
         $this->app->forgetScopedInstances();
         $this->assertFalse($this->captureErrors());
+    }
+
+    public function test_the_browser_gets_the_events_it_may_send(): void
+    {
+        $this->enableAnalytics();
+        app(UsageEventCatalogInterface::class)->registerMany([
+            new UsageEventDefinitionDTO('example.reply.clicked', 'Navegador', ['where' => UsagePropertyDTO::choice(['top'])], UsageEventSource::Browser),
+            new UsageEventDefinitionDTO('example.thread.created', 'Servidor'),
+        ], 'example');
+
+        $response = $this->get('/');
+        $response->assertOk();
+        $json = (string) json_encode($response->viewData('page')['props']['analytics'] ?? null);
+        $analytics = json_decode($json, true);
+
+        $this->assertIsArray($analytics);
+        $this->assertSame([], $analytics['events']['core.page.viewed']);
+        $this->assertSame(['where' => ['type' => 'choice', 'choices' => ['top']]], $analytics['events']['example.reply.clicked']);
+        $this->assertArrayNotHasKey('example.thread.created', $analytics['events']);
+        // Objects for the browser, even when empty
+        $this->assertStringContainsString('"core.page.viewed":{}', $json);
     }
 
     public function test_nothing_without_the_installation(): void

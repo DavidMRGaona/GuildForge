@@ -25,6 +25,7 @@ vi.mock(
 const {
     beforeSend,
     fullNavigation,
+    recordUsage,
     reportError,
     resetUsageAnalyticsForTests,
     startUsageAnalytics,
@@ -51,6 +52,22 @@ const CONFIG: AnalyticsSharedProps = {
     captureErrors: true,
     excludedPaths: ['/perfil', '/mensajes/*'],
     groupedPaths: ['/miembros/*'],
+    events: {
+        'core.page.viewed': {},
+        'core.search.more': {},
+        'core.search.performed': {
+            scope: { type: 'key' },
+            results_bucket: { type: 'bucket' },
+            term: { type: 'text', maxLength: 50 },
+        },
+        'forum.thread.followed': { category: { type: 'choice', choices: ['rol', 'wargames'] } },
+        'forum.post.shared': {
+            replies: { type: 'bucket' },
+            first: { type: 'boolean' },
+            term: { type: 'text', maxLength: 10 },
+            resource: { type: 'key' },
+        },
+    },
 };
 
 /**
@@ -205,10 +222,15 @@ describe('usage analytics tracker', () => {
         });
         expect(sent[1]?.payload.name).toBeUndefined();
         expect(sent[2]?.payload).toMatchObject({
-            name: 'page',
+            name: 'core.page.viewed',
             url: '/foro/hilos',
             title: 'Forum/Threads/Index',
-            data: { module: 'forum', page: 'Forum/Threads/Index', audience: 'member' },
+            data: {
+                module: 'forum',
+                page: 'Forum/Threads/Index',
+                audience: 'member',
+                origin: 'person',
+            },
         });
     });
 
@@ -266,31 +288,82 @@ describe('usage analytics tracker', () => {
         expect(beforeSend('performance', { url: '/eventos' })).toBe(false);
         expect(beforeSend('error', { url: '/eventos' })).toBe(false);
         expect(beforeSend('event', { name: 'bad name with spaces' })).toBe(false);
-        expect(beforeSend('event', { name: 'x' })).toMatchObject({
+        expect(beforeSend('event', { name: 'core.search.more' })).toMatchObject({
             url: '/eventos',
             title: 'Events/Index',
         });
 
         navigate('/perfil', 'Profile/Show', null);
-        expect(beforeSend('event', { name: 'x' })).toBe(false);
+        expect(beforeSend('event', { name: 'core.search.more' })).toBe(false);
     });
 
-    it('keeps event data flat and short', () => {
+    it('lets only events the catalogue declares for the browser through', () => {
+        navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+
+        expect(beforeSend('event', { name: 'forum.thread.created' })).toBe(false);
+        expect(beforeSend('event', { name: 'page' })).toBe(false);
+        expect(beforeSend('event', { name: 'toString' })).toBe(false);
+        expect(beforeSend('event', { name: '__proto__' })).toBe(false);
+    });
+
+    it('keeps only declared properties that fit their type, and the page ones', () => {
         navigate('/eventos', 'Events/Index', CONFIG, 'initial');
 
         const result = beforeSend('event', {
-            name: 'x',
+            name: 'forum.post.shared',
             data: {
-                ok: 'a'.repeat(300),
-                n: 2,
-                b: true,
-                nested: { a: 1 },
-                'bad key!': 'x',
-                nan: Number.NaN,
+                replies: 7,
+                first: 'yes',
+                term: '  hola\u202E  mundo de los juegos ',
+                resource: 'Bad Key',
+                email: 'ana@example.org',
+                module: 'forum',
+                page: 'Forum/Index',
+                audience: 'member',
+                origin: 'person',
             },
         });
 
-        expect(result && result.data).toEqual({ ok: 'a'.repeat(100), n: 2, b: true });
+        expect(result && result.data).toEqual({
+            replies: '6-20',
+            term: 'hola mundo',
+            module: 'core',
+            page: 'Events/Index',
+            audience: 'member',
+            origin: 'person',
+        });
+    });
+
+    it('takes the page, module, audience and origin from the measured page, never the caller', () => {
+        navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+
+        const event = beforeSend('event', {
+            name: 'core.search.more',
+            data: { module: 'evil', page: 'Ana García', audience: 'staff', origin: 'system' },
+        });
+        const identify = beforeSend('identify', {
+            id: 'a'.repeat(32),
+            data: { audience: 'staff' },
+        });
+
+        expect(event && event.data).toEqual({
+            module: 'core',
+            page: 'Events/Index',
+            audience: 'member',
+            origin: 'person',
+        });
+        expect(identify && identify.data).toEqual({ audience: 'member' });
+    });
+
+    it('keeps nothing but the audience on an identify call', () => {
+        navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+
+        const result = beforeSend('identify', {
+            id: 'a'.repeat(32),
+            data: { audience: 'member', email: 'ana@example.org' },
+        });
+
+        expect(result && result.data).toEqual({ audience: 'member' });
     });
 
     it('lets modules track a use with the page they are on', async () => {
@@ -305,7 +378,75 @@ describe('usage analytics tracker', () => {
         expect(sent[0]?.payload).toMatchObject({
             name: 'forum.thread.followed',
             url: '/foro',
-            data: { category: 'rol', module: 'forum', page: 'Forum/Index', audience: 'member' },
+            data: {
+                category: 'rol',
+                module: 'forum',
+                page: 'Forum/Index',
+                audience: 'member',
+                origin: 'person',
+            },
+        });
+    });
+
+    it('leaves the core and the panel events to the core', async () => {
+        navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+        await settle();
+        sent.length = 0;
+
+        trackUsage('core.search.performed', { scope: 'all', term: 'lo que alguien escribió' });
+        trackUsage('panel.tag.created');
+        await settle();
+        expect(sent).toHaveLength(0);
+
+        recordUsage('core.search.performed', {
+            scope: 'all',
+            results_bucket: 3,
+            term: 'warhammer',
+        });
+        await settle();
+        expect(sent[0]?.payload.data).toMatchObject({
+            scope: 'all',
+            results_bucket: '2-5',
+            term: 'warhammer',
+        });
+    });
+
+    it('never lets a search term that may name someone through', async () => {
+        navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+        await settle();
+        sent.length = 0;
+
+        for (const term of [
+            'ana@example.org',
+            'llamar al 6001234567',
+            'https://example.org',
+            'Ab3dEfGhIjKlMnOpQrStUv',
+        ]) {
+            recordUsage('core.search.performed', { scope: 'all', term });
+        }
+        await settle();
+
+        expect(sent).toHaveLength(4);
+        for (const entry of sent) {
+            expect(entry.payload.data).not.toHaveProperty('term');
+        }
+    });
+
+    it('drops an undeclared use and undeclared values', async () => {
+        navigate('/foro', 'Forum/Index', CONFIG, 'initial');
+        await settle();
+        sent.length = 0;
+
+        trackUsage('forum.thread.unknown', { category: 'rol' });
+        trackUsage('forum.thread.followed', { category: 'Ana García', email: 'ana@example.org' });
+        await settle();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]?.payload.data).toEqual({
+            module: 'forum',
+            page: 'Forum/Index',
+            audience: 'member',
+            origin: 'person',
         });
     });
 
@@ -472,7 +613,7 @@ describe('usage analytics tracker', () => {
             await settle();
             sent.length = 0;
 
-            trackUsage('core.search.more');
+            trackUsage('forum.thread.followed');
             await settle();
 
             expect(sent[0]?.payload).toMatchObject({ data: { audience: 'guest' } });
@@ -485,7 +626,7 @@ describe('usage analytics tracker', () => {
             await settle();
             sent.length = 0;
 
-            trackUsage('core.search.more');
+            trackUsage('forum.thread.followed');
             await settle();
 
             expect(sent.filter((entry) => entry.payload.name === undefined)).toHaveLength(0);

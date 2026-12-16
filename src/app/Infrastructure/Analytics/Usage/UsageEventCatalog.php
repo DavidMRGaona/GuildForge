@@ -113,8 +113,8 @@ final class UsageEventCatalog implements UsageEventCatalogInterface
                 default => null,
             },
             UsagePropertyType::Boolean => is_bool($value) ? $value : null,
-            UsagePropertyType::Text => is_string($value) && ($text = UsageEventRule::shortText($value, $property->maxLength)) !== '' ? $text : null,
-            UsagePropertyType::Key => is_string($value) && UsageEventRule::isWord($value) ? $value : null,
+            UsagePropertyType::Text => is_string($value) && ($text = UsageEventRule::shortText($value, $property->maxLength)) !== '' && UsageEventRule::isSafeText($text) ? $text : null,
+            UsagePropertyType::Key => is_string($value) && UsageEventRule::isKey($value) ? $value : null,
         };
     }
 
@@ -225,7 +225,7 @@ final class UsageEventCatalog implements UsageEventCatalogInterface
             return false;
         }
 
-        return array_all($choices, fn ($choice) => UsageEventRule::isWord($choice));
+        return array_all($choices, fn ($choice) => UsageEventRule::isChoice($choice));
     }
 
     private function panelDefinition(string $name): ?UsageEventDefinitionDTO

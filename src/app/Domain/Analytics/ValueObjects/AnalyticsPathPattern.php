@@ -143,8 +143,8 @@ final readonly class AnalyticsPathPattern
     /**
      * A segment that is an id or a token rather than words: digits alone, a UUID, a long
      * hexadecimal string, or a long opaque one mixing digits, capitals and small letters (slugs are
-     * written in small letters). The browser's tracker writes the same ones as `*`
-     * (resources/js/utils/analytics/paths.ts), except digits alone, which a visit's address keeps.
+     * written in small letters). The browser's tracker and usage events write the same ones as `*`
+     * (resources/js/utils/analytics/paths.ts, UsagePagePath).
      */
     public static function looksLikeIdentifier(string $segment): bool
     {

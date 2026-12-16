@@ -11,6 +11,7 @@ use App\Domain\Analytics\Enums\UsageEventSource;
 /**
  * The core's own usage events (core#943). The browser's tracker sends `core.page.viewed` with every
  * visit (Umami keeps no data on a visit); the filters and the site search send theirs (core#944).
+ * `core.*` events are the core's alone: the public `trackUsage()` refuses them.
  */
 final class CoreUsageEvents
 {
@@ -29,18 +30,20 @@ final class CoreUsageEvents
             new UsageEventDefinitionDTO(
                 'core.filter.applied',
                 'Filtro aplicado en un listado',
-                // Values of the closed lists each page declares (core#944)
-                ['filter' => UsagePropertyDTO::text(), 'value' => UsagePropertyDTO::text()],
+                // Keys of the closed lists each page declares (core#944); `set` for an open value, `none` cleared
+                ['filter' => UsagePropertyDTO::key(), 'value' => UsagePropertyDTO::key()],
                 UsageEventSource::Browser,
             ),
             new UsageEventDefinitionDTO(
                 'core.search.performed',
                 'Búsqueda en el sitio',
                 [
-                    'scope' => UsagePropertyDTO::text(),
+                    'scope' => UsagePropertyDTO::key(),
                     'results_bucket' => UsagePropertyDTO::bucket(),
-                    'length_bucket' => UsagePropertyDTO::bucket(),
-                    // Already filtered and cut by the page (core#944): never one with `@` or many digits
+                    // Characters of the query, in the search's own ranges (core#944)
+                    'length_bucket' => UsagePropertyDTO::choice(['1-2', '3-5', '6-10', '11-20', '21+']),
+                    // Already filtered and cut by the page (core#944); the catalogue drops it again with
+                    // `@`, `://`, seven digits or a long word
                     'term' => UsagePropertyDTO::text(),
                 ],
                 UsageEventSource::Browser,

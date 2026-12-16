@@ -26,6 +26,25 @@ final class UsageEventRuleTest extends TestCase
         $this->assertSame('', UsageEventRule::shortText("\xC3\x28"));
     }
 
+    public function test_texts_that_may_name_someone_never_leave(): void
+    {
+        $this->assertTrue(UsageEventRule::isSafeText('warhammer 40k'));
+        $this->assertTrue(UsageEventRule::isSafeText('torneo 2026'));
+        foreach (['ana@example.org', 'llamar al 600123456', 'https://example.org', 'Ab3dEfGhIjKlMnOpQrStUv'] as $unsafe) {
+            $this->assertFalse(UsageEventRule::isSafeText($unsafe), $unsafe);
+        }
+    }
+
+    public function test_keys_are_closed_codes(): void
+    {
+        foreach (['set', 'none', 'game_system', 'category:rol', 'dnd-5e', 'v1.2'] as $key) {
+            $this->assertTrue(UsageEventRule::isKey($key), $key);
+        }
+        foreach (['', 'Rol', '-rol', 'dos palabras', 'ana@example.org', str_repeat('a', 51)] as $key) {
+            $this->assertFalse(UsageEventRule::isKey($key), $key);
+        }
+    }
+
     public function test_names_are_owner_thing_and_verb(): void
     {
         $name = UsageEventName::tryFrom('game-tables.session_seat.taken');

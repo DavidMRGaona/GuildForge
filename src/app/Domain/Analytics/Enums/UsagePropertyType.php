@@ -18,10 +18,10 @@ enum UsagePropertyType: string
 
     case Boolean = 'boolean';
 
-    /** A short text cut to its length; the core's own events only (a search term already filtered) */
+    /** A short text cut to its length, never one with `@`, `://`, seven digits or a long word; the core's own events only (a search term already filtered) */
     case Text = 'text';
 
-    /** A code name such as a panel resource or action (`[a-z0-9]` words); the core's own events only */
+    /** A closed key such as a filter, its value or a panel resource (`[a-z0-9][a-z0-9_.:-]`); the core's own events only */
     case Key = 'key';
 
     public function isCoreOnly(): bool

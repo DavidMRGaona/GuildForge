@@ -9,6 +9,7 @@ use App\Application\Analytics\Services\AnalyticsPseudonymInterface;
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Analytics\Services\AnalyticsVisitorInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
+use App\Application\Analytics\Services\PanelUsagePublisherInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageEventSenderInterface;
 use App\Application\Analytics\Services\UsagePublisherInterface;
@@ -73,6 +74,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
         });
         $this->app->scoped(UsageEventBuffer::class);
         $this->app->bind(UsagePublisherInterface::class, QueuedUsagePublisher::class);
+        $this->app->bind(PanelUsagePublisherInterface::class, QueuedUsagePublisher::class);
         $this->app->bind(UsageEventSenderInterface::class, UmamiUsageSender::class);
     }
 

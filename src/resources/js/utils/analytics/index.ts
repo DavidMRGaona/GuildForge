@@ -8,12 +8,19 @@ import { recordFilter, recordUsage } from './tracker';
 export type { AnalyticsAudience, UsageEventData } from '@/types/analytics';
 
 /**
- * Records a use of something on the current page: a name of `[A-Za-z0-9_.:-]`, up to 50
- * characters, and flat data of short texts, numbers and booleans, never anything somebody wrote.
- * The page's module, component and audience go with it. Does nothing while the page is not
- * measured (analytics off, excluded page, «do not track», impersonating) or Umami cannot load.
+ * Records a use of something on the current page: an event the module declares for the browser
+ * with `registerUsageEvents()` (core#943), `<module>.<thing>.<verb>`, and its declared properties
+ * (closed values, counts, yes/no). Anything undeclared is dropped, and so is any `core.*` or
+ * `panel.*` event: those are the core's alone. The page's module, component,
+ * audience and origin go with it. Does nothing while the page is not measured (analytics off,
+ * excluded page, «do not track», impersonating) or Umami cannot load.
  */
 export function trackUsage(name: string, data: UsageEventData = {}): void {
+    // The core's and the panel's events are sent by the core alone
+    if (name.startsWith('core.') || name.startsWith('panel.')) {
+        return;
+    }
+
     recordUsage(name, data);
 }
 

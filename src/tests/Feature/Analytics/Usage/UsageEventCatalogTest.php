@@ -157,6 +157,8 @@ final class UsageEventCatalogTest extends TestCase
             'resource' => 'Knowledge Guide',
         ]));
 
+        $this->assertSame([], $this->catalog->clean($definition, ['term' => 'ana@example.org']));
+        $this->assertSame(['resource' => 'category:rol'], $this->catalog->clean($definition, ['resource' => 'category:rol']));
         $this->assertSame(['count' => '21+'], $this->catalog->clean($definition, ['count' => '21+']));
         $this->assertSame(['count' => '0'], $this->catalog->clean($definition, ['count' => 0]));
         $this->assertSame([], $this->catalog->clean($definition, ['count' => 2.5]));

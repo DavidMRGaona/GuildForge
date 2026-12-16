@@ -27,7 +27,23 @@ export interface AnalyticsSharedProps {
      * null for an open filter. Absent when the page declares none.
      */
     filters?: Record<string, string[] | null>;
+    /**
+     * The usage events the browser may send (core#943), by name, with the properties each may
+     * carry: anything else is dropped before it leaves
+     */
+    events: UsageEventCatalog;
 }
+
+/** What a declared property may hold (core#943) */
+export type UsagePropertyRule =
+    | { type: 'choice'; choices: string[] }
+    | { type: 'bucket' }
+    | { type: 'boolean' }
+    | { type: 'text'; maxLength: number }
+    | { type: 'key' };
+
+/** Declared usage events, by name, with their properties by key */
+export type UsageEventCatalog = Record<string, Record<string, UsagePropertyRule>>;
 
 export type AnalyticsAudience = 'guest' | 'member' | 'socio' | 'staff';
 

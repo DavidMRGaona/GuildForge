@@ -26,16 +26,22 @@ use App\Filament\Resources\TagResource\Pages\ListTags;
 use App\Infrastructure\Analytics\Usage\SendUsageEventsJob;
 use App\Infrastructure\Analytics\Usage\UsageEventBuffer;
 use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Impersonation\SafetyNet\ImpersonationSafetyNet;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\Support\Analytics\EnablesAnalytics;
 use Tests\Support\Analytics\ExampleModule\Filament\Pages\ExampleToolsPage;
+use Tests\Support\Analytics\ExampleModule\Filament\Resources\ExampleThingResource;
+use Tests\Support\Analytics\ExampleModule\Filament\Resources\ExampleThingResource\Pages\ListExampleThings;
+use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\TestCase;
 
 /**
@@ -45,6 +51,7 @@ use Tests\TestCase;
 final class PanelUsageEventsTest extends TestCase
 {
     use EnablesAnalytics;
+    use InteractsWithModulePanel;
     use LazilyRefreshDatabase;
 
     protected function setUp(): void
@@ -159,6 +166,61 @@ final class PanelUsageEventsTest extends TestCase
         $this->switchAnalytics(false);
 
         Livewire::test(CreateTag::class)->fillForm(['name' => 'Rol', 'slug' => 'rol'])->call('create');
+
+        $this->assertCount(0, $this->events());
+    }
+
+    public function test_creating_another_counts_once(): void
+    {
+        Livewire::test(CreateTag::class)->fillForm(['name' => 'Rol', 'slug' => 'rol'])->call('createAnother')->assertHasNoFormErrors();
+
+        $this->assertSame(['panel.tag.created'], array_map(static fn (UsageEventDTO $event): string => $event->name, $this->events()));
+    }
+
+    public function test_a_repeaters_own_actions_count_nothing(): void
+    {
+        $page = Livewire::test(ExampleToolsPage::class);
+        $items = array_keys((array) $page->get('data.items'));
+
+        $page->callAction(TestAction::make('add')->schemaComponent('items', 'form'))
+            ->callAction(TestAction::make('delete')->schemaComponent('items', 'form')->arguments(['item' => $items[0]]));
+
+        $this->assertCount(0, $this->events());
+    }
+
+    public function test_a_module_resource_is_counted_under_its_module(): void
+    {
+        $this->enableExampleModule();
+        $this->registerOnAdminPanel([ExampleThingResource::class]);
+        $tag = TagModel::factory()->create();
+
+        Livewire::test(ListExampleThings::class)->callTableAction(DeleteAction::class, $tag);
+
+        $events = $this->events();
+        $this->assertCount(1, $events);
+        $this->assertSame('panel.example-thing.deleted', $events[0]->name);
+        $this->assertSame('example', $events[0]->data['module']);
+        $this->assertSame('/admin/example-things', $events[0]->url);
+    }
+
+    public function test_an_action_whose_transaction_rolls_back_counts_nothing(): void
+    {
+        DB::beginTransaction();
+        Livewire::test(ExampleToolsPage::class)->callAction('archiveAll')->assertSet('archived', 1);
+        DB::rollBack();
+
+        $this->assertCount(0, $this->events());
+    }
+
+    public function test_looking_as_someone_else_with_the_safety_net_counts_nothing(): void
+    {
+        $admin = auth()->user();
+        $this->assertInstanceOf(UserModel::class, $admin);
+        $editor = UserModel::factory()->editor()->create();
+        app(ImpersonationContext::class)->activate($admin, $editor, ImpersonationMode::ReadOnly, 'log-id');
+        $this->app->make(ImpersonationSafetyNet::class)->engage();
+
+        Livewire::test(ExampleToolsPage::class)->callAction('archiveAll')->assertSet('archived', 0);
 
         $this->assertCount(0, $this->events());
     }

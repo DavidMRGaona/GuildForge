@@ -124,6 +124,8 @@ final class PanelUsageAnalyticsTest extends TestCase
         $this->assertSame('EventResource/EditEvent', $config['page'] ?? null);
         $this->assertSame('core', $config['module'] ?? null);
         $this->assertSame('staff', $config['audience'] ?? null);
+        $this->assertArrayHasKey('core.page.viewed', (array) ($config['events'] ?? []));
+        $this->assertStringContainsString("umami.track('core.page.viewed'", $html);
         $this->assertStringNotContainsString($event->id, $this->analyticsScriptOf($html));
         $this->assertStringNotContainsString($event->title, $this->analyticsScriptOf($html));
     }

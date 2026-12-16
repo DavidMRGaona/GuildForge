@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\Analytics;
 
-use App\Application\Analytics\Services\UsagePublisherInterface;
+use App\Application\Analytics\Services\PanelUsagePublisherInterface;
 use App\Domain\Analytics\UsageEventRule;
 use App\Infrastructure\Analytics\ClassModuleOwner;
-use App\Infrastructure\Analytics\Usage\RequestUsageActor;
+use App\Infrastructure\Analytics\Usage\UsagePagePath;
 use Filament\Actions\Action;
 use Filament\Pages\BasePage;
 use Filament\Pages\Page;
@@ -49,9 +49,9 @@ final readonly class PanelUsageRecorder
     private const int MAX_RESOURCE_LENGTH = UsageEventRule::MAX_NAME_LENGTH - 15;
 
     public function __construct(
-        private UsagePublisherInterface $publisher,
+        private PanelUsagePublisherInterface $publisher,
         private ClassModuleOwner $owners,
-        private RequestUsageActor $actors,
+        private UsagePagePath $paths,
         private Request $request,
         private Auth $auth,
         private LoggerInterface $logger,
@@ -61,7 +61,9 @@ final readonly class PanelUsageRecorder
     {
         try {
             $name = $action->getName();
-            if (! is_string($name) || $name === '') {
+            // Actions of a form's fields (a repeater's add, delete or move, an editor's toolbar, a
+            // select's «create option») change nothing until the form is saved, which counts
+            if (! is_string($name) || $name === '' || $action->getSchemaComponent() instanceof \Filament\Schemas\Components\Component) {
                 return;
             }
 
@@ -118,11 +120,13 @@ final readonly class PanelUsageRecorder
                 return;
             }
 
-            $this->publisher->record('panel.'.$resource.'.'.$verb, [
-                'resource' => $resource,
-                'action' => self::actionName($action),
-                'module' => $this->owners->moduleOf($subject),
-            ], $this->publisher->currentActor()->inPanel($this->addressOf($component)));
+            $this->publisher->recordPanel(
+                $resource,
+                $verb,
+                self::actionName($action),
+                $this->owners->moduleOf($subject),
+                $this->addressOf($component),
+            );
         } catch (Throwable $e) {
             $this->logger->warning('A panel action could not be counted', ['exception' => $e::class]);
         }
@@ -136,7 +140,7 @@ final readonly class PanelUsageRecorder
     {
         if ($component instanceof Page) {
             try {
-                $address = $this->actors->panelRouteAddress($component::getRouteName());
+                $address = $this->paths->panelRoute($component::getRouteName());
                 if ($address !== null) {
                     return $address;
                 }
@@ -147,7 +151,7 @@ final readonly class PanelUsageRecorder
 
         $path = Livewire::isLivewireRequest() ? (string) Livewire::originalPath() : $this->request->path();
 
-        return $this->actors->panelAddress('/'.ltrim((string) parse_url('/'.ltrim($path, '/'), PHP_URL_PATH), '/'));
+        return $this->paths->panel(UsagePagePath::normalise($path) ?? '/');
     }
 
     private function isPanelComponent(Component $component): bool

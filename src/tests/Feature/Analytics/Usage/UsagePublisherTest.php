@@ -8,20 +8,28 @@ use App\Application\Analytics\DTOs\UsageActorDTO;
 use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
 use App\Application\Analytics\DTOs\UsageEventDTO;
 use App\Application\Analytics\DTOs\UsagePropertyDTO;
+use App\Application\Analytics\Services\AnalyticsVisitorInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Domain\Analytics\Enums\UsageEventSource;
+use App\Domain\Analytics\Enums\UsageOrigin;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Infrastructure\Analytics\Usage\RequestUsageActor;
 use App\Infrastructure\Analytics\Usage\SendUsageEventsJob;
 use App\Infrastructure\Analytics\Usage\UsageEventBuffer;
+use App\Infrastructure\Analytics\Usage\UsagePagePath;
 use App\Infrastructure\Impersonation\SafetyNet\ImpersonationSafetyNet;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Tests\Support\Analytics\EnablesAnalytics;
 use Tests\TestCase;
@@ -288,6 +296,92 @@ final class UsagePublisherTest extends TestCase
         $this->flushBuffer();
 
         Queue::assertNothingPushed();
+    }
+
+    public function test_an_actor_the_core_did_not_make_is_refused(): void
+    {
+        $publisher = app(UsagePublisherInterface::class);
+        $madeUp = [
+            UsageActorDTO::measured('ana@example.org', 'member', UsageOrigin::Person, false, '/eventos'),
+            UsageActorDTO::measured(str_repeat('a', 32), 'admin', UsageOrigin::Person, false, '/eventos'),
+            UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos?email=ana@example.org'),
+            UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/perfil'),
+            UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/miembros/ana-garcia'),
+            UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos/0b8e7c2a-5d4e-4f1a-9c3b-2a1d0e9f8c7b'),
+            UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, 'https://example.org/eventos'),
+            UsageActorDTO::measured(str_repeat('a', 32), 'staff', UsageOrigin::Staff, true, '/eventos'),
+        ];
+
+        foreach ($madeUp as $actor) {
+            $publisher->record('example.thing.done', [], $actor);
+        }
+        $publisher->record('example.thing.done', [], UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos/*'));
+        $this->flushBuffer();
+
+        $events = $this->pushedEvents();
+        $this->assertCount(1, $events);
+        $this->assertSame('/eventos/*', $events[0]->url);
+    }
+
+    public function test_nobody_but_the_panel_recorder_publishes_panel_events(): void
+    {
+        app(UsagePublisherInterface::class)->record('panel.tag.created', ['resource' => 'tag', 'action' => 'create', 'module' => 'forum']);
+        $this->flushBuffer();
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_a_publisher_kept_from_an_earlier_request_writes_to_the_current_one(): void
+    {
+        $publisher = app(UsagePublisherInterface::class);
+        app(UsageEventBuffer::class);
+        $this->app->forgetScopedInstances();
+
+        $publisher->record('example.thing.done');
+        $this->flushBuffer();
+
+        $this->assertCount(1, $this->pushedEvents());
+    }
+
+    public function test_a_form_sent_elsewhere_counts_on_the_page_it_was_sent_from(): void
+    {
+        Route::middleware('web')->post('/acciones/{thing}', static function (): string {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+
+            return 'ok';
+        })->withoutMiddleware(VerifyCsrfToken::class);
+
+        $this->post('/acciones/0b8e7c2a-5d4e-4f1a-9c3b-2a1d0e9f8c7b', [], ['Referer' => 'https://example.test/eventos/campeonato?token=secreto'])->assertOk();
+        $this->post('/acciones/0b8e7c2a-5d4e-4f1a-9c3b-2a1d0e9f8c7b', [], ['Referer' => 'https://example.org/eventos/campeonato'])->assertOk();
+        $this->post('/acciones/0b8e7c2a-5d4e-4f1a-9c3b-2a1d0e9f8c7b', [], ['Referer' => 'https://example.test/perfil'])->assertOk();
+
+        $this->assertSame(['/eventos/campeonato', '/acciones/*', '/_server/example'], array_map(
+            static fn (UsageEventDTO $event): string => $event->url,
+            $this->pushedEvents(),
+        ));
+    }
+
+    public function test_only_a_console_process_without_a_request_is_the_system(): void
+    {
+        $app = $this->createStub(Application::class);
+        $app->method('runningInConsole')->willReturn(false);
+        $actor = fn (): RequestUsageActor => new RequestUsageActor(
+            $this->app,
+            $app,
+            app(AnalyticsVisitorInterface::class),
+            app(UsagePagePath::class),
+            app(LoggerInterface::class),
+        );
+
+        // A web answer with no route (a fallback 404, a global middleware) that asks not to be tracked
+        $this->app->instance('request', Request::create('/no-existe', 'GET', server: ['HTTP_DNT' => '1']));
+        $this->assertFalse($actor()->current()->measured);
+
+        $this->app->instance('request', Request::create('/no-existe'));
+        $current = $actor()->current();
+        $this->assertTrue($current->measured);
+        $this->assertSame(UsageOrigin::Person, $current->origin);
+        $this->assertSame('/no-existe', $current->url);
     }
 
     private function recordingRoute(string $uri, Closure $record): void

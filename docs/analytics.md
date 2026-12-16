@@ -30,13 +30,13 @@ If the Umami host sits behind a proxy or a firewall that challenges bots, it mus
 
 **Site.** The core sends one visit per Inertia page (Umami's own automatic tracking is off: `data-auto-track="false"`), with:
 
-- the page's path without query or fragment; public profiles (`/miembros/<handle>` and below) all as `/miembros/*`; any path segment that looks like an id or a token (a UUID, a long hexadecimal string, a long mixed-case code with digits) as `*`;
+- the page's path without query or fragment; public profiles (`/miembros/<handle>` and below) all as `/miembros/*`; any path segment that looks like an id or a token (digits alone, a UUID, a long hexadecimal string, a long mixed-case code with digits) as `*`, the same rule as the server's events and the heatmap patterns;
 - the Inertia component as its title (`Events/Show`), never the tab's title;
 - the previous page as its referrer, written the same way; another site by its origin alone (`https://example.org/`).
 
-Umami keeps no data on a visit, so each visit goes with an event `page` carrying `module` (the page's owner, from the module page prefixes; `core` otherwise), `page` (the component) and `audience`.
+Umami keeps no data on a visit, so each visit goes with an event `core.page.viewed` carrying `module` (the page's owner, from the module page prefixes; `core` otherwise), `page` (the component), `audience` and `origin` (`person`).
 
-**Panel.** One visit per page load to the panel's website, with the route's address as Laravel writes it (`/admin/events/{record}/edit`, never a record), the Filament page as its title (`EventResource/EditEvent`, `SiteSettings`) and the same `page` event, whose `module` is the module owning the page's class. Other panel pages are never named as a referrer.
+**Panel.** One visit per page load to the panel's website, with the route's address as Laravel writes it (`/admin/events/{record}/edit`, never a record), the Filament page as its title (`EventResource/EditEvent`, `SiteSettings`) and the same `core.page.viewed` event, whose `module` is the module owning the page's class and whose `origin` is `staff`. Other panel pages are never named as a referrer.
 
 **Filters and search.** Two events say what people look for, never what they wrote:
 
@@ -47,7 +47,9 @@ The address of a page never carries the query, so `?tags=…`, `?q=…` or any t
 
 **Clicks.** Clicks that matter are sent from code with `trackUsage()`, never with `data-umami-event` attributes: the tracker runs with `data-auto-track="false"`, which does not attend them, and an attribute in a template would name an event outside the catalog. A test (`NoUmamiAutoTrackAttributeTest`) fails if one appears in the core's templates.
 
-**Audience.** `guest` (nobody signed in), `member`, `socio` (association member, through `AssociationMembershipServiceInterface`) or `staff` (`admin.access`). A failing check counts as `member`.
+**Usage events** (core#943). Besides visits, the core and the modules send events declared beforehand, from the browser and from the server: what was really used, such as a thread created or a filter applied. The panel's creations, saves, deletions and named actions are counted on their own (`panel.<resource>.<verb>`). Server events are queued and sent in batches to Umami's `/api/batch` after the request, with a fixed browser User-Agent and the server's own address, never the person's; Umami's country and device of those events are the server's. See [Usage events](modules/usage-events.md).
+
+**Audience.** `guest` (nobody signed in), `member`, `socio` (association member, through `AssociationMembershipServiceInterface`) or `staff` (`admin.access`). A failing check counts as `member`. Server events the system sends on its own (a job or a command nobody started from a page) carry `system`, which is not one of these audiences (`AnalyticsAudience`): filter it out of any audience breakdown.
 
 **Pseudonym.** Each browser session gets a random seed, kept in the session (never in a table and never in a cookie of its own); the pseudonym is an HMAC of the seed and the day in the display zone, with a key derived from `APP_KEY` for this use alone, cut to 32 hexadecimal characters. The browser hands it to Umami with `umami.identify()` (Umami's distinct id). Signing in keeps the seed, so the day's journey goes on; signing out empties the session and with it the seed; the next day gives another pseudonym. Umami can follow one browser within a day, and nothing it receives names the account. The installation itself could link them: with the database sessions driver the `sessions` row keeps the seed next to the account's `user_id`, so whoever holds the database and `APP_KEY` can work out an account's pseudonym for that day. That is the same trust as the rest of the site's data; the pseudonym only keeps the account out of Umami.
 
@@ -61,7 +63,7 @@ The address of a page never carries the query, so `?tags=…`, `?q=…` or any t
 
 The tracker only sends from the host of `APP_URL` (`data-domains`): a copy of the site under another address sends nothing.
 
-`data-before-send` is the last barrier in both places: only visits, events, identify calls and (under their own rules) error reports of a page being measured leave, always with that page's clean address, referrer and title, and event data flat and short (at most 20 keys of texts cut to 100 characters, numbers and booleans).
+`data-before-send` is the last barrier in both places: only visits, declared events, identify calls and (under their own rules) error reports of a page being measured leave, always with that page's clean address, referrer and title. An event leaves only when the catalogue declares it for the browser (the `analytics` prop carries the names and their properties), with its declared properties that fit their type and the page's own `module`, `page`, `audience` and `origin`; an identify call carries the audience alone.
 
 ## Browser errors
 
@@ -84,6 +86,14 @@ With **Registrar errores del navegador** on (default, inside the global switch; 
 **Development.** With the Vite dev server (`public/hot`) scripts come from another origin, so their frames are not reported.
 
 **What Umami cannot see.** Errors before its script loads, errors of resources (images, scripts that fail to load) and anything outside a measured page.
+
+## Server events in Umami
+
+Server events (core#943) are sent from the server, not from the person's browser, so Umami cannot see the person: they go with a fixed User-Agent of a desktop browser (Umami records nothing for one its bot check flags, and nothing for a missing one) and from the server's own address.
+
+- In Umami's reports these events show as a desktop browser on Linux, in the server's country. Read country, browser and device from the visits, never from server events.
+- They carry the day's pseudonym as Umami's distinct id. Depending on Umami's version, a server event may be the first thing Umami sees of that pseudonym on a day and open its session with the server's country and that device; the person's own visits then show inside it.
+- The alternative is turning Umami's bot check off on the Umami installation (`DISABLE_BOT_CHECK`), so that a User-Agent naming no browser would be recorded. That affects every website of that installation, so it is for whoever runs it to decide; the core does not do it today and does not depend on it.
 
 ## Heatmaps
 
@@ -115,13 +125,13 @@ While analytics is on, the site's `script-src` gets the script's origin and `con
 
 ## Modules
 
-Modules record a use from the browser with `trackUsage(name, data)` (`@/utils/analytics`, public API): a name of `[A-Za-z0-9_.:-]`, up to 50 characters, and flat data of short texts, numbers and booleans, never anything somebody wrote. The page's `module`, `page` and `audience` go with it. It does nothing while the page is not measured.
+Modules record a use from the browser with `trackUsage(name, data)` (`@/utils/analytics`, public API) and from the server with `UsagePublisherInterface::record()`, only for events they declare with `registerUsageEvents()` (see [Usage events](modules/usage-events.md)): anything undeclared is dropped, and `trackUsage()` refuses `core.*` and `panel.*` events, which only the core sends. The page's `module`, `page`, `audience` and `origin` go with it. It does nothing while the page is not measured.
 
 Pages a module changes in the browser alone (`router.push()` or `router.replace()` from Inertia, without a request) count as a visit when the address or the component changes. Their props were made in the browser, so they carry neither who is looking (the server's latest answer says it) nor a heatmap (the recorder never loads on them). Inertia announces them as `navigate` and then `clientVisit`; only visits that went through `before` (every request to the server) count from `navigate`.
 
 A page that must never be measured, whatever its status, calls `AnalyticsExclusions::exclude($request)` (`App\Infrastructure\Analytics`) before rendering it; its `analytics` prop is then null.
 
-Code that will send events from the server reads who a request is with `AnalyticsVisitorInterface::current($request)` (`App\Application\Analytics\Services`): null when nothing about the request may be measured (off, «do not track», impersonating), otherwise an `AnalyticsVisitorDTO` with the pseudonym and the audience, plain values a job can carry.
+Server events go through `UsagePublisherInterface`, which reads who a request is with `AnalyticsVisitorInterface::current($request)` (`App\Application\Analytics\Services`): null when nothing about the request may be measured (off, «do not track», impersonating), otherwise an `AnalyticsVisitorDTO` with the pseudonym and the audience, plain values a job can carry.
 
 ## Changing Umami instance
 
@@ -131,4 +141,4 @@ Nothing in the code names a host: moving to another instance, self-hosted or in 
 
 Say it in the privacy policy (*Sitio web → Páginas legales*). An example to adapt:
 
-> Para saber qué partes de la web se usan, medimos las visitas con Umami, una herramienta de estadísticas sin cookies alojada por [quien la aloje]. A Umami no le enviamos tu nombre, tu email ni nada que escribas, salvo lo que buscas en el buscador de la web: ese término se envía en minúsculas y cortado, y solo si no parece un email ni un teléfono, una dirección web ni un código o una clave. Medimos también qué filtros se usan en los listados, pero solo los valores que la web ofrece, nunca un texto libre. Para enlazar las páginas que visitas en un mismo día usamos un seudónimo que cambia cada día y que nunca se envía junto a ningún dato de tu cuenta. En algunas páginas públicas se registra dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos. No medimos los mensajes privados, los ajustes de tu cuenta ni tus avisos. También contamos los errores de JavaScript que ocurren en la web, sin el texto de sus mensajes. Si tu navegador pide «No rastrear» (Do Not Track o Global Privacy Control), no medimos nada.
+> Para saber qué partes de la web se usan, medimos las visitas con Umami, una herramienta de estadísticas sin cookies alojada por [quien la aloje]. A Umami no le enviamos tu nombre, tu email ni nada que escribas, salvo lo que buscas en el buscador de la web: ese término se envía en minúsculas y cortado, y solo si no parece un email ni un teléfono, una dirección web ni un código o una clave. Medimos también qué filtros se usan en los listados, pero solo los valores que la web ofrece, nunca un texto libre. Para enlazar las páginas que visitas en un mismo día usamos un seudónimo que cambia cada día y que nunca se envía junto a ningún dato de tu cuenta. En algunas páginas públicas se registra dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos. También contamos desde nuestro servidor algunas acciones, como crear un hilo o apuntarse a una partida, con ese mismo seudónimo y sin nada de lo que escribes. No medimos los mensajes privados, los ajustes de tu cuenta ni tus avisos. También contamos los errores de JavaScript que ocurren en la web, sin el texto de sus mensajes. Si tu navegador pide «No rastrear» (Do Not Track o Global Privacy Control), no medimos nada.
