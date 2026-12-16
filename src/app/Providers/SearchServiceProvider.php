@@ -53,6 +53,8 @@ final class SearchServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // One instance: it collects the pages to refresh while settings are written
+        $this->app->singleton(RefreshPageSearchDocumentsObserver::class);
         $this->app->bind(SearchDocumentStoreInterface::class, SearchDocumentStore::class);
         $this->app->bind(SearchIndexerInterface::class, SearchIndexer::class);
         $this->app->bind(SearchMetricsServiceInterface::class, SearchMetricsService::class);
@@ -111,9 +113,9 @@ final class SearchServiceProvider extends ServiceProvider
         }, forgetOnDelete: false));
 
         // «Sobre nosotros» and the legal pages are settings rows, not records
-        $pages = new RefreshPageSearchDocumentsObserver;
+        $pages = $this->app->make(RefreshPageSearchDocumentsObserver::class);
         SettingModel::saved($pages->changed(...));
-        SettingModel::deleted($pages->changed(...));
+        SettingModel::deleted($pages->deleted(...));
 
         foreach ([ModuleEnabled::class, ModuleDisabled::class, ModuleUpdated::class, ModuleUninstalled::class, ModuleUpdateCompleted::class] as $event) {
             Event::listen($event, SyncSearchOnModuleChange::class);

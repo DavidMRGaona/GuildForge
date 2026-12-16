@@ -21,18 +21,70 @@ final class RefreshPageSearchDocumentsObserver
     /** Settings that feed the «Sobre nosotros» document */
     private const array ABOUT_KEYS = ['about_tagline', 'about_history', 'about_activities', 'join_steps'];
 
+    /** @var array<string, true> */
+    private array $pending = [];
+
+    private bool $holding = false;
+
+    /**
+     * A row saved: the documents it feeds are noted, only when its value really changed. Nothing is queued yet,
+     * because the settings cache is renewed after the write and a job that read it earlier would index old text:
+     * SettingsService::set() calls flush() once the cache is cleared.
+     */
     public function changed(SettingModel $setting): void
     {
-        $ids = $this->documentIds((string) $setting->getAttribute('key'));
-
-        if ($ids === []) {
+        if (! $setting->wasRecentlyCreated && ! $setting->wasChanged('value')) {
             return;
         }
 
+        $this->note($setting);
+    }
+
+    /**
+     * A row deleted: the cache is not involved, so the documents are refreshed at once.
+     */
+    public function deleted(SettingModel $setting): void
+    {
+        $this->note($setting);
+        $this->flush();
+    }
+
+    /**
+     * Holds the refreshes while several settings are saved together (a settings page): one per document at the end.
+     */
+    public function hold(): void
+    {
+        $this->holding = true;
+    }
+
+    public function release(): void
+    {
+        $this->holding = false;
+        $this->flush();
+    }
+
+    /**
+     * Queues one refresh per document noted since the last flush.
+     */
+    public function flush(): void
+    {
+        if ($this->holding || $this->pending === []) {
+            return;
+        }
+
+        $ids = array_keys($this->pending);
+        $this->pending = [];
         $indexer = resolve(SearchIndexerInterface::class);
 
         foreach ($ids as $id) {
-            $indexer->refresh(self::TYPE, $id);
+            $indexer->refresh(self::TYPE, (string) $id);
+        }
+    }
+
+    private function note(SettingModel $setting): void
+    {
+        foreach ($this->documentIds((string) $setting->getAttribute('key')) as $id) {
+            $this->pending[$id] = true;
         }
     }
 

@@ -8,6 +8,7 @@ use App\Application\DTOs\Response\LocationSettingsDTO;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\SettingsVersionInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
+use App\Infrastructure\Search\Observers\RefreshPageSearchDocumentsObserver;
 use DateTimeImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
@@ -84,6 +85,9 @@ final class SettingsService implements SettingsServiceInterface, SettingsVersion
         );
 
         $this->clearCache();
+
+        // After the cache is cleared, so the queued job reads the text just saved
+        resolve(RefreshPageSearchDocumentsObserver::class)->flush();
     }
 
     /**

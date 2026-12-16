@@ -7,10 +7,12 @@ namespace Tests\Integration\Infrastructure\Search\Sources;
 use App\Application\Search\Services\SearchIndexerInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
+use App\Infrastructure\Search\Observers\RefreshPageSearchDocumentsObserver;
 use App\Infrastructure\Search\Sources\PageSearchSource;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery;
 use Mockery\MockInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class PageSearchSourceTest extends TestCase
@@ -44,6 +46,7 @@ final class PageSearchSourceTest extends TestCase
         $this->assertStringContainsString('Torneos Cada mes', $document->body);
         $this->assertStringContainsString('Escríbenos Ven un jueves', $document->body);
         $this->assertStringNotContainsString('<', $document->body);
+        $this->assertStringNotContainsString('alert', $document->body);
         $this->assertSame('pages', $source->type());
         $this->assertSame('Páginas', $source->label());
         $this->assertSame('Página', $source->itemLabel());
@@ -103,35 +106,109 @@ final class PageSearchSourceTest extends TestCase
         $this->assertEqualsCanonicalizing(['politica-de-privacidad', 'about'], $visible);
     }
 
-    public function test_saving_about_settings_refreshes_its_document(): void
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function aboutKeys(): array
+    {
+        return [
+            'tagline' => ['about_tagline', 'Un eslogan'],
+            'history' => ['about_history', '<p>Nueva</p>'],
+            'activities' => ['about_activities', '[]'],
+            'join steps' => ['join_steps', '[]'],
+        ];
+    }
+
+    #[DataProvider('aboutKeys')]
+    public function test_saving_an_about_setting_refreshes_its_document_once(string $key, string $value): void
     {
         $indexer = $this->indexerSpy();
 
-        $this->settings->set('about_history', '<p>Nueva</p>');
+        $this->settings->set($key, $value);
 
-        $indexer->shouldHaveReceived('refresh')->with('pages', 'about')->atLeast()->once();
+        $indexer->shouldHaveReceived('refresh')->with('pages', 'about')->once();
+        $indexer->shouldHaveReceived('refresh')->once();
     }
 
-    public function test_saving_a_legal_page_refreshes_that_page_only(): void
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function legalKeys(): array
+    {
+        return [
+            'content' => ['legal_cookies_content', '<p>Texto</p>'],
+            'published' => ['legal_cookies_published', '1'],
+        ];
+    }
+
+    #[DataProvider('legalKeys')]
+    public function test_saving_a_legal_setting_refreshes_that_page_only_once(string $key, string $value): void
     {
         $indexer = $this->indexerSpy();
 
-        $this->settings->set('legal_cookies_published', '1');
+        $this->settings->set($key, $value);
 
-        $indexer->shouldHaveReceived('refresh')->with('pages', 'politica-de-cookies')->atLeast()->once();
-        $indexer->shouldNotHaveReceived('refresh', ['pages', 'aviso-legal']);
-        $indexer->shouldNotHaveReceived('refresh', ['pages', 'about']);
+        $indexer->shouldHaveReceived('refresh')->with('pages', 'politica-de-cookies')->once();
+        $indexer->shouldHaveReceived('refresh')->once();
     }
 
-    public function test_changing_the_entity_data_refreshes_every_legal_page(): void
+    public function test_changing_the_entity_data_refreshes_every_legal_page_once(): void
     {
         $indexer = $this->indexerSpy();
 
         $this->settings->set('legal_entity_name', 'Otra');
 
         foreach (['politica-de-privacidad', 'aviso-legal', 'politica-de-cookies', 'terminos-y-condiciones'] as $slug) {
-            $indexer->shouldHaveReceived('refresh')->with('pages', $slug)->atLeast()->once();
+            $indexer->shouldHaveReceived('refresh')->with('pages', $slug)->once();
         }
+        $indexer->shouldHaveReceived('refresh')->times(4);
+    }
+
+    public function test_saving_the_same_value_again_refreshes_nothing(): void
+    {
+        $this->settings->set('about_tagline', 'Igual');
+        $indexer = $this->indexerSpy();
+
+        $this->settings->set('about_tagline', 'Igual');
+
+        $indexer->shouldNotHaveReceived('refresh');
+    }
+
+    public function test_a_burst_of_settings_saved_together_refreshes_each_document_once_at_the_end(): void
+    {
+        $indexer = $this->indexerSpy();
+        $pages = $this->app->make(RefreshPageSearchDocumentsObserver::class);
+
+        $pages->hold();
+        $this->settings->set('legal_entity_name', 'Una');
+        $this->settings->set('legal_entity_cif', 'B1');
+        $this->settings->set('legal_privacy_content', '<p>Texto</p>');
+        $this->settings->set('about_tagline', 'Eslogan');
+        $this->settings->set('about_history', '<p>Historia</p>');
+        $indexer->shouldNotHaveReceived('refresh');
+
+        $pages->release();
+
+        $indexer->shouldHaveReceived('refresh')->times(5);
+        foreach (['about', 'politica-de-privacidad', 'aviso-legal', 'politica-de-cookies', 'terminos-y-condiciones'] as $id) {
+            $indexer->shouldHaveReceived('refresh')->with('pages', $id)->once();
+        }
+    }
+
+    public function test_the_refresh_runs_after_the_settings_cache_is_renewed(): void
+    {
+        $this->settings->set('about_tagline', 'Antiguo');
+        $this->settings->get('about_tagline');
+        $seen = null;
+        $indexer = Mockery::mock(SearchIndexerInterface::class);
+        $indexer->shouldReceive('refresh')->andReturnUsing(function () use (&$seen): void {
+            $seen = $this->app->make(SettingsServiceInterface::class)->get('about_tagline');
+        });
+        $this->app->instance(SearchIndexerInterface::class, $indexer);
+
+        $this->settings->set('about_tagline', 'Nuevo');
+
+        $this->assertSame('Nuevo', $seen);
     }
 
     public function test_unrelated_settings_refresh_nothing(): void
@@ -151,7 +228,8 @@ final class PageSearchSourceTest extends TestCase
 
         SettingModel::query()->where('key', 'legal_privacy_published')->first()?->delete();
 
-        $indexer->shouldHaveReceived('refresh')->with('pages', 'politica-de-privacidad')->atLeast()->once();
+        $indexer->shouldHaveReceived('refresh')->with('pages', 'politica-de-privacidad')->once();
+        $indexer->shouldHaveReceived('refresh')->once();
     }
 
     private function indexerSpy(): MockInterface
