@@ -17,6 +17,12 @@ interface ReloadOptions {
     onFinish?: () => void;
 }
 
+const trackSearch = vi.fn<(usage: unknown, total: number, query: string) => void>();
+vi.mock('@/utils/analytics/search', () => ({
+    trackSearch: (usage: unknown, total: number, query: string): void =>
+        trackSearch(usage, total, query),
+}));
+
 const routerReload = vi.fn<(options: ReloadOptions) => void>();
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -57,6 +63,7 @@ interface PageProps {
     page: number;
     hasMore: boolean;
     error: 'minChars' | null;
+    usage?: { scope: string; term: string | null } | null;
 }
 
 function mountPage(overrides: Partial<PageProps> = {}): ReturnType<typeof mount> {
@@ -83,6 +90,37 @@ function mountPage(overrides: Partial<PageProps> = {}): ReturnType<typeof mount>
 }
 
 describe('Search/Index', () => {
+    it('tells analytics about a search made now, with the size of its answer', () => {
+        trackSearch.mockClear();
+
+        mountPage({ usage: { scope: 'all', term: 'partida' }, total: 3 }).unmount();
+
+        expect(trackSearch).toHaveBeenCalledTimes(1);
+        expect(trackSearch).toHaveBeenCalledWith({ scope: 'all', term: 'partida' }, 3, 'partida');
+    });
+
+    it('tells analytics nothing without usage (a later page, a failure)', () => {
+        trackSearch.mockClear();
+
+        mountPage({ usage: null }).unmount();
+        mountPage().unmount();
+
+        expect(trackSearch).not.toHaveBeenCalled();
+    });
+
+    it('tells analytics again when a new search arrives, not when more results are added', async () => {
+        trackSearch.mockClear();
+        const wrapper = mountPage({ usage: { scope: 'all', term: 'partida' } });
+
+        await wrapper.setProps({ results: [hit(1), hit(2), hit(3)], page: 2 });
+        expect(trackSearch).toHaveBeenCalledTimes(1);
+
+        await wrapper.setProps({ usage: { scope: 'events', term: 'partida' }, type: 'events' });
+        expect(trackSearch).toHaveBeenCalledTimes(2);
+
+        wrapper.unmount();
+    });
+
     it('links the search guide next to the page title', () => {
         const wrapper = mountPage();
 

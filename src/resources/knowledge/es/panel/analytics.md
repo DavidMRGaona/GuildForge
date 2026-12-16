@@ -29,6 +29,8 @@ La analítica de uso cuenta qué páginas se visitan y qué partes de la web y d
 - Cada página que se visita, con su dirección sin la parte de detrás de `?` ni de `#`, la página de la web que es y el módulo al que pertenece.
 - Desde qué otra web llega la gente (solo el nombre de la web).
 - Si quien mira es un invitado, un miembro, un socio o alguien del equipo.
+- Qué filtros se usan en los listados (por ejemplo, qué etiqueta se elige) y cuántos resultados tienen las búsquedas. De un filtro solo salen los valores que la página ofrece; de uno libre, como un texto o una fecha, solo que se ha usado.
+- Qué se busca en el buscador de la web, pero solo si lo escrito no parece un email, un teléfono, una dirección web ni un código o una clave, y siempre en minúsculas y cortado.
 
 Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia cada día y con cada sesión, y que nunca se envía junto a ningún dato de la cuenta.
 
@@ -38,7 +40,8 @@ Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia ca
 - Las direcciones de los perfiles públicos: todas cuentan como una sola página.
 - Nada mientras alguien está impersonando.
 - Nada de quien tiene activado **No rastrear** o el control global de privacidad en su navegador.
-- Ningún nombre, email, id de cuenta ni texto escrito por nadie, tampoco en los errores.
+- Ningún nombre, email, id de cuenta ni texto escrito por nadie, tampoco en los errores, salvo lo que se busca en el buscador, con las condiciones de arriba.
+- Lo que va detrás de `?` en una dirección (filtros, búsquedas, códigos) nunca sale con la dirección.
 
 ## Errores del navegador
 
@@ -67,4 +70,4 @@ En esas páginas Umami graba dónde se pulsa y hasta dónde se baja, y guarda gr
 
 ## La política de privacidad
 
-Cuéntalo en tu política de privacidad, en **Sitio web** → **Páginas legales**: que la web mide su uso con estadísticas sin cookies, con un seudónimo que cambia cada día, que algunas páginas graban dónde se pulsa con los textos ocultos, que se cuentan los errores de JavaScript sin el texto de sus mensajes y que se respeta **No rastrear**.
+Cuéntalo en tu política de privacidad, en **Sitio web** → **Páginas legales**: que la web mide su uso con estadísticas sin cookies, con un seudónimo que cambia cada día, que se mide qué filtros se usan y lo que se busca en el buscador (sin emails, teléfonos, direcciones ni claves), que algunas páginas graban dónde se pulsa con los textos ocultos, que se cuentan los errores de JavaScript sin el texto de sus mensajes y que se respeta **No rastrear**.

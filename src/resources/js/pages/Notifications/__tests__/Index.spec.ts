@@ -17,6 +17,11 @@ interface VisitOptions {
 const post = vi.fn<(url: string, data: object, options: VisitOptions) => void>();
 const visit = vi.fn<(url: string) => void>();
 
+const trackFilter = vi.fn<(key: string, value: string | null) => void>();
+vi.mock('@/utils/analytics', () => ({
+    trackFilter: (key: string, value: string | null): void => trackFilter(key, value),
+}));
+
 vi.mock('@inertiajs/vue3', () => ({
     router: {
         post: (url: string, data: object, options: VisitOptions): void => post(url, data, options),
@@ -206,6 +211,42 @@ describe('Notifications/Index', () => {
         const unreadLinks = unread.get('[data-testid="site-notifications-filter"]').findAll('a');
         expect(unreadLinks[1]?.attributes('aria-current')).toBe('page');
         unread.unmount();
+    });
+
+    it('tells analytics when the unread filter is chosen or left, never on the current one', async () => {
+        trackFilter.mockClear();
+        const all = mountPage([item('a')]);
+        const [allLink, unreadLink] = all
+            .get('[data-testid="site-notifications-filter"]')
+            .findAll('a');
+
+        await allLink?.trigger('click');
+        expect(trackFilter).not.toHaveBeenCalled();
+        await unreadLink?.trigger('click');
+        expect(trackFilter).toHaveBeenLastCalledWith('unread', 'on');
+        all.unmount();
+
+        const unread = mountPage([item('a')], 'unread');
+        const links = unread.get('[data-testid="site-notifications-filter"]').findAll('a');
+        await links[1]?.trigger('click');
+        expect(trackFilter).toHaveBeenCalledTimes(1);
+        await links[0]?.trigger('click');
+        expect(trackFilter).toHaveBeenLastCalledWith('unread', null);
+        unread.unmount();
+    });
+
+    it('does not count a click that opens another tab', async () => {
+        trackFilter.mockClear();
+        const wrapper = mountPage([item('a')]);
+        const unreadLink = wrapper.get('[data-testid="site-notifications-filter"]').findAll('a')[1];
+
+        await unreadLink?.trigger('click', { ctrlKey: true });
+        await unreadLink?.trigger('click', { metaKey: true });
+        await unreadLink?.trigger('click', { shiftKey: true });
+        await unreadLink?.trigger('auxclick', { button: 1 });
+
+        expect(trackFilter).not.toHaveBeenCalled();
+        wrapper.unmount();
     });
 
     it('says the person is up to date when nothing is unread', () => {

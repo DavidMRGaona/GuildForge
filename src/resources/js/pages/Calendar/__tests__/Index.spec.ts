@@ -8,6 +8,11 @@ import EventsViewToggle from '@/components/events/EventsViewToggle.vue';
 import en from '@/locales/en';
 import es from '@/locales/es';
 
+const trackFilter = vi.fn<(key: string, value: string | null) => void>();
+vi.mock('@/utils/analytics', () => ({
+    trackFilter: (key: string, value: string | null): void => trackFilter(key, value),
+}));
+
 vi.mock('@inertiajs/vue3', () => ({
     usePage: (): { url: string; props: Record<string, unknown> } => ({ url: '/', props: {} }),
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
@@ -68,6 +73,19 @@ describe('Calendar/Index', () => {
         await wrapper.get('#calendar-only-mine').setValue(true);
 
         expect(calendars()).toEqual([true, true]);
+    });
+
+    it('tells analytics once per change of the personal filter', async () => {
+        trackFilter.mockClear();
+        const wrapper = mountPage({ personalCalendar: true });
+
+        await wrapper.get('#calendar-only-mine').setValue(true);
+        await wrapper.get('#calendar-only-mine').setValue(false);
+
+        expect(trackFilter.mock.calls).toEqual([
+            ['only_mine', 'on'],
+            ['only_mine', null],
+        ]);
     });
 
     it('offers the public subscription when the page sends its addresses', () => {

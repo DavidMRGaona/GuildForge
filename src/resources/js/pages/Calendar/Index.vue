@@ -12,6 +12,7 @@ import EventsViewToggle from '@/components/events/EventsViewToggle.vue';
 import FormToggle from '@/components/form/FormToggle.vue';
 import { extractLegend, type CalendarLegendItem } from '@/utils/calendarEntries';
 import { useMediaQuery } from '@/composables/useMediaQuery';
+import { trackFilter } from '@/utils/analytics';
 
 interface Props {
     /** Whether to offer the "only mine" filter (signed in, with some module that tells attendance). */
@@ -68,7 +69,8 @@ const handleEventsLoaded = (events: CalendarEntry[]): void => {
 };
 
 // The other entries are gone: pick the next one of the new set as on the first load
-watch(onlyMine, () => {
+watch(onlyMine, (isOn) => {
+    trackFilter('only_mine', isOn ? 'on' : null);
     selectedEvent.value = null;
     hasSetDefaultEvent.value = false;
 });

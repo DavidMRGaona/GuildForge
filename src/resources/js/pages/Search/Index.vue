@@ -4,6 +4,7 @@ import { nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { router } from '@inertiajs/vue3';
 import type { SearchError, SearchHit, SearchTab } from '@/types/search';
+import { trackSearch, type SearchUsage } from '@/utils/analytics/search';
 import SearchInput from '@/components/search/SearchInput.vue';
 import SearchTabs from '@/components/search/SearchTabs.vue';
 import SearchResultItem from '@/components/search/SearchResultItem.vue';
@@ -19,6 +20,8 @@ interface Props {
     page?: number;
     hasMore?: boolean;
     error?: SearchError | null;
+    /** For usage analytics: set for a search made now, never for a later page or a failure */
+    usage?: SearchUsage | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -29,6 +32,7 @@ const props = withDefaults(defineProps<Props>(), {
     page: 1,
     hasMore: false,
     error: null,
+    usage: null,
 });
 
 const { t } = useI18n();
@@ -43,6 +47,19 @@ watch(
     () => {
         loadMoreFailed.value = false;
     }
+);
+
+// A search the server just answered (a new query or tab): once. Back and Forward restore the page
+// with the same `usage.id`, which the tracker has already counted; a reload of the document is not
+// a search (the server sends no `usage`)
+watch(
+    () => props.usage,
+    (usage) => {
+        if (usage !== null) {
+            trackSearch(usage, props.total, props.query);
+        }
+    },
+    { immediate: true }
 );
 
 /** Re-enables the button and says so; returning false keeps Inertia's error dialog away. */

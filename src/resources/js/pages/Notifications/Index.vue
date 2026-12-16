@@ -10,6 +10,7 @@ import { MAIL_TAB } from '@/composables/useProfileTabs';
 import { useNow } from '@/composables/useNow';
 import { useRoutes } from '@/composables/useRoutes';
 import type { SiteNotificationsPageProps } from '@/types/siteNotifications';
+import { trackFilter } from '@/utils/analytics';
 import { groupByNoticeDay } from '@/utils/noticeDays';
 
 /**
@@ -110,6 +111,25 @@ const preferencesUrl = `${routes.profile}?tab=${MAIL_TAB}`;
 const unreadUrl = `${routes.notifications.index}?filtro=sin-leer`;
 const onlyUnread = computed(() => props.filter === 'unread');
 
+/**
+ * Choosing the other filter with a plain click: a Ctrl/Cmd/Shift/Alt click or a middle click opens
+ * another tab or window and changes nothing here.
+ */
+function onFilterClick(event: MouseEvent, value: 'on' | null): void {
+    if (
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey ||
+        (value === 'on') === onlyUnread.value
+    ) {
+        return;
+    }
+
+    trackFilter('unread', value);
+}
+
 const now = useNow();
 const groups = computed(() => groupByNoticeDay(props.notifications.data, now.value));
 
@@ -187,6 +207,7 @@ function markAllRead(): void {
                         ? 'text-base-secondary hover:text-base-primary'
                         : 'bg-muted text-base-primary'
                 "
+                @click="onFilterClick($event, null)"
             >
                 {{ t('notifications.filter.all') }}
             </Link>
@@ -199,6 +220,7 @@ function markAllRead(): void {
                         ? 'bg-muted text-base-primary'
                         : 'text-base-secondary hover:text-base-primary'
                 "
+                @click="onFilterClick($event, 'on')"
             >
                 {{ t('notifications.filter.unread') }}
             </Link>

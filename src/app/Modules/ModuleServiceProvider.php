@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules;
 
 use App\Application\Activity\Contracts\ActivitySourceInterface;
+use App\Application\Analytics\DTOs\UsageFilterDTO;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Calendar\Contracts\CalendarAttendanceSourceInterface;
 use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;
@@ -460,6 +461,19 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<ActivitySourceInterface>>
      */
     public function registerActivitySources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Declare the filters of this module's pages for usage analytics (core#944): the key, the Inertia
+     * component and the values the filter may report (a closed list, a closure that reads it from
+     * data, or none for an open filter, whose value is never sent). The page's component calls
+     * `trackFilter(key, value)` when somebody changes the filter; anything else is dropped.
+     *
+     * @return list<UsageFilterDTO>
+     */
+    public function registerUsageFilters(): array
     {
         return [];
     }

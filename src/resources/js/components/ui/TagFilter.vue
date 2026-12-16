@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import type { Tag } from '@/types/models';
 import { hexToRgb, adjustColorBrightness } from '@/utils/color';
 import { useAppStore } from '@/stores/useAppStore';
+import { trackFilter } from '@/utils/analytics';
 
 interface Props {
     tags: Tag[];
@@ -62,9 +63,17 @@ function buildTagsUrl(tagSlugs: string[]): string {
  * Toggle a tag in the current selection.
  */
 function toggleTag(tagSlug: string): void {
-    const newTags = isActive(tagSlug)
+    const removing = isActive(tagSlug);
+    const newTags = removing
         ? props.currentTags.filter((slug) => slug !== tagSlug)
         : [...props.currentTags, tagSlug];
+
+    // The tag just chosen; taking one off says only that the filter was cleared if none is left
+    if (!removing) {
+        trackFilter('tag', tagSlug);
+    } else if (newTags.length === 0) {
+        trackFilter('tag', null);
+    }
 
     router.visit(buildTagsUrl(newTags), {
         preserveState: true,
@@ -76,6 +85,10 @@ function toggleTag(tagSlug: string): void {
  * Clear all selected tags.
  */
 function clearTags(): void {
+    if (hasActiveTags.value) {
+        trackFilter('tag', null);
+    }
+
     router.visit(buildTagsUrl([]), {
         preserveState: true,
         preserveScroll: true,
