@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\WebPush;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\WebPush\Services\WebPushSubscriptionServiceInterface;
 use App\Http\Controllers\Controller;
@@ -24,6 +25,7 @@ final class WebPushSubscriptionController extends Controller
     public function __construct(
         private readonly WebPushSubscriptionServiceInterface $subscriptions,
         private readonly ImpersonationContextInterface $impersonation,
+        private readonly UsagePublisherInterface $usage,
     ) {}
 
     public function store(StoreWebPushSubscriptionRequest $request): JsonResponse
@@ -34,6 +36,8 @@ final class WebPushSubscriptionController extends Controller
 
         $id = $this->subscriptions->subscribe($this->userId($request), $request->toDto());
         $request->session()->put(WebPushSubscriptionServiceInterface::SESSION_KEY, $id);
+        // The person's click, never the page's own refresh (that is `refresh()`)
+        $this->usage->record('core.push.subscribed');
 
         return response()->json(['id' => $id], 201);
     }

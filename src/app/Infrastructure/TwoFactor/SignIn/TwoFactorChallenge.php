@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\TwoFactor\SignIn;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\TwoFactor\DTOs\TwoFactorChallengeCheckDTO;
 use App\Application\TwoFactor\Services\TwoFactorChallengeInterface;
 use App\Application\TwoFactor\Services\TwoFactorServiceInterface;
@@ -42,6 +43,7 @@ final readonly class TwoFactorChallenge implements TwoFactorChallengeInterface
         private AuthFactory $auth,
         private Dispatcher $events,
         private RateLimiter $limiter,
+        private UsagePublisherInterface $usage,
     ) {}
 
     public function check(string $userId, #[\SensitiveParameter] string $code, bool $recoveryCode): TwoFactorChallengeCheckDTO
@@ -89,6 +91,9 @@ final readonly class TwoFactorChallenge implements TwoFactorChallengeInterface
         if ($remember) {
             $this->seal->rememberAfterChallenge($userId);
         }
+
+        // The one step the site's challenge and the panel's both end in, and only once the code was accepted
+        $this->usage->record('core.auth.signed_in', ['method' => 'two_factor']);
     }
 
     /**

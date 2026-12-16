@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import type { AddToCalendarLinks } from '@/types/models';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import { useOnNavigate } from '@/composables/useOnNavigate';
+import { recordUsage } from '@/utils/analytics/tracker';
 
 interface Props {
     /** Links the backend builds for the entry (`calendarLinks` in calendar entries and pages). */
@@ -34,6 +35,15 @@ function toggle(): void {
 
 function close(): void {
     isOpen.value = false;
+}
+
+/**
+ * Only the destination chosen, never the entry: Google and Outlook open another site, so the click
+ * is the only place the choice can be seen (core#945).
+ */
+function choose(target: 'google' | 'outlook' | 'ics'): void {
+    recordUsage('core.calendar.added', { target });
+    close();
 }
 
 function closeAndFocusTrigger(): void {
@@ -99,7 +109,7 @@ onUnmounted(() => {
                     rel="noopener noreferrer"
                     class="flex w-full items-center gap-3 whitespace-nowrap px-4 py-2 text-sm text-base-primary hover:bg-muted"
                     role="menuitem"
-                    @click="close"
+                    @click="choose('google')"
                 >
                     <ExternalLink class="h-4 w-4 shrink-0 text-base-muted" aria-hidden="true" />
                     {{ t('calendar.addToCalendar.google') }}
@@ -111,7 +121,7 @@ onUnmounted(() => {
                     rel="noopener noreferrer"
                     class="flex w-full items-center gap-3 whitespace-nowrap px-4 py-2 text-sm text-base-primary hover:bg-muted"
                     role="menuitem"
-                    @click="close"
+                    @click="choose('outlook')"
                 >
                     <ExternalLink class="h-4 w-4 shrink-0 text-base-muted" aria-hidden="true" />
                     {{ t('calendar.addToCalendar.outlook') }}
@@ -122,7 +132,7 @@ onUnmounted(() => {
                     :href="props.links.ics"
                     class="flex w-full items-center gap-3 whitespace-nowrap px-4 py-2 text-sm text-base-primary hover:bg-muted"
                     role="menuitem"
-                    @click="close"
+                    @click="choose('ics')"
                 >
                     <Download class="h-4 w-4 shrink-0 text-base-muted" aria-hidden="true" />
                     {{ t('calendar.addToCalendar.ics') }}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Messaging\Services;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\Messaging\DTOs\EntryDTO;
 use App\Application\Messaging\Services\ConversationAccessInterface;
@@ -57,6 +58,7 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
         private ConversationContexts $contexts,
         private ConversationService $conversations,
         private MessagingRealtime $realtime,
+        private UsagePublisherInterface $usage,
     ) {}
 
     public function start(Authenticatable $author, ?string $title, array $handles, string $body): ConversationId
@@ -118,6 +120,9 @@ final readonly class PrivateMessages implements PrivateMessagesInterface
             ]);
 
             $this->reads->markRead($conversation->id, $writerId, 1);
+
+            // A count: never the conversation, its title, its text or who takes part (core#945)
+            $this->usage->record('core.conversation.started', ['kind' => 'free']);
 
             return ConversationId::fromString($conversation->id);
         });

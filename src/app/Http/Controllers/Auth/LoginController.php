@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Auth;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\DTOs\LoginAttemptOutcome;
 use App\Application\Seo\DTOs\SeoPageDTO;
 use App\Application\Seo\Services\SeoMetadataFactoryInterface;
@@ -23,6 +24,7 @@ final class LoginController extends Controller
         private readonly AuthServiceInterface $authService,
         private readonly SeoMetadataFactoryInterface $seo,
         private readonly PendingTwoFactorLoginInterface $pendingLogins,
+        private readonly UsagePublisherInterface $usage,
     ) {}
 
     public function create(): Response
@@ -57,6 +59,8 @@ final class LoginController extends Controller
         }
 
         $request->session()->regenerate();
+        // Here and not in the service: signing up also signs the new account in, and that is no sign-in
+        $this->usage->record('core.auth.signed_in', ['method' => 'password']);
 
         return redirect()->intended(route('home'));
     }

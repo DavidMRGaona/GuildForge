@@ -56,6 +56,23 @@ Two more types are the core's alone: `key()` (a closed key of `[a-z0-9][a-z0-9_.
 | `core.filter.applied` | browser | `filter`, `value` (keys) | A filter applied on a list (core#944); keys of the closed lists each page declares, `set` for an open value, `none` when cleared |
 | `core.search.performed` | browser | `scope` (key), `results_bucket` (count), `length_bucket` (closed values `1-2`, `3-5`, `6-10`, `11-20`, `21+`), `term` (short text) | A search of the site (core#944); `term` only when it passes the server's rule (`AnalyticsSearchTerm`), and the catalogue's own on top |
 
+#### The core's own features (core#945)
+
+Server events sent once the action is done (after the commit; nothing when it fails or rolls back, and nothing while impersonating). None carries a text, a title, a person, an account id or anything inside a conversation.
+
+| Event | Properties | When it is recorded |
+|---|---|---|
+| `core.account.registered` | none | `AuthServiceInterface::register()`, once the account exists with its base role. Never a sign-in |
+| `core.auth.signed_in` | `method`: `password` or `two_factor` | The sign-in is complete, site and panel: `password` when the password alone signs in (`LoginController`, the panel's `PanelLogin`); `two_factor` when the code is accepted (`TwoFactorChallengeInterface::signIn()` for the site, `completeSignIn()` for the panel). The password step of an account with two-factor counts nothing; the automatic sign-in after signing up counts nothing; one sign-in, one event |
+| `core.profile.updated` | `sections_changed_bucket` (count) | `UserProfileServiceInterface::update()` saved. How many parts changed among address, visibility, «Sobre mí», membership badge and layout (switches or order, against what the owner had chosen or the default), in buckets; never which or what they hold. A save without changes records nothing; with no stored layout the default order is the one compared |
+| `core.proposal.submitted` | `content_type`: `events` or `articles` | `ProposalServiceInterface::submit()`, once, whether it waits for review or is published straight away |
+| `core.push.subscribed` | none | Only the person's click (`POST /avisos/push/suscripcion`); never the page's refresh (`PUT`) |
+| `core.notice.opened` | `category` (key) | `SiteNotificationServiceInterface::open()`: the notice's mail category key (`core.messages`, `forum.replies`), never which notice. A count of openings, repeats included (opening a read notice again counts again) |
+| `core.conversation.started` | `kind`: `free` or `context` | A free conversation created by `PrivateMessagesInterface::start()`; a context conversation created by the first message of a person (`postInContext()`), never one a module opens for its thing. A count: not the conversation, its title, its text nor who takes part. `/mensajes*` is never a measured page, so these leave with the fixed address `/_server/core` |
+| `core.contact.sent` | none | The contact form's mail is sent (not with the honeypot filled, an invalid form or no address configured) |
+| `core.knowledge.guide_viewed` | `guide_id` (key) | A guide opened by somebody who may see it. The id is public (`core.content.browse-galleries`); the site's own guides (`site.*`) with an id longer than 50 characters are counted without it |
+| `core.calendar.added` | `target`: `google`, `outlook` or `ics` | **Browser.** The destination chosen in «Añadir al calendario»: Google and Outlook open another site, so only the click sees it (the download would be a second, duplicate event). Never the entry |
+
 `core.*` and `panel.*` events are the core's alone: the public `trackUsage()` refuses them. The core sends its own through `recordUsage()` (`@/utils/analytics/tracker`, not part of the public API); modules report filters with `trackFilter()`, which sends `core.filter.applied` for a filter their page declared (see [Filters and search](#filters-and-search)). Before core#943 the visit's event was called `page`; there is no exception to the naming rule.
 
 ## Publisher

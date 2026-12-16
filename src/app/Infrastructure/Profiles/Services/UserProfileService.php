@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Profiles\Services;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Media\Services\MediaFileReleaserInterface;
 use App\Application\Profiles\DTOs\ProfileCreationResultDTO;
 use App\Application\Profiles\DTOs\ProfileUpdateDTO;
+use App\Application\Profiles\Services\ProfileLayoutOptionsInterface;
 use App\Application\Profiles\Services\UserProfileServiceInterface;
 use App\Domain\Profiles\Exceptions\InvalidProfileHandleException;
 use App\Domain\Profiles\Exceptions\ProfileHandleChangeTooSoonException;
@@ -16,6 +18,7 @@ use App\Domain\Profiles\ProfileHandleAvailability;
 use App\Domain\Profiles\ProfileHandleChangeRule;
 use App\Domain\Profiles\ProfileVisibility;
 use App\Domain\Profiles\ValueObjects\ProfileHandle;
+use App\Domain\Profiles\ValueObjects\ProfileLayout;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileHandleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
@@ -55,6 +58,8 @@ final readonly class UserProfileService implements UserProfileServiceInterface
 
     public function __construct(
         private MediaFileReleaserInterface $mediaReleaser,
+        private UsagePublisherInterface $usage,
+        private ProfileLayoutOptionsInterface $layoutOptions,
     ) {}
 
     public function createFor(string $userId): bool
@@ -262,9 +267,10 @@ final readonly class UserProfileService implements UserProfileServiceInterface
     public function update(string $userId, ProfileUpdateDTO $update): void
     {
         $wanted = ProfileHandle::normalise($update->handle);
+        $changed = 0;
 
         try {
-            DB::transaction(function () use ($userId, $update, $wanted): void {
+            DB::transaction(function () use ($userId, $update, $wanted, &$changed): void {
                 $profile = UserProfileModel::query()->lockForUpdate()->find($userId);
 
                 if (! $profile instanceof UserProfileModel) {
@@ -301,12 +307,81 @@ final readonly class UserProfileService implements UserProfileServiceInterface
                     $attributes['handle_changed_at'] = now();
                 }
 
+                $changed = $this->partsChanged($profile, $attributes);
                 $profile->update($attributes);
             });
         } catch (UniqueConstraintViolationException) {
             // Taken by somebody else since it was checked: the history decided
             throw ProfileHandleTakenException::create();
         }
+
+        // Saved with something changed: how many parts, never which ones nor what they hold (core#945)
+        if ($changed > 0) {
+            $this->usage->record('core.profile.updated', ['sections_changed_bucket' => $changed]);
+        }
+    }
+
+    /**
+     * How many parts of the profile the save changes: address, visibility, «Sobre mí», the badge and the
+     * layout (as a whole). Only the number leaves, never which ones.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function partsChanged(UserProfileModel $profile, array $attributes): int
+    {
+        $changed = 0;
+
+        foreach (['handle', 'visibility', 'bio', 'show_membership'] as $part) {
+            if (array_key_exists($part, $attributes) && $attributes[$part] !== $profile->{$part}) {
+                $changed++;
+            }
+        }
+
+        $layout = $attributes['layout'] ?? null;
+
+        if ($layout instanceof ProfileLayout && $this->layoutChanged($profile->layout, $layout)) {
+            $changed++;
+        }
+
+        return $changed;
+    }
+
+    /**
+     * A section or stat switched on or off, or moved, against what the owner had chosen: a profile that never
+     * chose a layout saves the defaults without changing anything.
+     */
+    private function layoutChanged(ProfileLayout $before, ProfileLayout $after): bool
+    {
+        $was = $before->toArray();
+        $now = $after->toArray();
+        $defaults = [
+            'sections' => array_column(array_map(static fn ($option): array => ['key' => $option->key, 'enabled' => $option->enabledByDefault], $this->layoutOptions->sections()), 'enabled', 'key'),
+            'stats' => array_column(array_map(static fn ($option): array => ['key' => $option->key, 'enabled' => $option->enabledByDefault], $this->layoutOptions->stats()), 'enabled', 'key'),
+        ];
+
+        foreach (['sections', 'stats'] as $group) {
+            $old = array_column($was[$group], 'enabled', 'key');
+            $new = array_column($now[$group], 'enabled', 'key');
+
+            foreach ($new as $key => $enabled) {
+                // What the owner had not chosen is on or off by the default of the section or stat
+                $previous = $old[$key] ?? $defaults[$group][$key] ?? null;
+
+                if ($previous !== null && $previous !== $enabled) {
+                    return true;
+                }
+            }
+
+            // Moved: the keys both lists hold, in the order each has them
+            // Without a stored layout the order it had is the default one
+            $oldOrder = $old === [] ? array_keys($defaults[$group]) : array_keys($old);
+            $common = array_values(array_intersect($oldOrder, array_keys($new)));
+            if ($common !== array_values(array_intersect(array_keys($new), $oldOrder))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function replaceBanner(string $userId, UploadedFile $banner): string

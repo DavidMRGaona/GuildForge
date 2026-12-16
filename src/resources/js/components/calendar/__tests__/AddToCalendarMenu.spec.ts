@@ -7,6 +7,10 @@ import en from '@/locales/en';
 import es from '@/locales/es';
 import type { AddToCalendarLinks } from '@/types/models';
 
+const recordUsage = vi.hoisted(() => vi.fn());
+
+vi.mock('@/utils/analytics/tracker', () => ({ recordUsage }));
+
 vi.mock('@inertiajs/vue3', () => ({
     usePage: (): { url: string } => ({ url: '/' }),
 }));
@@ -31,6 +35,7 @@ function mountMenu(menuLinks: AddToCalendarLinks = links): VueWrapper {
 }
 
 afterEach(() => {
+    recordUsage.mockClear();
     wrapper?.unmount();
     wrapper = null;
 });
@@ -93,5 +98,32 @@ describe('AddToCalendarMenu', () => {
         await menu.vm.$nextTick();
 
         expect(menu.find('[role="menu"]').exists()).toBe(false);
+    });
+
+    it.each([
+        [0, 'google'],
+        [1, 'outlook'],
+        [2, 'ics'],
+    ])(
+        'records the destination chosen once, and nothing of the entry (%s)',
+        async (index, target) => {
+            const menu = mountMenu();
+            await menu.get('button').trigger('click');
+            expect(recordUsage).not.toHaveBeenCalled();
+
+            await menu.findAll('[role="menuitem"]')[index]?.trigger('click');
+
+            expect(recordUsage).toHaveBeenCalledTimes(1);
+            expect(recordUsage).toHaveBeenCalledWith('core.calendar.added', { target });
+        }
+    );
+
+    it('records nothing by opening or closing the menu', async () => {
+        const menu = mountMenu();
+
+        await menu.get('button').trigger('click');
+        await menu.get('[role="menu"]').trigger('keydown', { key: 'Escape' });
+
+        expect(recordUsage).not.toHaveBeenCalled();
     });
 });

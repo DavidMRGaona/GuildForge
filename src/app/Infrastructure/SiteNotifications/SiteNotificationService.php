@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\SiteNotifications;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Application\SiteNotifications\DTOs\SiteNotificationItemDTO;
@@ -23,6 +24,7 @@ final readonly class SiteNotificationService implements SiteNotificationServiceI
         private SiteNotificationRepositoryInterface $notices,
         private TimezoneServiceInterface $timezone,
         private MailDigestItemRepositoryInterface $digestItems,
+        private UsagePublisherInterface $usage,
     ) {}
 
     public function unreadCount(object $user): int
@@ -89,6 +91,9 @@ final readonly class SiteNotificationService implements SiteNotificationServiceI
         if (! $notice instanceof StoredSiteNotice) {
             return null;
         }
+
+        // Only its category, never which notice, who it was about or what it said (core#945)
+        $this->usage->record('core.notice.opened', ['category' => $notice->category]);
 
         // Checked when it was stored; checked again before it becomes a redirect
         return SiteNotificationDTO::isSitePath($notice->url) ? $notice->url : '/';

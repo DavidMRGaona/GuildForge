@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Proposals\Services;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Content\Services\RichTextSanitizerInterface;
 use App\Application\DTOs\Response\TagResponseDTO;
@@ -60,6 +61,7 @@ final readonly class ProposalService implements ProposalServiceInterface
         private Container $container,
         private EventProposalRequestServiceInterface $requests,
         private ProposalTagOptionsInterface $tagOptions,
+        private UsagePublisherInterface $usage,
     ) {}
 
     public function createEvent(string $userId, EventProposalDataDTO $data): string
@@ -179,6 +181,8 @@ final readonly class ProposalService implements ProposalServiceInterface
         });
 
         RateLimiter::hit($rateKey, self::HOUR);
+        // Sent to review, whether it then waits or is published straight away: once, here
+        $this->usage->record('core.proposal.submitted', ['content_type' => $type->value]);
 
         $user = UserModel::query()->find($userId);
 

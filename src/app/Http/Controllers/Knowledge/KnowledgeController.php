@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Knowledge;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Knowledge\DTOs\Response\KnowledgeCategoryPageResponseDTO;
 use App\Application\Knowledge\DTOs\Response\KnowledgeGuideResponseDTO;
 use App\Application\Knowledge\DTOs\Response\KnowledgeSearchHitDTO;
@@ -11,6 +12,7 @@ use App\Application\Knowledge\Services\KnowledgeMetricsServiceInterface;
 use App\Application\Knowledge\Services\KnowledgeQueryServiceInterface;
 use App\Application\Seo\DTOs\SeoPageDTO;
 use App\Application\Seo\Services\SeoMetadataFactoryInterface;
+use App\Domain\Analytics\UsageEventRule;
 use App\Domain\Knowledge\Enums\GuideAudience;
 use App\Domain\Knowledge\Exceptions\InvalidGuideIdException;
 use App\Domain\Knowledge\ValueObjects\GuideId;
@@ -30,6 +32,7 @@ final class KnowledgeController extends Controller
         private readonly KnowledgeQueryServiceInterface $knowledge,
         private readonly SeoMetadataFactoryInterface $seo,
         private readonly KnowledgeMetricsServiceInterface $metrics,
+        private readonly UsagePublisherInterface $usage,
     ) {}
 
     public function index(KnowledgeSearchRequest $request): Response
@@ -95,6 +98,10 @@ final class KnowledgeController extends Controller
 
             return redirect()->route('knowledge.show', ['guide' => $current->value()], 301);
         }
+
+        // The guide's id is public; it is what was read, never who read it. One of the site's own guides
+        // can have a longer id than an event's key may be: it is counted without it
+        $this->usage->record('core.knowledge.guide_viewed', UsageEventRule::isKey($response->id) ? ['guide_id' => $response->id] : []);
 
         return Inertia::render('Knowledge/Show', [
             'guide' => $response->toArray(),

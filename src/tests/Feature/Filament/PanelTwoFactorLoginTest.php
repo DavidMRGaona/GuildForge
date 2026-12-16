@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Validator;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PragmaRX\Google2FA\Google2FA;
+use Tests\Support\Analytics\InteractsWithUsageEvents;
 use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
 
@@ -28,6 +29,7 @@ use Tests\TestCase;
  */
 final class PanelTwoFactorLoginTest extends TestCase
 {
+    use InteractsWithUsageEvents;
     use LazilyRefreshDatabase;
 
     private const int NOW = 1_800_000_015;
@@ -95,6 +97,42 @@ final class PanelTwoFactorLoginTest extends TestCase
             ->assertHasErrors([self::CODE_FIELD]);
 
         $this->assertGuest();
+    }
+
+    public function test_signing_in_with_the_password_alone_counts_once(): void
+    {
+        $usage = $this->fakeUsageEvents();
+        $user = UserModel::factory()->admin()->create(['password' => self::PASSWORD]);
+
+        $this->passwordStep($user)->assertRedirect();
+
+        $usage->assertRecorded('core.auth.signed_in', ['method' => 'password']);
+        $usage->assertNothingUndeclared();
+    }
+
+    public function test_the_password_step_of_an_account_with_two_factor_counts_nothing_yet(): void
+    {
+        $usage = $this->fakeUsageEvents();
+        $user = $this->adminWithTwoFactor();
+
+        $this->passwordStep($user);
+
+        $usage->assertNothingRecorded();
+    }
+
+    public function test_a_wrong_code_counts_nothing_and_the_right_one_counts_once_as_two_factor(): void
+    {
+        $usage = $this->fakeUsageEvents();
+        $user = $this->adminWithTwoFactor();
+        $login = $this->passwordStep($user);
+
+        $login->fillForm($this->challenge('000000'), 'multiFactorChallengeForm')->call('authenticate')->assertHasErrors([self::CODE_FIELD]);
+        $usage->assertNothingRecorded();
+
+        $login->fillForm($this->challenge($this->codeAt(1)), 'multiFactorChallengeForm')->call('authenticate')->assertHasNoErrors();
+
+        $usage->assertRecorded('core.auth.signed_in', ['method' => 'two_factor']);
+        $usage->assertNotRecorded('core.account.registered');
     }
 
     public function test_the_right_code_signs_in_and_seals_the_session(): void
