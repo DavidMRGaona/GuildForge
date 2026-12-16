@@ -139,17 +139,16 @@ final class PanelGlobalSearchTest extends TestCase
         $this->assertSame(ArticleResource::getUrl('index', ['search' => 'Crónica del torneo']), $result->url);
     }
 
-    public function test_a_record_nobody_edits_opens_the_list_view_action_when_there_is_one(): void
+    public function test_a_record_the_viewer_may_see_but_not_edit_leads_to_the_list_searched_by_its_title(): void
     {
+        // Official guides are never edited, and the guides list has no «Ver» action: Filament would
+        // point at `?tableAction=view`, which opens the whole list and nothing else (core#982)
         $this->actingAs(UserModel::factory()->admin()->create());
-        $guide = self::siteGuide('Zzq normas del local', source: 'core');
+        self::siteGuide('Zzq normas del local', source: 'core');
 
         $result = $this->only($this->search('Zzq'), KnowledgeGuideResource::class);
 
-        $this->assertSame(
-            KnowledgeGuideResource::getUrl('index', ['tableAction' => 'view', 'tableActionRecord' => $guide->getKey()]),
-            $result->url,
-        );
+        $this->assertSame(KnowledgeGuideResource::getUrl('index', ['search' => 'Zzq normas del local']), $result->url);
     }
 
     public function test_nobody_finds_what_they_may_not_list(): void

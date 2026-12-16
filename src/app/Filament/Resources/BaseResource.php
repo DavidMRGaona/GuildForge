@@ -18,17 +18,26 @@ abstract class BaseResource extends Resource
     }
 
     /**
-     * Where a panel search result leads (core#978). Filament tries the edit page, the view page
-     * and the list's view action, each only when the viewer may use it, and drops a result with
-     * no address: whoever may only list a resource without a view action would find nothing at
-     * all. Such a result leads to the list searched by the record's title instead.
+     * Where a panel search result leads (core#978, #982): the edit page or the view page when the
+     * viewer may use it, otherwise the list searched by the record's title, and nowhere (the
+     * result is dropped) for whoever may not list the resource.
+     *
+     * Filament's own choice is not used: when the viewer passes the `view` policy it points at the
+     * list's «Ver» action (`?tableAction=view`) whether the table has one or not, and without one
+     * that address opens the whole list and nothing else.
      */
     public static function getGlobalSearchResultUrl(Model $record): ?string
     {
-        $url = parent::getGlobalSearchResultUrl($record);
+        if (static::hasPage('edit') && static::canEdit($record)) {
+            return static::getUrl('edit', ['record' => $record]);
+        }
 
-        if ($url !== null || ! static::hasPage('index') || ! static::canViewAny()) {
-            return $url;
+        if (static::hasPage('view') && static::canView($record)) {
+            return static::getUrl('view', ['record' => $record]);
+        }
+
+        if (! static::hasPage('index') || ! static::canViewAny()) {
+            return null;
         }
 
         $title = static::getRecordTitle($record);
