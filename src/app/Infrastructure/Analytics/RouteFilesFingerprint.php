@@ -26,7 +26,9 @@ use Throwable;
  * Reading every file on every request would cost under PHP-FPM, so the mark is kept in the cache
  * under a key made of the version, the deployed commit and what the file system says about each
  * file (path, size, modification and change times; the change time moves with any write and cannot
- * be set back): the files are read only when one of those changes. A cache that fails is skipped.
+ * be set back): the files are read only when one of those changes. The times have a resolution of one
+ * second, so an edit of the same size made within the second of the previous read is not seen until
+ * the next deploy (which replaces the files). A cache that fails is skipped.
  *
  * It never fails open: a file or folder that cannot be read gives UNREADABLE, which
  * AnalyticsExclusions never keeps in the cache (decisions are worked out per process instead) and

@@ -726,13 +726,15 @@ describe('usage analytics tracker', () => {
                         url: new URL('/eventos/campeonato', window.location.origin),
                     },
                 });
-                // Were it followed as an instant visit, its answer would be counted as a page of its own
-                fire('success', {
+                // Were it followed as an instant visit, its placeholder would be ignored and its answer
+                // counted as a page of its own: here nothing waits for it
+                fire('navigate', {
                     page: {
                         url: '/eventos/campeonato',
                         component: 'Events/Show',
                         props: { analytics: CONFIG },
                     },
+                    type: 'visit',
                     visitId: 'p1',
                 });
                 await settle();

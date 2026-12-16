@@ -68,9 +68,9 @@ final class RouteFilesFingerprintTest extends TestCase
         config(['modules.path' => $modules]);
 
         $before = RouteFilesFingerprint::forApplication()->value();
-        file_put_contents($modules.'/example/routes/web.php', '<?php // two');
+        file_put_contents($modules.'/example/routes/web.php', '<?php // two, longer');
         $edited = RouteFilesFingerprint::forApplication()->value();
-        file_put_contents($modules.'/example/routes/api/v1.php', '<?php // sub');
+        file_put_contents($modules.'/example/routes/api/v1.php', '<?php // sub folder');
         $nested = RouteFilesFingerprint::forApplication()->value();
 
         $this->assertNotSame(RouteFilesFingerprint::UNREADABLE, $before);

@@ -7,11 +7,11 @@ namespace App\Infrastructure\Analytics;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Domain\Modules\Entities\Module;
+use App\Infrastructure\Support\DailyWarnings;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
-use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
