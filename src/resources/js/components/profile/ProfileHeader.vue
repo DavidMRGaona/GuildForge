@@ -80,9 +80,10 @@ function uploadAvatar(): void {
             avatarPreview.value = null;
             notifications.success(t('auth.profile.avatarUpdated'));
         },
-        onError: () => {
+        onError: (errors) => {
             avatarPreview.value = null;
-            notifications.error(t('auth.profile.avatarError'));
+            // The server says which formats it takes (core#968)
+            notifications.error(errors.avatar ?? t('auth.profile.avatarError'));
         },
     });
 }

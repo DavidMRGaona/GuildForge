@@ -11,7 +11,9 @@ use Filament\Forms\Components\FileUpload;
 /**
  * Image upload fields take only the formats the site can clean (core#968). images(), logos() and
  * favicons() set what the browser offers and the message saying which formats are taken; call them
- * instead of `image()` or `acceptedFileTypes()`, after them if both are kept.
+ * instead of `image()` or `acceptedFileTypes()`, after them if both are kept, and after `avatar()`,
+ * which asks for any image again. Messages already set on the field (MediaLibraryPicker::attachTo()'s
+ * among them) are kept as they are, before or after.
  *
  * Whatever a field accepts, guard() keeps it within what the site cleans: it runs on every FileUpload,
  * reads each uploaded image's type from its bytes and refuses any image outside the field's list or
@@ -51,8 +53,12 @@ final class ImageUploads
     {
         return $field
             ->acceptedFileTypes($formats)
-            // Filament's own rule for acceptedFileTypes() says what guard() says
-            ->validationMessages([...$field->getValidationMessages(), 'mimetypes' => AcceptedImageFormat::message($formats)]);
+            // Filament's own rule for acceptedFileTypes() says what guard() says. The messages already set
+            // are read as stored, never evaluated: a closure among them runs only when validating
+            ->validationMessages([
+                ...(fn (): array => $this->validationMessages)->call($field),
+                'mimetypes' => AcceptedImageFormat::message($formats),
+            ]);
     }
 
     /**

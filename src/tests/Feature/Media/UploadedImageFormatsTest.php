@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Media;
 
 use App\Application\Content\Services\EditorImageUploadAuthorizerInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Media\UploadedImageFormats;
 use App\Filament\Pages\SiteSettings;
@@ -316,18 +317,76 @@ final class UploadedImageFormatsTest extends TestCase
         $this->assertStringContainsString($this->acceptedTypesScript(['image/png', 'image/svg+xml']), $module);
     }
 
-    public function test_an_image_already_stored_is_not_checked_again_when_the_form_is_saved(): void
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function imagesStoredBefore(): array
+    {
+        return [
+            // An SVG taken as an event image before core#968
+            'SVG' => ['events/2026/11/cartel.svg', ImageFixtures::svg()],
+            // The AVIF already in the library stays where it is used
+            'AVIF' => ['events/2026/11/cartel.avif', ImageFixtures::avif()],
+        ];
+    }
+
+    #[DataProvider('imagesStoredBefore')]
+    public function test_an_image_already_stored_is_not_checked_again_when_the_form_is_saved(string $path, string $contents): void
     {
         $this->actingAs(UserModel::factory()->admin()->create());
-        // An SVG taken as an event image before core#968
-        Storage::disk('images')->put('events/2026/11/cartel.svg', ImageFixtures::svg());
-        $event = EventModel::factory()->create(['image_public_id' => 'events/2026/11/cartel.svg']);
+        Storage::disk('images')->put($path, $contents);
+        $event = EventModel::factory()->create(['image_public_id' => $path]);
 
         Livewire::test(EditEvent::class, ['record' => $event->getRouteKey()])
+            ->assertSet('data.image_public_id', fn (mixed $state): bool => in_array($path, (array) $state, true))
             ->call('save')
             ->assertHasNoFormErrors(['image_public_id']);
 
-        Storage::disk('images')->assertExists('events/2026/11/cartel.svg');
+        Storage::disk('images')->assertExists($path);
+    }
+
+    #[DataProvider('imagesStoredBefore')]
+    public function test_a_logo_already_stored_is_not_checked_again_when_the_settings_are_saved(string $path, string $contents): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $path = str_replace('events/2026/11/cartel', 'branding/logo-light', $path);
+        Storage::disk('images')->put($path, $contents);
+        resolve(SettingsServiceInterface::class)->set('site_logo_light', $path);
+
+        Livewire::test(SiteSettings::class)
+            ->call('save')
+            ->assertHasNoFormErrors(['site_logo_light']);
+
+        $this->assertSame($path, resolve(SettingsServiceInterface::class)->get('site_logo_light'));
+    }
+
+    /**
+     * The production path: an upload's type comes from its bytes, so Filament's own rule for the field's
+     * list (`mimetypes`) refuses a HEIC named as one, and says the same as the core's own message.
+     */
+    public function test_filaments_own_rule_says_which_formats_the_field_takes(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(CreateEvent::class)
+            ->fillForm(['image_public_id' => [$this->panelUpload(ImageFixtures::heic(), 'cartel.heic')]])
+            ->call('create')
+            ->assertHasFormErrors(['image_public_id'])
+            ->assertSee($this->message('JPEG, PNG, WebP, GIF'))
+            ->assertDontSee(__('validation.mimetypes', ['attribute' => 'imagen', 'values' => 'image/jpeg, image/png, image/webp, image/gif']));
+
+        Livewire::test(ImageUploadFixturePage::class)
+            ->fillForm(['photo' => [$this->panelUpload(ImageFixtures::heic(), 'foto.heic')]])
+            ->call('save')
+            ->assertHasFormErrors(['photo'])
+            ->assertSee($this->message('JPEG, PNG, WebP, GIF'));
+
+        // A file that is not an image is left to Filament's rule alone, which says the same
+        Livewire::test(CreateEvent::class)
+            ->fillForm(['image_public_id' => [$this->panelUpload('%PDF-1.4', 'cartel.pdf')]])
+            ->call('create')
+            ->assertHasFormErrors(['image_public_id'])
+            ->assertSee($this->message('JPEG, PNG, WebP, GIF'));
     }
 
     /**

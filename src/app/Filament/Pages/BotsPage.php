@@ -188,8 +188,9 @@ final class BotsPage extends Page implements HasTable
                     ->helperText(__('filament.bots.fields.name_help')),
                 FileUpload::make('avatar_public_id')
                     ->label(__('filament.bots.fields.avatar'))
-                    ->tap(ImageUploads::images(...))
                     ->avatar()
+                    // After avatar(), which asks for any image again
+                    ->tap(ImageUploads::images(...))
                     ->disk('images')
                     ->directory(static fn (): string => BotEditorInterface::AVATAR_FOLDER.now()->format('Y/m'))
                     ->saveUploadedFileUsing(static fn (TemporaryUploadedFile $file): string => self::storeAvatar($file))

@@ -23,7 +23,13 @@ use Throwable;
 final readonly class AcceptedImageFormat implements ValidationRule
 {
     /** What a type detector answers for an SVG it cannot tell from other XML or text */
-    private const array INCONCLUSIVE_TEXT_TYPES = ['text/plain', 'text/xml', 'application/xml', 'text/html'];
+    private const array INCONCLUSIVE_TEXT_TYPES = ['text/plain', 'text/xml', 'application/xml'];
+
+    /**
+     * An SVG document: an optional byte order mark, XML prolog, processing instructions, comments and
+     * doctype (with its internal subset), then the root element `svg`
+     */
+    private const string SVG_ROOT = '/\A(?:\x{FEFF})?(?:\s+|<\?.*?\?>|<!--.*?-->|<!DOCTYPE\s[^\[>]*(?:\[.*?\])?\s*>)*<svg[\s>\/]/su';
 
     /**
      * @param  list<string>  $formats  one of the UploadedImageFormats lists
@@ -83,17 +89,24 @@ final readonly class AcceptedImageFormat implements ValidationRule
     }
 
     /**
-     * An SVG with a comment or a doctype first may be read as plain XML or text: it is still an SVG,
-     * taken only where SVG is.
+     * An SVG is a document whose root element is `svg`. One with a comment or a doctype first may be read
+     * as plain XML or text, and a type detector may call SVG any XML holding an `<svg>`: in both cases the
+     * root element decides. A page that merely holds an `<svg>` is never one.
      */
     private function refined(string $type, string $path): string
     {
-        if (! in_array($type, self::INCONCLUSIVE_TEXT_TYPES, true)) {
+        $claimsSvg = $type === 'image/svg+xml';
+
+        if (! $claimsSvg && ! in_array($type, self::INCONCLUSIVE_TEXT_TYPES, true)) {
             return $type;
         }
 
-        $start = (string) file_get_contents($path, length: 4096);
+        $start = (string) file_get_contents($path, length: 65536);
 
-        return preg_match('/<svg[\s>]/i', $start) === 1 ? 'image/svg+xml' : $type;
+        if (preg_match(self::SVG_ROOT, $start) === 1) {
+            return 'image/svg+xml';
+        }
+
+        return $claimsSvg ? 'application/xml' : $type;
     }
 }
