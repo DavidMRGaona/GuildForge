@@ -25,7 +25,8 @@ use Illuminate\Support\Str;
  * hidden), for exactly the audience its visibility allows: `public` for anybody, `members` for signed-in
  * people with no email left to verify, `association` for association members. Every result is checked
  * again when it is read with ProfileAccessRule and the person searching, so a stricter visibility, a lost
- * membership or a deactivated account never shows while the document waits to be refreshed. Their own profile comes out for its owner as any other one.
+ * membership or a deactivated account never shows while the document waits to be refreshed. Their own
+ * profile comes out for its owner as any other one.
  */
 final readonly class ProfileSearchSource implements ChecksSearchHits, IndexedSearchSourceInterface
 {
