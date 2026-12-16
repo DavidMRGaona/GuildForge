@@ -46,7 +46,7 @@ function chooseSystem(slug: string | null): void {
 }
 ```
 
-The event is `filter-applied` with `{ module, page, filter, value, audience }`. `value` is the declared value as it is when the list holds it; any other value, and every value of an open filter, goes out as `set`; null or an empty string as `none`. A key the page did not declare sends nothing, and a page without declarations never sends filters. A multiple choice reports the value just chosen (and `none` when the last one is taken off); never join several into one value.
+The event is `core.filter.applied` with `{ module, page, filter, value, audience }`. `value` is the declared value as it is when the list holds it; any other value, and every value of an open filter, goes out as `set`; null or an empty string as `none`. A key the page did not declare sends nothing, and a page without declarations never sends filters. A multiple choice reports the value just chosen (and `none` when the last one is taken off); never join several into one value.
 
 Core filters: `tag` on `Events/Index`, `Articles/Index` and `Gallery/Index` (the slugs of the tags each page offers), `only_mine` on `Calendar/Index` (`on`) and `unread` on `Notifications/Index` (`on`; that page is never measured, so it only holds its place).
 
@@ -74,7 +74,7 @@ Test also that a value outside the list is not sent: `trackFilter()` is tested i
 
 ### Search
 
-The site search (`/buscar`) sends `search` with `{ scope, results_bucket, length_bucket, term? }`, described in [docs/analytics.md](../analytics.md#what-is-measured). The core does it for its own search.
+The site search (`/buscar`) sends `core.search.performed` with `{ scope, results_bucket, length_bucket, term? }`, described in [docs/analytics.md](../analytics.md#what-is-measured). The core does it for its own search.
 
 Ranges, for both events and any new one:
 

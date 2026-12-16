@@ -781,7 +781,7 @@ export function recordFilter(key: string, value: string | null): void {
         reported = declared !== null && declared.includes(value) ? value : FILTER_SET;
     }
 
-    recordUsage('filter-applied', { filter: key, value: reported });
+    recordUsage('core.filter.applied', { filter: key, value: reported });
 }
 
 /** Back to the first load: for tests */

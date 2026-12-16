@@ -18,7 +18,7 @@ export function trackUsage(name: string, data: UsageEventData = {}): void {
 }
 
 /**
- * Says that somebody changed a filter of the current page (`filter-applied`), with `value` null
+ * Says that somebody changed a filter of the current page (`core.filter.applied`), with `value` null
  * when it was cleared. Only filters the page's owner declared are sent (core#944, docs/modules/
  * usage-events.md), and only a value from the declared list, as is: any other value, and every
  * value of an open filter (free text, dates), goes out as `set`. Call it once per change, from the

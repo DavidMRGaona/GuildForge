@@ -995,7 +995,7 @@ describe('usage analytics tracker', () => {
         async function applied(): Promise<Sent[]> {
             await settle();
 
-            return sent.filter((entry) => entry.payload.name === 'filter-applied');
+            return sent.filter((entry) => entry.payload.name === 'core.filter.applied');
         }
 
         it('sends a value of the declared list as it is, with the page and module', async () => {
@@ -1006,7 +1006,7 @@ describe('usage analytics tracker', () => {
             trackFilter('tag', 'torneo');
 
             expect((await applied())[0]?.payload).toMatchObject({
-                name: 'filter-applied',
+                name: 'core.filter.applied',
                 url: '/eventos',
                 data: {
                     filter: 'tag',
@@ -1110,14 +1110,14 @@ describe('usage analytics tracker', () => {
             await settle();
             sent.length = 0;
 
-            recordUsageForPage('Search/Index', 'search', { scope: 'all' });
+            recordUsageForPage('Search/Index', 'core.search.performed', { scope: 'all' });
             await settle();
             expect(sent).toHaveLength(0);
 
             navigate('/buscar?q=dragones', 'Search/Index', CONFIG);
             await settle();
 
-            const searches = sent.filter((entry) => entry.payload.name === 'search');
+            const searches = sent.filter((entry) => entry.payload.name === 'core.search.performed');
             expect(searches).toHaveLength(1);
             expect(searches[0]?.payload).toMatchObject({
                 url: '/buscar',
@@ -1126,24 +1126,28 @@ describe('usage analytics tracker', () => {
         });
 
         it('goes out at the first page of the document', async () => {
-            recordUsageForPage('Search/Index', 'search', { scope: 'all' });
+            recordUsageForPage('Search/Index', 'core.search.performed', { scope: 'all' });
             navigate('/buscar', 'Search/Index', CONFIG, 'initial');
             await settle();
 
-            expect(sent.filter((entry) => entry.payload.name === 'search')).toHaveLength(1);
+            expect(
+                sent.filter((entry) => entry.payload.name === 'core.search.performed')
+            ).toHaveLength(1);
         });
 
         it('is forgotten when another page is registered', async () => {
-            recordUsageForPage('Search/Index', 'search', { scope: 'all' });
+            recordUsageForPage('Search/Index', 'core.search.performed', { scope: 'all' });
             navigate('/eventos', 'Events/Index', CONFIG, 'initial');
             navigate('/buscar', 'Search/Index', CONFIG);
             await settle();
 
-            expect(sent.filter((entry) => entry.payload.name === 'search')).toHaveLength(0);
+            expect(
+                sent.filter((entry) => entry.payload.name === 'core.search.performed')
+            ).toHaveLength(0);
         });
 
         it('is never sent from a page that is not measured', async () => {
-            recordUsageForPage('Search/Index', 'search', { scope: 'all' });
+            recordUsageForPage('Search/Index', 'core.search.performed', { scope: 'all' });
             navigate('/buscar', 'Search/Index', null, 'initial');
             await settle();
 
@@ -1155,10 +1159,12 @@ describe('usage analytics tracker', () => {
             await settle();
             sent.length = 0;
 
-            recordUsageForPage('Search/Index', 'search', { scope: 'events' });
+            recordUsageForPage('Search/Index', 'core.search.performed', { scope: 'events' });
             await settle();
 
-            expect(sent.filter((entry) => entry.payload.name === 'search')).toHaveLength(1);
+            expect(
+                sent.filter((entry) => entry.payload.name === 'core.search.performed')
+            ).toHaveLength(1);
         });
     });
 });

@@ -1,5 +1,5 @@
 /**
- * The site search as usage analytics tells it (core#944): the `search` event with the tab searched,
+ * The site search as usage analytics tells it (core#944): the `core.search.performed` event with the tab searched,
  * how many results it had and how long the query was, in ranges, and the term only when the server
  * let it through (the rule of the searches without results: never an address with `@` or a long run
  * of digits, cut and normalized). Core only: not part of the public API.
@@ -67,5 +67,5 @@ export function trackSearch(usage: SearchUsage, total: number, query: string): v
         data.term = usage.term;
     }
 
-    recordUsageForPage(SEARCH_PAGE, 'search', data);
+    recordUsageForPage(SEARCH_PAGE, 'core.search.performed', data);
 }

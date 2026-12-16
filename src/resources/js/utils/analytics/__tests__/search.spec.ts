@@ -44,7 +44,7 @@ describe('search usage', () => {
     it('sends the scope, both ranges and the term the server let through', () => {
         trackSearch({ scope: 'events', term: 'dragones' }, 7, '  Dragones ');
 
-        expect(recordUsageForPage).toHaveBeenCalledWith('Search/Index', 'search', {
+        expect(recordUsageForPage).toHaveBeenCalledWith('Search/Index', 'core.search.performed', {
             scope: 'events',
             results_bucket: '6-20',
             length_bucket: '6-10',
