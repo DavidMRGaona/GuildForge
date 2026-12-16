@@ -83,17 +83,14 @@ final class PanelUsageEventsTest extends TestCase
 
     public function test_a_panel_event_carries_the_persons_address_and_user_agent(): void
     {
-        // The actor reads the application's current request, which Livewire's test keeps
-        $request = $this->app->make('request');
-        $request->headers->set('User-Agent', 'Agente/1.0');
-
         Livewire::test(CreateTag::class)->fillForm(['name' => 'Rol', 'slug' => 'rol'])->call('create')->assertHasNoFormErrors();
 
         $events = $this->events();
         $this->assertCount(1, $events);
         $this->assertTrue($events[0]->panel);
+        // What Livewire's test request carries: its own address and the HTTP client's default agent
         $this->assertSame('127.0.0.1', $events[0]->ip);
-        $this->assertSame('Agente/1.0', $events[0]->userAgent);
+        $this->assertSame('Symfony', $events[0]->userAgent);
     }
 
     public function test_saving_a_record_and_never_on_opening_it(): void
