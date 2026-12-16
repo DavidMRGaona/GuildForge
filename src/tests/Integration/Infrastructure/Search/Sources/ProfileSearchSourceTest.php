@@ -9,13 +9,16 @@ use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Application\Search\DTOs\SearchDocumentDTO;
 use App\Application\Search\DTOs\SiteSearchQueryDTO;
 use App\Application\Search\DTOs\SiteSearchResultDTO;
+use App\Application\Search\Services\SearchAudienceResolverInterface;
 use App\Application\Search\Services\SearchSourceRegistryInterface;
+use App\Application\Services\EmailVerificationPolicyInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Profiles\ProfileVisibility;
 use App\Domain\Search\Enums\SearchAudience;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
+use App\Infrastructure\Search\Jobs\RefreshSearchDocumentJob;
 use App\Infrastructure\Search\Persistence\Eloquent\Models\SearchDocumentModel;
 use App\Infrastructure\Search\Search\DatabaseSiteSearch;
 use App\Infrastructure\Search\Sources\ProfileSearchSource;
@@ -75,13 +78,48 @@ final class ProfileSearchSourceTest extends TestCase
         $this->assertStringNotContainsString('biografía', (string) $stored);
     }
 
-    public function test_members_and_association_profiles_are_for_signed_in_people(): void
+    public function test_the_audience_is_exactly_who_may_see_the_profile(): void
     {
         $members = $this->owner('Berta', ProfileVisibility::Members);
         $association = $this->owner('Carla', ProfileVisibility::Association);
 
+        // The engine counts by audience alone: a wider one would count profiles the check later hides
         $this->assertSame(SearchAudience::Authenticated, $this->source()->document($members->id)?->audience);
-        $this->assertSame(SearchAudience::Authenticated, $this->source()->document($association->id)?->audience);
+        $this->assertSame(SearchAudience::Members, $this->source()->document($association->id)?->audience);
+    }
+
+    public function test_an_association_profile_is_never_counted_for_somebody_who_is_not_a_member(): void
+    {
+        $this->owner('Zorbalina Quetzal', ProfileVisibility::Association);
+        $partner = UserModel::factory()->create();
+        $outsider = UserModel::factory()->create();
+        $this->associationMembers([(string) $partner->id]);
+
+        $result = $this->search('zorbalina', $outsider, ['events', 'profiles']);
+        $this->assertSame([], $result->hits);
+        $this->assertArrayNotHasKey('profiles', $result->counts);
+        $this->assertSame(0, $result->total);
+        // Not even from another tab
+        $this->assertArrayNotHasKey('profiles', $this->search('zorbalina', $outsider, ['events', 'profiles'], 'events')->counts);
+        $this->actingAs($outsider)->getJson('/buscar/sugerencias?q=zorbalina')->assertOk()->assertJson(['results' => [], 'total' => 0]);
+
+        $this->assertSame(['profiles' => 1], $this->search('zorbalina', $partner, ['events', 'profiles'], 'events')->counts);
+        $this->actingAs($partner)->getJson('/buscar/sugerencias?q=zorbalina')->assertOk()->assertJson(['total' => 1]);
+    }
+
+    public function test_somebody_who_must_verify_the_email_neither_finds_nor_counts_members_profiles(): void
+    {
+        $this->owner('Zorbalina Quetzal', ProfileVisibility::Members);
+        $unverified = UserModel::factory()->create();
+        $emails = Mockery::mock(EmailVerificationPolicyInterface::class);
+        $emails->shouldReceive('mustVerify')->andReturnUsing(static fn (object $user): bool => $user instanceof UserModel && $user->id === $unverified->id);
+        $this->app->instance(EmailVerificationPolicyInterface::class, $emails);
+
+        $result = $this->search('zorbalina', $unverified, ['events', 'profiles'], 'events');
+
+        $this->assertArrayNotHasKey('profiles', $result->counts);
+        $this->assertSame(0, $result->total);
+        $this->assertSame(['profiles' => 1], $this->search('zorbalina', UserModel::factory()->create(), ['events', 'profiles'], 'events')->counts);
     }
 
     public function test_profiles_nobody_else_may_find_have_no_document(): void
@@ -265,6 +303,19 @@ final class ProfileSearchSourceTest extends TestCase
         $this->assertNull($this->stored($owner));
     }
 
+    public function test_saving_what_is_not_in_the_document_queues_nothing(): void
+    {
+        $owner = $this->owner('Ana', ProfileVisibility::Public);
+        $profile = UserProfileModel::query()->findOrFail($owner->id);
+        Queue::fake();
+
+        $profile->update(['bio' => 'Juego a rol los viernes', 'show_membership' => true]);
+        // The media library follows the avatar on its own; the search document has none
+        $owner->update(['avatar_public_id' => 'avatars/ana']);
+
+        Queue::assertNotPushed(RefreshSearchDocumentJob::class);
+    }
+
     public function test_deactivating_and_restoring_an_account_follow_its_document(): void
     {
         $owner = $this->owner('Ana', ProfileVisibility::Public);
@@ -356,15 +407,18 @@ final class ProfileSearchSourceTest extends TestCase
         return $count;
     }
 
-    private function search(string $query, ?UserModel $user): SiteSearchResultDTO
+    /**
+     * As the search page runs it: the audiences come from the resolver, as for any search.
+     *
+     * @param  list<string>  $types
+     */
+    private function search(string $query, ?UserModel $user, array $types = ['profiles'], ?string $type = null): SiteSearchResultDTO
     {
-        $audiences = $user instanceof UserModel ? [SearchAudience::Public, SearchAudience::Authenticated] : [SearchAudience::Public];
-
         return $this->app->make(DatabaseSiteSearch::class)->search(new SiteSearchQueryDTO(
             query: $query,
-            audiences: $audiences,
-            types: ['profiles'],
-            type: null,
+            audiences: $this->app->make(SearchAudienceResolverInterface::class)->for($user),
+            types: $types,
+            type: $type,
             offset: 0,
             limit: 20,
             user: $user,

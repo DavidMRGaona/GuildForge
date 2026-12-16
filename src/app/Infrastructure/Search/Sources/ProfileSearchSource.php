@@ -22,10 +22,10 @@ use Illuminate\Support\Str;
  * Public profiles (core#984): found by their public name and their address, never by the account name,
  * the email or «Sobre mí». A profile is offered only while somebody other than its owner may see it
  * (a profile row, a public name, an account neither deactivated nor anonymized, a visibility other than
- * hidden), for the audience its visibility allows: `public` for anybody, `members` and `association` for
- * signed-in people. Every result is checked again when it is read with ProfileAccessRule and the person
- * searching, so a stricter visibility, a lost membership or a deactivated account never shows while the
- * document waits to be refreshed. Their own profile comes out for its owner as any other one.
+ * hidden), for exactly the audience its visibility allows: `public` for anybody, `members` for signed-in
+ * people with no email left to verify, `association` for association members. Every result is checked
+ * again when it is read with ProfileAccessRule and the person searching, so a stricter visibility, a lost
+ * membership or a deactivated account never shows while the document waits to be refreshed. Their own profile comes out for its owner as any other one.
  */
 final readonly class ProfileSearchSource implements ChecksSearchHits, IndexedSearchSourceInterface
 {
@@ -146,6 +146,20 @@ final readonly class ProfileSearchSource implements ChecksSearchHits, IndexedSea
         return $profile;
     }
 
+    /**
+     * Exactly who ProfileAccessRule lets see the profile, never wider: the engine counts results by audience
+     * alone (counts per tab, totals, suggestions), and the check of results only sees the page shown.
+     */
+    private function audienceOf(ProfileVisibility $visibility): SearchAudience
+    {
+        return match ($visibility) {
+            ProfileVisibility::Public => SearchAudience::Public,
+            ProfileVisibility::Members => SearchAudience::Authenticated,
+            // Signed in, no email left to verify and an association member, as the resolver gives it
+            ProfileVisibility::Association, ProfileVisibility::Hidden => SearchAudience::Members,
+        };
+    }
+
     private function toDocument(UserProfileModel $row): ?SearchDocumentDTO
     {
         $profile = $this->describe($row);
@@ -161,7 +175,7 @@ final readonly class ProfileSearchSource implements ChecksSearchHits, IndexedSea
             body: '',
             url: route('profiles.show', $profile->handle, false),
             keywords: $profile->handle,
-            audience: $profile->visibility === ProfileVisibility::Public ? SearchAudience::Public : SearchAudience::Authenticated,
+            audience: $this->audienceOf($profile->visibility),
         );
     }
 }

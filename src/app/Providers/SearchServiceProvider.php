@@ -112,7 +112,13 @@ final class SearchServiceProvider extends ServiceProvider
         }, forgetOnDelete: false));
         // A public profile (core#984): its row decides visibility and address, its account the public name and
         // whether it is active
-        $this->refreshOnChange(UserProfileModel::class, new RefreshSearchDocumentObserver(ProfileSearchSource::TYPE, $own));
+        // Created, deleted, or with a new visibility or address: the bio, banner and layout are not in its document
+        $this->refreshOnChange(UserProfileModel::class, new RefreshSearchDocumentObserver(
+            ProfileSearchSource::TYPE,
+            static fn (Model $profile): array => ! $profile->exists || $profile->wasRecentlyCreated || $profile->wasChanged(['visibility', 'handle'])
+                ? [(string) $profile->getKey()]
+                : [],
+        ));
         UserModel::observe(ProfileAccountSearchObserver::class);
 
         foreach ([ModuleEnabled::class, ModuleDisabled::class, ModuleUpdated::class, ModuleUninstalled::class, ModuleUpdateCompleted::class] as $event) {
