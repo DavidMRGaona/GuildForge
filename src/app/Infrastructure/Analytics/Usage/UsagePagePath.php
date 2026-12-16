@@ -101,6 +101,15 @@ final readonly class UsagePagePath
         return $uri !== null && self::isClean($uri) ? $uri : null;
     }
 
+    /**
+     * Whether the request itself is never measured: its path, its route's name or the mark a page
+     * sets (AnalyticsExclusions::exclude()).
+     */
+    public function excludesRequest(Request $request): bool
+    {
+        return $this->exclusions->excludes($request);
+    }
+
     public static function isPanel(string $path): bool
     {
         $base = '/'.trim(self::panelPath(), '/');

@@ -188,6 +188,19 @@ final class PanelUsageEventsTest extends TestCase
         $this->assertCount(0, $this->events());
     }
 
+    public function test_actions_the_page_places_in_a_form_count(): void
+    {
+        Livewire::test(ExampleToolsPage::class)
+            ->callAction(TestAction::make('sendTest')->schemaComponent('tools', 'form'))
+            ->callAction(TestAction::make('lookupHost')->schemaComponent('host', 'form'))
+            ->assertSet('archived', 2);
+
+        $this->assertSame(
+            [['action', 'send-test'], ['action', 'lookup-host']],
+            array_map(static fn (UsageEventDTO $event): array => [explode('.', $event->name)[2], $event->data['action']], $this->events()),
+        );
+    }
+
     public function test_a_module_resource_is_counted_under_its_module(): void
     {
         $this->enableExampleModule();
@@ -261,7 +274,7 @@ final class PanelUsageEventsTest extends TestCase
      */
     private function events(): array
     {
-        app(UsageEventBuffer::class)->flush();
+        app(UsageEventBuffer::class)->release();
 
         $events = [];
         foreach (Queue::pushed(SendUsageEventsJob::class) as $job) {

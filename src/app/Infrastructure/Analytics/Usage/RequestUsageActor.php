@@ -26,7 +26,8 @@ use Throwable;
  *
  * The page is the one the person was on: the page itself for a visit, the page a Livewire call
  * was made on, and for a form sent to another address (an Inertia POST or PUT) the page of the
- * same site it was sent from (`Referer`), the address it was sent to otherwise.
+ * same site it was sent from (`Referer`), the address it was sent to otherwise. A request that is
+ * never measured (by its path, its route's name or a page's mark) names no page at all.
  */
 final readonly class RequestUsageActor
 {
@@ -37,6 +38,7 @@ final readonly class RequestUsageActor
         private Application $app,
         private AnalyticsVisitorInterface $visitor,
         private UsagePagePath $paths,
+        private UsageActorSeal $seal,
         private LoggerInterface $logger,
     ) {}
 
@@ -46,7 +48,7 @@ final readonly class RequestUsageActor
             /** @var Request $request */
             $request = $this->container->make('request');
             if (! $request->route() instanceof Route && $this->app->runningInConsole()) {
-                return UsageActorDTO::system();
+                return $this->seal->seal(UsageActorDTO::system());
             }
 
             $visitor = $this->visitor->current($request);
@@ -57,13 +59,13 @@ final readonly class RequestUsageActor
             [$path, $own] = $this->pageOf($request);
             $panel = UsagePagePath::isPanel($path) || $this->servingPanel();
 
-            return UsageActorDTO::measured(
+            return $this->seal->seal(UsageActorDTO::measured(
                 pseudonym: $visitor->pseudonym,
                 audience: $visitor->audience->value,
                 origin: $panel ? UsageOrigin::Staff : UsageOrigin::Person,
                 panel: $panel,
                 url: $panel ? $this->paths->panel($path) : $this->paths->site($path, $own ? $request : null),
-            );
+            ));
         } catch (Throwable $e) {
             $this->logger->warning('Usage analytics could not tell who the request is; nothing recorded for it', ['exception' => $e::class]);
 
@@ -83,7 +85,9 @@ final readonly class RequestUsageActor
         }
 
         $own = UsagePagePath::normalise($request->path()) ?? '/';
-        if (in_array($request->getMethod(), self::PAGE_METHODS, true)) {
+        // A request that is never measured never names a page, not even the one it came from: the
+        // event goes with its module's fixed address
+        if (in_array($request->getMethod(), self::PAGE_METHODS, true) || $this->paths->excludesRequest($request)) {
             return [$own, true];
         }
 

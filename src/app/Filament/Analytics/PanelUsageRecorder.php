@@ -9,6 +9,7 @@ use App\Domain\Analytics\UsageEventRule;
 use App\Infrastructure\Analytics\ClassModuleOwner;
 use App\Infrastructure\Analytics\Usage\UsagePagePath;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Field;
 use Filament\Pages\BasePage;
 use Filament\Pages\Page;
 use Filament\Resources\Pages\Page as ResourcePage;
@@ -61,9 +62,7 @@ final readonly class PanelUsageRecorder
     {
         try {
             $name = $action->getName();
-            // Actions of a form's fields (a repeater's add, delete or move, an editor's toolbar, a
-            // select's «create option») change nothing until the form is saved, which counts
-            if (! is_string($name) || $name === '' || $action->getSchemaComponent() instanceof \Filament\Schemas\Components\Component) {
+            if (! is_string($name) || $name === '' || $this->isFieldsOwnAction($action, $name)) {
                 return;
             }
 
@@ -152,6 +151,34 @@ final readonly class PanelUsageRecorder
         $path = Livewire::isLivewireRequest() ? (string) Livewire::originalPath() : $this->request->path();
 
         return $this->paths->panel(UsagePagePath::normalise($path) ?? '/');
+    }
+
+    /**
+     * An action a form field brings with it (a repeater's or a builder's add, delete or move, the
+     * rich editor's toolbar, a select's «create option»): it changes nothing until the form is
+     * saved, which counts. Actions placed on a field by the page (hint, prefix and suffix actions)
+     * and those of any other component (`Actions::make()`, a section's header) count.
+     */
+    private function isFieldsOwnAction(Action $action, string $name): bool
+    {
+        $component = $action->getSchemaComponent();
+        if (! $component instanceof Field) {
+            return false;
+        }
+
+        foreach (['getHintActions', 'getPrefixActions', 'getSuffixActions'] as $placed) {
+            if (! method_exists($component, $placed)) {
+                continue;
+            }
+
+            foreach ((array) $component->{$placed}() as $candidate) {
+                if ($candidate instanceof Action && $candidate->getName() === $name) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private function isPanelComponent(Component $component): bool

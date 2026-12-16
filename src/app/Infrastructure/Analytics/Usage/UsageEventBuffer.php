@@ -11,7 +11,7 @@ use Throwable;
 
 /**
  * The usage events a request, a job or a command committed (core#943), sent together once it
- * ends: one queued job per batch. Scoped, flushed when the application terminates and after each
+ * ends: one queued job per batch. Scoped, released when the application terminates and after each
  * queued job (AnalyticsServiceProvider). A queue that cannot take the job loses the batch with a
  * warning, never the request.
  */
@@ -38,7 +38,7 @@ final class UsageEventBuffer
         }
     }
 
-    public function flush(): void
+    public function release(): void
     {
         $events = $this->events;
         $this->events = [];

@@ -22,6 +22,7 @@ use App\Infrastructure\Analytics\SessionAnalyticsVisitor;
 use App\Infrastructure\Analytics\Usage\CoreUsageEvents;
 use App\Infrastructure\Analytics\Usage\QueuedUsagePublisher;
 use App\Infrastructure\Analytics\Usage\UmamiUsageSender;
+use App\Infrastructure\Analytics\Usage\UsageActorSeal;
 use App\Infrastructure\Analytics\Usage\UsageEventBuffer;
 use App\Infrastructure\Analytics\Usage\UsageEventCatalog;
 use App\Infrastructure\Analytics\UsageFilterRegistry;
@@ -73,6 +74,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
             return $catalog;
         });
         $this->app->scoped(UsageEventBuffer::class);
+        $this->app->singleton(UsageActorSeal::class, static fn (): UsageActorSeal => new UsageActorSeal((string) config('app.key')));
         $this->app->bind(UsagePublisherInterface::class, QueuedUsagePublisher::class);
         $this->app->bind(PanelUsagePublisherInterface::class, QueuedUsagePublisher::class);
         $this->app->bind(UsageEventSenderInterface::class, UmamiUsageSender::class);
@@ -93,8 +95,8 @@ final class AnalyticsServiceProvider extends ServiceProvider
     private function listenForUsageEvents(Dispatcher $events): void
     {
         // Usage events committed by a request, a command or a queued job leave together once it ends
-        $this->app->terminating(fn () => $this->flushUsageEvents());
-        $events->listen(JobAttempted::class, fn () => $this->flushUsageEvents());
+        $this->app->terminating(fn () => $this->releaseUsageEvents());
+        $events->listen(JobAttempted::class, fn () => $this->releaseUsageEvents());
 
         // The panel's automatic usage events: Filament announces completed actions and the create
         // and edit pages' saves (it passes the event's arguments, not an event object)
@@ -136,10 +138,10 @@ final class AnalyticsServiceProvider extends ServiceProvider
         return $page instanceof ResourcePage ? $page : null;
     }
 
-    private function flushUsageEvents(): void
+    private function releaseUsageEvents(): void
     {
         if ($this->app->resolved(UsageEventBuffer::class)) {
-            $this->app->make(UsageEventBuffer::class)->flush();
+            $this->app->make(UsageEventBuffer::class)->release();
         }
     }
 }

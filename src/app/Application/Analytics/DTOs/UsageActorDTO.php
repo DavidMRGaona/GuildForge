@@ -11,9 +11,11 @@ use App\Domain\Analytics\Enums\UsageOrigin;
  * carry, so an event recorded later says what the request said. Never who the person is: a
  * pseudonym that changes every day, the audience and the page's clean address.
  *
- * Get one from UsagePublisherInterface::currentActor(), never build it: only the core makes them
- * (RequestUsageActor), and the publisher checks every value again (the pseudonym's format, a known
- * audience, a clean address) and drops the event when anything does not hold.
+ * Get one from UsagePublisherInterface::currentActor(), never build it: the core seals the actors
+ * it makes (an HMAC of every field with a key of its own, derived from the application key), and
+ * the publisher drops any event whose actor has no valid seal, then checks every value again (the
+ * pseudonym's format, a known audience, an address of the actor's kind). The named constructors
+ * below give unsealed actors, which record nothing.
  */
 final readonly class UsageActorDTO
 {
@@ -31,7 +33,17 @@ final readonly class UsageActorDTO
         public bool $panel,
         /** The page's clean address; null: the module's fixed one */
         public ?string $url,
+        /** The core's seal (UsageActorSeal); null: not made by the core, nothing recorded for it */
+        public ?string $seal = null,
     ) {}
+
+    /**
+     * @internal the core's UsageActorSeal alone
+     */
+    public function withSeal(string $seal): self
+    {
+        return new self($this->measured, $this->pseudonym, $this->audience, $this->origin, $this->panel, $this->url, $seal);
+    }
 
     /**
      * @internal the core's RequestUsageActor alone

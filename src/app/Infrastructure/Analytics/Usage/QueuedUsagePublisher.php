@@ -14,6 +14,7 @@ use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Domain\Analytics\Enums\AnalyticsAudience;
+use App\Domain\Analytics\Enums\UsageOrigin;
 use App\Domain\Analytics\UsageEventRule;
 use App\Domain\Analytics\ValueObjects\UsageEventName;
 use App\Infrastructure\Impersonation\SafetyNet\ImpersonationSafetyNet;
@@ -21,6 +22,8 @@ use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Throwable;
 
 /**
@@ -75,10 +78,14 @@ final readonly class QueuedUsagePublisher implements PanelUsagePublisherInterfac
                 return;
             }
 
+            $actor = $this->currentActor();
             $this->publish(
                 'panel.'.$resource.'.'.$verb,
                 ['resource' => $resource, 'action' => $action],
-                $this->currentActor()->inPanel($url),
+                // The core moves its own actor to the panel's page, so it seals it again
+                $actor->measured && $this->container->make(UsageActorSeal::class)->isSealed($actor)
+                    ? $this->container->make(UsageActorSeal::class)->seal($actor->inPanel($url))
+                    : UsageActorDTO::untracked(),
                 $module,
             );
         } catch (Throwable $e) {
@@ -172,6 +179,16 @@ final readonly class QueuedUsagePublisher implements PanelUsagePublisherInterfac
      */
     private function invalidActorField(UsageActorDTO $actor, string $url): ?string
     {
+        if (! $this->container->make(UsageActorSeal::class)->isSealed($actor)) {
+            return 'seal';
+        }
+
+        // The system's own actor never stands for a web request, which goes through its visitor
+        // («do not track» included)
+        if ($actor->origin === UsageOrigin::System && $this->inWebRequest()) {
+            return 'origin';
+        }
+
         if ($actor->pseudonym !== null && preg_match('/^[0-9a-f]{'.AnalyticsPseudonymInterface::LENGTH.'}$/D', $actor->pseudonym) !== 1) {
             return 'pseudonym';
         }
@@ -180,11 +197,21 @@ final readonly class QueuedUsagePublisher implements PanelUsagePublisherInterfac
             return 'audience';
         }
 
-        if (! UsagePagePath::isClean($url) || ($actor->panel && ! UsagePagePath::isPanel($url))) {
+        // An address of the actor's kind: the panel's for the panel, the site's (or the module's
+        // fixed one) otherwise
+        if (! UsagePagePath::isClean($url) || $actor->panel !== UsagePagePath::isPanel($url)) {
             return 'url';
         }
 
         return null;
+    }
+
+    private function inWebRequest(): bool
+    {
+        /** @var Request $request */
+        $request = $this->container->make('request');
+
+        return $request->route() instanceof Route;
     }
 
     /**

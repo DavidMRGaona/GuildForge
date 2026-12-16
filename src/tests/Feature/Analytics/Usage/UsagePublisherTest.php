@@ -15,8 +15,10 @@ use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Domain\Analytics\Enums\UsageEventSource;
 use App\Domain\Analytics\Enums\UsageOrigin;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Infrastructure\Analytics\AnalyticsExclusions;
 use App\Infrastructure\Analytics\Usage\RequestUsageActor;
 use App\Infrastructure\Analytics\Usage\SendUsageEventsJob;
+use App\Infrastructure\Analytics\Usage\UsageActorSeal;
 use App\Infrastructure\Analytics\Usage\UsageEventBuffer;
 use App\Infrastructure\Analytics\Usage\UsagePagePath;
 use App\Infrastructure\Impersonation\SafetyNet\ImpersonationSafetyNet;
@@ -156,7 +158,7 @@ final class UsagePublisherTest extends TestCase
         $this->app->make(ImpersonationServiceInterface::class)->start($admin, $member, ImpersonationMode::Simulate);
 
         $this->get('/actividades');
-        $this->flushBuffer();
+        $this->releaseBuffer();
 
         Queue::assertNothingPushed();
     }
@@ -166,7 +168,7 @@ final class UsagePublisherTest extends TestCase
         $this->app->make(ImpersonationSafetyNet::class)->engage();
 
         app(UsagePublisherInterface::class)->record('example.thing.done');
-        $this->flushBuffer();
+        $this->releaseBuffer();
 
         Queue::assertNothingPushed();
     }
@@ -188,7 +190,7 @@ final class UsagePublisherTest extends TestCase
         DB::transaction(static function () use ($publisher): void {
             $publisher->record('example.thing.done', ['kind' => 'slow']);
         });
-        $this->flushBuffer();
+        $this->releaseBuffer();
 
         $events = $this->pushedEvents();
         $this->assertCount(1, $events);
@@ -198,7 +200,7 @@ final class UsagePublisherTest extends TestCase
     public function test_without_a_request_it_is_the_system(): void
     {
         app(UsagePublisherInterface::class)->record('example.thing.done');
-        $this->flushBuffer();
+        $this->releaseBuffer();
 
         $event = $this->pushedEvents()[0];
         $this->assertNull($event->pseudonym);
@@ -218,7 +220,7 @@ final class UsagePublisherTest extends TestCase
         $this->assertInstanceOf(UsageActorDTO::class, $captured);
         $actor = unserialize(serialize($captured));
         app(UsagePublisherInterface::class)->record('example.thing.done', [], $actor);
-        $this->flushBuffer();
+        $this->releaseBuffer();
 
         $event = $this->pushedEvents()[0];
         $this->assertSame($captured->pseudonym, $event->pseudonym);
@@ -238,7 +240,7 @@ final class UsagePublisherTest extends TestCase
         $this->assertInstanceOf(UsageActorDTO::class, $captured);
         $this->assertFalse($captured->measured);
         app(UsagePublisherInterface::class)->record('example.thing.done', [], $captured);
-        $this->flushBuffer();
+        $this->releaseBuffer();
 
         Queue::assertNothingPushed();
     }
@@ -293,14 +295,50 @@ final class UsagePublisherTest extends TestCase
         });
 
         app(UsagePublisherInterface::class)->record('example.thing.done');
-        $this->flushBuffer();
+        $this->releaseBuffer();
 
         Queue::assertNothingPushed();
     }
 
-    public function test_an_actor_the_core_did_not_make_is_refused(): void
+    public function test_an_actor_the_core_did_not_seal_is_refused(): void
     {
         $publisher = app(UsagePublisherInterface::class);
+        $seal = app(UsageActorSeal::class);
+        // Well formed, but a module's: 32 hex characters taken from an account would link days
+        $publisher->record('example.thing.done', [], UsageActorDTO::measured(substr(sha1('account-1'), 0, 32), 'member', UsageOrigin::Person, false, '/eventos'));
+        // The core's, with a field changed on its way
+        $sealed = $seal->seal(UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos'));
+        $publisher->record('example.thing.done', [], UsageActorDTO::measured(str_repeat('b', 32), 'member', UsageOrigin::Person, false, '/eventos')->withSeal((string) $sealed->seal));
+        // The system's own, unsealed
+        $publisher->record('example.thing.done', [], UsageActorDTO::system());
+        $this->releaseBuffer();
+
+        Queue::assertNothingPushed();
+
+        $publisher->record('example.thing.done', [], $sealed);
+        $this->releaseBuffer();
+
+        $this->assertCount(1, $this->pushedEvents());
+    }
+
+    public function test_the_systems_actor_never_stands_for_a_web_request(): void
+    {
+        $systemActor = app(UsagePublisherInterface::class)->currentActor();
+        $this->assertSame(UsageOrigin::System, $systemActor->origin);
+        $this->recordingRoute('/actividades', static function () use ($systemActor): void {
+            app(UsagePublisherInterface::class)->record('example.thing.done', [], $systemActor);
+        });
+
+        $this->get('/actividades', ['DNT' => '1'])->assertOk();
+        $this->get('/actividades')->assertOk();
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_a_sealed_actor_is_checked_again(): void
+    {
+        $publisher = app(UsagePublisherInterface::class);
+        $seal = app(UsageActorSeal::class);
         $madeUp = [
             UsageActorDTO::measured('ana@example.org', 'member', UsageOrigin::Person, false, '/eventos'),
             UsageActorDTO::measured(str_repeat('a', 32), 'admin', UsageOrigin::Person, false, '/eventos'),
@@ -309,14 +347,17 @@ final class UsagePublisherTest extends TestCase
             UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/miembros/ana-garcia'),
             UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos/0b8e7c2a-5d4e-4f1a-9c3b-2a1d0e9f8c7b'),
             UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, 'https://example.org/eventos'),
+            // An address of the other kind: the panel's for a site actor, the site's for a panel one
             UsageActorDTO::measured(str_repeat('a', 32), 'staff', UsageOrigin::Staff, true, '/eventos'),
+            UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/admin/events/{record}/edit'),
+            UsageActorDTO::measured(str_repeat('a', 32), 'staff', UsageOrigin::Staff, true, '/_server/example'),
         ];
 
         foreach ($madeUp as $actor) {
-            $publisher->record('example.thing.done', [], $actor);
+            $publisher->record('example.thing.done', [], $seal->seal($actor));
         }
-        $publisher->record('example.thing.done', [], UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos/*'));
-        $this->flushBuffer();
+        $publisher->record('example.thing.done', [], $seal->seal(UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos/*')));
+        $this->releaseBuffer();
 
         $events = $this->pushedEvents();
         $this->assertCount(1, $events);
@@ -326,7 +367,7 @@ final class UsagePublisherTest extends TestCase
     public function test_nobody_but_the_panel_recorder_publishes_panel_events(): void
     {
         app(UsagePublisherInterface::class)->record('panel.tag.created', ['resource' => 'tag', 'action' => 'create', 'module' => 'forum']);
-        $this->flushBuffer();
+        $this->releaseBuffer();
 
         Queue::assertNothingPushed();
     }
@@ -338,7 +379,7 @@ final class UsagePublisherTest extends TestCase
         $this->app->forgetScopedInstances();
 
         $publisher->record('example.thing.done');
-        $this->flushBuffer();
+        $this->releaseBuffer();
 
         $this->assertCount(1, $this->pushedEvents());
     }
@@ -355,7 +396,23 @@ final class UsagePublisherTest extends TestCase
         $this->post('/acciones/0b8e7c2a-5d4e-4f1a-9c3b-2a1d0e9f8c7b', [], ['Referer' => 'https://example.org/eventos/campeonato'])->assertOk();
         $this->post('/acciones/0b8e7c2a-5d4e-4f1a-9c3b-2a1d0e9f8c7b', [], ['Referer' => 'https://example.test/perfil'])->assertOk();
 
-        $this->assertSame(['/eventos/campeonato', '/acciones/*', '/_server/example'], array_map(
+        // A request that is never measured names no page, not even the one it came from
+        Route::middleware('web')->post('/mensajes/{conversation}/responder', static function (): string {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+
+            return 'ok';
+        })->withoutMiddleware(VerifyCsrfToken::class);
+        Route::middleware('web')->post('/acciones-marcadas', static function (Request $request): string {
+            AnalyticsExclusions::exclude($request);
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+
+            return 'ok';
+        })->withoutMiddleware(VerifyCsrfToken::class);
+        $this->actingAs(UserModel::factory()->create());
+        $this->post('/mensajes/abc/responder', [], ['Referer' => 'https://example.test/eventos/campeonato'])->assertOk();
+        $this->post('/acciones-marcadas', [], ['Referer' => 'https://example.test/eventos/campeonato'])->assertOk();
+
+        $this->assertSame(['/eventos/campeonato', '/acciones/*', '/_server/example', '/_server/example', '/_server/example'], array_map(
             static fn (UsageEventDTO $event): string => $event->url,
             $this->pushedEvents(),
         ));
@@ -370,6 +427,7 @@ final class UsagePublisherTest extends TestCase
             $app,
             app(AnalyticsVisitorInterface::class),
             app(UsagePagePath::class),
+            app(UsageActorSeal::class),
             app(LoggerInterface::class),
         );
 
@@ -393,9 +451,9 @@ final class UsagePublisherTest extends TestCase
         });
     }
 
-    private function flushBuffer(): void
+    private function releaseBuffer(): void
     {
-        app(UsageEventBuffer::class)->flush();
+        app(UsageEventBuffer::class)->release();
     }
 
     /**
