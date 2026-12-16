@@ -327,6 +327,22 @@ jobs:
           --health-timeout=5s
           --health-retries=5
 
+      # The meilisearch group searches a real server; the version is the one docker-compose.yml
+      # runs. Scout stays on the null driver for every other test (phpunit.xml forces it)
+      meilisearch:
+        image: getmeili/meilisearch:v1.56.0
+        env:
+          MEILI_ENV: development
+          MEILI_MASTER_KEY: ci-meilisearch-master-key
+          MEILI_NO_ANALYTICS: 'true'
+        ports:
+          - 7700:7700
+        options: >-
+          --health-cmd="curl -fs http://127.0.0.1:7700/health"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
     steps:
       # A part missing from the matrix would leave its tests unrun without failing anything
       - name: Check the matrix against TEST_PARTS
@@ -397,6 +413,9 @@ jobs:
           DB_PASSWORD: secret
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
+          # Without them the meilisearch group fails in CI (it only skips outside CI)
+          MEILISEARCH_HOST: http://127.0.0.1:7700
+          MEILISEARCH_KEY: ci-meilisearch-master-key
 
   # The required check: passes only when the quality job and every part of the suite passed, or
   # were skipped because the gate said the diff does not need them. always() so a cancelled or
