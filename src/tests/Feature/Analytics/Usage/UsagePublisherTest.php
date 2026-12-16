@@ -24,6 +24,7 @@ use App\Infrastructure\Analytics\Usage\UsagePagePath;
 use App\Infrastructure\Impersonation\SafetyNet\ImpersonationSafetyNet;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
+use Filament\Facades\Filament;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -414,7 +415,42 @@ final class UsagePublisherTest extends TestCase
         $this->post('/mensajes/abc/responder', [], ['Referer' => 'https://example.test/eventos/campeonato'])->assertOk();
         $this->post('/acciones-marcadas', [], ['Referer' => 'https://example.test/eventos/campeonato'])->assertOk();
 
-        $this->assertSame(['/eventos/campeonato', '/acciones/*', '/_server/example', '/_server/example', '/_server/example'], array_map(
+        $this->assertSame(['/eventos/campeonato', '/_server/example', '/_server/example', '/_server/example', '/_server/example'], array_map(
+            static fn (UsageEventDTO $event): string => $event->url,
+            $this->pushedEvents(),
+        ));
+    }
+
+    public function test_a_form_without_a_same_site_referer_never_takes_the_address_of_its_own_request(): void
+    {
+        Route::middleware('web')->put('/logros/miembros/{handle}', static function (): string {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+
+            return 'ok';
+        })->withoutMiddleware(VerifyCsrfToken::class);
+
+        $this->put('/logros/miembros/ana-garcia')->assertOk();
+        $this->put('/logros/miembros/ana-garcia', [], ['Referer' => 'https://otro.example/eventos'])->assertOk();
+
+        $this->assertSame(['/_server/example', '/_server/example'], array_map(
+            static fn (UsageEventDTO $event): string => $event->url,
+            $this->pushedEvents(),
+        ));
+    }
+
+    public function test_a_panel_form_without_a_same_site_referer_goes_as_the_panel_root(): void
+    {
+        Route::middleware('web')->post('/admin/acciones/{thing}', static function (): string {
+            Filament::setServingStatus(true);
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+
+            return 'ok';
+        })->withoutMiddleware(VerifyCsrfToken::class);
+
+        $this->post('/admin/acciones/ana-garcia')->assertOk();
+
+        // The panel's root names nobody; the request's own path might
+        $this->assertSame(['/admin'], array_map(
             static fn (UsageEventDTO $event): string => $event->url,
             $this->pushedEvents(),
         ));

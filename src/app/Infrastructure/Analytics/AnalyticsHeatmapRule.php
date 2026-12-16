@@ -5,11 +5,34 @@ declare(strict_types=1);
 namespace App\Infrastructure\Analytics;
 
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
-use Illuminate\Auth\Middleware\Authenticate;
+use App\Http\Middleware\AllowCameraOnThisPage;
+use App\Http\Middleware\ApplyImpersonation;
+use App\Http\Middleware\BlockBotsMiddleware;
+use App\Http\Middleware\BlockSiteWritesWhenImpersonatingReadOnly;
+use App\Http\Middleware\EnsureEmailIsVerifiedWhenRequired;
+use App\Http\Middleware\EnsureLoginIsEnabled;
+use App\Http\Middleware\EnsurePublicNameIsChosen;
+use App\Http\Middleware\EnsureRegistrationIsEnabled;
+use App\Http\Middleware\EnsureSessionPassedTwoFactor;
+use App\Http\Middleware\EnsureSiteIsNotInMaintenance;
+use App\Http\Middleware\EnsureWebPushIsEnabled;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\KeepOutOfSearchEngines;
+use App\Http\Middleware\SecurityHeadersMiddleware;
+use App\Http\Middleware\ThrottleWhereListed;
+use Filament\Notifications\Http\Middleware\InitializeNotificationMailbox;
+use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
 use Illuminate\Contracts\Routing\UrlRoutable;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 use ReflectionNamedType;
 use Throwable;
 
@@ -20,7 +43,8 @@ use Throwable;
  *
  * It fails closed. Refused: a pattern that meets a page never measured or one measured as a group
  * (public profiles); a segment that looks like an id or a token (numbers too); and any pattern that
- * covers a page behind `auth` or, for a prefix, a page whose address carries a parameter not known
+ * covers a page behind a middleware that may refuse guests (`auth`, a gate, `verified`… or any middleware
+ * the rule does not know) or, for a prefix, a page whose address carries a parameter not known
  * to be words: only a name of ALLOWED_NAMES, a `where` constraint that refuses ids and tokens, or a
  * binding to a model by a key named in ALLOWED_NAMES say so.
  *
@@ -39,6 +63,39 @@ final class AnalyticsHeatmapRule
 
     /** Parameter names that hold words, never an id or a token */
     public const array ALLOWED_NAMES = ['slug', 'category', 'tag', 'section', 'year', 'month', 'day', 'locale'];
+
+    /**
+     * Middleware that never refuses a guest: the web stack, throttling and the core's own switches.
+     * Everything else (`auth`, `can`, `verified`, `signed`, a module's own) makes a page private.
+     */
+    private const array PUBLIC_MIDDLEWARE = [
+        AllowCameraOnThisPage::class,
+        ApplyImpersonation::class,
+        BlockBotsMiddleware::class,
+        BlockSiteWritesWhenImpersonatingReadOnly::class,
+        EnsureLoginIsEnabled::class,
+        EnsurePublicNameIsChosen::class,
+        EnsureRegistrationIsEnabled::class,
+        EnsureSessionPassedTwoFactor::class,
+        EnsureSiteIsNotInMaintenance::class,
+        EnsureWebPushIsEnabled::class,
+        HandleInertiaRequests::class,
+        KeepOutOfSearchEngines::class,
+        SecurityHeadersMiddleware::class,
+        ThrottleWhereListed::class,
+        AddQueuedCookiesToResponse::class,
+        EncryptCookies::class,
+        PreventRequestForgery::class,
+        SubstituteBindings::class,
+        ThrottleRequests::class,
+        StartSession::class,
+        ShareErrorsFromSession::class,
+        RedirectIfAuthenticated::class,
+        InitializeNotificationMailbox::class,
+    ];
+
+    /** Aliases that stand for the middleware above (a group's own name is expanded before) */
+    private const array PUBLIC_ALIASES = ['web', 'throttle', 'guest'];
 
     /** Values that must not fit a parameter's constraint for it to count as words */
     private const array IDENTIFIER_SAMPLES = [
@@ -73,7 +130,7 @@ final class AnalyticsHeatmapRule
      */
     public function cacheKey(AnalyticsPathPattern $pattern): string
     {
-        return 'analytics:heatmap:'.sha1($this->exclusions->routesFingerprint().'|'.$pattern->toString());
+        return $this->exclusions->cacheKey('analytics:heatmap:', '|'.$pattern->toString());
     }
 
     private function decide(AnalyticsPathPattern $pattern): ?string
@@ -156,20 +213,34 @@ final class AnalyticsHeatmapRule
     }
 
     /**
-     * A page only signed-in people reach, its middleware groups and aliases expanded (a module's
-     * own group may hold `auth`). Anything that cannot be read counts as private.
+     * A page that may refuse guests (or that only whoever holds a secret link reaches): any of its
+     * middleware, groups and aliases expanded, that is `auth` or a subclass, a gate (`can:`), a guard,
+     * `verified`, the site's own verification, a signed link, or anything the rule does not know.
+     * It fails closed: only the middleware of PUBLIC_MIDDLEWARE (the web stack, throttling, the
+     * core's own switches) leave a page public; a closure, an alias nobody answers for, a class not
+     * listed and any failure reading the route count as private.
      */
     private function isPrivate(Route $route): bool
     {
         try {
-            $middlewares = [...$route->gatherMiddleware(), ...$this->router->gatherRouteMiddleware($route)];
-            foreach ($middlewares as $middleware) {
+            // What the route itself names: the site's verification is inert for guests inside the web
+            // group, but a route that asks for it by name is a page for signed-in people. Only that
+            // is read here: the rest comes expanded below, with `withoutMiddleware()` applied
+            $excluded = $route->excludedMiddleware();
+            foreach ($route->gatherMiddleware() as $middleware) {
                 if (! is_string($middleware)) {
-                    continue;
+                    return true;
                 }
 
                 $name = explode(':', $middleware, 2)[0];
-                if ($name === 'auth' || str_starts_with($name, 'auth.') || is_a($name, Authenticate::class, true)) {
+                $class = $this->router->getMiddleware()[$name] ?? $name;
+                if ($class === EnsureEmailIsVerifiedWhenRequired::class && ! in_array($name, $excluded, true) && ! in_array($class, $excluded, true)) {
+                    return true;
+                }
+            }
+
+            foreach ($this->router->gatherRouteMiddleware($route) as $middleware) {
+                if (! is_string($middleware) || $this->refusesGuests($middleware)) {
                     return true;
                 }
             }
@@ -178,6 +249,21 @@ final class AnalyticsHeatmapRule
         }
 
         return false;
+    }
+
+    private function refusesGuests(string $middleware): bool
+    {
+        $name = explode(':', $middleware, 2)[0];
+        $class = $this->router->getMiddleware()[$name] ?? $name;
+        $class = is_string($class) ? explode(':', $class, 2)[0] : $name;
+
+        // Inside the web group it is inert for guests (a route that names it is read in isPrivate())
+        if ($class === EnsureEmailIsVerifiedWhenRequired::class) {
+            return false;
+        }
+
+        // These refuse guests; anything else not listed is unknown, so treated alike
+        return ! in_array($name, self::PUBLIC_ALIASES, true) && ! in_array($class, self::PUBLIC_MIDDLEWARE, true);
     }
 
     /**

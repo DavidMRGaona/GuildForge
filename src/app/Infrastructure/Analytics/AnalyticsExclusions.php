@@ -66,7 +66,7 @@ final class AnalyticsExclusions
      * Raise it whenever what decides changes (these lists, AnalyticsHeatmapRule): decisions kept
      * under an older one are never read again.
      */
-    public const int RULES_VERSION = 1;
+    public const int RULES_VERSION = 2;
 
     /** @var array<string, list<string>> per process too (one request under PHP-FPM) */
     private static array $browserPatterns = [];
@@ -74,6 +74,7 @@ final class AnalyticsExclusions
     public function __construct(
         private readonly Router $router,
         private readonly EnabledModulesResolverInterface $modules,
+        private readonly RouteFilesFingerprint $routeFiles,
     ) {}
 
     /**
@@ -111,7 +112,7 @@ final class AnalyticsExclusions
      */
     public function browserPatterns(): array
     {
-        $key = 'analytics:excluded:'.sha1($this->routesFingerprint());
+        $key = $this->cacheKey('analytics:excluded:');
         $local = spl_object_id($this->router->getRoutes()).'|'.$key;
 
         return self::$browserPatterns[$local] ??= $this->remembered($key, fn (): array => $this->collectBrowserPatterns());
@@ -120,10 +121,13 @@ final class AnalyticsExclusions
     /**
      * What tells one route table from another without walking it, the same in every process of a
      * deploy: the version of these rules, the core's version and deployed commit, the enabled
-     * modules with their versions, and the compiled routes file when routes are cached (building a
-     * compiled collection's routes rebuilds every one of them) or the number of routes otherwise
-     * (cheap on a live collection). Unreadable modules give a key of its own every time: worked
-     * out again, never an old decision.
+     * modules with their versions, a hash of the contents of the files that define routes and of
+     * `bootstrap/app.php` (RouteFilesFingerprint: another key whenever one of them changes, whether
+     * or not a commit is known; routes defined by a provider or a package follow the version, the
+     * commit, the modules and the number of routes), and the compiled routes file when routes are
+     * cached (building a compiled collection's routes rebuilds every one of them) or the number of
+     * routes otherwise (cheap on a live collection). Anything unreadable makes it carry UNREADABLE:
+     * cacheKey() and remembered() then never keep what was decided from it.
      */
     public function routesFingerprint(): string
     {
@@ -132,6 +136,8 @@ final class AnalyticsExclusions
             'core:'.trim((string) @file_get_contents(base_path('VERSION'))),
             'commit:'.config('updates.core.commit'),
             'modules:'.$this->modulesFingerprint(),
+            // A changed routes file changes the key, with no commit known too
+            'files:'.$this->routeFiles->value(),
         ];
 
         $application = app();
@@ -145,6 +151,20 @@ final class AnalyticsExclusions
         return implode('|', $parts);
     }
 
+    /**
+     * The key of something decided from the route table, under $prefix. When any part of the
+     * fingerprint could not be read (UNREADABLE) the key says so and remembered() never keeps it:
+     * a constant key, so no rows pile up, and nothing worked out from unreadable parts is reused.
+     */
+    public function cacheKey(string $prefix, string $extra = ''): string
+    {
+        $fingerprint = $this->routesFingerprint();
+
+        return str_contains($fingerprint, RouteFilesFingerprint::UNREADABLE)
+            ? $prefix.RouteFilesFingerprint::UNREADABLE
+            : $prefix.sha1($fingerprint.$extra);
+    }
+
     private function modulesFingerprint(): string
     {
         try {
@@ -156,7 +176,7 @@ final class AnalyticsExclusions
 
             return implode(',', $modules);
         } catch (Throwable) {
-            return 'unreadable:'.bin2hex(random_bytes(8));
+            return RouteFilesFingerprint::UNREADABLE;
         }
     }
 
@@ -171,6 +191,11 @@ final class AnalyticsExclusions
      */
     public function remembered(string $key, Closure $compute): mixed
     {
+        // Worked out from something unreadable: never kept, never read
+        if (str_contains($key, RouteFilesFingerprint::UNREADABLE)) {
+            return $compute();
+        }
+
         try {
             return Cache::remember($key, self::CACHE_SECONDS, $compute);
         } catch (Throwable) {

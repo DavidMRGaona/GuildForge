@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Feature\Analytics;
 
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use App\Http\Middleware\ThrottleWhereListed;
 use App\Infrastructure\Analytics\AnalyticsExclusions;
 use App\Infrastructure\Analytics\AnalyticsHeatmapRule;
+use App\Infrastructure\Analytics\RouteFilesFingerprint;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +16,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Analytics\HandledThing;
 use Tests\Support\Analytics\SluggedThing;
 use Tests\Support\Analytics\UnbuildableThing;
+use Tests\Support\Analytics\UnclassifiedMiddleware;
 use Tests\TestCase;
 
 /**
@@ -168,5 +171,160 @@ final class AnalyticsHeatmapRuleTest extends TestCase
         $this->assertNull($this->refusal('/mesas/*'));
         // Only the page itself, never what hangs from it
         $this->assertNull($this->refusal('/socios'));
+    }
+
+    /**
+     * @return array<string, array{list<string>}>
+     */
+    public static function guestRefusingMiddleware(): array
+    {
+        return [
+            'a gate' => [['can:ver-informes']],
+            'a guard' => [['auth:sanctum']],
+            'an authentication variant' => [['auth.session']],
+            'verified' => [['verified']],
+            'the verification the site asks for' => [['email.verified-if-required']],
+            'a signed link' => [['signed']],
+            'an alias nobody knows' => [['alias-desconocido']],
+            'a middleware class the rule does not know' => [[UnclassifiedMiddleware::class]],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $middleware
+     */
+    #[DataProvider('guestRefusingMiddleware')]
+    public function test_never_a_page_behind_a_middleware_that_may_refuse_guests(array $middleware): void
+    {
+        Route::middleware($middleware)->get('/reservado', static fn (): string => 'x');
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/reservado'));
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/reservado'));
+    }
+
+    public function test_known_middleware_that_never_refuses_guests_keep_a_page_public(): void
+    {
+        Route::middleware(['web', 'throttle:60,1'])->get('/abierta', static fn (): string => 'x');
+
+        $this->assertNull($this->refusal('/abierta'));
+    }
+
+    public function test_a_new_deploy_without_a_commit_or_cached_routes_never_reads_an_old_decision(): void
+    {
+        config(['updates.core.commit' => '']);
+        $dir = $this->routesFolder('<?php // one');
+        $this->app->instance(RouteFilesFingerprint::class, new RouteFilesFingerprint([$dir]));
+        $before = app(AnalyticsExclusions::class)->routesFingerprint();
+
+        // The same size and, for the file system, nothing else that tells it apart
+        file_put_contents($dir.'/web.php', '<?php // two');
+        $this->app->instance(RouteFilesFingerprint::class, new RouteFilesFingerprint([$dir]));
+        $after = app(AnalyticsExclusions::class)->routesFingerprint();
+        $this->removeFolder($dir);
+
+        $this->assertNotSame($before, $after);
+    }
+
+    public function test_the_route_files_fingerprint_follows_the_contents_and_the_extra_files(): void
+    {
+        $dir = $this->routesFolder('a');
+        $extra = $dir.'/app-bootstrap.txt';
+        file_put_contents($extra, 'one');
+        $value = (new RouteFilesFingerprint([$dir], [$extra]))->value();
+
+        $this->assertSame($value, (new RouteFilesFingerprint([$dir], [$extra]))->value());
+        $this->assertNotSame($value, (new RouteFilesFingerprint([$dir]))->value());
+
+        file_put_contents($extra, 'two');
+        $this->assertNotSame($value, (new RouteFilesFingerprint([$dir], [$extra]))->value());
+        $this->removeFolder($dir);
+    }
+
+    public function test_the_application_fingerprint_covers_bootstrap_and_the_routes_folder(): void
+    {
+        $this->assertNotSame(RouteFilesFingerprint::UNREADABLE, RouteFilesFingerprint::forApplication()->value());
+    }
+
+    public function test_something_unreadable_gives_a_constant_mark_and_nothing_is_cached(): void
+    {
+        $this->app->instance(RouteFilesFingerprint::class, new RouteFilesFingerprint(['/no/existe']));
+        $exclusions = app(AnalyticsExclusions::class);
+        $pattern = AnalyticsPathPattern::tryFrom('/eventos');
+        $this->assertNotNull($pattern);
+        $rule = app(AnalyticsHeatmapRule::class);
+
+        $this->assertSame(RouteFilesFingerprint::UNREADABLE, (new RouteFilesFingerprint(['/no/existe']))->value());
+        $this->assertSame($rule->cacheKey($pattern), $rule->cacheKey($pattern));
+        $this->assertStringContainsString(RouteFilesFingerprint::UNREADABLE, $rule->cacheKey($pattern));
+
+        $this->assertNull($rule->refusal($pattern));
+        $exclusions->browserPatterns();
+        $this->assertFalse(Cache::has($rule->cacheKey($pattern)));
+        $this->assertFalse(Cache::has($exclusions->cacheKey('analytics:excluded:')));
+        // A decision made from something unreadable is never read back either
+        Cache::put($rule->cacheKey($pattern), AnalyticsHeatmapRule::PRIVATE);
+        $worked = 0;
+        $exclusions->remembered($rule->cacheKey($pattern), static function () use (&$worked): ?string {
+            $worked++;
+
+            return null;
+        });
+        $this->assertSame(1, $worked);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function corePublicPages(): array
+    {
+        return [
+            'home' => ['/'],
+            'about' => ['/nosotros'],
+            'gallery' => ['/galeria'],
+            'search' => ['/buscar'],
+            'an event' => ['/eventos/*'],
+            'an article' => ['/articulos/*'],
+            'a gallery' => ['/galeria/*'],
+            'a legal page' => ['/aviso-legal'],
+        ];
+    }
+
+    #[DataProvider('corePublicPages')]
+    public function test_the_core_public_pages_are_never_private(string $path): void
+    {
+        $this->assertNotSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal($path));
+    }
+
+    public function test_guest_and_parameterised_middleware_keep_a_page_public(): void
+    {
+        Route::middleware(['web', 'guest', ThrottleWhereListed::class.':messages-people'])->get('/entrada', static fn (): string => 'x');
+
+        $this->assertNull($this->refusal('/entrada'));
+    }
+
+    public function test_a_middleware_taken_off_a_route_no_longer_makes_it_private(): void
+    {
+        Route::middleware('auth')->group(static function (): void {
+            Route::get('/zona-a', static fn (): string => 'x');
+            Route::get('/zona-b', static fn (): string => 'x')->withoutMiddleware('auth');
+        });
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/zona-a'));
+        $this->assertNull($this->refusal('/zona-b'));
+    }
+
+    private function routesFolder(string $contents): string
+    {
+        $dir = sys_get_temp_dir().'/routes-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        file_put_contents($dir.'/web.php', $contents);
+
+        return $dir;
+    }
+
+    private function removeFolder(string $dir): void
+    {
+        array_map(unlink(...), glob($dir.'/*') ?: []);
+        rmdir($dir);
     }
 }

@@ -149,11 +149,13 @@ const navigatedVisits = new Set<string>();
  * Visits that asked the server (every one passes `before`; `router.push()` and `router.replace()`
  * never do): whether they reload part of the page, whether the answer carries `analytics`
  * (otherwise the page keeps the props it had, maybe restored by the history) and the component
- * shown when they started.
+ * shown when they started, and whether they are instant visits (the `component` option): Inertia
+ * swaps in a placeholder page of the expected component, built from props copied off the page being
+ * left, and fires `navigate` for it with the visit's id before the server has answered.
  */
 const serverVisits = new Map<
     string,
-    { partial: boolean; carriesAnalytics: boolean; component: string | null }
+    { partial: boolean; carriesAnalytics: boolean; component: string | null; instant: boolean }
 >();
 /** Events asked for by a page while it was being drawn, sent once the page is registered */
 let pending: PendingEvent[] = [];
@@ -679,6 +681,29 @@ function leaveRecordedPage(url: string): void {
 }
 
 /**
+ * The server answered a visit: counts it unless `navigate` already did, as the page that replaces
+ * the one shown (a partial reload that lands on another page is a whole answer of the server).
+ */
+function answered(page: Page, visitId: string | undefined): void {
+    if (visitId !== undefined && navigatedVisits.delete(visitId)) {
+        serverVisits.delete(visitId);
+
+        return;
+    }
+
+    const visit = visitId === undefined ? undefined : serverVisits.get(visitId);
+    if (visitId !== undefined) {
+        serverVisits.delete(visitId);
+    }
+
+    const partial =
+        visit !== undefined && visit.partial && visit.component === page.component
+            ? { carriesAnalytics: visit.carriesAnalytics }
+            : null;
+    onPage(page, 'replace', partial);
+}
+
+/**
  * Starts listening to Inertia's pages: once, before the app starts, so the first page counts.
  */
 export function startUsageAnalytics(): void {
@@ -713,6 +738,9 @@ export function startUsageAnalytics(): void {
                   ? only.includes('analytics')
                   : !except.includes('analytics'),
             component: shownComponent,
+            // Inertia sets `component` on the visit only for an instant one (a string, or an array
+            // it refuses and empties before sending)
+            instant: Array.isArray(visit.component) ? false : Boolean(visit.component),
         });
 
         // A visit some listener cancelled never ends: forgotten once every listener has spoken
@@ -728,7 +756,15 @@ export function startUsageAnalytics(): void {
         if (type === 'visit') {
             // `router.push()` fires `navigate` before `clientVisit`, with props made in the browser:
             // that one is the client visit's (below)
-            if (visitId === undefined || !serverVisits.has(visitId)) {
+            const visit = visitId === undefined ? undefined : serverVisits.get(visitId);
+            if (visitId === undefined || visit === undefined) {
+                return;
+            }
+
+            // An instant visit's placeholder is no page the server answered: it is never counted,
+            // and the real answer (`success`, which then replaces the page: a page of its own, or
+            // the same component with its own props) is counted once, as any visit that replaces
+            if (visit.instant) {
                 return;
             }
 
@@ -741,25 +777,16 @@ export function startUsageAnalytics(): void {
     // A visit that replaces the page (`replace`, or an answer at the same address, such as signing
     // out from the page one is on) fires no `navigate`
     router.on('success', (event) => {
+        answered(event.detail.page, event.detail.visitId);
+    });
+
+    // An answer with validation errors fires `error` instead of `success`: an instant visit that
+    // ends there (its swap is a `replace`) was never counted by `navigate` either
+    router.on('error', (event) => {
         const { page, visitId } = event.detail;
-        if (visitId !== undefined && navigatedVisits.delete(visitId)) {
-            serverVisits.delete(visitId);
-
-            return;
+        if (page !== undefined) {
+            answered(page, visitId);
         }
-
-        const visit = visitId === undefined ? undefined : serverVisits.get(visitId);
-        if (visitId !== undefined) {
-            serverVisits.delete(visitId);
-        }
-
-        // A partial reload that lands on another page (an expired session sent to sign in) is a
-        // whole answer of the server
-        const partial =
-            visit !== undefined && visit.partial && visit.component === page.component
-                ? { carriesAnalytics: visit.carriesAnalytics }
-                : null;
-        onPage(page, 'replace', partial);
     });
 
     // Whatever way a visit ends, it is forgotten
