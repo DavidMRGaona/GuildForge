@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Analytics;
 
+use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use App\Domain\Modules\Entities\Module;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -60,11 +62,18 @@ final class AnalyticsExclusions
     /** How long the browser's list is kept: routes only change with a deploy or a module */
     private const int CACHE_SECONDS = 86_400;
 
+    /**
+     * Raise it whenever what decides changes (these lists, AnalyticsHeatmapRule): decisions kept
+     * under an older one are never read again.
+     */
+    public const int RULES_VERSION = 1;
+
     /** @var array<string, list<string>> per process too (one request under PHP-FPM) */
     private static array $browserPatterns = [];
 
     public function __construct(
         private readonly Router $router,
+        private readonly EnabledModulesResolverInterface $modules,
     ) {}
 
     /**
@@ -103,27 +112,52 @@ final class AnalyticsExclusions
     public function browserPatterns(): array
     {
         $key = 'analytics:excluded:'.sha1($this->routesFingerprint());
+        $local = spl_object_id($this->router->getRoutes()).'|'.$key;
 
-        return self::$browserPatterns[$key] ??= $this->remembered($key, fn (): array => $this->collectBrowserPatterns());
+        return self::$browserPatterns[$local] ??= $this->remembered($key, fn (): array => $this->collectBrowserPatterns());
     }
 
     /**
-     * What tells one route table from another without walking it: the compiled routes file when
-     * routes are cached (building a compiled collection's routes rebuilds every one of them), the
-     * number of routes otherwise (cheap on a live collection).
+     * What tells one route table from another without walking it, the same in every process of a
+     * deploy: the version of these rules, the core's version and deployed commit, the enabled
+     * modules with their versions, and the compiled routes file when routes are cached (building a
+     * compiled collection's routes rebuilds every one of them) or the number of routes otherwise
+     * (cheap on a live collection). Unreadable modules give a key of its own every time: worked
+     * out again, never an old decision.
      */
     public function routesFingerprint(): string
     {
+        $parts = [
+            'rules:'.self::RULES_VERSION,
+            'core:'.trim((string) @file_get_contents(base_path('VERSION'))),
+            'commit:'.config('updates.core.commit'),
+            'modules:'.$this->modulesFingerprint(),
+        ];
+
         $application = app();
         if ($application->routesAreCached()) {
             $path = $application->getCachedRoutesPath();
-
-            return 'cached:'.$path.':'.@filemtime($path);
+            $parts[] = 'cached:'.$path.':'.@filemtime($path);
+        } else {
+            $parts[] = 'live:'.count($this->router->getRoutes()->getRoutes());
         }
 
-        $routes = $this->router->getRoutes();
+        return implode('|', $parts);
+    }
 
-        return 'live:'.spl_object_id($routes).':'.count($routes->getRoutes());
+    private function modulesFingerprint(): string
+    {
+        try {
+            $modules = array_map(
+                static fn (Module $module): string => $module->name()->value.'@'.$module->version()->value(),
+                $this->modules->modules(),
+            );
+            sort($modules);
+
+            return implode(',', $modules);
+        } catch (Throwable) {
+            return 'unreadable:'.bin2hex(random_bytes(8));
+        }
     }
 
     /**

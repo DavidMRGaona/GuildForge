@@ -22,7 +22,7 @@ use Throwable;
  * (public profiles); a segment that looks like an id or a token (numbers too); and any pattern that
  * covers a page behind `auth` or, for a prefix, a page whose address carries a parameter not known
  * to be words: only a name of ALLOWED_NAMES, a `where` constraint that refuses ids and tokens, or a
- * binding to a model by another key than its primary one say so.
+ * binding to a model by a key named in ALLOWED_NAMES say so.
  *
  * Decisions are kept in the cache under the route table (AnalyticsExclusions::routesFingerprint()),
  * so the routes are walked once per pattern and deploy, never on every page.
@@ -62,7 +62,8 @@ final class AnalyticsHeatmapRule
     public function refusal(AnalyticsPathPattern $pattern): ?string
     {
         $key = $this->cacheKey($pattern);
-        $decision = self::$decisions[$key] ??= $this->exclusions->remembered($key, fn (): string => $this->decide($pattern) ?? '');
+        $local = spl_object_id($this->router->getRoutes()).'|'.$key;
+        $decision = self::$decisions[$local] ??= $this->exclusions->remembered($key, fn (): string => $this->decide($pattern) ?? '');
 
         return $decision === '' ? null : $decision;
     }
@@ -155,12 +156,14 @@ final class AnalyticsHeatmapRule
     }
 
     /**
-     * A page only signed-in people reach. Anything that cannot be read counts as private.
+     * A page only signed-in people reach, its middleware groups and aliases expanded (a module's
+     * own group may hold `auth`). Anything that cannot be read counts as private.
      */
     private function isPrivate(Route $route): bool
     {
         try {
-            foreach ($route->gatherMiddleware() as $middleware) {
+            $middlewares = [...$route->gatherMiddleware(), ...$this->router->gatherRouteMiddleware($route)];
+            foreach ($middlewares as $middleware) {
                 if (! is_string($middleware)) {
                     continue;
                 }
@@ -200,16 +203,19 @@ final class AnalyticsHeatmapRule
             return true;
         }
 
+        // Bound by a field of the model: words only for a field named like words (`{table:slug}`,
+        // never `{user:email}`)
         $field = $route->bindingFieldFor($parameter);
         if (is_string($field)) {
-            return ! in_array(strtolower($field), ['id', 'uuid'], true);
+            return in_array(strtolower($field), self::ALLOWED_NAMES, true);
         }
 
         return $this->boundByAnotherKey($route, $parameter);
     }
 
     /**
-     * A parameter bound to a model found by another key than its primary one (a slug, say).
+     * A parameter bound to a model found by a key named like words (a slug), not by its primary
+     * one nor by any other (a handle, an email).
      */
     private function boundByAnotherKey(Route $route, string $parameter): bool
     {
@@ -227,7 +233,7 @@ final class AnalyticsHeatmapRule
 
                 $model = new $class;
 
-                return $model->getRouteKeyName() !== $model->getKeyName();
+                return in_array(strtolower($model->getRouteKeyName()), self::ALLOWED_NAMES, true);
             }
         } catch (Throwable) {
             // A controller or a model that cannot be read: it may be an id

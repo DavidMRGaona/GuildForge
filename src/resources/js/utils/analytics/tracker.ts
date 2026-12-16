@@ -100,10 +100,17 @@ let fresh: AnalyticsSharedProps | null = null;
 /** Visits whose page `navigate` handled; the others replaced the page (`success` handles them) */
 const navigatedVisits = new Set<string>();
 /**
- * Partial reloads in flight: fresh data for the same page, never a visit. True when the answer
- * carries `analytics`; otherwise the page keeps the props it had, maybe restored by the history.
+ * Visits that asked the server (every one passes `before`; `router.push()` and `router.replace()`
+ * never do): whether they reload part of the page, whether the answer carries `analytics`
+ * (otherwise the page keeps the props it had, maybe restored by the history) and the component
+ * shown when they started.
  */
-const partialVisits = new Map<string, boolean>();
+const serverVisits = new Map<
+    string,
+    { partial: boolean; carriesAnalytics: boolean; component: string | null }
+>();
+/** The component on screen, measured or not */
+let shownComponent: string | null = null;
 /** More visits in flight than this means some never ended: forget them */
 const MAX_TRACKED_VISITS = 50;
 /** The next page is the first of this document: its referrer is the document's */
@@ -335,11 +342,16 @@ function onPage(
         return;
     }
 
+    shownComponent = page.component;
+
     const own = (page.props as { analytics?: AnalyticsSharedProps | null }).analytics ?? null;
     let settings: AnalyticsSharedProps | null;
     if (source === 'history' || source === 'client') {
-        // Never the restored props' pseudonym or audience: those of the server's latest answer
-        settings = fresh === null ? null : { ...fresh, recorderUrl: own?.recorderUrl ?? null };
+        // Never the restored or client-made props' pseudonym or audience: those of the server's
+        // latest answer. A page the browser makes alone never loads the recorder: no server said
+        // it has a heatmap
+        const recorderUrl = source === 'history' ? (own?.recorderUrl ?? null) : null;
+        settings = fresh === null ? null : { ...fresh, recorderUrl };
     } else {
         trustServer(page, own);
         settings = own;
@@ -421,7 +433,7 @@ function servedAnalytics(): AnalyticsSharedProps | null {
 
 /** How many visits are being followed: for tests */
 export function trackedVisitsForTests(): number {
-    return navigatedVisits.size + partialVisits.size;
+    return navigatedVisits.size + serverVisits.size;
 }
 
 /**
@@ -450,27 +462,38 @@ export function startUsageAnalytics(): void {
     // when Inertia then draws the page the history kept (a full load through Back)
     fresh = servedAnalytics();
 
+    router.on('before', (event) => {
+        const visit = event.detail.visit;
+        const only: string[] = Array.isArray(visit.only) ? visit.only : [];
+        const except: string[] = Array.isArray(visit.except) ? visit.except : [];
+        const partial = only.length > 0 || except.length > 0;
+        if (serverVisits.size >= MAX_TRACKED_VISITS) {
+            serverVisits.clear();
+        }
+        serverVisits.set(visit.id, {
+            partial,
+            carriesAnalytics: !partial
+                ? true
+                : only.length > 0
+                  ? only.includes('analytics')
+                  : !except.includes('analytics'),
+            component: shownComponent,
+        });
+    });
+
     router.on('navigate', (event) => {
         const { page, type, visitId } = event.detail;
-        if (type === 'visit' && visitId !== undefined) {
+        if (type === 'visit') {
+            // `router.push()` fires `navigate` before `clientVisit`, with props made in the browser:
+            // that one is the client visit's (below)
+            if (visitId === undefined || !serverVisits.has(visitId)) {
+                return;
+            }
+
             remember(navigatedVisits, visitId);
         }
 
         onPage(page, type);
-    });
-
-    router.on('start', (event) => {
-        const visit = event.detail.visit;
-        if (visit.only.length > 0 || visit.except.length > 0) {
-            const carriesAnalytics =
-                visit.only.length > 0
-                    ? visit.only.includes('analytics')
-                    : !visit.except.includes('analytics');
-            if (partialVisits.size >= MAX_TRACKED_VISITS) {
-                partialVisits.clear();
-            }
-            partialVisits.set(visit.id, carriesAnalytics);
-        }
     });
 
     // A visit that replaces the page (`replace`, or an answer at the same address, such as signing
@@ -478,23 +501,29 @@ export function startUsageAnalytics(): void {
     router.on('success', (event) => {
         const { page, visitId } = event.detail;
         if (visitId !== undefined && navigatedVisits.delete(visitId)) {
-            partialVisits.delete(visitId);
+            serverVisits.delete(visitId);
 
             return;
         }
 
-        const carriesAnalytics = visitId === undefined ? undefined : partialVisits.get(visitId);
+        const visit = visitId === undefined ? undefined : serverVisits.get(visitId);
         if (visitId !== undefined) {
-            partialVisits.delete(visitId);
+            serverVisits.delete(visitId);
         }
 
-        onPage(page, 'replace', carriesAnalytics === undefined ? null : { carriesAnalytics });
+        // A partial reload that lands on another page (an expired session sent to sign in) is a
+        // whole answer of the server
+        const partial =
+            visit !== undefined && visit.partial && visit.component === page.component
+                ? { carriesAnalytics: visit.carriesAnalytics }
+                : null;
+        onPage(page, 'replace', partial);
     });
 
     // Whatever way a visit ends, it is forgotten
     router.on('finish', (event) => {
         navigatedVisits.delete(event.detail.visit.id);
-        partialVisits.delete(event.detail.visit.id);
+        serverVisits.delete(event.detail.visit.id);
     });
 
     // `router.push()` and `router.replace()` change the page in the browser alone: no request, so
@@ -601,6 +630,7 @@ export function resetUsageAnalyticsForTests(): void {
     fresh = null;
     firstOfDocument = true;
     navigatedVisits.clear();
-    partialVisits.clear();
+    serverVisits.clear();
+    shownComponent = null;
     delete window[BEFORE_SEND_NAME];
 }

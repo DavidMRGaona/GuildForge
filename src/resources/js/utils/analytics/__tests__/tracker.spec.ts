@@ -92,13 +92,33 @@ function fire(name: string, detail: Record<string, unknown>): unknown {
     return result;
 }
 
+let visitIds = 0;
+
+/** A visit as Inertia makes it: a server visit passes `before` first */
+function serverVisit(url: string, only: string[] = []): string {
+    const id = `server-${++visitIds}`;
+    fire('before', {
+        visit: {
+            id,
+            only,
+            except: [],
+            method: 'get',
+            prefetch: false,
+            url: new URL(url, window.location.origin),
+        },
+    });
+
+    return id;
+}
+
 function navigate(
     url: string,
     component: string,
     analytics: AnalyticsSharedProps | null,
     type = 'visit'
 ): void {
-    fire('navigate', { page: { url, component, props: { analytics } }, type });
+    const visitId = type === 'visit' ? serverVisit(url) : undefined;
+    fire('navigate', { page: { url, component, props: { analytics } }, type, visitId });
 }
 
 /** Lets the scripts load and the queue run */
@@ -313,8 +333,15 @@ describe('usage analytics tracker', () => {
             visitId: string,
             partial = false
         ): void {
-            fire('start', {
-                visit: { id: visitId, only: partial ? ['notices'] : [], except: [] },
+            fire('before', {
+                visit: {
+                    id: visitId,
+                    only: partial ? ['notices'] : [],
+                    except: [],
+                    method: 'get',
+                    prefetch: false,
+                    url: new URL(url, window.location.origin),
+                },
             });
             fire('success', { page: { url, component, props: { analytics } }, visitId });
         }
@@ -347,6 +374,16 @@ describe('usage analytics tracker', () => {
 
         it('lets navigate count the visits it handles, never twice', async () => {
             navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            fire('before', {
+                visit: {
+                    id: 'v1',
+                    only: [],
+                    except: [],
+                    method: 'get',
+                    prefetch: false,
+                    url: new URL('/articulos', window.location.origin),
+                },
+            });
             fire('navigate', {
                 page: {
                     url: '/articulos',
@@ -393,7 +430,16 @@ describe('usage analytics tracker', () => {
             visitId: string,
             only: string[]
         ): void {
-            fire('start', { visit: { id: visitId, only, except: [] } });
+            fire('before', {
+                visit: {
+                    id: visitId,
+                    only,
+                    except: [],
+                    method: 'get',
+                    prefetch: false,
+                    url: new URL(url, window.location.origin),
+                },
+            });
             fire('success', { page: { url, component, props: { analytics } }, visitId });
             fire('finish', { visit: { id: visitId } });
         }
@@ -429,32 +475,60 @@ describe('usage analytics tracker', () => {
             expect(sent[0]?.payload).toMatchObject({ data: { audience: 'socio' } });
         });
 
+        it('counts a partial reload that lands on another page as a visit', async () => {
+            navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+            const guest = { ...CONFIG, pseudonym: 'b'.repeat(32), audience: 'guest' as const };
+            // The session expired: the partial reload is answered by the sign-in page
+            partial('/iniciar-sesion', 'Auth/Login', guest, 'more', ['results']);
+            await settle();
+
+            expect(sent.at(-1)?.payload).toMatchObject({
+                url: '/iniciar-sesion',
+                data: { page: 'Auth/Login', audience: 'guest' },
+            });
+        });
+
         it('forgets every visit once it ends', () => {
             navigate('/buscar', 'Search/Index', CONFIG, 'initial');
-            fire('start', { visit: { id: 'a', only: ['results'], except: [] } });
+            fire('before', {
+                visit: {
+                    id: 'a',
+                    only: ['results'],
+                    except: [],
+                    method: 'get',
+                    prefetch: false,
+                    url: new URL('/buscar', window.location.origin),
+                },
+            });
+            const b = serverVisit('/eventos');
             fire('navigate', {
                 page: { url: '/eventos', component: 'Events/Index', props: { analytics: CONFIG } },
                 type: 'visit',
-                visitId: 'b',
+                visitId: b,
             });
             fire('finish', { visit: { id: 'a' } });
-            fire('finish', { visit: { id: 'b' } });
+            fire('finish', { visit: { id: b } });
 
             expect(trackedVisitsForTests()).toBe(0);
         });
     });
 
     describe('pages changed in the browser alone', () => {
+        /** `router.push()`: Inertia fires `navigate` and then `clientVisit`, never `before` */
+        function push(
+            url: string,
+            component: string,
+            analytics: AnalyticsSharedProps | null,
+            visitId: string
+        ): void {
+            const page = { url, component, props: { analytics } };
+            fire('navigate', { page, type: 'visit', visitId });
+            fire('clientVisit', { page, replace: false, visitId });
+        }
+
         it('counts another page with who the server said was looking', async () => {
             navigate('/perfil-publico', 'Profiles/Index', CONFIG, 'initial');
-            fire('clientVisit', {
-                page: {
-                    url: '/perfil-publico/editar',
-                    component: 'Profiles/Edit',
-                    props: { analytics: { ...CONFIG, audience: 'staff' } },
-                },
-                replace: false,
-            });
+            push('/perfil-publico/editar', 'Profiles/Edit', { ...CONFIG, audience: 'staff' }, 'c1');
             fire('clientVisit', {
                 page: {
                     url: '/perfil-publico/editar',
@@ -462,6 +536,7 @@ describe('usage analytics tracker', () => {
                     props: { analytics: CONFIG },
                 },
                 replace: true,
+                visitId: 'c2',
             });
             await settle();
 
@@ -473,6 +548,35 @@ describe('usage analytics tracker', () => {
                 '/perfil-publico/editar',
             ]);
             expect(sent.at(-1)?.payload).toMatchObject({ data: { audience: 'member' } });
+        });
+
+        it('never sends the pseudonym of props the browser carried over', async () => {
+            const guest = { ...CONFIG, pseudonym: 'b'.repeat(32), audience: 'guest' as const };
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            navigate('/', 'Home', guest);
+            navigate('/eventos', 'Events/Index', CONFIG, 'history');
+            // A push from the restored page keeps its props: the closed session's
+            push('/eventos/filtros', 'Events/Filters', CONFIG, 'c1');
+            await settle();
+
+            const identifies = sent.filter((entry) => entry.type === 'identify');
+            expect(identifies.at(-1)?.payload.id).toBe(guest.pseudonym);
+            expect(JSON.stringify(sent.slice(2))).not.toContain(CONFIG.pseudonym as string);
+        });
+
+        it('never loads the recorder on a page the browser made alone', async () => {
+            window.history.replaceState(null, '', '/eventos');
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            window.history.replaceState(null, '', '/foro');
+            push(
+                '/foro',
+                'Forum/Index',
+                { ...CONFIG, recorderUrl: 'https://umami.example.org/recorder.js' },
+                'c1'
+            );
+            await settle();
+
+            expect(scripts().map((script) => script.src)).toEqual([CONFIG.scriptUrl]);
         });
     });
 

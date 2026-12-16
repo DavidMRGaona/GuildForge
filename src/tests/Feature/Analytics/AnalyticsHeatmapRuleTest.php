@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Analytics;
 
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use App\Infrastructure\Analytics\AnalyticsExclusions;
 use App\Infrastructure\Analytics\AnalyticsHeatmapRule;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\Analytics\HandledThing;
 use Tests\Support\Analytics\SluggedThing;
 use Tests\Support\Analytics\UnbuildableThing;
 use Tests\TestCase;
@@ -88,6 +90,37 @@ final class AnalyticsHeatmapRuleTest extends TestCase
         // How the model is found cannot be read: it may be an id
         $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/fichas-rotas/*'));
         $this->assertNull($this->refusal('/fichas-por-categoria/*'));
+    }
+
+    public function test_a_key_other_than_the_primary_one_holds_words_only_when_named_like_words(): void
+    {
+        Route::get('/por-email/{user:email}', static fn (): string => 'x');
+        Route::get('/por-nombre/{thing}', static fn (HandledThing $thing): string => 'x');
+
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/por-email/*'));
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/por-nombre/*'));
+    }
+
+    public function test_auth_inside_a_middleware_group_of_its_own_counts_too(): void
+    {
+        Route::middlewareGroup('zona-socios', ['web', 'auth']);
+        Route::get('/zona', static fn (): string => 'x')->middleware('zona-socios');
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/zona'));
+    }
+
+    public function test_a_new_deploy_never_reads_a_decision_of_the_previous_one(): void
+    {
+        $pattern = AnalyticsPathPattern::tryFrom('/eventos');
+        $this->assertNotNull($pattern);
+        $rule = app(AnalyticsHeatmapRule::class);
+        config(['updates.core.commit' => 'aaaaaaa']);
+        $before = $rule->cacheKey($pattern);
+
+        config(['updates.core.commit' => 'bbbbbbb']);
+
+        $this->assertNotSame($before, $rule->cacheKey($pattern));
+        $this->assertStringContainsString('rules:'.AnalyticsExclusions::RULES_VERSION, app(AnalyticsExclusions::class)->routesFingerprint());
     }
 
     public function test_never_a_page_only_signed_in_people_see(): void
