@@ -263,7 +263,13 @@ final class AnalyticsHeatmapRuleTest extends TestCase
         $this->assertFalse(Cache::has($exclusions->cacheKey('analytics:excluded:')));
         // A decision made from something unreadable is never read back either
         Cache::put($rule->cacheKey($pattern), AnalyticsHeatmapRule::PRIVATE);
-        $this->assertNull($exclusions->remembered($rule->cacheKey($pattern), static fn (): ?string => null));
+        $worked = 0;
+        $exclusions->remembered($rule->cacheKey($pattern), static function () use (&$worked): ?string {
+            $worked++;
+
+            return null;
+        });
+        $this->assertSame(1, $worked);
     }
 
     /**
