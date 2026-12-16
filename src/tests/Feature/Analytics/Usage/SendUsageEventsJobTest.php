@@ -65,6 +65,43 @@ final class SendUsageEventsJobTest extends TestCase
         });
     }
 
+    public function test_an_event_with_a_person_goes_with_their_address_and_user_agent_and_one_without_does_not(): void
+    {
+        Http::fake(['umami.example.org/*' => Http::response(['errors' => 0])]);
+
+        $this->runJob([
+            $this->event(ip: '203.0.113.7', userAgent: 'Agente/1.0'),
+            $this->event(ip: '198.51.100.9', userAgent: 'Otro/2.0'),
+            $this->event(pseudonym: null),
+        ]);
+
+        Http::assertSentCount(1);
+        Http::assertSent(function (Request $request): bool {
+            $items = $request->data();
+
+            return $items[0]['payload']['ip'] === '203.0.113.7'
+                && $items[0]['payload']['userAgent'] === 'Agente/1.0'
+                && $items[1]['payload']['ip'] === '198.51.100.9'
+                && $items[1]['payload']['userAgent'] === 'Otro/2.0'
+                && ! array_key_exists('ip', $items[2]['payload'])
+                && ! array_key_exists('userAgent', $items[2]['payload'])
+                && $request->header('User-Agent') === [UmamiUsageSender::USER_AGENT];
+        });
+    }
+
+    public function test_a_failure_never_logs_the_address_or_user_agent(): void
+    {
+        $log = Log::spy();
+        Http::fake(static fn () => throw new ConnectionException('Could not reach 203.0.113.7 as Agente/1.0'));
+
+        $this->runJob([$this->event(ip: '203.0.113.7', userAgent: 'Agente/1.0')]);
+
+        $log->shouldHaveReceived('warning')->withArgs(
+            fn (string $message, array $context): bool => ! str_contains(json_encode([$message, $context], JSON_THROW_ON_ERROR), '203.0.113.7')
+                && ! str_contains(json_encode([$message, $context], JSON_THROW_ON_ERROR), 'Agente'),
+        )->once();
+    }
+
     public function test_panel_events_go_to_the_panels_website_while_it_is_measured(): void
     {
         Http::fake(['umami.example.org/*' => Http::response(['errors' => 0])]);
@@ -153,7 +190,7 @@ final class SendUsageEventsJobTest extends TestCase
         $this->app->call([new SendUsageEventsJob($events), 'handle']);
     }
 
-    private function event(bool $panel = false, ?string $pseudonym = self::PSEUDONYM, string $audience = 'member', string $origin = 'person'): UsageEventDTO
+    private function event(bool $panel = false, ?string $pseudonym = self::PSEUDONYM, string $audience = 'member', string $origin = 'person', ?string $ip = null, ?string $userAgent = null): UsageEventDTO
     {
         return new UsageEventDTO(
             name: 'example.thing.done',
@@ -162,6 +199,8 @@ final class SendUsageEventsJobTest extends TestCase
             pseudonym: $pseudonym,
             panel: $panel,
             timestamp: 1_700_000_000,
+            ip: $ip,
+            userAgent: $userAgent,
         );
     }
 }

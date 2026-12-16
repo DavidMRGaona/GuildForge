@@ -58,6 +58,7 @@ final readonly class RequestUsageActor
 
             [$path, $own] = $this->pageOf($request);
             $panel = ($path !== null && UsagePagePath::isPanel($path)) || $this->servingPanel();
+            [$ip, $userAgent] = $this->clientOf($request);
 
             return $this->seal->seal(UsageActorDTO::measured(
                 pseudonym: $visitor->pseudonym,
@@ -69,12 +70,62 @@ final readonly class RequestUsageActor
                     $path === null => null,
                     default => $this->paths->site($path, $own ? $request : null),
                 },
+                ip: $ip,
+                userAgent: $userAgent,
             ));
         } catch (Throwable $e) {
             $this->logger->warning('Usage analytics could not tell who the request is; nothing recorded for it', ['exception' => $e::class]);
 
             return UsageActorDTO::untracked();
         }
+    }
+
+    /**
+     * The person's address (trusted proxies apply) and User-Agent, so Umami puts the server's events
+     * in the session of their browser (core#993). Both or neither: a request without a valid
+     * address or a User-Agent would only land in a session of its own.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function clientOf(Request $request): array
+    {
+        $ip = $this->normalisedIp($request->ip());
+        $userAgent = $request->userAgent();
+        if ($ip === null || ! is_string($userAgent)) {
+            return [null, null];
+        }
+
+        // Valid UTF-8 only (a cut never splits a character), so the seal's input is always encodable;
+        // no control characters (C0, DEL, C1); a User-Agent of blanks alone is none
+        $userAgent = mb_scrub($userAgent, 'UTF-8');
+        $userAgent = preg_replace(UsageActorDTO::CONTROL_CHARACTERS, '', $userAgent) ?? '';
+        $userAgent = mb_strcut($userAgent, 0, UsageActorDTO::MAX_USER_AGENT_LENGTH, 'UTF-8');
+
+        return preg_match('/\A\s*\z/u', $userAgent) === 1 ? [null, null] : [$ip, $userAgent];
+    }
+
+    /**
+     * The address the way Umami reads it for the session: IPv4-mapped IPv6 as plain IPv4 and IPv6
+     * in its canonical form, so the same person is the same address however the proxy wrote it.
+     */
+    private function normalisedIp(mixed $ip): ?string
+    {
+        if (! is_string($ip) || filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return null;
+        }
+
+        $packed = inet_pton($ip);
+        if ($packed === false) {
+            return null;
+        }
+
+        if (strlen($packed) === 16 && str_starts_with($packed, str_repeat("\0", 10)."\xff\xff")) {
+            $packed = substr($packed, 12);
+        }
+
+        $text = inet_ntop($packed);
+
+        return $text === false ? null : $text;
     }
 
     /**

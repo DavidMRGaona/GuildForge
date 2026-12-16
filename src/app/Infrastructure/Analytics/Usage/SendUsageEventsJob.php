@@ -19,7 +19,7 @@ use Illuminate\Queue\InteractsWithQueue;
  * Sends a batch of usage events to Umami (core#943), once: whatever fails is warned and dropped,
  * never retried and never kept as a failed job. Asks again whether analytics is on before sending:
  * switched off meanwhile, what is left is dropped. Encrypted on the queue, since it carries the
- * day's pseudonyms.
+ * day's pseudonyms and, for events of a web request, the person's address and User-Agent (core#993).
  *
  * The panel's events go to the panel's website while the panel is measured; otherwise to the
  * site's, with the audience `staff`.
@@ -86,6 +86,12 @@ final class SendUsageEventsJob implements ShouldBeEncrypted, ShouldQueue
 
         if ($event->pseudonym !== null) {
             $payload['id'] = $event->pseudonym;
+        }
+
+        // Per item: Umami's batch hands each one to /api/send, which takes them from the payload
+        if ($event->ip !== null && $event->userAgent !== null) {
+            $payload['ip'] = $event->ip;
+            $payload['userAgent'] = $event->userAgent;
         }
 
         return $payload;
