@@ -1627,4 +1627,72 @@ describe('usage analytics tracker', () => {
             });
         });
     });
+
+    describe('events and the visit that is still being answered (core#990)', () => {
+        const NAME = 'forum.thread.followed';
+        const followed = (): Sent[] => sent.filter((entry) => entry.payload.name === NAME);
+
+        /** Umami's track() whose answer never arrives until the gate opens */
+        function slowAnswers(): () => void {
+            let open: () => void = () => undefined;
+            const gate = new Promise<void>((resolve) => {
+                open = resolve;
+            });
+            const umami = window.umami as unknown as {
+                track: (...args: unknown[]) => Promise<void>;
+            };
+            const track = umami.track.bind(umami);
+            umami.track = (...args: unknown[]): Promise<void> => track(...args).then(() => gate);
+
+            return open;
+        }
+
+        it('goes out without waiting for the visit to be answered', async () => {
+            const open = slowAnswers();
+            navigate('/foro', 'Forum/Index', CONFIG, 'initial');
+            await settle();
+
+            trackUsage(NAME, { category: 'rol' });
+            await settle();
+
+            expect(followed()).toHaveLength(1);
+            open();
+        });
+
+        it('does not make two events in a row wait for each other', async () => {
+            const open = slowAnswers();
+            navigate('/foro', 'Forum/Index', CONFIG, 'initial');
+            await settle();
+
+            trackUsage(NAME, { category: 'rol' });
+            trackUsage(NAME, { category: 'wargames' });
+            await settle();
+
+            expect(
+                followed().map((entry) => (entry.payload.data as { category: string }).category)
+            ).toEqual(['rol', 'wargames']);
+            open();
+        });
+
+        it('leaves in the same turn once the script has loaded', async () => {
+            navigate('/foro', 'Forum/Index', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackUsage(NAME, { category: 'rol' });
+
+            expect(followed()).toHaveLength(1);
+        });
+
+        it('goes out after the visit once the script finishes loading', async () => {
+            navigate('/foro', 'Forum/Index', CONFIG, 'initial');
+            trackUsage(NAME, { category: 'rol' });
+            expect(sent).toHaveLength(0);
+            await settle();
+
+            const names = sent.map((entry) => entry.payload.name ?? entry.type);
+            expect(followed()).toHaveLength(1);
+            expect(names.indexOf(NAME)).toBeGreaterThan(names.indexOf('core.page.viewed'));
+        });
+    });
 });

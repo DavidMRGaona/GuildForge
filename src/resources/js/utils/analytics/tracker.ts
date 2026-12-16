@@ -127,6 +127,12 @@ let previousPath = '';
 let tracker: Promise<UmamiTracker | null> | null = null;
 let identity: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
+/** Umami's tracker once its script settled (null: unavailable); undefined while it loads */
+let loadedTracker: UmamiTracker | null | undefined;
+/** Whether the current page's visit has begun to go out (its first call to Umami was made) */
+let visitStarted = true;
+/** Settles when the current page's visit has begun: events of that page go out after it */
+let visitStart: Promise<void> = Promise.resolve();
 /** The path the recorder was loaded on; null while it is not loaded */
 let recorderPath: string | null = null;
 /** Leaving a recorded page: the next page loads in full, nothing more is sent from this one */
@@ -406,9 +412,15 @@ function load(settings: AnalyticsSharedProps): Promise<UmamiTracker | null> {
             // Umami's own capture of uncaught errors and unhandled rejections (core#954)
             'data-errors': settings.captureErrors ? 'true' : 'false',
         });
-        script.addEventListener('load', () => resolve(window.umami ?? null));
+        script.addEventListener('load', () => {
+            loadedTracker = window.umami ?? null;
+            resolve(loadedTracker);
+        });
         // Blocked or unreachable: nothing is measured and nothing breaks
-        script.addEventListener('error', () => resolve(null));
+        script.addEventListener('error', () => {
+            loadedTracker = null;
+            resolve(null);
+        });
         document.head.appendChild(script);
     });
 
@@ -421,6 +433,16 @@ function send(page: MeasuredPage, pseudonym: string | null): void {
         return;
     }
 
+    // Events of this page wait for the visit to begin, never for its answers (core#990)
+    let begin: () => void = () => undefined;
+    visitStarted = false;
+    visitStart = new Promise<void>((resolve) => {
+        begin = (): void => {
+            visitStarted = true;
+            resolve();
+        };
+    });
+
     queue = queue
         .then(() => loading)
         .then(async (umami) => {
@@ -429,24 +451,35 @@ function send(page: MeasuredPage, pseudonym: string | null): void {
             }
 
             const who = pseudonym === null ? null : `${pseudonym}|${page.audience}`;
+            // Everything of the visit is started in this turn and in order (identify, page view,
+            // its event); only then do events of the page go out, and none waits for the answers
+            const answers: unknown[] = [];
             if (who !== null && who !== identity) {
                 identity = who;
-                await from(page, () =>
-                    umami.identify(pseudonym as string, { audience: page.audience })
+                answers.push(
+                    from(page, () =>
+                        umami.identify(pseudonym as string, { audience: page.audience })
+                    )
                 );
             }
 
-            await from(page, () =>
-                umami.track((props) => ({
-                    ...props,
-                    url: page.path,
-                    referrer: page.referrer,
-                    title: page.component,
-                }))
+            answers.push(
+                from(page, () =>
+                    umami.track((props) => ({
+                        ...props,
+                        url: page.path,
+                        referrer: page.referrer,
+                        title: page.component,
+                    }))
+                )
             );
-            await from(page, () => umami.track(PAGE_EVENT, pageData(page)));
+            answers.push(from(page, () => umami.track(PAGE_EVENT, pageData(page))));
+            begin();
+
+            await Promise.all(answers);
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(begin);
 }
 
 function loadRecorder(settings: AnalyticsSharedProps): void {
@@ -809,14 +842,34 @@ export function recordUsage(name: string, data: UsageEventData): void {
     }
 
     const loading = tracker;
-    queue = queue
-        .then(() => loading)
-        .then((umami) => {
-            if (umami === null) {
-                return;
-            }
+    const begun = visitStart;
+    const track = (umami: UmamiTracker | null): void => {
+        if (umami === null) {
+            return;
+        }
 
-            return from(page, () => umami.track(name, { ...declared, ...pageData(page) }));
+        try {
+            // Not awaited: an event never waits for the answers to earlier sends. Umami sends with
+            // `keepalive`, so a request still in flight survives the page being left
+            void Promise.resolve(
+                from(page, () => umami.track(name, { ...declared, ...pageData(page) }))
+            ).catch(() => undefined);
+        } catch {
+            // Nothing is measured and nothing breaks
+        }
+    };
+
+    // The script is loaded and the visit has begun: the event leaves in this very turn
+    if (loadedTracker !== undefined && visitStarted) {
+        track(loadedTracker);
+
+        return;
+    }
+
+    void loading
+        .then(async (umami) => {
+            await begun;
+            track(umami);
         })
         .catch(() => undefined);
 }
@@ -941,6 +994,9 @@ export function resetUsageAnalyticsForTests(): void {
     tracker = null;
     identity = null;
     queue = Promise.resolve();
+    loadedTracker = undefined;
+    visitStarted = true;
+    visitStart = Promise.resolve();
     recorderPath = null;
     started = false;
     leaving = false;
