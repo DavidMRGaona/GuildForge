@@ -22,10 +22,12 @@ use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\GalleryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\PhotoModel;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Search\Index\NullSearchIndexWriter;
 use App\Infrastructure\Search\Index\ScoutSearchIndexWriter;
 use App\Infrastructure\Search\Index\SearchIndexWriterInterface;
 use App\Infrastructure\Search\Listeners\SyncSearchOnModuleChange;
+use App\Infrastructure\Search\Observers\RefreshPageSearchDocumentsObserver;
 use App\Infrastructure\Search\Observers\RefreshSearchDocumentObserver;
 use App\Infrastructure\Search\Persistence\Eloquent\Models\SearchDocumentModel;
 use App\Infrastructure\Search\Persistence\SearchDocumentStore;
@@ -40,6 +42,7 @@ use App\Infrastructure\Search\Services\SearchMetricsService;
 use App\Infrastructure\Search\Sources\ArticleSearchSource;
 use App\Infrastructure\Search\Sources\EventSearchSource;
 use App\Infrastructure\Search\Sources\GallerySearchSource;
+use App\Infrastructure\Search\Sources\PageSearchSource;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
@@ -50,6 +53,8 @@ final class SearchServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // One instance: it collects the pages to refresh while settings are written
+        $this->app->singleton(RefreshPageSearchDocumentsObserver::class);
         $this->app->bind(SearchDocumentStoreInterface::class, SearchDocumentStore::class);
         $this->app->bind(SearchIndexerInterface::class, SearchIndexer::class);
         $this->app->bind(SearchMetricsServiceInterface::class, SearchMetricsService::class);
@@ -87,6 +92,7 @@ final class SearchServiceProvider extends ServiceProvider
             EventSearchSource::class,
             ArticleSearchSource::class,
             GallerySearchSource::class,
+            PageSearchSource::class,
         ]);
 
         // Observer instances carry their arguments, so they are attached as model event listeners
@@ -105,6 +111,11 @@ final class SearchServiceProvider extends ServiceProvider
 
             return $ids;
         }, forgetOnDelete: false));
+
+        // «Sobre nosotros» and the legal pages are settings rows, not records
+        $pages = $this->app->make(RefreshPageSearchDocumentsObserver::class);
+        SettingModel::saved($pages->changed(...));
+        SettingModel::deleted($pages->deleted(...));
 
         foreach ([ModuleEnabled::class, ModuleDisabled::class, ModuleUpdated::class, ModuleUninstalled::class, ModuleUpdateCompleted::class] as $event) {
             Event::listen($event, SyncSearchOnModuleChange::class);

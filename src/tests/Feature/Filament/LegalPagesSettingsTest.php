@@ -6,6 +6,7 @@ namespace Tests\Feature\Filament;
 
 use App\Application\Legal\DTOs\LegalMailNoticeDTO;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
+use App\Application\Search\Services\SearchIndexerInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Filament\Pages\Settings\LegalPagesSettings;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -19,6 +20,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Mockery;
 use Tests\TestCase;
 
 final class LegalPagesSettingsTest extends TestCase
@@ -32,6 +34,26 @@ final class LegalPagesSettingsTest extends TestCase
         parent::setUp();
 
         $this->actingAs(UserModel::factory()->admin()->create());
+    }
+
+    public function test_saving_the_page_refreshes_each_search_document_once(): void
+    {
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('legal_privacy_content', '<p>Antes</p>');
+        $settings->set('legal_privacy_published', '0');
+        $indexer = Mockery::spy(SearchIndexerInterface::class);
+        $this->app->instance(SearchIndexerInterface::class, $indexer);
+
+        Livewire::test(LegalPagesSettings::class)
+            ->fillForm(['legal_entity_name' => 'Asociación Dados', 'legal_privacy_published' => true, 'legal_privacy_content' => '<p>Después</p>'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        // The entity data reaches every legal page; the privacy page is refreshed once, not once per setting
+        foreach (['politica-de-privacidad', 'aviso-legal', 'politica-de-cookies', 'terminos-y-condiciones'] as $slug) {
+            $indexer->shouldHaveReceived('refresh')->with('pages', $slug)->once();
+        }
+        $indexer->shouldHaveReceived('refresh')->times(4);
     }
 
     public function test_the_tab_is_hidden_without_notices(): void

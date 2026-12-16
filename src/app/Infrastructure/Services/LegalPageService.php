@@ -16,7 +16,7 @@ final readonly class LegalPageService implements LegalPageServiceInterface
     /**
      * @var array<string, array{prefix: string, title_key: string}>
      */
-    private const array LEGAL_PAGES = [
+    public const array LEGAL_PAGES = [
         'politica-de-privacidad' => ['prefix' => 'legal_privacy_', 'title_key' => 'legal.privacy_policy'],
         'aviso-legal' => ['prefix' => 'legal_notice_', 'title_key' => 'legal.legal_notice'],
         'politica-de-cookies' => ['prefix' => 'legal_cookies_', 'title_key' => 'legal.cookie_policy'],
