@@ -24,6 +24,8 @@ export interface ErrorPage {
 export interface ErrorOptions {
     /** The site's origin: only scripts served from it are the site's own */
     origin: string;
+    /** The panel: its own scripts (Filament's, `js/admin`, Livewire's) count as the site's too */
+    panel?: boolean;
     /** Reported by code (Vue's handler), which may have no stack at all */
     explicit?: boolean;
     now?: number;
@@ -66,7 +68,32 @@ const SHAPES: ReadonlyArray<readonly [RegExp, Shape]> = [
     [/^Non-Error (?:exception|promise rejection)/i, 'Non-Error exception'],
 ];
 
-const TYPE_NAME = /^[A-Za-z][A-Za-z0-9_$.]{0,59}$/;
+const NATIVE_NAMES = new Set([
+    'Error',
+    'TypeError',
+    'RangeError',
+    'SyntaxError',
+    'ReferenceError',
+    'EvalError',
+    'URIError',
+    'AggregateError',
+    'DOMException',
+]);
+/** A type name written by code may be anything: only known ones and `…Error` / `…Exception` leave */
+const TYPE_NAME = /^[A-Z][A-Za-z0-9]{0,29}(?:Error|Exception)$/;
+const MAX_NAME_LENGTH = 40;
+
+function typeName(name: unknown): string {
+    return typeof name === 'string' &&
+        name.length <= MAX_NAME_LENGTH &&
+        (NATIVE_NAMES.has(name) || TYPE_NAME.test(name))
+        ? name
+        : 'Error';
+}
+
+/** Scripts of the panel that are the site's own, by path alone */
+const PANEL_OWN_PATH =
+    /^(?:\/js\/filament\/|\/js\/admin\/|\/livewire(?:-[A-Za-z0-9]+)?\/livewire(?:\.min)?\.js$)/;
 /** `location:line:column` closing a stack line, with or without `)` */
 const FRAME_LOCATION = /((?:[a-z][a-z0-9+.-]*:)\/\/[^\s()]+?):(\d+)(?::(\d+))?\)?$/i;
 
@@ -92,14 +119,18 @@ interface Frame {
     location: string;
 }
 
-function framesOf(stack: unknown, origin: string): Frame[] {
+/** A stack line shaped as a frame (`at …` or `name@location`), never the `Type: message` header */
+const FRAME_LINE = /^(?:at\s|[^\s@]*@\S+$)/;
+
+function framesOf(stack: unknown, origin: string, panel: boolean): Frame[] {
     if (typeof stack !== 'string') {
         return [];
     }
 
     const frames: Frame[] = [];
     for (const line of stack.slice(0, 16000).split('\n')) {
-        const found = line.trim().match(FRAME_LOCATION);
+        const text = line.trim();
+        const found = FRAME_LINE.test(text) ? text.match(FRAME_LOCATION) : null;
         if (found === null) {
             continue;
         }
@@ -108,7 +139,10 @@ function framesOf(stack: unknown, origin: string): Frame[] {
         let path = '';
         try {
             const url = new URL(found[1]!);
-            own = url.origin === origin && url.pathname.startsWith('/build/');
+            own =
+                url.origin === origin &&
+                (url.pathname.startsWith('/build/') ||
+                    (panel && PANEL_OWN_PATH.test(url.pathname)));
             path = url.pathname;
         } catch {
             // Not an address: a foreign frame
@@ -127,41 +161,55 @@ interface LimitState {
 
 let memory: LimitState = { count: 0, seen: {} };
 
-function readLimits(): LimitState {
+/**
+ * What the tab has sent so far, or null when it cannot be known (no storage, a failing read, a
+ * value that is not ours): then nothing is sent, so a broken storage never lifts the limits. The
+ * in-process count is a floor, so a stored value that went back cannot lower it.
+ */
+function readLimits(): LimitState | null {
     try {
         const raw = window.sessionStorage.getItem(STORAGE_KEY);
-        if (raw !== null) {
-            const state = JSON.parse(raw) as Partial<LimitState> | null;
-            if (
-                state !== null &&
-                typeof state === 'object' &&
-                typeof state.count === 'number' &&
-                state.seen !== null &&
-                typeof state.seen === 'object'
-            ) {
-                return { count: state.count, seen: { ...state.seen } };
-            }
+        if (raw === null) {
+            return { count: memory.count, seen: { ...memory.seen } };
         }
-    } catch {
-        // No storage in this tab: the limits live in memory
-    }
 
-    return memory;
+        const state = JSON.parse(raw) as Partial<LimitState> | null;
+        if (
+            state === null ||
+            typeof state !== 'object' ||
+            typeof state.count !== 'number' ||
+            !Number.isFinite(state.count) ||
+            state.seen === null ||
+            typeof state.seen !== 'object' ||
+            Array.isArray(state.seen)
+        ) {
+            return null;
+        }
+
+        return {
+            count: Math.max(state.count, memory.count),
+            seen: { ...memory.seen, ...state.seen },
+        };
+    } catch {
+        return null;
+    }
 }
 
-function writeLimits(state: LimitState): void {
-    memory = state;
+function writeLimits(state: LimitState): boolean {
     try {
         window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        memory = state;
+
+        return true;
     } catch {
-        // Kept in memory
+        return false;
     }
 }
 
 /** Whether this error may be sent now; counts it when it may */
 function allowed(key: string, now: number): boolean {
     const state = readLimits();
-    if (state.count >= MAX_ERRORS_PER_TAB) {
+    if (state === null || state.count >= MAX_ERRORS_PER_TAB) {
         return false;
     }
 
@@ -178,9 +226,8 @@ function allowed(key: string, now: number): boolean {
 
     state.seen[key] = now;
     state.count += 1;
-    writeLimits(state);
 
-    return true;
+    return writeLimits(state);
 }
 
 /**
@@ -191,14 +238,13 @@ export function cleanErrorPayload(
     page: ErrorPage,
     options: ErrorOptions
 ): UmamiPayload | false {
-    const frames = framesOf(payload.stack, options.origin);
+    const frames = framesOf(payload.stack, options.origin, options.panel === true);
     if (frames.length === 0 ? options.explicit !== true : !frames[0]!.own) {
         return false;
     }
 
     const own = frames.filter((frame) => frame.own).slice(0, MAX_FRAMES);
-    const name =
-        typeof payload.name === 'string' && TYPE_NAME.test(payload.name) ? payload.name : 'Error';
+    const name = typeName(payload.name);
     const shape = errorShape(payload.message);
     const top = own[0]?.location ?? '';
 

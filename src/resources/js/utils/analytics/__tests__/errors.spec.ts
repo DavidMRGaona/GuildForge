@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     ERROR_REPEAT_WINDOW_MS,
     MAX_ERRORS_PER_TAB,
@@ -48,6 +48,10 @@ function clean(
 describe('error reports', () => {
     beforeEach(() => {
         resetErrorLimitsForTests();
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
     });
 
     describe('message', () => {
@@ -232,6 +236,103 @@ describe('error reports', () => {
             expect(clean({}, 1000)).not.toBe(false);
             // A new page load of the same tab reads what the storage kept
             expect(clean({}, 2000)).toBe(false);
+        });
+    });
+    describe('hardening', () => {
+        it('lets only known type names and `…Error` or `…Exception` names leave', () => {
+            const name = (value: unknown): unknown => {
+                resetErrorLimitsForTests();
+
+                return (clean({ name: value }) as Record<string, unknown>).name;
+            };
+
+            expect(name('RangeError')).toBe('RangeError');
+            expect(name('ChunkLoadError')).toBe('ChunkLoadError');
+            expect(name('DOMException')).toBe('DOMException');
+            expect(name('abcdefghijklmnopqrstuvwxyz0123456789ABCDEF')).toBe('Error');
+            expect(name('Tok3nSecretValueXyz')).toBe('Error');
+            expect(name('A'.repeat(50) + 'Error')).toBe('Error');
+            expect(name({ toString: () => 'x' })).toBe('Error');
+        });
+
+        it('does not take the header line of a stack for a frame', () => {
+            const header = `TypeError: failed at ${ORIGIN}/build/x.js:1:2`;
+            const result = clean({
+                stack: `${header}\n    at y (https://cdn.example.org/l.js:1:1)`,
+            });
+
+            expect(result).toBe(false);
+        });
+
+        it('counts the site own scripts of the panel only for the panel', () => {
+            const stack = `Error\n    at x (${ORIGIN}/js/filament/support/support.js:5:6)\n    at y (${ORIGIN}/livewire-abc123/livewire.min.js?id=1:2:3)\n    at z (${ORIGIN}/js/admin/time-picker.js:1:1)`;
+
+            expect(clean({ stack })).toBe(false);
+
+            const panel = cleanErrorPayload(payload({ stack }), PAGE, {
+                origin: ORIGIN,
+                panel: true,
+                now: 1000,
+            }) as Record<string, unknown>;
+            expect(panel.stack).toBe(
+                'at /js/filament/support/support.js:5:6\nat /livewire-abc123/livewire.min.js:2:3\nat /js/admin/time-picker.js:1:1'
+            );
+            // Not any path of the origin
+            expect(
+                cleanErrorPayload(
+                    payload({ stack: `Error\n    at x (${ORIGIN}/uploads/a.js:1:1)` }),
+                    PAGE,
+                    { origin: ORIGIN, panel: true, now: 2000 }
+                )
+            ).toBe(false);
+        });
+    });
+
+    describe('limits when the storage fails', () => {
+        it('sends nothing when the value cannot be written', () => {
+            const spy = vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
+                throw new Error('quota');
+            });
+
+            try {
+                expect(clean({}, 1000)).toBe(false);
+                expect(clean({}, 1000 + ERROR_REPEAT_WINDOW_MS * 2)).toBe(false);
+            } finally {
+                spy.mockRestore();
+            }
+        });
+
+        it('sends nothing when the value cannot be read', () => {
+            const spy = vi.spyOn(window.sessionStorage, 'getItem').mockImplementation(() => {
+                throw new Error('denied');
+            });
+
+            try {
+                expect(clean({}, 1000)).toBe(false);
+            } finally {
+                spy.mockRestore();
+            }
+        });
+
+        it('sends nothing when the stored value is not ours', () => {
+            for (const value of [
+                'not json',
+                '{"count":"x","seen":{}}',
+                '{"count":1}',
+                'null',
+                '[]',
+            ]) {
+                window.sessionStorage.setItem('usage-analytics-errors', value);
+                expect(clean({}, 1000)).toBe(false);
+            }
+        });
+
+        it('sends nothing without storage at all', () => {
+            vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+                throw new Error('disabled');
+            });
+
+            expect(clean({}, 1000)).toBe(false);
         });
     });
 });

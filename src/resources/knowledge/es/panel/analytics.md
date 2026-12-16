@@ -46,7 +46,7 @@ De cada error solo salen:
 
 - El tipo (`TypeError`, `ChunkLoadError`…).
 - Una frase fija si el mensaje es de una forma conocida («Cannot read properties of undefined»); si no, nada más que el tipo. **Nunca el texto del mensaje**, que podría llevar un email, un código o algo que escribió alguien.
-- El archivo del propio sitio, con línea y columna, sin nada de la dirección tras `?` ni `#`.
+- El archivo del propio sitio (en el panel, también los de Filament y Livewire), con línea y columna, sin nada de la dirección tras `?` ni `#`.
 - La página, el módulo y si quien miraba era invitado, miembro, socio o equipo.
 
 No se registran los errores de extensiones del navegador ni de scripts de otras webs, ni nada en las páginas que nunca se miden, mientras alguien impersona o si el navegador pide **No rastrear**.

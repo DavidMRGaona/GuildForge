@@ -14,6 +14,10 @@ use App\Infrastructure\Analytics\AnalyticsBrowserConfig;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Foundation\Vite as ViteFoundation;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Vite;
+use Illuminate\Support\HtmlString;
 use Tests\Support\Analytics\EnablesAnalytics;
 use Tests\TestCase;
 
@@ -52,6 +56,46 @@ final class PanelUsageAnalyticsTest extends TestCase
         $this->assertStringContainsString("type === 'error'", $html);
         $this->assertStringContainsString('usageAnalyticsCleanError', $html);
         $this->assertStringContainsString("'data-errors'", $html);
+    }
+
+    public function test_with_the_build_present_the_panel_gets_the_error_rules_from_the_manifest(): void
+    {
+        $directory = 'build-error-rules-test';
+        $path = public_path($directory);
+        File::ensureDirectoryExists($path);
+        File::put($path.'/manifest.json', (string) json_encode([
+            'resources/js/panel/usageErrors.ts' => [
+                'file' => 'abc123.js',
+                'src' => 'resources/js/panel/usageErrors.ts',
+                'isEntry' => true,
+            ],
+        ]));
+
+        try {
+            // The rest of the tests run without a build: only this entry is read from the manifest
+            $this->app->instance(ViteFoundation::class, new class extends ViteFoundation
+            {
+                public function __invoke($entrypoints, $buildDirectory = null): HtmlString
+                {
+                    return new HtmlString('');
+                }
+
+                public function asset($asset, $buildDirectory = null): string
+                {
+                    return $asset === 'resources/js/panel/usageErrors.ts' ? parent::asset($asset, $buildDirectory) : '';
+                }
+            });
+            Vite::clearResolvedInstance(ViteFoundation::class);
+            Vite::useBuildDirectory($directory);
+            $this->enableAnalytics();
+            $admin = UserModel::factory()->admin()->create();
+
+            $config = $this->configOf((string) $this->actingAs($admin)->get('/admin')->assertOk()->getContent());
+
+            $this->assertSame('/'.$directory.'/abc123.js', parse_url((string) ($config['errorFilterUrl'] ?? ''), PHP_URL_PATH));
+        } finally {
+            File::deleteDirectory($path);
+        }
     }
 
     public function test_the_panel_asks_for_no_error_capture_with_the_setting_off(): void

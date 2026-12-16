@@ -13,4 +13,4 @@ declare global {
 }
 
 window.usageAnalyticsCleanError = (payload, page): UmamiPayload | false =>
-    cleanErrorPayload(payload, page, { origin: window.location.origin });
+    cleanErrorPayload(payload, page, { origin: window.location.origin, panel: true });

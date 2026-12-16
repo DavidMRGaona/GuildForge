@@ -494,7 +494,9 @@ class AdminPanelProvider extends PanelProvider
     private function usageErrorsScriptUrl(): ?string
     {
         try {
-            return Vite::asset('resources/js/panel/usageErrors.ts');
+            $url = Vite::asset('resources/js/panel/usageErrors.ts');
+
+            return $url === '' ? null : $url;
         } catch (Throwable) {
             return null;
         }
