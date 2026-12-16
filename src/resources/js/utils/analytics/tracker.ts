@@ -348,9 +348,10 @@ function onPage(
     let settings: AnalyticsSharedProps | null;
     if (source === 'history' || source === 'client') {
         // Never the restored or client-made props' pseudonym or audience: those of the server's
-        // latest answer. A page the browser makes alone never loads the recorder: no server said
-        // it has a heatmap
-        const recorderUrl = source === 'history' ? (own?.recorderUrl ?? null) : null;
+        // latest answer. The recorder only when that answer was served for this very page (a full
+        // load through Back): a history entry keeps whatever props it was pushed with
+        const recorderUrl =
+            source === 'history' && firstOfDocument ? (fresh?.recorderUrl ?? null) : null;
         settings = fresh === null ? null : { ...fresh, recorderUrl };
     } else {
         trustServer(page, own);
@@ -464,6 +465,12 @@ export function startUsageAnalytics(): void {
 
     router.on('before', (event) => {
         const visit = event.detail.visit;
+        // A prefetch may never end (one already cached or in flight stops there): the visit that
+        // uses it passes `before` on its own
+        if (visit.prefetch) {
+            return;
+        }
+
         const only: string[] = Array.isArray(visit.only) ? visit.only : [];
         const except: string[] = Array.isArray(visit.except) ? visit.except : [];
         const partial = only.length > 0 || except.length > 0;
@@ -478,6 +485,13 @@ export function startUsageAnalytics(): void {
                   ? only.includes('analytics')
                   : !except.includes('analytics'),
             component: shownComponent,
+        });
+
+        // A visit some listener cancelled never ends: forgotten once every listener has spoken
+        queueMicrotask(() => {
+            if (event.defaultPrevented) {
+                serverVisits.delete(visit.id);
+            }
         });
     });
 
@@ -557,6 +571,7 @@ export function startUsageAnalytics(): void {
         }
 
         fullNavigation.assign(visit.url.href);
+        serverVisits.delete(visit.id);
 
         return false;
     });

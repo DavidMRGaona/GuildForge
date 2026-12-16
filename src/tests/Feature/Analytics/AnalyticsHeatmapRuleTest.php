@@ -101,6 +101,17 @@ final class AnalyticsHeatmapRuleTest extends TestCase
         $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/por-nombre/*'));
     }
 
+    public function test_how_a_parameter_is_bound_decides_before_its_name(): void
+    {
+        Route::get('/categorias/{category:id}', static fn (): string => 'x');
+        Route::get('/etiquetas/{tag}', static fn (UserModel $tag): string => $tag->id);
+        Route::get('/temas/{tag:slug}', static fn (): string => 'x');
+
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/categorias/*'));
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/etiquetas/*'));
+        $this->assertNull($this->refusal('/temas/*'));
+    }
+
     public function test_auth_inside_a_middleware_group_of_its_own_counts_too(): void
     {
         Route::middlewareGroup('zona-socios', ['web', 'auth']);

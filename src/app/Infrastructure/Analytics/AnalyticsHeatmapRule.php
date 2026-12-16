@@ -181,14 +181,22 @@ final class AnalyticsHeatmapRule
     }
 
     /**
-     * Whether a parameter is known to hold words: an allowed name, a constraint that refuses ids and
-     * tokens, or a binding to a model by another key than its primary one. Anything else, a
-     * failure included, may be an id.
+     * Whether a parameter is known to hold words. How it is bound decides first: a binding field or
+     * a model found by its key holds words only when that key is named like words (`{tag:slug}`,
+     * never `{category:id}` nor a model found by a UUID primary key), whatever the parameter is
+     * called. Unbound, a constraint that refuses ids and tokens or a name of ALLOWED_NAMES say so.
+     * Anything else, a failure included, may be an id.
      */
     private function holdsWords(Route $route, string $parameter): bool
     {
-        if (in_array(strtolower($parameter), self::ALLOWED_NAMES, true)) {
-            return true;
+        $field = $route->bindingFieldFor($parameter);
+        if (is_string($field)) {
+            return in_array(strtolower($field), self::ALLOWED_NAMES, true);
+        }
+
+        $bound = $this->modelKeyHoldsWords($route, $parameter);
+        if ($bound !== null) {
+            return $bound;
         }
 
         $constraint = $route->wheres[$parameter] ?? null;
@@ -203,21 +211,15 @@ final class AnalyticsHeatmapRule
             return true;
         }
 
-        // Bound by a field of the model: words only for a field named like words (`{table:slug}`,
-        // never `{user:email}`)
-        $field = $route->bindingFieldFor($parameter);
-        if (is_string($field)) {
-            return in_array(strtolower($field), self::ALLOWED_NAMES, true);
-        }
-
-        return $this->boundByAnotherKey($route, $parameter);
+        return in_array(strtolower($parameter), self::ALLOWED_NAMES, true);
     }
 
     /**
-     * A parameter bound to a model found by a key named like words (a slug), not by its primary
-     * one nor by any other (a handle, an email).
+     * For a parameter bound to a model: whether the key it is found by is named like words (a slug,
+     * not its primary key, a handle or an email). Null when it is not bound to a model; false when
+     * that cannot be read.
      */
-    private function boundByAnotherKey(Route $route, string $parameter): bool
+    private function modelKeyHoldsWords(Route $route, string $parameter): ?bool
     {
         try {
             foreach ($route->signatureParameters(['subClass' => UrlRoutable::class]) as $signature) {
@@ -237,9 +239,10 @@ final class AnalyticsHeatmapRule
             }
         } catch (Throwable) {
             // A controller or a model that cannot be read: it may be an id
+            return false;
         }
 
-        return false;
+        return null;
     }
 
     /**

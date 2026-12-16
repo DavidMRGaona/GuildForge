@@ -488,6 +488,38 @@ describe('usage analytics tracker', () => {
             });
         });
 
+        it('never keeps a prefetch nor a cancelled visit', async () => {
+            navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+            fire('before', {
+                visit: {
+                    id: 'hover',
+                    only: [],
+                    except: [],
+                    method: 'get',
+                    prefetch: true,
+                    url: new URL('/eventos', window.location.origin),
+                },
+            });
+            for (const handler of handlers['before'] ?? []) {
+                handler({
+                    detail: {
+                        visit: {
+                            id: 'cancelled',
+                            only: [],
+                            except: [],
+                            method: 'get',
+                            prefetch: false,
+                            url: new URL('/foro', window.location.origin),
+                        },
+                    },
+                    defaultPrevented: true,
+                } as unknown as { detail: Record<string, unknown> });
+            }
+            await settle();
+
+            expect(trackedVisitsForTests()).toBe(0);
+        });
+
         it('forgets every visit once it ends', () => {
             navigate('/buscar', 'Search/Index', CONFIG, 'initial');
             fire('before', {
@@ -783,6 +815,28 @@ describe('usage analytics tracker', () => {
 
             expect(scripts()).toHaveLength(0);
             Object.defineProperty(navigator, 'doNotTrack', { value: null, configurable: true });
+        });
+
+        it('forgets the visit it cancels to load the next page in full', async () => {
+            vi.spyOn(fullNavigation, 'assign').mockImplementation(() => undefined);
+            window.history.replaceState(null, '', '/eventos');
+            navigate('/eventos', 'Events/Index', HEATMAP, 'initial');
+            await settle();
+
+            serverVisit('/articulos');
+
+            expect(trackedVisitsForTests()).toBe(0);
+        });
+
+        it('never takes the recorder from a history entry the browser pushed', async () => {
+            window.history.replaceState(null, '', '/eventos');
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            window.history.replaceState(null, '', '/foro');
+            // Back to an entry `router.push()` left with the props of a page that had a heatmap
+            navigate('/foro', 'Forum/Index', HEATMAP, 'history');
+            await settle();
+
+            expect(scripts().map((script) => script.src)).toEqual([CONFIG.scriptUrl]);
         });
 
         it('does nothing special without the recorder', async () => {
