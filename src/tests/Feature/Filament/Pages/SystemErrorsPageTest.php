@@ -22,6 +22,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Tables\Columns\Column;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -59,17 +60,24 @@ final class SystemErrorsPageTest extends TestCase
         $this->error();
         $this->error(['status' => SystemErrorStatus::Ignored]);
         $this->assertSame('1', SystemErrorsPage::getNavigationBadge());
+        // Drawn on every panel page: the errors' own connection is closed again (where it is apart)
+        $this->assertArrayNotHasKey(SystemErrorDatabase::CONNECTION, DB::getConnections());
     }
 
     public function test_a_count_that_fails_leaves_the_badge_out_and_the_menu_whole(): void
     {
         $this->error();
+        // On PostgreSQL the row went through the errors' own connection, which stays open: closed
+        // first, so the badge opens it again with the configuration below, which cannot connect
+        DB::purge(SystemErrorDatabase::CONNECTION);
         config(['database.connections.'.SystemErrorDatabase::CONNECTION => [
             'driver' => 'sqlite',
             'database' => '/nonexistent/dir/system-errors.sqlite',
         ]]);
 
         $this->assertNull(SystemErrorsPage::getNavigationBadge());
+        // And it leaves no connection of its own open behind
+        $this->assertArrayNotHasKey(SystemErrorDatabase::CONNECTION, DB::getConnections());
 
         $this->actingAs($this->watcher);
         $this->get('/admin')->assertOk()->assertSee('Errores');
