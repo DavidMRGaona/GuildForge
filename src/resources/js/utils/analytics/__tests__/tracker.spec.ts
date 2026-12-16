@@ -33,6 +33,7 @@ const {
 } = await import('../tracker');
 const { trackFilter, trackUsage } = await import('../index');
 const { recordUsageForPage } = await import('../tracker');
+const { trackSearch } = await import('../search');
 
 interface Sent {
     type: string;
@@ -55,9 +56,12 @@ const CONFIG: AnalyticsSharedProps = {
     events: {
         'core.page.viewed': {},
         'core.search.more': {},
+        // As the server's catalogue declares them (CoreUsageEvents)
+        'core.filter.applied': { filter: { type: 'key' }, value: { type: 'key' } },
         'core.search.performed': {
             scope: { type: 'key' },
             results_bucket: { type: 'bucket' },
+            length_bucket: { type: 'choice', choices: ['1-2', '3-5', '6-10', '11-20', '21+'] },
             term: { type: 'text', maxLength: 50 },
         },
         'forum.thread.followed': { category: { type: 'choice', choices: ['rol', 'wargames'] } },
@@ -1263,6 +1267,43 @@ describe('usage analytics tracker', () => {
                 (entry) => (entry.payload.data as { value: string }).value
             );
             expect(values).toEqual(['ok', 'set', 'set']);
+        });
+    });
+
+    describe('the site search', () => {
+        it('sends what the search page tells, with its ranges, through the catalogue', async () => {
+            navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackSearch({ id: 'search-1', scope: 'events', term: 'dragones' }, 3, 'dragones');
+            trackSearch({ id: 'search-2', scope: 'all', term: null }, 40, 'a'.repeat(25));
+            await settle();
+
+            const searches = sent.filter((entry) => entry.payload.name === 'core.search.performed');
+            expect(searches.map((entry) => entry.payload.data)).toEqual([
+                {
+                    scope: 'events',
+                    results_bucket: '2-5',
+                    length_bucket: '6-10',
+                    term: 'dragones',
+                    module: 'core',
+                    page: 'Search/Index',
+                    audience: 'member',
+                    origin: 'person',
+                },
+                {
+                    scope: 'all',
+                    results_bucket: '21+',
+                    length_bucket: '21+',
+                    module: 'core',
+                    page: 'Search/Index',
+                    audience: 'member',
+                    origin: 'person',
+                },
+            ]);
+            // The search's id only keeps it from being counted twice: it never leaves
+            expect(JSON.stringify(searches)).not.toContain('search-1');
         });
     });
 

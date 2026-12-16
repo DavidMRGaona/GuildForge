@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Modules;
 
 use App\Application\Activity\Services\ActivitySourceRegistryInterface;
-use App\Application\Analytics\Services\UsageFilterRegistryInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
+use App\Application\Analytics\Services\UsageFilterRegistryInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Bots\Services\BotRegistryInterface;

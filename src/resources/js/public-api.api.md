@@ -1010,6 +1010,7 @@ export interface AnalyticsSharedProps {
     excludedPaths: string[];
     groupedPaths: string[];
     filters?: Record<string, string[] | null>;
+    events: UsageEventCatalog;
 }
 export type UsagePropertyRule = {
     type: 'choice';

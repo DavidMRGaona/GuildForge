@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Modules;
 
 use App\Application\Activity\Contracts\ActivitySourceInterface;
-use App\Application\Analytics\DTOs\UsageFilterDTO;
 use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
+use App\Application\Analytics\DTOs\UsageFilterDTO;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Calendar\Contracts\CalendarAttendanceSourceInterface;
 use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;

@@ -36,7 +36,7 @@ public function registerUsageEvents(): array
 
 | Type | Declared with | What leaves |
 |---|---|---|
-| Closed values | `UsagePropertyDTO::choice(['a', 'b'])` or `::choice(SomeEnum::class)` | One of the values (`[a-z0-9]` words joined by `-` or `_`, 50 at most per event). A backed enum's case may be passed as it is. |
+| Closed values | `UsagePropertyDTO::choice(['a', 'b'])` or `::choice(SomeEnum::class)` | One of the values (`[a-z0-9]` words joined by `-` or `_`, a final `+` allowed for a range such as `21+`; 50 at most per event). A backed enum's case may be passed as it is. |
 | Count | `UsagePropertyDTO::bucket()` | Its bucket: `0`, `1`, `2-5`, `6-20` or `21+`. Pass the integer; the core turns it into the bucket. |
 | Yes or no | `UsagePropertyDTO::boolean()` | `true` or `false` |
 
@@ -54,9 +54,9 @@ Two more types are the core's alone: `key()` (a closed key of `[a-z0-9][a-z0-9_.
 |---|---|---|---|
 | `core.page.viewed` | browser | none | Sent with every visit, site and panel (Umami keeps no data on a visit), with the automatic `module`, `page`, `audience` and `origin` |
 | `core.filter.applied` | browser | `filter`, `value` (keys) | A filter applied on a list (core#944); keys of the closed lists each page declares, `set` for an open value, `none` when cleared |
-| `core.search.performed` | browser | `scope` (key), `results_bucket`, `length_bucket` (counts), `term` (short text) | A search of the site (core#944); `term` only when it passes the server's rule (no `@`, not many digits), cut, and the catalogue's own |
+| `core.search.performed` | browser | `scope` (key), `results_bucket` (count), `length_bucket` (closed values `1-2`, `3-5`, `6-10`, `11-20`, `21+`), `term` (short text) | A search of the site (core#944); `term` only when it passes the server's rule (`AnalyticsSearchTerm`), and the catalogue's own on top |
 
-`core.*` and `panel.*` events are the core's alone: the public `trackUsage()` refuses them, and the core sends its own through `recordUsage()` (`@/utils/analytics/tracker`, not part of the public API). Before core#943 the visit's event was called `page`; there is no exception to the naming rule.
+`core.*` and `panel.*` events are the core's alone: the public `trackUsage()` refuses them. The core sends its own through `recordUsage()` (`@/utils/analytics/tracker`, not part of the public API); modules report filters with `trackFilter()`, which sends `core.filter.applied` for a filter their page declared (see [Filters and search](#filters-and-search)). Before core#943 the visit's event was called `page`; there is no exception to the naming rule.
 
 ## Publisher
 

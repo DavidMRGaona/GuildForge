@@ -39,6 +39,19 @@ final class UsageEventCatalogTest extends TestCase
         $this->assertNotNull($catalog->find('core.search.performed'));
     }
 
+    public function test_the_core_browser_events_match_what_filters_and_search_send(): void
+    {
+        $browser = app(UsageEventCatalogInterface::class)->forBrowser();
+
+        $this->assertSame(['filter' => ['type' => 'key'], 'value' => ['type' => 'key']], $browser['core.filter.applied']);
+        $this->assertSame([
+            'scope' => ['type' => 'key'],
+            'results_bucket' => ['type' => 'bucket'],
+            'length_bucket' => ['type' => 'choice', 'choices' => ['1-2', '3-5', '6-10', '11-20', '21+']],
+            'term' => ['type' => 'text', 'maxLength' => 50],
+        ], $browser['core.search.performed']);
+    }
+
     public function test_a_module_declares_its_own_events(): void
     {
         $this->catalog->registerMany([
