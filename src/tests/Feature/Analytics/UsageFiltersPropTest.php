@@ -87,7 +87,7 @@ final class UsageFiltersPropTest extends TestCase
         $this->enableAnalytics();
         app(UsageFilterRegistryInterface::class)->registerMany([
             UsageFilterDTO::fromData('year', 'Calendar/Index', static fn (): array => throw new \RuntimeException('down')),
-        ], 'example');
+        ]);
 
         $this->get('/calendario')->assertOk()->assertInertia(
             fn (Assert $page) => $page->where('analytics.filters', ['only_mine' => ['on']]),

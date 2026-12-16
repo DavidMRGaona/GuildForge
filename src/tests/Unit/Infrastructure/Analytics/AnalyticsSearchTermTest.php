@@ -42,6 +42,15 @@ final class AnalyticsSearchTermTest extends TestCase
             'many digits' => ['1234567'],
             'too short' => ['a'],
             'empty' => ['   '],
+            'an address' => ['https://example.org/reset?x=1'],
+            'an address without scheme' => ['www.example.org'],
+            'a domain with a path' => ['example.org/reset/abc'],
+            'a very long word' => ['aaaaaaaaaaaaaaaaaaaa'],
+            'a token of letters and digits' => ['tok3nabcdef'],
+            'a key' => ['sk9f8a7d6c5b4'],
+            'hexadecimal' => ['deadbeefcafebabe'],
+            'base64 with separators' => ['abc_def-ghi_jkl-mno'],
+            'a token among words' => ['mi clave es a1b2c3d4e5 vale'],
         ];
     }
 
@@ -49,6 +58,12 @@ final class AnalyticsSearchTermTest extends TestCase
     {
         // The digits sit past the 50th character: the rule is applied to the whole query first
         $this->assertNull(AnalyticsSearchTerm::from(str_repeat('a', 60).' 1234567'));
+    }
+
+    public function test_ordinary_words_with_short_codes_pass(): void
+    {
+        $this->assertSame('d&d 5e mk2 warhammer 40k', AnalyticsSearchTerm::from('D&D 5e MK2 Warhammer 40k'));
+        $this->assertSame('mesa de rol para principiantes', AnalyticsSearchTerm::from('Mesa de rol para principiantes'));
     }
 
     public function test_a_few_digits_are_fine(): void

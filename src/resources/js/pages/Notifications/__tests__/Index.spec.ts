@@ -235,6 +235,20 @@ describe('Notifications/Index', () => {
         unread.unmount();
     });
 
+    it('does not count a click that opens another tab', async () => {
+        trackFilter.mockClear();
+        const wrapper = mountPage([item('a')]);
+        const unreadLink = wrapper.get('[data-testid="site-notifications-filter"]').findAll('a')[1];
+
+        await unreadLink?.trigger('click', { ctrlKey: true });
+        await unreadLink?.trigger('click', { metaKey: true });
+        await unreadLink?.trigger('click', { shiftKey: true });
+        await unreadLink?.trigger('auxclick', { button: 1 });
+
+        expect(trackFilter).not.toHaveBeenCalled();
+        wrapper.unmount();
+    });
+
     it('says the person is up to date when nothing is unread', () => {
         const wrapper = mountPage([], 'unread');
 

@@ -12,6 +12,7 @@ use App\Http\Requests\SearchRequest;
 use App\Http\Resources\SiteSearchHitResource;
 use App\Http\Search\SiteSearchRunner;
 use App\Infrastructure\Analytics\AnalyticsSearchTerm;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -62,7 +63,7 @@ final class SearchController extends Controller
             results: SiteSearchHitResource::rows($result->hits, $outcome->labels),
             total: $result->total,
             hasMore: $this->hasMore($page, $result),
-            usage: $firstPage && ! $outcome->failed ? $this->usage($query, $outcome->type) : null,
+            usage: $firstPage && ! $outcome->failed && ! $this->isReload($request) ? $this->usage($query, $outcome->type) : null,
         );
     }
 
@@ -71,11 +72,30 @@ final class SearchController extends Controller
      * key, never anything typed) and the term only when it passes the rule of the searches without
      * results. The browser adds the size of the answer and of the query.
      *
-     * @return array{scope: string, term: string|null}
+     * `id` is new for every answer, so the browser counts a search once: Back and Forward restore the
+     * page with the same one.
+     *
+     * @return array{id: string, scope: string, term: string|null}
      */
     private function usage(string $query, ?string $type): array
     {
-        return ['scope' => $type ?? 'all', 'term' => AnalyticsSearchTerm::from($query)];
+        return ['id' => Str::random(16), 'scope' => $type ?? 'all', 'term' => AnalyticsSearchTerm::from($query)];
+    }
+
+    /**
+     * Whether the browser is reloading the page it already shows (F5 sends `Cache-Control: max-age=0`
+     * or `no-cache` with the document request; a link or a visit of Inertia never does). A reload is
+     * not a new search.
+     */
+    private function isReload(SearchRequest $request): bool
+    {
+        if ($request->header('X-Inertia') !== null) {
+            return false;
+        }
+
+        $control = strtolower((string) $request->header('Cache-Control'));
+
+        return str_contains($control, 'max-age=0') || str_contains($control, 'no-cache');
     }
 
     /**
@@ -89,7 +109,7 @@ final class SearchController extends Controller
     /**
      * @param  list<array{key: string|null, label: string, count: int}>  $tabs
      * @param  list<array<string, mixed>>  $results
-     * @param  array{scope: string, term: string|null}|null  $usage
+     * @param  array{id: string, scope: string, term: string|null}|null  $usage
      */
     private function render(
         string $query,

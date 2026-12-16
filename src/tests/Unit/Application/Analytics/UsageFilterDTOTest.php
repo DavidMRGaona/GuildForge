@@ -98,6 +98,7 @@ final class UsageFilterDTOTest extends TestCase
             'the reserved set' => [['set']],
             'the reserved none' => [['none']],
             'not a string' => [[12]],
+            'null' => [[null]],
             'too long' => [[str_repeat('a', 51)]],
             'too many' => [array_map(static fn (int $n): string => 'v'.$n, range(1, 201))],
         ];

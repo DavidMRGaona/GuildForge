@@ -13,9 +13,13 @@ use App\Application\Analytics\DTOs\UsageFilterDTO;
 interface UsageFilterRegistryInterface
 {
     /**
+     * The core registers its own with no prefixes (any page). A module is held to its page
+     * prefixes: a filter on a page whose component's first segment is not one of them is left out.
+     *
      * @param  list<UsageFilterDTO>  $filters
+     * @param  list<string>|null  $pagePrefixes  the module's page prefixes; null only for the core
      */
-    public function registerMany(array $filters, string $module = 'core'): void;
+    public function registerMany(array $filters, string $module = 'core', ?array $pagePrefixes = null): void;
 
     /**
      * What a page may report, by filter key: the values it allows, or `null` for an open filter.

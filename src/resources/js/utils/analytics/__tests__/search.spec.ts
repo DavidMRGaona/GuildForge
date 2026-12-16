@@ -52,6 +52,28 @@ describe('search usage', () => {
         });
     });
 
+    it('counts a search once however many times its page is restored', () => {
+        window.sessionStorage.clear();
+        const usage = { id: 'abc', scope: 'all', term: 'dragones' };
+
+        trackSearch(usage, 3, 'dragones');
+        trackSearch(usage, 3, 'dragones');
+        trackSearch({ ...usage, id: 'def' }, 3, 'dragones');
+
+        expect(recordUsageForPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not count again after the document is reloaded in the same tab', async () => {
+        window.sessionStorage.clear();
+        trackSearch({ id: 'xyz', scope: 'all', term: null }, 3, 'dragones');
+        vi.resetModules();
+        const reloaded = await import('../search');
+
+        reloaded.trackSearch({ id: 'xyz', scope: 'all', term: null }, 3, 'dragones');
+
+        expect(recordUsageForPage).toHaveBeenCalledTimes(1);
+    });
+
     it('sends no term when the server sent none', () => {
         trackSearch({ scope: 'all', term: null }, 0, 'ana@example.org');
 

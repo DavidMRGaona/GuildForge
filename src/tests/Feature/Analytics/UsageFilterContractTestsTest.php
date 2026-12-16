@@ -22,7 +22,7 @@ final class UsageFilterContractTestsTest extends TestCase
         app(UsageFilterRegistryInterface::class)->registerMany([
             UsageFilterDTO::closed('system', 'Example/Index', ['dnd5e', 'coc']),
             UsageFilterDTO::open('search', 'Example/Index'),
-        ], 'example');
+        ], 'example', ['Example']);
 
         $this->assertUsageFilters('Example/Index', ['system' => ['dnd5e', 'coc'], 'search' => null]);
         $this->assertNoUsageFilters('Example/Other');
@@ -30,7 +30,7 @@ final class UsageFilterContractTestsTest extends TestCase
 
     public function test_it_fails_when_the_page_declares_something_else(): void
     {
-        app(UsageFilterRegistryInterface::class)->registerMany([UsageFilterDTO::open('search', 'Example/Index')], 'example');
+        app(UsageFilterRegistryInterface::class)->registerMany([UsageFilterDTO::open('search', 'Example/Index')], 'example', ['Example']);
 
         $this->expectException(AssertionFailedError::class);
 

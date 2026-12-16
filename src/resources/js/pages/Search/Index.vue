@@ -49,7 +49,9 @@ watch(
     }
 );
 
-// A search made now (a new query or tab, or the page reached again): once, with the answer's size
+// A search the server just answered (a new query or tab): once. Back and Forward restore the page
+// with the same `usage.id`, which the tracker has already counted; a reload of the document is not
+// a search (the server sends no `usage`)
 watch(
     () => props.usage,
     (usage) => {

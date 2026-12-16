@@ -17,12 +17,15 @@ final class UsageFilterRegistryTest extends TestCase
 {
     private UsageFilterRegistry $registry;
 
+    private Repository $cache;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        $cache = new Repository(new ArrayStore);
-        $this->registry = new UsageFilterRegistry(new DailyWarnings('test:', static fn () => $cache));
+        $this->cache = new Repository(new ArrayStore);
+        $cache = $this->cache;
+        $this->registry = new UsageFilterRegistry(new DailyWarnings('test:', static fn () => $cache), static fn () => $cache);
     }
 
     public function test_a_page_reports_the_filters_it_declares(): void
@@ -31,7 +34,7 @@ final class UsageFilterRegistryTest extends TestCase
             UsageFilterDTO::closed('system', 'Tables/Index', ['dnd5e']),
             UsageFilterDTO::open('text', 'Tables/Index'),
             UsageFilterDTO::closed('tag', 'Events/Index', ['a']),
-        ], 'game-tables');
+        ], 'game-tables', ['Tables', 'Events']);
 
         $this->assertSame(['system' => ['dnd5e'], 'text' => null], $this->registry->forPage('Tables/Index'));
         $this->assertSame([], $this->registry->forPage('Unknown/Page'));
@@ -72,7 +75,7 @@ final class UsageFilterRegistryTest extends TestCase
         $this->registry->registerMany([
             UsageFilterDTO::fromData('tag', 'Events/Index', static fn (): array => throw new RuntimeException('secret@example.org')),
             UsageFilterDTO::closed('year', 'Events/Index', ['2026']),
-        ], 'some-module');
+        ], 'some-module', ['Events']);
 
         $this->assertSame(['year' => ['2026']], $this->registry->forPage('Events/Index'));
         $this->assertSame(['year' => ['2026']], $this->registry->forPage('Events/Index'));
@@ -91,9 +94,77 @@ final class UsageFilterRegistryTest extends TestCase
     public function test_a_key_declared_twice_for_a_page_is_left_out_whoever_owns_it(): void
     {
         Log::spy();
-        $this->registry->registerMany([UsageFilterDTO::closed('tag', 'Events/Index', ['a'])]);
-        $this->registry->registerMany([UsageFilterDTO::closed('tag', 'Events/Index', ['b'])], 'other');
+        $this->registry->registerMany([UsageFilterDTO::closed('tag', 'Events/Index', ['a'])], 'one', ['Events']);
+        $this->registry->registerMany([UsageFilterDTO::closed('tag', 'Events/Index', ['b'])], 'other', ['Events']);
 
         $this->assertSame([], $this->registry->forPage('Events/Index'));
+    }
+
+    public function test_a_module_only_declares_filters_on_its_own_pages(): void
+    {
+        Log::shouldReceive('warning')->once();
+        $this->registry->registerMany([
+            UsageFilterDTO::closed('mode', 'Forum/Index', ['a']),
+            UsageFilterDTO::closed('mode', 'Events/Index', ['b']),
+        ], 'forum', ['Forum']);
+
+        $this->assertSame(['mode' => ['a']], $this->registry->forPage('Forum/Index'));
+        $this->assertSame([], $this->registry->forPage('Events/Index'));
+    }
+
+    public function test_a_module_without_page_prefixes_declares_nothing(): void
+    {
+        Log::spy();
+        $this->registry->registerMany([UsageFilterDTO::open('mode', 'Forum/Index')], 'forum', []);
+
+        $this->assertSame([], $this->registry->forPage('Forum/Index'));
+    }
+
+    public function test_the_core_declaration_stands_over_a_duplicate_of_a_module(): void
+    {
+        Log::spy();
+        $this->registry->registerMany([UsageFilterDTO::closed('tag', 'Events/Index', ['core'])]);
+        // A module with an overlapping prefix
+        $this->registry->registerMany([UsageFilterDTO::closed('tag', 'Events/Index', ['other'])], 'events-plus', ['Events']);
+
+        $this->assertSame(['tag' => ['core']], $this->registry->forPage('Events/Index'));
+    }
+
+    public function test_a_page_keeps_a_limited_number_of_filters(): void
+    {
+        Log::spy();
+        $filters = array_map(static fn (int $n): UsageFilterDTO => UsageFilterDTO::open('f'.$n, 'Events/Index'), range(1, 12));
+        $this->registry->registerMany($filters);
+
+        $this->assertCount(UsageFilterRegistry::MAX_PER_PAGE, $this->registry->forPage('Events/Index'));
+    }
+
+    public function test_values_from_data_are_kept_for_a_few_minutes(): void
+    {
+        $reads = new \ArrayObject([]);
+        $this->registry->registerMany([
+            UsageFilterDTO::fromData('tag', 'Events/Index', static function () use ($reads): array {
+                $reads->append(true);
+
+                return ['a'];
+            }),
+        ]);
+
+        $this->registry->forPage('Events/Index');
+        $this->registry->forPage('Events/Index');
+
+        $this->assertCount(1, $reads);
+        $this->assertSame(['tag' => ['a']], $this->registry->forPage('Events/Index'));
+    }
+
+    public function test_a_failing_cache_never_stops_a_filter(): void
+    {
+        $registry = new UsageFilterRegistry(
+            new DailyWarnings('test:', fn () => $this->cache),
+            static fn () => throw new RuntimeException('cache down'),
+        );
+        $registry->registerMany([UsageFilterDTO::fromData('tag', 'Events/Index', static fn (): array => ['a'])]);
+
+        $this->assertSame(['tag' => ['a']], $registry->forPage('Events/Index'));
     }
 }

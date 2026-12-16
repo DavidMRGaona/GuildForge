@@ -22,7 +22,7 @@ use InvalidArgumentException;
 final readonly class UsageFilterDTO
 {
     /**
-     * @param  list<string>|Closure(): array<mixed>|null  $values
+     * @param  array<mixed>|Closure(): array<mixed>|null  $values
      */
     public function __construct(
         public string $key,
@@ -39,7 +39,7 @@ final readonly class UsageFilterDTO
 
         if (is_array($values)) {
             foreach ($values as $value) {
-                if (! UsageFilterRule::isValue($value)) {
+                if (! is_string($value) || ! UsageFilterRule::isValue($value)) {
                     throw new InvalidArgumentException(sprintf('The usage filter "%s" lists a value that is not a short lower case word (or is "set"/"none").', $key));
                 }
             }

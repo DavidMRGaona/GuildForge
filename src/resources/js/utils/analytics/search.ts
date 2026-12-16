@@ -8,6 +8,8 @@ import { recordUsageForPage } from './tracker';
 
 /** What the search page tells analytics: the tab and a term that passed the server's rule */
 export interface SearchUsage {
+    /** New for every answer of the server; Back and Forward restore the page with the same one */
+    id?: string;
     scope: string;
     term: string | null;
 }
@@ -46,9 +48,46 @@ export function lengthBucket(length: number): string {
     return length <= 20 ? '11-20' : '21+';
 }
 
+const SEEN_KEY = 'usage-searches-seen';
+const MAX_SEEN = 20;
+const seenInMemory: string[] = [];
+
+/** Whether this search was already counted: in this tab, also across a reload of the document */
+function alreadyCounted(id: string): boolean {
+    let seen = seenInMemory;
+    try {
+        const stored = JSON.parse(window.sessionStorage.getItem(SEEN_KEY) ?? '[]') as unknown;
+        if (Array.isArray(stored)) {
+            seen = [
+                ...new Set([
+                    ...stored.filter((x): x is string => typeof x === 'string'),
+                    ...seenInMemory,
+                ]),
+            ];
+        }
+    } catch {
+        // Without storage only this document remembers
+    }
+
+    if (seen.includes(id)) {
+        return true;
+    }
+
+    seenInMemory.push(id);
+    seen = [...seen, id].slice(-MAX_SEEN);
+    seenInMemory.splice(0, seenInMemory.length, ...seen);
+    try {
+        window.sessionStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+    } catch {
+        // Without storage only this document remembers
+    }
+
+    return false;
+}
+
 export function trackSearch(usage: SearchUsage, total: number, query: string): void {
     const length = Array.from(query.trim()).length;
-    if (length === 0) {
+    if (length === 0 || (usage.id !== undefined && alreadyCounted(usage.id))) {
         return;
     }
 

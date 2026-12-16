@@ -60,6 +60,8 @@ const RECORDER_BLOCK_CLASS = 'rr-block';
 
 const EVENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,49}$/;
 const DATA_KEY = /^[A-Za-z0-9_.-]{1,50}$/;
+/** The server's rule for a value of a declared list (UsageFilterRule): checked again here */
+const FILTER_VALUE = /^[a-z0-9][a-z0-9_.:-]{0,49}$/;
 const FILTER_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const MAX_FILTER_VALUES = 200;
 /** What a filter reports when it is cleared, and when its value is open or not in the declared list */
@@ -204,7 +206,13 @@ function cleanFilters(filters: unknown): Record<string, string[] | null> {
             clean[key] = null;
         } else if (Array.isArray(values)) {
             clean[key] = values
-                .filter((value): value is string => typeof value === 'string')
+                .filter(
+                    (value): value is string =>
+                        typeof value === 'string' &&
+                        FILTER_VALUE.test(value) &&
+                        value !== FILTER_SET &&
+                        value !== FILTER_NONE
+                )
                 .slice(0, MAX_FILTER_VALUES);
         }
     }

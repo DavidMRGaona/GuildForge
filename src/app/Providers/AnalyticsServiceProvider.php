@@ -37,7 +37,10 @@ final class AnalyticsServiceProvider extends ServiceProvider
         $this->app->bind(AnalyticsVisitorInterface::class, SessionAnalyticsVisitor::class);
         // Singleton: the modules add their filters as they load. The cache is only asked for when warning
         $this->app->singleton(UsageFilterRegistryInterface::class, static function (): UsageFilterRegistry {
-            $registry = new UsageFilterRegistry(new DailyWarnings(UsageFilterRegistry::WARNING_PREFIX, static fn () => Cache::store()));
+            $registry = new UsageFilterRegistry(
+                new DailyWarnings(UsageFilterRegistry::WARNING_PREFIX, static fn () => Cache::store()),
+                static fn () => Cache::store(),
+            );
             $registry->registerMany(CoreUsageFilters::all());
 
             return $registry;

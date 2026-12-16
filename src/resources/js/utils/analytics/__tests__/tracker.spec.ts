@@ -1102,6 +1102,27 @@ describe('usage analytics tracker', () => {
             expect(entries).toHaveLength(1);
             expect(entries[0]?.payload.data).toMatchObject({ filter: 'other', value: 'set' });
         });
+
+        it('drops from a list any value the server would not have allowed', async () => {
+            const odd = {
+                ...CONFIG,
+                filters: {
+                    tag: ['ok', 'Ana@example.org', 'two words', 'set', 'none', 'x'.repeat(51)],
+                },
+            };
+            navigate('/eventos', 'Events/Index', odd, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackFilter('tag', 'ok');
+            trackFilter('tag', 'Ana@example.org');
+            trackFilter('tag', 'two words');
+
+            const values = (await applied()).map(
+                (entry) => (entry.payload.data as { value: string }).value
+            );
+            expect(values).toEqual(['ok', 'set', 'set']);
+        });
     });
 
     describe('events of a page that is being drawn', () => {
