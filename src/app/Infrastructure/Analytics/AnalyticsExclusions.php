@@ -7,6 +7,7 @@ namespace App\Infrastructure\Analytics;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Domain\Modules\Entities\Module;
+use App\Infrastructure\Support\DailyWarnings;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -68,8 +69,13 @@ final class AnalyticsExclusions
      */
     public const int RULES_VERSION = 2;
 
+    /** Keeps the warnings of the route decisions apart from other features' in the cache */
+    public const string WARNING_PREFIX = 'analytics:warned:';
+
     /** @var array<string, list<string>> per process too (one request under PHP-FPM) */
     private static array $browserPatterns = [];
+
+    private ?DailyWarnings $warnings = null;
 
     public function __construct(
         private readonly Router $router,
@@ -159,10 +165,19 @@ final class AnalyticsExclusions
     public function cacheKey(string $prefix, string $extra = ''): string
     {
         $fingerprint = $this->routesFingerprint();
+        if (! str_contains($fingerprint, RouteFilesFingerprint::UNREADABLE)) {
+            return $prefix.sha1($fingerprint.$extra);
+        }
 
-        return str_contains($fingerprint, RouteFilesFingerprint::UNREADABLE)
-            ? $prefix.RouteFilesFingerprint::UNREADABLE
-            : $prefix.sha1($fingerprint.$extra);
+        // Every request now walks all the routes: say so once a day, with the reason and nothing else
+        $this->warnings ??= new DailyWarnings(self::WARNING_PREFIX, static fn () => Cache::store());
+        $this->warnings->warn(
+            'route_fingerprint_unreadable',
+            'Analytics cannot read the files that define routes or the enabled modules: its route decisions are worked out on every request until they can be read.',
+            ['reason' => 'route_fingerprint_unreadable'],
+        );
+
+        return $prefix.RouteFilesFingerprint::UNREADABLE;
     }
 
     private function modulesFingerprint(): string

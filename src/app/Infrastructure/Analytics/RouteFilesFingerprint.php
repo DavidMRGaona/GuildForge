@@ -4,16 +4,25 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Analytics;
 
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 use Throwable;
 
 /**
- * A mark of the files that define routes (the core's `routes/` folder and every module's) and of
- * `bootstrap/app.php`, which defines the web group and the middleware aliases the route decisions
- * read, for the key of the decisions analytics keeps about routes. It hashes their contents (a few
- * small files, read once per process), so a change to any of them gives another key whatever its
- * size or modification date: an image that normalises dates, or an edit of the same size, still
- * changes it. It does not see routes defined elsewhere (a provider, a vendor package): those follow
- * the core's version, the deployed commit, the enabled modules and the number of routes.
+ * A mark of the files that define routes (the `.php` files of the core's `routes/` folder and of
+ * every module's, subfolders included) and of `bootstrap/app.php`, which defines the web group and
+ * the middleware aliases the route decisions read. It is the key part of the decisions analytics
+ * keeps about routes.
+ *
+ * It hashes the contents of those files (a few small files the operating system keeps in memory),
+ * so a change to any of them gives another mark whatever its size or modification date. The mark
+ * is worked out once per process (one request under PHP-FPM) and is not cached: a cache round trip
+ * costs as much as hashing small files. Subfolders that are symbolic links are not walked, so
+ * nothing under them counts. It does not see routes defined elsewhere (a provider, a vendor
+ * package): those follow the core's version, the deployed commit, the enabled modules and the
+ * number of routes.
  *
  * It never fails open: a file or folder that cannot be read gives UNREADABLE, which
  * AnalyticsExclusions never keeps in the cache (decisions are worked out per process instead).
@@ -26,7 +35,7 @@ final class RouteFilesFingerprint
     private ?string $value = null;
 
     /**
-     * @param  list<string>  $directories  folders whose `*.php` files define routes
+     * @param  list<string>  $directories  folders whose `.php` files, subfolders included, define routes
      * @param  list<string>  $files  other files the route decisions depend on
      */
     public function __construct(private readonly array $directories, private readonly array $files = []) {}
@@ -56,8 +65,8 @@ final class RouteFilesFingerprint
         try {
             $files = $this->files;
             foreach ($this->directories as $directory) {
-                $found = is_dir($directory) ? glob(rtrim($directory, '/').'/*.php') : false;
-                if ($found === false) {
+                $found = $this->phpFilesIn($directory);
+                if ($found === null) {
                     return self::UNREADABLE;
                 }
 
@@ -78,5 +87,29 @@ final class RouteFilesFingerprint
         }
 
         return sha1(implode('|', $parts));
+    }
+
+    /**
+     * @return list<string>|null null when the folder or any subfolder cannot be read
+     */
+    private function phpFilesIn(string $directory): ?array
+    {
+        if (! is_dir($directory)) {
+            return null;
+        }
+
+        $files = [];
+        // Symbolic links to folders are not followed (no loops); an unreadable subfolder throws
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
+            rtrim($directory, '/'),
+            FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS,
+        ));
+        foreach ($iterator as $file) {
+            if ($file instanceof SplFileInfo && $file->isFile() && strtolower($file->getExtension()) === 'php') {
+                $files[] = $file->getPathname();
+            }
+        }
+
+        return $files;
     }
 }

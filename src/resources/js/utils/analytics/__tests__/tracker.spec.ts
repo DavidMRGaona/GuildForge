@@ -726,10 +726,20 @@ describe('usage analytics tracker', () => {
                         url: new URL('/eventos/campeonato', window.location.origin),
                     },
                 });
+                // A prefetch is never followed (not as an instant visit either): nothing waits for it
+                fire('navigate', {
+                    page: {
+                        url: '/eventos/campeonato',
+                        component: 'Events/Show',
+                        props: { analytics: CONFIG },
+                    },
+                    type: 'visit',
+                    visitId: 'p1',
+                });
                 await settle();
 
                 expect(trackedVisitsForTests()).toBe(0);
-                expect(visits()).toHaveLength(1);
+                expect(visits().map((visit) => visit.title)).toEqual(['Events/Index']);
             });
 
             it('counts nothing for an instant visit that never gets an answer', async () => {
