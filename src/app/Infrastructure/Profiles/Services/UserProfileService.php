@@ -315,8 +315,10 @@ final readonly class UserProfileService implements UserProfileServiceInterface
             throw ProfileHandleTakenException::create();
         }
 
-        // Saved: how many parts changed, never which ones nor what they hold (core#945)
-        $this->usage->record('core.profile.updated', ['sections_changed_bucket' => $changed]);
+        // Saved with something changed: how many parts, never which ones nor what they hold (core#945)
+        if ($changed > 0) {
+            $this->usage->record('core.profile.updated', ['sections_changed_bucket' => $changed]);
+        }
     }
 
     /**
@@ -371,8 +373,10 @@ final readonly class UserProfileService implements UserProfileServiceInterface
             }
 
             // Moved: the keys both lists hold, in the order each has them
-            $common = array_values(array_intersect(array_keys($old), array_keys($new)));
-            if ($common !== array_values(array_intersect(array_keys($new), array_keys($old)))) {
+            // Without a stored layout the order it had is the default one
+            $oldOrder = $old === [] ? array_keys($defaults[$group]) : array_keys($old);
+            $common = array_values(array_intersect($oldOrder, array_keys($new)));
+            if ($common !== array_values(array_intersect(array_keys($new), $oldOrder))) {
                 return true;
             }
         }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Analytics\Usage;
 
+use App\Application\Profiles\DTOs\ProfileLayoutOptionDTO;
+use App\Application\Profiles\Services\ProfileLayoutOptionsInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -42,14 +44,14 @@ final class CoreProfileUsageEventsTest extends TestCase
         $usage->assertNothingUndeclared();
     }
 
-    public function test_a_save_without_changes_counts_zero(): void
+    public function test_a_save_without_changes_counts_nothing(): void
     {
         $usage = $this->fakeUsageEvents();
         $owner = $this->owner();
 
         $this->actingAs($owner)->put('/miembros/ana-prueba', $this->payload())->assertRedirect();
 
-        $usage->assertRecorded('core.profile.updated', ['sections_changed_bucket' => '0']);
+        $usage->assertNothingRecorded();
     }
 
     public function test_switching_a_section_off_counts_as_one_part(): void
@@ -60,9 +62,38 @@ final class CoreProfileUsageEventsTest extends TestCase
         $this->actingAs($owner)->put('/miembros/ana-prueba', $this->payload(['sections' => [['key' => 'core.about', 'enabled' => false]]]))->assertRedirect();
         $usage->assertRecorded('core.profile.updated', ['sections_changed_bucket' => '1']);
 
-        // Saved again as it is: nothing changed
+        // Saved again as it is: nothing changed, nothing recorded
         $this->actingAs($owner)->put('/miembros/ana-prueba', $this->payload(['sections' => [['key' => 'core.about', 'enabled' => false]]]))->assertRedirect();
-        $usage->assertRecorded('core.profile.updated', ['sections_changed_bucket' => '0']);
+        $usage->assertRecorded('core.profile.updated', null, 1);
+    }
+
+    public function test_reordering_without_a_stored_layout_is_compared_with_the_default_order(): void
+    {
+        $this->app->instance(ProfileLayoutOptionsInterface::class, new class implements ProfileLayoutOptionsInterface
+        {
+            public function sections(): array
+            {
+                return [
+                    new ProfileLayoutOptionDTO('core.about', 'A', 'a', true),
+                    new ProfileLayoutOptionDTO('test.second', 'B', 'b', true),
+                ];
+            }
+
+            public function stats(): array
+            {
+                return [];
+            }
+        });
+        $usage = $this->fakeUsageEvents();
+        $owner = $this->owner();
+
+        // The default order saved as it is: nothing
+        $this->actingAs($owner)->put('/miembros/ana-prueba', $this->payload(['sections' => [['key' => 'core.about', 'enabled' => true], ['key' => 'test.second', 'enabled' => true]]]))->assertRedirect();
+        $usage->assertNothingRecorded();
+
+        // Swapped: one part
+        $this->actingAs($owner)->put('/miembros/ana-prueba', $this->payload(['sections' => [['key' => 'test.second', 'enabled' => true], ['key' => 'core.about', 'enabled' => true]]]))->assertRedirect();
+        $usage->assertRecorded('core.profile.updated', ['sections_changed_bucket' => '1']);
     }
 
     public function test_a_refused_save_counts_nothing(): void

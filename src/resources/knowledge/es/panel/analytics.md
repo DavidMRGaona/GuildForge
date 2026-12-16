@@ -37,7 +37,7 @@ Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia ca
 
 ## Qué no se mide nunca
 
-- Las visitas a los mensajes privados, a los ajustes de la cuenta, a los avisos, el inicio de sesión con código, la verificación del email, el cambio de contraseña ni los enlaces de los correos.
+- Las visitas a las páginas de mensajes privados, ajustes de la cuenta, avisos, inicio de sesión con código, verificación del email y cambio de contraseña, ni los enlaces de los correos.
 - Las direcciones de los perfiles públicos: todas cuentan como una sola página.
 - Nada mientras alguien está impersonando.
 - Nada de quien tiene activado **No rastrear** o el control global de privacidad en su navegador.
