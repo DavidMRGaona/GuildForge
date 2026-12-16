@@ -1,12 +1,12 @@
 # Search sources
 
-The site search (`/buscar` and the suggestions panel in the header) finds events, articles, galleries, help guides and whatever the enabled modules offer. This page explains how a module makes its records searchable. For the rest of the module SDK, see the [module development guide](./README.md).
+The site search (`/buscar` and the suggestions panel in the header) finds events, articles, galleries, public profiles, help guides and whatever the enabled modules offer. This page explains how a module makes its records searchable. For the rest of the module SDK, see the [module development guide](./README.md).
 
 ## How it works
 
 - Modules only register **indexed sources**. The core copies each record a source offers into a search document (table of stored documents, mirrored to Meilisearch when it is configured) and searches those documents.
 - The help guides are searched by the core itself, filtered by what the signed-in user may see. A module never needs to care about them.
-- The core sources (`EventSearchSource`, `ArticleSearchSource`, `GallerySearchSource` in `app/Infrastructure/Search/Sources/`) follow exactly the rules below and are the best examples.
+- The core sources (`EventSearchSource`, `ArticleSearchSource`, `GallerySearchSource` and `ProfileSearchSource` in `app/Infrastructure/Search/Sources/`) follow exactly the rules below and are the best examples.
 - `PageSearchSource` (type `pages`, core ≥ the release with #985) covers the fixed pages edited in the panel settings: «Sobre nosotros» (id `about`, `/nosotros`) and each published legal page (id = its slug, `/{slug}`). They are settings rows, not records, so the document is read from `AboutPageServiceInterface` and `LegalPageServiceInterface` (what is found is what the page shows, placeholders filled, HTML turned into plain text) and `RefreshPageSearchDocumentsObserver` refreshes it when one of the settings that feed it is saved or deleted (about texts, `legal_<page>_content|published`, `legal_entity_*` for every legal page). An unpublished legal page has no document, so the refresh takes it out. Every page is public. On an existing site run `php artisan search:sync --type=pages` once after deploying.
 - A search never answers 500 because of the engine or of one source: a failing source is logged and skipped, and Meilisearch falls back to the database engine.
 
@@ -80,6 +80,7 @@ public function visibleSearchHits(array $ids, ?object $user): array;
 - **It only takes away.** Ids you did not receive are ignored; return the subset that is still visible. Ids that are not valid for the source (a malformed uuid) are simply left out, without querying.
 - **It fails closed.** If it throws, or answers with something that is not a list, no result of the type is shown on that page and the core logs an error. Make it as reliable as `document()`.
 - **Pages and counts.** Only the rows of the page are checked: the engine's offsets stay as they are, so a page may come back shorter, and the counts of the type and the total lose just the rows taken away. The next page carries on where the engine left off, without repeating or skipping results. When every row of a `/buscar` page is taken away, the results page goes on to the next ones (at most three) and shows the first that has rows.
+- **The audience decides the counts.** The counts per type, the totals and the suggestions' total come from the engine, which filters by audience alone; the check only sees the rows of the page shown. So a document's `audience` must match exactly who may find it, never something wider: `ChecksSearchHits` only covers the lag of the index. A per-person rule narrower than the audience would still be counted in other tabs, in «Todo» past its first page and in the suggestions, and would tell the person that such a result exists.
 - **Keep refreshing.** This does not replace `refresh()`/`forget()`: the check hides a stale row, the refresh rewrites it (and the counts are exact again once it has run).
 
 Use the same rule as `document()`, ideally the same query (the core sources share one `searchable()` query between `document()`, `documents()` and the check). If it depends on things that can change outside the record (a category becoming more private, a module that is no longer enabled), the check is also what keeps the results right until the queued refresh runs.
@@ -141,6 +142,16 @@ final class TopicSearchSource implements ChecksSearchHits, IndexedSearchSourceIn
     }
 }
 ```
+
+## Public profiles
+
+The core's `ProfileSearchSource` (type `profiles`, core ≥ the release with #984) makes public profiles (`/miembros/{handle}`) searchable with the profile page's own rule:
+
+- **What is stored.** The public name (`display_name`) as the title and the address as the keywords, nothing else: never the account name, the email, «Sobre mí», the avatar or the banner. The body is empty, so a snippet only ever shows the address.
+- **Which profiles.** Only a profile row whose account has a public name, is neither deactivated nor anonymized, and whose visibility is not `hidden`. Bots have no profile.
+- **Audience.** Exactly the profile page's rule, so counts and totals never reveal a profile: `public` → `SearchAudience::Public`; `members` → `SearchAudience::Authenticated` (signed in, no email left to verify); `association` → `SearchAudience::Members` (the same, and an association member). Every result is still checked again when it is read.
+- **Check.** `visibleSearchHits()` reads the rows and their accounts in two queries whatever the number of ids, and keeps what `ProfileAccessRule::visibleAmong()` lets the person searching see. A viewer check that throws hides the profiles that need it (fails closed); an `association` profile is only found by association members, as on the page. The person's own profile comes out as any other one: a hidden own profile is never found, not even by its owner, and neither is an own `association` profile by an owner who is not an association member.
+- **Refresh.** Creating or deleting the profile row, or a new visibility or address, refreshes it (the bio, banner and layout are not in the document, so saving them queues nothing); so does the account when its public name changes, when it is anonymized, deactivated, restored or deleted for good (`ProfileAccountSearchObserver`). The association membership of the person searching is never stored: the audiences and the check read it when searching, so somebody who stops being an association member stops finding `association` profiles at once.
 
 ## Example
 

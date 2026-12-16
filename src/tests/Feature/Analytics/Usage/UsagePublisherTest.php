@@ -150,6 +150,8 @@ final class UsagePublisherTest extends TestCase
     {
         $admin = UserModel::factory()->admin()->create();
         $member = UserModel::factory()->create();
+        // A fresh fake once the accounts exist: each new account queues the search refresh of its public profile
+        Queue::fake();
         $this->recordingRoute('/actividades', static function (): void {
             app(UsagePublisherInterface::class)->record('example.thing.done');
         });

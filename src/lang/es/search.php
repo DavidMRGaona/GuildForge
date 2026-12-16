@@ -21,6 +21,10 @@ return [
             'label' => 'Galerías',
             'item' => 'Galería',
         ],
+        'profiles' => [
+            'label' => 'Perfiles',
+            'item' => 'Perfil',
+        ],
         'pages' => [
             'label' => 'Páginas',
             'item' => 'Página',

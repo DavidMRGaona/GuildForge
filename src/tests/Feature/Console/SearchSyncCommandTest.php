@@ -75,7 +75,7 @@ final class SearchSyncCommandTest extends TestCase
 
         $this->artisanCommand('search:sync', ['--type' => 'evnets'])
             // One line: the type asked for and the ones that exist
-            ->expectsOutputToContain('Unknown search type "evnets". Known types: articles, events, galleries, pages.')
+            ->expectsOutputToContain('Unknown search type "evnets". Known types: articles, events, galleries, pages, profiles.')
             ->assertFailed();
 
         $this->assertSame([], $this->syncedTypes);

@@ -23,10 +23,13 @@ use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\GalleryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\PhotoModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\Search\Index\NullSearchIndexWriter;
 use App\Infrastructure\Search\Index\ScoutSearchIndexWriter;
 use App\Infrastructure\Search\Index\SearchIndexWriterInterface;
 use App\Infrastructure\Search\Listeners\SyncSearchOnModuleChange;
+use App\Infrastructure\Search\Observers\ProfileAccountSearchObserver;
 use App\Infrastructure\Search\Observers\RefreshPageSearchDocumentsObserver;
 use App\Infrastructure\Search\Observers\RefreshSearchDocumentObserver;
 use App\Infrastructure\Search\Persistence\Eloquent\Models\SearchDocumentModel;
@@ -43,6 +46,7 @@ use App\Infrastructure\Search\Sources\ArticleSearchSource;
 use App\Infrastructure\Search\Sources\EventSearchSource;
 use App\Infrastructure\Search\Sources\GallerySearchSource;
 use App\Infrastructure\Search\Sources\PageSearchSource;
+use App\Infrastructure\Search\Sources\ProfileSearchSource;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
@@ -92,6 +96,7 @@ final class SearchServiceProvider extends ServiceProvider
             EventSearchSource::class,
             ArticleSearchSource::class,
             GallerySearchSource::class,
+            ProfileSearchSource::class,
             PageSearchSource::class,
         ]);
 
@@ -111,6 +116,16 @@ final class SearchServiceProvider extends ServiceProvider
 
             return $ids;
         }, forgetOnDelete: false));
+        // A public profile (core#984): its row decides visibility and address, its account the public name and
+        // whether it is active
+        // Created, deleted, or with a new visibility or address: the bio, banner and layout are not in its document
+        $this->refreshOnChange(UserProfileModel::class, new RefreshSearchDocumentObserver(
+            ProfileSearchSource::TYPE,
+            static fn (Model $profile): array => ! $profile->exists || $profile->wasRecentlyCreated || $profile->wasChanged(['visibility', 'handle'])
+                ? [(string) $profile->getKey()]
+                : [],
+        ));
+        UserModel::observe(ProfileAccountSearchObserver::class);
 
         // «Sobre nosotros» and the legal pages are settings rows, not records
         $pages = $this->app->make(RefreshPageSearchDocumentsObserver::class);

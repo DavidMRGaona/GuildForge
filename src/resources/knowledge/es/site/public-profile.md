@@ -5,8 +5,8 @@ summary: Qué es tu perfil público, cómo editarlo, quién puede verlo, cómo s
 category: account
 audience: site
 order: 15
-keywords: [mi perfil, ver mi perfil, editar perfil, página de perfil, quién ve mi perfil, privacidad, visibilidad, perfil oculto, dirección del perfil, url del perfil, enlace a mi perfil, miembros, handle, nombre público, sobre mí, biografía, bio, banner, imagen de fondo, secciones, contadores, estadísticas]
-related: [core.account.complete-profile]
+keywords: [mi perfil, buscar perfil, ver mi perfil, editar perfil, página de perfil, quién ve mi perfil, privacidad, visibilidad, perfil oculto, dirección del perfil, url del perfil, enlace a mi perfil, miembros, handle, nombre público, sobre mí, biografía, bio, banner, imagen de fondo, secciones, contadores, estadísticas]
+related: [core.account.complete-profile, core.search.site-search]
 ---
 Tu perfil público es la página de {{site_name}} donde los demás ven quién eres: tu nombre público, tu foto, desde cuándo estás y lo que decidas enseñar. No es lo mismo que los ajustes de tu cuenta, donde cambias tu email o tu contraseña y que solo ves tú.
 
@@ -53,7 +53,7 @@ Tú siempre ves tu perfil, elijas lo que elijas. Si tu cuenta está desactivada 
 > [!IMPORTANT]
 > Sin **nombre público**, tu perfil solo lo ves tú, aunque lo hayas abierto a más gente. Las cuentas nuevas lo eligen al registrarse, y las que no lo tienen, al entrar. Tu nombre real nunca se enseña en su lugar.
 
-Tu perfil tampoco aparece en buscadores como Google, lo veas tú o cualquier otra persona.
+Tu perfil tampoco aparece en buscadores como Google, lo veas tú o cualquier otra persona. El buscador de la web sí lo encuentra, por tu nombre público y tu dirección, para las mismas personas que pueden verlo; con **Solo yo** no sale ni para ti.
 
 ## Cómo se elige la dirección
 
