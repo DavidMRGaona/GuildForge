@@ -110,6 +110,9 @@
         "registerCookieConsentProvider",
         "whenConsentDecided"
     ],
+    "@/utils/analytics": [
+        "trackUsage"
+    ],
     "@/utils/buttonClasses": [
         "buttonClasses",
         "buttonSizeClasses",

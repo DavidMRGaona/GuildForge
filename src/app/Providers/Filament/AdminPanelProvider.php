@@ -30,6 +30,7 @@ use App\Http\Middleware\AuthenticatePanel;
 use App\Http\Middleware\EnsureSessionPassedTwoFactor;
 use App\Http\Middleware\RedirectImpersonatedAccountWithoutPanelAccess;
 use App\Http\Middleware\SecurityHeadersMiddleware;
+use App\Infrastructure\Analytics\AnalyticsBrowserConfig;
 use App\Infrastructure\Impersonation\ImpersonatedName;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -147,6 +148,11 @@ class AdminPanelProvider extends PanelProvider
                 // Filament's, sending to «Seguridad» rather than the 403 when only two-factor is missing (core#772)
                 AuthenticatePanel::class,
             ])
+            // Usage analytics (core#942), only while the panel is measured
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): string => $this->usageAnalyticsScript(),
+            )
             // Module scripts, each only on the pages that ask for it (core#946)
             ->renderHook(
                 PanelsRenderHook::SCRIPTS_AFTER,
@@ -457,6 +463,21 @@ class AdminPanelProvider extends PanelProvider
                 'color' => $simulate ? 'warning' : 'info',
                 'modeText' => __($simulate ? 'filament.impersonation.banner.simulate' : 'filament.impersonation.banner.read_only'),
             ])->render();
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
+    /**
+     * Umami's tracker for the panel's own website (core#942); nothing while it is not measured,
+     * the browser asks not to be tracked or someone is impersonating.
+     */
+    private function usageAnalyticsScript(): string
+    {
+        try {
+            $config = app(AnalyticsBrowserConfig::class)->forPanel(request());
+
+            return $config === null ? '' : view('filament.components.usage-analytics', ['config' => $config])->render();
         } catch (Throwable) {
             return '';
         }

@@ -34,6 +34,7 @@ const ENTRIES = [
     '@/composables/useSiteBlockPlacement',
     '@/composables/useVerificationGate',
     '@/contracts/cookieConsent',
+    '@/utils/analytics',
     '@/utils/buttonClasses',
     '@/utils/calendarTheme',
     '@/utils/cloudinary',

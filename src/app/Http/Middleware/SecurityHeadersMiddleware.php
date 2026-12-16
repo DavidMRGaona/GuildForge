@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Application\Realtime\Services\RealtimeConfigurationInterface;
 use App\Application\Security\Services\ContentSecurityPolicySourcesInterface;
 use App\Infrastructure\Seo\CloudinaryImageUrlBuilder;
@@ -28,6 +29,7 @@ final readonly class SecurityHeadersMiddleware
     public function __construct(
         private ContentSecurityPolicySourcesInterface $sources,
         private RealtimeConfigurationInterface $realtime,
+        private AnalyticsConfigurationInterface $analytics,
     ) {}
 
     /**
@@ -73,12 +75,12 @@ final readonly class SecurityHeadersMiddleware
     {
         $directives = [
             "default-src 'self'",
-            $this->scriptSrc(),
+            $this->scriptSrc($panel),
             $this->styleSrc(),
             $this->imgSrc(),
             // The site serves its own fonts (resources/css/fonts.css, core#557)
             "font-src 'self' data:",
-            $this->connectSrc(),
+            $this->connectSrc($panel),
             $this->frameSrc($panel),
             $this->workerSrc($panel),
             "manifest-src 'self'",
@@ -91,14 +93,21 @@ final readonly class SecurityHeadersMiddleware
     }
 
     /**
-     * Livewire and Alpine.js (Filament) require unsafe-inline and unsafe-eval.
+     * Livewire and Alpine.js (Filament) require unsafe-inline and unsafe-eval. Usage analytics'
+     * origin (core#942) only while it is on: the site's whenever the site is measured, the
+     * panel's only while the panel is measured too.
      */
-    private function scriptSrc(): string
+    private function scriptSrc(bool $panel): string
     {
         $sources = "'self' 'unsafe-inline' 'unsafe-eval'";
 
         if (app()->environment('local')) {
             $sources .= ' http://localhost:5173';
+        }
+
+        $analytics = $this->analyticsSource($panel, script: true);
+        if ($analytics !== null) {
+            $sources .= ' '.$analytics;
         }
 
         return "script-src {$sources}";
@@ -163,9 +172,10 @@ final readonly class SecurityHeadersMiddleware
 
     /**
      * Requests to the site itself and, only while real time is on (core#493), the configured
-     * WebSocket origin (`wss://host[:port]`, validated by the configuration).
+     * WebSocket origin (`wss://host[:port]`, validated by the configuration); usage analytics'
+     * API under the same conditions as its script (scriptSrc()).
      */
-    private function connectSrc(): string
+    private function connectSrc(bool $panel): string
     {
         $sources = "'self'";
 
@@ -178,6 +188,24 @@ final readonly class SecurityHeadersMiddleware
             $sources .= ' '.$websocket;
         }
 
+        $analytics = $this->analyticsSource($panel, script: false);
+        if ($analytics !== null) {
+            $sources .= ' '.$analytics;
+        }
+
         return "connect-src {$sources}";
+    }
+
+    /**
+     * Umami's origin, or null while analytics is off or cannot be read: a failure never costs the
+     * page its policy.
+     */
+    private function analyticsSource(bool $panel, bool $script): ?string
+    {
+        try {
+            return $script ? $this->analytics->scriptSource($panel) : $this->analytics->connectSource($panel);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }

@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Analytics;
+
+use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use App\Infrastructure\Analytics\AnalyticsExclusions;
+use App\Infrastructure\Analytics\AnalyticsHeatmapRule;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\Analytics\HandledThing;
+use Tests\Support\Analytics\SluggedThing;
+use Tests\Support\Analytics\UnbuildableThing;
+use Tests\TestCase;
+
+/**
+ * Pages that may carry a heatmap (core#942): Umami's recorder keeps whole addresses, so never one
+ * that names somebody or something secret.
+ */
+final class AnalyticsHeatmapRuleTest extends TestCase
+{
+    private function refusal(string $path): ?string
+    {
+        $pattern = AnalyticsPathPattern::tryFrom($path);
+        $this->assertNotNull($pattern);
+
+        return app(AnalyticsHeatmapRule::class)->refusal($pattern);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function publicPages(): array
+    {
+        return [
+            'home' => ['/'],
+            'events' => ['/eventos'],
+            'every event' => ['/eventos/*'],
+            'an event by its slug' => ['/eventos/campeonato-de-primavera'],
+            'articles' => ['/articulos/*'],
+        ];
+    }
+
+    #[DataProvider('publicPages')]
+    public function test_public_pages_may_carry_one(string $path): void
+    {
+        $this->assertNull($this->refusal($path));
+    }
+
+    public function test_never_a_public_profile(): void
+    {
+        $this->assertSame(AnalyticsHeatmapRule::GROUPED, $this->refusal('/miembros/*'));
+        $this->assertSame(AnalyticsHeatmapRule::GROUPED, $this->refusal('/miembros/ana-garcia'));
+    }
+
+    public function test_never_a_page_that_is_never_measured(): void
+    {
+        $this->assertSame(AnalyticsHeatmapRule::EXCLUDED, $this->refusal('/perfil'));
+        $this->assertSame(AnalyticsHeatmapRule::EXCLUDED, $this->refusal('/mensajes/*'));
+        // The mail links name the account
+        $this->assertSame(AnalyticsHeatmapRule::EXCLUDED, $this->refusal('/correos/*'));
+        // Everything covers everything
+        $this->assertNotNull($this->refusal('/*'));
+    }
+
+    public function test_never_a_segment_that_looks_like_an_id_or_a_token(): void
+    {
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/eventos/0190a8d2-7c1e-7cc4-9f3e-0123456789ab'));
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/descargas/'.str_repeat('a1', 16)));
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/partidas/123'));
+    }
+
+    public function test_a_parameter_counts_as_an_id_unless_something_says_it_holds_words(): void
+    {
+        Route::get('/fichas-libres/{reference}', static fn (string $reference): string => $reference);
+        Route::get('/fichas-cerradas/{reference}', static fn (string $reference): string => $reference)->where('reference', '[a-z-]+');
+        Route::get('/fichas-abiertas/{reference}', static fn (string $reference): string => $reference)->where('reference', '[a-z0-9-]+');
+        Route::get('/fichas-por-slug/{thing}', static fn (SluggedThing $thing): string => 'x');
+        Route::get('/fichas-rotas/{thing}', static fn (UnbuildableThing $thing): string => 'x');
+        Route::get('/fichas-por-categoria/{category}', static fn (string $category): string => $category);
+
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/fichas-libres/*'));
+        $this->assertNull($this->refusal('/fichas-cerradas/*'));
+        // A constraint an id fits is no help
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/fichas-abiertas/*'));
+        $this->assertNull($this->refusal('/fichas-por-slug/*'));
+        // How the model is found cannot be read: it may be an id
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/fichas-rotas/*'));
+        $this->assertNull($this->refusal('/fichas-por-categoria/*'));
+    }
+
+    public function test_a_key_other_than_the_primary_one_holds_words_only_when_named_like_words(): void
+    {
+        Route::get('/por-email/{user:email}', static fn (): string => 'x');
+        Route::get('/por-nombre/{thing}', static fn (HandledThing $thing): string => 'x');
+
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/por-email/*'));
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/por-nombre/*'));
+    }
+
+    public function test_how_a_parameter_is_bound_decides_before_its_name(): void
+    {
+        Route::get('/categorias/{category:id}', static fn (): string => 'x');
+        Route::get('/etiquetas/{tag}', static fn (UserModel $tag): string => $tag->id);
+        Route::get('/temas/{tag:slug}', static fn (): string => 'x');
+
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/categorias/*'));
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/etiquetas/*'));
+        $this->assertNull($this->refusal('/temas/*'));
+    }
+
+    public function test_auth_inside_a_middleware_group_of_its_own_counts_too(): void
+    {
+        Route::middlewareGroup('zona-socios', ['web', 'auth']);
+        Route::get('/zona', static fn (): string => 'x')->middleware('zona-socios');
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/zona'));
+    }
+
+    public function test_a_new_deploy_never_reads_a_decision_of_the_previous_one(): void
+    {
+        $pattern = AnalyticsPathPattern::tryFrom('/eventos');
+        $this->assertNotNull($pattern);
+        $rule = app(AnalyticsHeatmapRule::class);
+        config(['updates.core.commit' => 'aaaaaaa']);
+        $before = $rule->cacheKey($pattern);
+
+        config(['updates.core.commit' => 'bbbbbbb']);
+
+        $this->assertNotSame($before, $rule->cacheKey($pattern));
+        $this->assertStringContainsString('rules:'.AnalyticsExclusions::RULES_VERSION, app(AnalyticsExclusions::class)->routesFingerprint());
+    }
+
+    public function test_never_a_page_only_signed_in_people_see(): void
+    {
+        Route::get('/foro', static fn (): string => 'x');
+        Route::get('/foro/conversaciones', static fn (): string => 'x')->middleware('auth');
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/foro/conversaciones'));
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/foro/*'));
+        $this->assertNull($this->refusal('/foro'));
+    }
+
+    public function test_decisions_are_kept_in_the_cache_and_not_worked_out_on_every_page(): void
+    {
+        $pattern = AnalyticsPathPattern::tryFrom('/eventos');
+        $this->assertNotNull($pattern);
+        $rule = app(AnalyticsHeatmapRule::class);
+        Cache::put($rule->cacheKey($pattern), AnalyticsHeatmapRule::PRIVATE);
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $rule->refusal($pattern));
+    }
+
+    public function test_never_a_prefix_over_pages_addressed_by_an_id(): void
+    {
+        Route::get('/fichas/{token}', static fn (): string => 'x');
+        Route::get('/socios/{member}', static fn (UserModel $member): string => $member->id);
+        Route::get('/codigos/{reference}', static fn (): string => 'x')->where('reference', '[0-9]+');
+        Route::get('/mesas/{table:slug}', static fn (): string => 'x');
+
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/fichas/*'));
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/socios/*'));
+        $this->assertSame(AnalyticsHeatmapRule::IDENTIFIER, $this->refusal('/codigos/*'));
+        // Bound by a slug: words, not an id
+        $this->assertNull($this->refusal('/mesas/*'));
+        // Only the page itself, never what hangs from it
+        $this->assertNull($this->refusal('/socios'));
+    }
+}
