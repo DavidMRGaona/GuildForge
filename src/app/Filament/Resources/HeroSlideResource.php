@@ -27,6 +27,8 @@ class HeroSlideResource extends BaseResource
 {
     protected static ?string $model = HeroSlideModel::class;
 
+    protected static ?string $recordTitleAttribute = 'title';
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-photo';
 
     protected static ?int $navigationSort = 10;

@@ -898,6 +898,34 @@ Modules declare no groups of their own: `registerNavigationGroups()` was removed
 
 No dropdown opens the browser's own list (core ≥ the release with #648). In the panel, `Select`, `SelectFilter` and `SelectColumn` default to `native(false)` for the core and every module (`App\Filament\Support\PanelSelects`), and a `Select` with 8 or more fixed options gets `searchable()`; a field that calls `native()` or `searchable(false)` keeps its choice, and one fed by a relationship or a search callback keeps what it configures. On public pages use `FormSelect` from `@/components/form`, never a `<select>`: it adds a search box from 8 options and draws a two-level tree when options carry `level: 1` (a subcategory under its category, see `docs/component-inventory.md`).
 
+### Panel search
+
+The panel's search (Cmd/Ctrl+K) only looks at resources that say what to search (core ≥ the release with #978). Every resource declares one of:
+
+- `protected static ?string $recordTitleAttribute = 'name';`: the column a record is found by and shown with. `module:make-filament-resource` writes it.
+- `getGloballySearchableAttributes()`: several columns (`['title', 'barcode']`), or a relation column (`'organization.name'`).
+- `protected static bool $isGloballySearchable = false;`: left out on purpose, e.g. records about visitors (cookie consents) or rows without a name of their own.
+
+A resource that says nothing is silently missing from the search. Add context with `getGlobalSearchResultDetails()` (a few short values, labelled with the module's translations) and eager-load what it reads in `getGlobalSearchEloquentQuery()`. The search runs on `getEloquentQuery()`, so it finds only what the list shows the same person, and only for whoever passes `viewAny`.
+
+A result opens the first of these the person may use: the edit page, the view page, the list's «Ver» action (`tableAction=view`). A resource without any of them for someone who may only list it (no view page, edit behind another permission) leads to its list searched by the record's title (`?search=…`, `BaseResource::getGlobalSearchResultUrl()`), so the title column must be searchable in the table. Group headings are the plural label with a capital first letter, however the module writes it.
+
+Check it in the module's tests with the core's helper, which fails for any resource under the given prefix that declares nothing:
+
+```php
+use Tests\Support\Filament\AssertsGlobalSearchConvention;
+
+final class PanelSearchTest extends ModuleTestCase
+{
+    use AssertsGlobalSearchConvention;
+
+    public function test_every_resource_says_how_the_panel_search_finds_it(): void
+    {
+        $this->assertPanelResourcesDeclareGlobalSearch('Modules\\MyModule\\');
+    }
+}
+```
+
 ### Policy registration
 
 Map the Eloquent models the resources use to their policies:

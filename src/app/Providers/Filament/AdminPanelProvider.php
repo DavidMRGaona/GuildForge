@@ -23,6 +23,7 @@ use App\Filament\Support\ActiveNavigationGroup;
 use App\Filament\Support\ClusteredPageRedirects;
 use App\Filament\Support\InitialsAvatarProvider;
 use App\Filament\Support\PanelCreateMenu;
+use App\Filament\Support\PanelGlobalSearchProvider;
 use App\Filament\Support\PanelNavigationGroups;
 use App\Filament\Support\PanelSidebarMode;
 use App\Http\Middleware\ApplyImpersonation;
@@ -100,6 +101,7 @@ class AdminPanelProvider extends PanelProvider
                     ->icon('heroicon-o-lifebuoy')
                     ->url(fn (): string => KnowledgeBasePage::getUrl()),
             ])
+            ->globalSearch(PanelGlobalSearchProvider::class)
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->globalSearchFieldKeyBindingSuffix()
             ->favicon(fn (): string => $this->getFavicon())

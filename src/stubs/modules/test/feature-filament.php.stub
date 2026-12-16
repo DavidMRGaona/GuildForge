@@ -10,11 +10,13 @@ use {{ moduleNamespace }}\Filament\Resources\{{ nameStudly }}Resource\Pages\Crea
 use {{ moduleNamespace }}\Filament\Resources\{{ nameStudly }}Resource\Pages\Edit{{ nameStudly }};
 use {{ moduleNamespace }}\Infrastructure\Persistence\Eloquent\Models\{{ nameStudly }}Model;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\Filament\AssertsGlobalSearchConvention;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 
 final class {{ nameStudly }}ResourceTest extends ModuleTestCase
 {
+    use AssertsGlobalSearchConvention;
     use InteractsWithModulePanel;
 
     protected ?string $moduleName = '{{ moduleName }}';
@@ -33,6 +35,12 @@ final class {{ nameStudly }}ResourceTest extends ModuleTestCase
     public function it_lists_{{ namePluralSnake }}(): void
     {
         $this->get({{ nameStudly }}Resource::getUrl('index'))->assertSuccessful();
+    }
+
+    #[Test]
+    public function it_says_what_the_panel_search_finds_{{ namePluralSnake }}_by(): void
+    {
+        $this->assertPanelResourcesDeclareGlobalSearch({{ nameStudly }}Resource::class);
     }
 
     #[Test]

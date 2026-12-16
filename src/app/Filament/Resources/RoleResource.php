@@ -57,6 +57,8 @@ class RoleResource extends BaseResource
 {
     protected static ?string $model = RoleModel::class;
 
+    protected static ?string $recordTitleAttribute = 'display_name';
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
 
     protected static ?int $navigationSort = 20;
@@ -80,6 +82,16 @@ class RoleResource extends BaseResource
     public static function getPluralModelLabel(): string
     {
         return __('filament.roles.pluralLabel');
+    }
+
+    /**
+     * Found by the name people see and by the technical one (core#978)
+     *
+     * @return list<string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['display_name', 'name'];
     }
 
     public static function form(Schema $schema): Schema

@@ -22,6 +22,13 @@ final class {{ nameStudly }}Resource extends BaseResource
 {
     protected static ?string $model = {{ nameStudly }}Model::class;
 
+    /**
+     * What the panel search (Cmd/Ctrl+K) finds a record by and shows as its title. Search more
+     * columns with getGloballySearchableAttributes(), or set `$isGloballySearchable = false` when
+     * the records must stay out of the search (docs/modules/README.md → Panel search).
+     */
+    protected static ?string $recordTitleAttribute = 'name';
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-stack';
 
     /**

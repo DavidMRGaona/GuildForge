@@ -67,6 +67,15 @@ final class ModuleMakeGeneratorCommandsTest extends TestCase
             ->assertSuccessful();
     }
 
+    public function test_a_generated_resource_says_what_the_panel_search_finds_it_by(): void
+    {
+        $this->artisanCommand('module:make-filament-resource', ['module' => 'blog-posts', 'name' => 'Post'])->assertSuccessful();
+
+        $content = self::readFile($this->modulesPath.'/blog-posts/src/Filament/Resources/PostResource.php');
+
+        $this->assertStringContainsString("protected static ?string \$recordTitleAttribute = 'name';", $content);
+    }
+
     public function test_the_controller_command_says_which_route_and_page_it_needs(): void
     {
         $this->artisanCommand('module:make-controller', ['module' => 'blog-posts', 'name' => 'Post'])
@@ -91,6 +100,10 @@ final class ModuleMakeGeneratorCommandsTest extends TestCase
         $this->assertFileExists($this->modulesPath.'/blog-posts/tests/Unit/Application/DTOs/PostDTOTest.php');
         $this->assertFileExists($this->modulesPath.'/blog-posts/tests/Feature/Filament/PostResourceTest.php');
         $this->assertFileExists($this->modulesPath.'/blog-posts/tests/Feature/Http/Controllers/PostControllerTest.php');
+        $this->assertStringContainsString(
+            'assertPanelResourcesDeclareGlobalSearch(PostResource::class)',
+            self::readFile($this->modulesPath.'/blog-posts/tests/Feature/Filament/PostResourceTest.php'),
+        );
     }
 
     public function test_the_test_command_refuses_more_than_one_type(): void
