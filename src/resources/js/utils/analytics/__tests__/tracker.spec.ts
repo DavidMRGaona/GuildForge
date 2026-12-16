@@ -11,14 +11,22 @@ const handlers: Record<string, Handler[]> = {};
 
 // The component Inertia is drawing now (`usePage().component`); empty while nothing is
 let drawnComponent = '';
+let drawnUrl = '';
+let drawnFails = false;
 
 vi.mock(
     '@inertiajs/vue3',
     (): {
         router: { on: (name: string, callback: Handler) => () => undefined };
-        usePage: () => { component: string };
+        usePage: () => { component: string; url: string };
     } => ({
-        usePage: (): { component: string } => ({ component: drawnComponent }),
+        usePage: (): { component: string; url: string } => {
+            if (drawnFails) {
+                throw new Error('no page');
+            }
+
+            return { component: drawnComponent, url: drawnUrl };
+        },
         router: {
             on: (name: string, callback: Handler): (() => undefined) => {
                 (handlers[name] ??= []).push(callback);
@@ -31,6 +39,7 @@ vi.mock(
 
 const {
     beforeSend,
+    bucketOf,
     fullNavigation,
     recordUsage,
     reportError,
@@ -1377,15 +1386,21 @@ describe('usage analytics tracker', () => {
             ).toHaveLength(1);
         });
     });
+
     describe('trackUsage() while the page is being drawn', () => {
         const SHARED = 'forum.post.shared';
 
         beforeEach(() => {
             drawnComponent = '';
+            drawnUrl = '';
+            drawnFails = false;
         });
 
         afterEach(() => {
             drawnComponent = '';
+            drawnUrl = '';
+            drawnFails = false;
+            vi.useRealTimers();
         });
 
         const shared = (): Sent[] => sent.filter((entry) => entry.payload.name === SHARED);
@@ -1483,6 +1498,133 @@ describe('usage analytics tracker', () => {
             await settle();
 
             expect(shared()).toHaveLength(5);
+        });
+
+        it('waits for its own address when another page of the same component is on screen', async () => {
+            navigate('/eventos/a', 'Events/Show', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Events/Show';
+            drawnUrl = '/eventos/b';
+            trackUsage(SHARED, {});
+            await settle();
+            expect(shared()).toHaveLength(0);
+
+            navigate('/eventos/b', 'Events/Show', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+            expect(shared()[0]?.payload).toMatchObject({ url: '/eventos/b' });
+        });
+
+        it('goes out at once when the page on screen has the same address', async () => {
+            navigate('/eventos/a', 'Events/Show', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Events/Show';
+            drawnUrl = '/eventos/a?x=1';
+            trackUsage(SHARED, {});
+            await settle();
+
+            expect(shared()).toHaveLength(1);
+        });
+
+        it('is dropped when the drawn address is excluded', async () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnComponent = 'Profile/Show';
+            drawnUrl = '/perfil';
+            trackUsage(SHARED, {});
+            navigate('/perfil', 'Profile/Show', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('is forgotten after three seconds', async () => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            vi.setSystemTime(Date.now() + 3001);
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            vi.useRealTimers();
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('is sent as it is when the page cannot be read', async () => {
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            drawnFails = true;
+            trackUsage(SHARED, {});
+            await settle();
+            expect(shared()).toHaveLength(1);
+
+            drawnFails = false;
+            drawnComponent = '';
+            trackUsage(SHARED, {});
+            await settle();
+            expect(shared()).toHaveLength(2);
+        });
+
+        it('is forgotten when the browser asks not to be tracked', async () => {
+            Object.defineProperty(navigator, 'doNotTrack', { value: '1', configurable: true });
+            try {
+                drawnComponent = 'Forum/Thread';
+                trackUsage(SHARED, {});
+                navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+                await settle();
+            } finally {
+                Object.defineProperty(navigator, 'doNotTrack', { value: null, configurable: true });
+            }
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('is forgotten while impersonating (the server sends no analytics)', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage(SHARED, {});
+            navigate('/foro/hilo', 'Forum/Thread', null, 'initial');
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG);
+            await settle();
+
+            expect(shared()).toHaveLength(0);
+        });
+
+        it('drops an undeclared event and undeclared properties when it goes out', async () => {
+            drawnComponent = 'Forum/Thread';
+            trackUsage('forum.unknown.thing', {});
+            trackUsage(SHARED, { first: true, bogus: 'x' });
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(
+                sent.filter((entry) => entry.payload.name === 'forum.unknown.thing')
+            ).toHaveLength(0);
+            expect(shared()).toHaveLength(1);
+            expect(JSON.stringify(shared()[0]?.payload)).not.toContain('bogus');
+        });
+
+        it('keeps what it was asked for even if the caller changes its data', async () => {
+            drawnComponent = 'Forum/Thread';
+            const data = { replies: 3 };
+            trackUsage(SHARED, data);
+            data.replies = 99;
+            navigate('/foro/hilo', 'Forum/Thread', CONFIG, 'initial');
+            await settle();
+
+            expect(shared()[0]?.payload).toMatchObject({
+                data: { replies: bucketOf(3) },
+            });
         });
     });
 });

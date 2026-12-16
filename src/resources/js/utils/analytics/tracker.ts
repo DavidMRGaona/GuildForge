@@ -102,6 +102,8 @@ interface MeasuredPage {
 /** An event of a page that was not on screen yet when it was asked for (a page's own first search) */
 interface PendingEvent {
     component: string;
+    /** The address it was asked for, when known: never sent on another one of the same component */
+    path: string | null;
     name: string;
     data: UsageEventData;
     expires: number;
@@ -559,7 +561,7 @@ function onPage(
     ) {
         // The same page with fresh data: no new visit
         current = { ...current, audience: settings.audience, who: identityOf(settings), filters };
-        flushPending(page.component);
+        flushPending(page.component, path);
 
         return;
     }
@@ -578,17 +580,21 @@ function onPage(
     void load(settings);
     send(current, settings.pseudonym);
     loadRecorder(settings);
-    flushPending(page.component);
+    flushPending(page.component, path);
 }
 
 /** Sends what a page asked for before it was registered, and forgets whatever is left */
-function flushPending(component: string): void {
+function flushPending(component: string, path: string): void {
     const events = pending;
     pending = [];
     const now = Date.now();
 
     for (const event of events) {
-        if (event.component === component && event.expires > now) {
+        if (
+            event.component === component &&
+            (event.path === null || event.path === path) &&
+            event.expires > now
+        ) {
             recordUsage(event.name, event.data);
         }
     }
@@ -849,8 +855,13 @@ export function reportError(error: unknown): void {
  * (its first search) is ahead of Inertia's `navigate`, which registers it. It goes out once that
  * page is on screen and is forgotten if another page, or none, is.
  */
-export function recordUsageForPage(component: string, name: string, data: UsageEventData): void {
-    if (current?.component === component) {
+export function recordUsageForPage(
+    component: string,
+    name: string,
+    data: UsageEventData,
+    path: string | null = null
+): void {
+    if (current?.component === component && (path === null || current.path === path)) {
         recordUsage(name, data);
 
         return;
@@ -862,7 +873,7 @@ export function recordUsageForPage(component: string, name: string, data: UsageE
 
     pending = [
         ...pending.slice(-(MAX_PENDING - 1)),
-        { component, name, data, expires: Date.now() + PENDING_MILLISECONDS },
+        { component, path, name, data: { ...data }, expires: Date.now() + PENDING_MILLISECONDS },
     ];
 }
 
@@ -870,12 +881,16 @@ export function recordUsageForPage(component: string, name: string, data: UsageE
  * The public `trackUsage()` (core#987): a component that asks while it is drawn runs ahead of
  * Inertia's `navigate`, which registers the page. The page being drawn is the router's current
  * one, never what the caller says; its event waits like `recordUsageForPage()`'s (short expiry,
- * cap, forgotten if another page, or none, is registered). With no page to read it is sent as is.
+ * cap, forgotten if another page, or none, is registered). It goes out at once only when the page
+ * on screen is that page, same component and same address. With no page to read it is sent as is.
  */
 export function recordUsageOfDrawnPage(name: string, data: UsageEventData): void {
     let component: unknown;
+    let url: unknown;
     try {
-        component = usePage().component;
+        const drawn = usePage();
+        component = drawn.component;
+        url = drawn.url;
     } catch {
         component = null;
     }
@@ -886,7 +901,16 @@ export function recordUsageOfDrawnPage(name: string, data: UsageEventData): void
         return;
     }
 
-    recordUsageForPage(component, name, data);
+    // The same component on another address is another page: it waits for its own `navigate`
+    let path: string | null = null;
+    if (config !== null && typeof url === 'string' && url !== '') {
+        path = analyticsPath(url, window.location.origin, config);
+        if (path === null) {
+            return;
+        }
+    }
+
+    recordUsageForPage(component, name, data, path);
 }
 
 /**
