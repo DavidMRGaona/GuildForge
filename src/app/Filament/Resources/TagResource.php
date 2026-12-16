@@ -27,11 +27,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 class TagResource extends BaseResource
 {
     protected static ?string $model = TagModel::class;
+
+    protected static ?string $recordTitleAttribute = 'name';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-tag';
 
@@ -50,6 +53,31 @@ class TagResource extends BaseResource
     public static function getPluralModelLabel(): string
     {
         return __('filament.tags.plural');
+    }
+
+    /**
+     * @return Builder<TagModel>
+     */
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        /** @var Builder<TagModel> $query */
+        $query = parent::getGlobalSearchEloquentQuery();
+
+        return $query->with('parent');
+    }
+
+    /**
+     * A child tag says which tag it hangs from, since two may share a name (core#978)
+     *
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof TagModel || $record->parent === null) {
+            return [];
+        }
+
+        return [__('filament.tags.fields.parent') => $record->parent->name];
     }
 
     public static function form(Schema $schema): Schema

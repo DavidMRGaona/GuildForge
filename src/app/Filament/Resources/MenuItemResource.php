@@ -40,6 +40,8 @@ class MenuItemResource extends BaseResource
 {
     protected static ?string $model = MenuItemModel::class;
 
+    protected static ?string $recordTitleAttribute = 'label';
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-bars-3';
 
     protected static ?int $navigationSort = 20;
@@ -62,6 +64,22 @@ class MenuItemResource extends BaseResource
     public static function getPluralModelLabel(): string
     {
         return __('filament.menu_items.plural');
+    }
+
+    /**
+     * Which menu a link is in, since the header and the footers may hold links with one label (core#978)
+     *
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof MenuItemModel) {
+            return [];
+        }
+
+        $location = $record->location->value;
+
+        return [__('filament.menu_items.fields.location') => self::locationOptions()[$location] ?? $location];
     }
 
     public static function form(Schema $schema): Schema

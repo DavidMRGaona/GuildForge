@@ -60,6 +60,8 @@ class KnowledgeGuideResource extends BaseResource
 
     protected static ?string $model = KnowledgeGuideModel::class;
 
+    protected static ?string $recordTitleAttribute = 'title';
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-lifebuoy';
 
     protected static ?int $navigationSort = 90;

@@ -38,7 +38,7 @@ Es la primera página al entrar. Muestra resúmenes, como los próximos eventos 
 
 ## La barra superior
 
-- **Buscar**: encuentra eventos, artículos, galerías y usuarios por su nombre. Sale con ⌘K en Mac o Ctrl+K en Windows y Linux. Solo encuentra lo que puedes abrir.
+- **Buscar**: encuentra por su nombre lo que guarda el panel: eventos, artículos, galerías, usuarios, roles, etiquetas, guías, enlaces del menú, hero slides y lo de cada módulo activo. Sale con ⌘K en Mac o Ctrl+K en Windows y Linux. Solo encuentra lo que puedes ver en su lista. Si no puedes abrir la ficha, te lleva a la lista ya buscada.
 - **Crear**: crea contenido nuevo sin pasar por su lista. Solo muestra lo que puedes crear.
 - **?**: abre la guía de la pantalla en la que estás o, si no tiene, la portada de la ayuda.
 - **Ver sitio web**: abre la web en otra pestaña.
