@@ -26,7 +26,7 @@ use Throwable;
  *
  * The page is the one the person was on: the page itself for a visit, the page a Livewire call
  * was made on, and for a form sent to another address (an Inertia POST or PUT) the page of the
- * same site it was sent from (`Referer`), the address it was sent to otherwise. A request that is
+ * same site it was sent from (`Referer`), none otherwise (the event then carries its module's fixed address). A request that is
  * never measured (by its path, its route's name or a page's mark) names no page at all.
  */
 final readonly class RequestUsageActor
@@ -57,14 +57,18 @@ final readonly class RequestUsageActor
             }
 
             [$path, $own] = $this->pageOf($request);
-            $panel = UsagePagePath::isPanel($path) || $this->servingPanel();
+            $panel = ($path !== null && UsagePagePath::isPanel($path)) || $this->servingPanel();
 
             return $this->seal->seal(UsageActorDTO::measured(
                 pseudonym: $visitor->pseudonym,
                 audience: $visitor->audience->value,
                 origin: $panel ? UsageOrigin::Staff : UsageOrigin::Person,
                 panel: $panel,
-                url: $panel ? $this->paths->panel($path) : $this->paths->site($path, $own ? $request : null),
+                url: match (true) {
+                    $panel => $this->paths->panel($path ?? '/'),
+                    $path === null => null,
+                    default => $this->paths->site($path, $own ? $request : null),
+                },
             ));
         } catch (Throwable $e) {
             $this->logger->warning('Usage analytics could not tell who the request is; nothing recorded for it', ['exception' => $e::class]);
@@ -76,7 +80,7 @@ final readonly class RequestUsageActor
     /**
      * The path of the page the person was on, and whether it is the request's own.
      *
-     * @return array{0: string, 1: bool}
+     * @return array{0: ?string, 1: bool}
      */
     private function pageOf(Request $request): array
     {
@@ -91,9 +95,11 @@ final readonly class RequestUsageActor
             return [$own, true];
         }
 
+        // A form sent elsewhere names the page it was sent from. Without a same-site `Referer` it
+        // names none: its own address can hold a profile address or the like, never a page's
         $referer = $this->sameSiteReferer($request);
 
-        return $referer === null ? [$own, true] : [$referer, false];
+        return $referer === null ? [null, false] : [$referer, false];
     }
 
     private function sameSiteReferer(Request $request): ?string

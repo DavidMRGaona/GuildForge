@@ -584,6 +584,84 @@ describe('usage analytics tracker', () => {
             expect(visits()).toHaveLength(2);
         });
 
+        describe('instant visits (the `component` option)', () => {
+            /** Inertia swaps in a placeholder page of the target's component, then asks the server */
+            function instantVisit(url: string, component: string, visitId: string): void {
+                fire('before', {
+                    visit: {
+                        id: visitId,
+                        only: [],
+                        except: [],
+                        method: 'get',
+                        prefetch: false,
+                        component,
+                        url: new URL(url, window.location.origin),
+                    },
+                });
+                // The placeholder carries props copied from the page being left, `analytics` too
+                fire('navigate', {
+                    page: { url, component, props: { analytics: CONFIG } },
+                    type: 'visit',
+                    visitId,
+                });
+            }
+
+            it('never counts the placeholder, and counts the real answer once', async () => {
+                const answer = { ...CONFIG, audience: 'guest' as const };
+                navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+                instantVisit('/eventos/campeonato', 'Events/Show', 'i1');
+                await settle();
+
+                expect(visits().map((visit) => visit.title)).toEqual(['Events/Index']);
+
+                fire('success', {
+                    page: {
+                        url: '/eventos/campeonato',
+                        component: 'Events/Show',
+                        props: { analytics: answer },
+                    },
+                    visitId: 'i1',
+                });
+                fire('finish', { visit: { id: 'i1' } });
+                await settle();
+
+                expect(visits().map((visit) => [visit.url, visit.referrer, visit.title])).toEqual([
+                    ['/eventos', '', 'Events/Index'],
+                    ['/eventos/campeonato', '/eventos', 'Events/Show'],
+                ]);
+                expect(trackedVisitsForTests()).toBe(0);
+            });
+
+            it('counts the page the server really answered with, not the placeholder', async () => {
+                navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+                instantVisit('/eventos/campeonato', 'Events/Show', 'i1');
+                fire('success', {
+                    page: {
+                        url: '/iniciar-sesion',
+                        component: 'Auth/Login',
+                        props: { analytics: CONFIG },
+                    },
+                    visitId: 'i1',
+                });
+                await settle();
+
+                expect(visits().map((visit) => visit.title)).toEqual([
+                    'Events/Index',
+                    'Auth/Login',
+                ]);
+            });
+
+            it('counts nothing for an instant visit that never gets an answer', async () => {
+                navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+                instantVisit('/eventos/campeonato', 'Events/Show', 'i1');
+                fire('finish', { visit: { id: 'i1' } });
+                await settle();
+
+                expect(visits().map((visit) => visit.title)).toEqual(['Events/Index']);
+                expect(trackedVisitsForTests()).toBe(0);
+            });
+        });
+
         it('takes the new pseudonym and audience after signing out on the same page', async () => {
             const guest = { ...CONFIG, pseudonym: 'b'.repeat(32), audience: 'guest' as const };
             navigate('/', 'Home', CONFIG, 'initial');

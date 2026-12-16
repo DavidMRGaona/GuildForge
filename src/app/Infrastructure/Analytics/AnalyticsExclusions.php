@@ -66,7 +66,7 @@ final class AnalyticsExclusions
      * Raise it whenever what decides changes (these lists, AnalyticsHeatmapRule): decisions kept
      * under an older one are never read again.
      */
-    public const int RULES_VERSION = 1;
+    public const int RULES_VERSION = 2;
 
     /** @var array<string, list<string>> per process too (one request under PHP-FPM) */
     private static array $browserPatterns = [];
@@ -74,6 +74,7 @@ final class AnalyticsExclusions
     public function __construct(
         private readonly Router $router,
         private readonly EnabledModulesResolverInterface $modules,
+        private readonly RouteFilesFingerprint $routeFiles,
     ) {}
 
     /**
@@ -120,7 +121,9 @@ final class AnalyticsExclusions
     /**
      * What tells one route table from another without walking it, the same in every process of a
      * deploy: the version of these rules, the core's version and deployed commit, the enabled
-     * modules with their versions, and the compiled routes file when routes are cached (building a
+     * modules with their versions, the size and date of the files that define routes
+     * (RouteFilesFingerprint: the key changes with every deploy that touches a route, whether or not a
+     * commit is known), and the compiled routes file when routes are cached (building a
      * compiled collection's routes rebuilds every one of them) or the number of routes otherwise
      * (cheap on a live collection). Unreadable modules give a key of its own every time: worked
      * out again, never an old decision.
@@ -132,6 +135,8 @@ final class AnalyticsExclusions
             'core:'.trim((string) @file_get_contents(base_path('VERSION'))),
             'commit:'.config('updates.core.commit'),
             'modules:'.$this->modulesFingerprint(),
+            // Whatever the deploy: a changed routes file changes the key, with no commit known too
+            'files:'.$this->routeFiles->value(),
         ];
 
         $application = app();

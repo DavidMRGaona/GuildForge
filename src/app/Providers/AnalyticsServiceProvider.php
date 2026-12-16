@@ -18,6 +18,7 @@ use App\Infrastructure\Analytics\AnalyticsSettingsService;
 use App\Infrastructure\Analytics\ConfiguredAnalytics;
 use App\Infrastructure\Analytics\CoreUsageFilters;
 use App\Infrastructure\Analytics\HmacAnalyticsPseudonym;
+use App\Infrastructure\Analytics\RouteFilesFingerprint;
 use App\Infrastructure\Analytics\SessionAnalyticsVisitor;
 use App\Infrastructure\Analytics\Usage\CoreUsageEvents;
 use App\Infrastructure\Analytics\Usage\QueuedUsagePublisher;
@@ -48,6 +49,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
     public function register(): void
     {
         // Scoped: the settings are read once per request or job (queue workers forget both between jobs)
+        $this->app->singleton(RouteFilesFingerprint::class, static fn (): RouteFilesFingerprint => RouteFilesFingerprint::forApplication());
         $this->app->scoped(AnalyticsConfigurationInterface::class, ConfiguredAnalytics::class);
         $this->app->scoped(AnalyticsSettingsServiceInterface::class, AnalyticsSettingsService::class);
         $this->app->singleton(AnalyticsPseudonymInterface::class, static fn (): HmacAnalyticsPseudonym => new HmacAnalyticsPseudonym(

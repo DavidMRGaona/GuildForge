@@ -414,7 +414,24 @@ final class UsagePublisherTest extends TestCase
         $this->post('/mensajes/abc/responder', [], ['Referer' => 'https://example.test/eventos/campeonato'])->assertOk();
         $this->post('/acciones-marcadas', [], ['Referer' => 'https://example.test/eventos/campeonato'])->assertOk();
 
-        $this->assertSame(['/eventos/campeonato', '/acciones/*', '/_server/example', '/_server/example', '/_server/example'], array_map(
+        $this->assertSame(['/eventos/campeonato', '/_server/example', '/_server/example', '/_server/example', '/_server/example'], array_map(
+            static fn (UsageEventDTO $event): string => $event->url,
+            $this->pushedEvents(),
+        ));
+    }
+
+    public function test_a_form_without_a_same_site_referer_never_takes_the_address_of_its_own_request(): void
+    {
+        Route::middleware('web')->put('/logros/miembros/{handle}', static function (): string {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+
+            return 'ok';
+        })->withoutMiddleware(VerifyCsrfToken::class);
+
+        $this->put('/logros/miembros/ana-garcia')->assertOk();
+        $this->put('/logros/miembros/ana-garcia', [], ['Referer' => 'https://otro.example/eventos'])->assertOk();
+
+        $this->assertSame(['/_server/example', '/_server/example'], array_map(
             static fn (UsageEventDTO $event): string => $event->url,
             $this->pushedEvents(),
         ));
