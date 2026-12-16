@@ -15,7 +15,7 @@ use App\Application\Analytics\DTOs\UsageActorDTO;
  */
 final readonly class UsageActorSeal
 {
-    private const string CONTEXT = 'usage-analytics.actor.v1';
+    private const string CONTEXT = 'usage-analytics.actor.v2';
 
     private string $key;
 
@@ -40,13 +40,15 @@ final readonly class UsageActorSeal
 
     private function mac(UsageActorDTO $actor): string
     {
-        return hash_hmac('sha256', (string) json_encode([
+        return hash_hmac('sha256', json_encode([
             $actor->measured,
             $actor->pseudonym,
             $actor->audience,
             $actor->origin->value,
             $actor->panel,
             $actor->url,
-        ]), $this->key);
+            $actor->ip,
+            $actor->userAgent,
+        ], JSON_THROW_ON_ERROR), $this->key);
     }
 }

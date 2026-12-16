@@ -26,12 +26,15 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Tests\Support\Analytics\EnablesAnalytics;
@@ -456,6 +459,255 @@ final class UsagePublisherTest extends TestCase
         ));
     }
 
+    public function test_a_request_actor_carries_the_persons_address_and_user_agent(): void
+    {
+        $this->recordingRoute('/actividades', static function (): void {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+        });
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])
+            ->get('/actividades', ['User-Agent' => 'Mozilla/5.0 (Macintosh) Safari/605.1.15'])
+            ->assertOk();
+
+        $event = $this->pushedEvents()[0];
+        $this->assertSame('203.0.113.7', $event->ip);
+        $this->assertSame('Mozilla/5.0 (Macintosh) Safari/605.1.15', $event->userAgent);
+    }
+
+    public function test_the_seal_refuses_a_user_agent_that_is_not_utf8(): void
+    {
+        $this->expectException(\JsonException::class);
+
+        app(UsageActorSeal::class)->seal(UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos', '203.0.113.7', "Agente\xff/1.0"));
+    }
+
+    public function test_an_actor_with_a_user_agent_that_is_not_utf8_is_dropped_because_sealing_refuses_it(): void
+    {
+        $seen = [];
+        $log = Log::spy();
+        $log->shouldReceive('warning')->andReturnUsing(static function (mixed ...$args) use (&$seen): void {
+            $seen[] = $args;
+        });
+
+        app(UsagePublisherInterface::class)->record('example.thing.done', [], UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos', '203.0.113.7', "Agente\xff/1.0")->withSeal(''));
+        $this->releaseBuffer();
+
+        Queue::assertNothingPushed();
+        $this->assertNotSame([], $seen);
+        $this->assertStringNotContainsString('Agente', json_encode($seen, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_the_request_actor_scrubs_and_cuts_the_user_agent(): void
+    {
+        $this->recordingRoute('/actividades', static function (): void {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+        });
+
+        $this->get('/actividades', ['User-Agent' => "Agente\xff/1.0\xc2\x85 ".str_repeat('é', 400)])->assertOk();
+
+        $agent = (string) $this->pushedEvents()[0]->userAgent;
+        $this->assertTrue(mb_check_encoding($agent, 'UTF-8'));
+        $this->assertLessThanOrEqual(500, strlen($agent));
+        $this->assertStringStartsWith('Agente', $agent);
+        $this->assertSame(0, preg_match(UsageActorDTO::CONTROL_CHARACTERS, $agent));
+    }
+
+    public function test_a_request_without_a_user_agent_goes_without_client_data(): void
+    {
+        $this->recordingRoute('/actividades', static function (): void {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+        });
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->get('/actividades', ['User-Agent' => ' '])->assertOk();
+        $this->get('/actividades', ['User-Agent' => "\xc2\x85\xc2\xa0"])->assertOk();
+
+        $events = $this->pushedEvents();
+        $this->assertCount(2, $events);
+        foreach ($events as $event) {
+            $this->assertNull($event->ip);
+            $this->assertNull($event->userAgent);
+        }
+    }
+
+    public function test_a_request_without_a_valid_address_goes_without_client_data(): void
+    {
+        $this->recordingRoute('/actividades', static function (): void {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+        });
+
+        $this->withServerVariables(['REMOTE_ADDR' => 'unknown'])->get('/actividades', ['User-Agent' => 'Agente/1.0'])->assertOk();
+
+        $event = $this->pushedEvents()[0];
+        $this->assertNull($event->ip);
+        $this->assertNull($event->userAgent);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function addresses(): array
+    {
+        return [
+            'ipv4' => ['203.0.113.7', '203.0.113.7'],
+            'ipv4 mapped' => ['::ffff:203.0.113.7', '203.0.113.7'],
+            'ipv4 mapped in hex' => ['::ffff:cb00:7107', '203.0.113.7'],
+            'ipv6 long form' => ['2001:0db8:0000:0000:0000:0000:0000:0001', '2001:db8::1'],
+            'ipv6 upper case' => ['2001:DB8::ABCD', '2001:db8::abcd'],
+            'ipv6 canonical' => ['2001:db8::1', '2001:db8::1'],
+            'loopback' => ['::1', '::1'],
+        ];
+    }
+
+    #[DataProvider('addresses')]
+    public function test_the_address_is_written_the_way_umami_reads_it(string $given, string $expected): void
+    {
+        $this->recordingRoute('/actividades', static function (): void {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+        });
+
+        $this->withServerVariables(['REMOTE_ADDR' => $given])->get('/actividades', ['User-Agent' => 'Agente/1.0'])->assertOk();
+
+        $this->assertSame($expected, $this->pushedEvents()[0]->ip);
+    }
+
+    public function test_a_user_agent_of_blanks_or_with_c1_controls_is_refused(): void
+    {
+        $publisher = app(UsagePublisherInterface::class);
+        $seal = app(UsageActorSeal::class);
+        foreach (['   ', "\xc2\xa0", "Agente\xc2\x85/1.0", "Agente\x7f"] as $agent) {
+            $publisher->record('example.thing.done', [], $seal->seal(UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos', '203.0.113.7', $agent)));
+        }
+        $this->releaseBuffer();
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_the_job_that_carries_the_events_is_encrypted(): void
+    {
+        $this->assertContains(ShouldBeEncrypted::class, class_implements(SendUsageEventsJob::class));
+    }
+
+    public function test_events_and_actors_queued_before_the_address_existed_can_still_be_read(): void
+    {
+        $oldEvent = $this->serializedAs(UsageEventDTO::class, [
+            'name' => 'example.thing.done', 'data' => [], 'url' => '/actividades', 'pseudonym' => null, 'panel' => false, 'timestamp' => 1_700_000_000,
+        ]);
+        $event = unserialize($oldEvent);
+        $this->assertInstanceOf(UsageEventDTO::class, $event);
+        $this->assertNull($event->ip);
+        $this->assertNull($event->userAgent);
+
+        $oldActor = $this->serializedAs(UsageActorDTO::class, [
+            'measured' => true, 'pseudonym' => null, 'audience' => 'system', 'origin' => UsageOrigin::System, 'panel' => false, 'url' => null, 'seal' => 'old',
+        ]);
+        $actor = unserialize($oldActor);
+        $this->assertInstanceOf(UsageActorDTO::class, $actor);
+        $this->assertNull($actor->ip);
+        $this->assertNull($actor->userAgent);
+
+        // Readable, but not valid: nothing is recorded for it
+        app(UsagePublisherInterface::class)->record('example.thing.done', [], $actor);
+        $this->releaseBuffer();
+        Queue::assertNothingPushed();
+    }
+
+    public function test_a_long_user_agent_is_cut(): void
+    {
+        $this->recordingRoute('/actividades', static function (): void {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+        });
+
+        $this->get('/actividades', ['User-Agent' => str_repeat('a', 2000)])->assertOk();
+
+        $this->assertSame(500, strlen((string) $this->pushedEvents()[0]->userAgent));
+    }
+
+    public function test_the_systems_actor_carries_neither_address_nor_user_agent(): void
+    {
+        app(UsagePublisherInterface::class)->record('example.thing.done');
+        $this->releaseBuffer();
+
+        $event = $this->pushedEvents()[0];
+        $this->assertNull($event->ip);
+        $this->assertNull($event->userAgent);
+    }
+
+    public function test_an_actor_taken_from_a_request_keeps_its_address_and_user_agent_in_a_job(): void
+    {
+        $captured = null;
+        $this->recordingRoute('/actividades', static function () use (&$captured): void {
+            $captured = app(UsagePublisherInterface::class)->currentActor();
+        });
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->get('/actividades', ['User-Agent' => 'Agente/1.0'])->assertOk();
+
+        $this->assertInstanceOf(UsageActorDTO::class, $captured);
+        app(UsagePublisherInterface::class)->record('example.thing.done', [], unserialize(serialize($captured)));
+        $this->releaseBuffer();
+
+        $event = $this->pushedEvents()[0];
+        $this->assertSame('203.0.113.7', $event->ip);
+        $this->assertSame('Agente/1.0', $event->userAgent);
+    }
+
+    public function test_a_changed_address_or_user_agent_breaks_the_seal(): void
+    {
+        $publisher = app(UsagePublisherInterface::class);
+        $sealed = app(UsageActorSeal::class)->seal(UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos', '203.0.113.7', 'Agente/1.0'));
+        $seal = (string) $sealed->seal;
+
+        $publisher->record('example.thing.done', [], UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos', '198.51.100.9', 'Agente/1.0')->withSeal($seal));
+        $publisher->record('example.thing.done', [], UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos', '203.0.113.7', 'Otro/2.0')->withSeal($seal));
+        $publisher->record('example.thing.done', [], UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos')->withSeal($seal));
+        $this->releaseBuffer();
+
+        Queue::assertNothingPushed();
+
+        $publisher->record('example.thing.done', [], $sealed);
+        $this->releaseBuffer();
+
+        $this->assertCount(1, $this->pushedEvents());
+    }
+
+    public function test_an_address_that_is_not_one_or_a_system_actor_with_one_is_refused(): void
+    {
+        $publisher = app(UsagePublisherInterface::class);
+        $seal = app(UsageActorSeal::class);
+        $pseudonym = str_repeat('a', 32);
+
+        foreach (['not-an-address', '203.0.113.7:80', "203.0.113.7\n"] as $ip) {
+            $publisher->record('example.thing.done', [], $seal->seal(UsageActorDTO::measured($pseudonym, 'member', UsageOrigin::Person, false, '/eventos', $ip, 'Agente/1.0')));
+        }
+        $publisher->record('example.thing.done', [], $seal->seal(UsageActorDTO::measured($pseudonym, 'member', UsageOrigin::Person, false, '/eventos', '203.0.113.7', "Agente\r\n/1.0")));
+        $publisher->record('example.thing.done', [], $seal->seal(UsageActorDTO::measured($pseudonym, 'member', UsageOrigin::Person, false, '/eventos', '203.0.113.7', str_repeat('a', 501))));
+        // The system never has a person's address
+        $publisher->record('example.thing.done', [], $seal->seal(UsageActorDTO::measured(null, UsageActorDTO::SYSTEM_AUDIENCE, UsageOrigin::System, false, null, '203.0.113.7', 'Agente/1.0')));
+        $this->releaseBuffer();
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_an_address_and_user_agent_never_reach_the_logs(): void
+    {
+        $seen = [];
+        $log = Log::spy();
+        $log->shouldReceive('warning')->andReturnUsing(static function (mixed ...$args) use (&$seen): void {
+            $seen[] = $args;
+        });
+        $publisher = app(UsagePublisherInterface::class);
+        $bad = app(UsageActorSeal::class)->seal(UsageActorDTO::measured(str_repeat('a', 32), 'admin', UsageOrigin::Person, false, '/eventos', '203.0.113.7', 'Agente/1.0'));
+        $publisher->record('example.thing.done', [], $bad);
+
+        $this->recordingRoute('/actividades', static function (): void {
+            app(UsagePublisherInterface::class)->record('example.thing.done');
+        });
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->get('/actividades', ['User-Agent' => 'Agente/1.0'])->assertOk();
+
+        $this->assertNotSame([], $seen);
+        $logged = json_encode($seen, JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('203.0.113.7', $logged);
+        $this->assertStringNotContainsString('Agente', $logged);
+    }
+
     public function test_only_a_console_process_without_a_request_is_the_system(): void
     {
         $app = $this->createStub(Application::class);
@@ -478,6 +730,22 @@ final class UsagePublisherTest extends TestCase
         $this->assertTrue($current->measured);
         $this->assertSame(UsageOrigin::Person, $current->origin);
         $this->assertSame('/no-existe', $current->url);
+    }
+
+    /**
+     * The serialized form an object had before it gained properties.
+     *
+     * @param  class-string  $class
+     * @param  array<string, mixed>  $properties
+     */
+    private function serializedAs(string $class, array $properties): string
+    {
+        $body = '';
+        foreach ($properties as $name => $value) {
+            $body .= serialize($name).serialize($value);
+        }
+
+        return 'O:'.strlen($class).':"'.$class.'":'.count($properties).':{'.$body.'}';
     }
 
     private function recordingRoute(string $uri, Closure $record): void

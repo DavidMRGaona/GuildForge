@@ -11,8 +11,9 @@ use Throwable;
 
 /**
  * Posts a batch to Umami's `/api/batch` (core#943): one try with a short wait, a fixed browser
- * User-Agent (Umami drops anything its bot check flags, a missing one included) and nothing of the
- * person: no address, no User-Agent of theirs. A failure is warned with the number of events and
+ * User-Agent for the request itself (Umami drops anything its bot check flags, a missing one
+ * included). An item of a web request carries the person's address and User-Agent in its payload
+ * (core#993), which Umami reads instead of the request's; the system's items carry none. A failure is warned with the number of events and
  * the status alone: never the payload, the address or a pseudonym.
  */
 final readonly class UmamiUsageSender implements UsageEventSenderInterface
@@ -29,7 +30,7 @@ final readonly class UmamiUsageSender implements UsageEventSenderInterface
         private LoggerInterface $logger,
     ) {}
 
-    public function send(string $hostUrl, array $items): bool
+    public function send(string $hostUrl, #[\SensitiveParameter] array $items): bool
     {
         if ($items === []) {
             return true;

@@ -160,6 +160,8 @@ final readonly class QueuedUsagePublisher implements PanelUsagePublisherInterfac
             pseudonym: $actor->pseudonym,
             panel: $actor->panel,
             timestamp: time(),
+            ip: $actor->ip,
+            userAgent: $actor->userAgent,
         );
 
         $this->database->connection()->afterCommit(function () use ($event): void {
@@ -197,10 +199,40 @@ final readonly class QueuedUsagePublisher implements PanelUsagePublisherInterfac
             return 'audience';
         }
 
+        // The person's address and User-Agent: only a web request's, well formed. Which field, never what it held
+        $client = $this->invalidClientField($actor);
+        if ($client !== null) {
+            return $client;
+        }
+
         // An address of the actor's kind: the panel's for the panel, the site's (or the module's
         // fixed one) otherwise
         if (! UsagePagePath::isClean($url) || $actor->panel !== UsagePagePath::isPanel($url)) {
             return 'url';
+        }
+
+        return null;
+    }
+
+    private function invalidClientField(UsageActorDTO $actor): ?string
+    {
+        if ($actor->ip === null && $actor->userAgent === null) {
+            return null;
+        }
+
+        if ($actor->origin === UsageOrigin::System || $actor->ip === null || $actor->userAgent === null) {
+            return 'client';
+        }
+
+        if (filter_var($actor->ip, FILTER_VALIDATE_IP) === false) {
+            return 'ip';
+        }
+
+        if (strlen($actor->userAgent) > UsageActorDTO::MAX_USER_AGENT_LENGTH
+            || ! mb_check_encoding($actor->userAgent, 'UTF-8')
+            || preg_match(UsageActorDTO::CONTROL_CHARACTERS, $actor->userAgent) === 1
+            || preg_match('/\A\s*\z/u', $actor->userAgent) === 1) {
+            return 'user_agent';
         }
 
         return null;

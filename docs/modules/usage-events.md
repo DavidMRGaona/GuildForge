@@ -2,7 +2,7 @@
 
 Usage analytics (core#942, [installation guide](../analytics.md)) counts visits in the browser. Modules also say what was really used, from the server or from the browser, with **usage events** declared beforehand (core#943): a thread created, a registration confirmed, a filter applied. They end up in Umami next to the visits, so a dashboard can answer «is this used?» even for what happens without visiting a page (from a notice, a mail, the panel) or what a content blocker hides from the browser.
 
-Nothing about a person leaves: no account, email, name, profile address, record id, nor anything anybody wrote. An event carries its name, the properties it declares (closed values, counts in buckets, yes or no) and what the core adds to every event. Analytics is optional per installation and switched on from the panel: while it is off, nothing is queued and nothing is sent, and a module never needs to check.
+Nothing about a person is recorded (Umami only receives, for events of a web request, the IP address and User-Agent it needs to join the person's session, and does not store them): no account, email, name, profile address, record id, nor anything anybody wrote. An event carries its name, the properties it declares (closed values, counts in buckets, yes or no) and what the core adds to every event. Analytics is optional per installation and switched on from the panel: while it is off, nothing is queued and nothing is sent, and a module never needs to check.
 
 From the browser, modules send their declared events with `trackUsage()` and say which filter changed with `trackFilter()` (`@/utils/analytics`, public API; see [Filters and search](#filters-and-search)).
 
@@ -96,7 +96,7 @@ $this->usage->record('forum.thread.created', ['kind' => 'free', 'replies' => 0])
 - **Only what is declared.** An undeclared event never leaves (warned once a day by name); an undeclared property, or a value that does not fit its type, is dropped (warned by key, never by value). `panel.*` names are refused: only the core's panel recorder publishes them.
 - **Nothing taken on trust.** Like the real-time messages, the publisher checks every event's actor again. The core seals each actor it makes (an HMAC of every field with a key derived from the application key for this use alone), and an actor without a valid seal is refused: one a module built, even with a pseudonym of the right format, never leaves anything. Then a pseudonym of the pseudonym's format, a known audience (or `system`), and a clean address of the actor's kind: the panel's for a panel actor, the site's (or the module's fixed one) for any other. The system's own actor is refused while a web request is running, so it never stands for one that asked not to be tracked. An event whose actor does not hold is dropped, warned by the field that failed, never its value.
 - **Resolved per call.** The publisher asks for the settings, the impersonation and the batch of the current request or job on every call, so keeping it in a singleton (a queue worker runs many jobs) never sends to an old batch.
-- **Who.** From a request: the pseudonym and the audience the browser's tracker uses that day (so server and browser events of one browser can be followed together), origin `person`, or `staff` from the panel. A page that is never measured (private messages, account settings…) is never named: the event leaves with its module's fixed address.
+- **Who.** From a request: the person's IP address and User-Agent (core#993) and the pseudonym and the audience the browser's tracker uses that day (so server and browser events of one browser can be followed together), origin `person`, or `staff` from the panel. A page that is never measured (private messages, account settings…) is never named: the event leaves with its module's fixed address.
 - **Address.** The page the person was on: the page itself for a visit, the page a Livewire call was made on, and for a form sent to another address (an Inertia `POST`, `PUT` or `DELETE`) the page of the same site it was sent from (`Referer`). Without a same-site `Referer` (a request made by hand, or from another site) it names no page: the address it was sent to can hold a profile address or the like, so the event carries the module's fixed address `/_server/<module>` (`/_server/core` for the core), never the request's own path. A panel request without a same-site `Referer` goes as the panel's root (`/admin`), which names nothing personal. It is cleaned with the browser's very rule: no query, `/miembros/*` for public profiles, any segment that is digits alone, a UUID, a long hexadecimal string or a long mixed-case code as `*`. A panel page goes as its route (`/admin/events/{record}/edit`). A request that is never measured itself (by its path, its route's name or a page's `AnalyticsExclusions::exclude()` mark) names no page, not even the one it was sent from: like a job or a command, it gives the module's fixed address `/_server/<module>`. The page a Livewire call or a form came from is checked by its path and its route's name only (a page's mark is set when that page is drawn, so it is not known then).
 
 ### From a queued job or a command
@@ -107,17 +107,24 @@ A job runs without the request. Capture who the request was when queueing, and r
 // In the request
 SendWelcomeJob::dispatch($userId, $this->usage->currentActor());
 
+// The job that carries an actor is encrypted: the actor holds the visitor's IP address and
+// User-Agent, and the `jobs` and `failed_jobs` tables would keep them in clear text
+final class SendWelcomeJob implements ShouldBeEncrypted, ShouldQueue
+{
+    // ...
+}
+
 // In the job
 $this->usage->record('forum.welcome.sent', [], $this->actor);
 ```
 
-`UsageActorDTO` holds plain values (pseudonym, audience, origin, address and the core's seal), so it travels in the job, and the seal keeps it from being changed on the way. Only take it from `currentActor()`: an actor built with its named constructors has no seal, and nothing is recorded for it. A request that asked not to be tracked, or an impersonation, gives an actor nothing is recorded for, later included. Without an actor, a job or a command (a console process with no request) records as the **system**: no pseudonym, origin and audience `system`. Use that only for what the system does on its own (a waiting list moved by the scheduler). A web request is never the system, not even one no route answers.
+`UsageActorDTO` holds plain values (pseudonym, audience, origin, address, for a web request the person's IP address and User-Agent, and the core's seal), so it travels in the job, and the seal keeps it from being changed on the way. Only take it from `currentActor()`: an actor built with its named constructors has no seal, and nothing is recorded for it. A request that asked not to be tracked, or an impersonation, gives an actor nothing is recorded for, later included. Without an actor, a job or a command (a console process with no request) records as the **system**: no pseudonym, origin and audience `system`. Use that only for what the system does on its own (a waiting list moved by the scheduler). A web request is never the system, not even one no route answers.
 
 ### Where events go
 
 Events go to the site's Umami website. The panel's (automatic ones, and those a module records while the team works in the panel) go to the panel's website while the panel is measured (`UMAMI_PANEL_WEBSITE_ID` and **Medir también el panel**); otherwise to the site's, with the audience `staff`.
 
-The server sends with a fixed browser User-Agent (Umami records nothing for one its bot check flags) and never the person's address or User-Agent, so Umami sees the server: see [Server events in Umami](../analytics.md#server-events-in-umami). Each event carries the time it was recorded.
+An event whose actor comes from a web request (the panel's included) is sent with the person's IP address and User-Agent in its `payload.ip` and `payload.userAgent`, so Umami puts it in the same session as that person's page views; Umami uses the address only to work out the session and the country, and does not store it. The actor seals both, the job that carries them is encrypted and they are never logged: a module that queues its own job with an actor must make that job `ShouldBeEncrypted` too, and never log or put in a message what it holds. The system's actor (jobs and commands) sends no address and keeps a fixed browser User-Agent (Umami records nothing for one its bot check flags). See [Server events in Umami](../analytics.md#server-events-in-umami). Each event carries the time it was recorded.
 
 ## Panel events
 

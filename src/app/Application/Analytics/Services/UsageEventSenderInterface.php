@@ -16,5 +16,5 @@ interface UsageEventSenderInterface
      * @param  list<array{type: string, payload: array<string, mixed>}>  $items  shaped like `/api/send`'s body
      * @return bool whether Umami took every item
      */
-    public function send(string $hostUrl, array $items): bool;
+    public function send(string $hostUrl, #[\SensitiveParameter] array $items): bool;
 }
