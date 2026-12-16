@@ -23,6 +23,11 @@ const Broken: FunctionalComponent = () => {
     throw new Error('Broken block');
 };
 
+const reportError = vi.fn();
+vi.mock('@/utils/analytics/tracker', () => ({
+    reportError: (error: unknown): void => reportError(error),
+}));
+
 const resolveModuleComponent = vi.fn((_module: string, path: string) =>
     path === 'components/Broken.vue'
         ? Broken
@@ -115,6 +120,17 @@ describe('SiteBlock', () => {
             '[SiteBlock] Error in block "newsletter.subscribe":',
             'Broken block',
             expect.any(String)
+        );
+    });
+
+    it('reports the error it swallows to usage analytics', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        mount(SiteBlock, { props: { block: block({ component: 'components/Broken.vue' }) } });
+        await flushPromises();
+
+        expect(reportError).toHaveBeenCalledWith(
+            expect.objectContaining({ message: 'Broken block' })
         );
     });
 

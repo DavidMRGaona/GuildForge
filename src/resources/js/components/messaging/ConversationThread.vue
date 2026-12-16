@@ -9,6 +9,7 @@ import {
     useTemplateRef,
     watch,
 } from 'vue';
+import { reportError as reportUsageError } from '@/utils/analytics/tracker';
 import { useI18n } from 'vue-i18n';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import MessageComposer from '@/components/messaging/MessageComposer.vue';
@@ -54,6 +55,9 @@ const canWrite = computed(() => props.handle.canWrite && remaining.value !== 0);
 
 // Like SiteBlock.vue: a broken thread never takes the module's page with it
 onErrorCaptured((captured, _instance, info) => {
+    // Dropping the component stops Vue from reaching the app's handler: report it here (core#954)
+    reportUsageError(captured);
+
     failed.value = true;
     console.error('[ConversationThread] The conversation could not be drawn.', info, captured);
 

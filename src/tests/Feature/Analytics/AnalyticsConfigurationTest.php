@@ -227,6 +227,39 @@ final class AnalyticsConfigurationTest extends TestCase
         $this->assertFalse($this->configuration()->enabled());
         $this->assertNull($this->configuration()->scriptSource(false));
         $this->assertFalse($this->configuration()->measuresPanel());
+        $this->assertFalse($this->configuration()->capturesErrors(false));
+        $this->assertFalse($this->configuration()->capturesErrors(true));
+    }
+
+    public function test_browser_errors_are_on_by_default_inside_the_global_switch(): void
+    {
+        $this->installAnalytics();
+        $this->assertFalse($this->configuration()->capturesErrors(false));
+        $this->assertFalse($this->configuration()->capturesErrors(true));
+
+        $this->enableAnalytics();
+        $this->assertTrue($this->configuration()->capturesErrors(false));
+        $this->assertTrue($this->configuration()->capturesErrors(true));
+    }
+
+    public function test_browser_errors_have_their_own_switch(): void
+    {
+        $this->enableAnalytics();
+        app(AnalyticsSettingsServiceInterface::class)->save(new AnalyticsSettingsDTO(enabled: true, captureErrors: false));
+
+        $this->assertFalse($this->configuration()->capturesErrors(false));
+        $this->assertFalse($this->configuration()->capturesErrors(true));
+        $this->assertTrue($this->configuration()->enabled());
+    }
+
+    public function test_the_panel_reports_errors_only_while_it_is_measured(): void
+    {
+        $this->enableAnalytics(measurePanel: false);
+        $this->assertTrue($this->configuration()->capturesErrors(false));
+        $this->assertFalse($this->configuration()->capturesErrors(true));
+
+        $this->enableAnalytics(['analytics.panel_website_id' => null]);
+        $this->assertFalse($this->configuration()->capturesErrors(true));
     }
 
     /**

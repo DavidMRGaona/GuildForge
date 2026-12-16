@@ -1006,6 +1006,7 @@ export interface AnalyticsSharedProps {
     pseudonym: string | null;
     audience: AnalyticsAudience;
     recorderUrl: string | null;
+    captureErrors: boolean;
     excludedPaths: string[];
     groupedPaths: string[];
 }

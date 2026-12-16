@@ -79,6 +79,7 @@ final class AnalyticsSettings extends Page implements HasForms
         $this->form->fill([
             'enabled' => $current->enabled,
             'measure_panel' => $current->measurePanel,
+            'capture_errors' => $current->captureErrors,
             'heatmap_paths' => implode("\n", $current->heatmapPaths ?? $this->defaultHeatmapPaths()),
         ]);
     }
@@ -101,6 +102,9 @@ final class AnalyticsSettings extends Page implements HasForms
                     ->helperText($installation?->panelWebsiteId === null
                         ? __('filament.analytics_settings.measure_panel_unavailable')
                         : __('filament.analytics_settings.measure_panel_help')),
+                Toggle::make('capture_errors')
+                    ->label(__('filament.analytics_settings.capture_errors'))
+                    ->helperText(__('filament.analytics_settings.capture_errors_help')),
                 Textarea::make('heatmap_paths')
                     ->label(__('filament.analytics_settings.heatmap_paths'))
                     ->helperText(__('filament.analytics_settings.heatmap_paths_help'))
@@ -126,6 +130,7 @@ final class AnalyticsSettings extends Page implements HasForms
                 static fn (AnalyticsPathPattern $pattern): string => $pattern->toString(),
                 AnalyticsPathPattern::listFrom(array_values(array_filter($lines, static fn (string $line): bool => trim($line) !== ''))),
             ),
+            captureErrors: (bool) ($data['capture_errors'] ?? false),
         ));
 
         Notification::make()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onErrorCaptured, provide, ref, watch } from 'vue';
+import { reportError } from '@/utils/analytics/tracker';
 import {
     DEFAULT_SITE_BLOCK_PLACEMENT,
     SITE_BLOCK_PLACEMENT,
@@ -41,6 +42,9 @@ watch(
 );
 
 onErrorCaptured((captured, _instance, info) => {
+    // Dropping the component stops Vue from reaching the app's handler: report it here (core#954)
+    reportError(captured);
+
     const errorObj = captured instanceof Error ? captured : new Error(String(captured));
 
     console.error(

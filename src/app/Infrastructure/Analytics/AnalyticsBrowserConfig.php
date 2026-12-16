@@ -32,7 +32,7 @@ final readonly class AnalyticsBrowserConfig
     ) {}
 
     /**
-     * @return array{scriptUrl: string, hostUrl: string, websiteId: string, domain: string, pseudonym: string|null, audience: string, recorderUrl: string|null, excludedPaths: list<string>, groupedPaths: list<string>}|null
+     * @return array{scriptUrl: string, hostUrl: string, websiteId: string, domain: string, pseudonym: string|null, audience: string, recorderUrl: string|null, captureErrors: bool, excludedPaths: list<string>, groupedPaths: list<string>}|null
      */
     public function forSite(Request $request): ?array
     {
@@ -57,6 +57,7 @@ final readonly class AnalyticsBrowserConfig
                 'pseudonym' => $visitor->pseudonym,
                 'audience' => $visitor->audience->value,
                 'recorderUrl' => $heatmap ? $site->recorderUrl() : null,
+                'captureErrors' => $this->configuration->capturesErrors(false),
                 'excludedPaths' => $this->exclusions->browserPatterns(),
                 'groupedPaths' => AnalyticsExclusions::GROUPED_PATHS,
             ];
@@ -71,7 +72,7 @@ final readonly class AnalyticsBrowserConfig
      * The panel's page: its address as the route writes it (`/admin/events/{record}/edit`, never a
      * record), the Filament page or resource that answers it and the module it belongs to.
      *
-     * @return array{scriptUrl: string, hostUrl: string, websiteId: string, domain: string, pseudonym: string|null, audience: string, url: string, page: string, module: string}|null
+     * @return array{scriptUrl: string, hostUrl: string, websiteId: string, domain: string, pseudonym: string|null, audience: string, captureErrors: bool, url: string, page: string, module: string}|null
      */
     public function forPanel(Request $request): ?array
     {
@@ -99,6 +100,7 @@ final readonly class AnalyticsBrowserConfig
                 'domain' => $this->domain(),
                 'pseudonym' => $visitor->pseudonym,
                 'audience' => $visitor->audience->value,
+                'captureErrors' => $this->configuration->capturesErrors(true),
                 'url' => '/'.ltrim($route->uri(), '/'),
                 'page' => $class === null ? (string) ($route->getName() ?? 'panel') : self::panelPageName($class),
                 'module' => $class === null ? 'core' : $this->moduleOf($class),

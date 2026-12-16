@@ -19,5 +19,7 @@ final readonly class AnalyticsSettingsDTO
         /** Whether the panel is measured too (needs the panel's website) */
         public bool $measurePanel = true,
         public ?array $heatmapPaths = null,
+        /** «Registrar errores del navegador»: on by default, inside the switch above (core#954) */
+        public bool $captureErrors = true,
     ) {}
 }

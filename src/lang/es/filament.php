@@ -1534,6 +1534,8 @@ return [
         'measure_panel' => 'Medir también el panel',
         'measure_panel_help' => 'Las visitas al panel van a su propia web de Umami, para no mezclarlas con las del público.',
         'measure_panel_unavailable' => 'Necesita la variable UMAMI_PANEL_WEBSITE_ID: sin ella, el panel no se mide.',
+        'capture_errors' => 'Registrar errores del navegador',
+        'capture_errors_help' => 'Cuenta los fallos de JavaScript que ocurren en la web y, si se mide, en el panel: el tipo de error, el archivo del propio sitio y la línea, y la página. Nunca el texto del mensaje ni nada de otros orígenes. Solo funciona con el interruptor de arriba encendido.',
         'heatmap_paths' => 'Páginas con mapa de calor',
         'heatmap_paths_help' => 'Una por línea: /eventos para esa página o /eventos/* para todas las que cuelgan de ella. Cuántas visitas se graban y cuánto se oculta de cada página se ajusta en Umami.',
         'invalid_path' => '«:path» no es una ruta válida: empieza por / y no lleva consulta (?) ni fragmento (#).',

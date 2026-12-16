@@ -64,14 +64,15 @@ final class AnalyticsSettingsTest extends TestCase
         $this->actingAs(UserModel::factory()->admin()->create());
 
         Livewire::test(AnalyticsSettings::class)
-            ->assertFormSet(['enabled' => false, 'measure_panel' => true, 'heatmap_paths' => "/\n/eventos"])
-            ->fillForm(['enabled' => true, 'measure_panel' => false, 'heatmap_paths' => "/foro\n\n/eventos/*"])
+            ->assertFormSet(['enabled' => false, 'measure_panel' => true, 'capture_errors' => true, 'heatmap_paths' => "/\n/eventos"])
+            ->fillForm(['enabled' => true, 'measure_panel' => false, 'capture_errors' => false, 'heatmap_paths' => "/foro\n\n/eventos/*"])
             ->call('save')
             ->assertHasNoFormErrors();
 
         $configuration = app(AnalyticsConfigurationInterface::class);
         $this->assertTrue($configuration->enabled());
         $this->assertFalse($configuration->measuresPanel());
+        $this->assertFalse($configuration->capturesErrors(false));
         $this->assertSame(['/foro', '/eventos/*'], app(AnalyticsSettingsServiceInterface::class)->current()->heatmapPaths);
     }
 

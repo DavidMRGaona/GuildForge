@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onErrorCaptured, ref } from 'vue';
+import { reportError } from '@/utils/analytics/tracker';
 import { useModuleSlots } from '@/composables/useModuleSlots';
 import type { SlotPosition } from '@/types/slots';
 
@@ -18,6 +19,9 @@ const slotErrors = ref<Map<string, Error>>(new Map());
 const isDev = import.meta.env.DEV;
 
 onErrorCaptured((error, instance, info) => {
+    // Dropping the component stops Vue from reaching the app's handler: report it here (core#954)
+    reportError(error);
+
     const componentKey = instance?.$attrs?.['data-slot-key'] as string | undefined;
     const errorObj = error instanceof Error ? error : new Error(String(error));
 

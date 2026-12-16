@@ -48,11 +48,33 @@ Umami keeps no data on a visit, so each visit goes with an event `page` carrying
 - Error answers: Laravel's error pages are not Inertia pages, and an Inertia page answered with a status of 400 or more gets a null `analytics` prop, whoever set the status (`HandleInertiaRequests`).
 - Anything while impersonating, in either mode.
 - Anything from a browser that asks not to be tracked: `DNT: 1` or `Sec-GPC: 1` on the server, `navigator.doNotTrack` or `navigator.globalPrivacyControl` in the browser.
-- Performance and error reports of Umami's tracker (`data-performance`, `data-errors` stay off).
+- Performance reports of Umami's tracker (`data-performance` stays off). Error reports leave only under the rules of [Browser errors](#browser-errors).
 
 The tracker only sends from the host of `APP_URL` (`data-domains`): a copy of the site under another address sends nothing.
 
-`data-before-send` is the last barrier in both places: only visits, events and identify calls of a page being measured leave, always with that page's clean address, referrer and title, and event data flat and short (at most 20 keys of texts cut to 100 characters, numbers and booleans).
+`data-before-send` is the last barrier in both places: only visits, events, identify calls and (under their own rules) error reports of a page being measured leave, always with that page's clean address, referrer and title, and event data flat and short (at most 20 keys of texts cut to 100 characters, numbers and booleans).
+
+## Browser errors
+
+With **Registrar errores del navegador** on (default, inside the global switch; the panel's errors also need the panel to be measured), Umami groups the JavaScript errors of the site and the panel into issues: how many times, on which pages. A setting that cannot be read counts as off, and nothing is reported on excluded pages, while impersonating, with «do not track» or with the switch off, exactly like visits.
+
+**How they are captured.** The tracker loads with `data-errors="true"` (`false` with the setting off) and Umami itself listens to `error` and `unhandledrejection`. Umami builds the report and hands it to `data-before-send` with the type `error`; what that function returns is what is sent (Umami keeps the report's identifying fields), so every report is rewritten there (`resources/js/utils/analytics/errors.ts`, shared by the site and the panel):
+
+- **Message.** Never as written: it may carry an email, a token or something somebody typed. A message of a known shape (`Cannot read properties of undefined (reading '…')`, `… is not a function`, `Failed to fetch`, a failed chunk or module import, `Unexpected token`…) goes as a fixed phrase (`Cannot read properties of undefined`), without any of its text; any other goes as the error's type alone.
+- **Type.** A native name (`TypeError`, `RangeError`…) or one ending in `Error` or `Exception` of at most 40 characters (`ChunkLoadError`); anything else, which code could fill with whatever it likes, goes as `Error`.
+- **Stack.** Only frames of the site's own scripts (same origin, under `/build/`, modules included; in the panel also Filament's `/js/filament/…`, `/js/admin/…` and Livewire's script), read only from lines shaped as frames (`at …` or `name@location`), never from the `Type: message` header, as `at /build/<file>.js:<line>:<column>`: no query, fragment, function arguments or other origin. At most 10 frames.
+- **Dropped.** Any error whose top frame is not the site's own (extensions, other origins, `Script error.` with nothing to show) and any with no frames at all, unless code reported it itself (below).
+- **Page.** The clean path as in visits, and the tags `module`, `page` (the component) and `audience`. The fingerprint is the type, the phrase and the top frame.
+
+**Errors Vue catches.** `app.config.errorHandler` reports them and then calls the handler the app already had (or logs them, as Vue does without one). `ModuleSlot`, `SiteBlock`, `ProfileSection` and `ConversationThread` drop a failing component and so stop Vue from reaching that handler: they call `reportError()` (`@/utils/analytics/tracker`) themselves. These go through `umami.captureException()`, so the same barrier applies; code that reports an error itself may have no stack, and then only its type leaves.
+
+**Limits.** Per tab (kept in `sessionStorage`, so a reload does not reset them; if the storage is unavailable, fails on read or write or holds a value that is not ours, nothing is reported): the same error on the same page is sent at most once every 5 minutes, and a tab sends at most 20 reports in all. Umami adds its own cut (20 per minute per page). A looping error therefore costs one report.
+
+**Panel.** The panel is not an Inertia page and has no import map, so its analytics script loads `resources/js/panel/usageErrors.ts` (a build entry that exposes the same rules) before Umami's, and Umami's capture starts only once it has loaded. Without the build, or if it fails to load, the panel reports no errors.
+
+**Development.** With the Vite dev server (`public/hot`) scripts come from another origin, so their frames are not reported.
+
+**What Umami cannot see.** Errors before its script loads, errors of resources (images, scripts that fail to load) and anything outside a measured page.
 
 ## Heatmaps
 
@@ -100,4 +122,4 @@ Nothing in the code names a host: moving to another instance, self-hosted or in 
 
 Say it in the privacy policy (*Sitio web → Páginas legales*). An example to adapt:
 
-> Para saber qué partes de la web se usan, medimos las visitas con Umami, una herramienta de estadísticas sin cookies alojada por [quien la aloje]. A Umami no le enviamos tu nombre, tu email ni nada que escribas. Para enlazar las páginas que visitas en un mismo día usamos un seudónimo que cambia cada día y que nunca se envía junto a ningún dato de tu cuenta. En algunas páginas públicas se registra dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos. No medimos los mensajes privados, los ajustes de tu cuenta ni tus avisos, y si tu navegador pide «No rastrear» (Do Not Track o Global Privacy Control), no medimos nada.
+> Para saber qué partes de la web se usan, medimos las visitas con Umami, una herramienta de estadísticas sin cookies alojada por [quien la aloje]. A Umami no le enviamos tu nombre, tu email ni nada que escribas. Para enlazar las páginas que visitas en un mismo día usamos un seudónimo que cambia cada día y que nunca se envía junto a ningún dato de tu cuenta. En algunas páginas públicas se registra dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos. No medimos los mensajes privados, los ajustes de tu cuenta ni tus avisos. También contamos los errores de JavaScript que ocurren en la web, sin el texto de sus mensajes. Si tu navegador pide «No rastrear» (Do Not Track o Global Privacy Control), no medimos nada.

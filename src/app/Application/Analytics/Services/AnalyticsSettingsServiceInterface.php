@@ -15,6 +15,8 @@ interface AnalyticsSettingsServiceInterface
 
     public const string MEASURE_PANEL_KEY = 'analytics_measure_panel';
 
+    public const string CAPTURE_ERRORS_KEY = 'analytics_capture_errors';
+
     public const string HEATMAP_PATHS_KEY = 'analytics_heatmap_paths';
 
     /**

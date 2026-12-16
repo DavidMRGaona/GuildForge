@@ -43,6 +43,13 @@ interface AnalyticsConfigurationInterface
     public function measuresPanel(): bool;
 
     /**
+     * Browser errors are reported (core#954): measured, with «Registrar errores del navegador» on.
+     * For the site, or for the panel (which also needs the panel to be measured). A setting that
+     * cannot be read counts as off.
+     */
+    public function capturesErrors(bool $panel): bool;
+
+    /**
      * Pages with a heatmap: the panel's list, or the installation's default until it is saved.
      * Empty while off.
      *

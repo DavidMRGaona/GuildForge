@@ -23,6 +23,7 @@ import { useWebPushSync } from '@/composables/useWebPushSync';
 import { listenToHistoryFirst } from '@/utils/historyPops';
 import { registerServiceWorkerAfterLoad } from '@/utils/serviceWorker';
 import { startUsageAnalytics } from '@/utils/analytics/tracker';
+import { installVueErrorReporting } from '@/utils/analytics/vueErrors';
 
 // Before Inertia adds its own listener: a dialog may then keep Back from swapping the page under it
 listenToHistoryFirst();
@@ -146,7 +147,7 @@ void createInertiaApp({
         // owns the head from here on.
         removeServerSeoTags();
 
-        createApp({
+        const app = createApp({
             setup(): () => VNode {
                 useServerSeo();
                 // Wherever the bell shows, the tab title says how many notices are unread
@@ -156,12 +157,12 @@ void createInertiaApp({
                 useWebPushSync();
                 return () => h(App, props);
             },
-        })
-            .use(plugin)
-            .use(head)
-            .use(pinia)
-            .use(i18n)
-            .mount(el);
+        });
+
+        // Errors Vue catches go to usage analytics too (core#954); the app's own handler still runs
+        installVueErrorReporting(app);
+
+        app.use(plugin).use(head).use(pinia).use(i18n).mount(el);
     },
     progress: {
         color: '#4B5563',

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onErrorCaptured, ref, useId, watch } from 'vue';
+import { reportError } from '@/utils/analytics/tracker';
 import type { ResolvedProfileSection } from '@/types/profileSections';
 import { resolveProfileSectionComponent } from '@/utils/profileSectionComponents';
 
@@ -29,6 +30,9 @@ watch(
 );
 
 onErrorCaptured((captured, _instance, info) => {
+    // Dropping the component stops Vue from reaching the app's handler: report it here (core#954)
+    reportError(captured);
+
     const errorObj = captured instanceof Error ? captured : new Error(String(captured));
 
     console.error(
