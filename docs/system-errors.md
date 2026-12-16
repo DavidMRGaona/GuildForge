@@ -8,6 +8,8 @@ Every exception the application reports (through the exception handler, or `repo
 
 The same exception object reported twice (caught, reported and thrown again) counts once.
 
+The origin in a library includes its line: after a dependency update that changes that file, an error that was already being repeated comes back as a new fingerprint and notifies again.
+
 Each fingerprint is one row of `system_errors`:
 
 | Column | What it holds |
@@ -37,7 +39,7 @@ Its waits are short, but connecting can still hold a failing request for a few s
 - on PostgreSQL, the write waits for no lock longer than 2 seconds and no statement longer than 5;
 - on an SQLite file, the busy timeout is 1 second.
 
-Each error opens one more database session while it is written. Should writing fail, recording pauses for 30 seconds (a marker in the cache, shared by every process that shares it): a database that does not answer costs one connect timeout, not one per failing request, and a flood of errors cannot keep adding sessions while the database refuses them.
+Each error opens one more database session while it is written. Should writing fail, recording pauses for 30 seconds: a database that does not answer costs one connect timeout, not one per failing request, and a flood of errors cannot keep adding sessions while the database refuses them. The pause is kept in the process and in the file `storage/framework/system-errors-paused`, shared by every process of the installation; never in the cache, whose default store is the database itself.
 
 Nothing needs configuring. An in-memory SQLite database cannot be opened twice, so there (tests only) the default connection itself is used, without a transaction of its own.
 

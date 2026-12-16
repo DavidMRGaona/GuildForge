@@ -11,17 +11,17 @@ use App\Domain\SystemErrors\Enums\SystemErrorNotice;
 use App\Domain\SystemErrors\Enums\SystemErrorStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\SystemErrorModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
-use App\Infrastructure\SystemErrors\DatabaseSystemErrorRecorder;
 use App\Infrastructure\SystemErrors\SystemErrorContext;
 use App\Infrastructure\SystemErrors\SystemErrorDatabase;
+use App\Infrastructure\SystemErrors\SystemErrorPause;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Session\TokenMismatchException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -184,6 +184,12 @@ final class SystemErrorRecordingTest extends TestCase
             'driver' => 'sqlite',
             'database' => '/nonexistent/dir/system-errors.sqlite',
         ]]);
+        // The default cache store is the database: the pause must never go through it
+        config(['cache.default' => 'database']);
+        $queries = [];
+        DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
         $warnings = [];
         Log::listen(static function ($message) use (&$warnings): void {
             $warnings[] = $message;
@@ -196,7 +202,8 @@ final class SystemErrorRecordingTest extends TestCase
         $recorder->reported(new RuntimeException('another one'));
 
         $this->assertCount(1, $warnings);
-        $this->assertTrue(Cache::has(DatabaseSystemErrorRecorder::PAUSE_KEY));
+        $this->assertTrue($this->app->make(SystemErrorPause::class)->isPaused());
+        $this->assertSame([], array_values(array_filter($queries, static fn (string $sql): bool => str_contains($sql, 'cache'))));
         $this->assertSame('A server error could not be recorded.', $warnings[0]->message);
         $this->assertStringNotContainsString('secret', (string) json_encode($warnings[0]->context));
     }

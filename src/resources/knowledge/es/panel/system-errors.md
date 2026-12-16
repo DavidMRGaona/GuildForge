@@ -23,6 +23,8 @@ De cada error se guarda el tipo, el archivo y la línea (y, si falló dentro de 
 
 **Nunca se guarda el texto del error**, ni los datos de la petición, de la sesión o de la cuenta que lo provocó: el texto puede llevar datos personales o contraseñas. Para el detalle completo está el registro del servidor, que lo mira quien lo administra.
 
+Si el error ocurre dentro de una librería, cuenta también la línea de la librería: tras una actualización que cambie ese archivo, un error que ya se repetía puede aparecer como nuevo y avisar otra vez.
+
 Un formulario con datos que no valen, una página que no existe o un acceso sin permiso no cuentan: no son fallos del servidor.
 
 ## Ver los errores

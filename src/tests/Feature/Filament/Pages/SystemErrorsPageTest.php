@@ -15,6 +15,7 @@ use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\SystemErrorModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\SystemErrors\SystemErrorDatabase;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\Testing\TestAction;
@@ -58,6 +59,20 @@ final class SystemErrorsPageTest extends TestCase
         $this->error();
         $this->error(['status' => SystemErrorStatus::Ignored]);
         $this->assertSame('1', SystemErrorsPage::getNavigationBadge());
+    }
+
+    public function test_a_count_that_fails_leaves_the_badge_out_and_the_menu_whole(): void
+    {
+        $this->error();
+        config(['database.connections.'.SystemErrorDatabase::CONNECTION => [
+            'driver' => 'sqlite',
+            'database' => '/nonexistent/dir/system-errors.sqlite',
+        ]]);
+
+        $this->assertNull(SystemErrorsPage::getNavigationBadge());
+
+        $this->actingAs($this->watcher);
+        $this->get('/admin')->assertOk()->assertSee('Errores');
     }
 
     public function test_it_needs_the_permission(): void

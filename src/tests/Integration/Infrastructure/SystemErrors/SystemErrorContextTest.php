@@ -38,6 +38,14 @@ final class SystemErrorContextTest extends TestCase
         $this->assertSame([SystemErrorContext::COMMAND, 'system-errors:notify'], $this->context()->current());
     }
 
+    public function test_a_web_request_never_takes_its_query_string_for_a_command(): void
+    {
+        // With register_argc_argv, PHP-FPM fills argv from the query string (`/?artisan+anything`)
+        $_SERVER['argv'] = ['artisan', 'anything'];
+
+        $this->assertNull((new SystemErrorContext($this->app->make('router'), 'fpm-fcgi'))->current());
+    }
+
     public function test_outside_artisan_there_is_no_command(): void
     {
         $_SERVER['argv'] = ['vendor/bin/phpunit', 'tests/Feature/Example.php'];
@@ -59,6 +67,6 @@ final class SystemErrorContextTest extends TestCase
 
     private function context(): SystemErrorContext
     {
-        return new SystemErrorContext($this->app->make('router'));
+        return new SystemErrorContext($this->app->make('router'), 'cli');
     }
 }

@@ -11,6 +11,7 @@ use App\Infrastructure\SystemErrors\DatabaseSystemErrorRecorder;
 use App\Infrastructure\SystemErrors\SystemErrorContext;
 use App\Infrastructure\SystemErrors\SystemErrorDatabase;
 use App\Infrastructure\SystemErrors\SystemErrorNotices;
+use App\Infrastructure\SystemErrors\SystemErrorPause;
 use App\Infrastructure\SystemErrors\SystemErrors;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Queue\Events\JobAttempted;
@@ -34,6 +35,10 @@ final class SystemErrorsServiceProvider extends ServiceProvider
         // already recording
         $this->app->singleton(SystemErrorContext::class);
         $this->app->singleton(SystemErrorDatabase::class);
+        // Tests keep the pause to their own process: a file would let one parallel process pause another
+        $this->app->singleton(SystemErrorPause::class, fn (): SystemErrorPause => new SystemErrorPause(
+            $this->app->runningUnitTests() ? null : $this->app->storagePath('framework/system-errors-paused'),
+        ));
         $this->app->singleton(SystemErrorRecorderInterface::class, DatabaseSystemErrorRecorder::class);
         $this->app->bind(SystemErrorsInterface::class, SystemErrors::class);
         $this->app->bind(SystemErrorNoticesInterface::class, SystemErrorNotices::class);

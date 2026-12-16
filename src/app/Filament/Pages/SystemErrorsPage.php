@@ -23,6 +23,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Throwable;
 
 /**
  * «Errores» (core#955): server errors grouped by fingerprint, with their module, how many times and
@@ -58,10 +59,13 @@ final class SystemErrorsPage extends Page implements HasTable
 
     public static function getNavigationBadge(): ?string
     {
-        // Drawn on every panel page: the errors' own connection is closed again at once
+        // Drawn on every panel page: the errors' own connection is closed again at once, and a count
+        // that fails (a table missing while deploying, a timeout) leaves the badge out, never the menu
         $database = app(SystemErrorDatabase::class);
         try {
             $open = SystemErrorModel::query()->where('status', SystemErrorStatus::Open->value)->count();
+        } catch (Throwable) {
+            return null;
         } finally {
             $database->release();
         }

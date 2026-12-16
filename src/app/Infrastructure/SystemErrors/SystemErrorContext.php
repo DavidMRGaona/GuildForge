@@ -35,8 +35,12 @@ final class SystemErrorContext
     /** @var WeakMap<Throwable, true> */
     private WeakMap $jobAttempts;
 
+    /**
+     * @param  string  $sapi  PHP_SAPI; outside the command line `argv` comes from the query string
+     */
     public function __construct(
         private readonly Router $router,
+        private readonly string $sapi = PHP_SAPI,
     ) {
         $this->jobAttempts = new WeakMap;
     }
@@ -85,6 +89,10 @@ final class SystemErrorContext
 
     private function command(): ?string
     {
+        if ($this->sapi !== 'cli') {
+            return null;
+        }
+
         $argv = $_SERVER['argv'] ?? null;
         if (! is_array($argv) || ! is_string($argv[0] ?? null) || basename($argv[0]) !== 'artisan') {
             return null;
