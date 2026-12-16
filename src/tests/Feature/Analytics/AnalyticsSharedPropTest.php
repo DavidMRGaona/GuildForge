@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Analytics;
 
+use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
+use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
@@ -58,6 +60,16 @@ final class AnalyticsSharedPropTest extends TestCase
         $this->assertNotContains('/*', $analytics['excludedPaths']);
         // Never the panel's website
         $this->assertStringNotContainsString(self::ANALYTICS_PANEL_WEBSITE_ID, (string) json_encode($analytics));
+    }
+
+    public function test_browser_errors_follow_their_own_setting(): void
+    {
+        $this->enableAnalytics();
+        $this->assertTrue($this->analytics($this->get('/'))['captureErrors'] ?? null);
+
+        app(AnalyticsSettingsServiceInterface::class)->save(new AnalyticsSettingsDTO(enabled: true, captureErrors: false));
+        $this->app->forgetScopedInstances();
+        $this->assertFalse($this->analytics($this->get('/'))['captureErrors'] ?? null);
     }
 
     public function test_nothing_without_the_installation(): void

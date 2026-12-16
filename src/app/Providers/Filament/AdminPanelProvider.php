@@ -57,6 +57,7 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Throwable;
 
@@ -477,9 +478,25 @@ class AdminPanelProvider extends PanelProvider
         try {
             $config = app(AnalyticsBrowserConfig::class)->forPanel(request());
 
-            return $config === null ? '' : view('filament.components.usage-analytics', ['config' => $config])->render();
+            if ($config === null) {
+                return '';
+            }
+
+            // The rules for browser errors are a built script; without the build, errors stay off
+            $config['errorFilterUrl'] = $config['captureErrors'] ? $this->usageErrorsScriptUrl() : null;
+
+            return view('filament.components.usage-analytics', ['config' => $config])->render();
         } catch (Throwable) {
             return '';
+        }
+    }
+
+    private function usageErrorsScriptUrl(): ?string
+    {
+        try {
+            return Vite::asset('resources/js/panel/usageErrors.ts');
+        } catch (Throwable) {
+            return null;
         }
     }
 

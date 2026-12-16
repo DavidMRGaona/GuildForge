@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Analytics;
 
+use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
+use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Pages\SiteSettings;
@@ -35,6 +37,33 @@ final class PanelUsageAnalyticsTest extends TestCase
         $this->assertStringContainsString('usageAnalyticsBeforeSend', $html);
         $this->assertStringContainsString(self::ANALYTICS_PANEL_WEBSITE_ID, $html);
         $this->assertStringNotContainsString(self::ANALYTICS_WEBSITE_ID, $html);
+    }
+
+    public function test_the_panel_reports_browser_errors_only_through_the_site_rules(): void
+    {
+        $this->enableAnalytics();
+        $admin = UserModel::factory()->admin()->create();
+
+        $html = (string) $this->actingAs($admin)->get('/admin')->assertOk()->getContent();
+        $config = $this->configOf($html);
+
+        $this->assertTrue($config['captureErrors'] ?? null);
+        // Errors only leave through the rules script; until it loads, none does
+        $this->assertStringContainsString("type === 'error'", $html);
+        $this->assertStringContainsString('usageAnalyticsCleanError', $html);
+        $this->assertStringContainsString("'data-errors'", $html);
+    }
+
+    public function test_the_panel_asks_for_no_error_capture_with_the_setting_off(): void
+    {
+        $this->enableAnalytics();
+        app(AnalyticsSettingsServiceInterface::class)->save(new AnalyticsSettingsDTO(enabled: true, measurePanel: true, captureErrors: false));
+        $admin = UserModel::factory()->admin()->create();
+
+        $config = $this->configOf((string) $this->actingAs($admin)->get('/admin')->assertOk()->getContent());
+
+        $this->assertFalse($config['captureErrors'] ?? null);
+        $this->assertNull($config['errorFilterUrl'] ?? null);
     }
 
     public function test_a_record_is_never_named_only_its_route(): void

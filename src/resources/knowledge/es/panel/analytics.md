@@ -5,7 +5,7 @@ summary: Mide qué partes de la web y del panel se usan con Umami, sin cookies y
 category: site-settings
 audience: panel
 order: 40
-keywords: [analítica, estadísticas, umami, visitas, uso, mapa de calor, heatmap, privacidad, no rastrear, seudónimo, medir el panel]
+keywords: [errores, fallos de javascript, analítica, estadísticas, umami, visitas, uso, mapa de calor, heatmap, privacidad, no rastrear, seudónimo, medir el panel]
 related: [core.panel.site-settings, core.panel.legal-pages]
 conditions:
   permissions:
@@ -19,6 +19,8 @@ La analítica de uso cuenta qué páginas se visitan y qué partes de la web y d
 ## Encenderla o apagarla
 
 **Medir el uso del sitio** viene apagado. Mientras esté apagado, la web no carga ningún script de Umami y no se envía nada. Enciéndelo y pulsa **Guardar**.
+
+**Registrar errores del navegador** viene encendido y solo cuenta con el interruptor de arriba encendido. Umami agrupa los fallos de JavaScript que ocurren en la web (y en el panel, si se mide) para saber cuántas veces pasan y en qué páginas. Más abajo se explica qué sale de cada error.
 
 **Medir también el panel** manda las visitas al panel a una web de Umami aparte, para que las del equipo no se mezclen con las del público. Necesita que la instalación tenga configurada esa segunda web.
 
@@ -36,7 +38,20 @@ Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia ca
 - Las direcciones de los perfiles públicos: todas cuentan como una sola página.
 - Nada mientras alguien está impersonando.
 - Nada de quien tiene activado **No rastrear** o el control global de privacidad en su navegador.
-- Ningún nombre, email, id de cuenta ni texto escrito por nadie.
+- Ningún nombre, email, id de cuenta ni texto escrito por nadie, tampoco en los errores.
+
+## Errores del navegador
+
+De cada error solo salen:
+
+- El tipo (`TypeError`, `ChunkLoadError`…).
+- Una frase fija si el mensaje es de una forma conocida («Cannot read properties of undefined»); si no, nada más que el tipo. **Nunca el texto del mensaje**, que podría llevar un email, un código o algo que escribió alguien.
+- El archivo del propio sitio, con línea y columna, sin nada de la dirección tras `?` ni `#`.
+- La página, el módulo y si quien miraba era invitado, miembro, socio o equipo.
+
+No se registran los errores de extensiones del navegador ni de scripts de otras webs, ni nada en las páginas que nunca se miden, mientras alguien impersona o si el navegador pide **No rastrear**.
+
+Para que un error en bucle no llene Umami, cada pestaña manda como mucho un informe del mismo error en la misma página cada 5 minutos y 20 en total. Umami no ve los errores que ocurren antes de cargar su script ni los de imágenes o archivos que no cargan.
 
 ## Mapas de calor
 
@@ -52,4 +67,4 @@ En esas páginas Umami graba dónde se pulsa y hasta dónde se baja, y guarda gr
 
 ## La política de privacidad
 
-Cuéntalo en tu política de privacidad, en **Sitio web** → **Páginas legales**: que la web mide su uso con estadísticas sin cookies, con un seudónimo que cambia cada día, que algunas páginas graban dónde se pulsa con los textos ocultos y que se respeta **No rastrear**.
+Cuéntalo en tu política de privacidad, en **Sitio web** → **Páginas legales**: que la web mide su uso con estadísticas sin cookies, con un seudónimo que cambia cada día, que algunas páginas graban dónde se pulsa con los textos ocultos, que se cuentan los errores de JavaScript sin el texto de sus mensajes y que se respeta **No rastrear**.

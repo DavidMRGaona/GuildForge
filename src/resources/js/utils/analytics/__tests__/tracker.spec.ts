@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalyticsSharedProps } from '@/types/analytics';
 import type { UmamiTracker } from '../tracker';
 import { setModulePageMapping } from '@/utils/resolveModulePage';
+import { resetErrorLimitsForTests } from '../errors';
 
 type Handler = (event: { detail: Record<string, unknown> }) => unknown;
 const handlers: Record<string, Handler[]> = {};
@@ -24,6 +25,7 @@ vi.mock(
 const {
     beforeSend,
     fullNavigation,
+    reportError,
     resetUsageAnalyticsForTests,
     startUsageAnalytics,
     trackedVisitsForTests,
@@ -45,6 +47,7 @@ const CONFIG: AnalyticsSharedProps = {
     pseudonym: 'a'.repeat(32),
     audience: 'member',
     recorderUrl: null,
+    captureErrors: true,
     excludedPaths: ['/perfil', '/mensajes/*'],
     groupedPaths: ['/miembros/*'],
 };
@@ -80,6 +83,18 @@ function fakeUmami(): void {
         },
         identify: (id: string, data?: Record<string, unknown>) =>
             emit('identify', { ...base(), id, data }),
+        captureException: (error: unknown) => {
+            const caught = error as Error;
+
+            return emit('error', {
+                website: CONFIG.websiteId,
+                name: caught.name,
+                message: caught.message,
+                stack: caught.stack ?? '',
+                handled: true,
+                url: '/stale',
+            });
+        },
     } as UmamiTracker;
 }
 
@@ -140,6 +155,7 @@ describe('usage analytics tracker', () => {
             delete handlers[key];
         }
         resetUsageAnalyticsForTests();
+        resetErrorLimitsForTests();
         setModulePageMapping({ Forum: 'forum' });
         fakeUmami();
         startUsageAnalytics();
@@ -854,6 +870,119 @@ describe('usage analytics tracker', () => {
                 })
             ).toBeUndefined();
             expect(assign).not.toHaveBeenCalled();
+        });
+    });
+    describe('browser errors', () => {
+        const ownStack = (): string =>
+            `TypeError: x\n    at render (${window.location.origin}/build/abc.js:10:20)`;
+
+        function uncaught(): Record<string, unknown> {
+            return {
+                website: CONFIG.websiteId,
+                name: 'TypeError',
+                message: "Cannot read properties of undefined (reading 'ana@example.org')",
+                stack: ownStack(),
+                handled: false,
+                url: '/stale?token=1',
+            };
+        }
+
+        it('asks Umami to capture errors only while the setting is on', async () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            await settle();
+            expect(scripts()[0]?.getAttribute('data-errors')).toBe('true');
+
+            resetUsageAnalyticsForTests();
+            document.head.innerHTML = '';
+            startUsageAnalytics();
+            navigate('/eventos', 'Events/Index', { ...CONFIG, captureErrors: false }, 'initial');
+            await settle();
+            expect(scripts()[0]?.getAttribute('data-errors')).toBe('false');
+        });
+
+        it('sends an error of a measured page reduced to type, shape and own frames', () => {
+            navigate('/foro/hilos?q=ana@example.org', 'Forum/Threads/Index', CONFIG, 'initial');
+
+            const result = beforeSend('error', uncaught());
+
+            expect(result).toMatchObject({
+                name: 'TypeError',
+                message: 'Cannot read properties of undefined',
+                stack: 'at /build/abc.js:10:20',
+                url: '/foro/hilos',
+                tags: { module: 'forum', page: 'Forum/Threads/Index', audience: 'member' },
+            });
+            expect(JSON.stringify(result)).not.toContain('ana@example.org');
+            expect(JSON.stringify(result)).not.toContain('token');
+        });
+
+        it('sends nothing with the setting off', () => {
+            navigate('/eventos', 'Events/Index', { ...CONFIG, captureErrors: false }, 'initial');
+
+            expect(beforeSend('error', uncaught())).toBe(false);
+        });
+
+        it('sends nothing on an excluded page, impersonating or without the switch', () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            // The server answers null for those: excluded page, impersonation, switch off
+            navigate('/perfil', 'Profile/Show', null);
+
+            expect(beforeSend('error', uncaught())).toBe(false);
+        });
+
+        it('sends nothing when the browser asks not to be tracked', () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            Object.defineProperty(navigator, 'doNotTrack', { value: '1', configurable: true });
+            try {
+                expect(beforeSend('error', uncaught())).toBe(false);
+            } finally {
+                Object.defineProperty(navigator, 'doNotTrack', { value: null, configurable: true });
+            }
+        });
+
+        it('keeps performance reports closed', () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+
+            expect(beforeSend('performance', uncaught())).toBe(false);
+        });
+
+        it('cuts a loop of the same error', () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+
+            expect(beforeSend('error', uncaught())).not.toBe(false);
+            expect(beforeSend('error', uncaught())).toBe(false);
+        });
+
+        it('reports an error code caught itself, even with no stack, through Umami', async () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            const error = new Error('typed by someone: ana@example.org');
+            error.stack = '';
+            reportError(error);
+            await settle();
+
+            expect(sent).toHaveLength(1);
+            expect(sent[0]?.type).toBe('error');
+            expect(sent[0]?.payload).toMatchObject({
+                name: 'Error',
+                message: 'Error',
+                url: '/eventos',
+            });
+            expect(JSON.stringify(sent)).not.toContain('ana@');
+        });
+
+        it('reports nothing from a page that is not measured or with the setting off', async () => {
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            await settle();
+            navigate('/perfil', 'Profile/Show', null);
+            sent.length = 0;
+
+            reportError(new Error('x'));
+            await settle();
+
+            expect(sent).toHaveLength(0);
         });
     });
 });

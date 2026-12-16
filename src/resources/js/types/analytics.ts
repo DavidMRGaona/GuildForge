@@ -16,6 +16,8 @@ export interface AnalyticsSharedProps {
     audience: AnalyticsAudience;
     /** Umami's session recorder, only on a page with a heatmap */
     recorderUrl: string | null;
+    /** Whether browser errors are reported (core#954); off, Umami's error capture never starts */
+    captureErrors: boolean;
     /** Paths never sent: `/perfil` exactly or `/mensajes/*` for everything below */
     excludedPaths: string[];
     /** Paths sent as their pattern (`/miembros/*`), so no single page is told apart */

@@ -3,6 +3,8 @@
  * the page an `analytics` prop and sends one visit per Inertia page, with the address already
  * cleaned (paths.ts), the Inertia component as its title (never the tab's) and, alongside it, a
  * `page` event with the page's module, component and audience (Umami keeps no data on a visit).
+ * Browser errors (core#954) go through the same barrier, reduced to a type, a fixed phrase and
+ * the site's own frames (errors.ts); `performance` stays closed.
  *
  * Nothing loads or leaves while the prop is null (off, excluded page, «do not track» asked,
  * impersonating) or the browser asks not to be tracked. `beforeSend` is the last barrier: only
@@ -18,6 +20,7 @@ import type { AnalyticsSharedProps, UsageEventData } from '@/types/analytics';
 import { getModuleForPage } from '@/utils/resolveModulePage';
 import { onHistoryPop } from '@/utils/historyPops';
 import { analyticsPath, analyticsReferrer } from './paths';
+import { cleanErrorPayload } from './errors';
 
 /** What Umami's tracker sends: the fields this code reads or writes */
 export interface UmamiPayload {
@@ -34,6 +37,8 @@ export interface UmamiTracker {
     track(payload: (props: UmamiPayload) => UmamiPayload): Promise<unknown> | void;
     track(name: string, data?: Record<string, unknown>): Promise<unknown> | void;
     identify(id: string, data?: Record<string, unknown>): Promise<unknown> | void;
+    /** Present while the script was loaded with `data-errors` */
+    captureException?(error: unknown, options?: Record<string, unknown>): Promise<unknown> | void;
 }
 
 declare global {
@@ -116,6 +121,8 @@ const MAX_TRACKED_VISITS = 50;
 /** The next page is the first of this document: its referrer is the document's */
 let firstOfDocument = true;
 let started = false;
+/** An error being reported by code (Vue's handler): it may have no stack to show */
+let explicitCapture = false;
 
 /**
  * Where a page comes from: the server (initial, visit, replace) or the browser (history: Back and
@@ -163,6 +170,15 @@ function cleanData(data: unknown): Record<string, string | number | boolean> | u
  */
 export function beforeSend(type: string, payload: UmamiPayload): UmamiPayload | false {
     const page = sending ?? current;
+
+    if (type === 'error') {
+        return page === null || config === null || !config.captureErrors || browserAsksNotToTrack()
+            ? false
+            : cleanErrorPayload(payload, page, {
+                  origin: window.location.origin,
+                  explicit: explicitCapture,
+              });
+    }
 
     if ((type !== 'event' && type !== 'identify') || page === null || config === null) {
         return false;
@@ -227,6 +243,8 @@ function load(settings: AnalyticsSharedProps): Promise<UmamiTracker | null> {
             'data-exclude-hash': 'true',
             'data-domains': settings.domain,
             'data-before-send': BEFORE_SEND_NAME,
+            // Umami's own capture of uncaught errors and unhandled rejections (core#954)
+            'data-errors': settings.captureErrors ? 'true' : 'false',
         });
         script.addEventListener('load', () => resolve(window.umami ?? null));
         // Blocked or unreachable: nothing is measured and nothing breaks
@@ -630,6 +648,35 @@ export function recordUsage(name: string, data: UsageEventData): void {
         .catch(() => undefined);
 }
 
+/**
+ * Reports an error somebody caught but did not handle (Vue's handler, a component that drops
+ * itself): through Umami's own capture, so it passes the same barrier. Does nothing while the page
+ * is not measured, errors are off or Umami cannot load.
+ */
+export function reportError(error: unknown): void {
+    const page = current;
+    const loading = tracker;
+    if (page === null || loading === null || config === null || !config.captureErrors) {
+        return;
+    }
+
+    void loading
+        .then((umami) => {
+            if (umami?.captureException === undefined) {
+                return;
+            }
+
+            explicitCapture = true;
+            try {
+                // The barrier runs while this call builds the payload
+                void from(page, () => umami.captureException?.(error));
+            } finally {
+                explicitCapture = false;
+            }
+        })
+        .catch(() => undefined);
+}
+
 /** Back to the first load: for tests */
 export function resetUsageAnalyticsForTests(): void {
     config = null;
@@ -647,5 +694,6 @@ export function resetUsageAnalyticsForTests(): void {
     navigatedVisits.clear();
     serverVisits.clear();
     shownComponent = null;
+    explicitCapture = false;
     delete window[BEFORE_SEND_NAME];
 }

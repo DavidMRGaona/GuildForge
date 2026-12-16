@@ -50,6 +50,7 @@ final class AnalyticsSettingsService implements AnalyticsSettingsServiceInterfac
             enabled: $this->settings->get(self::ENABLED_KEY) === '1',
             measurePanel: $this->settings->get(self::MEASURE_PANEL_KEY, '1') !== '0',
             heatmapPaths: is_string($paths) ? $this->paths($paths) : null,
+            captureErrors: $this->settings->get(self::CAPTURE_ERRORS_KEY, '1') !== '0',
         );
     }
 
@@ -57,6 +58,7 @@ final class AnalyticsSettingsService implements AnalyticsSettingsServiceInterfac
     {
         $this->settings->set(self::ENABLED_KEY, $settings->enabled ? '1' : '0');
         $this->settings->set(self::MEASURE_PANEL_KEY, $settings->measurePanel ? '1' : '0');
+        $this->settings->set(self::CAPTURE_ERRORS_KEY, $settings->captureErrors ? '1' : '0');
 
         if ($settings->heatmapPaths !== null) {
             $this->settings->set(self::HEATMAP_PATHS_KEY, implode("\n", $this->paths(implode("\n", $settings->heatmapPaths))));

@@ -22,6 +22,8 @@ export default defineConfig({
                 'resources/js/app.ts',
                 // The service worker, served at /sw.js by the site (ViteServiceWorkerScript, core#802)
                 'resources/js/serviceWorker/sw.ts',
+                // The panel's browser error rules, imported by its analytics script (core#954)
+                'resources/js/panel/usageErrors.ts',
                 // The public frontend API, one entry each for the module import map
                 ...Object.values(publicApi.packages),
                 ...Object.values(publicApi.entries),

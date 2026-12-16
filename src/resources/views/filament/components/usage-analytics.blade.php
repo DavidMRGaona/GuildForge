@@ -11,6 +11,19 @@
         // The last barrier: only visits, events and identify calls, always with this page's address
         // and title; another page of the site is never named as a referrer, another site by its origin
         window.usageAnalyticsBeforeSend = (type, payload) => {
+            // Errors (core#954) only through the rules of the site's own frames and fixed phrases
+            // (utils/analytics/errors.ts); until they load, or with the setting off, none leaves
+            if (type === 'error') {
+                return config.captureErrors && typeof window.usageAnalyticsCleanError === 'function'
+                    ? window.usageAnalyticsCleanError(payload, {
+                        path: config.url,
+                        component: config.page,
+                        module: config.module,
+                        audience: config.audience,
+                    })
+                    : false;
+            }
+
             if (type !== 'event' && type !== 'identify') {
                 return false;
             }
@@ -28,6 +41,7 @@
             return { ...payload, url: config.url, referrer, title: config.page };
         };
 
+        const start = (errors) => {
         const script = document.createElement('script');
         script.src = config.scriptUrl;
         script.defer = true;
@@ -40,6 +54,7 @@
             'data-exclude-hash': 'true',
             'data-domains': config.domain,
             'data-before-send': 'usageAnalyticsBeforeSend',
+            'data-errors': errors ? 'true' : 'false',
         };
         for (const [name, value] of Object.entries(attributes)) {
             script.setAttribute(name, value);
@@ -63,5 +78,16 @@
         });
 
         document.head.appendChild(script);
+        };
+
+        // The error rules load first: Umami captures errors from the moment it runs
+        if (config.captureErrors && config.errorFilterUrl) {
+            import(config.errorFilterUrl).then(
+                () => start(typeof window.usageAnalyticsCleanError === 'function'),
+                () => start(false),
+            );
+        } else {
+            start(false);
+        }
     })();
 </script>

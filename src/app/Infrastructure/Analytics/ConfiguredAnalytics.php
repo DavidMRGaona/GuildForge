@@ -109,6 +109,13 @@ final readonly class ConfiguredAnalytics implements AnalyticsConfigurationInterf
         return $settings?->enabled === true && $settings->measurePanel;
     }
 
+    public function capturesErrors(bool $panel): bool
+    {
+        $measured = $panel ? $this->measuresPanel() : $this->enabled();
+
+        return $measured && $this->settings()?->captureErrors === true;
+    }
+
     public function heatmapPaths(): array
     {
         $installation = $this->installation();

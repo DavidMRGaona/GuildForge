@@ -73,6 +73,11 @@ final class AnalyticsContentSecurityPolicyTest extends TestCase
                 throw new RuntimeException('unavailable');
             }
 
+            public function capturesErrors(bool $panel): bool
+            {
+                throw new RuntimeException('unavailable');
+            }
+
             public function heatmapPaths(): array
             {
                 throw new RuntimeException('unavailable');
