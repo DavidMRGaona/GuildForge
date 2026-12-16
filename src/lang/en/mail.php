@@ -49,6 +49,10 @@ return [
                 'label' => 'Reported private messages',
                 'description' => 'Notice when somebody reports a private message. By mail, only the first report of each message.',
             ],
+            'system_errors' => [
+                'label' => 'Server errors',
+                'description' => 'A notice when a new server error appears or one marked as resolved comes back, and a daily summary of those still happening. Never with the error\'s text.',
+            ],
             'site_news' => [
                 'label' => 'New events, articles and galleries',
                 'description' => 'Notice on the site when a new event, article or gallery is published. In the bell only, never by mail.',

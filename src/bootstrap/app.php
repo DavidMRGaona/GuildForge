@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Application\SystemErrors\Services\SystemErrorRecorderInterface;
 use App\Http\Middleware\AllowCameraOnThisPage;
 use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\BlockBotsMiddleware;
@@ -82,6 +83,17 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // A wrong password sends the form back with its input flashed to the session: a code (also a
         // valid recovery code) typed next to it must not be kept there (two-factor, core#769)
         $exceptions->dontFlash(['code']);
+
+        // Server errors grouped by fingerprint, for the panel's «Errores» page and its notices
+        // (core#955). Only what the handler logs gets here (no validation, 404, 403...); the log line
+        // is written all the same, and the recorder never throws
+        $exceptions->report(static function (Throwable $exception): void {
+            try {
+                app(SystemErrorRecorderInterface::class)->reported($exception);
+            } catch (Throwable) {
+                // An exception before the providers registered: the log keeps it
+            }
+        });
 
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request): bool => $request->is('api/*') || $request->expectsJson(),

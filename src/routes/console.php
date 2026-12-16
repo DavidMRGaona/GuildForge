@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\SystemErrors\SystemErrorRules;
 use App\Infrastructure\Updates\Jobs\CheckModuleUpdatesJob;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -61,6 +62,23 @@ Schedule::command('web-push:prune')
 
 // Notification centre (core#491): read notices go after 90 days and unread ones after 180
 Schedule::command('site-notifications:prune')
+    ->daily()
+    ->withoutOverlapping();
+
+// Server errors (core#955): the request or job that failed only writes the error; this tells about new
+// ones and resolved ones that came back, with an hourly limit
+Schedule::command('system-errors:notify')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
+// Server errors (core#955): one summary a day of the open ones that happened again, at the display zone's hour
+Schedule::command('system-errors:summarize')
+    ->dailyAt(SystemErrorRules::SUMMARY_TIME)
+    ->timezone((string) config('app.display_timezone'))
+    ->withoutOverlapping();
+
+// Server errors (core#955): resolved or ignored ones not seen for 90 days go
+Schedule::command('system-errors:prune')
     ->daily()
     ->withoutOverlapping();
 

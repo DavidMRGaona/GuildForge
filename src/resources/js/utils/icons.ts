@@ -199,6 +199,7 @@ export const siteNotificationIconMap: Record<string, Component> = {
     'message-square': MessageSquare,
     quote: Quote,
     'thumbs-up': ThumbsUp,
+    'triangle-alert': TriangleAlert,
     'user-plus': UserPlus,
     vote: Vote,
 };

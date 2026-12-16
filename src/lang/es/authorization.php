@@ -48,6 +48,7 @@ return [
         'messages' => 'Mensajes privados',
         'bots' => 'Bots',
         'analytics' => 'Analítica',
+        'system_errors' => 'Errores del servidor',
     ],
 
     'actions' => [
@@ -178,9 +179,15 @@ return [
         'analytics' => [
             'configure' => 'Configurar la analítica de uso',
         ],
+        'system_errors' => [
+            'view' => 'Ver los errores del servidor y recibir sus avisos',
+        ],
     ],
 
     'permission_descriptions' => [
+        'system_errors' => [
+            'view' => 'Ver la página «Errores» del panel (qué falla, cuántas veces y en qué módulo, nunca el texto del error), marcarlos como resueltos o ignorarlos, y recibir el aviso de cada error nuevo.',
+        ],
         'messages' => [
             'moderate' => 'Ver la copia de los mensajes privados denunciados, ocultarlos y retirar los mensajes privados a una cuenta. Nunca da acceso a las conversaciones.',
         ],

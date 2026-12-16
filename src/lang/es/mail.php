@@ -49,6 +49,10 @@ return [
                 'label' => 'Mensajes privados denunciados',
                 'description' => 'Aviso cuando alguien denuncia un mensaje privado. Por correo, solo la primera denuncia de cada mensaje.',
             ],
+            'system_errors' => [
+                'label' => 'Errores del servidor',
+                'description' => 'Aviso cuando aparece un error nuevo en el servidor o vuelve uno marcado como resuelto, y un resumen al día de los que siguen ocurriendo. Nunca lleva el texto del error.',
+            ],
             'site_news' => [
                 'label' => 'Eventos, artículos y galerías nuevos',
                 'description' => 'Aviso en la web cuando se publica un evento, un artículo o una galería nuevos. Solo en la campana, nunca por correo.',
