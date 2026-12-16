@@ -18,6 +18,7 @@ use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
+use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Images\AvatarPath;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -187,7 +188,7 @@ final class BotsPage extends Page implements HasTable
                     ->helperText(__('filament.bots.fields.name_help')),
                 FileUpload::make('avatar_public_id')
                     ->label(__('filament.bots.fields.avatar'))
-                    ->image()
+                    ->tap(ImageUploads::images(...))
                     ->avatar()
                     ->disk('images')
                     ->directory(static fn (): string => BotEditorInterface::AVATAR_FOLDER.now()->format('Y/m'))

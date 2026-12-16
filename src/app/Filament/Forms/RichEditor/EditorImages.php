@@ -7,6 +7,7 @@ namespace App\Filament\Forms\RichEditor;
 use App\Application\Content\Services\EditorImageUrlsInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Content\ValueObjects\EditorImageFolder;
+use App\Domain\Media\UploadedImageFormats;
 use Filament\Forms\Components\RichEditor;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -21,7 +22,7 @@ final class EditorImages
     public const string DISK = 'images';
 
     /** No SVG: it can carry scripts */
-    public const array ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    public const array ACCEPTED_TYPES = UploadedImageFormats::IMAGES;
 
     /** Kilobytes, as the featured images */
     public const int MAX_SIZE = 2048;

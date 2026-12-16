@@ -26,11 +26,13 @@ final readonly class MediaPickerCriteria
         'image/svg+xml' => ['svg'],
         'image/x-icon' => ['ico'],
         'image/vnd.microsoft.icon' => ['ico'],
-        'image/avif' => ['avif'],
     ];
 
-    /** What a field that takes any image accepts: web raster formats, never a PDF, PSD or SVG kept as an image */
-    private const array ANY_IMAGE = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'];
+    /**
+     * What a field that takes any image accepts: the formats an upload there takes (core#968), never a PDF,
+     * PSD or SVG kept as an image, nor an AVIF, HEIC or TIFF the site could not clean
+     */
+    private const array ANY_IMAGE = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
 
     /**
      * @param  list<string>|null  $formats  null for no restriction (only when built by hand)

@@ -111,6 +111,7 @@ use App\Domain\Repositories\PhotoRepositoryInterface;
 use App\Domain\Repositories\SlugRedirectRepositoryInterface;
 use App\Domain\Repositories\UserRepositoryInterface;
 use App\Domain\TwoFactor\TwoFactorChallengeRule;
+use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSelects;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
 use App\Infrastructure\Calendar\Export\AddToCalendarLinksFactory;
@@ -766,6 +767,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->preserveFilamentV3Defaults();
         $this->centreIconColumns();
+        $this->refuseImagesTheSiteCannotClean();
         PanelSelects::apply();
         $this->showFilamentDatesInDisplayTimezone();
         $this->keepSentenceCaseInBulkDeleteHeadings();
@@ -809,6 +811,16 @@ class AppServiceProvider extends ServiceProvider
         FileUpload::configureUsing(fn (FileUpload $upload): FileUpload => $upload->visibility('public'));
         ImageColumn::configureUsing(fn (ImageColumn $column): ImageColumn => $column->visibility('public'));
         ImageEntry::configureUsing(fn (ImageEntry $entry): ImageEntry => $entry->visibility('public'));
+    }
+
+    /**
+     * Fields that take any image (`FileUpload::image()`, as modules write them) refuse the formats whose
+     * metadata the site cannot remove, HEIC, AVIF, TIFF and BMP among them (core#968). Core fields say
+     * what they take through ImageUploads.
+     */
+    private function refuseImagesTheSiteCannotClean(): void
+    {
+        FileUpload::configureUsing(fn (FileUpload $upload): FileUpload => ImageUploads::guard($upload));
     }
 
     /**

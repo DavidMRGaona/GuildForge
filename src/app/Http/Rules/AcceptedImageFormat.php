@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Rules;
+
+use App\Domain\Media\UploadedImageFormats;
+use Closure;
+use finfo;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Http\UploadedFile;
+use SplFileInfo;
+use Throwable;
+
+/**
+ * An uploaded image in one of the formats the site can clean (core#968, UploadedImageFormats). The type
+ * is read from the file's bytes, never from its name or the type the browser claims, so a HEIC photo
+ * named «foto.jpg» is refused all the same, with a message naming the formats taken.
+ *
+ * With $onlyImages a file that is not an image at all is left to the field's other rules: that is how
+ * the panel guards fields that take any image (`FileUpload::image()`) without touching other uploads.
+ */
+final readonly class AcceptedImageFormat implements ValidationRule
+{
+    /** What a type detector answers for an SVG it cannot tell from other XML or text */
+    private const array INCONCLUSIVE_TEXT_TYPES = ['text/plain', 'text/xml', 'application/xml', 'text/html'];
+
+    /**
+     * @param  list<string>  $formats  one of the UploadedImageFormats lists
+     */
+    public function __construct(
+        private array $formats = UploadedImageFormats::IMAGES,
+        private bool $onlyImages = false,
+    ) {}
+
+    public function validate(string $attribute, mixed $value, Closure $fail): void
+    {
+        $type = $value instanceof SplFileInfo ? $this->typeOf($value) : null;
+
+        if ($this->onlyImages && ($type === null || ! str_starts_with($type, 'image/'))) {
+            return;
+        }
+
+        if ($type === null || ! UploadedImageFormats::accepts($this->formats, $type)) {
+            $fail(self::message($this->formats));
+        }
+    }
+
+    /**
+     * The message for an image in another format: which formats are taken.
+     *
+     * @param  list<string>  $formats
+     */
+    public static function message(array $formats): string
+    {
+        return __('validation.image_format', ['formats' => implode(', ', UploadedImageFormats::names($formats))]);
+    }
+
+    /**
+     * The MIME type of the file's bytes; null when it cannot be read.
+     */
+    private function typeOf(SplFileInfo $file): ?string
+    {
+        $path = $file->getRealPath();
+
+        if (is_string($path) && is_file($path) && is_readable($path)) {
+            $type = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+
+            return is_string($type) ? $this->refined(strtolower($type), $path) : null;
+        }
+
+        // A file on a remote disk (Livewire's temporary uploads may live there): its disk reads the type
+        // from its contents too
+        if ($file instanceof UploadedFile) {
+            try {
+                return strtolower((string) $file->getMimeType());
+            } catch (Throwable) {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * An SVG with a comment or a doctype first may be read as plain XML or text: it is still an SVG,
+     * taken only where SVG is.
+     */
+    private function refined(string $type, string $path): string
+    {
+        if (! in_array($type, self::INCONCLUSIVE_TEXT_TYPES, true)) {
+            return $type;
+        }
+
+        $start = (string) file_get_contents($path, length: 4096);
+
+        return preg_match('/<svg[\s>]/i', $start) === 1 ? 'image/svg+xml' : $type;
+    }
+}

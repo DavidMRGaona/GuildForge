@@ -151,7 +151,7 @@ function uploadAvatar(): void {
                 <input
                     ref="fileInputRef"
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     class="sr-only"
                     @change="handleAvatarChange"
                 />

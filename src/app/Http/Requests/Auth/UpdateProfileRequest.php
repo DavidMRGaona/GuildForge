@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Auth;
 
+use App\Domain\Media\UploadedImageFormats;
 use App\Domain\Profiles\PublicName;
+use App\Http\Rules\AcceptedImageFormat;
 use App\Http\Rules\PublicNameIsFilled;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,7 +40,8 @@ final class UpdateProfileRequest extends FormRequest
                 'max:255',
                 Rule::unique('users', 'email')->ignore($this->user()?->id),
             ],
-            'avatar' => ['nullable', 'image', 'max:2048'],
+            // Read from the bytes: only formats whose metadata the site removes, plus GIF (core#968)
+            'avatar' => ['nullable', 'file', new AcceptedImageFormat(UploadedImageFormats::IMAGES), 'max:2048'],
         ];
     }
 }

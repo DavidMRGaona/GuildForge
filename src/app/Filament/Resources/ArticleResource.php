@@ -8,6 +8,7 @@ use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\MediaLibraryPicker;
+use App\Filament\Forms\ImageUploads;
 use App\Filament\Forms\RichEditor\EditorImages;
 use App\Filament\Proposals\ProposalReviewPanel;
 use App\Filament\Resources\ArticleResource\Pages\CreateArticle;
@@ -108,7 +109,7 @@ class ArticleResource extends BaseResource
                 MediaLibraryPicker::attachTo(
                     FileUpload::make('featured_image_public_id')
                         ->label(__('Imagen destacada'))
-                        ->image()
+                        ->tap(ImageUploads::images(...))
                         ->disk('images')
                         ->directory(fn (): string => 'articles/'.now()->format('Y/m'))
                         ->getUploadedFileNameForStorageUsing(

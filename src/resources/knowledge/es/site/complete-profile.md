@@ -40,7 +40,9 @@ Hasta que lo elijas, no puedes usar las páginas de tu cuenta, pero sí ver la w
 3. Se sube sola. Verás el aviso «Avatar actualizado correctamente».
 
 > [!TIP]
-> La imagen puede pesar 2 MB como mucho. Se muestra recortada en un círculo, así que centra la cara.
+> La imagen puede pesar 2 MB como mucho y tiene que ser JPEG, PNG, WebP o GIF. Se muestra recortada en un círculo, así que centra la cara.
+
+Las fotos HEIC, AVIF, TIFF o BMP no se admiten, porque guardan datos como el lugar donde se hicieron. Desde el móvil no notarás nada: el navegador las convierte a JPEG al subirlas. Si la foto está en un ordenador, guárdala antes como JPEG o PNG.
 
 Si la web tiene más secciones, tus ajustes pueden tener más pestañas. En el móvil están arriba; en el ordenador, en la columna de la izquierda.
 
