@@ -26,10 +26,14 @@ final readonly class AcceptedImageFormat implements ValidationRule
     private const array INCONCLUSIVE_TEXT_TYPES = ['text/plain', 'text/xml', 'application/xml'];
 
     /**
-     * An SVG document: an optional byte order mark, XML prolog, processing instructions, comments and
-     * doctype (with its internal subset), then the root element `svg`
+     * An SVG document: an optional UTF-8 byte order mark, XML prolog, processing instructions, comments
+     * and doctype (with its internal subset), then the root element `svg`. Read as bytes, never as UTF-8:
+     * the document may be in another encoding, or cut in the middle of a character by the read
      */
-    private const string SVG_ROOT = '/\A(?:\x{FEFF})?(?:\s+|<\?.*?\?>|<!--.*?-->|<!DOCTYPE\s[^\[>]*(?:\[.*?\])?\s*>)*<svg[\s>\/]/su';
+    private const string SVG_ROOT = '/\A(?:\xEF\xBB\xBF)?(?:\s+|<\?.*?\?>|<!--.*?-->|<!DOCTYPE\s[^\[>]*(?:\[.*?\])?\s*>)*<svg[\s>\/]/s';
+
+    /** Bytes read to find the root element */
+    private const int SVG_READ_BYTES = 65536;
 
     /**
      * @param  list<string>  $formats  one of the UploadedImageFormats lists
@@ -41,9 +45,14 @@ final readonly class AcceptedImageFormat implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        $type = $value instanceof SplFileInfo ? $this->typeOf($value) : null;
+        $path = $value instanceof SplFileInfo ? $this->readablePathOf($value) : null;
+        $detected = $value instanceof SplFileInfo ? $this->typeOf($value, $path) : null;
+        $type = $detected !== null && $path !== null ? $this->refined($detected, $path) : $detected;
 
-        if ($this->onlyImages && ($type === null || ! str_starts_with($type, 'image/'))) {
+        // A file a detector calls SVG but that is not one is refused even where other files are left alone
+        $notAnImage = $type === null || (! str_starts_with($type, 'image/') && $detected !== 'image/svg+xml');
+
+        if ($this->onlyImages && $notAnImage) {
             return;
         }
 
@@ -59,20 +68,30 @@ final readonly class AcceptedImageFormat implements ValidationRule
      */
     public static function message(array $formats): string
     {
-        return __('validation.image_format', ['formats' => implode(', ', UploadedImageFormats::names($formats))]);
+        $names = UploadedImageFormats::names($formats);
+
+        // A field whose list holds no format the site cleans (only HEIC, say) takes no image at all
+        return $names === []
+            ? __('validation.image_format_none')
+            : __('validation.image_format', ['formats' => implode(', ', $names)]);
+    }
+
+    private function readablePathOf(SplFileInfo $file): ?string
+    {
+        $path = $file->getRealPath();
+
+        return is_string($path) && is_file($path) && is_readable($path) ? $path : null;
     }
 
     /**
      * The MIME type of the file's bytes; null when it cannot be read.
      */
-    private function typeOf(SplFileInfo $file): ?string
+    private function typeOf(SplFileInfo $file, ?string $path): ?string
     {
-        $path = $file->getRealPath();
-
-        if (is_string($path) && is_file($path) && is_readable($path)) {
+        if ($path !== null) {
             $type = (new finfo(FILEINFO_MIME_TYPE))->file($path);
 
-            return is_string($type) ? $this->refined(strtolower($type), $path) : null;
+            return is_string($type) ? strtolower($type) : null;
         }
 
         // A file on a remote disk (Livewire's temporary uploads may live there): its disk reads the type
@@ -101,10 +120,16 @@ final readonly class AcceptedImageFormat implements ValidationRule
             return $type;
         }
 
-        $start = (string) file_get_contents($path, length: 65536);
+        $start = (string) file_get_contents($path, length: self::SVG_READ_BYTES);
+        $isSvg = preg_match(self::SVG_ROOT, $start);
 
-        if (preg_match(self::SVG_ROOT, $start) === 1) {
+        if ($isSvg === 1) {
             return 'image/svg+xml';
+        }
+
+        // The expression could not run (backtracking limit): the detector's answer stands
+        if ($isSvg === false) {
+            return $type;
         }
 
         return $claimsSvg ? 'application/xml' : $type;

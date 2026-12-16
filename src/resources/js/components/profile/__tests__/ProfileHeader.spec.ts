@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { reactive } from 'vue';
 import { createI18n } from 'vue-i18n';
@@ -118,6 +118,10 @@ describe('ProfileHeader', () => {
         [{}, es.auth.profile.avatarError],
     ])('shows why the photo was refused (%o)', async (errors, shown) => {
         forms.created.length = 0;
+        const createObjectURL = URL.createObjectURL;
+        onTestFinished(() => {
+            URL.createObjectURL = createObjectURL;
+        });
         const { notifications, clearAll } = useNotifications();
         clearAll();
         const wrapper = mountHeader(OWN_PATH);

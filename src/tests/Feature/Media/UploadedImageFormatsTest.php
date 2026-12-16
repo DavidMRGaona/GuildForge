@@ -295,6 +295,29 @@ final class UploadedImageFormatsTest extends TestCase
             ->assertSee($this->message('PNG, SVG'));
     }
 
+    public function test_a_module_field_with_its_own_list_names_that_list_whatever_rule_refuses(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        // Not an image: only Filament's own rule refuses it, with the message image() set before the list
+        Livewire::test(ImageUploadFixturePage::class)
+            ->fillForm(['logo' => [$this->panelUpload('%PDF-1.4', 'logo.pdf')]])
+            ->call('save')
+            ->assertHasFormErrors(['logo'])
+            ->assertSee($this->message('PNG, SVG'))
+            ->assertDontSee($this->message('JPEG, PNG, WebP, GIF'));
+    }
+
+    public function test_xml_that_only_holds_an_svg_is_refused_as_a_logo(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(ImageUploadFixturePage::class)
+            ->fillForm(['logo' => [$this->panelUpload('<?xml version="1.0"?><feed><svg/></feed>', 'logo.svg')]])
+            ->call('save')
+            ->assertHasFormErrors(['logo']);
+    }
+
     /**
      * iOS Safari hands the page a JPEG instead of the camera's HEIC only when the field names the types it
      * takes: the browser is told the concrete list, never `image/*` (core#968).
@@ -309,7 +332,12 @@ final class UploadedImageFormatsTest extends TestCase
         foreach ([$event, $module] as $html) {
             $this->assertStringContainsString('fileUploadFormComponent', $html);
             $this->assertStringNotContainsString($this->acceptedTypesScript(['image/*']), $html);
-            $this->assertStringNotContainsString('heic', $html);
+            preg_match_all('/acceptedFileTypes: [^\n]*/', $html, $accepted);
+            $this->assertNotEmpty($accepted[0]);
+
+            foreach ($accepted[0] as $line) {
+                $this->assertStringNotContainsString('heic', $line);
+            }
         }
 
         $this->assertStringContainsString($this->acceptedTypesScript(UploadedImageFormats::IMAGES), $event);

@@ -28,14 +28,25 @@ final class ImageUploadsTest extends TestCase
         $messages = (fn (): array => $this->validationMessages)->call($field);
 
         $this->assertSame($tampered, $messages['tampered'] ?? null);
-        $this->assertSame(__('validation.image_format', ['formats' => 'JPEG, PNG, WebP, GIF']), $messages['mimetypes'] ?? null);
+        // Its own message is read when validating too, with the field's list at that moment
+        $this->assertSame(__('validation.image_format', ['formats' => 'JPEG, PNG, WebP, GIF']), $field->evaluate($messages['mimetypes'] ?? null));
+        $field->acceptedFileTypes(['image/png', 'image/svg+xml']);
+        $this->assertSame(__('validation.image_format', ['formats' => 'PNG, SVG']), $field->evaluate($messages['mimetypes'] ?? null));
     }
 
+    /**
+     * Built without the container, a FileUpload is Filament's own, whose avatar() asks for any image again:
+     * the formats only hold when set after it, which is why core fields set them last.
+     */
     public function test_avatar_asks_for_any_image_so_the_formats_go_after_it(): void
     {
-        $field = FileUpload::make('avatar')->avatar()->tap(ImageUploads::images(...));
+        $this->assertSame(['image/*'], (new FileUpload('avatar'))->tap(ImageUploads::images(...))->avatar()->getAcceptedFileTypes());
+        $this->assertSame(UploadedImageFormats::IMAGES, (new FileUpload('avatar'))->avatar()->tap(ImageUploads::images(...))->getAcceptedFileTypes());
+    }
 
-        $this->assertSame(UploadedImageFormats::IMAGES, $field->getAcceptedFileTypes());
+    public function test_under_the_cores_binding_avatar_names_the_concrete_formats_anyway(): void
+    {
+        $this->assertSame(UploadedImageFormats::IMAGES, FileUpload::make('avatar')->avatar()->getAcceptedFileTypes());
     }
 
     public function test_a_fields_own_list_is_kept_within_what_the_site_cleans(): void

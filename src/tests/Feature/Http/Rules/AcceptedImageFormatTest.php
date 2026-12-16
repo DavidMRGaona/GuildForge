@@ -59,6 +59,40 @@ final class AcceptedImageFormatTest extends TestCase
         ];
     }
 
+    /**
+     * Read as bytes: neither the encoding of an SVG nor a character cut by the 64 KB read decides.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function svgsInOtherEncodings(): array
+    {
+        $head = '<?xml version="1.0" encoding="UTF-8"?>'."\n".'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><desc>';
+        // «ó» takes two bytes: the first one is the last byte read
+        $filler = str_repeat('a', 65535 - strlen($head));
+
+        return [
+            'UTF-8 longer than the read, a character cut at its end' => [$head.$filler.'ó'.str_repeat('é', 100).'</desc></svg>'],
+            'ISO-8859-1 with accents' => ['<?xml version="1.0" encoding="ISO-8859-1"?>'."\n".'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><title>Asociaci'."\xF3".'n de rol</title></svg>'],
+        ];
+    }
+
+    #[DataProvider('svgsInOtherEncodings')]
+    public function test_an_svg_in_any_encoding_is_taken_where_svg_is(string $contents): void
+    {
+        $this->assertTrue($this->passes($contents, UploadedImageFormats::LOGOS));
+    }
+
+    public function test_xml_a_detector_calls_svg_is_refused_even_where_other_files_are_left_alone(): void
+    {
+        $this->assertFalse($this->passes('<?xml version="1.0"?><feed><svg/></feed>', UploadedImageFormats::LOGOS, onlyImages: true));
+    }
+
+    public function test_a_field_that_takes_no_image_the_site_cleans_says_so(): void
+    {
+        $this->assertSame(__('validation.image_format_none'), AcceptedImageFormat::message([]));
+        $this->assertFalse($this->passes(ImageFixtures::jpeg(), []));
+    }
+
     #[DataProvider('svgs')]
     public function test_an_svg_is_taken_where_svg_is(string $contents): void
     {
