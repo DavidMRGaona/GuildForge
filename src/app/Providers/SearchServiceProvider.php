@@ -22,10 +22,13 @@ use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\GalleryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\PhotoModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\Search\Index\NullSearchIndexWriter;
 use App\Infrastructure\Search\Index\ScoutSearchIndexWriter;
 use App\Infrastructure\Search\Index\SearchIndexWriterInterface;
 use App\Infrastructure\Search\Listeners\SyncSearchOnModuleChange;
+use App\Infrastructure\Search\Observers\ProfileAccountSearchObserver;
 use App\Infrastructure\Search\Observers\RefreshSearchDocumentObserver;
 use App\Infrastructure\Search\Persistence\Eloquent\Models\SearchDocumentModel;
 use App\Infrastructure\Search\Persistence\SearchDocumentStore;
@@ -40,6 +43,7 @@ use App\Infrastructure\Search\Services\SearchMetricsService;
 use App\Infrastructure\Search\Sources\ArticleSearchSource;
 use App\Infrastructure\Search\Sources\EventSearchSource;
 use App\Infrastructure\Search\Sources\GallerySearchSource;
+use App\Infrastructure\Search\Sources\ProfileSearchSource;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
@@ -87,6 +91,7 @@ final class SearchServiceProvider extends ServiceProvider
             EventSearchSource::class,
             ArticleSearchSource::class,
             GallerySearchSource::class,
+            ProfileSearchSource::class,
         ]);
 
         // Observer instances carry their arguments, so they are attached as model event listeners
@@ -105,6 +110,10 @@ final class SearchServiceProvider extends ServiceProvider
 
             return $ids;
         }, forgetOnDelete: false));
+        // A public profile (core#984): its row decides visibility and address, its account the public name and
+        // whether it is active
+        $this->refreshOnChange(UserProfileModel::class, new RefreshSearchDocumentObserver(ProfileSearchSource::TYPE, $own));
+        UserModel::observe(ProfileAccountSearchObserver::class);
 
         foreach ([ModuleEnabled::class, ModuleDisabled::class, ModuleUpdated::class, ModuleUninstalled::class, ModuleUpdateCompleted::class] as $event) {
             Event::listen($event, SyncSearchOnModuleChange::class);

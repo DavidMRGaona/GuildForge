@@ -1,12 +1,12 @@
 # Search sources
 
-The site search (`/buscar` and the suggestions panel in the header) finds events, articles, galleries, help guides and whatever the enabled modules offer. This page explains how a module makes its records searchable. For the rest of the module SDK, see the [module development guide](./README.md).
+The site search (`/buscar` and the suggestions panel in the header) finds events, articles, galleries, public profiles, help guides and whatever the enabled modules offer. This page explains how a module makes its records searchable. For the rest of the module SDK, see the [module development guide](./README.md).
 
 ## How it works
 
 - Modules only register **indexed sources**. The core copies each record a source offers into a search document (table of stored documents, mirrored to Meilisearch when it is configured) and searches those documents.
 - The help guides are searched by the core itself, filtered by what the signed-in user may see. A module never needs to care about them.
-- The core sources (`EventSearchSource`, `ArticleSearchSource`, `GallerySearchSource` in `app/Infrastructure/Search/Sources/`) follow exactly the rules below and are the best examples.
+- The core sources (`EventSearchSource`, `ArticleSearchSource`, `GallerySearchSource` and `ProfileSearchSource` in `app/Infrastructure/Search/Sources/`) follow exactly the rules below and are the best examples.
 - A search never answers 500 because of the engine or of one source: a failing source is logged and skipped, and Meilisearch falls back to the database engine.
 
 Requirement: set `requires.core` in `module.json` to the core release that introduces search sources (3.36.0), for instance `^3.36`. An older core does not know `registerSearchSources()` and the module would silently not be searchable.
@@ -140,6 +140,16 @@ final class TopicSearchSource implements ChecksSearchHits, IndexedSearchSourceIn
     }
 }
 ```
+
+## Public profiles
+
+The core's `ProfileSearchSource` (type `profiles`, core ≥ the release with #984) makes public profiles (`/miembros/{handle}`) searchable with the profile page's own rule:
+
+- **What is stored.** The public name (`display_name`) as the title and the address as the keywords, nothing else: never the account name, the email, «Sobre mí», the avatar or the banner. The body is empty, so a snippet only ever shows the address.
+- **Which profiles.** Only a profile row whose account has a public name, is neither deactivated nor anonymized, and whose visibility is not `hidden`. Bots have no profile.
+- **Audience.** `public` → `SearchAudience::Public`; `members` and `association` → `SearchAudience::Authenticated`. The audience only narrows what the engine returns: every result is checked again when it is read.
+- **Check.** `visibleSearchHits()` reads the rows and their accounts in two queries whatever the number of ids, and keeps what `ProfileAccessRule::visibleAmong()` lets the person searching see. A viewer check that throws hides the profiles that need it (fails closed); an `association` profile is only found by association members, as on the page. The person's own profile comes out as any other one: a hidden own profile is never found, not even by its owner.
+- **Refresh.** Saving or deleting the profile row (visibility, address) refreshes it; so does the account when its public name changes, when it is anonymized, deactivated, restored or deleted for good (`ProfileAccountSearchObserver`). The association membership of the person searching is never stored: the check reads it when searching, so somebody who stops being an association member stops finding `association` profiles at once.
 
 ## Example
 
