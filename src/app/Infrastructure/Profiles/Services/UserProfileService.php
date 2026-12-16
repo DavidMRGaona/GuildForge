@@ -360,8 +360,8 @@ final readonly class UserProfileService implements UserProfileServiceInterface
         ];
 
         foreach (['sections', 'stats'] as $group) {
-            $old = array_column($was[$group] ?? [], 'enabled', 'key');
-            $new = array_column($now[$group] ?? [], 'enabled', 'key');
+            $old = array_column($was[$group], 'enabled', 'key');
+            $new = array_column($now[$group], 'enabled', 'key');
 
             foreach ($new as $key => $enabled) {
                 // What the owner had not chosen is on or off by the default of the section or stat
