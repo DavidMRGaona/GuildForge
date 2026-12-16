@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Application\Analytics\Services\UsageFilterRegistryInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Factories\ResponseDTOFactoryInterface;
 use App\Application\Footer\DTOs\FooterDTO;
@@ -68,7 +69,68 @@ final class HandleInertiaRequests extends Middleware
             return $next($request);
         }
 
-        return $this->withoutAnalyticsOnErrors(parent::handle($request, $next));
+        return $this->withoutAnalyticsOnErrors($this->withUsageFilters(parent::handle($request, $next)));
+    }
+
+    /**
+     * The filters the page declares for usage analytics (core#944), added to its `analytics` prop once
+     * the component is known: only this page's, so the shared prop never carries every list. A page
+     * that declares none, or whose answer cannot be read, goes out without them and nothing is sent
+     * for its filters.
+     */
+    private function withUsageFilters(Response $response): Response
+    {
+        if ($response->getStatusCode() >= 400) {
+            return $response;
+        }
+
+        try {
+            if ($response instanceof JsonResponse && $response->headers->get(InertiaHeader::INERTIA) === 'true') {
+                $page = $response->getData(true);
+                $page = is_array($page) ? $this->pageWithUsageFilters($page) : null;
+                if ($page !== null) {
+                    $response->setData($page);
+                }
+
+                return $response;
+            }
+
+            if ($response instanceof IlluminateResponse && $response->original instanceof View) {
+                $page = $response->original->getData()['page'] ?? null;
+                $page = is_array($page) ? $this->pageWithUsageFilters($page) : null;
+                if ($page !== null) {
+                    $response->setContent($response->original->with('page', $page));
+                }
+            }
+        } catch (\Throwable $e) {
+            logger()->warning('[HandleInertiaRequests] Usage filters could not be added to a page', [
+                'exception' => $e::class,
+            ]);
+        }
+
+        return $response;
+    }
+
+    /**
+     * @param  array<mixed>  $page
+     * @return array<mixed>|null the page with its filters, null when there is nothing to add
+     */
+    private function pageWithUsageFilters(array $page): ?array
+    {
+        $props = $page['props'] ?? null;
+        $component = $page['component'] ?? null;
+        if (! is_array($props) || ! is_array($props['analytics'] ?? null) || ! is_string($component)) {
+            return null;
+        }
+
+        $filters = app(UsageFilterRegistryInterface::class)->forPage($component);
+        if ($filters === []) {
+            return null;
+        }
+
+        $page['props']['analytics']['filters'] = $filters;
+
+        return $page;
     }
 
     /**

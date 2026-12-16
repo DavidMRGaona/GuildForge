@@ -3,7 +3,7 @@
  * with the core through the import map.
  */
 import type { UsageEventData } from '@/types/analytics';
-import { recordUsage } from './tracker';
+import { recordFilter, recordUsage } from './tracker';
 
 export type { AnalyticsAudience, UsageEventData } from '@/types/analytics';
 
@@ -15,4 +15,15 @@ export type { AnalyticsAudience, UsageEventData } from '@/types/analytics';
  */
 export function trackUsage(name: string, data: UsageEventData = {}): void {
     recordUsage(name, data);
+}
+
+/**
+ * Says that somebody changed a filter of the current page (`filter-applied`), with `value` null
+ * when it was cleared. Only filters the page's owner declared are sent (core#944, docs/modules/
+ * usage-events.md), and only a value from the declared list, as is: any other value, and every
+ * value of an open filter (free text, dates), goes out as `set`. Call it once per change, from the
+ * handler that applies it, never from a watcher on the page's props.
+ */
+export function trackFilter(key: string, value: string | null): void {
+    recordFilter(key, value);
 }

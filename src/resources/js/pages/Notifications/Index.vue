@@ -10,6 +10,7 @@ import { MAIL_TAB } from '@/composables/useProfileTabs';
 import { useNow } from '@/composables/useNow';
 import { useRoutes } from '@/composables/useRoutes';
 import type { SiteNotificationsPageProps } from '@/types/siteNotifications';
+import { trackFilter } from '@/utils/analytics';
 import { groupByNoticeDay } from '@/utils/noticeDays';
 
 /**
@@ -187,6 +188,7 @@ function markAllRead(): void {
                         ? 'text-base-secondary hover:text-base-primary'
                         : 'bg-muted text-base-primary'
                 "
+                @click="onlyUnread && trackFilter('unread', null)"
             >
                 {{ t('notifications.filter.all') }}
             </Link>
@@ -199,6 +201,7 @@ function markAllRead(): void {
                         ? 'bg-muted text-base-primary'
                         : 'text-base-secondary hover:text-base-primary'
                 "
+                @click="!onlyUnread && trackFilter('unread', 'on')"
             >
                 {{ t('notifications.filter.unread') }}
             </Link>

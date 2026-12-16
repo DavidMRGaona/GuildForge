@@ -60,6 +60,14 @@ const RECORDER_BLOCK_CLASS = 'rr-block';
 
 const EVENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,49}$/;
 const DATA_KEY = /^[A-Za-z0-9_.-]{1,50}$/;
+const FILTER_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+const MAX_FILTER_VALUES = 200;
+/** What a filter reports when it is cleared, and when its value is open or not in the declared list */
+const FILTER_NONE = 'none';
+const FILTER_SET = 'set';
+/** How long an event waits for its page to be registered */
+const PENDING_MILLISECONDS = 3000;
+const MAX_PENDING = 5;
 const MAX_DATA_KEYS = 20;
 const MAX_DATA_TEXT = 100;
 
@@ -72,6 +80,16 @@ interface MeasuredPage {
     audience: AnalyticsSharedProps['audience'];
     /** Pseudonym and audience it was measured with */
     who: string | null;
+    /** The filters the page declared: key → values it may report, null for an open one */
+    filters: Record<string, string[] | null>;
+}
+
+/** An event of a page that was not on screen yet when it was asked for (a page's own first search) */
+interface PendingEvent {
+    component: string;
+    name: string;
+    data: UsageEventData;
+    expires: number;
 }
 
 /** How the browser leaves a page in full; replaced in tests */
@@ -114,6 +132,8 @@ const serverVisits = new Map<
     string,
     { partial: boolean; carriesAnalytics: boolean; component: string | null }
 >();
+/** Events asked for by a page while it was being drawn, sent once the page is registered */
+let pending: PendingEvent[] = [];
 /** The component on screen, measured or not */
 let shownComponent: string | null = null;
 /** More visits in flight than this means some never ended: forget them */
@@ -159,6 +179,33 @@ function cleanData(data: unknown): Record<string, string | number | boolean> | u
             typeof value === 'boolean'
         ) {
             clean[key] = value;
+        }
+    }
+
+    return clean;
+}
+
+/**
+ * The filters a page declared, as far as they are well formed: anything else is left out, so a
+ * filter without a valid declaration reports nothing.
+ */
+function cleanFilters(filters: unknown): Record<string, string[] | null> {
+    if (filters === null || typeof filters !== 'object' || Array.isArray(filters)) {
+        return {};
+    }
+
+    const clean: Record<string, string[] | null> = {};
+    for (const [key, values] of Object.entries(filters as Record<string, unknown>)) {
+        if (!FILTER_KEY.test(key)) {
+            continue;
+        }
+
+        if (values === null) {
+            clean[key] = null;
+        } else if (Array.isArray(values)) {
+            clean[key] = values
+                .filter((value): value is string => typeof value === 'string')
+                .slice(0, MAX_FILTER_VALUES);
         }
     }
 
@@ -387,9 +434,12 @@ function onPage(
     if (settings === null || path === null) {
         current = null;
         previousPath = '';
+        pending = [];
 
         return;
     }
+
+    const filters = cleanFilters(own?.filters);
 
     const first = firstOfDocument;
     firstOfDocument = false;
@@ -403,7 +453,8 @@ function onPage(
                 current.who === identityOf(settings)))
     ) {
         // The same page with fresh data: no new visit
-        current = { ...current, audience: settings.audience, who: identityOf(settings) };
+        current = { ...current, audience: settings.audience, who: identityOf(settings), filters };
+        flushPending(page.component);
 
         return;
     }
@@ -415,12 +466,27 @@ function onPage(
         module: getModuleForPage(page.component) ?? 'core',
         audience: settings.audience,
         who: identityOf(settings),
+        filters,
     };
     previousPath = path;
 
     void load(settings);
     send(current, settings.pseudonym);
     loadRecorder(settings);
+    flushPending(page.component);
+}
+
+/** Sends what a page asked for before it was registered, and forgets whatever is left */
+function flushPending(component: string): void {
+    const events = pending;
+    pending = [];
+    const now = Date.now();
+
+    for (const event of events) {
+        if (event.component === component && event.expires > now) {
+            recordUsage(event.name, event.data);
+        }
+    }
 }
 
 function remember(visits: Set<string>, visitId: string): void {
@@ -677,6 +743,47 @@ export function reportError(error: unknown): void {
         .catch(() => undefined);
 }
 
+/**
+ * Sends an event of a page that may not be registered yet: a page asking for it while it is drawn
+ * (its first search) is ahead of Inertia's `navigate`, which registers it. It goes out once that
+ * page is on screen and is forgotten if another page, or none, is.
+ */
+export function recordUsageForPage(component: string, name: string, data: UsageEventData): void {
+    if (current?.component === component) {
+        recordUsage(name, data);
+
+        return;
+    }
+
+    if (!started || !EVENT_NAME.test(name)) {
+        return;
+    }
+
+    pending = [
+        ...pending.slice(-(MAX_PENDING - 1)),
+        { component, name, data, expires: Date.now() + PENDING_MILLISECONDS },
+    ];
+}
+
+/**
+ * A filter of the current page was changed (core#944): only a filter its page declared is ever sent,
+ * with `value` as the declared list holds it, `set` for any other (and for every value of an open
+ * filter) and `none` when it was cleared.
+ */
+export function recordFilter(key: string, value: string | null): void {
+    const declared = current?.filters[key];
+    if (declared === undefined) {
+        return;
+    }
+
+    let reported = FILTER_NONE;
+    if (value !== null && value !== '') {
+        reported = declared !== null && declared.includes(value) ? value : FILTER_SET;
+    }
+
+    recordUsage('filter-applied', { filter: key, value: reported });
+}
+
 /** Back to the first load: for tests */
 export function resetUsageAnalyticsForTests(): void {
     config = null;
@@ -695,5 +802,6 @@ export function resetUsageAnalyticsForTests(): void {
     serverVisits.clear();
     shownComponent = null;
     explicitCapture = false;
+    pending = [];
     delete window[BEFORE_SEND_NAME];
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules;
 
 use App\Application\Activity\Services\ActivitySourceRegistryInterface;
+use App\Application\Analytics\Services\UsageFilterRegistryInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Bots\Services\BotRegistryInterface;
@@ -159,6 +160,7 @@ final class ModuleLoader
 
         // Register activity sources from the provider
         $this->registerProviderActivitySources($provider, $module->name()->value);
+        $this->registerProviderUsageFilters($provider, $module->name()->value);
 
         // Register publication sources from the provider
         $this->registerProviderPublicationSources($provider, $module->name()->value);
@@ -517,6 +519,27 @@ final class ModuleLoader
 
         if ($this->app->bound(ActivitySourceRegistryInterface::class)) {
             $this->app->make(ActivitySourceRegistryInterface::class)->registerMany($sources, $moduleName);
+        }
+    }
+
+    /**
+     * Register the filters of the module's pages for usage analytics (core#944). A declaration that
+     * cannot be built never stops the module from loading: its filters are left out and one
+     * warning names the module.
+     */
+    private function registerProviderUsageFilters(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        try {
+            $filters = $provider->registerUsageFilters();
+
+            if ($filters !== [] && $this->app->bound(UsageFilterRegistryInterface::class)) {
+                $this->app->make(UsageFilterRegistryInterface::class)->registerMany($filters, $moduleName);
+            }
+        } catch (\Throwable $e) {
+            logger()->warning('A module\'s usage filters could not be read; none is sent.', [
+                'module' => $moduleName,
+                'exception' => $e::class,
+            ]);
         }
     }
 

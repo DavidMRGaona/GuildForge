@@ -11,6 +11,7 @@ use App\Application\Seo\Services\SeoMetadataFactoryInterface;
 use App\Http\Requests\SearchRequest;
 use App\Http\Resources\SiteSearchHitResource;
 use App\Http\Search\SiteSearchRunner;
+use App\Infrastructure\Analytics\AnalyticsSearchTerm;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,6 +37,7 @@ final class SearchController extends Controller
             return $this->render($query, $page, error: $request->isQueryTooShort() ? 'minChars' : null);
         }
 
+        $firstPage = $page === 1;
         $outcome = $this->search->run($query, $request->user(), $request->tab(), ($page - 1) * self::PER_PAGE, self::PER_PAGE);
 
         // Only a real search of every tab counts: not a later page, not a tab, not a failure
@@ -60,7 +62,20 @@ final class SearchController extends Controller
             results: SiteSearchHitResource::rows($result->hits, $outcome->labels),
             total: $result->total,
             hasMore: $this->hasMore($page, $result),
+            usage: $firstPage && ! $outcome->failed ? $this->usage($query, $outcome->type) : null,
         );
+    }
+
+    /**
+     * What usage analytics may say about this search (core#944): the tab searched (`all` or the type's
+     * key, never anything typed) and the term only when it passes the rule of the searches without
+     * results. The browser adds the size of the answer and of the query.
+     *
+     * @return array{scope: string, term: string|null}
+     */
+    private function usage(string $query, ?string $type): array
+    {
+        return ['scope' => $type ?? 'all', 'term' => AnalyticsSearchTerm::from($query)];
     }
 
     /**
@@ -74,6 +89,7 @@ final class SearchController extends Controller
     /**
      * @param  list<array{key: string|null, label: string, count: int}>  $tabs
      * @param  list<array<string, mixed>>  $results
+     * @param  array{scope: string, term: string|null}|null  $usage
      */
     private function render(
         string $query,
@@ -84,6 +100,7 @@ final class SearchController extends Controller
         int $total = 0,
         bool $hasMore = false,
         ?string $error = null,
+        ?array $usage = null,
     ): Response {
         return Inertia::render('Search/Index', [
             'query' => $query,
@@ -97,6 +114,8 @@ final class SearchController extends Controller
             'page' => $page,
             'hasMore' => $hasMore,
             'error' => $error,
+            // For usage analytics only (core#944): null for a later page, a failure or no search
+            'usage' => $usage,
             // Internal search results are not worth indexing
             'seo' => $this->seo->forPage(new SeoPageDTO(
                 title: (string) __('seo.titles.search'),

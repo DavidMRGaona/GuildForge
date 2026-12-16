@@ -22,6 +22,11 @@ export interface AnalyticsSharedProps {
     excludedPaths: string[];
     /** Paths sent as their pattern (`/miembros/*`), so no single page is told apart */
     groupedPaths: string[];
+    /**
+     * The filters of this page its owner declared (core#944), by key: the values it may report, or
+     * null for an open filter. Absent when the page declares none.
+     */
+    filters?: Record<string, string[] | null>;
 }
 
 export type AnalyticsAudience = 'guest' | 'member' | 'socio' | 'staff';

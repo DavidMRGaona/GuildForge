@@ -1009,6 +1009,7 @@ export interface AnalyticsSharedProps {
     captureErrors: boolean;
     excludedPaths: string[];
     groupedPaths: string[];
+    filters?: Record<string, string[] | null>;
 }
 export type AnalyticsAudience = 'guest' | 'member' | 'socio' | 'staff';
 export type UsageEventData = Record<string, string | number | boolean>;
@@ -1623,6 +1624,7 @@ export type ModuleSlots = Record<string, SlotRegistration[]>;
 import type { UsageEventData } from '@/types/analytics';
 export type { AnalyticsAudience, UsageEventData } from '@/types/analytics';
 export declare function trackUsage(name: string, data?: UsageEventData): void;
+export declare function trackFilter(key: string, value: string | null): void;
 ```
 
 ## resources/js/utils/buttonClasses.ts

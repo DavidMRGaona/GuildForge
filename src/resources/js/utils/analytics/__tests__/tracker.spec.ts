@@ -30,7 +30,8 @@ const {
     startUsageAnalytics,
     trackedVisitsForTests,
 } = await import('../tracker');
-const { trackUsage } = await import('../index');
+const { trackFilter, trackUsage } = await import('../index');
+const { recordUsageForPage } = await import('../tracker');
 
 interface Sent {
     type: string;
@@ -983,6 +984,181 @@ describe('usage analytics tracker', () => {
             await settle();
 
             expect(sent).toHaveLength(0);
+        });
+    });
+    describe('filters', () => {
+        const FILTERED: AnalyticsSharedProps = {
+            ...CONFIG,
+            filters: { tag: ['torneo', 'campana'], text: null },
+        };
+
+        async function applied(): Promise<Sent[]> {
+            await settle();
+
+            return sent.filter((entry) => entry.payload.name === 'filter-applied');
+        }
+
+        it('sends a value of the declared list as it is, with the page and module', async () => {
+            navigate('/eventos', 'Events/Index', FILTERED, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackFilter('tag', 'torneo');
+
+            expect((await applied())[0]?.payload).toMatchObject({
+                name: 'filter-applied',
+                url: '/eventos',
+                data: {
+                    filter: 'tag',
+                    value: 'torneo',
+                    module: 'core',
+                    page: 'Events/Index',
+                    audience: 'member',
+                },
+            });
+        });
+
+        it('sends set, never the value, for one outside the list', async () => {
+            navigate('/eventos', 'Events/Index', FILTERED, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackFilter('tag', 'ana@example.org');
+
+            const [entry] = await applied();
+            expect((entry?.payload.data as Record<string, unknown>).value).toBe('set');
+            expect(JSON.stringify(sent)).not.toContain('ana@example.org');
+        });
+
+        it('sends set for an open filter, whatever its value', async () => {
+            navigate('/eventos', 'Events/Index', FILTERED, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackFilter('text', 'secreto');
+
+            const [entry] = await applied();
+            expect(entry?.payload.data).toMatchObject({ filter: 'text', value: 'set' });
+            expect(JSON.stringify(sent)).not.toContain('secreto');
+        });
+
+        it('sends none when the filter is cleared', async () => {
+            navigate('/eventos', 'Events/Index', FILTERED, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackFilter('tag', null);
+            trackFilter('text', '');
+
+            const entries = await applied();
+            expect(entries.map((entry) => (entry.payload.data as { value: string }).value)).toEqual(
+                ['none', 'none']
+            );
+        });
+
+        it('sends nothing for a filter the page did not declare', async () => {
+            navigate('/eventos', 'Events/Index', FILTERED, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackFilter('other', 'torneo');
+
+            expect(await applied()).toHaveLength(0);
+        });
+
+        it('sends nothing from a page that declares none, nor takes the last page’s', async () => {
+            navigate('/eventos', 'Events/Index', FILTERED, 'initial');
+            navigate('/', 'Home', CONFIG);
+            await settle();
+            sent.length = 0;
+
+            trackFilter('tag', 'torneo');
+
+            expect(await applied()).toHaveLength(0);
+        });
+
+        it('sends nothing while the page is not measured', async () => {
+            navigate('/eventos', 'Events/Index', null, 'initial');
+
+            trackFilter('tag', 'torneo');
+
+            expect(await applied()).toHaveLength(0);
+        });
+
+        it('ignores malformed declarations', async () => {
+            const malformed = {
+                ...CONFIG,
+                filters: { Bad: ['a'], tag: 'torneo', other: [1, 'a'] },
+            } as unknown as AnalyticsSharedProps;
+            navigate('/eventos', 'Events/Index', malformed, 'initial');
+            await settle();
+            sent.length = 0;
+
+            trackFilter('Bad', 'a');
+            trackFilter('tag', 'torneo');
+            trackFilter('other', '1');
+
+            const entries = await applied();
+            expect(entries).toHaveLength(1);
+            expect(entries[0]?.payload.data).toMatchObject({ filter: 'other', value: 'set' });
+        });
+    });
+
+    describe('events of a page that is being drawn', () => {
+        it('goes out once the page is registered', async () => {
+            navigate('/', 'Home', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            recordUsageForPage('Search/Index', 'search', { scope: 'all' });
+            await settle();
+            expect(sent).toHaveLength(0);
+
+            navigate('/buscar?q=dragones', 'Search/Index', CONFIG);
+            await settle();
+
+            const searches = sent.filter((entry) => entry.payload.name === 'search');
+            expect(searches).toHaveLength(1);
+            expect(searches[0]?.payload).toMatchObject({
+                url: '/buscar',
+                data: { scope: 'all', module: 'core', page: 'Search/Index' },
+            });
+        });
+
+        it('goes out at the first page of the document', async () => {
+            recordUsageForPage('Search/Index', 'search', { scope: 'all' });
+            navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+            await settle();
+
+            expect(sent.filter((entry) => entry.payload.name === 'search')).toHaveLength(1);
+        });
+
+        it('is forgotten when another page is registered', async () => {
+            recordUsageForPage('Search/Index', 'search', { scope: 'all' });
+            navigate('/eventos', 'Events/Index', CONFIG, 'initial');
+            navigate('/buscar', 'Search/Index', CONFIG);
+            await settle();
+
+            expect(sent.filter((entry) => entry.payload.name === 'search')).toHaveLength(0);
+        });
+
+        it('is never sent from a page that is not measured', async () => {
+            recordUsageForPage('Search/Index', 'search', { scope: 'all' });
+            navigate('/buscar', 'Search/Index', null, 'initial');
+            await settle();
+
+            expect(sent).toHaveLength(0);
+        });
+
+        it('goes out at once when its page is already on screen', async () => {
+            navigate('/buscar', 'Search/Index', CONFIG, 'initial');
+            await settle();
+            sent.length = 0;
+
+            recordUsageForPage('Search/Index', 'search', { scope: 'events' });
+            await settle();
+
+            expect(sent.filter((entry) => entry.payload.name === 'search')).toHaveLength(1);
         });
     });
 });
