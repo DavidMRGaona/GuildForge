@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Integration\Infrastructure\Search\Sources;
 
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
+use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Application\Search\DTOs\SearchDocumentDTO;
 use App\Application\Search\DTOs\SiteSearchQueryDTO;
 use App\Application\Search\DTOs\SiteSearchResultDTO;
 use App\Application\Search\Services\SearchSourceRegistryInterface;
 use App\Application\Services\UserServiceInterface;
+use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Profiles\ProfileVisibility;
 use App\Domain\Search\Enums\SearchAudience;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -19,6 +21,7 @@ use App\Infrastructure\Search\Search\DatabaseSiteSearch;
 use App\Infrastructure\Search\Sources\ProfileSearchSource;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Mockery;
 use RuntimeException;
@@ -216,6 +219,26 @@ final class ProfileSearchSourceTest extends TestCase
 
         $this->assertSame(['Ana Dragón'], $this->titles($result));
         $this->assertSame(['profiles' => 1], $result->counts);
+    }
+
+    public function test_reading_profiles_and_searching_queue_nothing(): void
+    {
+        $admin = UserModel::factory()->admin()->create();
+        $owner = $this->owner('Ana Dragón', ProfileVisibility::Public);
+        $handle = $this->handleOf($owner);
+        Queue::fake();
+
+        $this->get('/miembros/'.$handle)->assertOk();
+        $this->get('/buscar?q=drag%C3%B3n')->assertOk();
+        $this->actingAs($admin);
+        $this->get('/miembros/'.$handle)->assertOk();
+        $this->get('/miembros/'.$handle.'/tarjeta')->assertOk();
+        $this->get('/buscar?q=drag%C3%B3n')->assertOk();
+        $this->app->make(ImpersonationServiceInterface::class)->start($admin, $owner, ImpersonationMode::Simulate);
+        $this->get('/miembros/'.$handle)->assertOk();
+        $this->get('/buscar?q=drag%C3%B3n')->assertOk();
+
+        Queue::assertNothingPushed();
     }
 
     public function test_a_new_public_name_refreshes_the_document(): void

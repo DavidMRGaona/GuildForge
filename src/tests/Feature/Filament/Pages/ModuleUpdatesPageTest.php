@@ -192,8 +192,9 @@ final class ModuleUpdatesPageTest extends TestCase
 
     public function test_update_module_is_refused_without_maintenance_mode(): void
     {
-        Queue::fake();
+        // Before faking the queue: a new account queues the search refresh of its public profile
         $this->actingAs(UserModel::factory()->admin()->create());
+        Queue::fake();
         $this->pendingUpdate();
 
         Livewire::test(ModuleUpdatesPage::class)
@@ -206,8 +207,9 @@ final class ModuleUpdatesPageTest extends TestCase
 
     public function test_update_all_is_refused_without_maintenance_mode(): void
     {
-        Queue::fake();
+        // Before faking the queue: a new account queues the search refresh of its public profile
         $this->actingAs(UserModel::factory()->admin()->create());
+        Queue::fake();
         $this->pendingUpdate();
 
         Livewire::test(ModuleUpdatesPage::class)
