@@ -79,7 +79,7 @@ final class RefreshOnSaveTest extends TestCase
             $this->app->make(SearchSourceRegistryInterface::class)->indexedSources(),
         );
 
-        $this->assertEqualsCanonicalizing(['events', 'articles', 'galleries', 'profiles'], $types);
+        $this->assertEqualsCanonicalizing(['events', 'articles', 'galleries', 'pages', 'profiles'], $types);
     }
 
     public function test_deleting_an_article_forgets_its_document(): void

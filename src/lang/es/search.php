@@ -25,5 +25,9 @@ return [
             'label' => 'Perfiles',
             'item' => 'Perfil',
         ],
+        'pages' => [
+            'label' => 'Páginas',
+            'item' => 'Página',
+        ],
     ],
 ];

@@ -9,6 +9,7 @@ use App\Application\Media\Services\MediaIndexerInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Filament\Media\Sources\RichTextMediaSource;
 use App\Infrastructure\Media\Services\MediaSourceSyncState;
+use App\Infrastructure\Search\Observers\RefreshPageSearchDocumentsObserver;
 use Filament\Actions\Action;
 use Illuminate\Support\Facades\Log;
 use JsonException;
@@ -117,6 +118,22 @@ trait ManagesPageSettings
      * @param  array<string, mixed>  $formData
      */
     protected function saveSettings(SettingsServiceInterface $settingsService, array $formData): void
+    {
+        // The search documents these settings feed are refreshed once, after the last one is saved
+        $searchPages = resolve(RefreshPageSearchDocumentsObserver::class);
+        $searchPages->hold();
+
+        try {
+            $this->persistSettings($settingsService, $formData);
+        } finally {
+            $searchPages->release();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $formData
+     */
+    private function persistSettings(SettingsServiceInterface $settingsService, array $formData): void
     {
         $jsonFields = $this->getJsonFields();
         $imageFields = $this->getImageFields();
