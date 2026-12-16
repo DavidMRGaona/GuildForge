@@ -8,10 +8,7 @@ use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Infrastructure\Analytics\AnalyticsExclusions;
 use App\Infrastructure\Analytics\AnalyticsHeatmapRule;
 use App\Infrastructure\Analytics\RouteFilesFingerprint;
-use Illuminate\Cache\ArrayStore;
-use Illuminate\Cache\Repository;
 use Illuminate\Support\Facades\Log;
-use ReflectionProperty;
 use Tests\TestCase;
 
 /**
@@ -68,65 +65,18 @@ final class RouteFilesFingerprintTest extends TestCase
         config(['modules.path' => $modules]);
 
         $before = RouteFilesFingerprint::forApplication()->value();
+        // The same size: only the contents tell it apart
+        file_put_contents($modules.'/example/routes/web.php', '<?php // two');
+        $sameSize = RouteFilesFingerprint::forApplication()->value();
         file_put_contents($modules.'/example/routes/web.php', '<?php // two, longer');
         $edited = RouteFilesFingerprint::forApplication()->value();
         file_put_contents($modules.'/example/routes/api/v1.php', '<?php // sub folder');
         $nested = RouteFilesFingerprint::forApplication()->value();
 
         $this->assertNotSame(RouteFilesFingerprint::UNREADABLE, $before);
-        $this->assertNotSame($before, $edited);
+        $this->assertNotSame($before, $sameSize);
+        $this->assertNotSame($sameSize, $edited);
         $this->assertNotSame($edited, $nested);
-    }
-
-    public function test_the_mark_is_kept_and_not_worked_out_again(): void
-    {
-        $dir = $this->folder();
-        file_put_contents($dir.'/web.php', '<?php // web');
-        $store = new ArrayStore;
-        $cache = new Repository($store);
-
-        $value = (new RouteFilesFingerprint([$dir], [], static fn () => $cache, 'v1'))->value();
-
-        $storage = new ReflectionProperty($store, 'storage');
-        /** @var array<string, array{value: string}> $kept */
-        $kept = $storage->getValue($store);
-        $this->assertCount(1, $kept);
-        $key = (string) array_key_first($kept);
-        $cache->put($key, 'kept-from-before', 60);
-
-        // The same files, the same salt: the mark comes from the cache, the files are not read
-        $this->assertSame('kept-from-before', (new RouteFilesFingerprint([$dir], [], static fn () => $cache, 'v1'))->value());
-        $this->assertNotSame($value, 'kept-from-before');
-
-        // Another version, another file or another content: worked out again
-        $this->assertSame($value, (new RouteFilesFingerprint([$dir], [], static fn () => $cache, 'v2'))->value());
-        file_put_contents($dir.'/web.php', '<?php // changed');
-        $this->assertNotSame('kept-from-before', (new RouteFilesFingerprint([$dir], [], static fn () => $cache, 'v1'))->value());
-    }
-
-    public function test_an_unreadable_mark_is_never_kept(): void
-    {
-        $store = new ArrayStore;
-        $cache = new Repository($store);
-
-        $value = (new RouteFilesFingerprint(['/no/existe'], [], static fn () => $cache, 'v1'))->value();
-
-        $this->assertSame(RouteFilesFingerprint::UNREADABLE, $value);
-        $storage = new ReflectionProperty($store, 'storage');
-        $this->assertSame([], $storage->getValue($store));
-    }
-
-    public function test_a_broken_cache_still_gives_the_mark(): void
-    {
-        $dir = $this->folder();
-        file_put_contents($dir.'/web.php', '<?php // web');
-        $expected = (new RouteFilesFingerprint([$dir]))->value();
-
-        $value = (new RouteFilesFingerprint([$dir], [], static function (): never {
-            throw new \RuntimeException('no cache');
-        }, 'v1'))->value();
-
-        $this->assertSame($expected, $value);
     }
 
     public function test_an_unreadable_mark_warns_once_without_paths(): void

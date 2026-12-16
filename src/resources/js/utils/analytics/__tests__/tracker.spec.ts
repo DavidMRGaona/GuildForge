@@ -726,8 +726,7 @@ describe('usage analytics tracker', () => {
                         url: new URL('/eventos/campeonato', window.location.origin),
                     },
                 });
-                // Were it followed as an instant visit, its placeholder would be ignored and its answer
-                // counted as a page of its own: here nothing waits for it
+                // A prefetch is never followed (not as an instant visit either): nothing waits for it
                 fire('navigate', {
                     page: {
                         url: '/eventos/campeonato',
