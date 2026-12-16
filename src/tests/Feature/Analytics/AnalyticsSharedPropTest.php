@@ -65,11 +65,11 @@ final class AnalyticsSharedPropTest extends TestCase
     public function test_browser_errors_follow_their_own_setting(): void
     {
         $this->enableAnalytics();
-        $this->assertTrue($this->analytics($this->get('/'))['captureErrors'] ?? null);
+        $this->assertTrue($this->captureErrors());
 
         app(AnalyticsSettingsServiceInterface::class)->save(new AnalyticsSettingsDTO(enabled: true, captureErrors: false));
         $this->app->forgetScopedInstances();
-        $this->assertFalse($this->analytics($this->get('/'))['captureErrors'] ?? null);
+        $this->assertFalse($this->captureErrors());
     }
 
     public function test_nothing_without_the_installation(): void
@@ -293,6 +293,11 @@ final class AnalyticsSharedPropTest extends TestCase
     private function inertiaVersion(): string
     {
         return (string) app(HandleInertiaRequests::class)->version(request());
+    }
+
+    private function captureErrors(): mixed
+    {
+        return $this->analytics($this->get('/'))['captureErrors'] ?? null;
     }
 
     /**
