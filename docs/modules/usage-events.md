@@ -107,6 +107,13 @@ A job runs without the request. Capture who the request was when queueing, and r
 // In the request
 SendWelcomeJob::dispatch($userId, $this->usage->currentActor());
 
+// The job that carries an actor is encrypted: the actor holds the visitor's IP address and
+// User-Agent, and the `jobs` and `failed_jobs` tables would keep them in clear text
+final class SendWelcomeJob implements ShouldBeEncrypted, ShouldQueue
+{
+    // ...
+}
+
 // In the job
 $this->usage->record('forum.welcome.sent', [], $this->actor);
 ```

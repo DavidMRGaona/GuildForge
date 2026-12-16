@@ -92,8 +92,7 @@ final class PanelUsageEventsTest extends TestCase
         $this->assertTrue($events[0]->panel);
         $this->assertSame(request()->ip(), $events[0]->ip);
         $this->assertNotNull($events[0]->ip);
-        $this->assertSame(request()->userAgent(), $events[0]->userAgent);
-        $this->assertNotNull($events[0]->userAgent);
+        $this->assertSame('Agente/1.0', $events[0]->userAgent);
     }
 
     public function test_saving_a_record_and_never_on_opening_it(): void

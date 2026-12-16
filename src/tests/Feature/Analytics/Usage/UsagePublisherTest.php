@@ -481,7 +481,7 @@ final class UsagePublisherTest extends TestCase
         app(UsageActorSeal::class)->seal(UsageActorDTO::measured(str_repeat('a', 32), 'member', UsageOrigin::Person, false, '/eventos', '203.0.113.7', "Agente\xff/1.0"));
     }
 
-    public function test_an_actor_with_a_user_agent_that_is_not_utf8_is_dropped_and_warned(): void
+    public function test_an_actor_with_a_user_agent_that_is_not_utf8_is_dropped_because_sealing_refuses_it(): void
     {
         $seen = [];
         $log = Log::spy();
