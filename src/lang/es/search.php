@@ -21,5 +21,9 @@ return [
             'label' => 'Galerías',
             'item' => 'Galería',
         ],
+        'pages' => [
+            'label' => 'Páginas',
+            'item' => 'Página',
+        ],
     ],
 ];

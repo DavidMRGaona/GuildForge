@@ -1,7 +1,7 @@
 ---
 id: core.search.site-search
 title: Buscar en la web
-summary: Encuentra eventos, artículos, galerías y guías de ayuda con el buscador de la web.
+summary: Encuentra eventos, artículos, galerías, páginas de la web y guías de ayuda con el buscador de la web.
 category: getting-started
 audience: site
 order: 30
@@ -18,7 +18,7 @@ El buscador mira en toda la web a la vez.
 
 ## Resultados
 
-La página de resultados tiene una pestaña **Todo**, que mezcla todo lo que se ha encontrado, y una pestaña por cada tipo de contenido (eventos, artículos, galerías y, según las secciones que tenga la web, algunas más). Cada página muestra hasta 20 resultados.
+La página de resultados tiene una pestaña **Todo**, que mezcla todo lo que se ha encontrado, y una pestaña por cada tipo de contenido (eventos, artículos, galerías, páginas de la web y, según las secciones que tenga la web, algunas más). Cada página muestra hasta 20 resultados.
 
 - Lo próximo tiene ventaja: a igual parecido sale antes que lo que ya pasó, pero algo pasado que se parece mucho más a lo que escribiste puede salir delante.
 - Lo que ya pasó lleva una marca, como «Celebrado» en los eventos.
@@ -29,6 +29,7 @@ La página de resultados tiene una pestaña **Todo**, que mezcla todo lo que se 
 - **Eventos** publicados: busca en el título, la descripción, el lugar y las etiquetas.
 - **Artículos** publicados: busca en el título, el resumen, el texto y las etiquetas.
 - **Galerías** publicadas: busca en el título, la descripción y los pies de foto.
+- **Páginas**: «Sobre nosotros» y las páginas legales publicadas (aviso legal, privacidad, cookies, términos): busca en su título y su texto.
 - **Ayuda**: las guías que puedes ver con tu cuenta.
 
 > [!TIP]
