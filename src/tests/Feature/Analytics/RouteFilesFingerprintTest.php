@@ -131,7 +131,7 @@ final class RouteFilesFingerprintTest extends TestCase
 
     public function test_an_unreadable_mark_warns_once_without_paths(): void
     {
-        Log::spy();
+        $log = Log::spy();
         $this->app->instance(RouteFilesFingerprint::class, new RouteFilesFingerprint(['/no/existe/secreto']));
         $pattern = AnalyticsPathPattern::tryFrom('/eventos');
         $this->assertNotNull($pattern);
@@ -141,18 +141,18 @@ final class RouteFilesFingerprintTest extends TestCase
         $exclusions->cacheKey('b:');
         app(AnalyticsHeatmapRule::class)->cacheKey($pattern);
 
-        Log::shouldHaveReceived('warning')
+        $log->shouldHaveReceived('warning')
             ->once()
             ->withArgs(static fn (string $message, array $context = []): bool => ! str_contains($message.json_encode($context), '/no/existe'));
     }
 
     public function test_a_readable_mark_does_not_warn(): void
     {
-        Log::spy();
+        $log = Log::spy();
 
         app(AnalyticsExclusions::class)->cacheKey('a:');
 
-        Log::shouldNotHaveReceived('warning');
+        $log->shouldNotHaveReceived('warning');
     }
 
     private function folder(): string
