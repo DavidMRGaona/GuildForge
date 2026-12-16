@@ -22,6 +22,7 @@ use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Analytics\InteractsWithUsageEvents;
 use Tests\TestCase;
 
 /**
@@ -30,6 +31,7 @@ use Tests\TestCase;
  */
 final class TwoFactorChallengeControllerTest extends TestCase
 {
+    use InteractsWithUsageEvents;
     use LazilyRefreshDatabase;
 
     private const int NOW = 1_800_000_015;
@@ -162,6 +164,23 @@ final class TwoFactorChallengeControllerTest extends TestCase
         // The next request keeps the session: it holds the seal
         $this->get(route('profile.show'))->assertOk();
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_the_challenge_counts_the_sign_in_once_as_two_factor_and_the_password_step_nothing(): void
+    {
+        $usage = $this->fakeUsageEvents();
+        $user = $this->userWithTwoFactor();
+
+        $this->postPassword($user);
+        $usage->assertNothingRecorded();
+
+        $this->post(self::CHALLENGE, ['code' => '000000'])->assertSessionHasErrors();
+        $usage->assertNothingRecorded();
+
+        $this->post(self::CHALLENGE, ['code' => $this->codeAt(1)])->assertRedirect();
+
+        $usage->assertRecorded('core.auth.signed_in', ['method' => 'two_factor']);
+        $usage->assertNotRecorded('core.account.registered');
     }
 
     public function test_remember_me_is_applied_only_after_the_code(): void

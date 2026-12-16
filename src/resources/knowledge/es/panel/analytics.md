@@ -30,13 +30,14 @@ La analítica de uso cuenta qué páginas se visitan y qué partes de la web y d
 - Desde qué otra web llega la gente (solo el nombre de la web).
 - Si quien mira es un invitado, un miembro, un socio o alguien del equipo.
 - Qué filtros se usan en los listados (por ejemplo, qué etiqueta se elige) y cuántos resultados tienen las búsquedas. De un filtro solo salen los valores que la página ofrece; de uno libre, como un texto o una fecha, solo que se ha usado.
+- Que se ha creado una cuenta, se ha iniciado sesión (con la contraseña o con el código), se ha guardado un perfil público (solo cuántas partes cambiaron, no cuáles), se ha enviado una propuesta (de evento o de artículo), se ha activado el aviso del navegador, se ha abierto un aviso (solo de qué tipo), se ha empezado una conversación privada (solo que ocurrió, nunca con quién ni de qué), se ha enviado el formulario de contacto, se ha leído una guía de ayuda (cuál) y a qué calendario se ha añadido un evento (Google, Outlook o archivo). Nunca quién, ni lo escrito.
 - Qué se busca en el buscador de la web, pero solo si lo escrito no parece un email, un teléfono, una dirección web ni un código o una clave, y siempre en minúsculas y cortado.
 
 Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia cada día y con cada sesión, y que nunca se envía junto a ningún dato de la cuenta.
 
 ## Qué no se mide nunca
 
-- Los mensajes privados, los ajustes de la cuenta, los avisos, el inicio de sesión con código, la verificación del email, el cambio de contraseña ni los enlaces de los correos.
+- Las visitas a los mensajes privados, a los ajustes de la cuenta, a los avisos, el inicio de sesión con código, la verificación del email, el cambio de contraseña ni los enlaces de los correos.
 - Las direcciones de los perfiles públicos: todas cuentan como una sola página.
 - Nada mientras alguien está impersonando.
 - Nada de quien tiene activado **No rastrear** o el control global de privacidad en su navegador.
@@ -70,4 +71,4 @@ En esas páginas Umami graba dónde se pulsa y hasta dónde se baja, y guarda gr
 
 ## La política de privacidad
 
-Cuéntalo en tu política de privacidad, en **Sitio web** → **Páginas legales**: que la web mide su uso con estadísticas sin cookies, con un seudónimo que cambia cada día, que se mide qué filtros se usan y lo que se busca en el buscador (sin emails, teléfonos, direcciones ni claves), que algunas páginas graban dónde se pulsa con los textos ocultos, que se cuentan los errores de JavaScript sin el texto de sus mensajes y que se respeta **No rastrear**.
+Cuéntalo en tu política de privacidad, en **Sitio web** → **Páginas legales**: que la web mide su uso con estadísticas sin cookies, con un seudónimo que cambia cada día, que se mide qué funciones se usan (registrarse, iniciar sesión, enviar una propuesta, leer una guía…) sin guardar quién ni qué se escribe, que se mide qué filtros se usan y lo que se busca en el buscador (sin emails, teléfonos, direcciones ni claves), que algunas páginas graban dónde se pulsa con los textos ocultos, que se cuentan los errores de JavaScript sin el texto de sus mensajes y que se respeta **No rastrear**.

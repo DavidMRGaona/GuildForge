@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Auth;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\TwoFactor\Services\TwoFactorChallengeInterface;
 use App\Domain\TwoFactor\TwoFactorChallengeRule;
 use App\Infrastructure\Authorization\Services\TwoFactorPanelAccess;
@@ -75,6 +76,11 @@ final class PanelLogin extends Login
             if (! $response instanceof LoginResponse && $opened !== null) {
                 Cache::put($opened, Carbon::now()->getTimestamp(), TwoFactorChallengeRule::PENDING_SECONDS);
                 Cache::put($opened.self::FAILURES_SUFFIX, 0, TwoFactorChallengeRule::PENDING_SECONDS);
+            }
+
+            // Signed in with the password alone (no second factor): the challenge's own step counts the other
+            if ($response instanceof LoginResponse && Filament::auth()->check()) {
+                app(UsagePublisherInterface::class)->record('core.auth.signed_in', ['method' => 'password']);
             }
 
             return $response;

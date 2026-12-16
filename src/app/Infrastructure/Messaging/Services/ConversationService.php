@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Messaging\Services;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\Messaging\Services\ConversationServiceInterface;
@@ -41,6 +42,7 @@ final readonly class ConversationService implements ConversationServiceInterface
         private ImpersonationContextInterface $impersonation,
         private MailSubjectMuteServiceInterface $mutes,
         private MessagingRealtime $realtime,
+        private UsagePublisherInterface $usage,
     ) {}
 
     public function open(string $type, string $contextId): ?ConversationId
@@ -176,7 +178,7 @@ final readonly class ConversationService implements ConversationServiceInterface
         }
 
         try {
-            return DB::transaction(function () use ($type, $contextId, $participants): ConversationId {
+            return DB::transaction(function () use ($type, $contextId, $participants, $writerId): ConversationId {
                 $now = Carbon::now();
                 $row = MessagingConversationModel::query()->create([
                     'kind' => ConversationKind::Context,
@@ -190,6 +192,12 @@ final readonly class ConversationService implements ConversationServiceInterface
 
                 foreach ($participants as $ref) {
                     $this->addParticipant($row->id, $ref, $now);
+                }
+
+                // Only when a person's first message opens it, never a module opening it for the thing: a count,
+                // never the thing, the conversation or who takes part (core#945)
+                if ($writerId !== null) {
+                    $this->usage->record('core.conversation.started', ['kind' => 'context']);
                 }
 
                 return ConversationId::fromString($row->id);

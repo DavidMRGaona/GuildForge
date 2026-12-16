@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\DTOs\ContactMessageDTO;
 use App\Application\Services\ContactServiceInterface;
 use App\Http\Requests\ContactFormRequest;
@@ -14,6 +15,7 @@ final class ContactController extends Controller
 {
     public function __construct(
         private readonly ContactServiceInterface $contactService,
+        private readonly UsagePublisherInterface $usage,
     ) {}
 
     public function __invoke(ContactFormRequest $request): RedirectResponse
@@ -35,6 +37,9 @@ final class ContactController extends Controller
 
             return back()->with('error', __('contact.error'));
         }
+
+        // Sent: only that it was, never who wrote or what
+        $this->usage->record('core.contact.sent');
 
         return back()->with('success', __('contact.success'));
     }

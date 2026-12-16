@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Services;
 
+use App\Application\Analytics\Services\UsagePublisherInterface;
 use App\Application\Authorization\Services\MemberRoleServiceInterface;
 use App\Application\DTOs\CreateUserDTO;
 use App\Application\DTOs\ImageOptimizationSettingsDTO;
@@ -51,6 +52,7 @@ final readonly class AuthService implements AuthServiceInterface
         private MemberRoleServiceInterface $memberRole,
         private SiteBrandingServiceInterface $siteBranding,
         private TwoFactorStatusReaderInterface $twoFactor,
+        private UsagePublisherInterface $usage,
         private AvatarPath $avatarPaths = new AvatarPath,
     ) {}
 
@@ -69,6 +71,7 @@ final readonly class AuthService implements AuthServiceInterface
         event(new Registered($userModel));
         Event::dispatch(new UserRegistered($user->id()->value, $user->email()));
         $this->announceRegistrationFields($user->id()->value, $registrationFields);
+        $this->usage->record('core.account.registered');
 
         // Send welcome email
         $userModel->notify(new WelcomeNotification($this->siteBranding->siteName()));
