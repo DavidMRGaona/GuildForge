@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules;
 
 use App\Application\Activity\Services\ActivitySourceRegistryInterface;
+use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
@@ -187,6 +188,9 @@ final class ModuleLoader
 
         // Register the usage events the module sends (core#943)
         $this->registerProviderUsageEvents($provider, $module->name()->value);
+
+        // Register the middleware the module declares as never refusing guests (core#998)
+        $this->registerProviderPublicMiddleware($provider, $module->name()->value, $module->namespace());
 
         // Register navigation from the provider
         $this->registerProviderNavigation($provider);
@@ -662,6 +666,33 @@ final class ModuleLoader
         if ($this->app->bound(UsageEventCatalogInterface::class)) {
             $this->app->make(UsageEventCatalogInterface::class)->registerMany($definitions, $moduleName);
         }
+    }
+
+    /**
+     * Register the middleware a module declares as public (core#998). A declaration that cannot be
+     * read counts as nothing declared.
+     */
+    private function registerProviderPublicMiddleware(ModuleServiceProvider $provider, string $moduleName, string $namespace): void
+    {
+        if (! $this->app->bound(PublicMiddlewareRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(PublicMiddlewareRegistryInterface::class);
+
+        try {
+            $classes = $provider->publicMiddleware();
+        } catch (\Throwable $e) {
+            $registry->unreadable($moduleName, $e::class);
+
+            return;
+        }
+
+        if ($classes === []) {
+            return;
+        }
+
+        $registry->registerMany($classes, $moduleName, $namespace);
     }
 
     /**

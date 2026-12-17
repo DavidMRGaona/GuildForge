@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Analytics;
 
+use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Http\Middleware\ThrottleWhereListed;
 use App\Infrastructure\Analytics\AnalyticsExclusions;
 use App\Infrastructure\Analytics\AnalyticsHeatmapRule;
+use App\Infrastructure\Analytics\PublicMiddlewareRegistry;
 use App\Infrastructure\Analytics\RouteFilesFingerprint;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Support\DailyWarnings;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Analytics\HandledThing;
@@ -25,6 +31,18 @@ use Tests\TestCase;
  */
 final class AnalyticsHeatmapRuleTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Test classes live outside `Modules\`, which the real registry requires
+        $cache = new Repository(new ArrayStore);
+        $this->app->instance(PublicMiddlewareRegistryInterface::class, new PublicMiddlewareRegistry(
+            new DailyWarnings('test:', static fn () => $cache),
+            'Tests\\Support\\',
+        ));
+    }
+
     private function refusal(string $path): ?string
     {
         $pattern = AnalyticsPathPattern::tryFrom($path);
@@ -135,6 +153,55 @@ final class AnalyticsHeatmapRuleTest extends TestCase
 
         $this->assertNotSame($before, $rule->cacheKey($pattern));
         $this->assertStringContainsString('rules:'.AnalyticsExclusions::RULES_VERSION, app(AnalyticsExclusions::class)->routesFingerprint());
+    }
+
+    public function test_a_middleware_a_module_adds_to_the_web_group_makes_pages_private_unless_declared(): void
+    {
+        Route::pushMiddlewareToGroup('web', UnclassifiedMiddleware::class);
+        Route::middleware('web')->get('/inicio-del-modulo', static fn (): string => 'x');
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/inicio-del-modulo'));
+    }
+
+    public function test_a_declared_middleware_of_a_module_keeps_pages_public(): void
+    {
+        Route::pushMiddlewareToGroup('web', UnclassifiedMiddleware::class);
+        Route::middleware('web')->get('/inicio-del-modulo', static fn (): string => 'x');
+        app(PublicMiddlewareRegistryInterface::class)->registerMany([UnclassifiedMiddleware::class], 'example-module', 'Tests\\Support\\Analytics');
+
+        $this->assertNull($this->refusal('/inicio-del-modulo'));
+    }
+
+    public function test_a_declaration_does_not_make_public_a_page_behind_something_else(): void
+    {
+        Route::pushMiddlewareToGroup('web', UnclassifiedMiddleware::class);
+        Route::middleware(['web', 'auth'])->get('/reservado-del-modulo', static fn (): string => 'x');
+        app(PublicMiddlewareRegistryInterface::class)->registerMany([UnclassifiedMiddleware::class], 'example-module', 'Tests\\Support\\Analytics');
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/reservado-del-modulo'));
+    }
+
+    public function test_a_foreign_or_unknown_declaration_is_ignored(): void
+    {
+        Route::pushMiddlewareToGroup('web', UnclassifiedMiddleware::class);
+        Route::middleware('web')->get('/inicio-del-modulo', static fn (): string => 'x');
+        Log::shouldReceive('warning')->twice();
+        $registry = app(PublicMiddlewareRegistryInterface::class);
+        // Not in the module's namespace, and a class that does not exist
+        $registry->registerMany([UnclassifiedMiddleware::class], 'other-module', 'Modules\\Other');
+        $registry->registerMany(['Tests\\Support\\Analytics\\Missing'], 'example-module', 'Tests\\Support\\Analytics');
+
+        $this->assertSame(AnalyticsHeatmapRule::PRIVATE, $this->refusal('/inicio-del-modulo'));
+    }
+
+    public function test_the_declarations_are_part_of_the_fingerprint(): void
+    {
+        $exclusions = app(AnalyticsExclusions::class);
+        $before = $exclusions->routesFingerprint();
+
+        app(PublicMiddlewareRegistryInterface::class)->registerMany([UnclassifiedMiddleware::class], 'example-module', 'Tests\\Support\\Analytics');
+
+        $this->assertNotSame($before, $exclusions->routesFingerprint());
     }
 
     public function test_never_a_page_only_signed_in_people_see(): void

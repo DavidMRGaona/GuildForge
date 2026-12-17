@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Analytics;
 
+use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Domain\Modules\Entities\Module;
@@ -67,7 +68,7 @@ final class AnalyticsExclusions
      * Raise it whenever what decides changes (these lists, AnalyticsHeatmapRule): decisions kept
      * under an older one are never read again.
      */
-    public const int RULES_VERSION = 2;
+    public const int RULES_VERSION = 3;
 
     /** Keeps the warnings of the route decisions apart from other features' in the cache */
     public const string WARNING_PREFIX = 'analytics:warned:';
@@ -81,6 +82,7 @@ final class AnalyticsExclusions
         private readonly Router $router,
         private readonly EnabledModulesResolverInterface $modules,
         private readonly RouteFilesFingerprint $routeFiles,
+        private readonly PublicMiddlewareRegistryInterface $publicMiddleware,
     ) {}
 
     /**
@@ -142,6 +144,8 @@ final class AnalyticsExclusions
             'core:'.trim((string) @file_get_contents(base_path('VERSION'))),
             'commit:'.config('updates.core.commit'),
             'modules:'.$this->modulesFingerprint(),
+            // What modules declare public decides pages too, with no version bump on a local copy
+            'public-middleware:'.sha1(implode(',', $this->publicMiddleware->classes())),
             // A changed routes file changes the key, with no commit known too
             'files:'.$this->routeFiles->value(),
         ];

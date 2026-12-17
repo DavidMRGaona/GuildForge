@@ -369,6 +369,21 @@ abstract class ModuleServiceProvider extends ServiceProvider
     }
 
     /**
+     * Declare which of this module's middleware never refuse a guest (core#998). A module that pushes
+     * one to the `web` group (a banner, a script injector) would otherwise make every page count as
+     * one that may refuse guests, and no page could carry a heatmap. Only list a middleware that
+     * lets every visitor through, signed in or not: it is trusted for that. Classes outside the
+     * module's namespace or that do not exist are ignored with a warning; a middleware of the core
+     * or of another module cannot be declared here. See docs/analytics.md (Heatmaps).
+     *
+     * @return list<class-string>
+     */
+    public function publicMiddleware(): array
+    {
+        return [];
+    }
+
+    /**
      * Register the bots this module offers (core#863): accounts that are not people and act for the
      * site. Each key starts with the module name and a dot (`<module>.<name>`); a bot whose key is
      * not the module's, or that cannot be built, is left out with a warning.
