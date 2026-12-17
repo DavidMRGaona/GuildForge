@@ -11,11 +11,14 @@ use Throwable;
 /**
  * The middleware modules declare as public (core#998). Declarations are checked when first asked
  * for: a value that is not a class, a class that does not exist or one outside the declaring
- * module's namespace is left out and warned once a day, with the module and the reason. The rule
- * stays closed for everything else: only what a loaded module declares of its own counts.
+ * module's namespace is left out and warned once a day, with the module and the reason. A module's
+ * namespace must itself be inside `Modules\`, so the core's and vendors' classes can never be
+ * declared. The rule stays closed for everything else: only what a loaded module declares of its own counts.
  */
 final class PublicMiddlewareRegistry implements PublicMiddlewareRegistryInterface
 {
+    public const string MODULE_NAMESPACE_ROOT = 'Modules\\';
+
     public const string WARNING_PREFIX = 'analytics:middleware:warned:';
 
     /** @var list<array{classes: list<mixed>, module: string, namespace: string}> */
@@ -24,8 +27,13 @@ final class PublicMiddlewareRegistry implements PublicMiddlewareRegistryInterfac
     /** @var list<class-string>|null */
     private ?array $resolved = null;
 
+    /**
+     * @param  string  $namespaceRoot  where every module's namespace must live; a manifest naming the
+     *                                 core's or a vendor's (`App\Http\Middleware`, `Illuminate`) is refused
+     */
     public function __construct(
         private readonly DailyWarnings $warnings,
+        private readonly string $namespaceRoot = self::MODULE_NAMESPACE_ROOT,
     ) {}
 
     public function registerMany(array $classes, string $module, string $namespace): void
@@ -80,7 +88,13 @@ final class PublicMiddlewareRegistry implements PublicMiddlewareRegistryInterfac
         $class = ltrim($class, '\\');
         $prefix = trim($namespace, '\\').'\\';
 
-        if ($prefix === '\\' || ! str_starts_with($class, $prefix)) {
+        if (! str_starts_with($prefix, $this->namespaceRoot) || $prefix === $this->namespaceRoot) {
+            $this->refuse($module, 'namespace', $namespace);
+
+            return null;
+        }
+
+        if (! str_starts_with($class, $prefix)) {
             $this->refuse($module, 'foreign', $class);
 
             return null;

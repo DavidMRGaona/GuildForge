@@ -275,4 +275,4 @@ public function publicMiddleware(): array
 }
 ```
 
-Only classes inside the module's own namespace count, and only while the module is enabled; the rest is ignored with a warning. Details in [Analytics](../analytics.md#heatmaps).
+Only classes inside the module's own namespace count, and only while the module is enabled; the rest is ignored with a warning (a module's namespace must itself be inside `Modules\`, so the core's or a vendor's classes can never be declared). A declared class is trusted wherever it appears, whatever its parameters or alias: declare only a middleware that never refuses a guest under any parameter. Details in [Analytics](../analytics.md#heatmaps).

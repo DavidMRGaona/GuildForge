@@ -49,16 +49,40 @@ final class ModuleLoaderPublicMiddlewareTest extends TestCase
         $this->register($this->provider(null));
     }
 
-    public function test_a_module_that_is_not_enabled_declares_nothing(): void
+    public function test_a_module_that_is_disabled_or_incompatible_is_never_asked(): void
     {
+        $asked = new \ArrayObject;
+        $provider = new class($this->app, $asked) extends ModuleServiceProvider
+        {
+            /** @param \ArrayObject<int, bool> $asked */
+            public function __construct($app, private readonly \ArrayObject $asked)
+            {
+                parent::__construct($app);
+            }
+
+            public function moduleName(): string
+            {
+                return 'disabled-module';
+            }
+
+            public function publicMiddleware(): array
+            {
+                $this->asked->append(true);
+
+                return [UnclassifiedMiddleware::class];
+            }
+        };
+        // Its provider exists and declares middleware, but the resolver (enabled and compatible only) lists no module
         $resolver = Mockery::mock(EnabledModulesResolverInterface::class);
         $resolver->shouldReceive('modules')->andReturn([]);
         $registry = Mockery::mock(PublicMiddlewareRegistryInterface::class);
         $registry->shouldNotReceive('registerMany');
         $this->app->instance(PublicMiddlewareRegistryInterface::class, $registry);
 
-        // A disabled module is never booted, so its provider is never asked
         (new ModuleLoader($this->app, $resolver))->boot();
+
+        $this->assertCount(0, $asked);
+        $this->assertSame([UnclassifiedMiddleware::class], $provider->publicMiddleware());
     }
 
     /**
