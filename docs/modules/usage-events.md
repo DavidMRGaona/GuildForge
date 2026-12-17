@@ -263,3 +263,16 @@ Ranges, for both events and any new one:
 ### Clicks
 
 Send the clicks that matter with `trackUsage()` from the click's handler, never with a `data-umami-event` attribute: the tracker runs with `data-auto-track="false"`, which does not attend them. `NoUmamiAutoTrackAttributeTest` fails if one appears in the core's `.vue` and Blade templates.
+
+## Heatmaps and your middleware
+
+A page can carry a heatmap only when nothing in front of it may refuse a guest. A middleware your module pushes to the `web` group (a banner, a script injector) is unknown to the core, so it would make every page of the site count as private. If it lets every visitor through, declare it by overriding `publicMiddleware()` in the provider:
+
+```php
+public function publicMiddleware(): array
+{
+    return [InjectBanner::class];
+}
+```
+
+Only classes inside the module's own namespace count, and only while the module is enabled; the rest is ignored with a warning. Details in [Analytics](../analytics.md#heatmaps).

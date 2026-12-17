@@ -9,6 +9,7 @@ use App\Application\Analytics\Services\AnalyticsPseudonymInterface;
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Analytics\Services\AnalyticsVisitorInterface;
 use App\Application\Analytics\Services\PanelUsagePublisherInterface;
+use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageEventSenderInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
@@ -18,6 +19,7 @@ use App\Infrastructure\Analytics\AnalyticsSettingsService;
 use App\Infrastructure\Analytics\ConfiguredAnalytics;
 use App\Infrastructure\Analytics\CoreUsageFilters;
 use App\Infrastructure\Analytics\HmacAnalyticsPseudonym;
+use App\Infrastructure\Analytics\PublicMiddlewareRegistry;
 use App\Infrastructure\Analytics\RouteFilesFingerprint;
 use App\Infrastructure\Analytics\SessionAnalyticsVisitor;
 use App\Infrastructure\Analytics\Usage\CoreUsageEvents;
@@ -75,6 +77,10 @@ final class AnalyticsServiceProvider extends ServiceProvider
 
             return $catalog;
         });
+        // Middleware modules declare as never refusing guests (core#998), filled by ModuleLoader
+        $this->app->singleton(PublicMiddlewareRegistryInterface::class, static fn (): PublicMiddlewareRegistry => new PublicMiddlewareRegistry(
+            new DailyWarnings(PublicMiddlewareRegistry::WARNING_PREFIX, static fn () => Cache::store()),
+        ));
         $this->app->scoped(UsageEventBuffer::class);
         $this->app->singleton(UsageActorSeal::class, static fn (): UsageActorSeal => new UsageActorSeal((string) config('app.key')));
         $this->app->bind(UsagePublisherInterface::class, QueuedUsagePublisher::class);

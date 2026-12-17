@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Analytics;
 
+use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Http\Middleware\AllowCameraOnThisPage;
 use App\Http\Middleware\ApplyImpersonation;
@@ -44,7 +45,7 @@ use Throwable;
  * It fails closed. Refused: a pattern that meets a page never measured or one measured as a group
  * (public profiles); a segment that looks like an id or a token (numbers too); and any pattern that
  * covers a page behind a middleware that may refuse guests (`auth`, a gate, `verified`… or any middleware
- * the rule does not know) or, for a prefix, a page whose address carries a parameter not known
+ * the rule does not know, unless an enabled module declares it its own and public, core#998) or, for a prefix, a page whose address carries a parameter not known
  * to be words: only a name of ALLOWED_NAMES, a `where` constraint that refuses ids and tokens, or a
  * binding to a model by a key named in ALLOWED_NAMES say so.
  *
@@ -111,6 +112,7 @@ final class AnalyticsHeatmapRule
     public function __construct(
         private readonly Router $router,
         private readonly AnalyticsExclusions $exclusions,
+        private readonly PublicMiddlewareRegistryInterface $publicMiddleware,
     ) {}
 
     /**
@@ -263,7 +265,9 @@ final class AnalyticsHeatmapRule
         }
 
         // These refuse guests; anything else not listed is unknown, so treated alike
-        return ! in_array($name, self::PUBLIC_ALIASES, true) && ! in_array($class, self::PUBLIC_MIDDLEWARE, true);
+        return ! in_array($name, self::PUBLIC_ALIASES, true)
+            && ! in_array($class, self::PUBLIC_MIDDLEWARE, true)
+            && ! in_array(ltrim($class, '\\'), $this->publicMiddleware->classes(), true);
     }
 
     /**
