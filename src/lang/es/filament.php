@@ -1483,6 +1483,7 @@ return [
             'proposal_images' => 'Propuestas desde la web',
             'article_text_images' => 'Textos de artículos',
             'bot_avatars' => 'Avatares de bots',
+            'mail' => 'Contenido de los correos',
         ],
         'footer_titles' => [
             'logo' => 'Pie de página · logotipo «:alt»',

@@ -71,6 +71,12 @@ final readonly class MailContentDocument
         );
     }
 
+    /** The same document with another block, for moving its images (editor text source) */
+    public function withBody(?string $body): self
+    {
+        return new self($this->subject, $body, $this->signOff, $this->mainButton, $this->extraButtons, $this->fingerprint);
+    }
+
     public function toJson(): string
     {
         return json_encode([
