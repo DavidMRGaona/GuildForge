@@ -195,6 +195,24 @@ final class MessageNoticesTest extends TestCase
         $this->assertSame('Ana te ha añadido a una conversación', $added->toSiteNotification($luis)->title);
     }
 
+    public function test_being_added_shows_the_names_and_the_title_as_written_in_the_mail(): void
+    {
+        $ana = $this->person('Ana *bold*');
+        $luis = $this->person('Luis');
+        Notification::fake();
+        $id = $this->messages->start($ana, 'La [tumba] de _Sal_', [$this->handle($luis)], 'Hola');
+
+        $mail = (new ConversationAddedNotification($id->value, (string) $ana->id))->toMail($luis);
+        $text = (string) $this->app->make(Markdown::class)->renderText((string) $mail->markdown, $mail->data());
+        $html = (string) $mail->render();
+
+        $this->assertSame('Ana *bold* te ha añadido a «La [tumba] de _Sal_»', $mail->subject);
+        $this->assertStringContainsString('Ana *bold* te ha añadido a «La [tumba] de _Sal_»', $text);
+        $this->assertStringNotContainsString('\\', $text);
+        $this->assertDoesNotMatchRegularExpression('/<(em|strong)\b/', $html);
+        $this->assertStringContainsString('Ana *bold* te ha añadido a «La [tumba] de _Sal_»', html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
+    }
+
     public function test_it_is_dropped_once_read_left_or_while_impersonating(): void
     {
         $ana = $this->person('Ana');

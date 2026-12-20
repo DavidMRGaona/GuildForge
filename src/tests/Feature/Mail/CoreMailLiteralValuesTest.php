@@ -93,6 +93,11 @@ final class CoreMailLiteralValuesTest extends TestCase
         $this->assertLiteral((new WelcomeNotification('Asociación de ejemplo'))->toMail($user));
     }
 
+    public function test_welcome_lines_write_the_site_name_as_text(): void
+    {
+        $this->assertLiteral((new WelcomeNotification(self::VALUE))->toMail(UserModel::factory()->create(['name' => 'John'])));
+    }
+
     public function test_welcome_mail_without_markdown_in_the_name_is_unchanged_in_both_parts(): void
     {
         $user = UserModel::factory()->create(['name' => 'Jane O\'Brien']);

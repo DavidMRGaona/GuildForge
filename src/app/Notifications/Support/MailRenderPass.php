@@ -13,6 +13,10 @@ use Illuminate\View\FileViewFinder;
  * which strips the tags and then decodes the entities), so a line that must read differently in
  * each part asks here. Shared by MailPart and LiteralMailLine (core#1014).
  *
+ * The answer only holds while Markdown::render() or Markdown::renderText() is rendering: each of them
+ * points the `mail` namespace at its components and leaves it there. Outside a render it tells the
+ * last one, so after a renderText() it says text until the next render().
+ *
  * @internal
  */
 final class MailRenderPass

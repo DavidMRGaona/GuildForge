@@ -78,6 +78,10 @@ final readonly class LiteralMailLine implements Htmlable, JsonSerializable, Stri
         return is_string($pair) ? self::oneLine($pair) : new self(self::oneLine($pair->markdown), self::oneLine($pair->text));
     }
 
+    /**
+     * Meant for the mail's renders only (MailRenderPass): called outside one, after a plain text
+     * render, it gives the text variant. To read the line in code, cast it to a string.
+     */
     public function toHtml(): string
     {
         // Encoded as Blade's {{ }} encodes a line given as a string; the text render strips tags and

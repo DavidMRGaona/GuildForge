@@ -160,22 +160,25 @@ public function toMail(object $notifiable): MailMessage
 
 ## Values written by people in the fixed lines
 
+Requirement: set `requires.core` in `module.json` to the core release that introduces `LiteralMailLine` (the one with core#1014). On an older core the class does not exist and the mail fails with a fatal error. This applies to every mail of a module, editable or not.
+
 The fixed lines of a mail (the data lines and any line that is not a slot) are Markdown. A value a person wrote, an account's name, a title, a place, a reason, a note, must never format the mail or open a link: `[aquí](https://…)`, `![](…)`, `*` or `#` in a name would. Blade's `{{ }}` already encodes `& " ' < >`, so no tag or `<…>` autolink can form, but Markdown punctuation goes through.
 
 `EscapesMarkdown::escape()` alone is not enough: Laravel writes the plain text part from the same Markdown without converting it, so the backslashes show there (`Sala 1\.2`, `Ana\-María`). Build those lines with `App\Notifications\Support\LiteralMailLine` instead (core#1014): the values are escaped in the HTML part and written as they are in the plain text part.
 
 | Form | For |
 |---|---|
-| `LiteralMailLine::labelled($label, $value, $after = '')` | A data line, `**Lugar:** Sala 1.2`. The label and `$after` are the module's own Markdown |
+| `LiteralMailLine::labelled($label, $value, $after = '')` | A data line, `**Lugar:** Sala 1.2`. Only `$value` is escaped: the label and `$after` are the module's own Markdown and go as they are, so never put a value a person wrote in them |
 | `LiteralMailLine::translated($key, $values)` | A translated line whose replacements were all written by people |
 | `LiteralMailLine::greeting($mail, $key, $values)` | The greeting (returns the `MailMessage`) |
-| `LiteralMailLine::of(fn (Closure $literal): string => …)` | Any other line: a plural (`trans_choice`), a link of the site's own, a fixed replacement next to written ones. The closure writes the line passing each value a person wrote through `$literal`; it runs once per part |
+| `LiteralMailLine::of(fn (Closure $literal): string => …)` | Any other line: a plural (`trans_choice`), a link of the site's own, a fixed replacement next to written ones. The closure writes the line passing each value a person wrote through `$literal`. Anything concatenated or replaced without `$literal` is raw Markdown. The closure runs twice (once per part), so it must be pure: read what it needs before, no queries, no side effects |
 
 ```php
 use App\Notifications\Support\LiteralMailLine;
 use Closure;
 
-$mail->line(LiteralMailLine::labelled(__('my-module::mail.place'), $booking->spaceName, ' ('.$floor.')'))
+// $after is the module's own text (never escaped): here a translation with a number
+$mail->line(LiteralMailLine::labelled(__('my-module::mail.place'), $booking->spaceName, ' '.__('my-module::mail.floor', ['floor' => $booking->floorNumber])))
     ->line(LiteralMailLine::translated('my-module::mail.reason', ['reason' => $booking->reason]))
     ->line(LiteralMailLine::of(fn (Closure $literal): string => trans_choice('my-module::mail.seats', $seats, [
         'count' => $seats, // the module's own value: as it is
@@ -185,7 +188,7 @@ $mail->line(LiteralMailLine::labelled(__('my-module::mail.place'), $booking->spa
 
 - Pass each value as it was written, never already escaped: escaping it again shows the backslashes in both parts.
 - The line is normalised as `MailMessage::line()` normalises a string (line breaks joined by a space, ends trimmed), which Laravel does not do for an `Htmlable`. A greeting is a heading: line breaks in its values become spaces.
-- When the values carry no Markdown punctuation the result is a plain string, and the mail is the same, byte for byte, in both parts, as one written with the values as they are. Otherwise it is an `Htmlable`. Read as a string, or as JSON in `MailMessage::toArray()`, it is its Markdown (the line written with `EscapesMarkdown`), so tests that read `introLines` keep working; to check what a person reads, render the parts: `$mail->render()` for HTML and `app(Markdown::class)->renderText($mail->markdown, $mail->data())` for plain text.
+- When the values carry no Markdown punctuation the result is a plain string, and the mail is the same, byte for byte, in both parts, as one written with the values as they are. Otherwise it is an `Htmlable`. Read as a string, or as JSON in `MailMessage::toArray()`, it is its Markdown (the line written with `EscapesMarkdown`), so tests that read `introLines` keep working. Never call `toHtml()` to read it: it answers for the mail's render in progress, and outside one it gives the part of the last render (after a plain text render, the text). To check what a person reads, render the parts: `$mail->render()` for HTML and `app(Markdown::class)->renderText($mail->markdown, $mail->data())` for plain text.
 - Only `greeting()` hands Laravel an `Htmlable` as the greeting (`SimpleMessage::greeting()` documents a string; the template prints it with `{{ }}`, which takes one): never pass a `LiteralMailLine` to `greeting()` yourself.
 - Never build these lines on `MailPart` or `MailContentBlock`: they are the core's internals for editable slots, not a contract.
 

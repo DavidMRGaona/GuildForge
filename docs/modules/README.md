@@ -1824,6 +1824,10 @@ A disk configured with `'report' => true` reports a failed delete with its excep
 
 ---
 
+### 13. Write values people wrote as text in mail lines
+
+A mail's lines are Markdown: a name, title, place or reason a person wrote must never open a link or format the mail. Build those lines (and the greeting) with `LiteralMailLine`, in every mail of the module, editable or not: escaped in the HTML part, as written in the plain text part. See [Values written by people in the fixed lines](./editable-mails.md#values-written-by-people-in-the-fixed-lines).
+
 ## Legal notices in emails
 
 A module that puts a legal notice (data protection text, for example) in an email can let the administrators edit it from *Páginas legales → Avisos en correos* (core ^3.14). Register the notice while booting, only when the core offers the registry, so the module keeps working with an older core:
@@ -1856,12 +1860,14 @@ The notification takes the text to show as an optional argument (`legalText`, `n
 
 ```php
 use App\Application\Legal\Services\LegalMailNoticeServiceInterface;
+use App\Notifications\Support\LiteralMailLine;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\HtmlString;
 
 public function toMail(object $notifiable): MailMessage
 {
-    $message = (new MailMessage)->line(__('my-module::emails.invitation.intro', ['inviter' => $this->inviterName]));
+    // The inviter's name was written by a person: text, never Markdown (LiteralMailLine)
+    $message = (new MailMessage)->line(LiteralMailLine::translated('my-module::emails.invitation.intro', ['inviter' => $this->inviterName]));
     $replacements = [':site' => (string) config('app.name'), ':inviter' => $this->inviterName];
 
     // The saved text (or the default one) when sent; the form's text in the preview

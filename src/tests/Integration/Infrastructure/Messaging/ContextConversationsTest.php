@@ -26,6 +26,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\Messaging\ConversationMessageNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Notification;
 use Tests\Support\Messaging\FakeConversationContext;
 use Tests\Support\Messaging\FakeConversationParty;
@@ -263,6 +264,27 @@ final class ContextConversationsTest extends TestCase
 
             return $site->actorId === null && $site->title === 'La dirección de la campaña te ha escrito: Solicitud a «La tumba»';
         });
+    }
+
+    public function test_the_party_signs_and_the_thing_is_named_as_written_in_the_mail(): void
+    {
+        Notification::fake();
+        $this->party->labels['c1'] = 'La *dirección* [x](https://evil.test)';
+        $this->context->titles['r1'] = 'Solicitud a _La tumba_';
+        $this->messages->postInContext($this->ana, 'example.request', 'r1', 'Hola');
+        $this->messages->postInContext($this->director, 'example.request', 'r1', 'Bienvenida');
+
+        $mail = (new ConversationMessageNotification((string) MessagingConversationModel::query()->value('id'), 2, (string) $this->director->id))->toMail($this->ana);
+        $text = (string) $this->app->make(Markdown::class)->renderText((string) $mail->markdown, $mail->data());
+        $html = (string) $mail->render();
+        $line = 'La *dirección* [x](https://evil.test) te ha escrito: Solicitud a _La tumba_';
+
+        $this->assertSame($line, $mail->subject);
+        $this->assertStringContainsString($line, $text);
+        $this->assertStringNotContainsString('\\', $text);
+        $this->assertStringNotContainsString('href="https://evil.test', $html);
+        $this->assertDoesNotMatchRegularExpression('/<(em|strong)\b/', $html);
+        $this->assertStringContainsString($line, html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
     }
 
     public function test_the_inbox_shows_a_partys_conversations_and_its_own_messages_never_count_as_unread(): void

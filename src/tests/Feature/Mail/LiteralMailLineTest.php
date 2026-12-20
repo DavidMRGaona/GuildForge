@@ -54,6 +54,11 @@ final class LiteralMailLineTest extends TestCase
             'emphasis' => ['*negrita* y _cursiva_'],
             'reference' => ['[x]: https://evil.test'],
             'punctuation' => ['Sala 1.2 (Ana-María) 50% +1 {x}'],
+            'setext equals' => ['==='],
+            'setext dashes' => ['---'],
+            'setext under a break' => ["Título\n==="],
+            'ordered list' => ['1. uno'],
+            'quote' => ['> cita'],
         ];
     }
 
@@ -162,6 +167,22 @@ final class LiteralMailLineTest extends TestCase
         $this->assertInstanceOf(Htmlable::class, $line);
         $this->assertSame('**Lugar:** Sala \*1\*', (string) $line);
         $this->assertSame('["**Lugar:** Sala \\\\*1\\\\*"]', json_encode([$line]));
+    }
+
+    public function test_the_part_it_gives_is_the_one_of_the_last_render(): void
+    {
+        $line = LiteralMailLine::labelled('Lugar', 'Sala *1*');
+        $this->assertInstanceOf(LiteralMailLine::class, $line);
+        $mail = (new MailMessage)->line($line);
+
+        $this->assertSame('**Lugar:** Sala \\*1\\*', $line->toHtml());
+
+        $this->text($mail);
+        $this->assertSame('**Lugar:** Sala *1*', $line->toHtml());
+
+        $mail->render();
+        $this->assertSame('**Lugar:** Sala \\*1\\*', $line->toHtml());
+        $this->assertSame('**Lugar:** Sala \\*1\\*', (string) $line);
     }
 
     /**

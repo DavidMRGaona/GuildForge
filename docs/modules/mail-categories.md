@@ -188,6 +188,10 @@ What the core does with it:
 
 Never read `user_mail_digest_items` or the `digest` column of `user_mail_preferences` directly: `MailPreferenceServiceInterface::sectionsFor()` says how each category is received (`delivery`: `immediate`, `digest` or `none`; `enabled` is false only for `none`) and `MailDigestServiceInterface` keeps and sends the notices.
 
+## Values people wrote in the lines
+
+Lines and greeting are Markdown. Write the values a person wrote (names, titles, places, reasons) with `LiteralMailLine`, so they never open a link or format the mail, and the plain text part shows them without backslashes: see [Values written by people in the fixed lines](./editable-mails.md#values-written-by-people-in-the-fixed-lines).
+
 ## Notify the account, not its address
 
 The core recognises the person only when the notification goes to the account:
