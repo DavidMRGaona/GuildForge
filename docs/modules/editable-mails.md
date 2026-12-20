@@ -109,7 +109,8 @@ The registry keeps the class, never an instance; each request or job builds its 
 
 ### Placeholders
 
-- A name is `[a-z][a-z0-9_]*`, at most 40 characters. People write it `{{name}}` in the subject, the sign-off and the buttons, and insert it as a merge tag in the block (`<span data-type="mergeTag" data-id="name"></span>` in `defaultBody()`).
+- A name is `[a-z][a-z0-9_]*`, at most 40 characters. People write it `{{name}}` in the subject, the sign-off and a button's target, and insert it as a merge tag in the block (`<span data-type="mergeTag" data-id="name"></span>` in `defaultBody()`).
+- Button labels take no placeholders: Laravel repeats the main button's label, unescaped and as Markdown, in the «can't click the button» line, so only the panel's own text may go there. A label with a marker is refused when saving and its button is left out when sending.
 - A link placeholder (`isLink: true`) may be a button's target and must always have a value: give a fallback when some variant has none.
 - Mark `mayBeEmpty: true` on a placeholder that is empty in some variant (a name for an address without account); the panel says so.
 - Values are always text: the core escapes them for HTML and keeps them literal in the plain text part. Never pass HTML or Markdown.

@@ -596,7 +596,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * Register the mails of this module whose content the association may change from the panel
      * (core#1005). Each key starts with the module name and a dot (`<module>.membership_expiring`);
      * every mail asks EditableMailContentInterface for its content when it is built and applies it
-     * with EditableMailMessage::apply(). Never register security mails or mails to managers.
+     * slot by slot with EditableMailMessage. Never register security mails or mails to managers.
      *
      * @return array<class-string<EditableMailInterface>>
      */

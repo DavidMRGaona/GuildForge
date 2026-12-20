@@ -44,6 +44,11 @@ final class MailContentRules
 
         $this->text($errors, 'subject', $document->subject, $slots->subject, self::MAX_SUBJECT, $declared);
 
+        // A mail always has a subject: an empty one would go out blank
+        if ($slots->subject && $document->subject !== null && trim($document->subject) === '' && ! isset($errors['subject'])) {
+            $errors['subject'] = $this->message('subject_required');
+        }
+
         if ($document->body !== null) {
             if (! $slots->body) {
                 $errors['body'] = $this->notOffered();
@@ -58,7 +63,7 @@ final class MailContentRules
 
         if ($document->mainButton instanceof MailButton) {
             if ($slots->mainButton) {
-                $this->button($errors, 'main_button', $document->mainButton, $declared, $links);
+                $this->button($errors, 'main_button', $document->mainButton, $links);
             } else {
                 $errors['main_button'] = $this->notOffered();
             }
@@ -67,7 +72,7 @@ final class MailContentRules
         if ($document->extraButtons !== []) {
             if ($slots->extraButtons) {
                 foreach ($document->extraButtons as $index => $button) {
-                    $this->button($errors, 'extra_buttons.'.$index, $button, $declared, $links);
+                    $this->button($errors, 'extra_buttons.'.$index, $button, $links);
                 }
             } else {
                 $errors['extra_buttons'] = $this->notOffered();
@@ -114,15 +119,15 @@ final class MailContentRules
 
     /**
      * @param  array<string, string>  $errors
-     * @param  list<string>  $declared
      * @param  list<string>  $links
      */
-    private function button(array &$errors, string $field, MailButton $button, array $declared, array $links): void
+    private function button(array &$errors, string $field, MailButton $button, array $links): void
     {
         if (trim($button->label) === '') {
             $errors[$field.'.label'] = $this->message('label_required');
-        } elseif (($unknown = $this->unknown(MailPlaceholderName::namesIn($button->label), $declared)) !== []) {
-            $errors[$field.'.label'] = $this->unknownMessage($unknown);
+        } elseif (MailPlaceholderName::namesIn($button->label) !== []) {
+            // Laravel repeats the label, unescaped and as Markdown, in «can't click the button»: only the panel's own text
+            $errors[$field.'.label'] = $this->message('label_placeholders');
         } elseif (mb_strlen($button->label) > self::MAX_BUTTON_LABEL) {
             $errors[$field.'.label'] = $this->message('too_long', ['max' => self::MAX_BUTTON_LABEL]);
         }

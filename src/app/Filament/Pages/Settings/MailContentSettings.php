@@ -27,6 +27,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -143,7 +144,13 @@ final class MailContentSettings extends Page implements HasForms
             throw ValidationException::withMessages($this->formErrors($errors, $extraKeys));
         }
 
-        $this->store()->save($mail->key(), $document);
+        // Nothing changed anywhere: the mail is the module's again, not a customized copy of it
+        if ($this->isUntouched($document)) {
+            $this->store()->reset($mail->key());
+        } else {
+            $this->store()->save($mail->key(), $document);
+        }
+
         Log::info('Mail content saved', ['actor_id' => auth()->id(), 'mail_key' => $mail->key()]);
         $this->refreshMedia($mail->key());
 
@@ -213,7 +220,7 @@ final class MailContentSettings extends Page implements HasForms
 
         return [
             'subject' => $mail?->defaultSubject() ?? '',
-            'body' => trim(html_entity_decode(strip_tags((string) preg_replace('~</(p|li|h[1-6])>~i', "\n", $mail?->defaultBody() ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+            'body' => $this->plainText($mail?->defaultBody() ?? ''),
             'sign_off' => $mail?->defaultSignOff() ?? '',
         ];
     }
@@ -295,6 +302,7 @@ final class MailContentSettings extends Page implements HasForms
             $fields[] = TextInput::make('subject')
                 ->label(__('filament.mail_content.fields.subject'))
                 ->helperText(__('filament.mail_content.fields.markers_help', ['markers' => $markers]))
+                ->required()
                 ->maxLength(MailContentRules::MAX_SUBJECT);
         }
 
@@ -453,6 +461,25 @@ final class MailContentSettings extends Page implements HasForms
         return $empty ? '' : $html;
     }
 
+    private function isUntouched(MailContentDocument $document): bool
+    {
+        return $document->subject === null && $document->body === null && $document->signOff === null
+            && ! $document->mainButton instanceof MailButton && $document->extraButtons === [];
+    }
+
+    /** An editor HTML as text, its merge tags written as markers */
+    private function plainText(string $html): string
+    {
+        $html = (string) preg_replace_callback(
+            '~<span\b[^>]*\bdata-type="mergeTag"[^>]*>.*?</span>~is',
+            static fn (array $tag): string => preg_match('/\bdata-id="([a-z][a-z0-9_]*)"/', $tag[0], $id) === 1 ? '{{'.$id[1].'}}' : '',
+            $html,
+        );
+        $html = (string) preg_replace('~</(p|li|h[1-6])>~i', "\n", $html);
+
+        return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
     private function string(mixed $value): string
     {
         return is_string($value) ? $value : '';
@@ -518,8 +545,19 @@ final class MailContentSettings extends Page implements HasForms
     private function rawState(): array
     {
         $state = $this->form->getRawState();
+        /** @var array<string, mixed> $state */
+        $state = $state instanceof Arrayable ? $state->toArray() : $state;
 
-        return $state instanceof Arrayable ? $state->toArray() : $state;
+        // The editor keeps its content as a document while it is edited, as HTML once saved
+        if (is_array($state['body'] ?? null)) {
+            try {
+                $state['body'] = RichContentRenderer::make($state['body'])->toUnsafeHtml();
+            } catch (Throwable) {
+                $state['body'] = null;
+            }
+        }
+
+        return $state;
     }
 
     private function sendTest(): void

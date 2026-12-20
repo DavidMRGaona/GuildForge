@@ -31,10 +31,9 @@ final class MailContentRulesTest extends TestCase
             subject: 'Hola {{nombre}}',
             body: '<p><span data-type="mergeTag" data-id="amount"></span></p>',
             signOff: 'Adiós {{site}}',
-            extraButtons: [new MailButton('{{who}}', '/a')],
         ));
 
-        $this->assertSame(['subject', 'body', 'sign_off', 'extra_buttons.0.label'], array_keys($errors));
+        $this->assertSame(['subject', 'body', 'sign_off'], array_keys($errors));
         $this->assertStringContainsString('nombre', $errors['subject']);
     }
 
@@ -64,6 +63,22 @@ final class MailContentRulesTest extends TestCase
         $errors = $this->errors($this->document(mainButton: new MailButton('Ver', $url)));
 
         $this->assertSame($valid, ! array_key_exists('main_button.url', $errors));
+    }
+
+    public function test_button_labels_take_no_placeholders(): void
+    {
+        $errors = $this->errors($this->document(
+            mainButton: new MailButton('Hola {{name}}', '/a'),
+            extraButtons: [new MailButton('Ver {{ name }}', '/b')],
+        ));
+
+        $this->assertArrayHasKey('main_button.label', $errors);
+        $this->assertArrayHasKey('extra_buttons.0.label', $errors);
+    }
+
+    public function test_a_subject_cannot_be_blank(): void
+    {
+        $this->assertArrayHasKey('subject', $this->errors($this->document(subject: '   ')));
     }
 
     public function test_a_button_needs_a_label(): void

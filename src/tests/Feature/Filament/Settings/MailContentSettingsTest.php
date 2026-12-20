@@ -122,14 +122,26 @@ final class MailContentSettingsTest extends TestCase
 
     public function test_saving_defaults_keeps_original(): void
     {
-        $this->page()->call('save')->assertHasNoFormErrors();
+        $this->store(new MailContentDocument('Hola', null, null, null, [], $this->fingerprint()));
+        $page = $this->page()->fillForm(['subject' => 'Recordatorio para {{name}}']);
 
-        $stored = $this->app->make(MailContentStoreInterface::class)->find(self::KEY);
-        $this->assertInstanceOf(MailContentDocument::class, $stored);
-        $this->assertNull($stored->subject);
-        $this->assertNull($stored->body);
-        $this->assertNull($stored->signOff);
-        $this->assertNull($stored->mainButton);
+        $page->call('save')->assertHasNoFormErrors();
+
+        $this->assertNull($this->app->make(MailContentStoreInterface::class)->find(self::KEY));
+        $this->get(MailContentSettings::getUrl())->assertSee('Original')->assertDontSee('Personalizado');
+    }
+
+    public function test_a_blank_subject_is_refused(): void
+    {
+        $this->page()->fillForm(['subject' => ''])->call('save')->assertHasFormErrors(['subject']);
+    }
+
+    public function test_review_notice_shows_the_placeholders_of_the_original(): void
+    {
+        $this->app->make(MailContentStoreInterface::class)->save('core.welcome', new MailContentDocument('Hola', null, null, null, [], 'old'));
+
+        $this->get(MailContentSettings::getUrl(['correo' => 'core.welcome']))
+            ->assertSee(__('auth.welcome_line1', ['app' => '{{site}}']));
     }
 
     public function test_saving_the_welcome_untouched_keeps_it_original(): void
@@ -139,12 +151,7 @@ final class MailContentSettingsTest extends TestCase
             ->call('save')
             ->assertHasNoFormErrors();
 
-        $stored = $this->app->make(MailContentStoreInterface::class)->find('core.welcome');
-        $this->assertInstanceOf(MailContentDocument::class, $stored);
-        $this->assertNull($stored->subject);
-        $this->assertNull($stored->body);
-        $this->assertNull($stored->signOff);
-        $this->assertNull($stored->mainButton);
+        $this->assertNull($this->app->make(MailContentStoreInterface::class)->find('core.welcome'));
     }
 
     public function test_unknown_placeholder_is_rejected_on_its_field(): void
@@ -178,6 +185,24 @@ final class MailContentSettingsTest extends TestCase
         $this->assertStringNotContainsString('# ', strip_tags($previews[0]['html']));
         $this->assertSame('Invitado', $previews[1]['label']);
         $this->assertNull($this->app->make(MailContentStoreInterface::class)->find(self::KEY));
+    }
+
+    public function test_preview_keeps_the_original_lines_while_untouched(): void
+    {
+        $previews = $this->page()->mountAction('preview')->get('previews');
+
+        $this->assertStringContainsString('Primera línea genérica.', $previews[0]['html']);
+    }
+
+    public function test_preview_shows_the_body_being_edited(): void
+    {
+        $page = $this->page();
+        $page->set('data.body', $this->editorDocument('Paga por transferencia, '));
+
+        $previews = $page->mountAction('preview')->get('previews');
+
+        $this->assertStringContainsString('Paga por transferencia, Ana', $previews[0]['html']);
+        $this->assertStringNotContainsString('Primera línea genérica.', $previews[0]['html']);
     }
 
     public function test_send_test_mail_goes_to_current_user(): void
@@ -232,6 +257,19 @@ final class MailContentSettingsTest extends TestCase
     private function page(string $key = self::KEY): Testable
     {
         return Livewire::withQueryParams(['correo' => $key])->test(MailContentSettings::class);
+    }
+
+    /**
+     * What the rich editor holds while it is being edited: a document, not HTML.
+     *
+     * @return array<string, mixed>
+     */
+    private function editorDocument(string $text): array
+    {
+        return ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [
+            ['type' => 'text', 'text' => $text],
+            ['type' => 'mergeTag', 'attrs' => ['id' => 'name']],
+        ]]]];
     }
 
     private function store(MailContentDocument $document): void

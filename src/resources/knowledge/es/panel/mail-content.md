@@ -34,7 +34,7 @@ Lo que no se puede cambiar se mantiene siempre: el saludo, las líneas con datos
 
 Los marcadores se sustituyen por los datos de cada persona al enviar el correo: su nombre, una fecha o un enlace. La lista de marcadores de cada correo sale encima del formulario.
 
-- En el asunto, la despedida y los botones, escríbelos tal como salen en la lista, con sus llaves dobles.
+- En el asunto y la despedida, escríbelos tal como salen en la lista, con sus llaves dobles. El texto de los botones no admite marcadores.
 - En el texto, insértalos con el botón de marcadores de la barra del editor.
 - Un botón puede llevar a una dirección `https://`, a una página de la web (empieza por `/`) o a uno de los marcadores de enlace de la lista.
 

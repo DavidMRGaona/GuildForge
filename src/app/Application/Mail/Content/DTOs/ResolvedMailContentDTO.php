@@ -8,7 +8,7 @@ use App\Domain\Mail\Content\MailButton;
 
 /**
  * The content of an editable mail for one delivery (core#1005), placeholders already replaced,
- * values escaped and button targets absolute. `null` means «the mail's own text»: the mail puts what it always did.
+ * values escaped in the blocks (subject and labels are plain text) and button targets absolute. `null` means «the mail's own text»: the mail puts what it always did.
  * Extra buttons only add; none means none.
  */
 final readonly class ResolvedMailContentDTO

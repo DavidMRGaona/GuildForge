@@ -76,7 +76,6 @@ final class EditableMailContentTest extends TestCase
             subject: '{{name}}',
             body: '<p><span data-type="mergeTag" data-id="name"></span> y {{name}}</p>',
             signOff: 'Firmado: {{name}}',
-            mainButton: new MailButton('Hola {{name}}', '{{event_url}}'),
         );
 
         $content = $this->content(name: '<b>Ana</b> [x](y) *z*');
@@ -87,7 +86,6 @@ final class EditableMailContentTest extends TestCase
         $this->assertSame('<b>Ana</b> [x](y) *z* y <b>Ana</b> [x](y) *z*', $content->body?->text);
         $this->assertStringContainsString('&lt;b&gt;Ana&lt;/b&gt;', $content->signOff->html ?? '');
         $this->assertSame('Firmado: <b>Ana</b> [x](y) *z*', $content->signOff?->text);
-        $this->assertSame('Hola <b>Ana</b> [x](y) *z*', $content->mainButton?->label);
     }
 
     public function test_empty_body_on_purpose_removes_original_lines(): void
@@ -209,6 +207,23 @@ final class EditableMailContentTest extends TestCase
 
         $this->assertSame('Sin guardar, Ana', $content->subject);
         $this->assertTrue($content->customized);
+    }
+
+    public function test_a_label_with_a_placeholder_drops_the_button(): void
+    {
+        $this->save(mainButton: new MailButton('Hola {{name}}', '{{event_url}}'), extraButtons: [new MailButton('Ver {{name}}', '/a')]);
+
+        $content = $this->content();
+
+        $this->assertNull($content->mainButton);
+        $this->assertSame([], $content->extraButtons);
+    }
+
+    public function test_a_subject_that_resolves_blank_is_original(): void
+    {
+        $this->save(subject: '{{name}}');
+
+        $this->assertNull($this->app->make(EditableMailContentInterface::class)->for(self::KEY, ['event_url' => 'https://example.test'])->subject);
     }
 
     public function test_a_missing_value_is_empty(): void

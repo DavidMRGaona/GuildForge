@@ -792,6 +792,8 @@ return [
             'slot_not_offered' => 'This mail does not let this part change.',
             'label_required' => 'The button needs a text.',
             'invalid_target' => 'The target must be an https address, a path of the site (/…) or a link placeholder.',
+            'subject_required' => 'The mail needs a subject.',
+            'label_placeholders' => 'A button text cannot carry placeholders.',
         ],
     ],
 ];

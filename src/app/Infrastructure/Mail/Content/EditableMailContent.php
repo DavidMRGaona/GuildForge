@@ -84,6 +84,8 @@ final readonly class EditableMailContent implements EditableMailContentInterface
         $subject = $slots->subject && $document->subject !== null && $usable($document->subject)
             ? $this->renderer->line($document->subject, $values)
             : null;
+        // A subject that came out blank (an empty value) goes back to the mail's own
+        $subject = $subject === '' ? null : $subject;
 
         $body = $slots->body && $document->body !== null
             && $usable($document->body) && array_diff(MailContentDocument::mergeTagsIn($document->body), $declared) === []
@@ -117,6 +119,11 @@ final readonly class EditableMailContent implements EditableMailContentInterface
      */
     private function button(MailButton $button, array $values, array $links): ?MailButton
     {
+        // Labels take no placeholders: Laravel repeats them unescaped in «can't click the button»
+        if (MailPlaceholderName::namesIn($button->label) !== []) {
+            return null;
+        }
+
         $label = $this->renderer->line($button->label, $values);
         $target = trim($button->url);
 

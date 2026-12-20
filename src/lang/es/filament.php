@@ -1700,6 +1700,8 @@ return [
             'slot_not_offered' => 'Este correo no deja cambiar esta parte.',
             'label_required' => 'El botón necesita un texto.',
             'invalid_target' => 'El destino tiene que ser una dirección https, una ruta del sitio (/…) o un marcador de enlace.',
+            'subject_required' => 'El correo necesita un asunto.',
+            'label_placeholders' => 'El texto de un botón no puede llevar marcadores.',
         ],
     ],
 ];
