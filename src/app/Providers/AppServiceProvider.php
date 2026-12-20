@@ -139,6 +139,7 @@ use App\Infrastructure\Content\Sources\ArticleContentTextSource;
 use App\Infrastructure\Content\Sources\EventDescriptionTextSource;
 use App\Infrastructure\Content\Sources\FooterTextSource;
 use App\Infrastructure\Content\Sources\LegalPagesTextSource;
+use App\Infrastructure\Content\Sources\MailContentTextSource;
 use App\Infrastructure\Content\Sources\SiteGuideBodyTextSource;
 use App\Infrastructure\Cookies\CookieDeclarationRegistry;
 use App\Infrastructure\EventParticipants\EventParticipantSourceRegistry;
@@ -506,6 +507,7 @@ class AppServiceProvider extends ServiceProvider
                 AboutHistoryTextSource::class,
                 LegalPagesTextSource::class,
                 FooterTextSource::class,
+                MailContentTextSource::class,
             ]);
 
             return $registry;

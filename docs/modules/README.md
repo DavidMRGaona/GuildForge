@@ -63,6 +63,8 @@ Mirroring accounts and roles in another system is covered in [Account and role e
 
 Letting people choose which of the module's mail they receive is covered in [Mail categories](./mail-categories.md): declare the categories, mark each notification and notify the account with `$user->notify()`.
 
+Letting the association change the content of the module's mail (subject, its own text instead of the general lines, sign-off, buttons) is covered in [Editable mails](./editable-mails.md): implement `EditableMailInterface`, return it from `registerEditableMails()` and build the mail with `EditableMailMessage`.
+
 Showing notices in the notification centre (the bell in the header) is covered in [Site notifications](./site-notifications.md): mark a mail category with `site: true`, implement `HasSiteNotification` and add the `site` channel to `via()`.
 
 Private messages belong to the core: modules never keep conversations of their own and never read the `messaging_*` tables. What the core guarantees, and the contracts that let a module open a conversation about its own things, are in [Private messaging](./messaging.md).
@@ -501,7 +503,7 @@ final class MyModuleServiceProvider extends ModuleServiceProvider
 
 Register dynamic relationships on core models in `register()`, not `boot()` (see [Extending core functionality](#extending-core-functionality)).
 
-The other hooks are read by the core when the module loads: `registerPermissions()`, `registerSlots()`, `registerPagePrefixes()`, `registerRoutes()`, `registerCalendarSources()`, `registerCalendarAttendanceSources()`, `registerSearchSources()`, `registerSurveySubjectSources()`, `registerActivitySources()`, `registerConversationContexts()`, `registerConversationParties()`, `registerPublicationSources()`, `registerLinkableRecordSources()`, `registerKnowledgeCapabilities()`, `registerMailCategories()` and `registerNavigation()`. The panel reads `registerFilamentPages()`, `registerFilamentWidgets()`, `getSettingsPage()` and `getSettingsSchema()`. The full list is in the [quick reference](#serviceprovider-methods).
+The other hooks are read by the core when the module loads: `registerPermissions()`, `registerSlots()`, `registerPagePrefixes()`, `registerRoutes()`, `registerCalendarSources()`, `registerCalendarAttendanceSources()`, `registerSearchSources()`, `registerSurveySubjectSources()`, `registerActivitySources()`, `registerConversationContexts()`, `registerConversationParties()`, `registerPublicationSources()`, `registerLinkableRecordSources()`, `registerKnowledgeCapabilities()`, `registerMailCategories()`, `registerEditableMails()` and `registerNavigation()`. The panel reads `registerFilamentPages()`, `registerFilamentWidgets()`, `getSettingsPage()` and `getSettingsSchema()`. The full list is in the [quick reference](#serviceprovider-methods).
 
 `onEnable()` and `onDisable()` are declared on the base class, but the core never calls them: set up data in migrations and seeders, which run when the module is first enabled.
 
@@ -894,7 +896,7 @@ protected static ?string $cluster = SettingsCluster::class;
 protected static ?int $navigationSort = 130;
 ```
 
-Core settings use 10–70 (Configuración del sitio 10 · Correo 20 · Estadísticas de correo 30 · Escritorio 40 · Propuestas 50 · Mensajes privados 60 · Analítica 70). Module slots: Anuncios 105 · Banner de cookies 110 · Boletín 115 · Encuestas 120 · Foro 125 · Inscripciones 127 · Logros 128 · Mesas 130 · Notificaciones a canales 140 · Página de enlaces 150 · Reservas 160 · Socios 170 · Torneos 180. A module declares its page with `getSettingsPage()` too, so the «Configuración» button of *Módulos* opens it (see [Module settings](#module-settings)). A clustered page's path and route name gain the cluster prefix (`/admin/configuracion/<slug>`, `filament.admin.configuracion.pages.<slug>`). The core keeps a redirect under the old path and route name, query string included, so existing links and guides keep working; new guides use the new name.
+Core settings use 10–70 (Configuración del sitio 10 · Correo 20 · Contenido de los correos 25 · Estadísticas de correo 30 · Escritorio 40 · Propuestas 50 · Mensajes privados 60 · Analítica 70). Module slots: Anuncios 105 · Banner de cookies 110 · Boletín 115 · Encuestas 120 · Foro 125 · Inscripciones 127 · Logros 128 · Mesas 130 · Notificaciones a canales 140 · Página de enlaces 150 · Reservas 160 · Socios 170 · Torneos 180. A module declares its page with `getSettingsPage()` too, so the «Configuración» button of *Módulos* opens it (see [Module settings](#module-settings)). A clustered page's path and route name gain the cluster prefix (`/admin/configuracion/<slug>`, `filament.admin.configuracion.pages.<slug>`). The core keeps a redirect under the old path and route name, query string included, so existing links and guides keep working; new guides use the new name.
 
 Modules declare no groups of their own: `registerNavigationGroups()` was removed from `ModuleServiceProvider` once every module had migrated (core#429).
 
@@ -2560,6 +2562,7 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `registerRegistrationFields()` | `class-string<RegistrationFieldInterface>[]` | Optional checkboxes added to the registration form, always unticked; keys prefixed with the module, values checked by the core and announced with `RegistrationFieldsSubmitted` once the account exists (see [Registration fields](./registration-fields.md)) |
 | `registerKnowledgeCapabilities()` | `class-string<KnowledgeCapabilityInterface>[]` | Capabilities that guide conditions can ask about (see [Writing knowledge guides](./knowledge-guides.md)) |
 | `registerMailCategories()` | `MailCategoryDTO[]` | Categories of the module's mail, which people turn off in their profile when optional; keys prefixed with the module (see [Mail categories](./mail-categories.md)) |
+| `registerEditableMails()` | `class-string<EditableMailInterface>[]` | Mails whose subject, text, sign-off and buttons the association may change from the panel; keys prefixed with the module (see [Editable mails](./editable-mails.md)) |
 | `registerPolicies()` | `array<class-string, class-string>` | Model to policy mappings |
 | `registerFilamentPages()` | `class-string<Page>[]` | Filament pages |
 | `registerFilamentWidgets()` | `class-string<Widget>[]` | Dashboard widgets (optional method, not declared on the base class) |

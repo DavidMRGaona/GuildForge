@@ -12,6 +12,7 @@ use App\Filament\Pages\Settings\AboutPageSettings;
 use App\Filament\Pages\Settings\DashboardSettings;
 use App\Filament\Pages\Settings\FooterSettings;
 use App\Filament\Pages\Settings\LegalPagesSettings;
+use App\Filament\Pages\Settings\MailContentSettings;
 use App\Filament\Pages\Settings\MailSettings;
 use App\Filament\Pages\Settings\MailStatisticsPage;
 use App\Filament\Widgets\MailHealthWidget;
@@ -41,6 +42,7 @@ final class PermissionGatedPagesTest extends TestCase
             'about page' => [AboutPageSettings::class, 'pages.manage', 'canAccess'],
             'footer page' => [FooterSettings::class, 'footer.manage', 'canAccess'],
             'mail settings' => [MailSettings::class, 'mail.configure', 'canAccess'],
+            'mail content' => [MailContentSettings::class, 'mail.manage_content', 'canAccess'],
             'mail health widget' => [MailHealthWidget::class, 'mail.configure', 'canView'],
             'mail statistics' => [MailStatisticsPage::class, 'mail.view_stats', 'canAccess'],
             'mail stats widget' => [MailStatsOverviewWidget::class, 'mail.view_stats', 'canView'],

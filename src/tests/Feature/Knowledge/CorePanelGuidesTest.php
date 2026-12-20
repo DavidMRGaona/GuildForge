@@ -17,6 +17,7 @@ use App\Filament\Pages\ModuleUpdatesPage;
 use App\Filament\Pages\Settings\AboutPageSettings;
 use App\Filament\Pages\Settings\DashboardSettings;
 use App\Filament\Pages\Settings\LegalPagesSettings;
+use App\Filament\Pages\Settings\MailContentSettings;
 use App\Filament\Pages\Settings\MailSettings;
 use App\Filament\Pages\Settings\MailStatisticsPage;
 use App\Filament\Pages\SiteSettings;
@@ -59,6 +60,7 @@ final class CorePanelGuidesTest extends TestCase
         'core.panel.site-settings',
         'core.panel.maintenance',
         'core.panel.mail',
+        'core.panel.mail-content',
         'core.panel.modules',
         'core.panel.updates',
         'core.panel.media-library',
@@ -205,6 +207,7 @@ final class CorePanelGuidesTest extends TestCase
             SiteSettings::class,
             MailSettings::class,
             MailStatisticsPage::class,
+            MailContentSettings::class,
             LegalPagesSettings::class,
             AboutPageSettings::class,
             ModulesPage::class,

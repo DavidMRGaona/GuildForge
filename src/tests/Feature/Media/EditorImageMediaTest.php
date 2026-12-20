@@ -141,6 +141,7 @@ final class EditorImageMediaTest extends TestCase
         $this->assertSame('core.proposal-images', $registry->claimingSource(new MediaFileId('events/proposals/2026/11/a'))?->type());
         $this->assertSame('settings', $registry->claimingSource(new MediaFileId('about/content/2026/11/a'))?->type());
         $this->assertSame('footer', $registry->claimingSource(new MediaFileId('footer/content/2026/11/a'))?->type());
+        $this->assertSame('mail', $registry->claimingSource(new MediaFileId('mail/content/2026/11/a'))?->type());
         // Only the editor's own subfolder: nothing else under knowledge/ or legal/ is claimed
         $this->assertNull($registry->claimingSource(new MediaFileId('knowledge/2026/11/a')));
         $this->assertNull($registry->claimingSource(new MediaFileId('legal/2026/11/a')));

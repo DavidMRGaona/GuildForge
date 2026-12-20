@@ -150,6 +150,7 @@ return [
         'mail' => [
             'configure' => 'Configurar correo electrónico',
             'view_stats' => 'Ver estadísticas de correo',
+            'manage_content' => 'Editar el contenido de los correos',
         ],
         'admin' => [
             'access' => 'Acceder al panel de administración',
@@ -185,6 +186,9 @@ return [
     ],
 
     'permission_descriptions' => [
+        'mail' => [
+            'manage_content' => 'Cambiar el asunto, el texto, la despedida y los botones de los correos que se pueden personalizar, y enviarse pruebas.',
+        ],
         'system_errors' => [
             'view' => 'Ver la página «Errores» del panel (qué falla, cuántas veces y en qué módulo, nunca el texto del error), marcarlos como resueltos o ignorarlos, y recibir el aviso de cada error nuevo.',
         ],

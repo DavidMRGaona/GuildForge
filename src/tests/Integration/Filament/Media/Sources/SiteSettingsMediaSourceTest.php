@@ -119,6 +119,8 @@ final class SiteSettingsMediaSourceTest extends TestCase
         $this->assertSame('events', $registry->claimingSource(new MediaFileId('events/2026/11/x'))?->type());
         // The avatars of bots (core#875)
         $this->assertSame('core.bot-avatar', $registry->claimingSource(new MediaFileId('bots/2026/11/x'))?->type());
-        $this->assertCount(12, $registry->sources());
+        // The blocks of the editable mails (core#1005)
+        $this->assertSame('mail', $registry->claimingSource(new MediaFileId('mail/content/2026/11/x'))?->type());
+        $this->assertCount(13, $registry->sources());
     }
 }

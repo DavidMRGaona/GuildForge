@@ -40,6 +40,17 @@ return [
     'welcome_action' => 'Iniciar sesión',
     'welcome_preferences' => 'En los ajustes de tu cuenta puedes elegir qué correos quieres recibir.',
     'welcome_line3' => '¡Esperamos verte pronto en nuestros eventos!',
+    'welcome_editable' => [
+        'label' => 'Bienvenida',
+        'description' => 'Se envía a cada persona al crear su cuenta, desde la web o desde el panel.',
+        'sample_name' => 'Ana García',
+        'placeholders' => [
+            'name' => 'Nombre de la persona',
+            'site' => 'Nombre del sitio',
+            'login_url' => 'Enlace para iniciar sesión',
+            'profile_url' => 'Enlace a los ajustes de la cuenta',
+        ],
+    ],
 
     // Sign-in challenge (core#770)
     'two_factor' => [

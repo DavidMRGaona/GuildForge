@@ -26,6 +26,7 @@ use App\Filament\Media\Sources\EventMediaSource;
 use App\Filament\Media\Sources\FooterMediaSource;
 use App\Filament\Media\Sources\GalleryPhotoMediaSource;
 use App\Filament\Media\Sources\HeroSlideMediaSource;
+use App\Filament\Media\Sources\MailContentMediaSource;
 use App\Filament\Media\Sources\ProposalImageMediaSource;
 use App\Filament\Media\Sources\RichTextMediaSource;
 use App\Filament\Media\Sources\SiteSettingsMediaSource;
@@ -117,6 +118,7 @@ final class MediaServiceProvider extends ServiceProvider
             AvatarMediaSource::class,
             RichTextMediaSource::class,
             FooterMediaSource::class,
+            MailContentMediaSource::class,
             ProfileBannerMediaSource::class,
             ProposalImageMediaSource::class,
             ArticleTextImageMediaSource::class,

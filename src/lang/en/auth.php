@@ -37,6 +37,17 @@ return [
     'welcome_action' => 'Sign in',
     'welcome_preferences' => 'In your account settings you can choose which emails you want to receive.',
     'welcome_line3' => 'We hope to see you soon at our events!',
+    'welcome_editable' => [
+        'label' => 'Welcome',
+        'description' => 'Sent to every person when their account is created, from the site or the panel.',
+        'sample_name' => 'Ana García',
+        'placeholders' => [
+            'name' => 'Name of the person',
+            'site' => 'Name of the site',
+            'login_url' => 'Sign-in link',
+            'profile_url' => 'Link to the account settings',
+        ],
+    ],
 
     // Sign-in challenge (core#770)
     'two_factor' => [

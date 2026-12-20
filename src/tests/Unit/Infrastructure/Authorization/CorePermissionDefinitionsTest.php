@@ -40,6 +40,15 @@ final class CorePermissionDefinitionsTest extends TestCase
         $this->assertSame([], $this->findDefinition('media.delete')->defaultRoles);
     }
 
+    public function test_mail_manage_content_is_suggested_for_editor(): void
+    {
+        $definition = $this->findDefinition('mail.manage_content');
+
+        $this->assertSame(['editor'], $definition->defaultRoles);
+        $this->assertSame('mail', $definition->resource);
+        $this->assertNotEmpty($definition->description);
+    }
+
     public function test_footer_manage_is_suggested_for_editor(): void
     {
         $definition = $this->findDefinition('footer.manage');
