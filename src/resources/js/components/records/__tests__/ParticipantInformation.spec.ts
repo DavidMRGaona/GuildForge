@@ -44,6 +44,21 @@ describe('ParticipantInformation', () => {
         expect(wrapper.get('h3').text()).toBe('Para quien juega');
     });
 
+    it('leaves the heading out with an empty title, naming the section as the block', () => {
+        const wrapper = mountWith({ lines: [[{ text: 'Aula 3', href: null }]], title: '' });
+
+        expect(wrapper.find('h2').exists()).toBe(false);
+        const section = wrapper.get('section');
+        expect(section.attributes('aria-labelledby')).toBeUndefined();
+        expect(section.attributes('aria-label')).toBe('Información para los inscritos');
+    });
+
+    it('keeps the left border primary over the grey of the other sides', () => {
+        const wrapper = mountWith({ lines: [[{ text: 'Aula 3', href: null }]] });
+
+        expect(wrapper.get('section').classes()).toContain('border-l-primary-500!');
+    });
+
     it('draws lines, blank lines and links with nofollow, ugc and noopener', () => {
         const wrapper = mountWith({
             lines: [

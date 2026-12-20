@@ -1547,6 +1547,7 @@ export interface ProfileTabMetadata {
 ## resources/js/types/profileSections.ts
 
 ```ts
+import type { LinkedTextSegment } from '@/types/linkedText';
 export type ProfileRegion = 'main' | 'aside';
 export type ProfileBadgeColour = 'slate' | 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'sky' | 'blue' | 'violet' | 'pink';
 export type ProfileBadgeSize = 'sm' | 'md';
@@ -1589,10 +1590,7 @@ export interface ResolvedProfile {
     stats: ResolvedProfileStat[];
     sections: Record<ProfileRegion, ResolvedProfileSection[]>;
 }
-export interface ProfileTextSegment {
-    text: string;
-    href: string | null;
-}
+export type ProfileTextSegment = LinkedTextSegment;
 export interface ProfileCard {
     handle: string;
     publicName: string | null;

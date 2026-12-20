@@ -13,7 +13,7 @@ import type { LinkedTextLines } from '@/types/linkedText';
 const props = withDefaults(
     defineProps<{
         lines: LinkedTextLines;
-        /** Heading of the block; «Información para los inscritos» when not given */
+        /** Heading of the block; «Información para los inscritos» when not given, none when '' (as in the mail) */
         title?: string | undefined;
         /** Level of the heading in the page's outline */
         headingLevel?: 2 | 3 | 4;
@@ -26,26 +26,30 @@ const props = withDefaults(
 
 const { t } = useI18n();
 const headingId = useId();
-const heading = computed(() => props.title ?? t('participantInformation.title'));
+const defaultTitle = computed(() => t('participantInformation.title'));
+const heading = computed(() => (props.title ?? defaultTitle.value).trim());
 const headingTag = computed(() => `h${props.headingLevel}`);
 </script>
 
 <template>
+    <!-- The left border's colour is important: `.border-default` comes after Tailwind's utilities and would grey it -->
     <section
         v-if="lines.length > 0"
-        :aria-labelledby="headingId"
-        class="rounded-lg border border-l-4 border-default border-l-primary-500 bg-surface p-4 sm:p-5"
+        :aria-labelledby="heading !== '' ? headingId : undefined"
+        :aria-label="heading === '' ? defaultTitle : undefined"
+        class="rounded-lg border border-l-4 border-default border-l-primary-500! bg-surface p-4 sm:p-5"
     >
         <component
             :is="headingTag"
+            v-if="heading !== ''"
             :id="headingId"
-            class="text-base font-semibold text-base-primary"
+            class="mb-2 text-base font-semibold text-base-primary"
         >
             {{ heading }}
         </component>
         <LinkedText
             :lines="lines"
-            class="mt-2 break-words text-sm leading-relaxed text-base-secondary"
+            class="break-words text-sm leading-relaxed text-base-secondary"
         />
     </section>
 </template>

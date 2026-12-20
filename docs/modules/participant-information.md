@@ -17,6 +17,7 @@ Plain text with links, written by people who may have no panel permissions (whoe
 
 - Up to `ParticipantInformation::MAX_LENGTH` characters (code points, a line break counting once).
 - Line breaks are kept; a blank line starts a paragraph.
+- A text made only of blanks, Unicode spaces (no-break, wide) and invisible characters counts as empty: no block in the mail, nothing on the page.
 - Only `http` and `https` addresses with a plain host become links, never one with a user name before the host; control characters and direction marks are dropped. These are the rules of `App\Domain\Text\LinkedPlainText`, shared with the profile's «Sobre mí» and private messages.
 - Everything else is drawn as text, whatever it looks like (`<b>`, `**`, `javascript:`).
 
@@ -92,7 +93,8 @@ public function toMail(object $notifiable): MailMessage
 - The block is a panel of the mail theme, headed «Información para los inscritos». Pass another heading as the third argument (`addTo($mail, $text, __('my-module::mail.organiser_message'))`), or `''` for none.
 - The HTML part carries paragraphs and links with `rel="nofollow noopener"`; the plain text part carries the same lines with links as their address. The HTML is a single line, which the mail's Markdown keeps whole, so an asterisk or an underscore stays what was written.
 - `block()` gives the same as a `MailContentBlock` (empty when there is nothing to draw), for a mail that needs it apart.
-- An editable mail's preview (`EditableMailInterface::preview()`) adds the block with an example text, so the association sees where it goes.
+- If the mail is editable, add the block with an example text in your `preview()` (`EditableMailInterface::preview()`), so the association sees where it goes.
+- Mail clients (Gmail and Apple Mail above all) may turn into a link text that looks like an address and that the core left as text, more so in the plain text part. Nothing in the core can stop it; the text stays what was written.
 
 ## On the page
 
@@ -128,10 +130,10 @@ defineProps<{ participantInformation: LinkedTextLines }>();
 | Prop | Type | Default | What it does |
 |------|------|---------|--------------|
 | `lines` | `LinkedTextLines` (`@/types/linkedText`) | — | The lines of `ParticipantInformation::lines()` |
-| `title` | `string` | «Información para los inscritos» | The heading of the block |
+| `title` | `string` | «Información para los inscritos» | The heading of the block; `''` leaves it out, as in the mail (the section is then named «Información para los inscritos» for screen readers) |
 | `headingLevel` | `2 \| 3 \| 4` | `2` | The heading's level in the page's outline |
 
-Every piece is drawn as text, never with `v-html`; links carry `rel="nofollow ugc noopener"`. The block is a `<section>` labelled by its heading.
+Every piece is drawn as text, never with `v-html`; links carry `rel="nofollow ugc noopener"`, and only `http` and `https` addresses are linked, whatever the lines say. The block is a `<section>` labelled by its heading.
 
 ## Testing
 

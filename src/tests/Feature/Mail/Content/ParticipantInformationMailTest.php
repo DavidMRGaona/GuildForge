@@ -16,6 +16,8 @@ final class ParticipantInformationMailTest extends TestCase
 {
     private const string TEXT = "Aula 3\nLlama al timbre <b>dos</b> veces & espera.\n\nNormas: https://example.test/normas?a=1&b=2.";
 
+    private const string MARKDOWN = "Llama <b>dos</b> veces, *dos* _veces_ # no\n# Ni encabezado\n- ni lista";
+
     public function test_block_is_one_line_of_html_in_a_panel_with_paragraphs_and_safe_links(): void
     {
         $block = ParticipantInformationMail::block(self::TEXT);
@@ -67,10 +69,25 @@ final class ParticipantInformationMailTest extends TestCase
         $this->assertSame(ParticipantInformation::MAX_LENGTH, mb_strlen($block->text));
     }
 
+    public function test_what_looks_like_markdown_stays_text_in_the_sent_mail(): void
+    {
+        $mail = (new MailMessage)->line('Tu plaza está confirmada.');
+        ParticipantInformationMail::addTo($mail, self::MARKDOWN, '');
+
+        $html = (string) $mail->render();
+        $panel = (string) strstr($html, '<table class="panel"');
+
+        $this->assertStringContainsString('Llama &lt;b&gt;dos&lt;/b&gt; veces, *dos* _veces_ # no<br># Ni encabezado<br>- ni lista', $html);
+        foreach (['<em>', '<strong>', '<b>', '<h1', '<ul', '<li'] as $tag) {
+            $this->assertStringNotContainsString($tag, $panel);
+        }
+    }
+
     public function test_no_text_gives_an_empty_block_and_adds_nothing(): void
     {
         $this->assertTrue(ParticipantInformationMail::block(null)->isEmpty());
         $this->assertTrue(ParticipantInformationMail::block(" \n\u{200F} ")->isEmpty());
+        $this->assertTrue(ParticipantInformationMail::block("\u{00A0}\u{3000}")->isEmpty());
 
         $mail = (new MailMessage)->line('Hola');
         ParticipantInformationMail::addTo($mail, '   ');

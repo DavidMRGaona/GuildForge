@@ -14,6 +14,9 @@ final class ParticipantInformationTest extends TestCase
         $this->assertSame([], ParticipantInformation::lines(null));
         $this->assertSame([], ParticipantInformation::lines(''));
         $this->assertSame([], ParticipantInformation::lines("  \n\t "));
+        $this->assertSame([], ParticipantInformation::lines("\u{00A0}\u{3000}"));
+        $this->assertSame([], ParticipantInformation::lines("\u{200B}\u{2060}\u{FEFF}\n\u{00A0}"));
+        $this->assertSame([], ParticipantInformation::lines("\u{200E}\u{00A0}\u{202E}\u{3000}"));
     }
 
     public function test_lines_follow_the_rules_of_linked_plain_text(): void

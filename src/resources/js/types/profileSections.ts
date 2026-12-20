@@ -1,3 +1,5 @@
+import type { LinkedTextSegment } from '@/types/linkedText';
+
 /**
  * Where a profile section is drawn (core#742), the same values as `App\Domain\Profiles\ProfileRegion`:
  * the wide column or the narrow one beside it.
@@ -95,10 +97,7 @@ export interface ResolvedProfile {
 }
 
 /** One piece of a line of the «Sobre mí» text: plain text, or a link when `href` is set */
-export interface ProfileTextSegment {
-    text: string;
-    href: string | null;
-}
+export type ProfileTextSegment = LinkedTextSegment;
 
 /**
  * The summary card of a public profile (core#744): what `GET /miembros/{handle}/tarjeta` answers for
