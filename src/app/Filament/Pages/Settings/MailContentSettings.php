@@ -335,6 +335,7 @@ final class MailContentSettings extends Page implements HasForms
             $fields[] = Grid::make(['default' => 1, 'md' => 2])->schema([
                 TextInput::make('main_button_label')
                     ->label(__('filament.mail_content.fields.main_button_label'))
+                    ->helperText(__('filament.mail_content.fields.label_help'))
                     ->required()
                     ->maxLength(MailContentRules::MAX_BUTTON_LABEL),
                 TextInput::make('main_button_url')
@@ -351,6 +352,7 @@ final class MailContentSettings extends Page implements HasForms
                 ->schema([
                     TextInput::make('label')
                         ->label(__('filament.mail_content.fields.button_label'))
+                        ->helperText(__('filament.mail_content.fields.label_help'))
                         ->required()
                         ->maxLength(MailContentRules::MAX_BUTTON_LABEL),
                     TextInput::make('url')
