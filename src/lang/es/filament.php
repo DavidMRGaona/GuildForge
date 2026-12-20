@@ -1644,4 +1644,13 @@ return [
             'description' => 'Cuando el servidor falle, el error aparecerá aquí.',
         ],
     ],
+    'mail_content' => [
+        'errors' => [
+            'unknown_placeholder' => 'Este correo no ofrece :names.',
+            'too_long' => 'Puede tener como mucho :max caracteres.',
+            'slot_not_offered' => 'Este correo no deja cambiar esta parte.',
+            'label_required' => 'El botón necesita un texto.',
+            'invalid_target' => 'El destino tiene que ser una dirección https, una ruta del sitio (/…) o un marcador de enlace.',
+        ],
+    ],
 ];

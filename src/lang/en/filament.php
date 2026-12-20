@@ -737,4 +737,13 @@ return [
             'description' => 'When the server fails, the error shows here.',
         ],
     ],
+    'mail_content' => [
+        'errors' => [
+            'unknown_placeholder' => 'This mail does not offer :names.',
+            'too_long' => 'It may have at most :max characters.',
+            'slot_not_offered' => 'This mail does not let this part change.',
+            'label_required' => 'The button needs a text.',
+            'invalid_target' => 'The target must be an https address, a path of the site (/…) or a link placeholder.',
+        ],
+    ],
 ];

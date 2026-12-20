@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
+use App\Application\Mail\Content\Services\MailContentStoreInterface;
 use App\Infrastructure\Mail\Content\EditableMailRegistry;
+use App\Infrastructure\Mail\Content\SettingsMailContentStore;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -25,5 +27,6 @@ final class EditableMailsServiceProvider extends ServiceProvider
 
             return $registry;
         });
+        $this->app->bind(MailContentStoreInterface::class, SettingsMailContentStore::class);
     }
 }
