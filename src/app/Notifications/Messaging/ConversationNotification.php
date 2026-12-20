@@ -18,7 +18,8 @@ use App\Infrastructure\Messaging\Services\ConversationReaders;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
-use App\Notifications\Support\EscapesMarkdown;
+use App\Notifications\Support\LiteralMailLine;
+use Closure;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -72,7 +73,7 @@ abstract class ConversationNotification extends Notification implements HasMailC
         }
 
         $conversation = $this->conversation();
-        if (! $conversation instanceof MessagingConversationModel || $this->signer($notifiable, escaped: false) === null) {
+        if (! $conversation instanceof MessagingConversationModel || $this->signer($notifiable, self::asWritten(...)) === null) {
             return false;
         }
 
@@ -92,8 +93,8 @@ abstract class ConversationNotification extends Notification implements HasMailC
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject($this->title($notifiable, escaped: false))
-            ->line($this->title($notifiable, escaped: true))
+            ->subject($this->title($notifiable, self::asWritten(...)))
+            ->line(LiteralMailLine::of(fn (Closure $literal): string => $this->title($notifiable, $literal)))
             ->line(__('messaging.notices.privacy'))
             ->action(__('messaging.notices.open'), url($this->path()));
     }
@@ -101,7 +102,7 @@ abstract class ConversationNotification extends Notification implements HasMailC
     public function toSiteNotification(object $notifiable): SiteNotificationDTO
     {
         return new SiteNotificationDTO(
-            title: $this->title($notifiable, escaped: false),
+            title: $this->title($notifiable, self::asWritten(...)),
             url: $this->path(),
             icon: 'message-circle',
             groupKey: self::SUBJECT_TYPE.':'.$this->conversationId,
@@ -122,9 +123,12 @@ abstract class ConversationNotification extends Notification implements HasMailC
     }
 
     /**
-     * The notice's title, with names and titles escaped for the mail's Markdown when $escaped.
+     * The notice's title, with every name and title passed through $literal: as written for the
+     * subject and the bell, as text for the mail's line (LiteralMailLine).
+     *
+     * @param  Closure(string): string  $literal
      */
-    abstract protected function title(object $notifiable, bool $escaped): string;
+    abstract protected function title(object $notifiable, Closure $literal): string;
 
     /**
      * Whatever else the notice needs to still make sense for the person.
@@ -143,12 +147,14 @@ abstract class ConversationNotification extends Notification implements HasMailC
     /**
      * Who signs, as the recipient sees it: the party's label or the account's public name; null when
      * it cannot be said (an anonymized author, a party that cannot be read).
+     *
+     * @param  Closure(string): string  $literal
      */
-    protected function signer(object $notifiable, bool $escaped): ?string
+    protected function signer(object $notifiable, Closure $literal): ?string
     {
         $name = UserModel::query()->whereNull('anonymized_at')->whereKey($this->actorId)->value('display_name');
 
-        return is_string($name) && trim($name) !== '' ? $this->escape($name, $escaped) : null;
+        return is_string($name) && trim($name) !== '' ? $literal($name) : null;
     }
 
     protected function conversationTitle(): ?string
@@ -174,9 +180,10 @@ abstract class ConversationNotification extends Notification implements HasMailC
         return $this->conversation ??= MessagingConversationModel::query()->find($this->conversationId);
     }
 
-    protected function escape(string $text, bool $escaped): string
+    /** A name or title where no Markdown reads it: the subject and the bell */
+    protected static function asWritten(string $text): string
     {
-        return $escaped ? EscapesMarkdown::escape($text) : $text;
+        return $text;
     }
 
     private function path(): string

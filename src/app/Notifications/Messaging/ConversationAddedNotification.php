@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace App\Notifications\Messaging;
 
+use Closure;
+
 /**
  * Somebody added the person to a free conversation (core#904).
  */
 final class ConversationAddedNotification extends ConversationNotification
 {
-    protected function title(object $notifiable, bool $escaped): string
+    /**
+     * @param  Closure(string): string  $literal
+     */
+    protected function title(object $notifiable, Closure $literal): string
     {
-        $name = $this->signer($notifiable, $escaped) ?? (string) __('messaging.notices.someone');
+        $name = $this->signer($notifiable, $literal) ?? (string) __('messaging.notices.someone');
         $title = $this->conversationTitle();
 
         return $title === null || trim($title) === ''
             ? (string) __('messaging.notices.added_untitled', ['name' => $name])
-            : (string) __('messaging.notices.added', ['name' => $name, 'title' => $this->escape($title, $escaped)]);
+            : (string) __('messaging.notices.added', ['name' => $name, 'title' => $literal($title)]);
     }
 }

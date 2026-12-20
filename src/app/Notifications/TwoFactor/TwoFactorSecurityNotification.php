@@ -7,7 +7,8 @@ namespace App\Notifications\TwoFactor;
 use App\Application\Mail\Contracts\HasMailCategory;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
-use App\Notifications\Support\EscapesMarkdown;
+use App\Notifications\Support\LiteralMailLine;
+use Closure;
 use DateTimeImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -48,10 +49,10 @@ abstract class TwoFactorSecurityNotification extends Notification implements Has
     {
         $message = (new MailMessage)
             ->subject(__('two_factor.mail.'.$this->type().'.subject', ['site' => $this->siteName]))
-            ->line(__('two_factor.mail.'.$this->type().'.body', [
-                'site' => EscapesMarkdown::escape($this->siteName),
+            ->line(LiteralMailLine::of(fn (Closure $literal): string => (string) __('two_factor.mail.'.$this->type().'.body', [
+                'site' => $literal($this->siteName),
                 'when' => app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($this->occurredAt)),
-            ]));
+            ])));
 
         foreach ($this->extraLines() as $line) {
             $message->line($line);

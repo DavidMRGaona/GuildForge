@@ -12,6 +12,7 @@ use App\Infrastructure\Messaging\Services\ConversationReaders;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Closure;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,12 +39,15 @@ final class ConversationMessageNotification extends ConversationNotification
         parent::__construct($conversationId, $authorId, $category, $mail);
     }
 
-    protected function title(object $notifiable, bool $escaped): string
+    /**
+     * @param  Closure(string): string  $literal
+     */
+    protected function title(object $notifiable, Closure $literal): string
     {
-        $signer = $this->signer($notifiable, $escaped) ?? (string) __('messaging.notices.someone');
+        $signer = $this->signer($notifiable, $literal) ?? (string) __('messaging.notices.someone');
 
         if ($this->conversation()?->kind === ConversationKind::Context) {
-            $title = $this->escape($this->contextTitle($notifiable) ?? '', $escaped);
+            $title = $literal($this->contextTitle($notifiable) ?? '');
             // Somebody who reads as a party is answered; anybody else is written to
             $asParty = $notifiable instanceof UserModel
                 && app(ConversationReaders::class)->readAs((string) $notifiable->id, $this->conversationId)?->kind === ParticipantKind::Party;
@@ -55,19 +59,22 @@ final class ConversationMessageNotification extends ConversationNotification
 
         return $title === null || trim($title) === ''
             ? (string) __('messaging.notices.wrote', ['name' => $signer])
-            : (string) __('messaging.notices.wrote_in', ['name' => $signer, 'title' => $this->escape($title, $escaped)]);
+            : (string) __('messaging.notices.wrote_in', ['name' => $signer, 'title' => $literal($title)]);
     }
 
-    protected function signer(object $notifiable, bool $escaped): ?string
+    /**
+     * @param  Closure(string): string  $literal
+     */
+    protected function signer(object $notifiable, Closure $literal): ?string
     {
         $party = $this->signerRow();
         if (! $party instanceof MessagingParticipantModel) {
-            return parent::signer($notifiable, $escaped);
+            return parent::signer($notifiable, $literal);
         }
 
         $label = app(ConversationParties::class)->label((string) $party->party_type, (string) $party->party_id);
 
-        return $label === null ? null : $this->escape($label, $escaped);
+        return $label === null ? null : $literal($label);
     }
 
     protected function signsAsParty(): bool

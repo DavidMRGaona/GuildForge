@@ -8,7 +8,7 @@ use App\Application\Mail\Contracts\HasMailCategory;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
-use App\Notifications\Support\EscapesMarkdown;
+use App\Notifications\Support\LiteralMailLine;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -38,7 +38,7 @@ final class InactiveRolesNotification extends Notification implements HasMailCat
     {
         return (new MailMessage)
             ->subject(__('authorization.inactive_roles.person_subject', ['site' => $this->siteName]))
-            ->line(__('authorization.inactive_roles.person_body', ['roles' => EscapesMarkdown::escape($this->roles)]));
+            ->line(LiteralMailLine::translated('authorization.inactive_roles.person_body', ['roles' => $this->roles]));
     }
 
     public function toSiteNotification(object $notifiable): SiteNotificationDTO

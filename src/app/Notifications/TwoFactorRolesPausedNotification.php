@@ -8,7 +8,7 @@ use App\Application\Mail\Contracts\HasMailCategory;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
-use App\Notifications\Support\EscapesMarkdown;
+use App\Notifications\Support\LiteralMailLine;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -39,7 +39,7 @@ final class TwoFactorRolesPausedNotification extends Notification implements Has
     {
         return (new MailMessage)
             ->subject(__('authorization.two_factor_roles.subject', ['site' => $this->siteName]))
-            ->line(__('authorization.two_factor_roles.body', ['roles' => EscapesMarkdown::escape($this->roles)]))
+            ->line(LiteralMailLine::translated('authorization.two_factor_roles.body', ['roles' => $this->roles]))
             ->action(__('authorization.two_factor_roles.action'), $this->securityUrl(absolute: true));
     }
 
