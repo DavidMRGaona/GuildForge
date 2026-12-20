@@ -14,6 +14,7 @@ use App\Application\Bots\Services\BotRegistryInterface;
 use App\Application\Calendar\Services\CalendarAttendanceSourceRegistryInterface;
 use App\Application\Calendar\Services\CalendarSourceRegistryInterface;
 use App\Application\Content\Services\EditorTextSourceRegistryInterface;
+use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
 use App\Application\Knowledge\Services\KnowledgeCapabilityRegistryInterface;
 use App\Application\Linking\Services\LinkableRecordSourceRegistryInterface;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
@@ -131,6 +132,9 @@ final class ModuleLoader
 
         // Register calendar attendance sources from the provider
         $this->registerProviderCalendarAttendanceSources($provider, $module->name()->value);
+
+        // Register event participant sources from the provider
+        $this->registerProviderEventParticipantSources($provider, $module->name()->value);
 
         // Register indexed search sources from the provider
         $this->registerProviderSearchSources($provider, $module->name()->value);
@@ -319,6 +323,22 @@ final class ModuleLoader
 
         if ($this->app->bound(CalendarAttendanceSourceRegistryInterface::class)) {
             $this->app->make(CalendarAttendanceSourceRegistryInterface::class)->registerMany($sources, $moduleName);
+        }
+    }
+
+    /**
+     * Register event participant sources from a module provider.
+     */
+    private function registerProviderEventParticipantSources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        $sources = $provider->registerEventParticipantSources();
+
+        if ($sources === []) {
+            return;
+        }
+
+        if ($this->app->bound(EventParticipantSourceRegistryInterface::class)) {
+            $this->app->make(EventParticipantSourceRegistryInterface::class)->registerMany($sources, $moduleName);
         }
     }
 

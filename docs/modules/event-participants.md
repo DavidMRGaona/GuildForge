@@ -1,0 +1,42 @@
+# Event participants
+
+An event is a core record, but people take part in it through modules: they register for it, they play or run one of its game tables, and so on. This contract lets every module say who took part in an event through it, and lets any consumer (the event's surveys, first) read them all at once without knowing which modules are installed. For the rest of the module SDK, see the [module development guide](./README.md).
+
+| Contract | Hook | What it gives |
+|----------|------|---------------|
+| `EventParticipantSourceInterface` | `registerEventParticipantSources()` | Who takes part in an event through the module |
+| `EventParticipantsInterface` (to use, not to implement) | — | Everybody who took part, every source joined, failing closed |
+
+The contract lives in `App\Application\EventParticipants\Contracts`, its DTOs in `App\Application\EventParticipants\DTOs` and the services in `App\Application\EventParticipants\Services`. A module never asks another module who took part: it asks the reader.
+
+## Offering participants
+
+A source implements `EventParticipantSourceInterface::participantsOf(string $eventId): EventParticipantsDTO` and is returned from the provider:
+
+```php
+public function registerEventParticipantSources(): array
+{
+    return [TableEventParticipantSource::class];
+}
+```
+
+- `EventParticipantsDTO` takes accounts by user id (UUIDs) and guests (`EventGuestDTO`: a reference, a display name and the email address they confirmed). An account listed twice counts once; a guest reference used twice, an id that is not a UUID or a guest without a valid email address throw, and the reader then fails.
+- Report who took part, as it is now: a cancelled table or a withdrawn registration no longer counts. Report people who took part, never organizers for being organizers (whoever runs a table took part in the event; whoever manages the event did not, unless they also played).
+- Only guests whose email address was confirmed. The reference must be stable and unique within the source (the participant id, say); the reader prefixes it with the module.
+- Answer the same for everybody: never read the signed-in user, the session or the request. The reader is asked from queued jobs and scheduled commands.
+- An event the module knows nothing about has nobody: return an empty DTO, never throw.
+
+## Reading participants
+
+Consumers inject `EventParticipantsInterface` and call `participantsOf($eventId)`. It never throws and returns an `EventParticipantsResultDTO`:
+
+- `outcome` is `Read` when every source answered, `Failed` when any source could not be built, threw or broke the contract. **Only `Read` is an answer.** A `Failed` result has nobody in it and must never be taken as "nobody took part": do not offer, send or delete anything on it. A partial list would survey some participants and not others.
+- `userIds`: accounts in lower case, each once, in the order the sources gave them, leaving out anonymized, deactivated, unknown and bot accounts.
+- `guests`: each email address once (compared without capitals); the first source to name one keeps it. References look like `game-tables:<participant id>` (`core:` for core sources).
+- `count()` is accounts plus guests. An id that cannot be an event (not a UUID) is read with nobody, without asking any source.
+
+Failures are logged once a day per source and reason, with the source class, its module, the reason (`unbuildable`, `not_a_source`, `threw`, `accounts_unreadable`) and the exception class only, never its message.
+
+## Testing
+
+`Tests\Support\EventParticipants\FakeEventParticipantSource` answers what it was given per event and records which events it was asked about. Register it (or a subclass) in the `EventParticipantSourceRegistryInterface` singleton to stand for another module's source.

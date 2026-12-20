@@ -1,0 +1,240 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Infrastructure\EventParticipants;
+
+use App\Application\EventParticipants\Contracts\EventParticipantSourceInterface;
+use App\Application\EventParticipants\DTOs\EventGuestDTO;
+use App\Application\EventParticipants\DTOs\EventParticipantsDTO;
+use App\Application\EventParticipants\Enums\EventParticipantsOutcome;
+use App\Application\EventParticipants\Services\EventParticipantsInterface;
+use App\Infrastructure\EventParticipants\EventParticipantSourceRegistry;
+use App\Infrastructure\EventParticipants\EventParticipantsReader;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Support\DailyWarnings;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use RuntimeException;
+use stdClass;
+use Tests\Support\EventParticipants\FakeEventParticipantSource;
+use Tests\Support\EventParticipants\SecondFakeEventParticipantSource;
+use Tests\TestCase;
+
+final class EventParticipantsReaderTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    private const string EVENT = '01a24f6f-e672-7824-b992-333342ea5d39';
+
+    private EventParticipantSourceRegistry $registry;
+
+    /** Classes the sources of a test are bound to, in the order the registry lists them */
+    private const array SOURCE_CLASSES = [FakeEventParticipantSource::class, SecondFakeEventParticipantSource::class];
+
+    private int $bindings = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->registry = new EventParticipantSourceRegistry;
+    }
+
+    public function test_the_reader_is_bound_once_per_request_or_job(): void
+    {
+        $reader = $this->app->make(EventParticipantsInterface::class);
+
+        $this->assertSame($reader, $this->app->make(EventParticipantsInterface::class));
+        $this->app->forgetScopedInstances();
+        $this->assertNotSame($reader, $this->app->make(EventParticipantsInterface::class));
+    }
+
+    public function test_without_sources_an_event_is_read_with_nobody(): void
+    {
+        $result = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertSame(EventParticipantsOutcome::Read, $result->outcome);
+        $this->assertSame(0, $result->count());
+    }
+
+    public function test_accounts_of_every_source_are_joined_once_in_the_order_they_came(): void
+    {
+        [$ana, $luis, $eva] = $this->accounts(3);
+        $this->register('event-registrations', new EventParticipantsDTO([$ana, $luis]));
+        $this->register('game-tables', new EventParticipantsDTO([$eva, $ana]));
+
+        $result = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertTrue($result->isRead());
+        $this->assertSame([$ana, $luis, $eva], $result->userIds);
+    }
+
+    public function test_sources_are_asked_with_the_event_id_in_lower_case(): void
+    {
+        $source = $this->register('game-tables', new EventParticipantsDTO);
+
+        $this->reader()->participantsOf(strtoupper(self::EVENT));
+
+        $this->assertSame([self::EVENT], $source->asked);
+    }
+
+    public function test_an_id_that_cannot_be_an_event_has_nobody_and_no_source_is_asked(): void
+    {
+        $source = $this->register('game-tables', new EventParticipantsDTO);
+
+        $result = $this->reader()->participantsOf('rol-navideno');
+
+        $this->assertTrue($result->isRead());
+        $this->assertSame(0, $result->count());
+        $this->assertSame([], $source->asked);
+    }
+
+    public function test_an_account_given_in_capitals_counts_once(): void
+    {
+        [$ana] = $this->accounts(1);
+        $this->register('event-registrations', new EventParticipantsDTO([strtoupper($ana)]));
+        $this->register('game-tables', new EventParticipantsDTO([$ana]));
+
+        $this->assertSame([$ana], $this->reader()->participantsOf(self::EVENT)->userIds);
+    }
+
+    public function test_anonymized_deactivated_unknown_and_bot_accounts_are_left_out(): void
+    {
+        [$active, $anonymized, $deactivated, $bot] = $this->accounts(4);
+        UserModel::query()->whereKey($anonymized)->update(['anonymized_at' => now()]);
+        UserModel::query()->whereKey($deactivated)->firstOrFail()->delete();
+        DB::table('users')->where('id', $bot)->update(['bot_key' => 'example.helper']);
+        $unknown = (string) Str::uuid7();
+
+        $this->register('game-tables', new EventParticipantsDTO([$anonymized, $active, $deactivated, $bot, $unknown]));
+
+        $this->assertSame([$active], $this->reader()->participantsOf(self::EVENT)->userIds);
+    }
+
+    public function test_guests_are_kept_once_by_email_whatever_its_capitals_with_the_module_in_their_reference(): void
+    {
+        $this->register('game-tables', new EventParticipantsDTO(guests: [
+            new EventGuestDTO('7', 'Ana', 'Ana@Example.test'),
+            new EventGuestDTO('8', 'Ana otra vez', 'ana@example.test'),
+        ]));
+        $this->register(null, new EventParticipantsDTO(guests: [
+            new EventGuestDTO('7', 'Luis', 'luis@example.test'),
+            new EventGuestDTO('9', 'Ana', 'ANA@EXAMPLE.TEST'),
+        ]));
+
+        $guests = $this->reader()->participantsOf(self::EVENT)->guests;
+
+        $this->assertSame(
+            [['game-tables:7', 'Ana', 'Ana@Example.test'], ['core:7', 'Luis', 'luis@example.test']],
+            array_map(static fn (EventGuestDTO $guest): array => [$guest->reference, $guest->displayName, $guest->email], $guests),
+        );
+    }
+
+    public function test_a_source_that_throws_fails_the_whole_read_without_its_message(): void
+    {
+        [$ana] = $this->accounts(1);
+        $this->register('event-registrations', new EventParticipantsDTO([$ana]));
+        $this->bindSource('game-tables', static fn (): EventParticipantSourceInterface => new class extends FakeEventParticipantSource
+        {
+            public function participantsOf(string $eventId): EventParticipantsDTO
+            {
+                throw new RuntimeException('secret@example.test');
+            }
+        });
+        $log = Log::spy();
+
+        $result = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertSame(EventParticipantsOutcome::Failed, $result->outcome);
+        $this->assertSame(0, $result->count());
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context['module'] === 'game-tables'
+                && $context['reason'] === 'threw'
+                && $context['exception'] === RuntimeException::class
+                && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'secret@example.test'),
+        );
+    }
+
+    public function test_a_source_breaking_the_contract_fails_the_read(): void
+    {
+        $this->bindSource('game-tables', static fn (): EventParticipantSourceInterface => new class extends FakeEventParticipantSource
+        {
+            public function participantsOf(string $eventId): EventParticipantsDTO
+            {
+                return new EventParticipantsDTO(['not-a-uuid']);
+            }
+        });
+
+        $this->assertSame(EventParticipantsOutcome::Failed, $this->reader()->participantsOf(self::EVENT)->outcome);
+    }
+
+    public function test_a_registered_class_that_is_not_a_source_fails_the_read(): void
+    {
+        $this->bindSource('game-tables', static fn (): stdClass => new stdClass);
+        $log = Log::spy();
+
+        $this->assertSame(EventParticipantsOutcome::Failed, $this->reader()->participantsOf(self::EVENT)->outcome);
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context['reason'] === 'not_a_source',
+        );
+    }
+
+    public function test_a_source_that_cannot_be_built_fails_the_read(): void
+    {
+        $this->bindSource('game-tables', static fn (): never => throw new RuntimeException('no database'));
+
+        $this->assertSame(EventParticipantsOutcome::Failed, $this->reader()->participantsOf(self::EVENT)->outcome);
+    }
+
+    public function test_a_failure_is_warned_once_a_day(): void
+    {
+        $this->bindSource('game-tables', static fn (): never => throw new RuntimeException('no database'));
+        $log = Log::spy();
+        $reader = $this->reader();
+
+        $reader->participantsOf(self::EVENT);
+        $reader->participantsOf(self::EVENT);
+
+        $log->shouldHaveReceived('warning')->once();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function accounts(int $count): array
+    {
+        return array_values(array_map(
+            static fn (UserModel $user): string => (string) $user->id,
+            UserModel::factory()->count($count)->create()->all(),
+        ));
+    }
+
+    private function register(?string $module, EventParticipantsDTO $participants): FakeEventParticipantSource
+    {
+        $source = new FakeEventParticipantSource([self::EVENT => $participants]);
+        $this->bindSource($module, static fn (): FakeEventParticipantSource => $source);
+
+        return $source;
+    }
+
+    private function bindSource(?string $module, \Closure $build): void
+    {
+        $class = self::SOURCE_CLASSES[$this->bindings++];
+        $this->app->bind($class, $build);
+        $this->registry->register($class, $module);
+    }
+
+    private function reader(): EventParticipantsReader
+    {
+        return new EventParticipantsReader(
+            $this->registry,
+            $this->app,
+            new DailyWarnings(EventParticipantsReader::WARNING_PREFIX, static fn (): Repository => new Repository(new ArrayStore)),
+        );
+    }
+}
