@@ -519,6 +519,23 @@ declare const _default: typeof __VLS_export;
 export default _default;
 ```
 
+## resources/js/components/records/ParticipantInformation.vue
+
+```ts
+import type { LinkedTextLines } from '@/types/linkedText';
+type __VLS_Props = {
+    lines: LinkedTextLines;
+    title?: string | undefined;
+    headingLevel?: 2 | 3 | 4;
+};
+declare const __VLS_export: import("vue").DefineComponent<__VLS_Props, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<__VLS_Props> & Readonly<{}>, {
+    title: string | undefined;
+    headingLevel: 3 | 4 | 2;
+}, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
+declare const _default: typeof __VLS_export;
+export default _default;
+```
+
 ## resources/js/components/ui/BaseButton.vue
 
 ```ts
@@ -1150,6 +1167,16 @@ declare module '@inertiajs/vue3' {
 }
 
 export type { ThemeSettings, FaviconSettings };
+```
+
+## resources/js/types/linkedText.ts
+
+```ts
+export interface LinkedTextSegment {
+    text: string;
+    href: string | null;
+}
+export type LinkedTextLines = LinkedTextSegment[][];
 ```
 
 ## resources/js/types/messaging.ts

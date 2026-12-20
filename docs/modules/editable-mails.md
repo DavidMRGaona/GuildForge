@@ -16,6 +16,8 @@ Never register:
 
 Lines carrying data (dates, amounts, places, personal links) are never slots: they stay in the mail, written by the module, between the slots.
 
+The information of each record (an event's, a table's, a tournament's «Información para los inscritos») is not a slot either: the module adds it right before the association's text with `ParticipantInformationMail::addTo()` (see [Information for participants](./participant-information.md)).
+
 ## Declaring a mail
 
 Implement `App\Application\Mail\Content\Contracts\EditableMailInterface` and return the class from the service provider. The key starts with the module name and a dot (the rules of site block keys) and never changes, because it names the stored content:
