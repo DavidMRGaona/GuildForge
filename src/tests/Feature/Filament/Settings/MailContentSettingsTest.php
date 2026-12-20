@@ -130,6 +130,20 @@ final class MailContentSettingsTest extends TestCase
         $this->assertNull($stored->mainButton);
     }
 
+    public function test_saving_the_welcome_untouched_keeps_it_original(): void
+    {
+        Livewire::withQueryParams(['correo' => 'core.welcome'])
+            ->test(MailContentSettings::class)
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $stored = $this->app->make(MailContentStoreInterface::class)->find('core.welcome');
+        $this->assertNull($stored?->subject);
+        $this->assertNull($stored->body);
+        $this->assertNull($stored->signOff);
+        $this->assertNull($stored->mainButton);
+    }
+
     public function test_unknown_placeholder_is_rejected_on_its_field(): void
     {
         $this->page()

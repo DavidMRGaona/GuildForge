@@ -10,6 +10,7 @@ use App\Application\Mail\Content\Services\MailContentStoreInterface;
 use App\Infrastructure\Mail\Content\EditableMailContent;
 use App\Infrastructure\Mail\Content\EditableMailRegistry;
 use App\Infrastructure\Mail\Content\SettingsMailContentStore;
+use App\Notifications\EditableMails\WelcomeEditableMail;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -19,7 +20,9 @@ use Illuminate\Support\ServiceProvider;
 final class EditableMailsServiceProvider extends ServiceProvider
 {
     /** @var list<class-string> */
-    public const array CORE_MAILS = [];
+    public const array CORE_MAILS = [
+        WelcomeEditableMail::class,
+    ];
 
     public function register(): void
     {
