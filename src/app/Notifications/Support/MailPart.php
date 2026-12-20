@@ -8,6 +8,7 @@ use App\Application\Mail\Content\DTOs\MailContentBlock;
 use App\Domain\Mail\Content\MailButton;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\View;
+use Illuminate\View\FileViewFinder;
 
 /**
  * A line of a mail with its own HTML and its own plain text (core#1005). Laravel renders the same
@@ -50,13 +51,16 @@ final readonly class MailPart implements Htmlable
     public function toHtml(): string
     {
         // Escaped: the text render strips tags and then decodes entities
-        return self::renderingText() ? e($this->text) : $this->html;
+        return $this->renderingText() ? e($this->text) : $this->html;
     }
 
     /** Whether the `mail` components in use are the plain text ones (Markdown::renderText()) */
-    private static function renderingText(): bool
+    private function renderingText(): bool
     {
-        foreach (View::getFinder()->getHints()['mail'] ?? [] as $path) {
+        $finder = View::getFinder();
+        $hints = $finder instanceof FileViewFinder ? $finder->getHints() : [];
+
+        foreach ($hints['mail'] ?? [] as $path) {
             if (str_ends_with(rtrim((string) $path, '/'), '/text')) {
                 return true;
             }

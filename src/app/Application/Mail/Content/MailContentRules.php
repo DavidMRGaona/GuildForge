@@ -50,7 +50,7 @@ final class MailContentRules
             } elseif (($unknown = $this->unknown([...MailPlaceholderName::namesIn($document->body), ...MailContentDocument::mergeTagsIn($document->body)], $declared)) !== []) {
                 $errors['body'] = $this->unknownMessage($unknown);
             } elseif (mb_strlen($document->body) > self::MAX_BODY) {
-                $errors['body'] = __('filament.mail_content.errors.too_long', ['max' => self::MAX_BODY]);
+                $errors['body'] = $this->message('too_long', ['max' => self::MAX_BODY]);
             }
         }
 
@@ -108,7 +108,7 @@ final class MailContentRules
         } elseif (($unknown = $this->unknown(MailPlaceholderName::namesIn($value), $declared)) !== []) {
             $errors[$field] = $this->unknownMessage($unknown);
         } elseif (mb_strlen($value) > $max) {
-            $errors[$field] = __('filament.mail_content.errors.too_long', ['max' => $max]);
+            $errors[$field] = $this->message('too_long', ['max' => $max]);
         }
     }
 
@@ -120,15 +120,15 @@ final class MailContentRules
     private function button(array &$errors, string $field, MailButton $button, array $declared, array $links): void
     {
         if (trim($button->label) === '') {
-            $errors[$field.'.label'] = __('filament.mail_content.errors.label_required');
+            $errors[$field.'.label'] = $this->message('label_required');
         } elseif (($unknown = $this->unknown(MailPlaceholderName::namesIn($button->label), $declared)) !== []) {
             $errors[$field.'.label'] = $this->unknownMessage($unknown);
         } elseif (mb_strlen($button->label) > self::MAX_BUTTON_LABEL) {
-            $errors[$field.'.label'] = __('filament.mail_content.errors.too_long', ['max' => self::MAX_BUTTON_LABEL]);
+            $errors[$field.'.label'] = $this->message('too_long', ['max' => self::MAX_BUTTON_LABEL]);
         }
 
         if (! self::isValidTarget($button->url, $links)) {
-            $errors[$field.'.url'] = __('filament.mail_content.errors.invalid_target');
+            $errors[$field.'.url'] = $this->message('invalid_target');
         }
     }
 
@@ -147,13 +147,23 @@ final class MailContentRules
      */
     private function unknownMessage(array $names): string
     {
-        return __('filament.mail_content.errors.unknown_placeholder', [
+        return $this->message('unknown_placeholder', [
             'names' => implode(', ', array_map(static fn (string $name): string => '{{'.$name.'}}', $names)),
         ]);
     }
 
     private function notOffered(): string
     {
-        return __('filament.mail_content.errors.slot_not_offered');
+        return $this->message('slot_not_offered');
+    }
+
+    /**
+     * @param  array<string, string|int>  $replace
+     */
+    private function message(string $key, array $replace = []): string
+    {
+        $message = __('filament.mail_content.errors.'.$key, $replace);
+
+        return is_string($message) ? $message : $key;
     }
 }

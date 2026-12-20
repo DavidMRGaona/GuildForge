@@ -216,8 +216,8 @@ final class EditableMailRegistry implements EditableMailRegistryInterface
         $names = [];
 
         foreach ($placeholders as $placeholder) {
-            if (! $placeholder instanceof MailPlaceholderDTO
-                || ! MailPlaceholderName::tryFrom($placeholder->name) instanceof MailPlaceholderName
+            // A module's array may not keep its signature's promise: anything else throws, and is caught
+            if (! MailPlaceholderName::tryFrom($placeholder->name) instanceof MailPlaceholderName
                 || in_array($placeholder->name, $names, true)) {
                 return false;
             }

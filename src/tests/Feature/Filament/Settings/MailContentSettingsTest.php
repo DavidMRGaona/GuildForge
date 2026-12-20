@@ -17,6 +17,7 @@ use App\Mail\MailContentTestMail;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
@@ -124,7 +125,8 @@ final class MailContentSettingsTest extends TestCase
         $this->page()->call('save')->assertHasNoFormErrors();
 
         $stored = $this->app->make(MailContentStoreInterface::class)->find(self::KEY);
-        $this->assertNull($stored?->subject);
+        $this->assertInstanceOf(MailContentDocument::class, $stored);
+        $this->assertNull($stored->subject);
         $this->assertNull($stored->body);
         $this->assertNull($stored->signOff);
         $this->assertNull($stored->mainButton);
@@ -138,7 +140,8 @@ final class MailContentSettingsTest extends TestCase
             ->assertHasNoFormErrors();
 
         $stored = $this->app->make(MailContentStoreInterface::class)->find('core.welcome');
-        $this->assertNull($stored?->subject);
+        $this->assertInstanceOf(MailContentDocument::class, $stored);
+        $this->assertNull($stored->subject);
         $this->assertNull($stored->body);
         $this->assertNull($stored->signOff);
         $this->assertNull($stored->mainButton);
@@ -223,6 +226,9 @@ final class MailContentSettingsTest extends TestCase
         $page->call('save')->assertForbidden();
     }
 
+    /**
+     * @return Testable<Component>
+     */
     private function page(string $key = self::KEY): Testable
     {
         return Livewire::withQueryParams(['correo' => $key])->test(MailContentSettings::class);

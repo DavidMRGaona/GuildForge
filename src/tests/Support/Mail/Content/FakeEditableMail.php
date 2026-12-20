@@ -79,9 +79,9 @@ abstract class FakeEditableMail implements EditableMailInterface
     public function preview(?MailContentDocument $document, ?string $variant): MailMessage
     {
         $values = ['name' => $variant === 'guest' ? null : 'Ana', 'event_url' => 'https://example.test/eventos/partida'];
-        $content = $document === null
-            ? ResolvedMailContentDTO::original()
-            : app(EditableMailContentInterface::class)->resolve($this->key(), $document, $values);
+        $content = $document instanceof MailContentDocument
+            ? app(EditableMailContentInterface::class)->resolve($this->key(), $document, $values)
+            : ResolvedMailContentDTO::original();
 
         $mail = EditableMailMessage::subject(new MailMessage, $content, 'Recordatorio para '.($values['name'] ?? 'ti'));
         EditableMailMessage::body($mail, $content, static fn (MailMessage $mail): MailMessage => $mail->line('Primera línea genérica.')->line('Segunda línea genérica.'));

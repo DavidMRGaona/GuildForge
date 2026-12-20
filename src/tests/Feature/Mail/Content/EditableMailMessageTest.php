@@ -127,6 +127,6 @@ final class EditableMailMessageTest extends TestCase
 
     private function text(MailMessage $mail): string
     {
-        return (string) $this->app->make(Markdown::class)->renderText($mail->markdown, $mail->data());
+        return (string) $this->app->make(Markdown::class)->renderText((string) $mail->markdown, $mail->data());
     }
 }

@@ -30,9 +30,7 @@ final readonly class MailContentRenderer
      */
     public function block(string $html, array $values): MailContentBlock
     {
-        $html = (string) preg_replace_callback(self::MERGE_TAG, static function (array $tag): string {
-            return preg_match(self::MERGE_TAG_ID, $tag[0], $id) === 1 ? '{{'.$id[1].'}}' : '';
-        }, $html);
+        $html = (string) preg_replace_callback(self::MERGE_TAG, static fn (array $tag): string => preg_match(self::MERGE_TAG_ID, $tag[0], $id) === 1 ? '{{'.$id[1].'}}' : '', $html);
 
         $clean = $this->sanitizer->sanitize($html, EditorImageOrigin::Mail);
         $clean = (string) preg_replace_callback(
@@ -44,7 +42,7 @@ final readonly class MailContentRenderer
         // Images uploaded to a local disk have a path: a mail needs an absolute address
         $clean = (string) preg_replace_callback('~(<img\b[^>]*\bsrc=")(/[^/"][^"]*)"~i', static fn (array $src): string => $src[1].url($src[2]).'"', $clean);
         $clean = trim((string) preg_replace('/\s*[\r\n]+\s*/', ' ', $clean));
-        $text = self::toText($clean);
+        $text = $this->toText($clean);
 
         if ($text === '' && ! str_contains($clean, '<img')) {
             return new MailContentBlock('', '');
@@ -112,7 +110,7 @@ final readonly class MailContentRenderer
     }
 
     /** The plain text of clean HTML: one line per paragraph or item, links as «text (address)» */
-    private static function toText(string $html): string
+    private function toText(string $html): string
     {
         $text = (string) preg_replace_callback('~<a\b[^>]*\bhref="([^"]*)"[^>]*>(.*?)</a>~is', static function (array $link): string {
             $href = html_entity_decode($link[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');

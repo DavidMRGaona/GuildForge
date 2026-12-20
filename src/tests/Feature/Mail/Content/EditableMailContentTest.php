@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail\Content;
 
 use App\Application\Mail\Content\Contracts\EditableMailInterface;
+use App\Application\Mail\Content\DTOs\EditableMailSlotsDTO;
 use App\Application\Mail\Content\DTOs\MailContentBlock;
-use App\Application\Mail\Content\DTOs\MailPlaceholderDTO;
+use App\Application\Mail\Content\DTOs\ResolvedMailContentDTO;
 use App\Application\Mail\Content\Services\EditableMailContentInterface;
 use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
 use App\Application\Mail\Content\Services\MailContentStoreInterface;
@@ -81,10 +82,10 @@ final class EditableMailContentTest extends TestCase
         $content = $this->content(name: '<b>Ana</b> [x](y) *z*');
 
         $this->assertSame('<b>Ana</b> [x](y) *z*', $content->subject);
-        $this->assertStringContainsString('&lt;b&gt;Ana&lt;/b&gt; [x](y) *z* y &lt;b&gt;Ana&lt;/b&gt;', $content->body?->html ?? '');
-        $this->assertStringNotContainsString('<b>', $content->body?->html ?? '');
+        $this->assertStringContainsString('&lt;b&gt;Ana&lt;/b&gt; [x](y) *z* y &lt;b&gt;Ana&lt;/b&gt;', $content->body->html ?? '');
+        $this->assertStringNotContainsString('<b>', $content->body->html ?? '');
         $this->assertSame('<b>Ana</b> [x](y) *z* y <b>Ana</b> [x](y) *z*', $content->body?->text);
-        $this->assertStringContainsString('&lt;b&gt;Ana&lt;/b&gt;', $content->signOff?->html ?? '');
+        $this->assertStringContainsString('&lt;b&gt;Ana&lt;/b&gt;', $content->signOff->html ?? '');
         $this->assertSame('Firmado: <b>Ana</b> [x](y) *z*', $content->signOff?->text);
         $this->assertSame('Hola <b>Ana</b> [x](y) *z*', $content->mainButton?->label);
     }
@@ -105,8 +106,8 @@ final class EditableMailContentTest extends TestCase
 
         $body = $this->content()->body;
 
-        $this->assertStringNotContainsString("\n", $body?->html ?? "\n");
-        $this->assertStringContainsString('<li>', $body?->html ?? '');
+        $this->assertStringNotContainsString("\n", $body->html ?? "\n");
+        $this->assertStringContainsString('<li>', $body->html ?? '');
         $this->assertSame("Uno\n- Dos\nPaga aquí (https://pagos.example.test/cuota)", $body?->text);
     }
 
@@ -139,7 +140,7 @@ final class EditableMailContentTest extends TestCase
             .'<img src="'.Storage::disk('images')->url($other).'" data-id="'.$other.'" alt="Otro">'
             .'<img src="https://tracker.example/p.gif" alt="Rastreo">');
 
-        $html = $this->content()->body?->html ?? '';
+        $html = $this->content()->body->html ?? '';
 
         $this->assertStringContainsString('alt="Local"', $html);
         $this->assertStringNotContainsString('alt="Otro"', $html);
@@ -161,9 +162,9 @@ final class EditableMailContentTest extends TestCase
         $this->save(subject: 'Hola');
         $this->registerMail(new class extends FakeEditableMail
         {
-            public function slots(): \App\Application\Mail\Content\DTOs\EditableMailSlotsDTO
+            public function slots(): EditableMailSlotsDTO
             {
-                return new \App\Application\Mail\Content\DTOs\EditableMailSlotsDTO(subject: false, body: true, signOff: true, mainButton: true, extraButtons: true);
+                return new EditableMailSlotsDTO(subject: false, body: true, signOff: true, mainButton: true, extraButtons: true);
             }
         });
 
@@ -219,7 +220,7 @@ final class EditableMailContentTest extends TestCase
         $this->assertSame('Hola', $content->subject);
     }
 
-    private function content(string $name = 'Ana'): \App\Application\Mail\Content\DTOs\ResolvedMailContentDTO
+    private function content(string $name = 'Ana'): ResolvedMailContentDTO
     {
         return $this->app->make(EditableMailContentInterface::class)->for(self::KEY, [
             'name' => $name,

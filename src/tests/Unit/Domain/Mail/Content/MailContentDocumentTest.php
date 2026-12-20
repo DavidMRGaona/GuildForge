@@ -97,7 +97,7 @@ final class MailContentDocumentTest extends TestCase
         );
 
         $this->assertCount(MailContentDocument::MAX_EXTRA_BUTTONS, $document->extraButtons);
-        $this->assertCount(2, MailContentDocument::fromJson('{"version":1,"extra_buttons":[{"label":"A","url":"/a"},{"label":"B","url":"/b"},{"label":"C","url":"/c"}],"fingerprint":"f"}')?->extraButtons ?? []);
+        $this->assertCount(2, MailContentDocument::fromJson('{"version":1,"extra_buttons":[{"label":"A","url":"/a"},{"label":"B","url":"/b"},{"label":"C","url":"/c"}],"fingerprint":"f"}')->extraButtons ?? []);
     }
 
     public function test_placeholders_used_reads_text_and_merge_tags(): void

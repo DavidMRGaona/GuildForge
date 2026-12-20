@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Notifications\EditableMails;
 
-use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\Mail\Content\Contracts\EditableMailInterface;
 use App\Application\Mail\Content\DTOs\EditableMailSlotsDTO;
 use App\Application\Mail\Content\DTOs\MailPlaceholderDTO;
+use App\Application\Services\SiteBrandingServiceInterface;
 use App\Domain\Mail\Content\MailButton;
 use App\Domain\Mail\Content\MailContentDocument;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -79,7 +79,7 @@ final readonly class WelcomeEditableMail implements EditableMailInterface
         return __('auth.welcome_line3', ['app' => '{{site}}']);
     }
 
-    public function defaultMainButton(): ?MailButton
+    public function defaultMainButton(): MailButton
     {
         return new MailButton(__('auth.welcome_action'), '{{login_url}}');
     }

@@ -35,6 +35,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -377,15 +378,15 @@ final class MailContentSettings extends Page implements HasForms
      */
     private function stateFor(EditableMailInterface $mail, ?MailContentDocument $document): array
     {
-        $button = $document?->mainButton ?? $mail->defaultMainButton();
+        $button = $document->mainButton ?? $mail->defaultMainButton();
 
         return [
-            'subject' => $document?->subject ?? $mail->defaultSubject(),
-            'body' => $document?->body ?? $mail->defaultBody(),
-            'sign_off' => $document?->signOff ?? $mail->defaultSignOff(),
+            'subject' => $document->subject ?? $mail->defaultSubject(),
+            'body' => $document->body ?? $mail->defaultBody(),
+            'sign_off' => $document->signOff ?? $mail->defaultSignOff(),
             'main_button_label' => $button?->label,
             'main_button_url' => $button?->url,
-            'extra_buttons' => array_map(static fn (MailButton $extra): array => $extra->toArray(), $document?->extraButtons ?? []),
+            'extra_buttons' => array_map(static fn (MailButton $extra): array => $extra->toArray(), $document->extraButtons ?? []),
         ];
     }
 
@@ -495,7 +496,7 @@ final class MailContentSettings extends Page implements HasForms
             return [];
         }
 
-        [$document] = $this->documentFrom($mail, $this->form->getRawState());
+        [$document] = $this->documentFrom($mail, $this->rawState());
         $variants = $mail->variants() === [] ? ['' => null] : $mail->variants();
         $previews = [];
 
@@ -509,6 +510,18 @@ final class MailContentSettings extends Page implements HasForms
         return $previews;
     }
 
+    /**
+     * What the form holds now, unvalidated.
+     *
+     * @return array<string, mixed>
+     */
+    private function rawState(): array
+    {
+        $state = $this->form->getRawState();
+
+        return $state instanceof Arrayable ? $state->toArray() : $state;
+    }
+
     private function sendTest(): void
     {
         abort_unless(self::canAccess(), 403);
@@ -516,7 +529,7 @@ final class MailContentSettings extends Page implements HasForms
         $user = auth()->user();
         abort_unless($mail instanceof EditableMailInterface && $user !== null, 404);
 
-        [$document] = $this->documentFrom($mail, $this->form->getRawState());
+        [$document] = $this->documentFrom($mail, $this->rawState());
         $variants = array_keys($mail->variants());
 
         try {

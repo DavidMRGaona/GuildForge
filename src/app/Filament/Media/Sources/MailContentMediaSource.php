@@ -6,12 +6,14 @@ namespace App\Filament\Media\Sources;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Mail\Content\Contracts\EditableMailInterface;
+use App\Application\Mail\Content\DTOs\EditableMailRegistrationDTO;
 use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
 use App\Application\Media\Contracts\ShowsMediaPreviews;
 use App\Application\Media\DTOs\MediaUsageDTO;
 use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaUrlExtractorInterface;
+use App\Domain\Mail\Content\MailContentDocument;
 use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Filament\Pages\Settings\MailContentSettings;
 use App\Infrastructure\Mail\Content\StoredMailContent;
@@ -76,7 +78,7 @@ final readonly class MailContentMediaSource implements MediaUsageSourceInterface
     {
         $document = $this->stored->read($recordId);
 
-        return $document === null ? [] : array_values([...$this->usagesOf($recordId, $document->body)]);
+        return $document instanceof MailContentDocument ? array_values([...$this->usagesOf($recordId, $document->body)]) : [];
     }
 
     public function usesFile(MediaFileId $file): bool
@@ -124,7 +126,7 @@ final readonly class MailContentMediaSource implements MediaUsageSourceInterface
 
     private function titleOf(string $key): string
     {
-        $mail = $this->mails->find($key) !== null ? $this->mails->build($key) : null;
+        $mail = $this->mails->find($key) instanceof EditableMailRegistrationDTO ? $this->mails->build($key) : null;
 
         return $mail instanceof EditableMailInterface ? $mail->label() : $key;
     }

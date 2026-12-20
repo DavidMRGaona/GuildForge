@@ -65,7 +65,7 @@ final class WelcomeEditableMailTest extends TestCase
 
         $mail = (new WelcomeNotification(self::SITE))->toMail($user);
         $html = (string) $mail->render();
-        $text = (string) $this->app->make(Markdown::class)->renderText($mail->markdown, $mail->data());
+        $text = (string) $this->app->make(Markdown::class)->renderText((string) $mail->markdown, $mail->data());
 
         $this->assertSame('Ya eres parte de '.self::SITE.', John', $mail->subject);
         $this->assertStringContainsString('de '.self::SITE.'.', $html);

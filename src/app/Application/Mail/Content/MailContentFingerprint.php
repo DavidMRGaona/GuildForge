@@ -6,7 +6,6 @@ namespace App\Application\Mail\Content;
 
 use App\Application\Mail\Content\Contracts\EditableMailInterface;
 use App\Application\Mail\Content\DTOs\MailPlaceholderDTO;
-use App\Domain\Mail\Content\MailButton;
 use App\Domain\Mail\Content\MailContentDocument;
 
 /**

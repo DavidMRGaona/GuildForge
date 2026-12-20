@@ -215,10 +215,8 @@ final class EditableMailRegistryTest extends TestCase
         $this->registry->register('throwing-mail');
 
         $this->assertSame([], $this->registry->all());
-        $log->shouldHaveReceived('warning')->withArgs(static function (string $message, array $context): bool {
-            return $context['exception'] === RuntimeException::class
-                && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'secret detail');
-        })->once();
+        $log->shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => $context['exception'] === RuntimeException::class
+            && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'secret detail'))->once();
     }
 
     public function test_warns_once_a_day(): void
@@ -238,9 +236,10 @@ final class EditableMailRegistryTest extends TestCase
 
     public function test_keeps_classes_never_instances(): void
     {
-        $built = 0;
-        $this->app->bind('counted-mail', static function () use (&$built): EditableMailInterface {
-            $built++;
+        $calls = new stdClass;
+        $calls->built = 0;
+        $this->app->bind('counted-mail', static function () use ($calls): EditableMailInterface {
+            $calls->built++;
 
             return new class extends FakeEditableMail
             {
@@ -254,14 +253,14 @@ final class EditableMailRegistryTest extends TestCase
 
         $this->registry->all();
         $this->registry->find('core.welcome');
-        $this->assertSame(1, $built);
+        $this->assertSame(1, $calls->built);
 
         $first = $this->registry->build('core.welcome');
         $second = $this->registry->build('core.welcome');
 
         $this->assertInstanceOf(EditableMailInterface::class, $first);
         $this->assertNotSame($first, $second);
-        $this->assertSame(3, $built);
+        $this->assertSame(3, $calls->built);
     }
 
     public function test_build_of_an_unknown_key_is_null(): void
