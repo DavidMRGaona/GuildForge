@@ -184,11 +184,17 @@ final class EventParticipantsReaderTest extends TestCase
         );
     }
 
-    public function test_a_source_that_cannot_be_built_fails_the_read(): void
+    public function test_a_source_that_cannot_be_built_fails_the_read_without_its_message(): void
     {
-        $this->bindSource('game-tables', static fn (): never => throw new RuntimeException('no database'));
+        $this->bindSource('game-tables', static fn (): never => throw new RuntimeException('secret@example.test'));
+        $log = Log::spy();
 
         $this->assertSame(EventParticipantsOutcome::Failed, $this->reader()->participantsOf(self::EVENT)->outcome);
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context['reason'] === 'unbuildable'
+                && $context['exception'] === RuntimeException::class
+                && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'secret@example.test'),
+        );
     }
 
     public function test_a_failure_is_warned_once_a_day(): void
@@ -201,6 +207,57 @@ final class EventParticipantsReaderTest extends TestCase
         $reader->participantsOf(self::EVENT);
 
         $log->shouldHaveReceived('warning')->once();
+    }
+
+    public function test_a_guest_whose_email_belongs_to_one_of_the_accounts_is_reached_by_the_account(): void
+    {
+        [$ana] = $this->accounts(1);
+        $email = (string) UserModel::query()->whereKey($ana)->value('email');
+        $this->register('event-registrations', new EventParticipantsDTO([$ana]));
+        $this->register('game-tables', new EventParticipantsDTO(guests: [
+            new EventGuestDTO('7', 'Ana', strtoupper($email)),
+            new EventGuestDTO('8', 'Luis', 'luis@example.test'),
+        ]));
+
+        $result = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertSame([$ana], $result->userIds);
+        $this->assertSame(['game-tables:8'], array_map(static fn (EventGuestDTO $guest): string => $guest->reference, $result->guests));
+    }
+
+    public function test_accounts_that_cannot_be_read_fail_the_read_instead_of_going_unfiltered(): void
+    {
+        [$ana] = $this->accounts(1);
+        $this->register('event-registrations', new EventParticipantsDTO([$ana]));
+        UserModel::addGlobalScope('unreadable', static fn ($query) => $query->whereRaw('no_such_column = 1'));
+        $log = Log::spy();
+
+        try {
+            $result = $this->reader()->participantsOf(self::EVENT);
+        } finally {
+            UserModel::clearBootedModels();
+        }
+
+        $this->assertSame(EventParticipantsOutcome::Failed, $result->outcome);
+        $this->assertSame(0, $result->count());
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context['reason'] === 'accounts_unreadable'
+                && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'no_such_column'),
+        );
+    }
+
+    public function test_a_source_answering_something_else_fails_the_read(): void
+    {
+        $this->bindSource('game-tables', static fn (): EventParticipantSourceInterface => new class extends FakeEventParticipantSource
+        {
+            public function participantsOf(string $eventId): EventParticipantsDTO
+            {
+                /** @phpstan-ignore return.type (what a careless source could answer) */
+                return null;
+            }
+        });
+
+        $this->assertSame(EventParticipantsOutcome::Failed, $this->reader()->participantsOf(self::EVENT)->outcome);
     }
 
     /**

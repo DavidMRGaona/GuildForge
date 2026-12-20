@@ -68,10 +68,17 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
         }
 
         $active = $this->activeAccounts(array_keys($userIds));
+        if ($active === null) {
+            return EventParticipantsResultDTO::failed();
+        }
 
-        return $active === null
-            ? EventParticipantsResultDTO::failed()
-            : EventParticipantsResultDTO::read($active, $guests);
+        // Someone who is a guest in one module and has an account in another is reached once, by the account
+        $guests = array_values(array_filter(
+            $guests,
+            static fn (EventGuestDTO $guest): bool => ! isset($active['emails'][mb_strtolower($guest->email)]),
+        ));
+
+        return EventParticipantsResultDTO::read($active['ids'], $guests);
     }
 
     private function ask(string $class, ?string $module, string $eventId): ?EventParticipantsDTO
@@ -101,24 +108,28 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
     }
 
     /**
-     * The accounts that can still take part in anything, in the order given: anonymized ones,
-     * deactivated ones (soft deleted) and bots (global scope) are left out. Null when they cannot
-     * be read.
+     * The accounts that can still take part in anything, in the order given, with their email
+     * addresses in lower case: anonymized ones, deactivated ones (soft deleted) and bots (global
+     * scope) are left out. Null when they cannot be read.
      *
      * @param  list<string>  $userIds
-     * @return list<string>|null
+     * @return array{ids: list<string>, emails: array<string, true>}|null
      */
     private function activeAccounts(array $userIds): ?array
     {
         if ($userIds === []) {
-            return [];
+            return ['ids' => [], 'emails' => []];
         }
 
+        $found = [];
+        $emails = [];
+
         try {
-            $found = [];
             foreach (array_chunk($userIds, self::ACCOUNT_CHUNK) as $chunk) {
-                foreach (UserModel::query()->whereIn('id', $chunk)->whereNull('anonymized_at')->pluck('id') as $id) {
+                $accounts = UserModel::query()->whereIn('id', $chunk)->whereNull('anonymized_at')->pluck('email', 'id');
+                foreach ($accounts as $id => $email) {
                     $found[strtolower((string) $id)] = true;
+                    $emails[mb_strtolower((string) $email)] = true;
                 }
             }
         } catch (Throwable $exception) {
@@ -127,7 +138,10 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
             return null;
         }
 
-        return array_values(array_filter($userIds, static fn (string $id): bool => isset($found[$id])));
+        return [
+            'ids' => array_values(array_filter($userIds, static fn (string $id): bool => isset($found[$id]))),
+            'emails' => $emails,
+        ];
     }
 
     private function warn(string $class, ?string $module, string $reason, ?Throwable $exception = null): void

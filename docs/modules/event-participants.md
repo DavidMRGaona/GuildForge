@@ -31,8 +31,8 @@ public function registerEventParticipantSources(): array
 Consumers inject `EventParticipantsInterface` and call `participantsOf($eventId)`. It never throws and returns an `EventParticipantsResultDTO`:
 
 - `outcome` is `Read` when every source answered, `Failed` when any source could not be built, threw or broke the contract. **Only `Read` is an answer.** A `Failed` result has nobody in it and must never be taken as "nobody took part": do not offer, send or delete anything on it. A partial list would survey some participants and not others.
-- `userIds`: accounts in lower case, each once, in the order the sources gave them, leaving out anonymized, deactivated, unknown and bot accounts.
-- `guests`: each email address once (compared without capitals); the first source to name one keeps it. References look like `game-tables:<participant id>` (`core:` for core sources).
+- `userIds`: accounts in lower case, each once, leaving out anonymized, deactivated, unknown and bot accounts. Sources are asked in the order of their class names, and accounts keep the order in which they first appear.
+- `guests`: each email address once (compared without capitals), left out when it belongs to one of the accounts above, so a person is reached once. When two sources name the same address, which one keeps it (and so the module in the reference) is not guaranteed. References look like `game-tables:<participant id>` (`core:` for core sources).
 - `count()` is accounts plus guests. An id that cannot be an event (not a UUID) is read with nobody, without asking any source.
 
 Failures are logged once a day per source and reason, with the source class, its module, the reason (`unbuildable`, `not_a_source`, `threw`, `accounts_unreadable`) and the exception class only, never its message.
