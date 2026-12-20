@@ -44,7 +44,23 @@ final readonly class EditableMailContent implements EditableMailContentInterface
                 return ResolvedMailContentDTO::original();
             }
 
-            return $this->resolve($mail, $document, $values);
+            return $this->apply($mail, $document, $values);
+        } catch (Throwable $exception) {
+            Log::warning('Editable mail content could not be read; the mail goes out with its original text.', [
+                'mail_key' => $key,
+                'exception' => $exception::class,
+            ]);
+
+            return ResolvedMailContentDTO::original();
+        }
+    }
+
+    public function resolve(string $key, MailContentDocument $document, array $values): ResolvedMailContentDTO
+    {
+        try {
+            $mail = $this->registry->build($key);
+
+            return $mail instanceof EditableMailInterface ? $this->apply($mail, $document, $values) : ResolvedMailContentDTO::original();
         } catch (Throwable $exception) {
             Log::warning('Editable mail content could not be read; the mail goes out with its original text.', [
                 'mail_key' => $key,
@@ -58,7 +74,7 @@ final readonly class EditableMailContent implements EditableMailContentInterface
     /**
      * @param  array<string, string|null>  $values
      */
-    private function resolve(EditableMailInterface $mail, MailContentDocument $document, array $values): ResolvedMailContentDTO
+    private function apply(EditableMailInterface $mail, MailContentDocument $document, array $values): ResolvedMailContentDTO
     {
         $slots = $mail->slots();
         $declared = array_map(static fn (MailPlaceholderDTO $placeholder): string => $placeholder->name, $mail->placeholders());

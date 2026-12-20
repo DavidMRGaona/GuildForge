@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Media\Sources;
 
+use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Mail\Content\Contracts\EditableMailInterface;
 use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
@@ -12,6 +13,7 @@ use App\Application\Media\DTOs\MediaUsageDTO;
 use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaUrlExtractorInterface;
 use App\Domain\Media\ValueObjects\MediaFileId;
+use App\Filament\Pages\Settings\MailContentSettings;
 use App\Infrastructure\Mail\Content\StoredMailContent;
 
 /**
@@ -29,6 +31,7 @@ final readonly class MailContentMediaSource implements MediaUsageSourceInterface
         private MediaFileIdResolverInterface $resolver,
         private MediaUrlExtractorInterface $urls,
         private EditableMailRegistryInterface $mails,
+        private AuthorizationServiceInterface $authorization,
     ) {}
 
     public function type(): string
@@ -91,7 +94,9 @@ final readonly class MailContentMediaSource implements MediaUsageSourceInterface
 
     public function editUrl(string $recordId, object $user): ?string
     {
-        return null;
+        return $this->authorization->can($user, MailContentSettings::PERMISSION)
+            ? MailContentSettings::getUrl(['correo' => $recordId])
+            : null;
     }
 
     /**

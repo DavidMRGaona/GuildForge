@@ -196,6 +196,20 @@ final class EditableMailContentTest extends TestCase
         $this->assertCount(1, $content->extraButtons);
     }
 
+    public function test_resolve_uses_the_given_document_not_the_store(): void
+    {
+        $this->save(subject: 'Guardado');
+
+        $content = $this->app->make(EditableMailContentInterface::class)->resolve(
+            self::KEY,
+            new MailContentDocument('Sin guardar, {{name}}', null, null, null, [], ''),
+            ['name' => 'Ana'],
+        );
+
+        $this->assertSame('Sin guardar, Ana', $content->subject);
+        $this->assertTrue($content->customized);
+    }
+
     public function test_a_missing_value_is_empty(): void
     {
         $this->save(subject: 'Hola {{name}}');

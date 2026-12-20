@@ -374,6 +374,15 @@ final class CorePermissionDefinitions
                 resource: 'mail',
                 action: 'view_stats',
             ),
+            // Editable mail content (core#1005): suggested for editors, granted by hand on existing sites
+            new PermissionDefinitionDTO(
+                key: 'mail.manage_content',
+                label: __('authorization.permissions.mail.manage_content'),
+                resource: 'mail',
+                action: 'manage_content',
+                defaultRoles: ['editor'],
+                description: __('authorization.permission_descriptions.mail.manage_content'),
+            ),
 
             // Search
             new PermissionDefinitionDTO(

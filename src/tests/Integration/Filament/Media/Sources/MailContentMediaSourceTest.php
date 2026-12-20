@@ -15,11 +15,13 @@ use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Filament\Media\Sources\MailContentMediaSource;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use RuntimeException;
+use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\Support\Mail\Content\FakeEditableMail;
 use Tests\TestCase;
 
 final class MailContentMediaSourceTest extends TestCase
 {
+    use CreatesUsersWithPermissions;
     use LazilyRefreshDatabase;
 
     private const string BASE = 'https://res.cloudinary.com/demo/image/upload/';
@@ -67,6 +69,14 @@ final class MailContentMediaSourceTest extends TestCase
         $this->expectException(RuntimeException::class);
 
         iterator_to_array(app(MailContentMediaSource::class)->usages(), false);
+    }
+
+    public function test_edit_link_only_for_managers(): void
+    {
+        $source = app(MailContentMediaSource::class);
+
+        $this->assertStringEndsWith('/admin/configuracion/contenido-de-los-correos?correo=core.welcome', (string) $source->editUrl('core.welcome', $this->editorWithPermissions(['mail.manage_content'])));
+        $this->assertNull($source->editUrl('core.welcome', $this->editorWithPermissions(['mail.configure'])));
     }
 
     private function store(string $key, string $body): void

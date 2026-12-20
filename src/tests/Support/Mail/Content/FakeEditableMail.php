@@ -8,7 +8,10 @@ use App\Application\Mail\Content\Contracts\EditableMailInterface;
 use App\Application\Mail\Content\DTOs\EditableMailSlotsDTO;
 use App\Application\Mail\Content\DTOs\MailPlaceholderDTO;
 use App\Application\Mail\Content\DTOs\ResolvedMailContentDTO;
+use App\Application\Mail\Content\Services\EditableMailContentInterface;
 use App\Domain\Mail\Content\MailButton;
+use App\Domain\Mail\Content\MailContentDocument;
+use App\Notifications\Support\EditableMailMessage;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
@@ -70,10 +73,22 @@ abstract class FakeEditableMail implements EditableMailInterface
         return [];
     }
 
-    public function preview(ResolvedMailContentDTO $content, ?string $variant): MailMessage
+    /**
+     * Built like a real mail: generic lines, a line with data, the button and the sign-off.
+     */
+    public function preview(?MailContentDocument $document, ?string $variant): MailMessage
     {
-        return (new MailMessage)
-            ->subject($content->subject ?? 'Recordatorio para Ana')
-            ->line('Línea con datos.');
+        $values = ['name' => $variant === 'guest' ? null : 'Ana', 'event_url' => 'https://example.test/eventos/partida'];
+        $content = $document === null
+            ? ResolvedMailContentDTO::original()
+            : app(EditableMailContentInterface::class)->resolve($this->key(), $document, $values);
+
+        $mail = EditableMailMessage::subject(new MailMessage, $content, 'Recordatorio para '.($values['name'] ?? 'ti'));
+        EditableMailMessage::body($mail, $content, static fn (MailMessage $mail): MailMessage => $mail->line('Primera línea genérica.')->line('Segunda línea genérica.'));
+        $mail->line('Línea con datos.');
+        EditableMailMessage::action($mail, $content, 'Ver el evento', $values['event_url']);
+        EditableMailMessage::extraButtons($mail, $content);
+
+        return EditableMailMessage::signOff($mail, $content, static fn (MailMessage $mail): MailMessage => $mail->line('Hasta pronto.'));
     }
 }

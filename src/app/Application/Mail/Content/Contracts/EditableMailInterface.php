@@ -6,8 +6,8 @@ namespace App\Application\Mail\Content\Contracts;
 
 use App\Application\Mail\Content\DTOs\EditableMailSlotsDTO;
 use App\Application\Mail\Content\DTOs\MailPlaceholderDTO;
-use App\Application\Mail\Content\DTOs\ResolvedMailContentDTO;
 use App\Domain\Mail\Content\MailButton;
+use App\Domain\Mail\Content\MailContentDocument;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
@@ -63,8 +63,9 @@ interface EditableMailInterface
     public function variants(): array;
 
     /**
-     * The whole mail with sample data and the given content applied, built as the queue worker
-     * builds it, for the panel's preview and its test mail.
+     * The whole mail with sample data, built as the queue worker builds it, with this unsaved
+     * document instead of the stored one (null: the original text), for the panel's preview and
+     * its test mail. The mail resolves it with EditableMailContentInterface::resolve().
      */
-    public function preview(ResolvedMailContentDTO $content, ?string $variant): MailMessage;
+    public function preview(?MailContentDocument $document, ?string $variant): MailMessage;
 }
