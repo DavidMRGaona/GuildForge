@@ -17,6 +17,7 @@ use App\Application\Content\Services\EditorTextSourceRegistryInterface;
 use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
 use App\Application\Knowledge\Services\KnowledgeCapabilityRegistryInterface;
 use App\Application\Linking\Services\LinkableRecordSourceRegistryInterface;
+use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Application\Messaging\Services\ConversationContextRegistryInterface;
@@ -186,6 +187,9 @@ final class ModuleLoader
 
         // Register mail categories from the provider
         $this->registerProviderMailCategories($provider, $module->name()->value);
+
+        // Register the mails whose content the association may change (core#1005)
+        $this->registerProviderEditableMails($provider, $module->name()->value);
 
         // Register the scripts the module loads in the admin panel (core#946)
         $this->registerProviderPanelScripts($provider, $module->name()->value);
@@ -669,6 +673,22 @@ final class ModuleLoader
 
         if ($this->app->bound(MailCategoryRegistryInterface::class)) {
             $this->app->make(MailCategoryRegistryInterface::class)->registerMany($categories, $moduleName);
+        }
+    }
+
+    /**
+     * Register the editable mails of a module provider (core#1005).
+     */
+    private function registerProviderEditableMails(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        $mails = $provider->registerEditableMails();
+
+        if ($mails === []) {
+            return;
+        }
+
+        if ($this->app->bound(EditableMailRegistryInterface::class)) {
+            $this->app->make(EditableMailRegistryInterface::class)->registerMany($mails, $moduleName);
         }
     }
 

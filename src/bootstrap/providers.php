@@ -8,6 +8,7 @@ use App\Providers\AnalyticsServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\AuthorizationServiceProvider;
 use App\Providers\BotsServiceProvider;
+use App\Providers\EditableMailsServiceProvider;
 use App\Providers\Filament\AdminPanelProvider;
 use App\Providers\ImpersonationServiceProvider;
 use App\Providers\KnowledgeServiceProvider;
@@ -35,6 +36,7 @@ return [
     AuthorizationServiceProvider::class,
     BotsServiceProvider::class,
     DynamicMailServiceProvider::class,
+    EditableMailsServiceProvider::class,
     AdminPanelProvider::class,
     ImpersonationServiceProvider::class,
     KnowledgeServiceProvider::class,

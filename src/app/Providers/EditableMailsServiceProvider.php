@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Providers;
+
+use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
+use App\Infrastructure\Mail\Content\EditableMailRegistry;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Editable mail content (core#1005): the registry of editable mails, filled with the core's own
+ * here and with the modules' through `ModuleServiceProvider::registerEditableMails()`.
+ */
+final class EditableMailsServiceProvider extends ServiceProvider
+{
+    /** @var list<class-string> */
+    public const array CORE_MAILS = [];
+
+    public function register(): void
+    {
+        $this->app->singleton(EditableMailRegistryInterface::class, static function ($app): EditableMailRegistry {
+            $registry = new EditableMailRegistry($app);
+            $registry->registerMany(self::CORE_MAILS);
+
+            return $registry;
+        });
+    }
+}

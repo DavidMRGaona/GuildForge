@@ -14,6 +14,7 @@ use App\Application\Content\Contracts\EditorTextSourceInterface;
 use App\Application\EventParticipants\Contracts\EventParticipantSourceInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
 use App\Application\Linking\Contracts\LinkableRecordSourceInterface;
+use App\Application\Mail\Content\Contracts\EditableMailInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
 use App\Application\Messaging\Contracts\ConversationContextInterface;
@@ -587,6 +588,19 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return list<MailCategoryDTO>
      */
     public function registerMailCategories(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the mails of this module whose content the association may change from the panel
+     * (core#1005). Each key starts with the module name and a dot (`<module>.membership_expiring`);
+     * every mail asks EditableMailContentInterface for its content when it is built and applies it
+     * with EditableMailMessage::apply(). Never register security mails or mails to managers.
+     *
+     * @return array<class-string<EditableMailInterface>>
+     */
+    public function registerEditableMails(): array
     {
         return [];
     }
