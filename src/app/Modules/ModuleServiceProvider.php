@@ -11,6 +11,7 @@ use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Calendar\Contracts\CalendarAttendanceSourceInterface;
 use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;
 use App\Application\Content\Contracts\EditorTextSourceInterface;
+use App\Application\EventParticipants\Contracts\EventParticipantSourceInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
 use App\Application\Linking\Contracts\LinkableRecordSourceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
@@ -304,6 +305,18 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<CalendarAttendanceSourceInterface>>
      */
     public function registerCalendarAttendanceSources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the event participant sources this module offers (core#1004): who takes part in an
+     * event through it (its registrations, the players and directors of the event's tables…), for
+     * the event's surveys and any other consumer, which read them through EventParticipantsInterface.
+     *
+     * @return array<class-string<EventParticipantSourceInterface>>
+     */
+    public function registerEventParticipantSources(): array
     {
         return [];
     }

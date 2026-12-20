@@ -22,6 +22,8 @@ use App\Application\Content\Services\RichTextSanitizerInterface;
 use App\Application\Content\Services\TrixContentMigratorInterface;
 use App\Application\Content\Services\TrixHtmlConverterInterface;
 use App\Application\Cookies\Services\CookieDeclarationRegistryInterface;
+use App\Application\EventParticipants\Services\EventParticipantsInterface;
+use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
 use App\Application\Factories\ResponseDTOFactoryInterface;
 use App\Application\Footer\Services\FooterLayoutServiceInterface;
 use App\Application\Footer\Services\FooterRendererInterface;
@@ -139,6 +141,8 @@ use App\Infrastructure\Content\Sources\FooterTextSource;
 use App\Infrastructure\Content\Sources\LegalPagesTextSource;
 use App\Infrastructure\Content\Sources\SiteGuideBodyTextSource;
 use App\Infrastructure\Cookies\CookieDeclarationRegistry;
+use App\Infrastructure\EventParticipants\EventParticipantSourceRegistry;
+use App\Infrastructure\EventParticipants\EventParticipantsReader;
 use App\Infrastructure\Factories\EloquentResponseDTOFactory;
 use App\Infrastructure\Footer\FooterRenderer;
 use App\Infrastructure\Footer\SettingsFooterLayoutService;
@@ -235,6 +239,7 @@ use App\Infrastructure\Services\UserModelQueryService;
 use App\Infrastructure\Services\UserService;
 use App\Infrastructure\Storage\Cloudinary\CloudinaryPathMapper;
 use App\Infrastructure\Storage\Cloudinary\CloudinaryStorageAdapter;
+use App\Infrastructure\Support\DailyWarnings;
 use App\Infrastructure\Surveys\Services\NullSubjectEndSurveyChoice;
 use App\Infrastructure\Surveys\Services\NullSurveySubjectLinks;
 use App\Infrastructure\Surveys\Services\SurveySubjectSourceRegistry;
@@ -281,6 +286,7 @@ use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -454,6 +460,14 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(CalendarAttendanceSourceRegistryInterface::class, CalendarAttendanceSourceRegistry::class);
         $this->app->bind(PersonalCalendarServiceInterface::class, PersonalCalendarService::class);
         $this->app->bind(CalendarFeedTokenServiceInterface::class, EloquentCalendarFeedTokenService::class);
+
+        // Who took part in an event: modules say it, the reader joins them (core#1004)
+        $this->app->singleton(EventParticipantSourceRegistryInterface::class, EventParticipantSourceRegistry::class);
+        $this->app->scoped(EventParticipantsInterface::class, static fn ($app): EventParticipantsReader => new EventParticipantsReader(
+            $app->make(EventParticipantSourceRegistryInterface::class),
+            $app,
+            new DailyWarnings(EventParticipantsReader::WARNING_PREFIX, static fn () => Cache::store()),
+        ));
 
         // Survey subject sources offered by modules
         $this->app->singleton(SurveySubjectSourceRegistryInterface::class, SurveySubjectSourceRegistry::class);
