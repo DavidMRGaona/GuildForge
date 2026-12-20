@@ -7,8 +7,8 @@ namespace App\Application\Mail\Content\DTOs;
 use App\Domain\Mail\Content\MailButton;
 
 /**
- * The content of an editable mail for one delivery (core#1005), placeholders already replaced and
- * button targets absolute. `null` means «the mail's own text»: the mail puts what it always did.
+ * The content of an editable mail for one delivery (core#1005), placeholders already replaced,
+ * values escaped and button targets absolute. `null` means «the mail's own text»: the mail puts what it always did.
  * Extra buttons only add; none means none.
  */
 final readonly class ResolvedMailContentDTO
@@ -19,7 +19,7 @@ final readonly class ResolvedMailContentDTO
     public function __construct(
         public ?string $subject = null,
         public ?MailContentBlock $body = null,
-        public ?string $signOff = null,
+        public ?MailContentBlock $signOff = null,
         public ?MailButton $mainButton = null,
         public array $extraButtons = [],
         public bool $customized = false,
