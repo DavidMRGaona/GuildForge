@@ -19,7 +19,8 @@ use App\Filament\Resources\EventResource;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
-use App\Notifications\Support\EscapesMarkdown;
+use App\Notifications\Support\LiteralMailLine;
+use Closure;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -73,18 +74,18 @@ final class ProposalToReviewNotification extends Notification implements HasMail
     {
         $mail = (new MailMessage)
             ->subject(__('proposals.notices.review_subject', ['type' => $this->typeName(), 'title' => $this->title]))
-            ->line(__('proposals.notices.review_body', [
-                'author' => EscapesMarkdown::escape($this->authorName),
+            ->line(LiteralMailLine::of(fn (Closure $literal): string => (string) __('proposals.notices.review_body', [
+                'author' => $literal($this->authorName),
                 'type' => $this->typeName(),
-                'title' => EscapesMarkdown::escape($this->title),
-            ]));
+                'title' => $literal($this->title),
+            ])));
 
         if ($this->requestLines !== []) {
-            // The lines hold what the author typed: escaped, as every user value in a mail
+            // The lines hold what the author typed: text, as every value people write in a mail
             $mail->line(__('proposals.notices.review_requests'));
 
             foreach ($this->requestLines as $line) {
-                $mail->line('- '.EscapesMarkdown::escape($line));
+                $mail->line(LiteralMailLine::of(static fn (Closure $literal): string => '- '.$literal($line)));
             }
         }
 

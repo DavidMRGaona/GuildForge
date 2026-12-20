@@ -23,6 +23,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Notifications\Messaging\ConversationAddedNotification;
 use App\Notifications\Messaging\ConversationMessageNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
@@ -160,6 +161,10 @@ final class MessageNoticesTest extends TestCase
         $this->assertStringContainsString('Ana \*bold\* ha escrito en «La \[tumba\]»', $rendered);
         $this->assertStringContainsString('Por privacidad, el mensaje no va en este correo.', $rendered);
         $this->assertSame(url('/mensajes/'.$id->value), $mail->actionUrl);
+        // The plain text part shows the names as written, without backslashes (core#1014)
+        $text = (string) $this->app->make(Markdown::class)->renderText((string) $mail->markdown, $mail->data());
+        $this->assertStringContainsString('Ana *bold* ha escrito en «La [tumba]»', $text);
+        $this->assertStringNotContainsString('<em', (string) $mail->render());
 
         $site = $notice->toSiteNotification($luis);
         $this->assertSame('Ana *bold* ha escrito en «La [tumba]»', $site->title);

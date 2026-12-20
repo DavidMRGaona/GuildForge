@@ -12,7 +12,7 @@ use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Filament\Resources\UserResource;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
-use App\Notifications\Support\EscapesMarkdown;
+use App\Notifications\Support\LiteralMailLine;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -46,9 +46,9 @@ final class InactiveRolesManagerNotification extends Notification implements Has
     {
         return (new MailMessage)
             ->subject(__('authorization.inactive_roles.manager_subject', ['name' => $this->personName]))
-            ->line(__('authorization.inactive_roles.manager_body', [
-                'name' => EscapesMarkdown::escape($this->personName),
-                'roles' => EscapesMarkdown::escape($this->roles),
+            ->line(LiteralMailLine::translated('authorization.inactive_roles.manager_body', [
+                'name' => $this->personName,
+                'roles' => $this->roles,
             ]));
     }
 

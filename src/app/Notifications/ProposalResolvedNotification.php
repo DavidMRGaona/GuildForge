@@ -11,7 +11,8 @@ use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
-use App\Notifications\Support\EscapesMarkdown;
+use App\Notifications\Support\LiteralMailLine;
+use Closure;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -46,13 +47,13 @@ final class ProposalResolvedNotification extends Notification implements HasMail
     {
         $mail = (new MailMessage)
             ->subject(__("proposals.notices.status.{$this->outcome}.subject", $this->replacements()))
-            ->line(__("proposals.notices.status.{$this->outcome}.body", [
+            ->line(LiteralMailLine::of(fn (Closure $literal): string => (string) __("proposals.notices.status.{$this->outcome}.body", [
                 'type' => $this->typeName(),
-                'title' => EscapesMarkdown::escape($this->title),
-            ]));
+                'title' => $literal($this->title),
+            ])));
 
         if ($this->reason !== null) {
-            $mail->line(__('proposals.notices.reason', ['reason' => EscapesMarkdown::escape($this->reason)]));
+            $mail->line(LiteralMailLine::translated('proposals.notices.reason', ['reason' => $this->reason]));
         }
 
         return $mail->action(__('proposals.notices.status_action'), url($this->path()));

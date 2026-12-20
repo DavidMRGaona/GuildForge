@@ -12,6 +12,7 @@ use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\EditableMails\WelcomeEditableMail;
 use App\Notifications\Support\EditableMailMessage;
+use App\Notifications\Support\LiteralMailLine;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -67,8 +68,12 @@ final class WelcomeNotification extends Notification implements HasMailCategory,
             'profile_url' => route('profile.show'),
         ]);
 
-        $mail = EditableMailMessage::subject(new MailMessage, $content, __('auth.welcome_subject', ['app' => $this->appName]))
-            ->greeting(__('auth.welcome_greeting', ['name' => $notifiable->name]));
+        // The name is the one the person chose: text, never Markdown
+        $mail = LiteralMailLine::greeting(
+            EditableMailMessage::subject(new MailMessage, $content, __('auth.welcome_subject', ['app' => $this->appName])),
+            'auth.welcome_greeting',
+            ['name' => $notifiable->name],
+        );
         EditableMailMessage::body($mail, $content, fn (MailMessage $mail): MailMessage => $mail
             ->line(__('auth.welcome_line1', ['app' => $this->appName]))
             ->line(__('auth.welcome_line2')));

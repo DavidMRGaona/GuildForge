@@ -63,7 +63,7 @@ Mirroring accounts and roles in another system is covered in [Account and role e
 
 Letting people choose which of the module's mail they receive is covered in [Mail categories](./mail-categories.md): declare the categories, mark each notification and notify the account with `$user->notify()`.
 
-Letting the association change the content of the module's mail (subject, its own text instead of the general lines, sign-off, buttons) is covered in [Editable mails](./editable-mails.md): implement `EditableMailInterface`, return it from `registerEditableMails()` and build the mail with `EditableMailMessage`.
+Letting the association change the content of the module's mail (subject, its own text instead of the general lines, sign-off, buttons) is covered in [Editable mails](./editable-mails.md): implement `EditableMailInterface`, return it from `registerEditableMails()` and build the mail with `EditableMailMessage`. Values people wrote in its fixed lines (names, titles, reasons) go through `LiteralMailLine` ([Values written by people in the fixed lines](./editable-mails.md#values-written-by-people-in-the-fixed-lines)).
 
 A field «Información para los inscritos» on each record (an event, a game table, a tournament) that goes with the record's mails and shows on its page to the people registered is covered in [Information for participants](./participant-information.md): validate it with `ParticipantInformationLength`, add it to the mail with `ParticipantInformationMail::addTo()` and draw it with the public component `@/components/records/ParticipantInformation.vue`.
 

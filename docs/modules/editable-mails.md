@@ -128,6 +128,7 @@ The mail asks for its content in `toMail()` (in the queue worker) and applies it
 ```php
 use App\Application\Mail\Content\Services\EditableMailContentInterface;
 use App\Notifications\Support\EditableMailMessage;
+use App\Notifications\Support\LiteralMailLine;
 
 public function toMail(object $notifiable): MailMessage
 {
@@ -137,9 +138,11 @@ public function toMail(object $notifiable): MailMessage
         'renew_url' => route('my-module.renew'),
     ]);
 
-    $mail = EditableMailMessage::subject(new MailMessage, $content, __('my-module::mail.expiring.subject', ['date' => $this->expiresOn]))
-        ->greeting(__('my-module::mail.greeting', ['name' => $this->memberName]))
-        ->line(__('my-module::mail.expiring.line', ['days' => $this->days])); // data: never a slot
+    $mail = EditableMailMessage::subject(new MailMessage, $content, __('my-module::mail.expiring.subject', ['date' => $this->expiresOn]));
+    // The member's name and the reason were written by people: text, never Markdown (see below)
+    LiteralMailLine::greeting($mail, 'my-module::mail.greeting', ['name' => $this->memberName])
+        ->line(__('my-module::mail.expiring.line', ['days' => $this->days])) // data: never a slot
+        ->line(LiteralMailLine::labelled(__('my-module::mail.expiring.reason'), $this->reason));
 
     EditableMailMessage::body($mail, $content, fn (MailMessage $mail): MailMessage => $mail
         ->line(__('my-module::mail.expiring.contact')));
@@ -155,6 +158,37 @@ public function toMail(object $notifiable): MailMessage
 - An empty block or sign-off removes the module's lines on purpose.
 - For the preview, build the notification with the unsaved document and resolve it with `EditableMailContentInterface::resolve($key, $document, $values)` (null document: the original text), never by reading or writing the stored content.
 
+## Values written by people in the fixed lines
+
+The fixed lines of a mail (the data lines and any line that is not a slot) are Markdown. A value a person wrote, an account's name, a title, a place, a reason, a note, must never format the mail or open a link: `[aquí](https://…)`, `![](…)`, `*` or `#` in a name would. Blade's `{{ }}` already encodes `& " ' < >`, so no tag or `<…>` autolink can form, but Markdown punctuation goes through.
+
+`EscapesMarkdown::escape()` alone is not enough: Laravel writes the plain text part from the same Markdown without converting it, so the backslashes show there (`Sala 1\.2`, `Ana\-María`). Build those lines with `App\Notifications\Support\LiteralMailLine` instead (core#1014): the values are escaped in the HTML part and written as they are in the plain text part.
+
+| Form | For |
+|---|---|
+| `LiteralMailLine::labelled($label, $value, $after = '')` | A data line, `**Lugar:** Sala 1.2`. The label and `$after` are the module's own Markdown |
+| `LiteralMailLine::translated($key, $values)` | A translated line whose replacements were all written by people |
+| `LiteralMailLine::greeting($mail, $key, $values)` | The greeting (returns the `MailMessage`) |
+| `LiteralMailLine::of(fn (Closure $literal): string => …)` | Any other line: a plural (`trans_choice`), a link of the site's own, a fixed replacement next to written ones. The closure writes the line passing each value a person wrote through `$literal`; it runs once per part |
+
+```php
+use App\Notifications\Support\LiteralMailLine;
+use Closure;
+
+$mail->line(LiteralMailLine::labelled(__('my-module::mail.place'), $booking->spaceName, ' ('.$floor.')'))
+    ->line(LiteralMailLine::translated('my-module::mail.reason', ['reason' => $booking->reason]))
+    ->line(LiteralMailLine::of(fn (Closure $literal): string => trans_choice('my-module::mail.seats', $seats, [
+        'count' => $seats, // the module's own value: as it is
+        'table' => $literal($table->title),
+    ])));
+```
+
+- Pass each value as it was written, never already escaped: escaping it again shows the backslashes in both parts.
+- The line is normalised as `MailMessage::line()` normalises a string (line breaks joined by a space, ends trimmed), which Laravel does not do for an `Htmlable`. A greeting is a heading: line breaks in its values become spaces.
+- When the values carry no Markdown punctuation the result is a plain string, and the mail is the same, byte for byte, in both parts, as one written with the values as they are. Otherwise it is an `Htmlable`. Read as a string, or as JSON in `MailMessage::toArray()`, it is its Markdown (the line written with `EscapesMarkdown`), so tests that read `introLines` keep working; to check what a person reads, render the parts: `$mail->render()` for HTML and `app(Markdown::class)->renderText($mail->markdown, $mail->data())` for plain text.
+- Only `greeting()` hands Laravel an `Htmlable` as the greeting (`SimpleMessage::greeting()` documents a string; the template prints it with `{{ }}`, which takes one): never pass a `LiteralMailLine` to `greeting()` yourself.
+- Never build these lines on `MailPart` or `MailContentBlock`: they are the core's internals for editable slots, not a contract.
+
 ## When the module changes its text
 
 Every stored customization keeps a fingerprint of the defaults and placeholder names it was saved against. Changing a default text or removing a placeholder marks the customized mail «Revisar» in the panel, with the new original shown; the association's text is still sent. A slot left as the default is stored as «original», so it follows the module's changes.
@@ -163,3 +197,4 @@ Every stored customization keeps a fingerprint of the defaults and placeholder n
 
 - Register a test double of `EditableMailInterface` (see `Tests\Support\Mail\Content\FakeEditableMail` in the core) or the module's own class, and store content with `MailContentStoreInterface::save()`.
 - Check the mail without customization renders as before, a customized subject and block replace the general lines, the lines with data stay, and values with `<b>` or `*` stay literal.
+- Check a value with Markdown (`[x](https://…)`, `*`, `_`) is text in both parts: no link or emphasis in the HTML, no backslash in the plain text.

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Notifications;
 
 use App\Application\Mail\Contracts\IsMailDigest;
-use App\Notifications\Support\EscapesMarkdown;
+use App\Notifications\Support\LiteralMailLine;
+use Closure;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -41,14 +42,12 @@ final class MailDigestNotification extends Notification implements IsMailDigest
 
         $shown = 0;
         foreach ($this->sections as $section) {
-            $message->line('**'.EscapesMarkdown::escape($section['label']).'**');
+            $message->line(LiteralMailLine::of(static fn (Closure $literal): string => '**'.$literal($section['label']).'**'));
 
             foreach ($section['lines'] as $line) {
                 $shown++;
-                $text = $line['time'].' · '.EscapesMarkdown::escape($line['text']);
-                $message->line($line['url'] === null
-                    ? $text
-                    : $text.' · ['.__('mail.digest.open').']('.$this->markdownUrl($line['url']).')');
+                $link = $line['url'] === null ? '' : ' · ['.__('mail.digest.open').']('.$this->markdownUrl($line['url']).')';
+                $message->line(LiteralMailLine::of(static fn (Closure $literal): string => $line['time'].' · '.$literal($line['text']).$link));
             }
         }
 

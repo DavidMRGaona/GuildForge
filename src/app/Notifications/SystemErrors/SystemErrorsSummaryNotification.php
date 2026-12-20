@@ -6,6 +6,8 @@ namespace App\Notifications\SystemErrors;
 
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Application\SystemErrors\DTOs\SystemErrorNoticeDTO;
+use App\Notifications\Support\LiteralMailLine;
+use Closure;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
@@ -32,11 +34,11 @@ final class SystemErrorsSummaryNotification extends SystemErrorsNotification
             ->line(trans_choice('system_errors.notices.summary.body', $this->errors, ['count' => $this->errors, 'times' => $this->times]));
 
         foreach ($this->listed as $error) {
-            $mail->line(trans_choice('system_errors.notices.summary.line', $error->times, [
-                'error' => self::mailLine($error),
+            $mail->line(LiteralMailLine::of(static fn (Closure $literal): string => trans_choice('system_errors.notices.summary.line', $error->times, [
+                'error' => $literal(self::plainLine($error)),
                 'times' => $error->times,
                 'total' => $error->total,
-            ]));
+            ])));
         }
 
         $more = $this->errors - count($this->listed);
