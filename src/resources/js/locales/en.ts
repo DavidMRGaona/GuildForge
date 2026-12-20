@@ -779,6 +779,9 @@ export default {
     profileBadges: {
         list: 'Featured badges',
     },
+    participantInformation: {
+        title: 'Information for participants',
+    },
     publicProfile: {
         noPublicName: 'No public name',
         membershipBadge: 'Association member',
