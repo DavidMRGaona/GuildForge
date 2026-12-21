@@ -12,6 +12,7 @@ use App\Domain\Association\Fees\Exceptions\InvalidFeeException;
 use App\Infrastructure\Modules\SingleProviders\ResolvedSingleProvider;
 use App\Infrastructure\Modules\SingleProviders\SingleProvider;
 use Throwable;
+use TypeError;
 
 /**
  * Reads the fees in force from the one module that offers them (core#1018). The provider is
@@ -37,12 +38,8 @@ final readonly class FeeScheduleReader implements FeeScheduleInterface
 
         try {
             $fees = $resolved->instance->currentFees();
-        } catch (InvalidFeeException $exception) {
-            $this->provider->warn($resolved, 'broke_contract', $exception);
-
-            return FeeScheduleResultDTO::unavailable();
         } catch (Throwable $exception) {
-            $this->provider->warn($resolved, 'threw', $exception);
+            $this->provider->warn($resolved, $this->buildsAnInvalidFee($exception) ? 'broke_contract' : 'threw', $exception);
 
             return FeeScheduleResultDTO::unavailable();
         }
@@ -54,6 +51,23 @@ final readonly class FeeScheduleReader implements FeeScheduleInterface
         }
 
         return FeeScheduleResultDTO::read($fees);
+    }
+
+    /**
+     * A fee the provider could not build: one breaking a rule, or given a value of the wrong type
+     * (a TypeError raised by the constructor itself, which is the top frame of its trace).
+     */
+    private function buildsAnInvalidFee(Throwable $exception): bool
+    {
+        if ($exception instanceof InvalidFeeException) {
+            return true;
+        }
+
+        $frame = $exception->getTrace()[0] ?? [];
+
+        return $exception instanceof TypeError
+            && ($frame['class'] ?? null) === CurrentFeeDTO::class
+            && $frame['function'] === '__construct';
     }
 
     /**

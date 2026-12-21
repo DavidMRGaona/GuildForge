@@ -50,9 +50,18 @@ final class CurrentFeeDTOTest extends TestCase
         $this->assertSame(CurrentFeeDTO::MEMBER_TYPE_MAX_LENGTH, mb_strlen((string) $fee->memberType));
     }
 
-    public function test_a_member_type_left_empty_after_cleaning_is_no_member_type(): void
+    public function test_a_member_type_left_empty_after_cleaning_is_refused_rather_than_read_as_every_member(): void
     {
-        $this->assertNull((new CurrentFeeDTO('Cuota anual', 3000, 'EUR', FeePeriod::Monthly, " \u{200B} "))->memberType);
+        $this->expectException(InvalidFeeException::class);
+
+        new CurrentFeeDTO('Cuota reducida', 1500, 'EUR', FeePeriod::Monthly, " \u{200B} ");
+    }
+
+    public function test_a_member_type_that_is_not_utf8_is_refused(): void
+    {
+        $this->expectException(InvalidFeeException::class);
+
+        new CurrentFeeDTO('Cuota reducida', 1500, 'EUR', FeePeriod::Monthly, "\xC3\x28");
     }
 
     /**

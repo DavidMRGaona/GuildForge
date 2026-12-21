@@ -113,6 +113,11 @@ final class ModuleLoader
         /** @var ModuleServiceProvider $provider */
         $provider = new $providerClass($this->app);
 
+        // Before anything else of the module runs (core#1018): if booting it fails further on,
+        // the contracts it offers stay registered, so their readers see a broken provider and
+        // fail closed instead of taking the site for one without the module
+        $this->registerProviderSingleProviders($provider, $module->name()->value);
+
         $this->registerTranslationNamespace($provider->moduleName(), $modulePath.'/lang');
 
         $this->app->register($provider);
@@ -138,9 +143,6 @@ final class ModuleLoader
 
         // Register event participant sources from the provider
         $this->registerProviderEventParticipantSources($provider, $module->name()->value);
-
-        // Register the contracts the module offers that one module at most may offer (core#1018)
-        $this->registerProviderSingleProviders($provider, $module->name()->value);
 
         // Register indexed search sources from the provider
         $this->registerProviderSearchSources($provider, $module->name()->value);

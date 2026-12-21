@@ -22,6 +22,7 @@ use stdClass;
 use Tests\Support\Association\Fees\FakeFeeScheduleProvider;
 use Tests\Support\Association\Fees\FakesFeeSchedule;
 use Tests\TestCase;
+use TypeError;
 
 final class FeeScheduleReaderTest extends TestCase
 {
@@ -138,6 +139,51 @@ final class FeeScheduleReaderTest extends TestCase
         $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context['reason'] === 'broke_contract'
                 && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), '-100'),
+        );
+    }
+
+    public function test_a_provider_passing_a_fee_the_wrong_types_breaks_the_contract(): void
+    {
+        $this->app->bind(FakeFeeScheduleProvider::class, static fn (): FakeFeeScheduleProvider => new class extends FakeFeeScheduleProvider
+        {
+            public function currentFees(): array
+            {
+                $amount = '30,00';
+
+                /** @phpstan-ignore argument.type (what a careless provider could pass) */
+                return [new CurrentFeeDTO('Cuota anual', $amount, 'EUR', FeePeriod::CalendarYear)];
+            }
+        });
+        $this->registry->register(FeeScheduleProviderInterface::class, FakeFeeScheduleProvider::class, 'memberships');
+        $log = Log::spy();
+
+        $this->assertSame(FeeScheduleOutcome::Unavailable, $this->reader()->currentFees()->outcome);
+
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context['reason'] === 'broke_contract'
+                && $context['exception'] === TypeError::class,
+        );
+    }
+
+    public function test_a_type_error_of_the_provider_itself_is_a_throw_not_a_broken_contract(): void
+    {
+        $this->app->bind(FakeFeeScheduleProvider::class, static fn (): FakeFeeScheduleProvider => new class extends FakeFeeScheduleProvider
+        {
+            public function currentFees(): array
+            {
+                $amount = '30,00';
+
+                /** @phpstan-ignore argument.type (a provider failing on its own) */
+                return [new CurrentFeeDTO('Cuota anual', intdiv($amount, 100), 'EUR', FeePeriod::CalendarYear)];
+            }
+        });
+        $this->registry->register(FeeScheduleProviderInterface::class, FakeFeeScheduleProvider::class, 'memberships');
+        $log = Log::spy();
+
+        $this->assertSame(FeeScheduleOutcome::Unavailable, $this->reader()->currentFees()->outcome);
+
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context['reason'] === 'threw',
         );
     }
 

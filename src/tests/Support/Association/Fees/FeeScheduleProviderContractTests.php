@@ -6,7 +6,9 @@ namespace Tests\Support\Association\Fees;
 
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Association\Fees\Services\FeeScheduleInterface;
+use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 
 /**
@@ -71,6 +73,16 @@ trait FeeScheduleProviderContractTests
         $this->assertEquals($this->feeScheduleProvider()->currentFees(), $result->fees);
     }
 
+    public function test_fee_schedule_without_fees_is_read_as_no_fees(): void
+    {
+        $this->assertSame([], $this->feeScheduleProvider()->currentFees());
+
+        $result = $this->app->make(FeeScheduleInterface::class)->currentFees();
+
+        $this->assertTrue($result->isRead(), 'No fees must be an empty list, never a failure: see the warning in the log.');
+        $this->assertSame([], $result->fees);
+    }
+
     public function test_fee_schedule_leaves_out_fees_not_in_force(): void
     {
         $this->createCurrentFee();
@@ -86,8 +98,23 @@ trait FeeScheduleProviderContractTests
         $this->createCurrentFee();
         $asGuest = $this->feeScheduleProvider()->currentFees();
 
-        $this->actingAs(UserModel::factory()->create());
+        $associationRole = RoleModel::query()->firstOrCreate(
+            ['name' => $this->app->make(AssociationMembershipServiceInterface::class)->roleName() ?? 'socio'],
+            ['display_name' => 'Socio'],
+        );
+        $associationMember = UserModel::factory()->create();
+        $associationMember->roles()->syncWithoutDetaching([$associationRole->id]);
 
-        $this->assertEquals($asGuest, $this->feeScheduleProvider()->currentFees());
+        $viewers = [
+            'a signed-in account' => UserModel::factory()->create(),
+            'an association member' => $associationMember,
+            'an administrator' => UserModel::factory()->admin()->create(),
+        ];
+
+        foreach ($viewers as $who => $viewer) {
+            $this->actingAs($viewer);
+
+            $this->assertEquals($asGuest, $this->feeScheduleProvider()->currentFees(), "The fees change for {$who}.");
+        }
     }
 }

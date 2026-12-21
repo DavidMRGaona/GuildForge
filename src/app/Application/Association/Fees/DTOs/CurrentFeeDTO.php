@@ -26,9 +26,9 @@ final readonly class CurrentFeeDTO
     /**
      * @param  int  $amountCents  in the currency's minor unit, 0 for a free fee
      * @param  string  $currency  ISO 4217 code, three capital letters (EUR)
-     * @param  ?string  $memberType  who it applies to (Estudiante), null when it applies to every member
+     * @param  ?string  $memberType  who it applies to (Estudiante), null when it applies to every member; empty after cleaning throws
      *
-     * @throws InvalidFeeException When the label is empty, the amount negative or the currency not a code.
+     * @throws InvalidFeeException When the label or a given member type is empty, the amount negative or the currency not a code.
      */
     public function __construct(
         string $label,
@@ -52,8 +52,15 @@ final readonly class CurrentFeeDTO
 
         $this->label = $label;
 
-        $memberType = $memberType === null ? '' : $this->oneLine($memberType, self::MEMBER_TYPE_MAX_LENGTH);
-        $this->memberType = $memberType === '' ? null : $memberType;
+        if ($memberType !== null) {
+            // Never read as "every member": a reduced fee with a broken text must not pass for the general one
+            $memberType = $this->oneLine($memberType, self::MEMBER_TYPE_MAX_LENGTH);
+            if ($memberType === '') {
+                throw InvalidFeeException::emptyMemberType();
+            }
+        }
+
+        $this->memberType = $memberType;
     }
 
     /**

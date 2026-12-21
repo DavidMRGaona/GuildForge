@@ -16,6 +16,11 @@ final class InvalidFeeException extends InvalidArgumentException
         return new self('A fee needs a label.');
     }
 
+    public static function emptyMemberType(): self
+    {
+        return new self('A fee member type, when given, cannot be empty.');
+    }
+
     public static function negativeAmount(): self
     {
         return new self('A fee amount cannot be negative.');
