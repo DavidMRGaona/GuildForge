@@ -5,7 +5,7 @@ summary: Crea un evento con sus fechas, su lugar y sus precios, y publícalo par
 category: content
 audience: panel
 order: 10
-keywords: [evento, eventos, crear evento, nuevo evento, publicar, calendario, fecha, precio, ubicación, imagen, borrador, ocultar evento, borrar evento]
+keywords: [evento, eventos, crear evento, nuevo evento, publicar, calendario, fecha, precio, ubicación, imagen, borrador, ocultar evento, borrar evento, cambiar fecha, cambiar lugar, avisar, sin avisar]
 related: [core.panel.tags, core.panel.manage-articles]
 conditions:
   permissions:
@@ -37,6 +37,17 @@ Los eventos salen en el calendario y en la lista de eventos de la web, pero solo
 
 > [!WARNING]
 > Borrar un evento lo elimina del todo. Si solo quieres que no se vea, mejor desactiva **Publicado**.
+
+## Cambiar la fecha, la hora o el lugar
+
+Si cambias la **Fecha de inicio**, la **Fecha de fin** o la **Ubicación** de un evento publicado que todavía no ha terminado, se avisa a quien va: las personas inscritas y quien juega o dirige una mesa del evento. El aviso llega a la campana y por correo, dice qué había antes y qué hay ahora, y sale unos minutos después de guardar. Si vuelves a cambiarlo en ese rato, solo sale un aviso con el resultado final, y ninguno si al final todo queda como estaba.
+
+Para un cambio menor que no merece molestar a nadie, como precisar la sala o mover el fin cinco minutos, marca **Guardar sin avisar a quien va** antes de guardar. La casilla solo vale para ese guardado y la próxima vez vuelve a salir desmarcada.
+
+> [!IMPORTANT]
+> Si ya había un aviso esperando de un cambio anterior, guardar sin avisar no lo cancela: ese aviso sale igual y con los datos de ese momento, porque nunca se avisa con información que ya no es cierta.
+
+Los calendarios suscritos (el público y el personal) reciben el cambio igualmente cuando vuelven a descargar el calendario, avises o no.
 
 ## Encontrar eventos
 

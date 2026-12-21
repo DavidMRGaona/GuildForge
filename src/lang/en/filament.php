@@ -463,6 +463,10 @@ return [
             'refresh' => 'Refresh',
         ],
     ],
+    'events' => [
+        'silent_save' => 'Save without notifying whoever goes',
+        'silent_save_hint' => 'For minor changes: if you change the date, time or place, the people registered and whoever plays or runs a table of the event are not notified. Only for this save.',
+    ],
     'time_picker' => [
         'invalid' => 'Type the time as HH:MM, for example 10:00.',
     ],

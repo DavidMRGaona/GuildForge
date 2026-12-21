@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $non_member_price
  * @property array<array{label: string, url: string, description: string}>|null $download_links
  * @property bool $is_published
+ * @property int $schedule_sequence
  * @property ProposalStatus|null $proposal_status
  * @property string|null $proposed_by
  * @property string|null $proposal_note
@@ -94,6 +95,7 @@ final class EventModel extends Model
             'non_member_price' => 'decimal:2',
             'download_links' => 'array',
             'is_published' => 'boolean',
+            'schedule_sequence' => 'integer',
             'proposal_status' => ProposalStatus::class,
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',

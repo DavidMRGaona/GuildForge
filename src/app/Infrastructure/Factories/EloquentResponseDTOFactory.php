@@ -60,6 +60,7 @@ final readonly class EloquentResponseDTOFactory implements ResponseDTOFactoryInt
                 : null,
             downloadLinks: $model->download_links ?? [],
             tags: $tags,
+            scheduleSequence: $model->schedule_sequence ?? 0,
         );
     }
 

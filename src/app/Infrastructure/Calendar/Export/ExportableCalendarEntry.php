@@ -27,6 +27,8 @@ final readonly class ExportableCalendarEntry
         public string $url,
         public ?string $location,
         public string $description,
+        public ?int $sequence = null,
+        public ?DateTimeImmutable $lastModified = null,
     ) {}
 
     public static function from(CalendarEntryDTO $entry, UrlGenerator $urls): self
@@ -46,6 +48,8 @@ final readonly class ExportableCalendarEntry
             url: $urls->to($entry->url),
             location: is_string($location) && trim($location) !== '' ? trim($location) : null,
             description: is_string($description) ? self::plainText($description) : '',
+            sequence: $entry->sequence,
+            lastModified: $entry->lastModified?->setTimezone($utc),
         );
     }
 

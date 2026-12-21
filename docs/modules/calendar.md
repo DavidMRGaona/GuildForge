@@ -28,6 +28,7 @@ A source implements `CalendarEntrySourceInterface`:
 - Fill `details` with `description`, `location`, `imagePublicId` and `meta` rows (`icon`, `label`, `value`, translated) so the detail panel is as complete as an event's.
 - A source that throws is logged and skipped: the calendar never answers 500 because of one module.
 - Never look at the signed-in person (`auth()`, the request, the session): the same entries feed the public subscription, which runs without a session and is cached for everyone.
+- Optionally fill `sequence` and `lastModified` (core ≥ the release with core#1027): they reach every `.ics` as `SEQUENCE` and `LAST-MODIFIED`, so clients that look at them take the entry as updated. `sequence` counts the changes of the entry's date, time or place (never goes down); `lastModified` is the last time the record changed. Leave them null when the record does not keep them: the lines are then left out. Core events fill both from `events.schedule_sequence` and `updated_at`.
 
 ## One entry by id (add to calendar)
 

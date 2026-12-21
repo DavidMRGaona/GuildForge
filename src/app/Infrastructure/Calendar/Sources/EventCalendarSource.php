@@ -90,6 +90,8 @@ final readonly class EventCalendarSource implements CalendarEntryLookupInterface
                 'nonMemberPrice' => $event->nonMemberPrice,
                 'tags' => $tags,
             ],
+            sequence: $event->scheduleSequence,
+            lastModified: $event->updatedAt,
         );
     }
 }

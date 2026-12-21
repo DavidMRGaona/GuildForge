@@ -83,7 +83,7 @@ final class CoreMailCategoriesTest extends TestCase
     {
         $sections = $this->app->make(MailPreferenceServiceInterface::class)->sectionsFor(UserModel::factory()->create());
 
-        $this->assertSame([__('mail.preferences.sections.account'), __('mail.preferences.sections.news')], $this->labels($sections));
+        $this->assertSame([__('mail.preferences.sections.account'), __('mail.preferences.sections.news'), __('mail.preferences.sections.events')], $this->labels($sections));
         $account = $sections[0]->categories[0];
         $this->assertSame(CoreMailCategories::ACCOUNT, $account->key);
         $this->assertTrue($account->mandatory);
@@ -101,6 +101,7 @@ final class CoreMailCategoriesTest extends TestCase
             __('mail.preferences.sections.site_management'),
             __('mail.preferences.sections.proposals'),
             __('mail.preferences.sections.news'),
+            __('mail.preferences.sections.events'),
         ], $this->labels($sections));
         $this->assertSame(
             [CoreMailCategories::ROLE_MANAGEMENT, CoreMailCategories::MESSAGE_REPORTS, CoreMailCategories::SYSTEM_ERRORS],

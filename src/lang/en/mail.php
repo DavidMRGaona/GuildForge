@@ -17,6 +17,7 @@ return [
             'site_management' => 'Site management',
             'proposals' => 'Proposals',
             'news' => 'News',
+            'events' => 'Events',
         ],
         'categories' => [
             'account' => [
@@ -52,6 +53,10 @@ return [
             'system_errors' => [
                 'label' => 'Server errors',
                 'description' => 'A notice when a new server error appears or one marked as resolved comes back, and a daily summary of those still happening. Never with the error\'s text.',
+            ],
+            'event_changes' => [
+                'label' => 'Changes to events you are going to',
+                'description' => 'Notice when the date, time or place of an event you registered for or play a table in changes.',
             ],
             'site_news' => [
                 'label' => 'New events, articles and galleries',

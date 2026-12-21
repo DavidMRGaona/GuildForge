@@ -96,7 +96,8 @@ final class ProposalReviewFormLayoutTest extends TestCase
         $this->assertInstanceOf(Section::class, $dates);
         $this->assertSame('Fecha y lugar', $dates->getHeading());
         $this->assertSame(
-            ['start_date', 'end_date', 'location'],
+            // «Guardar sin avisar a quien va» (core#1027) goes with what it is about
+            ['start_date', 'end_date', 'location', 'silent_save'],
             array_keys($dates->getChildSchema()?->getFlatFields(withHidden: true) ?? []),
         );
     }
