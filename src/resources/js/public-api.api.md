@@ -1476,6 +1476,18 @@ export interface AddToCalendarLinks {
     outlook: string;
     ics: string | null;
 }
+export interface CalendarEntryParent {
+    sourceType: string;
+    id: string;
+    title: string;
+    url: string;
+}
+export interface CalendarChildGroup {
+    sourceType: string;
+    count: number;
+    label: string;
+    icon: string | null;
+}
 export interface CalendarEntry {
     id: string;
     sourceType: string;
@@ -1494,6 +1506,8 @@ export interface CalendarEntry {
     tags: Tag[];
     meta?: CalendarEntryMetaItem[];
     calendarLinks?: AddToCalendarLinks;
+    parent?: CalendarEntryParent | null;
+    childGroups?: CalendarChildGroup[];
 }
 export type CalendarEvent = CalendarEntry;
 export type ActivityIcon = 'dice' | 'sword' | 'book' | 'users' | 'calendar' | 'map' | 'trophy' | 'puzzle' | 'sparkles' | 'heart';

@@ -26,13 +26,18 @@ import type {
 } from '@fullcalendar/vue3';
 import type { CalendarEntry } from '@/types/models';
 import {
+    CALENDAR_EVENT_ORDER,
+    childLines,
     collapseEntriesByActivityType,
     entryDayKey,
     entryUid,
     expandEntriesPerDay,
+    nestedChildrenByParent,
     toCompactDayEvents,
     toFullCalendarEvents,
+    type CalendarChildLine,
 } from '@/utils/calendarEntries';
+import EventFamilyLines from './EventFamilyLines.vue';
 import EventTooltip from './EventTooltip.vue';
 
 interface Props {
@@ -77,12 +82,26 @@ const isLoading = ref(false);
 const error = ref<string | null>(null);
 const eventsCache = ref<Map<string, CalendarEntry>>(new Map());
 const calendarRef = ref<InstanceType<typeof FullCalendar> | null>(null);
+// Children drawn inside their parent (core#1044), by the parent's uid, and how the
+// entries are laid out now: the month grid draws them inside, the list as rows.
+const childrenByParent = ref<Map<string, CalendarEntry[]>>(new Map());
+const nestedChildUids = ref<Set<string>>(new Set());
+const layout = ref<'grid' | 'list'>('grid');
 
 // Tooltip state
 const tooltipEvent = ref<CalendarEntry | null>(null);
 const tooltipX = ref(0);
 const tooltipY = ref(0);
 const tooltipVisible = ref(false);
+
+/** FullCalendar's current view, or the initial one before the calendar is mounted. */
+const currentViewType = (): string => {
+    const calendar = calendarRef.value;
+
+    return calendar !== null && typeof calendar.getApi === 'function'
+        ? calendar.getApi().view.type
+        : fullCalendarView(props.initialView);
+};
 
 const fetchEvents = async (
     info: EventSourceFuncInfo,
@@ -107,6 +126,16 @@ const fetchEvents = async (
         }
 
         const data: CalendarEntry[] = await response.json();
+
+        // The view switches before its entries are asked for (lazyFetching is off), so this
+        // is the view they are for; before the calendar is mounted it is the initial one.
+        layout.value = currentViewType().startsWith('list') ? 'list' : 'grid';
+
+        const nested = props.compact
+            ? new Map<string, CalendarEntry[]>()
+            : nestedChildrenByParent(data);
+        childrenByParent.value = nested;
+        nestedChildUids.value = new Set([...nested.values()].flat().map(entryUid));
 
         // First venue day on screen, so long entries that started earlier still get dots
         const firstDayKey = entryDayKey(info.startStr);
@@ -142,7 +171,7 @@ const fetchEvents = async (
         successCallback(
             props.compact
                 ? toCompactDayEvents(displayedEntries)
-                : toFullCalendarEvents(displayedEntries)
+                : toFullCalendarEvents(displayedEntries, layout.value)
         );
     } catch (e) {
         error.value = t('calendar.error');
@@ -168,10 +197,84 @@ const eventEntryUids = (event: {
         : [event.id];
 };
 
-const entryLabel = (entry: CalendarEntry): string =>
+const baseEntryLabel = (entry: CalendarEntry): string =>
     entry.sourceType === 'event'
         ? entry.title
         : t('calendar.entryAriaLabel', { source: entry.sourceLabel, title: entry.title });
+
+const entryTimeRange = (entry: CalendarEntry): string =>
+    eventTimeRange(
+        {
+            allDay: false,
+            start: new Date(entry.start),
+            end: entry.end !== null ? new Date(entry.end) : null,
+        },
+        locale.value
+    );
+
+/**
+ * Lines under a parent's title for its children, only where they are drawn
+ * inside it: the month grid of the full calendar.
+ */
+const childLinesOf = (
+    entry: CalendarEntry,
+    drawnLayout: 'grid' | 'list' = layout.value
+): CalendarChildLine[] =>
+    drawnLayout === 'grid' && !props.compact
+        ? childLines(
+              entry,
+              childrenByParent.value.get(entryUid(entry)) ?? [],
+              props.onlyMine,
+              entryTimeRange
+          )
+        : [];
+
+/**
+ * Title of the entry this one hangs from when the parent is not drawn with it
+ * (it falls outside the calendar's answer, as with «only mine»), so the entry
+ * still says where it happens.
+ */
+const outsideParentTitle = (entry: CalendarEntry): string | null =>
+    entry.parent && !nestedChildUids.value.has(entryUid(entry)) ? entry.parent.title : null;
+
+const entryLabel = (entry: CalendarEntry, viewType: string): string => {
+    const lines = childLinesOf(entry, viewType.startsWith('list') ? 'list' : 'grid');
+    const parentTitle = props.compact ? null : outsideParentTitle(entry);
+    const extras: string[] = [];
+
+    if (lines.length > 0) {
+        extras.push(
+            t('calendar.children.withChildren', {
+                children: lines.map((line) => line.text).join(', '),
+            })
+        );
+    }
+
+    if (parentTitle !== null) {
+        extras.push(t('calendar.children.inParent', { title: parentTitle }));
+    }
+
+    return [baseEntryLabel(entry), ...extras].join(', ');
+};
+
+/** What a full-size calendar block says about its family, besides its own time and title. */
+const familyOf = (
+    event: { id: string },
+    viewType: string
+): { parentTitle: string | null; lines: CalendarChildLine[] } => {
+    const entry = eventsCache.value.get(event.id);
+    // The view being drawn, not the one the entries were asked for: they differ
+    // for a moment after switching, until the new view's entries arrive
+    const drawnLayout = viewType.startsWith('list') ? 'list' : 'grid';
+
+    return entry
+        ? { parentTitle: outsideParentTitle(entry), lines: childLinesOf(entry, drawnLayout) }
+        : { parentTitle: null, lines: [] };
+};
+
+const tooltipChildLines = computed<CalendarChildLine[]>(() =>
+    tooltipEvent.value !== null ? childLinesOf(tooltipEvent.value) : []
+);
 
 const handleEventClick = (info: EventClickInfo): void => {
     info.jsEvent.preventDefault();
@@ -228,7 +331,7 @@ const handleEventDidMount = (info: MountInfo<EventDisplayInfo>): void => {
     const labels = eventEntryUids(info.event)
         .map((uid) => eventsCache.value.get(uid))
         .filter((entry): entry is CalendarEntry => entry !== undefined)
-        .map(entryLabel);
+        .map((entry) => entryLabel(entry, info.view.type));
 
     if (labels.length === 0) {
         return;
@@ -271,6 +374,11 @@ const calendarOptions = computed<CalendarOptions>(() => {
         height: props.height,
         fixedWeekCount: !props.compact,
         eventDisplay: props.compact ? 'list-item' : 'block',
+        // A family sorts at its parent's start, the parent first (core#1044)
+        eventOrder: CALENDAR_EVENT_ORDER,
+        // Switching between the month and the list asks for the entries again: the
+        // month draws children inside their parent, the list as rows of their own
+        lazyFetching: false,
         // Month view shows the time range ("18:00–21:00") on its own line
         displayEventEnd: true,
         eventTimeFormat: {
@@ -340,18 +448,26 @@ watch(tooltipVisible, (visible) => {
             </div>
 
             <FullCalendar ref="calendarRef" :options="calendarOptions">
-                <template v-if="compact" #eventContent="arg">
-                    <span
-                        v-for="uid in eventEntryUids(arg.event)"
-                        :key="uid"
-                        class="calendar-dot"
-                        :style="{
-                            '--calendar-dot-color': `var(--calendar-entry-${eventsCache.get(uid)?.color ?? 'primary'})`,
-                        }"
-                        aria-hidden="true"
-                        @mouseenter="showTooltip(uid, $event)"
-                        @mouseleave="handleMouseLeave"
-                    ></span>
+                <template #eventContent="arg">
+                    <template v-if="compact">
+                        <span
+                            v-for="uid in eventEntryUids(arg.event)"
+                            :key="uid"
+                            class="calendar-dot"
+                            :style="{
+                                '--calendar-dot-color': `var(--calendar-entry-${eventsCache.get(uid)?.color ?? 'primary'})`,
+                            }"
+                            aria-hidden="true"
+                            @mouseenter="showTooltip(uid, $event)"
+                            @mouseleave="handleMouseLeave"
+                        ></span>
+                    </template>
+                    <template v-else>
+                        <!-- FullCalendar's own content (time, title), then the family (core#1044) -->
+                        <div v-if="arg.timeText" :class="arg.timeClass">{{ arg.timeText }}</div>
+                        <div :class="arg.titleClass">{{ arg.event.title }}</div>
+                        <EventFamilyLines v-bind="familyOf(arg.event, arg.view.type)" />
+                    </template>
                 </template>
             </FullCalendar>
         </div>
@@ -360,6 +476,7 @@ watch(tooltipVisible, (visible) => {
         <EventTooltip
             v-if="showTooltips"
             :event="tooltipEvent"
+            :child-lines="tooltipChildLines"
             :x="tooltipX"
             :y="tooltipY"
             :visible="tooltipVisible"

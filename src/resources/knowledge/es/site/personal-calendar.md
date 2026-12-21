@@ -18,6 +18,8 @@ Tu calendario personal reúne los eventos, partidas y torneos de {{site_name}} e
 2. Activa **Solo en lo que estoy inscrito**.
 3. Desactívalo para volver a verlo todo.
 
+Si estás inscrito en un evento y en una de sus partidas, la partida aparece dentro del evento, con su nombre y su hora. Si solo estás en la partida, sale sola, con el nombre del evento debajo.
+
 ## Suscribirte desde tu aplicación de calendario
 
 1. Pulsa tu nombre en la cabecera y elige **Ajustes de la cuenta**.

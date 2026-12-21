@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { CalendarEntry } from '@/types/models';
 import type { CalendarSubscriptionLinks } from '@/types/calendarFeed';
@@ -10,7 +10,13 @@ import CalendarSubscribeMenu from '@/components/calendar/CalendarSubscribeMenu.v
 import HelpLink from '@/components/knowledge/HelpLink.vue';
 import EventsViewToggle from '@/components/events/EventsViewToggle.vue';
 import FormToggle from '@/components/form/FormToggle.vue';
-import { extractLegend, type CalendarLegendItem } from '@/utils/calendarEntries';
+import {
+    entryUid,
+    extractLegend,
+    nestedChildrenByParent,
+    parentUidOf,
+    type CalendarLegendItem,
+} from '@/utils/calendarEntries';
 import { useMediaQuery } from '@/composables/useMediaQuery';
 import { trackFilter } from '@/utils/analytics';
 
@@ -33,11 +39,27 @@ const selectedEvent = ref<CalendarEntry | null>(null);
 const showMobileModal = ref(false);
 const hasSetDefaultEvent = ref(false);
 const legend = ref<CalendarLegendItem[]>([]);
+const loadedEvents = ref<CalendarEntry[]>([]);
+
+// Families on screen (core#1044): the panel lists a parent's children and lets a
+// child go back to its parent without leaving the calendar
+const childrenByParent = computed(() => nestedChildrenByParent(loadedEvents.value));
+const selectedChildren = computed<CalendarEntry[]>(() =>
+    selectedEvent.value ? (childrenByParent.value.get(entryUid(selectedEvent.value)) ?? []) : []
+);
+const selectedParent = computed<CalendarEntry | null>(() => {
+    const parentUid = selectedEvent.value ? parentUidOf(selectedEvent.value) : null;
+
+    return parentUid !== null
+        ? (loadedEvents.value.find((entry) => entryUid(entry) === parentUid) ?? null)
+        : null;
+});
 const onlyMine = ref(false);
 const showOnlyMineEmpty = ref(false);
 
 const handleEventsLoaded = (events: CalendarEntry[]): void => {
     legend.value = extractLegend(events);
+    loadedEvents.value = events;
     showOnlyMineEmpty.value = onlyMine.value && events.length === 0;
 
     // Only set default once (first load)
@@ -216,7 +238,12 @@ const closeMobileModal = (): void => {
             -->
             <div class="hidden lg:col-start-3 lg:mt-14 lg:block">
                 <div class="sticky top-4">
-                    <EventDetailPanel :event="selectedEvent" />
+                    <EventDetailPanel
+                        :event="selectedEvent"
+                        :children="selectedChildren"
+                        :parent-entry="selectedParent"
+                        @select="handleEventSelect"
+                    />
                 </div>
             </div>
         </div>
@@ -264,7 +291,12 @@ const closeMobileModal = (): void => {
                         </div>
 
                         <!-- Event details -->
-                        <EventDetailPanel :event="selectedEvent" />
+                        <EventDetailPanel
+                            :event="selectedEvent"
+                            :children="selectedChildren"
+                            :parent-entry="selectedParent"
+                            @select="handleEventSelect"
+                        />
                     </div>
                 </Transition>
             </div>
