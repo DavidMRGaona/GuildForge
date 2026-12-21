@@ -1326,6 +1326,7 @@ export interface User {
     permissions?: string[];
     mustVerifyEmail?: boolean;
     verificationEmail?: string;
+    verificationLinkAvailableIn?: number | null;
     publicProfilePath?: string | null;
 }
 export interface AuthSettings {
