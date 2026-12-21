@@ -57,6 +57,8 @@ use App\Application\Navigation\Services\FooterMenusInterface;
 use App\Application\Navigation\Services\MenuItemHrefResolverInterface;
 use App\Application\Navigation\Services\MenuServiceInterface;
 use App\Application\Navigation\Services\RouteRegistryInterface;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
 use App\Application\QrCodes\Services\QrCodeRendererInterface;
 use App\Application\Registration\Services\RegistrationFieldRegistryInterface;
 use App\Application\Search\Services\SearchSourceRegistryInterface;
@@ -219,6 +221,9 @@ use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentModuleRepositor
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentPhotoRepository;
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentSlugRedirectRepository;
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentUserRepository;
+use App\Infrastructure\Privacy\RetentionPolicy;
+use App\Infrastructure\Privacy\RetentionPolicySettings;
+use App\Infrastructure\Privacy\RetentionSettingsStore;
 use App\Infrastructure\QrCodes\EndroidQrCodeRenderer;
 use App\Infrastructure\QrCodes\QrCodeContentPolicy;
 use App\Infrastructure\Registration\RegistrationFieldRegistry;
@@ -496,6 +501,13 @@ class AppServiceProvider extends ServiceProvider
             new DailyWarnings(FeeScheduleReader::WARNING_PREFIX, static fn () => Cache::store()),
             FeeScheduleReader::WARNING_MESSAGE,
         )));
+
+        // The retention periods of the privacy policy (core#1056): read from the table on every call
+        $this->app->scoped(RetentionPolicyInterface::class, static fn ($app): RetentionPolicy => new RetentionPolicy(
+            $app->make(RetentionSettingsStore::class),
+            new DailyWarnings(RetentionPolicy::WARNING_PREFIX, static fn () => Cache::store()),
+        ));
+        $this->app->bind(RetentionPolicySettingsInterface::class, RetentionPolicySettings::class);
 
         // Survey subject sources offered by modules
         $this->app->singleton(SurveySubjectSourceRegistryInterface::class, SurveySubjectSourceRegistry::class);

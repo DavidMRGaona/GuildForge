@@ -1,0 +1,418 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Pages\Settings;
+
+use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use App\Domain\Privacy\Enums\RetentionUnit;
+use App\Domain\Privacy\Exceptions\InvalidRetentionSettingException;
+use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
+use App\Domain\Privacy\ValueObjects\RetentionSetting;
+use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Clusters\SettingsCluster;
+use App\Filament\Concerns\ChecksPermissions;
+use App\Filament\Concerns\HasKnowledgeGuideAction;
+use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
+
+/**
+ * «Privacidad» (core#1056): the retention periods of the privacy policy, read by modules and the
+ * core through RetentionPolicyInterface. Admin only (`privacy.manage` is in
+ * AdminOnlyPermissionRule::CORE_KEYS), since switching a period off keeps personal data without a
+ * limit. Switching one off asks for a box ticked (checked again on the server) and leaves a
+ * warning on the page while it stays off; every change is listed below the form.
+ *
+ * Only the save action saves (no public method the browser could call with the box skipped), and
+ * only the periods the person changed from what the page loaded, each refused when somebody else
+ * changed it meanwhile: a page opened earlier never undoes another change. Saving is a write: a
+ * read-only impersonation refuses it (RefuseChangesWhileOnlyLooking), since it is never marked as
+ * reading. When the stored periods cannot be read, the page says so and saves
+ * nothing: never over a value it could not read.
+ *
+ * @property Schema $form
+ */
+final class PrivacySettings extends Page implements HasForms, HasTable
+{
+    use ChecksPermissions;
+    use HasKnowledgeGuideAction;
+    use InteractsWithForms;
+    use InteractsWithTable;
+
+    public const string PERMISSION = 'privacy.manage';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
+
+    protected static ?string $cluster = SettingsCluster::class;
+
+    protected static ?int $navigationSort = 80;
+
+    protected static ?string $slug = 'privacidad';
+
+    protected string $view = 'filament.pages.settings.privacy-settings';
+
+    /** @var array<string, mixed>|null */
+    public ?array $data = [];
+
+    /** The stored periods could not be read: nothing is shown nor saved */
+    #[Locked]
+    public bool $unreadable = false;
+
+    /** @var list<string> the periods switched off as stored, by RetentionPeriodKey value */
+    #[Locked]
+    public array $disabledPeriods = [];
+
+    /**
+     * The periods as read when the page loaded them: only what the person changed from these is
+     * saved, and only while the store still holds them.
+     *
+     * @var array<string, array{amount: int, enabled: bool}>
+     */
+    #[Locked]
+    public array $loaded = [];
+
+    public static function getNavigationLabel(): string
+    {
+        return __('filament.privacy_settings.navigation');
+    }
+
+    public function getTitle(): string
+    {
+        return __('filament.privacy_settings.title');
+    }
+
+    public function getSubheading(): string
+    {
+        return __('filament.privacy_settings.intro');
+    }
+
+    public static function canAccess(): bool
+    {
+        return self::userCan(self::PERMISSION);
+    }
+
+    public function mount(RetentionPolicySettingsInterface $settings): void
+    {
+        $this->load($settings);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Callout::make(__('filament.privacy_settings.unreadable.heading'))
+                    ->description(__('filament.privacy_settings.unreadable.description'))
+                    ->danger()
+                    ->visible(fn (): bool => $this->unreadable),
+                Callout::make(__('filament.privacy_settings.disabled_warning.heading'))
+                    ->description(fn (): string => __('filament.privacy_settings.disabled_warning.description', [
+                        'periods' => $this->labels($this->disabledPeriods),
+                    ]))
+                    ->warning()
+                    ->visible(fn (): bool => ! $this->unreadable && $this->disabledPeriods !== []),
+                ...array_map($this->periodSection(...), RetentionPeriodKey::cases()),
+            ])
+            ->statePath('data');
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->query(PrivacyRetentionChangeModel::query()->with('actor'))
+            ->defaultSort(static fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id'))
+            ->heading(__('filament.privacy_settings.history.heading'))
+            ->columns([
+                TextColumn::make('period')
+                    ->label(__('filament.privacy_settings.history.period'))
+                    ->formatStateUsing(static fn (string $state): string => self::label($state))
+                    ->description(static fn (PrivacyRetentionChangeModel $record): string => self::change($record))
+                    ->wrap(),
+                TextColumn::make('created_at')
+                    ->label(__('filament.privacy_settings.history.created_at'))
+                    ->dateTime('d/m/Y H:i')
+                    // The cluster's own menu sits beside the page from md: with the sidebar open
+                    // only the period fits until xl (320 px at 1024)
+                    ->visibleFrom('xl'),
+                TextColumn::make('actor_name')
+                    ->label(__('filament.privacy_settings.history.actor'))
+                    ->state(static fn (PrivacyRetentionChangeModel $record): ?string => $record->actor?->display_name ?: $record->actor?->name)
+                    ->placeholder('—')
+                    ->visibleFrom('xl'),
+            ])
+            ->recordActions([RowDetailsAction::makeIconButton()])
+            ->paginated([10, 25, 50])
+            ->emptyStateHeading(__('filament.privacy_settings.history.empty'));
+    }
+
+    public function saveAction(): Action
+    {
+        return Action::make('save')
+            ->label(__('common.save'))
+            ->hidden(fn (): bool => $this->unreadable)
+            // Only a period being switched off asks first; otherwise it saves at once
+            ->modalHidden(fn (): bool => $this->periodsBeingSwitchedOff() === [])
+            ->modalHeading(__('filament.privacy_settings.disable.heading'))
+            ->modalDescription(fn (): string => __('filament.privacy_settings.disable.description', [
+                'periods' => $this->labels($this->periodsBeingSwitchedOff()),
+            ]))
+            ->modalIcon('heroicon-o-exclamation-triangle')
+            ->modalIconColor('danger')
+            ->modalSubmitActionLabel(__('filament.privacy_settings.disable.submit'))
+            // Red in the dialog only: the page's own button keeps its colour
+            ->modalSubmitAction(static fn (Action $action): Action => $action->color('danger'))
+            ->schema(fn (): array => $this->periodsBeingSwitchedOff() === [] ? [] : [
+                Checkbox::make('confirmation')
+                    ->label(__('filament.privacy_settings.disable.confirmation'))
+                    ->accepted()
+                    ->required(),
+            ])
+            // The acceptance comes only from the box above, validated as accepted
+            ->action(function (array $data): void {
+                $this->persist(($data['confirmation'] ?? false) === true);
+            });
+    }
+
+    /**
+     * Never a public method: Livewire would let the browser call it with `true` and skip the box.
+     * The permission is checked again here, and the acceptance again by the service.
+     */
+    private function persist(bool $disablingAccepted): void
+    {
+        abort_unless(self::canAccess(), 403);
+
+        $service = app(RetentionPolicySettingsInterface::class);
+
+        if ($this->unreadable) {
+            $this->notifyUnreadable();
+
+            return;
+        }
+
+        [$settings, $expected] = $this->changesFrom($this->form->getState());
+
+        if ($settings === []) {
+            Notification::make()
+                ->title(__('filament.privacy_settings.nothing_to_save'))
+                ->info()
+                ->send();
+
+            return;
+        }
+
+        try {
+            $service->save($settings, (string) Auth::id(), $disablingAccepted, $expected);
+        } catch (InvalidRetentionSettingException $exception) {
+            $period = self::label($exception->period->value ?? '');
+            $notification = Notification::make();
+            match ($exception->reason) {
+                'not_accepted' => $notification->title(__('filament.privacy_settings.not_accepted'))->warning(),
+                'changed_meanwhile' => $notification->title(__('filament.privacy_settings.changed_meanwhile', ['period' => $period]))->warning(),
+                default => $notification->title(__('filament.privacy_settings.refused', ['period' => $period]))->danger(),
+            };
+            $notification->send();
+
+            if ($exception->reason === 'changed_meanwhile') {
+                // Shows what is stored now, so the person decides again from it
+                $this->load($service);
+            }
+
+            return;
+        } catch (RetentionPolicyUnavailableException) {
+            $this->unreadable = true;
+            $this->notifyUnreadable();
+
+            return;
+        }
+
+        $this->load($service);
+
+        Notification::make()
+            ->title(__('filament.privacy_settings.saved'))
+            ->success()
+            ->send();
+    }
+
+    /**
+     * @return list<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction('core.panel.privacy')]);
+    }
+
+    private function load(RetentionPolicySettingsInterface $settings): void
+    {
+        try {
+            $current = $settings->current();
+        } catch (RetentionPolicyUnavailableException) {
+            $this->unreadable = true;
+            $this->disabledPeriods = [];
+            $this->loaded = [];
+
+            return;
+        }
+
+        $this->unreadable = false;
+        $this->disabledPeriods = [];
+        $this->loaded = [];
+        $state = [];
+        foreach (RetentionPeriodKey::cases() as $key) {
+            $setting = $current[$key->value];
+            $this->loaded[$key->value] = ['amount' => $setting->amount, 'enabled' => $setting->enabled];
+            $state[$key->value.'_amount'] = $setting->amount;
+            if ($key->canBeDisabled()) {
+                $state[$key->value.'_enabled'] = $setting->enabled;
+            }
+            if (! $setting->enabled) {
+                $this->disabledPeriods[] = $key->value;
+            }
+        }
+
+        $this->form->fill($state);
+    }
+
+    private function periodSection(RetentionPeriodKey $key): Component
+    {
+        $fields = [];
+
+        if ($key->canBeDisabled()) {
+            $fields[] = Toggle::make($key->value.'_enabled')
+                ->label(__('filament.privacy_settings.fields.enabled'))
+                ->helperText(__('filament.privacy_settings.fields.enabled_help'))
+                ->live();
+        }
+
+        $fields[] = TextInput::make($key->value.'_amount')
+            ->label(__('filament.privacy_settings.fields.amount'))
+            ->helperText(__('filament.privacy_settings.fields.bounds', [
+                'default' => self::amount($key->unit(), $key->defaultAmount()),
+                'minimum' => self::amount($key->unit(), $key->minimum()),
+                'maximum' => self::amount($key->unit(), $key->maximum()),
+            ]))
+            ->suffix(__('filament.privacy_settings.units_suffix.'.$key->unit()->value))
+            ->integer()
+            ->minValue($key->minimum())
+            ->maxValue($key->maximum())
+            ->required()
+            // While switched off its amount waits, unchanged, for the period to come back
+            ->disabled(static fn (Get $get): bool => $key->canBeDisabled() && $get($key->value.'_enabled') === false)
+            ->maxWidth('xs');
+
+        return Section::make(self::label($key->value))
+            ->description(__('filament.privacy_settings.periods.'.$key->value.'.description'))
+            ->schema($fields)
+            ->visible(fn (): bool => ! $this->unreadable);
+    }
+
+    /**
+     * Only the periods the person changed from what the page loaded, with what it loaded of each:
+     * a period nobody touched is never sent, so it is never switched back on or overwritten.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array{array<string, RetentionSetting>, array<string, RetentionSetting>}
+     */
+    private function changesFrom(array $state): array
+    {
+        $settings = [];
+        $expected = [];
+        foreach (RetentionPeriodKey::cases() as $key) {
+            $loaded = $this->loaded[$key->value] ?? null;
+            if ($loaded === null) {
+                continue;
+            }
+
+            $enabled = $key->canBeDisabled()
+                ? ($state[$key->value.'_enabled'] ?? $loaded['enabled']) !== false
+                : true;
+            $amount = $state[$key->value.'_amount'] ?? null;
+            // A disabled field is not sent: its amount waits, unchanged, for the period to come back
+            $amount = is_numeric($amount) ? (int) $amount : $loaded['amount'];
+
+            if ($enabled === $loaded['enabled'] && (! $enabled || $amount === $loaded['amount'])) {
+                continue;
+            }
+
+            $settings[$key->value] = new RetentionSetting($amount, $enabled);
+            $expected[$key->value] = new RetentionSetting($loaded['amount'], $loaded['enabled']);
+        }
+
+        return [$settings, $expected];
+    }
+
+    /**
+     * The periods on as stored that the form now switches off.
+     *
+     * @return list<string>
+     */
+    private function periodsBeingSwitchedOff(): array
+    {
+        $periods = [];
+        foreach (RetentionPeriodKey::cases() as $key) {
+            if ($key->canBeDisabled()
+                && ! in_array($key->value, $this->disabledPeriods, true)
+                && ($this->data[$key->value.'_enabled'] ?? true) === false) {
+                $periods[] = $key->value;
+            }
+        }
+
+        return $periods;
+    }
+
+    private function notifyUnreadable(): void
+    {
+        Notification::make()
+            ->title(__('filament.privacy_settings.unreadable.heading'))
+            ->body(__('filament.privacy_settings.unreadable.description'))
+            ->danger()
+            ->send();
+    }
+
+    private static function label(string $period): string
+    {
+        return RetentionPeriodKey::tryFrom($period) instanceof RetentionPeriodKey
+            ? __('filament.privacy_settings.periods.'.$period.'.label')
+            : $period;
+    }
+
+    /**
+     * @param  list<string>  $periods
+     */
+    private function labels(array $periods): string
+    {
+        return implode(', ', array_map(static fn (string $period): string => '«'.self::label($period).'»', $periods));
+    }
+
+    private static function change(PrivacyRetentionChangeModel $record): string
+    {
+        $unit = RetentionPeriodKey::tryFrom($record->period)?->unit() ?? RetentionUnit::Days;
+
+        return __('filament.privacy_settings.history.change', [
+            'previous' => $record->previous_amount === null ? __('filament.privacy_settings.disabled') : self::amount($unit, $record->previous_amount),
+            'new' => $record->new_amount === null ? __('filament.privacy_settings.disabled') : self::amount($unit, $record->new_amount),
+        ]);
+    }
+
+    private static function amount(RetentionUnit $unit, int $amount): string
+    {
+        return trans_choice('filament.privacy_settings.units.'.$unit->value, $amount, ['count' => $amount]);
+    }
+}

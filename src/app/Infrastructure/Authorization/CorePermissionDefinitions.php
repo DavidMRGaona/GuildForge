@@ -343,6 +343,17 @@ final class CorePermissionDefinitions
                 action: 'maintenance',
             ),
 
+            // Retention periods of the privacy policy (core#1056): admin only (AdminOnlyPermissionRule::CORE_KEYS),
+            // since switching one off keeps personal data without a limit
+            new PermissionDefinitionDTO(
+                key: 'privacy.manage',
+                label: __('authorization.permissions.privacy.manage'),
+                resource: 'privacy',
+                action: 'manage',
+                description: __('authorization.permission_descriptions.privacy.manage'),
+                adminOnly: true,
+            ),
+
             // Server errors (core#955): no default role, granted by hand in the role editor
             new PermissionDefinitionDTO(
                 key: SystemErrorsInterface::PERMISSION,

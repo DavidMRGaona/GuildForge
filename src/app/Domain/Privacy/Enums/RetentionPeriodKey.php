@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Privacy\Enums;
+
+/**
+ * The retention periods of the privacy policy (core#1056), set on the «Privacidad» page. The
+ * defaults, bounds and which may be switched off are fixed here, so they are the same on every
+ * site; each site only chooses a value inside them.
+ */
+enum RetentionPeriodKey: string
+{
+    /** Guests' personal data is anonymized this long after the activity ended or was cancelled */
+    case GuestAnonymization = 'guest_anonymization';
+
+    /** An account without activity for this long is warned and then deleted */
+    case AccountInactivity = 'account_inactivity';
+
+    /** How long before the deletion for inactivity the warning is sent */
+    case InactivityNotice = 'inactivity_notice';
+
+    /** How long a deleted account waits, deactivated, before it is anonymized */
+    case DeletionGrace = 'deletion_grace';
+
+    /** How long a former member's record is kept after leaving */
+    case FormerMembers = 'former_members';
+
+    public function unit(): RetentionUnit
+    {
+        return match ($this) {
+            self::AccountInactivity, self::FormerMembers => RetentionUnit::Years,
+            default => RetentionUnit::Days,
+        };
+    }
+
+    public function defaultAmount(): int
+    {
+        return match ($this) {
+            self::GuestAnonymization => 90,
+            self::AccountInactivity => 2,
+            self::InactivityNotice => 30,
+            self::DeletionGrace => 14,
+            self::FormerMembers => 6,
+        };
+    }
+
+    public function minimum(): int
+    {
+        return match ($this) {
+            self::GuestAnonymization => 30,
+            self::AccountInactivity, self::FormerMembers => 1,
+            self::InactivityNotice, self::DeletionGrace => 7,
+        };
+    }
+
+    public function maximum(): int
+    {
+        return match ($this) {
+            self::GuestAnonymization => 730,
+            self::AccountInactivity => 10,
+            self::InactivityNotice => 90,
+            self::DeletionGrace => 30,
+            self::FormerMembers => 15,
+        };
+    }
+
+    /**
+     * Only these may be switched off, at the risk of whoever does it: the data is then kept
+     * without a limit. The others protect the person (a notice, a grace period) or follow the law.
+     */
+    public function canBeDisabled(): bool
+    {
+        return $this === self::GuestAnonymization || $this === self::AccountInactivity;
+    }
+
+    public function allows(int $amount): bool
+    {
+        return $amount >= $this->minimum() && $amount <= $this->maximum();
+    }
+}
