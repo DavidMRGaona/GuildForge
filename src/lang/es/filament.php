@@ -590,7 +590,7 @@ return [
             'restored' => 'Usuario restaurado',
             'restoredWithoutRoles' => 'Cuenta restaurada sin estos roles, que ya tienen el máximo de personas: :roles.',
             'anonymize' => 'Anonimizar (GDPR)',
-            'anonymizeConfirm' => '¿Estás seguro de que deseas anonimizar este usuario? Esta acción es IRREVERSIBLE. Se eliminarán todos sus datos personales pero se mantendrá su contenido.',
+            'anonymizeConfirm' => '¿Estás seguro de que deseas anonimizar este usuario? Esta acción es IRREVERSIBLE. Se borrarán o anonimizarán sus datos personales, salvo los que la ley obligue a conservar y los de módulos que no estén en marcha, y se mantendrá su contenido.',
             'anonymized' => 'Usuario anonimizado',
             'anonymizedWithInactiveModules' => 'Estos módulos instalados no están en marcha y conservan sus datos: :modules. Apúntalo para tratarlo a mano: ya no se puede repetir desde aquí.',
             'anonymizedWithUnreadableAddress' => 'El email guardado de la cuenta no se podía leer, así que solo se ha borrado lo ligado a la cuenta: puede quedar algo guardado con ese email.',
@@ -611,7 +611,7 @@ return [
                 'keepAnonymized' => 'Mantener como "Anónimo"',
                 'transferTo' => 'Transferir a',
                 'confirm' => 'Continuar',
-                'warning' => 'Esta acción es IRREVERSIBLE. Se eliminarán todos los datos personales del usuario.',
+                'warning' => 'Esta acción es IRREVERSIBLE. Se borrarán o anonimizarán sus datos personales, salvo los que la ley obligue a conservar y los de módulos que no estén en marcha.',
             ],
         ],
         'status' => [
