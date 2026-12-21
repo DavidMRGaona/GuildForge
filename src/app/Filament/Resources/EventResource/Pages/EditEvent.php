@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\EventResource\Pages;
 
+use App\Application\EventChanges\Services\EventScheduleNoticesInterface;
 use App\Application\Search\Services\SearchIndexerInterface;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
@@ -15,6 +16,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
 
 class EditEvent extends EditRecord
 {
@@ -25,6 +27,9 @@ class EditEvent extends EditRecord
     protected ?bool $hasDatabaseTransactions = true;
 
     use HasKnowledgeGuideAction;
+
+    /** «Guardar sin avisar a quien va» (core#1027): for the save it is ticked on, never stored */
+    public const string SILENT_SAVE = 'silent_save';
 
     protected static string $resource = EventResource::class;
 
@@ -101,8 +106,28 @@ class EditEvent extends EditRecord
         return $data;
     }
 
+    /**
+     * A change of date, time or place saved with the box ticked is announced to nobody.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        if (($this->data[self::SILENT_SAVE] ?? false) !== true) {
+            return parent::handleRecordUpdate($record, $data);
+        }
+
+        return app(EventScheduleNoticesInterface::class)->quietly(
+            (string) $record->getKey(),
+            fn (): Model => parent::handleRecordUpdate($record, $data),
+        );
+    }
+
     protected function afterSave(): void
     {
+        // The next save starts unticked again
+        $this->data[self::SILENT_SAVE] = false;
+
         $this->syncTags();
         // In the save's transaction: a value the request refuses rolls the whole save back
         ProposalRequestsSection::save($this->getRecord(), $this->data ?? []);

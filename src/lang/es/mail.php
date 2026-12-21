@@ -17,6 +17,7 @@ return [
             'site_management' => 'Gestión del sitio',
             'proposals' => 'Propuestas',
             'news' => 'Novedades',
+            'events' => 'Eventos',
         ],
         'categories' => [
             'account' => [
@@ -52,6 +53,10 @@ return [
             'system_errors' => [
                 'label' => 'Errores del servidor',
                 'description' => 'Aviso cuando aparece un error nuevo en el servidor o vuelve uno marcado como resuelto, y un resumen al día de los que siguen ocurriendo. Nunca lleva el texto del error.',
+            ],
+            'event_changes' => [
+                'label' => 'Cambios en eventos a los que vas',
+                'description' => 'Aviso cuando cambian la fecha, la hora o el lugar de un evento en el que estás inscrito o juegas una mesa.',
             ],
             'site_news' => [
                 'label' => 'Eventos, artículos y galerías nuevos',

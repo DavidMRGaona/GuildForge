@@ -50,6 +50,9 @@ final class CoreMailCategories
     /** The first publication of an event, an article or a gallery, in the bell only (core#613). */
     public const string SITE_NEWS = 'core.site-news';
 
+    /** A changed date, time or place of an event the person goes to (core#1027). */
+    public const string EVENT_CHANGES = 'core.event-changes';
+
     /** New private messages in a free conversation, one notice until it is read (core#904). */
     public const string MESSAGES = 'core.messages';
 
@@ -143,6 +146,16 @@ final class CoreMailCategories
                 // Every account, grouped in the bell while unread; never mailed
                 site: true,
                 mail: false,
+            ),
+            MailCategoryDTO::optional(
+                key: self::EVENT_CHANGES,
+                section: 'mail.preferences.sections.events',
+                label: 'mail.preferences.categories.event_changes.label',
+                description: 'mail.preferences.categories.event_changes.description',
+                icon: 'calendar-days',
+                // A change of plans: worth hearing at once, never in tomorrow's digest
+                site: true,
+                pushSuggested: true,
             ),
             MailCategoryDTO::optional(
                 key: self::MESSAGES,

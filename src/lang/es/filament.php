@@ -1171,6 +1171,10 @@ return [
             'pending_proposals_widget' => 'Propuestas pendientes',
         ],
     ],
+    'events' => [
+        'silent_save' => 'Guardar sin avisar a quien va',
+        'silent_save_hint' => 'Para cambios menores: si cambias la fecha, la hora o el lugar, no se avisa a las personas inscritas ni a quien juega o dirige una mesa del evento. Solo vale para este guardado.',
+    ],
     'time_picker' => [
         'invalid' => 'Escribe la hora como HH:MM, por ejemplo 10:00.',
     ],

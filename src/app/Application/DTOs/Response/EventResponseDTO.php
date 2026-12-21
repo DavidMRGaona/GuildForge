@@ -11,6 +11,7 @@ final readonly class EventResponseDTO
     /**
      * @param  array<array{label: string, url: string, description: string}>  $downloadLinks
      * @param  array<TagResponseDTO>  $tags
+     * @param  int  $scheduleSequence  changes of its date, time or place so far (core#1027)
      */
     public function __construct(
         public string $id,
@@ -28,5 +29,6 @@ final readonly class EventResponseDTO
         public ?DateTimeImmutable $updatedAt,
         public array $downloadLinks = [],
         public array $tags = [],
+        public int $scheduleSequence = 0,
     ) {}
 }

@@ -9,6 +9,7 @@ use App\Providers\AppServiceProvider;
 use App\Providers\AuthorizationServiceProvider;
 use App\Providers\BotsServiceProvider;
 use App\Providers\EditableMailsServiceProvider;
+use App\Providers\EventChangesServiceProvider;
 use App\Providers\Filament\AdminPanelProvider;
 use App\Providers\ImpersonationServiceProvider;
 use App\Providers\KnowledgeServiceProvider;
@@ -47,6 +48,7 @@ return [
     ProfilesServiceProvider::class,
     ProposalsServiceProvider::class,
     PublicationServiceProvider::class,
+    EventChangesServiceProvider::class,
     RealtimeServiceProvider::class,
     SearchServiceProvider::class,
     SiteBlocksServiceProvider::class,

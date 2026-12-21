@@ -22,6 +22,7 @@ use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use Closure;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -145,6 +146,16 @@ class EventResource extends BaseResource
                         TextInput::make('location')
                             ->label(__('Ubicación'))
                             ->maxLength(255)
+                            ->columnSpanFull(),
+                        // For this save only (core#1027): never stored, unticked every time
+                        Checkbox::make(EditEvent::SILENT_SAVE)
+                            ->label(__('filament.events.silent_save'))
+                            ->helperText(__('filament.events.silent_save_hint'))
+                            ->default(false)
+                            ->dehydrated(false)
+                            ->visible(fn (?Model $record): bool => $record instanceof EventModel
+                                && $record->getOriginal('is_published') === true
+                                && $record->end_date->isFuture())
                             ->columnSpanFull(),
                     ])->columns(2),
                 EditorImages::configure(RichEditor::make('description')

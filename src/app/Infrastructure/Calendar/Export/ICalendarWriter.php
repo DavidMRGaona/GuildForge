@@ -72,6 +72,8 @@ final readonly class ICalendarWriter implements ICalendarWriterInterface
             'BEGIN:VEVENT',
             'UID:'.$entry->uid,
             'DTSTAMP:'.$stamp,
+            $entry->lastModified instanceof \DateTimeImmutable ? 'LAST-MODIFIED:'.$this->instant($entry->lastModified) : null,
+            $entry->sequence !== null ? 'SEQUENCE:'.$entry->sequence : null,
             'DTSTART:'.$this->instant($entry->start),
             'DTEND:'.$this->instant($entry->end),
             'SUMMARY:'.$this->text($entry->title),

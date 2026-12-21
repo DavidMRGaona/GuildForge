@@ -180,6 +180,26 @@ final class ICalendarWriterTest extends TestCase
         $this->assertStringNotContainsString('BEGIN:VEVENT', $document);
     }
 
+    #[Test]
+    public function it_writes_the_sequence_and_the_last_change_when_the_source_gives_them(): void
+    {
+        $document = $this->writer->write([
+            $this->entry(sequence: 3, lastModified: new DateTimeImmutable('2027-01-02 11:30:00', new DateTimeZone('Europe/Madrid'))),
+        ]);
+
+        $this->assertStringContainsString("\r\nSEQUENCE:3\r\n", $document);
+        $this->assertStringContainsString("\r\nLAST-MODIFIED:20270102T103000Z\r\n", $document);
+    }
+
+    #[Test]
+    public function it_leaves_out_the_sequence_and_the_last_change_when_the_source_gives_none(): void
+    {
+        $document = $this->writer->write([$this->entry()]);
+
+        $this->assertStringNotContainsString('SEQUENCE:', $document);
+        $this->assertStringNotContainsString('LAST-MODIFIED:', $document);
+    }
+
     private function entry(
         string $id = '0198a1b2-0000-7000-8000-000000000001',
         string $sourceType = 'event',
@@ -189,6 +209,8 @@ final class ICalendarWriterTest extends TestCase
         string $url = '/eventos/torneo-de-primavera',
         ?string $description = 'Torneo abierto a todo el mundo.',
         ?string $location = 'Local de la asociación',
+        ?int $sequence = null,
+        ?DateTimeImmutable $lastModified = null,
     ): CalendarEntryDTO {
         return new CalendarEntryDTO(
             id: $id,
@@ -203,6 +225,8 @@ final class ICalendarWriterTest extends TestCase
                 'description' => $description,
                 'location' => $location,
             ],
+            sequence: $sequence,
+            lastModified: $lastModified,
         );
     }
 
