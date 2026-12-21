@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SentenceCase;
 use Filament\Resources\Resource;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ abstract class BaseResource extends Resource
 
     public static function getTitleCaseModelLabel(): string
     {
-        return mb_lcfirst(static::getModelLabel());
+        return SentenceCase::lowerFirst(static::getModelLabel());
     }
 
     /**
