@@ -104,7 +104,7 @@ The person sees it in their export and the administration in the panel; the priv
 `exportFor($subject)` returns everything the source keeps of the subject, twice:
 
 - `data`: for the JSON file (portability, art. 20 GDPR). Named keys at the top, machine-readable values: ids, ISO 8601 dates (`TimezoneServiceInterface::iso()`), enum values. Only arrays, strings, numbers, booleans and null: the DTO refuses objects and anything that does not encode as JSON.
-- `records`: for the readable page (access, art. 15). One `PersonalDataRecordDTO` per thing, with a translated title and its fields as text, label → value, dates in the display zone (`TimezoneServiceInterface::format()`). The page draws them as text, never HTML.
+- `records`: for the readable page (access, art. 15). One `PersonalDataRecordDTO` per thing, with a translated title and its fields as text, label → value, dates in the display zone (`TimezoneServiceInterface::format()`). Everything here is for people: names of roles, categories and states as the site shows them, never the stored value or a translation key (those belong in `data`). The page draws them as text, never HTML.
 
 Return `PersonalDataExportDTO::nothing()` when the source keeps nothing of the subject; never throw for an unknown one.
 
@@ -236,6 +236,7 @@ Account subjects come with an account of the person (name, public name and verif
 - `personalDataTables()` is not empty and its tables exist, and what `seedPersonalData()` stored shows up in them (a name, the address, the phone or the account id): a seed that writes elsewhere fails instead of passing an empty scan;
 - the key starts with the module, the source is registered and the core reads it;
 - `describe()` returns categories;
+- the readable version (`label()`, `describe()` and `records`) shows no translation key, mail category key or stored value in snake case (`pending_review`): the person reads it. A stored value of one word (`draft`) cannot be told from any other word, so test those yourself;
 - the export of a seeded person holds data and records and encodes as JSON, and never holds anything of another person;
 - after `eraseFor()` none of the person's first name, last name, email or phone digits is left in any column of `personalDataTables()`, except the columns listed in `retainedPersonalDataColumns()` (table → columns) when the answer is `RetainedByLaw` (whose date must be in the future and reason present); whole tables cannot be exempted; an `Erased` source exports nothing afterwards, an `Anonymized` one nothing that names the person; another person's data stays;
 - `eraseFor()` can run twice;

@@ -6,6 +6,7 @@ namespace Tests\Feature\PersonalData\Sources;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -67,5 +68,18 @@ final class AccountPersonalDataSourceTest extends TestCase
 
         Storage::disk('images')->assertMissing('avatars/ana.jpg');
         $this->assertNull(UserModel::query()->whereKey($subject->userId())->value('avatar_public_id'));
+    }
+
+    public function test_roles_show_the_name_the_site_gives_them(): void
+    {
+        $user = UserModel::factory()->create();
+        $role = RoleModel::query()->firstOrCreate(['name' => 'board-member'], ['display_name' => 'Junta directiva']);
+        $user->roles()->syncWithoutDetaching([$role->id]);
+
+        $export = $this->personalDataSource()->exportFor(PersonalDataSubject::forAccount((string) $user->id));
+
+        $this->assertStringContainsString('Junta directiva', implode(' ', $export->records[0]->fields));
+        $this->assertStringNotContainsString('board-member', implode(' ', $export->records[0]->fields));
+        $this->assertContains('board-member', $export->data['roles']);
     }
 }

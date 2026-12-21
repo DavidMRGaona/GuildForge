@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support\PersonalData;
 
+use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
@@ -180,6 +181,31 @@ trait PersonalDataSourceContractTests
         $this->assertExportsSomething($subject);
     }
 
+    /**
+     * The person reads this page: a translation key nobody resolved, the key of a mail category or a
+     * stored value like `pending_review` means nothing to them. Such values belong in the JSON data only.
+     */
+    public function test_personal_data_readable_version_holds_no_technical_values(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+        $source = $this->personalDataSource();
+
+        $texts = [$source->label()];
+        foreach ($source->describe() as $category) {
+            $texts[] = $category->label;
+            $texts[] = $category->purpose;
+        }
+        foreach ($source->exportFor($subject)->records as $record) {
+            array_push($texts, $record->title, ...array_keys($record->fields), ...array_values($record->fields));
+        }
+
+        foreach ($texts as $text) {
+            $this->assertSame([], $this->technicalValuesIn((string) $text), "The readable version shows «{$text}»: translate it, and keep the stored value for the JSON data.");
+        }
+    }
+
     public function test_personal_data_export_never_holds_somebody_else(): void
     {
         $person = PersonalDataPerson::make();
@@ -255,6 +281,27 @@ trait PersonalDataSourceContractTests
 
         $this->assertExportsSomething($subject);
         $this->assertErasesEverything($subject, $person);
+    }
+
+    /**
+     * Words of the text that are translation keys (`mail.preferences.….label`, `module::group.key`), keys
+     * of mail categories (`core.messages`) or stored values in snake case (`pending_review`). A stored
+     * value of a single word (`draft`) looks like any other word and is not found here.
+     *
+     * @return list<string>
+     */
+    private function technicalValuesIn(string $text): array
+    {
+        $groups = array_map(static fn (string $file): string => basename($file, '.php'), glob(lang_path('es/*.php')) ?: []);
+        $categories = $this->app->make(MailCategoryRegistryInterface::class);
+
+        return array_values(array_filter(
+            preg_split('/[\s,;()«»"·]+/u', $text, flags: PREG_SPLIT_NO_EMPTY) ?: [],
+            static fn (string $word): bool => preg_match('/^[a-z0-9-]+::[\w.-]+$/', $word) === 1
+                || preg_match('/^[a-z]+(?:_[a-z0-9]+)+$/', $word) === 1
+                || (preg_match('/^([a-z_]+)(?:\.[\w-]+)+$/', $word, $match) === 1 && in_array($match[1], $groups, true))
+                || $categories->find($word) !== null,
+        ));
     }
 
     private function assertExportsSomething(PersonalDataSubject $subject): void

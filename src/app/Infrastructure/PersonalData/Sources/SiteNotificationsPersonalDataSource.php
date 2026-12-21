@@ -28,6 +28,7 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
         private readonly SiteNotificationRepositoryInterface $notices,
         private readonly SiteNotificationServiceInterface $noticeService,
         private readonly SiteNotificationPreferenceRepositoryInterface $preferences,
+        private readonly NoticeCategoryNames $categories,
         private readonly PersonalDataValues $values,
     ) {}
 
@@ -96,7 +97,7 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
         }
 
         if ($fields !== []) {
-            $records[] = new PersonalDataRecordDTO(__('personal_data.sources.site_notifications.preferences_record'), $fields);
+            $records[] = new PersonalDataRecordDTO(__('personal_data.sources.site_notifications.preferences_record'), $this->categories->fields($fields));
         }
 
         return new PersonalDataExportDTO($data, $records);

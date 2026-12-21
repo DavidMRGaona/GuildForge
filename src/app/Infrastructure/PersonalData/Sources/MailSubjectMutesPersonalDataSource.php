@@ -9,6 +9,7 @@ use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Infrastructure\Mail\Preferences\MailSubjectTypeLabel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailSubjectMuteModel;
 
 /**
@@ -59,7 +60,7 @@ final class MailSubjectMutesPersonalDataSource extends AccountScopedPersonalData
             ];
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.mail_subject_mutes.record'), [
                 $field('label') => $mute->label,
-                $field('type') => $this->values->text($mute->type_label),
+                $field('type') => $this->values->text(MailSubjectTypeLabel::translate($mute->type_label)),
                 $field('created_at') => $this->values->when($mute->created_at),
             ]);
         }

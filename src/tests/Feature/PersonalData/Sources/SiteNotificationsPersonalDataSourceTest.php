@@ -60,4 +60,16 @@ final class SiteNotificationsPersonalDataSourceTest extends TestCase
             'updated_at' => now(),
         ]);
     }
+
+    public function test_each_category_shows_the_name_the_profile_gives_it(): void
+    {
+        app()->setLocale('es');
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+
+        $records = $this->personalDataSource()->exportFor($subject)->records;
+
+        $this->assertSame([__('mail.preferences.categories.messages.label') => 'No'], array_last($records)?->fields);
+    }
 }

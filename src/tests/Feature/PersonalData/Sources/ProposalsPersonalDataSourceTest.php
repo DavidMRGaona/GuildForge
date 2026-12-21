@@ -47,4 +47,14 @@ final class ProposalsPersonalDataSourceTest extends TestCase
             ]);
         }
     }
+
+    public function test_a_draft_never_sent_is_not_called_returned(): void
+    {
+        app()->setLocale('es');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $article = ArticleModel::factory()->create();
+        DB::table('articles')->where('id', $article->id)->update(['proposal_status' => 'draft', 'proposed_by' => $subject->userId()]);
+
+        $this->assertSame('Borrador', $this->personalDataSource()->exportFor($subject)->records[0]->fields['Estado']);
+    }
 }

@@ -44,4 +44,27 @@ final class MailPreferencesPersonalDataSourceTest extends TestCase
         // A line of somebody else's digest that names the person
         DB::table('user_mail_digest_items')->insert(['id' => (string) Str::uuid(), 'user_id' => (string) UserModel::factory()->create()->id, 'category' => 'core.messages', 'line' => $person->name().' te ha escrito', 'actor_id' => $userId, 'created_at' => now()]);
     }
+
+    public function test_each_category_shows_the_name_the_profile_gives_it_and_a_gone_one_its_key(): void
+    {
+        app()->setLocale('es');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        foreach (['core.event-changes', 'old-module.news'] as $category) {
+            DB::table('user_mail_preferences')->insert(['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'category' => $category, 'enabled' => true, 'digest' => false, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertSame([__('mail.preferences.categories.event_changes.label') => 'Sí', 'old-module.news' => 'Sí'], $export->records[0]->fields);
+        $this->assertSame(['core.event-changes', 'old-module.news'], array_column($export->data['preferences'], 'category'), 'The JSON keeps the keys.');
+    }
+
+    public function test_a_pause_without_an_end_says_so(): void
+    {
+        app()->setLocale('es');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        DB::table('user_mail_pauses')->insert(['user_id' => $subject->userId(), 'paused_until' => null, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->assertSame(['Hasta' => 'Hasta que los reanudes'], $this->personalDataSource()->exportFor($subject)->records[0]->fields);
+    }
 }
