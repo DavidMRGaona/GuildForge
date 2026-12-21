@@ -14,9 +14,11 @@ use App\Http\Middleware\EnsureRegistrationIsEnabled;
 use App\Http\Middleware\EnsureSessionPassedTwoFactor;
 use App\Http\Middleware\EnsureSiteIsNotInMaintenance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\KeepOutOfSearchEngines;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Time\StorageTimezoneResolver;
 use App\Providers\ModulesServiceProvider;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\DatabaseServiceProvider;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
@@ -67,6 +69,15 @@ $app = Application::configure(basePath: dirname(__DIR__))
             prepend: [
                 SecurityHeadersMiddleware::class,
             ]);
+
+        // The priority moves `auth` ahead of a route's own middleware, so its redirect to sign in (and
+        // the web group's, such as the one to verify the email) left before the robots header was set.
+        // Ahead of it, the header reaches every answer of the routes that list it (core#1046); it only
+        // sets a header after the rest ran, so wrapping more changes nothing else
+        $middleware->prependToPriorityList(
+            before: AuthenticatesRequests::class,
+            prepend: KeepOutOfSearchEngines::class,
+        );
 
         // Bot protection - runs on ALL requests
         $middleware->append(BlockBotsMiddleware::class);
