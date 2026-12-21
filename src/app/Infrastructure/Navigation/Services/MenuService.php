@@ -32,6 +32,9 @@ final class MenuService implements MenuServiceInterface
     /** @var array<string, bool> Person => whether they see links for association members, for this request */
     private array $members = [];
 
+    /** @var array<string, bool> Person => whether they may use the pages for signed-in people, for this request */
+    private array $mayUseAccountPages = [];
+
     public function __construct(
         private readonly MenuItemRepositoryInterface $repository,
         private readonly AuthorizationServiceInterface $authService,
@@ -67,11 +70,42 @@ final class MenuService implements MenuServiceInterface
 
         return match ($visibilityEnum) {
             MenuVisibility::Public => true,
-            MenuVisibility::Authenticated => $user instanceof Authenticatable,
+            MenuVisibility::Authenticated => $user instanceof Authenticatable && $this->mayUseAccountPages($user),
             MenuVisibility::Guests => ! $user instanceof Authenticatable,
             MenuVisibility::Members => $user instanceof Authenticatable && $this->seesMembersLinks($user),
-            MenuVisibility::Permission => $user instanceof Authenticatable && $this->userHasAnyPermission($user, $permissions),
+            MenuVisibility::Permission => $user instanceof Authenticatable
+                && $this->mayUseAccountPages($user)
+                && $this->userHasAnyPermission($user, $permissions),
         };
+    }
+
+    /**
+     * The rule EnsureEmailIsVerifiedWhenRequired applies to the pages behind links for signed-in
+     * people (core#1030): an account that must verify its email first is sent to the notice, so it
+     * does not see them yet. Asked once per person and request; fails closed: a policy that throws
+     * hides these links, never the whole menu.
+     */
+    private function mayUseAccountPages(Authenticatable $user): bool
+    {
+        $key = (string) $user->getAuthIdentifier();
+
+        if (array_key_exists($key, $this->mayUseAccountPages)) {
+            return $this->mayUseAccountPages[$key];
+        }
+
+        try {
+            $mayUse = ! $this->emailVerification->mustVerify($user);
+        } catch (Throwable $e) {
+            $this->reportCheckFailed(
+                'menu:verification-check-failed',
+                'Menu links for signed-in people left out: the email verification check failed',
+                $user,
+                $e,
+            );
+            $mayUse = false;
+        }
+
+        return $this->mayUseAccountPages[$key] = $mayUse;
     }
 
     /**
@@ -86,10 +120,19 @@ final class MenuService implements MenuServiceInterface
             return $this->members[$key];
         }
 
+        if (! $this->mayUseAccountPages($user)) {
+            return $this->members[$key] = false;
+        }
+
         try {
-            $sees = ! $this->emailVerification->mustVerify($user) && $this->membership->isAssociationMember($user);
+            $sees = $this->membership->isAssociationMember($user);
         } catch (Throwable $e) {
-            $this->reportMembershipCheckFailed($user, $e);
+            $this->reportCheckFailed(
+                'menu:members-check-failed',
+                'Menu links for association members left out: the membership check failed',
+                $user,
+                $e,
+            );
             $sees = false;
         }
 
@@ -97,20 +140,20 @@ final class MenuService implements MenuServiceInterface
     }
 
     /**
-     * Once an hour, whoever is visiting: a broken check fails for every member on every page.
+     * Once an hour per check, whoever is visiting: a broken check fails for everybody on every page.
      * Without a cache it still warns (the per-person memo keeps it to once per request).
      */
-    private function reportMembershipCheckFailed(Authenticatable $user, Throwable $e): void
+    private function reportCheckFailed(string $onceAnHourKey, string $message, Authenticatable $user, Throwable $e): void
     {
         try {
-            if (! Cache::add('menu:members-check-failed', true, now()->addHour())) {
+            if (! Cache::add($onceAnHourKey, true, now()->addHour())) {
                 return;
             }
         } catch (Throwable) {
             // The cache may be what failed
         }
 
-        $this->logger->warning('Menu links for association members left out: the membership check failed', [
+        $this->logger->warning($message, [
             'user_id' => $user->getAuthIdentifier(),
             'exception' => $e::class,
         ]);
