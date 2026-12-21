@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Modules;
 
+use App\Application\Modules\Services\EnabledModulesResolverInterface;
+use App\Application\PersonalData\Enums\PersonalDataReadOutcome;
+use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
 use App\Domain\Modules\ValueObjects\ModuleName;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Modules\ModuleLoader;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /** Booting a module registers its personal data sources under its name (core#1055) */
@@ -62,6 +68,56 @@ final class ModuleLoaderPersonalDataSourcesTest extends TestCase
         $this->assertSame([], $this->app->make(PersonalDataSourceRegistryInterface::class)->unavailable());
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function waysToBreak(): iterable
+    {
+        yield 'its provider throws while it registers' => ['register'];
+        yield 'its personal data hook throws' => ['hook'];
+        yield 'its provider class is missing' => ['missing'];
+    }
+
+    #[DataProvider('waysToBreak')]
+    public function test_an_enabled_module_that_did_not_load_fails_every_call_by_name(string $break): void
+    {
+        $this->writeModule(withSources: true, break: $break);
+        $resolver = Mockery::mock(EnabledModulesResolverInterface::class);
+        $resolver->shouldReceive('modules')->andReturn([$this->module()]);
+        $resolver->shouldReceive('rejected')->andReturn([]);
+        $this->app->instance(EnabledModulesResolverInterface::class, $resolver);
+        $this->app->forgetInstance(ModuleLoader::class);
+        $this->app->forgetScopedInstances();
+
+        // Logs and goes on, as on a site
+        $this->app->make(ModuleLoader::class)->boot();
+
+        $reader = $this->app->make(PersonalDataReaderInterface::class);
+        $subject = PersonalDataSubject::forEmail('guest@example.org');
+
+        $this->assertSame(['personal-data-boot'], $reader->describe()->failedSources);
+        $this->assertSame(['personal-data-boot'], $reader->exportFor($subject)->failedSources);
+        $this->assertSame(['personal-data-boot'], $reader->eraseFor($subject)->failedSources);
+        $this->assertSame(PersonalDataReadOutcome::Failed, $reader->exportFrom('core.account', $subject)->outcome);
+    }
+
+    public function test_a_loaded_module_blocks_nothing(): void
+    {
+        $this->writeModule(withSources: true);
+        $resolver = Mockery::mock(EnabledModulesResolverInterface::class);
+        $resolver->shouldReceive('modules')->andReturn([$this->module()]);
+        $resolver->shouldReceive('rejected')->andReturn([]);
+        $this->app->instance(EnabledModulesResolverInterface::class, $resolver);
+        $this->app->forgetInstance(ModuleLoader::class);
+        $this->app->forgetScopedInstances();
+
+        $this->app->make(ModuleLoader::class)->boot();
+
+        $result = $this->app->make(PersonalDataReaderInterface::class)->describe();
+        $this->assertTrue($result->isRead());
+        $this->assertSame([], $result->inactiveModules);
+    }
+
     private function module(): Module
     {
         $module = $this->app->make(ModuleRepositoryInterface::class)->findByName(ModuleName::fromString('personal-data-boot'));
@@ -70,7 +126,7 @@ final class ModuleLoaderPersonalDataSourcesTest extends TestCase
         return $module;
     }
 
-    private function writeModule(bool $withSources): void
+    private function writeModule(bool $withSources, ?string $break = null): void
     {
         File::ensureDirectoryExists($this->modulesPath.'/personal-data-boot/src');
 
@@ -81,6 +137,19 @@ final class ModuleLoaderPersonalDataSourcesTest extends TestCase
         return [ParticipantsPersonalDataSource::class];
     }
 PHP : '';
+
+        $hook = match ($break) {
+            'register' => $hook.<<<'PHP'
+
+
+    public function register(): void
+    {
+        throw new \RuntimeException('The module could not boot.');
+    }
+PHP,
+            'hook' => str_replace('return [ParticipantsPersonalDataSource::class];', "throw new \\RuntimeException('No sources today.');", $hook),
+            default => $hook,
+        };
 
         File::put($this->modulesPath.'/personal-data-boot/src/PersonalDataBootServiceProvider.php', <<<PHP
 <?php
@@ -119,7 +188,7 @@ PHP);
             'name' => 'personal-data-boot',
             'path' => $this->modulesPath.'/personal-data-boot',
             'namespace' => $this->namespace,
-            'provider' => 'PersonalDataBootServiceProvider',
+            'provider' => $break === 'missing' ? 'GoneServiceProvider' : 'PersonalDataBootServiceProvider',
             'installed_at' => now(),
         ]);
     }

@@ -29,6 +29,12 @@ interface PersonalDataSourceRegistryInterface
      */
     public function registerMany(array $classes, ?string $module = null): void;
 
+    /**
+     * The module could not say which sources it has (its hook threw): it is listed by name as
+     * unavailable, never taken for a module without personal data.
+     */
+    public function markUnreadable(string $module): void;
+
     public function unregisterModule(string $module): void;
 
     /**
@@ -48,7 +54,7 @@ interface PersonalDataSourceRegistryInterface
 
     /**
      * What is registered but not offered, in a lookup of its own: the keys of duplicated sources and
-     * the classes of the rest (refused, or failing to build). Sorted; empty when every registered
+     * the classes of the rest (refused, or failing to build), and modules marked unreadable. Sorted; empty when every registered
      * class is offered.
      *
      * @return list<string>

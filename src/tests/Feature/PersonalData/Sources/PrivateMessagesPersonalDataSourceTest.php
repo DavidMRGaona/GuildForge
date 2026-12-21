@@ -59,6 +59,7 @@ final class PrivateMessagesPersonalDataSourceTest extends TestCase
         $this->assertSame('association_members', $data['who_can_write']);
         $this->assertSame('Persona molesta', $data['blocks'][0]['public_name']);
         $this->assertSame('harassment', $data['reports'][0]['reason']);
+        $this->assertArrayNotHasKey('resolution', $data['reports'][0], 'What the moderation decided is never told to whoever reported.');
         $this->assertArrayNotHasKey('context', $data['reports'][0], 'The copy holds other people\'s words.');
     }
 }

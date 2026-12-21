@@ -39,7 +39,7 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 - `PersonalDataSubject::forAccount($userId, $verifiedEmail)`: the account's UUID, read in lower case, and its email **only when it is verified** (a link sent to it was followed). An account whose email is not verified carries no email, and then it covers its id only. The reason: anybody can register with somebody else's address; until they prove it is theirs, the data a module kept under that address (a guest sign-up from before the account existed) belongs to whoever owns the address, not to the account. The core builds account subjects this way; never build one with an unverified address.
 - `PersonalDataSubject::forEmail($email)`: an address with no account (a guest, an external contact), trimmed and in lower case.
 
-Any address the site's own `email` rule accepted (an international domain, a host with no dot, a quoted local part) is a valid subject: the value object only checks that there is something on both sides of the last `@` and no control characters, so no stored address can stop an account from being anonymized (the anonymizers fall back to the id alone if one ever cannot be read).
+Any address the site's own `email` rule accepted (an international domain, a host with no dot, a quoted local part) is a valid subject: the value object only checks that there is something on both sides of the last `@` and no control characters, so no stored address can stop an account from being anonymized (the anonymizers fall back to the id alone if one ever cannot be read, and say so in their result).
 
 A source matches **an account subject** by its id and, when `email()` is not null, by that address too (rows a guest left before registering). It matches **an email subject** by the stored address alone. Compare stored addresses without case or surrounding spaces: `$subject->matchesEmail($stored)` in PHP, `LOWER(TRIM(column)) = ?` with `$subject->email()` in a query.
 
@@ -139,7 +139,7 @@ Consumers (the anonymizers, «Descargar mis datos», the panel's personal data p
 
 Each result has an `outcome` (`PersonalDataReadOutcome`: `Read`, `Missing`, `Failed`) and `isRead()`. A failed result carries nothing of the person and names the failing sources in `failedSources`. The results over every source also carry `inactiveModules`: installed modules not running now, whose data the answer does not cover (see [Failing closed](#failing-closed)).
 
-`UserService::anonymize()` and `anonymizeWithContentTransfer()` call `eraseFor()` inside their transaction; when it fails they throw `PersonalDataErasureFailedException` and nothing is anonymized. They return the installed modules that are not running, which keep their data.
+`UserService::anonymize()` and `anonymizeWithContentTransfer()` call `eraseFor()` inside their transaction; when it fails they throw `PersonalDataErasureFailedException` and nothing is anonymized. They return an `AnonymizationResultDTO`: `inactiveModules` (they keep their data) and `addressUnreadable` (the stored verified address could not be read, so only what is tied to the account's id was erased); the panel tells both, never showing the address.
 
 ## Failing closed
 
@@ -151,7 +151,11 @@ A call over every source answers only when **every** registered source answered.
 
 So a module's CI must run the contract tests before a release: a broken source blocks every site that installs it.
 
-**Installed modules that are not running.** A module that is installed but disabled, or enabled but refused as incompatible with this core, does not register its source, yet its tables still hold personal data. It never blocks anything: every answer of the reader (`describe()`, `exportFor()`, `eraseFor()`) names those modules in `inactiveModules` (module names only, from `InactiveModulesInterface`), so no answer looks complete without saying what was left out. If the installed modules cannot be read, every call fails (`failedSources` holds `modules`). Consumers must show the list: an export says it does not include those modules, an erasure says they keep their data until they run again and the erasure is repeated. `UserService::anonymize()` and `anonymizeWithContentTransfer()` return the list, and the panel warns with it after anonymizing («Usuario anonimizado, salvo en estos módulos…»).
+**An enabled module that did not load is a broken source.** The loader registers the sources of a module before anything else of it runs, so they stay registered when it breaks later. If its provider is missing or throws while it boots, if `registerPersonalDataSources()` throws, or if the process started before the module was enabled (a worker to restart), every call fails and `failedSources` holds the **module's name**.
+
+**Installed modules that are not running on purpose.** A module that is installed but disabled, or enabled but refused as incompatible with this core, does not register its source, yet its tables still hold personal data. It never blocks anything: every answer over all sources (`describe()`, `exportFor()`, `eraseFor()`) names those modules in `inactiveModules` (module names only, from `InactiveModulesInterface`), so no answer looks complete without saying what was left out. If the modules cannot be read, every call fails (`failedSources` holds `modules`). Consumers show the list **before** anything irreversible: an export says it does not include those modules; an erasure is announced with the advice to turn them on first, since anonymizing an account cannot be repeated (its address is gone and the panel no longer offers it). The panel does so in the confirmation dialog of both anonymize actions, which also says when the list could not be read, and repeats the names once done.
+
+**Known limit: uninstalled modules.** A module uninstalled without deleting its data leaves tables the core no longer knows about. They are neither exported nor erased, and **no answer names them**. Delete the data when uninstalling a module that will not come back.
 
 ## Testing
 
@@ -185,7 +189,7 @@ final class ParticipantsPersonalDataSourceTest extends PersonalDataSourceTestCas
 }
 ```
 
-Account subjects come with an account of the person (name, public name and verified address are the person's), built by `personalDataAccountSubject()`. `PersonalDataPerson::$email` is written as a person may type it, with capitals and spaces around: store it as it comes, so a source that compares addresses with case or spaces (a plain `where`) fails. The common tests check that:
+Account subjects come with an account of the person (name, public name and verified address are the person's), built by `personalDataAccountSubject()`. `PersonalDataPerson::$email` is written as a person may type it, with capitals and spaces around: store it as it comes, so a source that compares addresses with case or spaces (a plain `where`) fails. For an email subject the tests check that the declared tables hold it exactly as given: seeding `$subject->email()` is refused. A module whose own code normalises addresses on every write says so by overriding `normalisesStoredEmails()`. The common tests check that:
 
 - `personalDataTables()` is not empty and its tables exist, and what `seedPersonalData()` stored shows up in them (a name, the address, the phone or the account id): a seed that writes elsewhere fails instead of passing an empty scan;
 - the key starts with the module, the source is registered and the core reads it;

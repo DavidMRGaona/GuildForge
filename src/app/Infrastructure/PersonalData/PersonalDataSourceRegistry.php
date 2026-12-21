@@ -32,6 +32,9 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
     /** @var array<string, ?string> Class (or container id) => owning module (null for the core) */
     private array $classes = [];
 
+    /** @var array<string, true> Modules whose hook threw */
+    private array $unreadable = [];
+
     /** @var array<string, PersonalDataSourceRegistrationDTO|false> Class => what it read, or false when refused for good */
     private array $built = [];
 
@@ -83,8 +86,19 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
         }
     }
 
+    public function markUnreadable(string $module): void
+    {
+        $this->unreadable[$module] = true;
+        $this->offered = null;
+        $this->warnings->warn('registry|'.$module.'|hook', 'A module could not say which personal data sources it has; every export and erasure fails until it can.', [
+            'module' => $module,
+            'reason' => 'hook',
+        ]);
+    }
+
     public function unregisterModule(string $module): void
     {
+        unset($this->unreadable[$module]);
         $this->classes = array_filter(
             $this->classes,
             static fn (?string $owner): bool => $owner !== $module,
@@ -129,7 +143,7 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
         /** @var array<string, list<PersonalDataSourceRegistrationDTO>> $byKey */
         $byKey = [];
         /** @var array<string, true> $unavailable */
-        $unavailable = [];
+        $unavailable = $this->unreadable;
         $passing = false;
 
         foreach ($this->classes as $class => $module) {

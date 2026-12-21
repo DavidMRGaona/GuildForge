@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\PersonalData\DTOs;
+
+/**
+ * What an anonymization could not reach (core#1055), for whoever asked for it to be told. The
+ * account itself is anonymized in every case.
+ */
+final readonly class AnonymizationResultDTO
+{
+    /**
+     * @param  list<string>  $inactiveModules  installed modules not running, which keep their data
+     * @param  bool  $addressUnreadable  the stored verified address could not be read: what was kept
+     *                                   under it, and not under the account's id, was not looked for
+     */
+    public function __construct(
+        public array $inactiveModules = [],
+        public bool $addressUnreadable = false,
+    ) {}
+
+    public function isComplete(): bool
+    {
+        return $this->inactiveModules === [] && ! $this->addressUnreadable;
+    }
+}

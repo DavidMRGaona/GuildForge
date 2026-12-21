@@ -23,6 +23,7 @@ use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Filament\Resources\UserResource\RelationManagers\ImpersonationsAsImpersonatorRelationManager;
 use App\Filament\Resources\UserResource\RelationManagers\ImpersonationsAsTargetRelationManager;
 use App\Filament\Resources\UserResource\RelationManagers\RoleAuditRelationManager;
+use App\Filament\Support\AnonymizationNotices;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Http\Rules\PublicNameIsFilled;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
@@ -466,10 +467,11 @@ class UserResource extends BaseResource
                             $articlesCount = $contentCounts['articles'];
 
                             if ($articlesCount === 0) {
-                                return [];
+                                return AnonymizationNotices::beforeConfirming();
                             }
 
                             return [
+                                ...AnonymizationNotices::beforeConfirming(),
                                 Radio::make('content_action')
                                     ->label(__('filament.users.actions.anonymizeModal.contentActionLabel'))
                                     ->options([
@@ -508,39 +510,22 @@ class UserResource extends BaseResource
 
                             try {
                                 if ($articlesCount === 0) {
-                                    $inactiveModules = $userService->anonymize($record->id);
+                                    $result = $userService->anonymize($record->id);
                                 } else {
                                     $dto = new AnonymizeUserDTO(
                                         userId: $record->id,
                                         contentAction: $data['content_action'] ?? 'anonymize',
                                         transferToUserId: $data['transfer_to_user_id'] ?? null,
                                     );
-                                    $inactiveModules = $userService->anonymizeWithContentTransfer($dto);
+                                    $result = $userService->anonymizeWithContentTransfer($dto);
                                 }
                             } catch (PersonalDataErasureFailedException $exception) {
-                                // Nothing changed: the sources to fix, never anything of the person (core#1055)
-                                Notification::make()
-                                    ->title(__('filament.users.actions.anonymizeFailed', ['sources' => implode(', ', $exception->failedSources)]))
-                                    ->danger()
-                                    ->persistent()
-                                    ->send();
+                                AnonymizationNotices::failed($exception);
 
                                 return;
                             }
 
-                            if ($inactiveModules === []) {
-                                Notification::make()
-                                    ->title(__('filament.users.actions.anonymized'))
-                                    ->success()
-                                    ->send();
-                            } else {
-                                // Installed but not running: they keep their data until they run again (core#1055)
-                                Notification::make()
-                                    ->title(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => implode(', ', $inactiveModules)]))
-                                    ->warning()
-                                    ->persistent()
-                                    ->send();
-                            }
+                            AnonymizationNotices::done($result);
                         }),
                 ])->icon('heroicon-m-ellipsis-vertical'),
             ])

@@ -183,10 +183,11 @@ final class UserServiceTest extends TestCase
             return PersonalDataErasuresResultDTO::read([]);
         });
 
-        $this->service->anonymize($userId->value());
+        $result = $this->service->anonymize($userId->value());
 
         $this->assertInstanceOf(PersonalDataSubject::class, $asked);
         $this->assertNull($asked->email(), 'An address nobody confirmed may be somebody else\'s.');
+        $this->assertTrue($result->isComplete(), 'Left out on purpose, not unreadable.');
     }
 
     public function test_an_unreadable_stored_address_never_stops_the_anonymization(): void
@@ -202,10 +203,12 @@ final class UserServiceTest extends TestCase
             return PersonalDataErasuresResultDTO::read([]);
         });
 
-        $this->service->anonymize($userId->value());
+        $result = $this->service->anonymize($userId->value());
 
         $this->assertInstanceOf(PersonalDataSubject::class, $asked);
         $this->assertNull($asked->email(), 'The account is erased by its id alone.');
+        $this->assertTrue($result->addressUnreadable, 'Whoever asked is told.');
+        $this->assertFalse($result->isComplete());
     }
 
     public function test_nothing_is_anonymized_when_a_source_fails(): void

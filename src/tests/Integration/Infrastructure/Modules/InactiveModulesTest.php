@@ -34,13 +34,16 @@ final class InactiveModulesTest extends TestCase
         $this->assertSame(['surveys', 'tournaments'], $this->app->make(InactiveModulesInterface::class)->names());
     }
 
-    public function test_nothing_is_listed_when_every_installed_module_runs(): void
+    public function test_an_enabled_module_that_is_not_loaded_is_broken_not_inactive(): void
     {
         ModuleModel::factory()->enabled()->create(['name' => 'forum', 'installed_at' => now()]);
         $resolver = Mockery::mock(EnabledModulesResolverInterface::class);
         $resolver->shouldReceive('rejected')->andReturn([]);
         $this->app->instance(EnabledModulesResolverInterface::class, $resolver);
 
-        $this->assertSame([], $this->app->make(InactiveModulesInterface::class)->names());
+        $modules = $this->app->make(InactiveModulesInterface::class)->read();
+        $this->assertSame([], $modules->inactive);
+        // Enabled and compatible, but nothing loaded it here: something to fix, not inactive
+        $this->assertSame(['forum'], $modules->broken);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Infrastructure\PersonalData;
 
+use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
@@ -345,6 +346,15 @@ final class PersonalDataReaderTest extends TestCase
         $this->assertSame(['surveys', 'tournaments'], $erasure->inactiveModules);
     }
 
+    public function test_a_module_that_did_not_load_is_named_with_the_sources_that_cannot_be_offered(): void
+    {
+        $this->inactiveModules['broken'] = ['tournaments'];
+        $this->register(new FakePersonalDataSource('forum.posts'), 'forum');
+        $this->register(new FakePersonalDataSource('forum.posts'), 'forum');
+
+        $this->assertSame(['forum.posts', 'tournaments'], $this->reader->eraseFor(PersonalDataSubject::forAccount(self::USER_ID))->failedSources);
+    }
+
     public function test_without_the_list_of_modules_nothing_looks_complete(): void
     {
         $this->inactiveModules['fails'] = true;
@@ -371,11 +381,16 @@ final class PersonalDataReaderTest extends TestCase
 
             public function names(): array
             {
+                return $this->read()->inactive;
+            }
+
+            public function read(): ModulesNotRunningDTO
+            {
                 if ($this->state['fails'] === true) {
                     throw new RuntimeException('modules table unreadable');
                 }
 
-                return $this->state['names'];
+                return new ModulesNotRunningDTO($this->state['names'], $this->state['broken'] ?? []);
             }
         };
     }

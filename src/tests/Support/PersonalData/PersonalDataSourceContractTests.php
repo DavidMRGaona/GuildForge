@@ -91,6 +91,16 @@ trait PersonalDataSourceContractTests
         return [];
     }
 
+    /**
+     * Whether the module stores guests' addresses already normalised (trimmed, lower case) on
+     * purpose. Say so only when its own code does it on every write: otherwise the seed must store
+     * the address as the guest typed it, or a source that compares with case would pass.
+     */
+    protected function normalisesStoredEmails(): bool
+    {
+        return false;
+    }
+
     /** An account of the person, verified, and its subject as the core builds it */
     protected function personalDataAccountSubject(PersonalDataPerson $person): PersonalDataSubject
     {
@@ -218,6 +228,7 @@ trait PersonalDataSourceContractTests
         // Stored as the guest typed it, with capitals and spaces: compared without either
         $subject = PersonalDataSubject::forEmail($person->email);
         $this->seedPersonalData($subject, $person);
+        $this->assertEmailStoredAsWritten($person);
 
         $this->assertExportsSomething($subject);
         $this->assertErasesEverything($subject, $person);
@@ -297,6 +308,26 @@ trait PersonalDataSourceContractTests
         }
 
         $this->fail('seedPersonalData() stored nothing of the person in personalDataTables(): declare the tables it writes.');
+    }
+
+    /**
+     * A seed that stores $subject->email() would hide a source that compares with case or spaces.
+     */
+    private function assertEmailStoredAsWritten(PersonalDataPerson $person): void
+    {
+        $expected = $this->normalisesStoredEmails() ? $person->normalisedEmail() : $person->email;
+
+        foreach ($this->personalDataTables() as $table) {
+            foreach (DB::table($table)->get() as $row) {
+                foreach ((array) $row as $value) {
+                    if (is_string($value) && str_contains($value, $expected)) {
+                        return;
+                    }
+                }
+            }
+        }
+
+        $this->fail('seedPersonalData() must store $person->email exactly as it comes, capitals and spaces included. If the module normalises addresses on every write, say so with normalisesStoredEmails().');
     }
 
     private function tableHolds(string $table, string $needle): bool

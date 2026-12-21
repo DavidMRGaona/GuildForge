@@ -111,15 +111,15 @@ final class PrivateMessagesPersonalDataSource extends AccountScopedPersonalDataS
             ]);
         }
 
-        // The person's own reports: why and their note, never the copy, which holds others' words
-        $reports = DB::table('messaging_reports')->where('reporter_id', $userId)->orderBy('created_at')->get(['reason', 'note', 'resolution', 'created_at']);
+        // The person's own reports: why and their note, never the copy, which holds others' words,
+        // nor what the moderation decided, which whoever reported is not told
+        $reports = DB::table('messaging_reports')->where('reporter_id', $userId)->orderBy('created_at')->get(['reason', 'note', 'created_at']);
 
         foreach ($reports as $report) {
             $reportedAt = is_string($report->created_at) ? CarbonImmutable::parse($report->created_at) : null;
             $data['reports'][] = [
                 'reason' => $report->reason,
                 'note' => $report->note,
-                'resolution' => $report->resolution,
                 'created_at' => $this->values->iso($reportedAt),
             ];
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.private_messages.report_record'), [

@@ -8,6 +8,7 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\RoleAuditLoggerInterface;
 use App\Application\Calendar\Services\CalendarFeedTokenServiceInterface;
 use App\Application\DTOs\AnonymizeUserDTO;
+use App\Application\PersonalData\DTOs\AnonymizationResultDTO;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Proposals\Services\ProposalServiceInterface;
 use App\Application\Services\UserModelQueryServiceInterface;
@@ -52,7 +53,7 @@ final readonly class UserService implements UserServiceInterface
         return $this->authService->can($userModel, 'admin.access');
     }
 
-    public function anonymize(string $userId): array
+    public function anonymize(string $userId): AnonymizationResultDTO
     {
         $userModel = $this->userModelQuery->findModelByIdWithTrashed(UserId::fromString($userId));
 
@@ -61,13 +62,14 @@ final readonly class UserService implements UserServiceInterface
         }
 
         $subject = $this->subjectOf($userModel, $userId);
+        $addressUnreadable = $this->hasVerifiedAddress($userModel) && $subject->email() === null;
 
         $inactiveModules = DB::transaction(fn (): array => $this->forgetAccount($userModel, $userId, $subject));
 
         $this->authService->invalidateCacheFor($userModel);
         $this->announceAnonymized((string) $userModel->id);
 
-        return $inactiveModules;
+        return new AnonymizationResultDTO($inactiveModules, $addressUnreadable);
     }
 
     public function isAdmin(string $userId): bool
@@ -88,7 +90,7 @@ final readonly class UserService implements UserServiceInterface
         ];
     }
 
-    public function anonymizeWithContentTransfer(AnonymizeUserDTO $dto): array
+    public function anonymizeWithContentTransfer(AnonymizeUserDTO $dto): AnonymizationResultDTO
     {
         $userModel = $this->userModelQuery->findModelByIdWithTrashed(UserId::fromString($dto->userId));
 
@@ -97,6 +99,7 @@ final readonly class UserService implements UserServiceInterface
         }
 
         $subject = $this->subjectOf($userModel, $dto->userId);
+        $addressUnreadable = $this->hasVerifiedAddress($userModel) && $subject->email() === null;
 
         $inactiveModules = DB::transaction(function () use ($dto, $userModel, $subject): array {
             // Before any transfer, which would hand them to somebody else: unpublished proposals
@@ -113,7 +116,7 @@ final readonly class UserService implements UserServiceInterface
         $this->authService->invalidateCacheFor($userModel);
         $this->announceAnonymized((string) $userModel->id);
 
-        return $inactiveModules;
+        return new AnonymizationResultDTO($inactiveModules, $addressUnreadable);
     }
 
     /**
@@ -145,16 +148,19 @@ final readonly class UserService implements UserServiceInterface
      */
     private function subjectOf(UserModel $userModel, string $userId): PersonalDataSubject
     {
-        $verified = $userModel->email_verified_at !== null && $userModel->anonymized_at === null;
-
         try {
-            return PersonalDataSubject::forAccount($userId, $verified ? $userModel->email : null);
+            return PersonalDataSubject::forAccount($userId, $this->hasVerifiedAddress($userModel) ? $userModel->email : null);
         } catch (InvalidArgumentException) {
             // A stored address that cannot be read never stops an anonymization: the id alone
             Log::warning('The address of an account being anonymized cannot be read; it is erased by its id alone.', ['user_id' => $userId]);
 
             return PersonalDataSubject::forAccount($userId);
         }
+    }
+
+    private function hasVerifiedAddress(UserModel $userModel): bool
+    {
+        return $userModel->email_verified_at !== null && $userModel->anonymized_at === null;
     }
 
     /**

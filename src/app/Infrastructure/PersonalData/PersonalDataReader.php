@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\PersonalData;
 
+use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
@@ -15,6 +16,7 @@ use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceExportResultDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceRegistrationDTO;
+use App\Application\PersonalData\DTOs\PersonalDataSourceSetDTO;
 use App\Application\PersonalData\PersonalDataContractChecks;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
@@ -34,7 +36,8 @@ use Throwable;
  * asked, until it is fixed, and the failing keys or classes are named in the result so the panel can
  * say what to fix. Installed modules that are not running (disabled, or refused as incompatible) do
  * not block anything: every answer names them in `inactiveModules`, so none looks complete without
- * saying what was left out; if they cannot be read, every call fails. Each source is built from the
+ * saying what was left out; if they cannot be read, every call fails. An enabled, compatible module
+ * that did not load is broken, not inactive: every call fails and names it. Each source is built from the
  * container per call, so it never carries one request's state into another. Warnings name the source
  * and the reason, an exception only by its class, never the person. Bound scoped.
  */
@@ -64,14 +67,11 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
     {
         $set = $this->registry->resolve();
 
-        if (! $set->isComplete()) {
-            return PersonalDataDescriptionsResultDTO::failed($set->unavailable);
-        }
+        $modules = $this->modulesNotRunning();
+        $blocking = $this->blocking($set, $modules);
 
-        $inactive = $this->inactiveModules();
-
-        if ($inactive === null) {
-            return PersonalDataDescriptionsResultDTO::failed([self::MODULES]);
+        if ($blocking !== [] || ! $modules instanceof ModulesNotRunningDTO) {
+            return PersonalDataDescriptionsResultDTO::failed($blocking);
         }
 
         $registrations = $set->sources;
@@ -109,21 +109,18 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
             $sources[] = new PersonalDataSourceDescriptionDTO($registration->key, $label, $registration->module, $categories);
         }
 
-        return $failed === [] ? PersonalDataDescriptionsResultDTO::read($sources, $inactive) : PersonalDataDescriptionsResultDTO::failed($failed);
+        return $failed === [] ? PersonalDataDescriptionsResultDTO::read($sources, $modules->inactive) : PersonalDataDescriptionsResultDTO::failed($failed);
     }
 
     public function exportFor(PersonalDataSubject $subject): PersonalDataExportsResultDTO
     {
         $set = $this->registry->resolve();
 
-        if (! $set->isComplete()) {
-            return PersonalDataExportsResultDTO::failed($set->unavailable);
-        }
+        $modules = $this->modulesNotRunning();
+        $blocking = $this->blocking($set, $modules);
 
-        $inactive = $this->inactiveModules();
-
-        if ($inactive === null) {
-            return PersonalDataExportsResultDTO::failed([self::MODULES]);
+        if ($blocking !== [] || ! $modules instanceof ModulesNotRunningDTO) {
+            return PersonalDataExportsResultDTO::failed($blocking);
         }
 
         $registrations = $set->sources;
@@ -141,7 +138,7 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
             }
         }
 
-        return $failed === [] ? PersonalDataExportsResultDTO::read($exports, $inactive) : PersonalDataExportsResultDTO::failed($failed);
+        return $failed === [] ? PersonalDataExportsResultDTO::read($exports, $modules->inactive) : PersonalDataExportsResultDTO::failed($failed);
     }
 
     public function exportFrom(string $key, PersonalDataSubject $subject): PersonalDataSourceExportResultDTO
@@ -150,7 +147,7 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
 
         // While anything cannot be offered, no answer is given: it may be this key's source, or
         // one of its rows' other half
-        if (! $set->isComplete()) {
+        if ($this->blocking($set, $this->modulesNotRunning()) !== []) {
             return PersonalDataSourceExportResultDTO::failed();
         }
 
@@ -169,14 +166,11 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
     {
         $set = $this->registry->resolve();
 
-        if (! $set->isComplete()) {
-            return PersonalDataErasuresResultDTO::failed($set->unavailable);
-        }
+        $modules = $this->modulesNotRunning();
+        $blocking = $this->blocking($set, $modules);
 
-        $inactive = $this->inactiveModules();
-
-        if ($inactive === null) {
-            return PersonalDataErasuresResultDTO::failed([self::MODULES]);
+        if ($blocking !== [] || ! $modules instanceof ModulesNotRunningDTO) {
+            return PersonalDataErasuresResultDTO::failed($blocking);
         }
 
         $registrations = $set->sources;
@@ -204,19 +198,31 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
 
         ksort($erasures, SORT_STRING);
 
-        return PersonalDataErasuresResultDTO::read(array_values($erasures), $inactive);
+        return PersonalDataErasuresResultDTO::read(array_values($erasures), $modules->inactive);
     }
 
     /**
-     * Installed modules not running now, whose data no answer holds; null when they cannot be
-     * read, since an answer that cannot say what it left out must not look complete.
+     * What keeps any answer from being whole: sources that cannot be offered, enabled modules that
+     * did not load (theirs are unknown), or `modules` when the modules could not be read.
      *
-     * @return list<string>|null
+     * @return list<string>
      */
-    private function inactiveModules(): ?array
+    private function blocking(PersonalDataSourceSetDTO $set, ?ModulesNotRunningDTO $modules): array
+    {
+        return array_values(array_unique([
+            ...$set->unavailable,
+            ...($modules instanceof ModulesNotRunningDTO ? $modules->broken : [self::MODULES]),
+        ]));
+    }
+
+    /**
+     * Null when they cannot be read, since an answer that cannot say what it left out must not
+     * look complete.
+     */
+    private function modulesNotRunning(): ?ModulesNotRunningDTO
     {
         try {
-            return $this->inactiveModules->names();
+            $modules = $this->inactiveModules->read();
         } catch (Throwable $exception) {
             $this->warnings->warn('reader|modules', 'The installed modules could not be read; personal data calls fail until they can.', [
                 'reason' => 'modules',
@@ -225,6 +231,15 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
 
             return null;
         }
+
+        if ($modules->broken !== []) {
+            $this->warnings->warn('reader|broken|'.implode(',', $modules->broken), 'Enabled modules did not load; personal data calls fail until they do.', [
+                'reason' => 'not_loaded',
+                'modules' => $modules->broken,
+            ]);
+        }
+
+        return $modules;
     }
 
     /**

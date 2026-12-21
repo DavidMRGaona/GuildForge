@@ -14,6 +14,7 @@ use App\Filament\Actions\ResetTwoFactorAction;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Resources\UserResource;
 use App\Filament\Resources\UserResource\Concerns\SavesRolesThroughTheGrantRule;
+use App\Filament\Support\AnonymizationNotices;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\VerifyPendingEmailNotification;
 use Filament\Actions\Action;
@@ -239,10 +240,11 @@ class EditUser extends EditRecord
                     $articlesCount = $contentCounts['articles'];
 
                     if ($articlesCount === 0) {
-                        return [];
+                        return AnonymizationNotices::beforeConfirming();
                     }
 
                     return [
+                        ...AnonymizationNotices::beforeConfirming(),
                         Radio::make('content_action')
                             ->label(__('filament.users.actions.anonymizeModal.contentActionLabel'))
                             ->options([
@@ -272,39 +274,22 @@ class EditUser extends EditRecord
 
                     try {
                         if ($articlesCount === 0) {
-                            $inactiveModules = $userService->anonymize($record->id);
+                            $result = $userService->anonymize($record->id);
                         } else {
                             $dto = new AnonymizeUserDTO(
                                 userId: $record->id,
                                 contentAction: $data['content_action'] ?? 'anonymize',
                                 transferToUserId: $data['transfer_to_user_id'] ?? null,
                             );
-                            $inactiveModules = $userService->anonymizeWithContentTransfer($dto);
+                            $result = $userService->anonymizeWithContentTransfer($dto);
                         }
                     } catch (PersonalDataErasureFailedException $exception) {
-                        // Nothing changed: the sources to fix, never anything of the person (core#1055)
-                        Notification::make()
-                            ->title(__('filament.users.actions.anonymizeFailed', ['sources' => implode(', ', $exception->failedSources)]))
-                            ->danger()
-                            ->persistent()
-                            ->send();
+                        AnonymizationNotices::failed($exception);
 
                         return;
                     }
 
-                    if ($inactiveModules === []) {
-                        Notification::make()
-                            ->title(__('filament.users.actions.anonymized'))
-                            ->success()
-                            ->send();
-                    } else {
-                        // Installed but not running: they keep their data until they run again (core#1055)
-                        Notification::make()
-                            ->title(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => implode(', ', $inactiveModules)]))
-                            ->warning()
-                            ->persistent()
-                            ->send();
-                    }
+                    AnonymizationNotices::done($result);
                     $this->redirect(UserResource::getUrl('index'));
                 }),
             ...array_filter([$this->knowledgeGuideAction('core.panel.impersonation')]),

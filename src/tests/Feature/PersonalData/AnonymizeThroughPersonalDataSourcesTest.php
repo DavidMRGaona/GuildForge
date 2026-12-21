@@ -4,20 +4,26 @@ declare(strict_types=1);
 
 namespace Tests\Feature\PersonalData;
 
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Filament\Resources\UserResource\Pages\EditUser;
+use App\Filament\Resources\UserResource\Pages\ListUsers;
+use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Mockery;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\TestCase;
@@ -104,26 +110,79 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'installed_at' => now()]);
         $user = UserModel::factory()->create();
 
-        $leftOut = $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id);
+        $result = $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id);
 
-        $this->assertSame(['surveys'], $leftOut);
+        $this->assertSame(['surveys'], $result->inactiveModules);
         $this->assertNotNull($user->refresh()->anonymized_at, 'Warned, never blocked.');
     }
 
-    public function test_the_panel_warns_about_modules_that_keep_their_data(): void
+    public function test_the_panel_warns_before_and_after_about_modules_that_keep_their_data(): void
+    {
+        ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'installed_at' => now()]);
+        $user = $this->deactivatedAccountInThePanel();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->mountAction('anonymize')
+            ->assertMountedActionModalSee([__('filament.users.actions.anonymizeModal.inactiveModules', ['modules' => 'surveys']), 'Reactívalos antes'])
+            ->callMountedAction()
+            ->assertNotified(Notification::make()
+                ->title(__('filament.users.actions.anonymized'))
+                ->body(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => 'surveys']))
+                ->warning()
+                ->persistent());
+
+        $this->assertNotNull($user->refresh()->anonymized_at);
+    }
+
+    public function test_the_users_table_warns_before_too_also_when_the_person_has_content(): void
+    {
+        ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'installed_at' => now()]);
+        $user = $this->deactivatedAccountInThePanel();
+        ArticleModel::factory()->create(['author_id' => $user->id]);
+
+        Livewire::test(ListUsers::class)
+            ->filterTable('trashed', true)
+            ->mountAction(TestAction::make('anonymize')->table($user))
+            ->assertMountedActionModalSee(__('filament.users.actions.anonymizeModal.inactiveModules', ['modules' => 'surveys']));
+    }
+
+    public function test_the_dialog_says_when_the_modules_cannot_be_read(): void
+    {
+        $modules = Mockery::mock(InactiveModulesInterface::class);
+        $modules->shouldReceive('names')->andThrow(new RuntimeException('unreadable'));
+        $this->app->instance(InactiveModulesInterface::class, $modules);
+        $user = $this->deactivatedAccountInThePanel();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->mountAction('anonymize')
+            ->assertMountedActionModalSee(__('filament.users.actions.anonymizeModal.modulesUnreadable'));
+    }
+
+    public function test_the_panel_says_when_the_stored_address_could_not_be_read_without_showing_it(): void
+    {
+        $user = $this->deactivatedAccountInThePanel();
+        DB::table('users')->where('id', $user->id)->update(['email' => 'unreadable-address']);
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize')
+            ->assertNotified(Notification::make()
+                ->title(__('filament.users.actions.anonymized'))
+                ->body(__('filament.users.actions.anonymizedWithUnreadableAddress'))
+                ->warning()
+                ->persistent());
+
+        $this->assertNotNull($user->refresh()->anonymized_at);
+    }
+
+    private function deactivatedAccountInThePanel(): UserModel
     {
         Filament::setCurrentPanel('admin');
         app()->setLocale('es');
-        ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'installed_at' => now()]);
         $this->actingAs(UserModel::factory()->admin()->create());
         $user = UserModel::factory()->create();
         $user->delete();
 
-        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
-            ->callAction('anonymize')
-            ->assertNotified(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => 'surveys']));
-
-        $this->assertNotNull($user->refresh()->anonymized_at);
+        return $user;
     }
 
     /**
