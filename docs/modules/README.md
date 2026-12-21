@@ -563,6 +563,8 @@ $isMember = $this->associationMembership->isAssociationMember($user);
 
 `roleName()` returns the configured role name (for queries such as "users with the role") and `null` when the setting holds a role that cannot be used; handle `null` as "nobody".
 
+**How many association members there are** (core ≥ the release with #1017): never count the role's holders yourself. Ask `AssociationMemberCountInterface::current()`, which answers the members register's figure when a module keeps one and the holders of the association member role otherwise, says which, answers «not configured» rather than a 0, and throws `AssociationMemberCountUnavailableException` when it cannot tell (hide the figure then). See [Association member count](./association-member-count.md).
+
 **Granting permissions to roles from a migration.** Use `RolePermissionGrantsInterface` (core ≥ the release with #200) and never write `role_permission` yourself: the grant then leaves an entry in the role history (`role_updated` with the permissions added, plus who and from where) and invalidates the authorization cache, like a change made in the role editor. It only adds (nothing a role holds is taken away, and only the permissions it did not have are logged), creates a permission row that does not exist yet from its definition (the row may be missing when the migration runs: when the module is enabled for the first time, on a ZIP update, and on cores before the release with #184) and leaves an existing row as it is. When no role gets the grant, nothing is written.
 
 ```php
