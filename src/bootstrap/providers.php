@@ -18,6 +18,7 @@ use App\Providers\MailPreferencesServiceProvider;
 use App\Providers\MediaServiceProvider;
 use App\Providers\MessagingServiceProvider;
 use App\Providers\PaymentsServiceProvider;
+use App\Providers\PeriodActivitiesServiceProvider;
 use App\Providers\PersonalDataServiceProvider;
 use App\Providers\ProfilesServiceProvider;
 use App\Providers\ProposalsServiceProvider;
@@ -48,6 +49,7 @@ return [
     MediaServiceProvider::class,
     MessagingServiceProvider::class,
     PaymentsServiceProvider::class,
+    PeriodActivitiesServiceProvider::class,
     PersonalDataServiceProvider::class,
     ProfilesServiceProvider::class,
     ProposalsServiceProvider::class,

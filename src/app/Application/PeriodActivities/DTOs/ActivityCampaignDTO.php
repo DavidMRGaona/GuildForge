@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\PeriodActivities\DTOs;
+
+use App\Domain\Activity\ActivityIdentifierRule;
+use InvalidArgumentException;
+
+/**
+ * The campaign a session belongs to, so its sessions can be grouped (core#1021): a stable id, which
+ * is what consumers compare, and its title, which they show.
+ */
+final readonly class ActivityCampaignDTO
+{
+    public string $id;
+
+    public string $title;
+
+    /**
+     * @throws InvalidArgumentException when the id is not stable (a record's own id, never a name) or the title is blank
+     */
+    public function __construct(string $id, string $title)
+    {
+        $this->id = ActivityIdentifierRule::stableId($id) ?? throw new InvalidArgumentException('The campaign of an activity needs a stable id.');
+        $this->title = trim($title);
+
+        if ($this->title === '') {
+            throw new InvalidArgumentException('The campaign of an activity needs a title.');
+        }
+    }
+}

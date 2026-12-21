@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\PeriodActivities\Sources;
+
+use App\Application\PeriodActivities\Contracts\PeriodActivitySourceInterface;
+use App\Application\PeriodActivities\DTOs\ActivityAttendanceDTO;
+use App\Application\PeriodActivities\DTOs\ActivityPriceDTO;
+use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
+use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\PeriodActivities\PeriodActivityAccess;
+use App\Domain\PeriodActivities\PeriodActivityKind;
+use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
+use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
+
+/**
+ * The site's published events (core#1021). A published event is a public page, so its access is open.
+ *
+ * Who attended is unknown here: people take part through modules, and EventParticipantsInterface
+ * (core#1004) joins them without repeating anybody. The volunteers are unknown too, since an event
+ * does not record who organizes it.
+ */
+final readonly class EventPeriodActivitySource implements PeriodActivitySourceInterface
+{
+    public const string TYPE = 'core.event';
+
+    public function __construct(
+        private TimezoneServiceInterface $timezone,
+    ) {}
+
+    public function type(): string
+    {
+        return self::TYPE;
+    }
+
+    public function label(): string
+    {
+        return __('period_activities.event.label');
+    }
+
+    public function activities(ActivityPeriod $period): array
+    {
+        $events = EventModel::query()
+            ->where('is_published', true)
+            ->where('start_date', '>=', $this->timezone->toStorage($period->start))
+            ->where('start_date', '<', $this->timezone->toStorage($period->end))
+            ->orderedByStart()
+            ->get(['id', 'title', 'start_date', 'end_date', 'location', 'member_price', 'non_member_price']);
+
+        return array_values($events->map(static fn (EventModel $event): PeriodActivityDTO => new PeriodActivityDTO(
+            id: (string) $event->id,
+            kind: PeriodActivityKind::Event,
+            title: $event->title,
+            startsAt: $event->start_date->toDateTimeImmutable(),
+            endsAt: $event->end_date->toDateTimeImmutable(),
+            attendance: ActivityAttendanceDTO::unknown(),
+            volunteers: null,
+            place: $event->location,
+            price: self::price($event->member_price, $event->non_member_price),
+            access: PeriodActivityAccess::Open,
+        ))->all());
+    }
+
+    /**
+     * Without any price an event is free, as its page and Event::isFree() say. With a price only for
+     * the rest, members pay nothing; with one only for members, nobody says what the rest pay.
+     */
+    private static function price(?string $member, ?string $nonMember): ActivityPriceDTO
+    {
+        return match (true) {
+            $member === null && $nonMember === null => ActivityPriceDTO::free(),
+            $member === null => new ActivityPriceDTO(0, self::cents($nonMember)),
+            default => new ActivityPriceDTO(self::cents($member), $nonMember === null ? null : self::cents($nonMember)),
+        };
+    }
+
+    /** From the decimal the column keeps (`19.99`) */
+    private static function cents(string $price): int
+    {
+        return (int) round(((float) $price) * 100);
+    }
+}
