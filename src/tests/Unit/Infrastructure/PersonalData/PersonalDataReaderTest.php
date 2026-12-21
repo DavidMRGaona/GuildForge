@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Infrastructure\PersonalData;
 
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
@@ -36,6 +37,9 @@ final class PersonalDataReaderTest extends TestCase
 
     private PersonalDataReader $reader;
 
+    /** @var \ArrayObject<string, mixed> */
+    private \ArrayObject $inactiveModules;
+
     private int $bindings = 0;
 
     protected function setUp(): void
@@ -44,7 +48,8 @@ final class PersonalDataReaderTest extends TestCase
 
         $cache = new Repository(new ArrayStore);
         $this->registry = new PersonalDataSourceRegistry($this->app, $cache);
-        $this->reader = new PersonalDataReader($this->registry, $this->app, $cache);
+        $this->inactiveModules = new \ArrayObject(['names' => [], 'fails' => false]);
+        $this->reader = new PersonalDataReader($this->registry, $this->app, $this->inactiveModules(), $cache);
     }
 
     public function test_the_reader_is_scoped(): void
@@ -195,6 +200,31 @@ final class PersonalDataReaderTest extends TestCase
         $this->assertDatabaseMissing('settings', ['key' => 'personal_data_probe']);
     }
 
+    public function test_what_earlier_sources_wrote_is_rolled_back_when_a_later_one_fails(): void
+    {
+        // Erased in key order before the failing one, and the account last: both writers run first
+        $this->register(new FakePersonalDataSource('core.aa-writer', erase: static function (): PersonalDataErasureDTO {
+            DB::table('settings')->insert(['id' => (string) Str::uuid(), 'key' => 'personal_data_probe_core', 'value' => 'erased']);
+
+            return PersonalDataErasureDTO::erased();
+        }));
+        $this->register(new FakePersonalDataSource('events-module.guests', erase: static function (): PersonalDataErasureDTO {
+            DB::table('settings')->insert(['id' => (string) Str::uuid(), 'key' => 'personal_data_probe_module', 'value' => 'erased']);
+
+            return PersonalDataErasureDTO::anonymized();
+        }), 'events-module');
+        $account = new FakePersonalDataSource('core.account');
+        $this->register($account);
+        $this->register(new FakePersonalDataSource('forum.posts', erase: static fn (): never => throw new RuntimeException('down')), 'forum');
+
+        $result = $this->reader->eraseFor(PersonalDataSubject::forAccount(self::USER_ID));
+
+        $this->assertSame(['forum.posts'], $result->failedSources);
+        $this->assertDatabaseMissing('settings', ['key' => 'personal_data_probe_core']);
+        $this->assertDatabaseMissing('settings', ['key' => 'personal_data_probe_module']);
+        $this->assertSame([], $account->erased, 'The account is never reached once a source failed.');
+    }
+
     public function test_an_erasure_inside_a_transaction_rolls_back_only_its_own_writes(): void
     {
         $this->register(new FakePersonalDataSource('core.account', erase: static function (): PersonalDataErasureDTO {
@@ -224,6 +254,130 @@ final class PersonalDataReaderTest extends TestCase
 
         $this->assertSame(['broken-personal-data-source'], $result->failedSources);
         $this->assertSame([], $account->erased, 'No source is asked while one is missing.');
+    }
+
+    public function test_a_source_failing_only_once_still_fails_every_call_over_all_sources(): void
+    {
+        // Fails the first time it is built and works afterwards: one lookup must answer for both
+        // what is offered and what is not, or it would be left out of an answer read as whole
+        foreach (['describe', 'exportFor', 'eraseFor'] as $call) {
+            $state = new \ArrayObject(['builds' => 0]);
+            $registry = new PersonalDataSourceRegistry($this->app, new Repository(new ArrayStore));
+            $reader = new PersonalDataReader($registry, $this->app, $this->inactiveModules(), new Repository(new ArrayStore));
+            $id = 'flaky-personal-data-source-'.$call;
+            $this->app->bind($id, static function () use ($state): FakePersonalDataSource {
+                if (++$state['builds'] === 1) {
+                    throw new RuntimeException('passing failure');
+                }
+
+                return new FakePersonalDataSource('forum.posts');
+            });
+            $registry->register($id, 'forum');
+
+            $result = match ($call) {
+                'describe' => $reader->describe(),
+                'exportFor' => $reader->exportFor(PersonalDataSubject::forAccount(self::USER_ID)),
+                'eraseFor' => $reader->eraseFor(PersonalDataSubject::forAccount(self::USER_ID)),
+            };
+
+            $this->assertFalse($result->isRead(), "{$call}() must fail while a source failed in its lookup.");
+            $this->assertSame([$id], $result->failedSources);
+        }
+    }
+
+    public function test_one_source_is_failed_while_another_cannot_be_offered(): void
+    {
+        $this->register(new FakePersonalDataSource('forum.posts', export: static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['a' => 'b'], [])), 'forum');
+        $this->register(new FakePersonalDataSource('game-tables.participants'), 'game-tables');
+        $this->register(new FakePersonalDataSource('game-tables.participants'), 'game-tables');
+
+        $this->assertSame(PersonalDataReadOutcome::Failed, $this->reader->exportFrom('forum.posts', PersonalDataSubject::forAccount(self::USER_ID))->outcome);
+    }
+
+    public function test_a_source_whose_key_throws_fails_without_the_reader_throwing(): void
+    {
+        $state = new \ArrayObject(['calls' => 0]);
+        $source = new class($state) extends FakePersonalDataSource
+        {
+            /**
+             * @param  \ArrayObject<string, int>  $state
+             */
+            public function __construct(private readonly \ArrayObject $state)
+            {
+                parent::__construct('forum.posts');
+            }
+
+            public function key(): string
+            {
+                // The registry reads it once; the reader's own read throws
+                if (++$this->state['calls'] > 1) {
+                    throw new RuntimeException('key gone');
+                }
+
+                return 'forum.posts';
+            }
+        };
+        $this->register($source, 'forum');
+
+        $result = $this->reader->exportFor(PersonalDataSubject::forAccount(self::USER_ID));
+
+        $this->assertSame(['forum.posts'], $result->failedSources);
+    }
+
+    public function test_installed_modules_that_are_not_running_are_named_in_every_answer(): void
+    {
+        $this->inactiveModules['names'] = ['surveys', 'tournaments'];
+        $account = new FakePersonalDataSource('core.account');
+        $this->register($account);
+        $subject = PersonalDataSubject::forAccount(self::USER_ID);
+
+        $description = $this->reader->describe();
+        $export = $this->reader->exportFor($subject);
+        $erasure = $this->reader->eraseFor($subject);
+
+        // Warned, never blocked: what is running is read and erased
+        $this->assertTrue($description->isRead());
+        $this->assertTrue($export->isRead());
+        $this->assertTrue($erasure->isRead());
+        $this->assertCount(1, $account->erased);
+        $this->assertSame(['surveys', 'tournaments'], $description->inactiveModules);
+        $this->assertSame(['surveys', 'tournaments'], $export->inactiveModules);
+        $this->assertSame(['surveys', 'tournaments'], $erasure->inactiveModules);
+    }
+
+    public function test_without_the_list_of_modules_nothing_looks_complete(): void
+    {
+        $this->inactiveModules['fails'] = true;
+        $account = new FakePersonalDataSource('core.account');
+        $this->register($account);
+        $subject = PersonalDataSubject::forAccount(self::USER_ID);
+
+        $this->assertSame(['modules'], $this->reader->describe()->failedSources);
+        $this->assertSame(['modules'], $this->reader->exportFor($subject)->failedSources);
+        $this->assertSame(['modules'], $this->reader->eraseFor($subject)->failedSources);
+        $this->assertSame([], $account->erased);
+    }
+
+    private function inactiveModules(): InactiveModulesInterface
+    {
+        $state = $this->inactiveModules;
+
+        return new readonly class($state) implements InactiveModulesInterface
+        {
+            /**
+             * @param  \ArrayObject<string, mixed>  $state
+             */
+            public function __construct(private \ArrayObject $state) {}
+
+            public function names(): array
+            {
+                if ($this->state['fails'] === true) {
+                    throw new RuntimeException('modules table unreadable');
+                }
+
+                return $this->state['names'];
+            }
+        };
     }
 
     private function register(FakePersonalDataSource $source, ?string $module = null): void

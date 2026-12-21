@@ -35,7 +35,7 @@ final readonly class PersonalDataErasureDTO
     }
 
     /**
-     * @param  DateTimeInterface  $until  the day it will be erased; only its date counts
+     * @param  DateTimeInterface  $until  the day it will be erased, still to come; only its date counts
      */
     public static function retainedByLaw(DateTimeInterface $until, string $reason): self
     {
@@ -43,6 +43,13 @@ final readonly class PersonalDataErasureDTO
             throw new InvalidArgumentException('Data retained by law needs a reason of at most '.self::MAX_REASON_LENGTH.' characters.');
         }
 
-        return new self(PersonalDataErasureOutcome::RetainedByLaw, CarbonImmutable::instance($until)->startOfDay(), $reason);
+        $day = CarbonImmutable::instance($until)->startOfDay();
+
+        // A retention that already ended keeps nothing: what it covered must be erased now
+        if (! $day->isAfter(CarbonImmutable::today($day->getTimezone()))) {
+            throw new InvalidArgumentException('Data retained by law needs a day still to come.');
+        }
+
+        return new self(PersonalDataErasureOutcome::RetainedByLaw, $day, $reason);
     }
 }

@@ -132,7 +132,7 @@ return [
             'label' => 'Mensajes privados',
             'record' => 'Mensaje',
             'categories' => [
-                'messages' => 'Mensajes privados que has escrito',
+                'messages' => 'Mensajes privados que has escrito, quién puede escribirte, a quién has bloqueado y tus denuncias',
                 'messages_purpose' => 'Hacerlos llegar a las personas a las que escribes',
             ],
             'fields' => [
@@ -140,6 +140,20 @@ return [
                 'body' => 'Texto',
                 'created_at' => 'Escrito el',
                 'untitled' => 'Sin título',
+                'who_can_write' => 'Quién puede escribirte',
+                'person' => 'Persona',
+                'blocked_at' => 'Bloqueada el',
+                'reason' => 'Motivo',
+                'note' => 'Tu nota',
+                'reported_at' => 'Denunciado el',
+            ],
+            'preference_record' => 'Quién puede escribirte',
+            'block_record' => 'Persona bloqueada',
+            'report_record' => 'Mensaje que denunciaste',
+            'who_can_write' => [
+                'anyone' => 'Cualquiera',
+                'association_members' => 'Solo socios y socias',
+                'nobody' => 'Nadie',
             ],
         ],
         'proposals' => [
@@ -180,7 +194,10 @@ return [
                 'started_at' => 'Empezó el',
                 'ended_at' => 'Terminó el',
                 'ended_reason' => 'Motivo del final',
+                'ip' => 'Dirección IP',
+                'user_agent' => 'Navegador',
             ],
+            'performed_record' => 'Impersonación que hiciste',
             'modes' => [
                 'read_only' => 'Solo mirar',
                 'simulate' => 'Ejecutar y deshacer',

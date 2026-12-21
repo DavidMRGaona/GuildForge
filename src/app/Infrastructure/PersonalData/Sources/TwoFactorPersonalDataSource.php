@@ -9,7 +9,9 @@ use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserTwoFactorModel;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Two-factor authentication (core#1055, core#768): whether it is on, since when and how many
@@ -60,9 +62,16 @@ final class TwoFactorPersonalDataSource extends AccountScopedPersonalDataSource
         );
     }
 
+    /**
+     * The `users` row is locked first, then `user_two_factor`, in the order every two-factor change
+     * takes them (core#768), so an erasure never deadlocks with one.
+     */
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO
     {
-        UserTwoFactorModel::query()->where('user_id', $userId)->delete();
+        DB::transaction(static function () use ($userId): void {
+            UserModel::query()->withTrashed()->whereKey($userId)->lockForUpdate()->first();
+            UserTwoFactorModel::query()->where('user_id', $userId)->delete();
+        });
 
         return PersonalDataErasureDTO::erased();
     }

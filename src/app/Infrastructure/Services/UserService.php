@@ -21,6 +21,8 @@ use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 
 /**
  * Accounts as the panel manages them. Anonymizing erases the person from every personal data source
@@ -50,7 +52,7 @@ final readonly class UserService implements UserServiceInterface
         return $this->authService->can($userModel, 'admin.access');
     }
 
-    public function anonymize(string $userId): void
+    public function anonymize(string $userId): array
     {
         $userModel = $this->userModelQuery->findModelByIdWithTrashed(UserId::fromString($userId));
 
@@ -60,12 +62,12 @@ final readonly class UserService implements UserServiceInterface
 
         $subject = $this->subjectOf($userModel, $userId);
 
-        DB::transaction(function () use ($userModel, $userId, $subject): void {
-            $this->forgetAccount($userModel, $userId, $subject);
-        });
+        $inactiveModules = DB::transaction(fn (): array => $this->forgetAccount($userModel, $userId, $subject));
 
         $this->authService->invalidateCacheFor($userModel);
         $this->announceAnonymized((string) $userModel->id);
+
+        return $inactiveModules;
     }
 
     public function isAdmin(string $userId): bool
@@ -86,7 +88,7 @@ final readonly class UserService implements UserServiceInterface
         ];
     }
 
-    public function anonymizeWithContentTransfer(AnonymizeUserDTO $dto): void
+    public function anonymizeWithContentTransfer(AnonymizeUserDTO $dto): array
     {
         $userModel = $this->userModelQuery->findModelByIdWithTrashed(UserId::fromString($dto->userId));
 
@@ -96,7 +98,7 @@ final readonly class UserService implements UserServiceInterface
 
         $subject = $this->subjectOf($userModel, $dto->userId);
 
-        DB::transaction(function () use ($dto, $userModel, $subject): void {
+        $inactiveModules = DB::transaction(function () use ($dto, $userModel, $subject): array {
             // Before any transfer, which would hand them to somebody else: unpublished proposals
             // go, what was published stays (core#570)
             $this->proposals->deleteUnpublishedOf($dto->userId);
@@ -105,19 +107,23 @@ final readonly class UserService implements UserServiceInterface
                 $this->transferUserContent($dto->userId, $dto->transferToUserId);
             }
 
-            $this->forgetAccount($userModel, $dto->userId, $subject);
+            return $this->forgetAccount($userModel, $dto->userId, $subject);
         });
 
         $this->authService->invalidateCacheFor($userModel);
         $this->announceAnonymized((string) $userModel->id);
+
+        return $inactiveModules;
     }
 
     /**
-     * In the caller's transaction. The roles go first: the account row is the last source erased
-     * and its update deletes the old avatar right away, so a failed history write must stop the
-     * anonymization while the image still exists.
+     * In the caller's transaction, roles first: a failed history write stops the anonymization
+     * before any source runs. The account row is the last source erased; its picture is deleted
+     * once everything commits. Returns the installed modules not running now, which keep their data.
+     *
+     * @return list<string>
      */
-    private function forgetAccount(UserModel $userModel, string $userId, PersonalDataSubject $subject): void
+    private function forgetAccount(UserModel $userModel, string $userId, PersonalDataSubject $subject): array
     {
         $this->removeEveryRole($userModel);
         // The personal calendar address would still tell what the person attends
@@ -129,6 +135,8 @@ final readonly class UserService implements UserServiceInterface
         if (! $result->isRead()) {
             throw PersonalDataErasureFailedException::forSources($result->failedSources);
         }
+
+        return $result->inactiveModules;
     }
 
     /**
@@ -139,7 +147,14 @@ final readonly class UserService implements UserServiceInterface
     {
         $verified = $userModel->email_verified_at !== null && $userModel->anonymized_at === null;
 
-        return PersonalDataSubject::forAccount($userId, $verified ? $userModel->email : null);
+        try {
+            return PersonalDataSubject::forAccount($userId, $verified ? $userModel->email : null);
+        } catch (InvalidArgumentException) {
+            // A stored address that cannot be read never stops an anonymization: the id alone
+            Log::warning('The address of an account being anonymized cannot be read; it is erased by its id alone.', ['user_id' => $userId]);
+
+            return PersonalDataSubject::forAccount($userId);
+        }
     }
 
     /**

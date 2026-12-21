@@ -132,7 +132,7 @@ return [
             'label' => 'Private messages',
             'record' => 'Message',
             'categories' => [
-                'messages' => 'Private messages you wrote',
+                'messages' => 'Private messages you wrote, who may write to you, whom you blocked and your reports',
                 'messages_purpose' => 'Delivering them to the people you write to',
             ],
             'fields' => [
@@ -140,6 +140,20 @@ return [
                 'body' => 'Text',
                 'created_at' => 'Written on',
                 'untitled' => 'Untitled',
+                'who_can_write' => 'Who may write to you',
+                'person' => 'Person',
+                'blocked_at' => 'Blocked on',
+                'reason' => 'Reason',
+                'note' => 'Your note',
+                'reported_at' => 'Reported on',
+            ],
+            'preference_record' => 'Who may write to you',
+            'block_record' => 'Blocked person',
+            'report_record' => 'Message you reported',
+            'who_can_write' => [
+                'anyone' => 'Anybody',
+                'association_members' => 'Association members only',
+                'nobody' => 'Nobody',
             ],
         ],
         'proposals' => [
@@ -180,7 +194,10 @@ return [
                 'started_at' => 'Started on',
                 'ended_at' => 'Ended on',
                 'ended_reason' => 'Why it ended',
+                'ip' => 'IP address',
+                'user_agent' => 'Browser',
             ],
+            'performed_record' => 'Impersonation you did',
             'modes' => [
                 'read_only' => 'Only looking',
                 'simulate' => 'Run and undo',

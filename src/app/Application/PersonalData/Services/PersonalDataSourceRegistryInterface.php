@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\PersonalData\Services;
 
 use App\Application\PersonalData\DTOs\PersonalDataSourceRegistrationDTO;
+use App\Application\PersonalData\DTOs\PersonalDataSourceSetDTO;
 
 /**
  * The personal data sources the core and the enabled modules offer (core#1055). A singleton filled
@@ -31,6 +32,12 @@ interface PersonalDataSourceRegistryInterface
     public function unregisterModule(string $module): void;
 
     /**
+     * One lookup: the sources offered now and what is registered but cannot be offered. What reads
+     * every source uses this, never all() and unavailable() apart.
+     */
+    public function resolve(): PersonalDataSourceSetDTO;
+
+    /**
      * The sources offered now, sorted by key.
      *
      * @return list<PersonalDataSourceRegistrationDTO>
@@ -40,7 +47,7 @@ interface PersonalDataSourceRegistryInterface
     public function find(string $key): ?PersonalDataSourceRegistrationDTO;
 
     /**
-     * What is registered but not offered after the latest lookup: the keys of duplicated sources and
+     * What is registered but not offered, in a lookup of its own: the keys of duplicated sources and
      * the classes of the rest (refused, or failing to build). Sorted; empty when every registered
      * class is offered.
      *

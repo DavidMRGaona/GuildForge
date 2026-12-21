@@ -28,7 +28,7 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 | `PersonalDataExportDTO` | `App\Application\PersonalData\DTOs` | `data` (for the JSON file) and `records` (for the readable page); `nothing()`, `isEmpty()` |
 | `PersonalDataRecordDTO` | same | `title` and `fields` (label → text, in order) |
 | `PersonalDataErasureDTO` | same | `erased()`, `anonymized()` or `retainedByLaw($until, $reason)` |
-| `PersonalDataSourceRegistryInterface` | `App\Application\PersonalData\Services` | The registered sources as classes: `all()`, `find($key)`, `unavailable()` |
+| `PersonalDataSourceRegistryInterface` | `App\Application\PersonalData\Services` | The registered sources as classes: `resolve()` (offered and unavailable from one lookup), `all()`, `find($key)`, `unavailable()` |
 | `PersonalDataReaderInterface` | same | How consumers read sources: `describe()`, `exportFor($subject)`, `exportFrom($key, $subject)`, `eraseFor($subject)`; never throws, fails closed |
 | `PersonalDataErasureFailedException` | `App\Domain\PersonalData\Exceptions` | Thrown by the anonymizers when the reader could not erase: `failedSources` (keys or classes, never the person) |
 
@@ -39,9 +39,27 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 - `PersonalDataSubject::forAccount($userId, $verifiedEmail)`: the account's UUID, read in lower case, and its email **only when it is verified** (a link sent to it was followed). An account whose email is not verified carries no email, and then it covers its id only. The reason: anybody can register with somebody else's address; until they prove it is theirs, the data a module kept under that address (a guest sign-up from before the account existed) belongs to whoever owns the address, not to the account. The core builds account subjects this way; never build one with an unverified address.
 - `PersonalDataSubject::forEmail($email)`: an address with no account (a guest, an external contact), trimmed and in lower case.
 
+Any address the site's own `email` rule accepted (an international domain, a host with no dot, a quoted local part) is a valid subject: the value object only checks that there is something on both sides of the last `@` and no control characters, so no stored address can stop an account from being anonymized (the anonymizers fall back to the id alone if one ever cannot be read).
+
 A source matches **an account subject** by its id and, when `email()` is not null, by that address too (rows a guest left before registering). It matches **an email subject** by the stored address alone. Compare stored addresses without case or surrounding spaces: `$subject->matchesEmail($stored)` in PHP, `LOWER(TRIM(column)) = ?` with `$subject->email()` in a query.
 
-The email is personal data itself: never put `$subject->email()` in a log, an exception message or a cache key. `PersonalDataSubject` hides it when dumped and can be serialized into a queued job.
+The email is personal data itself: never put `$subject->email()` in a log, an exception message or a cache key. `PersonalDataSubject` hides it when dumped and **refuses to be serialized** (`LogicException`), so it never lands in clear in `jobs.payload` or `failed_jobs`. A queued job keeps the account id and the address as strings, implements `ShouldBeEncrypted` (the queue then stores the whole job encrypted, failed jobs included) and builds the subject again in `handle()`:
+
+```php
+final class ExportPersonalDataJob implements ShouldBeEncrypted, ShouldQueue
+{
+    public function __construct(
+        public readonly string $userId,
+        #[\SensitiveParameter] public readonly ?string $verifiedEmail,
+    ) {}
+
+    public function handle(PersonalDataReaderInterface $reader): void
+    {
+        $subject = PersonalDataSubject::forAccount($this->userId, $this->verifiedEmail);
+        // ...
+    }
+}
+```
 
 ## Offering a source
 
@@ -97,14 +115,15 @@ Hand over what the person gave or what is about them. Never secrets (passwords, 
 
 - `PersonalDataErasureDTO::erased()`: the rows are gone. Also the answer when there was nothing.
 - `PersonalDataErasureDTO::anonymized()`: rows stay (results, places, answers, counts) but nothing in them names the person: names replaced by «Invitado/a» or the site's anonymous name, emails, phones and free text emptied, the account id taken away. Afterwards `exportFor()` may still find rows of an account subject, but nothing in them names the person.
-- `PersonalDataErasureDTO::retainedByLaw($until, $reason)`: a law makes the source keep some of it (the members' register, art. 32 LOPDGDD) until a date, for a translated reason the person is told. Everything not covered by that law is erased or anonymized all the same.
+- `PersonalDataErasureDTO::retainedByLaw($until, $reason)`: a law makes the source keep some of it (the members' register, art. 32 LOPDGDD) until a day still to come, for a translated reason the person is told. A day that has already come is refused: once the period ends, the data is erased. Everything not covered by that law is erased or anonymized all the same.
 
 Rules:
 
 - **Everything `exportFor()` hands over is erased or anonymized**, unless retained by law.
 - **Database only, in the caller's transaction.** The reader runs every source in one transaction; the anonymizers run it inside theirs. Anything outside the database (a mailing provider, a file store) waits for the commit: `DB::afterCommit()` or a queued job with `afterCommit`. Never call an external service from `eraseFor()`: a later source may fail and roll everything back.
 - **Idempotent.** Calling it twice is harmless and gives the same kind of answer.
-- **Files** (pictures, uploads) are released through `MediaFileReleaserInterface` or `PrivateFileStoreInterface::release()`, which wait for the commit.
+- **Files** (pictures, uploads) are released through `MediaFileReleaserInterface` or `PrivateFileStoreInterface::release()`, which wait for the commit. Never let a model event delete a file inside `eraseFor()`: `core.account` takes the avatar away without the model's events and deletes the file with `DB::afterCommit()`.
+- **Lock order**: when an erasure touches rows other code locks together, take them in the same order (two-factor: `users` first, then `user_two_factor`).
 - A source never anonymizes the account itself: the core's `core.account` source does, and the reader runs it after every other source, so they all still find the account as it was.
 
 ## Reading sources
@@ -115,22 +134,24 @@ Consumers (the anonymizers, «Descargar mis datos», the panel's personal data p
 |---|---|
 | `describe()` | `PersonalDataDescriptionsResultDTO`: every source with its key, label, owner and categories |
 | `exportFor($subject)` | `PersonalDataExportsResultDTO`: every source's export, empty ones included, sorted by key |
-| `exportFrom($key, $subject)` | `PersonalDataSourceExportResultDTO`: one source; `Missing` when no module registers the key |
+| `exportFrom($key, $subject)` | `PersonalDataSourceExportResultDTO`: one source; `Missing` when no module registers the key; `Failed` while anything registered cannot be offered |
 | `eraseFor($subject)` | `PersonalDataErasuresResultDTO`: what every source did, all or nothing in the database |
 
-Each result has an `outcome` (`PersonalDataReadOutcome`: `Read`, `Missing`, `Failed`) and `isRead()`. A failed result carries nothing of the person and names the failing sources in `failedSources`.
+Each result has an `outcome` (`PersonalDataReadOutcome`: `Read`, `Missing`, `Failed`) and `isRead()`. A failed result carries nothing of the person and names the failing sources in `failedSources`. The results over every source also carry `inactiveModules`: installed modules not running now, whose data the answer does not cover (see [Failing closed](#failing-closed)).
 
-`UserService::anonymize()` and `anonymizeWithContentTransfer()` call `eraseFor()` inside their transaction; when it fails they throw `PersonalDataErasureFailedException` and nothing is anonymized.
+`UserService::anonymize()` and `anonymizeWithContentTransfer()` call `eraseFor()` inside their transaction; when it fails they throw `PersonalDataErasureFailedException` and nothing is anonymized. They return the installed modules that are not running, which keep their data.
 
 ## Failing closed
 
-A call over every source answers only when **every** registered source answered. Never a partial export that looks complete, never an erasure that stops half way:
+A call over every source answers only when **every** registered source answered. Never a partial export that looks complete, never an erasure that stops half way. The reader takes what is offered and what is not from **one** lookup of the registry (`resolve()`): a class that fails to build is tried again on the next lookup, so asking twice could leave it out of both.
 
 - A class registered by a module that is not a `PersonalDataSourceInterface`, has an invalid key or one that does not start with its module, shares its key with another source, or cannot be built makes **every** export and erasure fail, anonymization from the panel included, until it is fixed. The registry lists them in `unavailable()` and warns once a day (`personal_data:warned:`).
 - A source that throws, or returns something the DTOs refuse, fails the call it was part of; an erasure rolls back what every source wrote.
 - The panel says which sources fail when it cannot anonymize: «No se ha anonimizado nada: estas fuentes de datos personales fallan…» with their keys (or classes, when no key could be read). The log has the detail: key, module, class, reason and the exception's class, never its message and never the person.
 
 So a module's CI must run the contract tests before a release: a broken source blocks every site that installs it.
+
+**Installed modules that are not running.** A module that is installed but disabled, or enabled but refused as incompatible with this core, does not register its source, yet its tables still hold personal data. It never blocks anything: every answer of the reader (`describe()`, `exportFor()`, `eraseFor()`) names those modules in `inactiveModules` (module names only, from `InactiveModulesInterface`), so no answer looks complete without saying what was left out. If the installed modules cannot be read, every call fails (`failedSources` holds `modules`). Consumers must show the list: an export says it does not include those modules, an erasure says they keep their data until they run again and the erasure is repeated. `UserService::anonymize()` and `anonymizeWithContentTransfer()` return the list, and the panel warns with it after anonymizing («Usuario anonimizado, salvo en estos módulos…»).
 
 ## Testing
 
@@ -164,28 +185,31 @@ final class ParticipantsPersonalDataSourceTest extends PersonalDataSourceTestCas
 }
 ```
 
-Account subjects come with an account of the person (name, public name and verified address are the person's), built by `personalDataAccountSubject()`. The common tests check that:
+Account subjects come with an account of the person (name, public name and verified address are the person's), built by `personalDataAccountSubject()`. `PersonalDataPerson::$email` is written as a person may type it, with capitals and spaces around: store it as it comes, so a source that compares addresses with case or spaces (a plain `where`) fails. The common tests check that:
 
+- `personalDataTables()` is not empty and its tables exist, and what `seedPersonalData()` stored shows up in them (a name, the address, the phone or the account id): a seed that writes elsewhere fails instead of passing an empty scan;
 - the key starts with the module, the source is registered and the core reads it;
 - `describe()` returns categories;
 - the export of a seeded person holds data and records and encodes as JSON, and never holds anything of another person;
-- after `eraseFor()` none of the person's first name, last name, email or phone digits is left in any column of `personalDataTables()`, unless the answer is `RetainedByLaw` and the table is in `retainedPersonalDataTables()` (then the date must be in the future and the reason present); an `Erased` source exports nothing afterwards, an `Anonymized` one nothing that names the person; another person's data stays;
+- after `eraseFor()` none of the person's first name, last name, email or phone digits is left in any column of `personalDataTables()`, except the columns listed in `retainedPersonalDataColumns()` (table → columns) when the answer is `RetainedByLaw` (whose date must be in the future and reason present); whole tables cannot be exempted; an `Erased` source exports nothing afterwards, an `Anonymized` one nothing that names the person; another person's data stays;
 - `eraseFor()` can run twice;
 - with `storesDataOfEmailsWithoutAccount()`, the same for an email subject written with other capitals and spaces; without it, an email subject finds nothing and erasing it is harmless.
 
-A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law.
+Columns cast as `encrypted` hold ciphertext, so the scan never finds anything in them: a module that keeps personal data in one checks in its own test that `eraseFor()` empties it.
+
+A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
 
 ## The core's own sources
 
 | Key | What | Erasing |
 |---|---|---|
-| `core.account` | Name, public name, email, pending email, picture, roles | Anonymizes the `users` row (always last) |
+| `core.account` | Name, public name, email, pending email, picture, roles | Anonymizes the `users` row (always last); the picture is deleted after the commit |
 | `core.public-profile` | Address, «Sobre mí», banner, visibility, past addresses | `UserProfileServiceInterface::forget()` |
 | `core.mail-preferences` | Mail choices, pause, lines waiting for the daily digest | Deleted, with digest lines of others that name the account |
 | `core.mail-subject-mutes` | Muted subjects | Deleted |
 | `core.site-notifications` | Notices of the bell and their choices | Deleted, with notices others got because of the account |
 | `core.web-push` | Browsers subscribed (never endpoint or keys) and push choices | Deleted |
-| `core.private-messages` | Private messages the person wrote | `MessagingErasureInterface::forget()` |
+| `core.private-messages` | Private messages the person wrote, who may write to them, whom they blocked (public name) and their reports (reason and note, never the copy) | `MessagingErasureInterface::forget()` |
 | `core.proposals` | Proposed events and articles, notes for the review | Unpublished ones deleted, notes taken away (Anonymized) |
-| `core.impersonations` | When the account was impersonated: dates, mode, how it ended (never who, nor their address or browser) | Kept as the security log, which only names ids (Anonymized) |
-| `core.two-factor` | Whether it is on, since when, recovery codes left (never the secret or the codes) | Deleted |
+| `core.impersonations` | When the account was impersonated: dates, mode, how it ended (never who, nor their address or browser); for an administrator, the impersonations they did with their address and browser (never whom) | Kept as the security log (Anonymized): it names the target by id only; the administrator's address and browser are emptied |
+| `core.two-factor` | Whether it is on, since when, recovery codes left (never the secret or the codes) | Deleted, `users` locked first |

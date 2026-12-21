@@ -52,4 +52,19 @@ final class ImpersonationsPersonalDataSourceTest extends TestCase
         $this->assertStringNotContainsString('Firefox', $export);
         $this->assertStringNotContainsString('impersonator', $export);
     }
+
+    public function test_an_administrator_gets_their_own_and_loses_address_and_browser(): void
+    {
+        $admin = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $target = UserModel::factory()->create(['display_name' => 'Persona impersonada']);
+        DB::table('impersonation_log')->insert(['id' => (string) Str::uuid(), 'impersonator_id' => $admin->userId(), 'target_id' => $target->id, 'mode' => 'simulate', 'started_at' => now()->subHour(), 'ip' => '198.51.100.4', 'user_agent' => 'Safari']);
+
+        $export = $this->personalDataSource()->exportFor($admin);
+        $this->assertSame('198.51.100.4', $export->data['performed'][0]['ip']);
+        $this->assertStringNotContainsString((string) $target->id, (string) json_encode($export), 'Never whom.');
+
+        DB::transaction(fn (): mixed => $this->personalDataSource()->eraseFor($admin));
+
+        $this->assertDatabaseHas('impersonation_log', ['impersonator_id' => $admin->userId(), 'ip' => null, 'user_agent' => null]);
+    }
 }

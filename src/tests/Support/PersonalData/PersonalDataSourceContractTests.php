@@ -14,6 +14,7 @@ use App\Domain\PersonalData\ValueObjects\PersonalDataSourceKey;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * What every personal data source must do (core#1055). Extend PersonalDataSourceTestCase, which
@@ -42,11 +43,14 @@ use Illuminate\Support\Facades\DB;
  *     }
  *
  * The account subjects come with an account of the person (its name, public name and verified
- * address are the person's) and carry its verified address, as the core builds them. After eraseFor()
+ * address are the person's) and carry its verified address, as the core builds them. The person's
+ * address comes with capitals and spaces around: store it as it comes. What is seeded must show up
+ * in personalDataTables() (a name, the address, the phone or the account's id). After eraseFor()
  * none of the person's first name, last name, address or phone digits may be left in any column of
- * personalDataTables(), unless the source answers RetainedByLaw and the table is one of
- * retainedPersonalDataTables(). Another person's data must stay. Test methods start with
- * `test_personal_data_` so they never clash with the class's own.
+ * those tables, except the columns of retainedPersonalDataColumns() when the source answers
+ * RetainedByLaw. Columns cast as `encrypted` hold ciphertext and are not searched: check them in the
+ * module's own test. Another person's data must stay. Test methods start with `test_personal_data_`
+ * so they never clash with the class's own.
  */
 trait PersonalDataSourceContractTests
 {
@@ -77,11 +81,12 @@ trait PersonalDataSourceContractTests
     }
 
     /**
-     * Tables whose rows stay, naming the person, when eraseFor() answers RetainedByLaw.
+     * Columns that keep naming the person when eraseFor() answers RetainedByLaw (the members'
+     * register), table => columns. Every other column of every declared table is still checked.
      *
-     * @return list<string>
+     * @return array<string, list<string>>
      */
-    protected function retainedPersonalDataTables(): array
+    protected function retainedPersonalDataColumns(): array
     {
         return [];
     }
@@ -92,11 +97,11 @@ trait PersonalDataSourceContractTests
         $user = UserModel::factory()->create([
             'name' => $person->name(),
             'display_name' => $person->name(),
-            'email' => $person->email,
+            'email' => $person->normalisedEmail(),
             'email_verified_at' => now(),
         ]);
 
-        return PersonalDataSubject::forAccount((string) $user->id, $person->email);
+        return PersonalDataSubject::forAccount((string) $user->id, $person->normalisedEmail());
     }
 
     public function test_personal_data_source_key_belongs_to_its_owner(): void
@@ -126,6 +131,26 @@ trait PersonalDataSourceContractTests
             $this->app->make(PersonalDataReaderInterface::class)->exportFrom($source->key(), $subject)->isRead(),
             'The core could not read its export: see the warning in the log.',
         );
+    }
+
+    public function test_personal_data_tables_are_declared(): void
+    {
+        $tables = $this->personalDataTables();
+
+        $this->assertNotSame([], $tables, 'Declare every table the source keeps personal data in.');
+
+        foreach ($tables as $table) {
+            $this->assertTrue(Schema::hasTable($table), "Table '{$table}' does not exist.");
+        }
+
+        foreach ($this->retainedPersonalDataColumns() as $table => $columns) {
+            $this->assertContains($table, $tables, "Retained table '{$table}' is not one of personalDataTables().");
+            $this->assertNotSame([], $columns);
+
+            foreach ($columns as $column) {
+                $this->assertTrue(Schema::hasColumn($table, $column), "Retained column '{$table}.{$column}' does not exist.");
+            }
+        }
     }
 
     public function test_personal_data_description_is_valid(): void
@@ -190,8 +215,8 @@ trait PersonalDataSourceContractTests
         }
 
         $person = PersonalDataPerson::make();
-        // Stored with the address written differently: compared without case or spaces
-        $subject = PersonalDataSubject::forEmail(' '.strtoupper($person->email).' ');
+        // Stored as the guest typed it, with capitals and spaces: compared without either
+        $subject = PersonalDataSubject::forEmail($person->email);
         $this->seedPersonalData($subject, $person);
 
         $this->assertExportsSomething($subject);
@@ -214,17 +239,15 @@ trait PersonalDataSourceContractTests
         $otherSubject = $subject->isAccount() ? $this->personalDataAccountSubject($other) : PersonalDataSubject::forEmail($other->email);
         $this->seedPersonalData($otherSubject, $other);
 
+        $this->assertSeededIntoDeclaredTables($subject, $person);
+
         $erasure = $this->erasePersonalData($subject);
         $this->assertErasureIsValid($erasure);
 
-        $retained = $erasure->outcome === PersonalDataErasureOutcome::RetainedByLaw;
+        $retained = $erasure->outcome === PersonalDataErasureOutcome::RetainedByLaw ? $this->retainedPersonalDataColumns() : [];
 
         foreach ($this->personalDataTables() as $table) {
-            if ($retained && in_array($table, $this->retainedPersonalDataTables(), true)) {
-                continue;
-            }
-
-            foreach ($this->personalDataLeftIn($table, $person) as $found) {
+            foreach ($this->personalDataLeftIn($table, $person, $retained[$table] ?? []) as $found) {
                 $this->fail("Table '{$table}' still holds the person's {$found} after eraseFor().");
             }
         }
@@ -258,16 +281,55 @@ trait PersonalDataSourceContractTests
     }
 
     /**
-     * What of the person is still somewhere in the table.
+     * What was stored must be where the source says: its name, address or phone, or the account's
+     * id, in one of the declared tables. Otherwise the scan after the erasure would prove nothing.
+     */
+    private function assertSeededIntoDeclaredTables(PersonalDataSubject $subject, PersonalDataPerson $person): void
+    {
+        foreach ($this->personalDataTables() as $table) {
+            if ($this->personalDataLeftIn($table, $person, []) !== []) {
+                return;
+            }
+
+            if ($subject->isAccount() && $this->tableHolds($table, (string) $subject->userId())) {
+                return;
+            }
+        }
+
+        $this->fail('seedPersonalData() stored nothing of the person in personalDataTables(): declare the tables it writes.');
+    }
+
+    private function tableHolds(string $table, string $needle): bool
+    {
+        foreach (DB::table($table)->get() as $row) {
+            foreach ((array) $row as $value) {
+                if (is_scalar($value) && str_contains(strtolower((string) $value), strtolower($needle))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What of the person is still somewhere in the table, outside the columns retained by law.
+     * Columns cast as `encrypted` hold ciphertext and are never found here: a module that keeps
+     * personal data in one checks it in its own test.
      *
+     * @param  list<string>  $retainedColumns
      * @return list<string>
      */
-    private function personalDataLeftIn(string $table, PersonalDataPerson $person): array
+    private function personalDataLeftIn(string $table, PersonalDataPerson $person, array $retainedColumns): array
     {
         $found = [];
 
         foreach (DB::table($table)->get() as $row) {
-            foreach ((array) $row as $value) {
+            foreach ((array) $row as $column => $value) {
+                if (in_array($column, $retainedColumns, true)) {
+                    continue;
+                }
+
                 if (is_resource($value)) {
                     $value = stream_get_contents($value);
                 }
@@ -293,7 +355,7 @@ trait PersonalDataSourceContractTests
         $text = strtolower((string) $text);
         $found = [];
 
-        foreach (['first name' => $person->firstName, 'last name' => $person->lastName, 'email' => $person->email] as $what => $needle) {
+        foreach (['first name' => $person->firstName, 'last name' => $person->lastName, 'email' => $person->normalisedEmail()] as $what => $needle) {
             if (str_contains($text, strtolower($needle))) {
                 $found[] = $what;
             }

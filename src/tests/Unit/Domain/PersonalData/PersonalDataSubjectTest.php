@@ -6,6 +6,7 @@ namespace Tests\Unit\Domain\PersonalData;
 
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -62,7 +63,30 @@ final class PersonalDataSubjectTest extends TestCase
         yield 'empty' => [''];
         yield 'blank' => ['   '];
         yield 'no at' => ['guest.example.org'];
-        yield 'two addresses' => ['a@example.org b@example.org'];
+        yield 'nothing before the at' => ['@example.org'];
+        yield 'nothing after the at' => ['guest@'];
+        yield 'control character' => ["guest@example.org\n".'bcc@example.org'];
+    }
+
+    /**
+     * Whatever registration, the profile or the panel accept (Laravel's `email` rule) must be
+     * usable, or such an account could never be anonymized.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function addressesLaravelAccepts(): iterable
+    {
+        yield 'international domain' => ['Ana@España.es', 'ana@españa.es'];
+        yield 'no dot in the domain' => ['ana@localhost', 'ana@localhost'];
+        yield 'quoted local part' => ['"ana lopez"@example.org', '"ana lopez"@example.org'];
+        yield 'plus' => ['ana+mesas@example.org', 'ana+mesas@example.org'];
+    }
+
+    #[DataProvider('addressesLaravelAccepts')]
+    public function test_any_address_laravel_accepts_is_a_subject(string $email, string $normalised): void
+    {
+        $this->assertSame($normalised, PersonalDataSubject::forEmail($email)->email());
+        $this->assertSame($normalised, PersonalDataSubject::forAccount('9f1c2b7e-1d2a-4c3b-8e4f-5a6b7c8d9e0f', $email)->email());
     }
 
     #[DataProvider('notAddresses')]
@@ -109,14 +133,15 @@ final class PersonalDataSubjectTest extends TestCase
         $this->assertStringNotContainsString('hidden.person', var_export($subject->__debugInfo(), true));
     }
 
-    public function test_it_survives_serialization_for_queued_jobs(): void
+    public function test_it_refuses_to_be_serialized_so_the_address_never_reaches_a_queue_in_clear(): void
     {
-        $subject = PersonalDataSubject::forAccount('9f1c2b7e-1d2a-4c3b-8e4f-5a6b7c8d9e0f', 'ana@example.org');
+        $subject = PersonalDataSubject::forAccount('9f1c2b7e-1d2a-4c3b-8e4f-5a6b7c8d9e0f', 'hidden.person@example.org');
 
-        $copy = unserialize(serialize($subject));
-
-        $this->assertInstanceOf(PersonalDataSubject::class, $copy);
-        $this->assertSame($subject->userId(), $copy->userId());
-        $this->assertSame($subject->email(), $copy->email());
+        try {
+            serialize($subject);
+            $this->fail('A subject must not be serialized: its address would be stored in clear.');
+        } catch (LogicException $exception) {
+            $this->assertStringNotContainsString('hidden.person', $exception->getMessage());
+        }
     }
 }

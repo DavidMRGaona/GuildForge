@@ -5,15 +5,22 @@ declare(strict_types=1);
 namespace App\Domain\PersonalData\ValueObjects;
 
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Whose personal data is asked for (core#1055): an account, by its id read in lower case (with its
  * verified email, when the caller gives it, so rows a module kept under that address are found too),
  * or an address with no account, read without case or surrounding spaces. The address is personal
- * data itself: it never reaches a log or an exception message, and dumping the object hides it.
+ * data itself: it never reaches a log or an exception message, dumping the object hides it, and the
+ * object refuses to be serialized, so it never lands in clear in a queue's payload or in failed jobs.
+ * A queued job keeps the account id and the address as strings, implements ShouldBeEncrypted, and
+ * builds the subject again in handle().
  */
 final readonly class PersonalDataSubject
 {
+    /** Something before and after the last at sign, no control characters anywhere */
+    private const string ADDRESS_PATTERN = '/^[^\p{Cc}]+@[^@\s\p{Cc}]+$/Du';
+
     private const string UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
 
     private function __construct(
@@ -73,6 +80,22 @@ final readonly class PersonalDataSubject
     }
 
     /**
+     * @return never
+     */
+    public function __serialize(): array
+    {
+        throw new LogicException('A personal data subject is never serialized: a queued job keeps its parts and implements ShouldBeEncrypted.');
+    }
+
+    /**
+     * @param  array<mixed>  $data
+     */
+    public function __unserialize(array $data): void
+    {
+        throw new LogicException('A personal data subject is never unserialized.');
+    }
+
+    /**
      * @return array<string, string|null>
      */
     public function __debugInfo(): array
@@ -87,7 +110,9 @@ final readonly class PersonalDataSubject
     {
         $email = self::normaliseEmail($email);
 
-        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
+        // Only the shape: anything the site's own `email` rule took (international domains, a host with
+        // no dot, a quoted local part) must still be a subject, or that account could not be erased
+        if (preg_match(self::ADDRESS_PATTERN, $email) !== 1) {
             // Never the value: it is somebody's address, or a typo of one
             throw new InvalidArgumentException('A personal data subject email must be an address.');
         }

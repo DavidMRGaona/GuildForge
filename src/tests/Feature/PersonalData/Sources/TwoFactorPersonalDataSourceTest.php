@@ -9,6 +9,7 @@ use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserTwoFactorModel;
 use App\Infrastructure\PersonalData\Sources\TwoFactorPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceContractTests;
 use Tests\TestCase;
@@ -48,5 +49,23 @@ final class TwoFactorPersonalDataSourceTest extends TestCase
 
         $this->assertStringNotContainsString('JBSWY3DPEHPK3PXP', $export);
         $this->assertStringNotContainsString(hash('sha256', 'abcde-fghij'), $export);
+    }
+
+    public function test_the_account_row_is_locked_before_the_two_factor_row(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        UserTwoFactorModel::query()->create(['user_id' => $subject->userId(), 'secret' => 'JBSWY3DPEHPK3PXP', 'confirmed_at' => now()]);
+        $queries = [];
+        DB::listen(static function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+
+        DB::transaction(fn (): mixed => $this->personalDataSource()->eraseFor($subject));
+
+        $users = array_key_first(array_filter($queries, static fn (string $sql): bool => str_contains($sql, 'from "users"')));
+        $twoFactor = array_key_first(array_filter($queries, static fn (string $sql): bool => str_contains($sql, '"user_two_factor"')));
+        $this->assertNotNull($users, 'The account row is read (locked) first.');
+        $this->assertNotNull($twoFactor);
+        $this->assertLessThan($twoFactor, $users);
     }
 }

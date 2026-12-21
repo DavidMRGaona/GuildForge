@@ -11,7 +11,9 @@ use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -95,8 +97,9 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
     }
 
     /**
-     * The update deletes the picture at once (avatars are never shared), which is why the reader
-     * runs this source last: a failure before it keeps the picture with the rest.
+     * The picture is taken away without the model's events, which would delete the file at once,
+     * and deleted only once the erasure commits: a later failure rolls back with the file still
+     * there. The reader runs this source last all the same.
      */
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO
     {
@@ -108,6 +111,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
 
         if ($user->anonymized_at === null) {
             $anonymousName = $this->settings->get('anonymized_user_name', 'Anónimo');
+            $avatar = $user->avatar_public_id;
 
             $user->update([
                 'name' => is_string($anonymousName) && trim($anonymousName) !== '' ? $anonymousName : 'Anónimo',
@@ -115,9 +119,16 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'email' => 'anonymized_'.$user->id.'@anonymous.local',
                 'pending_email' => null,
                 'password' => Hash::make(Str::random(32)),
-                'avatar_public_id' => null,
                 'anonymized_at' => now(),
             ]);
+
+            if (is_string($avatar) && $avatar !== '') {
+                UserModel::query()->withTrashed()->whereKey($user->id)->update(['avatar_public_id' => null]);
+                // Avatars are never shared (core#482): nothing else can use the file
+                DB::afterCommit(static function () use ($avatar): void {
+                    Storage::disk('images')->delete($avatar);
+                });
+            }
         }
 
         return PersonalDataErasureDTO::anonymized();

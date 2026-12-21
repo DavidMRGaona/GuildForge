@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
+use App\Infrastructure\Modules\Services\InactiveModules;
 use App\Infrastructure\PersonalData\PersonalDataReader;
 use App\Infrastructure\PersonalData\PersonalDataSourceRegistry;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
@@ -52,5 +54,6 @@ final class PersonalDataServiceProvider extends ServiceProvider
             return $registry;
         });
         $this->app->scoped(PersonalDataReaderInterface::class, PersonalDataReader::class);
+        $this->app->scoped(InactiveModulesInterface::class, InactiveModules::class);
     }
 }

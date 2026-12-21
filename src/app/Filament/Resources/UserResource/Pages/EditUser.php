@@ -272,14 +272,14 @@ class EditUser extends EditRecord
 
                     try {
                         if ($articlesCount === 0) {
-                            $userService->anonymize($record->id);
+                            $inactiveModules = $userService->anonymize($record->id);
                         } else {
                             $dto = new AnonymizeUserDTO(
                                 userId: $record->id,
                                 contentAction: $data['content_action'] ?? 'anonymize',
                                 transferToUserId: $data['transfer_to_user_id'] ?? null,
                             );
-                            $userService->anonymizeWithContentTransfer($dto);
+                            $inactiveModules = $userService->anonymizeWithContentTransfer($dto);
                         }
                     } catch (PersonalDataErasureFailedException $exception) {
                         // Nothing changed: the sources to fix, never anything of the person (core#1055)
@@ -292,10 +292,19 @@ class EditUser extends EditRecord
                         return;
                     }
 
-                    Notification::make()
-                        ->title(__('filament.users.actions.anonymized'))
-                        ->success()
-                        ->send();
+                    if ($inactiveModules === []) {
+                        Notification::make()
+                            ->title(__('filament.users.actions.anonymized'))
+                            ->success()
+                            ->send();
+                    } else {
+                        // Installed but not running: they keep their data until they run again (core#1055)
+                        Notification::make()
+                            ->title(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => implode(', ', $inactiveModules)]))
+                            ->warning()
+                            ->persistent()
+                            ->send();
+                    }
                     $this->redirect(UserResource::getUrl('index'));
                 }),
             ...array_filter([$this->knowledgeGuideAction('core.panel.impersonation')]),

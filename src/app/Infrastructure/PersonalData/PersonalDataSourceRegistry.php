@@ -6,6 +6,7 @@ namespace App\Infrastructure\PersonalData;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataSourceRegistrationDTO;
+use App\Application\PersonalData\DTOs\PersonalDataSourceSetDTO;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSourceKey;
 use App\Infrastructure\Support\DailyWarnings;
@@ -37,7 +38,7 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
     /** @var array<string, PersonalDataSourceRegistrationDTO>|null Key => registration, sorted by key; null until resolved */
     private ?array $offered = null;
 
-    /** @var list<string> What the latest lookup left out */
+    /** @var list<string> What the cached lookup left out (only cached when complete: always empty then) */
     private array $unavailable = [];
 
     private readonly DailyWarnings $warnings;
@@ -92,32 +93,37 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
         $this->offered = null;
     }
 
+    public function resolve(): PersonalDataSourceSetDTO
+    {
+        [$offered, $unavailable] = $this->lookup();
+
+        return new PersonalDataSourceSetDTO(array_values($offered), $unavailable);
+    }
+
     public function all(): array
     {
-        return array_values($this->resolveAll());
+        return array_values($this->lookup()[0]);
     }
 
     public function find(string $key): ?PersonalDataSourceRegistrationDTO
     {
-        return $this->resolveAll()[$key] ?? null;
+        return $this->lookup()[0][$key] ?? null;
     }
 
     public function unavailable(): array
     {
-        if ($this->offered === null) {
-            $this->resolveAll();
-        }
-
-        return $this->unavailable;
+        return $this->lookup()[1];
     }
 
     /**
-     * @return array<string, PersonalDataSourceRegistrationDTO>
+     * What is offered and what is not, from one and the same lookup.
+     *
+     * @return array{0: array<string, PersonalDataSourceRegistrationDTO>, 1: list<string>}
      */
-    private function resolveAll(): array
+    private function lookup(): array
     {
         if ($this->offered !== null) {
-            return $this->offered;
+            return [$this->offered, $this->unavailable];
         }
 
         /** @var array<string, list<PersonalDataSourceRegistrationDTO>> $byKey */
@@ -162,14 +168,14 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
         ksort($offered, SORT_STRING);
         $names = array_map(strval(...), array_keys($unavailable));
         sort($names, SORT_STRING);
-        $this->unavailable = $names;
 
         // A passing failure is never remembered: the next lookup builds that class again
         if (! $passing) {
             $this->offered = $offered;
+            $this->unavailable = $names;
         }
 
-        return $offered;
+        return [$offered, $names];
     }
 
     /**
@@ -188,8 +194,8 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
                 return $this->refuse($class, 'type', 'A registered personal data source does not implement PersonalDataSourceInterface; it is left out.', $context);
             }
 
-            $context['key'] = $source->key();
-            $key = PersonalDataSourceKey::tryFrom($source->key());
+            $context['key'] = $readKey = $source->key();
+            $key = PersonalDataSourceKey::tryFrom($readKey);
 
             if (! $key instanceof PersonalDataSourceKey) {
                 return $this->refuse($class, 'invalid_key', 'A personal data source has an invalid key; it is left out.', $context);

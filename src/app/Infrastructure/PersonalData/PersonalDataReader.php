@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\PersonalData;
 
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataDescriptionsResultDTO;
@@ -27,15 +28,21 @@ use Throwable;
 
 /**
  * Reads personal data sources for their consumers (core#1055), failing closed as a whole: a call over
- * every source answers only when every registered source answered. Anything the registry could not
+ * every source answers only when every registered source answered, all of them taken from one lookup
+ * of the registry. Anything the registry could not
  * offer (refused, duplicated or unbuildable classes) fails every such call before any source is
  * asked, until it is fixed, and the failing keys or classes are named in the result so the panel can
- * say what to fix. Each source is built from the container per call, so it never carries one
- * request's state into another. Warnings name the source and the reason, an exception only by its
- * class, never the person. Bound scoped.
+ * say what to fix. Installed modules that are not running (disabled, or refused as incompatible) do
+ * not block anything: every answer names them in `inactiveModules`, so none looks complete without
+ * saying what was left out; if they cannot be read, every call fails. Each source is built from the
+ * container per call, so it never carries one request's state into another. Warnings name the source
+ * and the reason, an exception only by its class, never the person. Bound scoped.
  */
 final readonly class PersonalDataReader implements PersonalDataReaderInterface
 {
+    /** Named in `failedSources` when the installed modules could not be read */
+    public const string MODULES = 'modules';
+
     private DailyWarnings $warnings;
 
     /**
@@ -44,6 +51,7 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
     public function __construct(
         private PersonalDataSourceRegistryInterface $registry,
         private Application $container,
+        private InactiveModulesInterface $inactiveModules,
         ?Cache $cache = null,
     ) {
         $this->warnings = new DailyWarnings(
@@ -54,12 +62,19 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
 
     public function describe(): PersonalDataDescriptionsResultDTO
     {
-        $registrations = $this->registry->all();
-        $unavailable = $this->registry->unavailable();
+        $set = $this->registry->resolve();
 
-        if ($unavailable !== []) {
-            return PersonalDataDescriptionsResultDTO::failed($unavailable);
+        if (! $set->isComplete()) {
+            return PersonalDataDescriptionsResultDTO::failed($set->unavailable);
         }
+
+        $inactive = $this->inactiveModules();
+
+        if ($inactive === null) {
+            return PersonalDataDescriptionsResultDTO::failed([self::MODULES]);
+        }
+
+        $registrations = $set->sources;
 
         $sources = [];
         $failed = [];
@@ -94,17 +109,24 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
             $sources[] = new PersonalDataSourceDescriptionDTO($registration->key, $label, $registration->module, $categories);
         }
 
-        return $failed === [] ? PersonalDataDescriptionsResultDTO::read($sources) : PersonalDataDescriptionsResultDTO::failed($failed);
+        return $failed === [] ? PersonalDataDescriptionsResultDTO::read($sources, $inactive) : PersonalDataDescriptionsResultDTO::failed($failed);
     }
 
     public function exportFor(PersonalDataSubject $subject): PersonalDataExportsResultDTO
     {
-        $registrations = $this->registry->all();
-        $unavailable = $this->registry->unavailable();
+        $set = $this->registry->resolve();
 
-        if ($unavailable !== []) {
-            return PersonalDataExportsResultDTO::failed($unavailable);
+        if (! $set->isComplete()) {
+            return PersonalDataExportsResultDTO::failed($set->unavailable);
         }
+
+        $inactive = $this->inactiveModules();
+
+        if ($inactive === null) {
+            return PersonalDataExportsResultDTO::failed([self::MODULES]);
+        }
+
+        $registrations = $set->sources;
 
         $exports = [];
         $failed = [];
@@ -119,16 +141,23 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
             }
         }
 
-        return $failed === [] ? PersonalDataExportsResultDTO::read($exports) : PersonalDataExportsResultDTO::failed($failed);
+        return $failed === [] ? PersonalDataExportsResultDTO::read($exports, $inactive) : PersonalDataExportsResultDTO::failed($failed);
     }
 
     public function exportFrom(string $key, PersonalDataSubject $subject): PersonalDataSourceExportResultDTO
     {
-        $registration = $this->registry->find($key);
+        $set = $this->registry->resolve();
+
+        // While anything cannot be offered, no answer is given: it may be this key's source, or
+        // one of its rows' other half
+        if (! $set->isComplete()) {
+            return PersonalDataSourceExportResultDTO::failed();
+        }
+
+        $registration = $set->find($key);
 
         if (! $registration instanceof PersonalDataSourceRegistrationDTO) {
-            // What cannot be offered may be this key's source: unknown, not missing
-            return $this->registry->unavailable() === [] ? PersonalDataSourceExportResultDTO::missing() : PersonalDataSourceExportResultDTO::failed();
+            return PersonalDataSourceExportResultDTO::missing();
         }
 
         $export = $this->export($registration, $subject);
@@ -138,12 +167,19 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
 
     public function eraseFor(PersonalDataSubject $subject): PersonalDataErasuresResultDTO
     {
-        $registrations = $this->registry->all();
-        $unavailable = $this->registry->unavailable();
+        $set = $this->registry->resolve();
 
-        if ($unavailable !== []) {
-            return PersonalDataErasuresResultDTO::failed($unavailable);
+        if (! $set->isComplete()) {
+            return PersonalDataErasuresResultDTO::failed($set->unavailable);
         }
+
+        $inactive = $this->inactiveModules();
+
+        if ($inactive === null) {
+            return PersonalDataErasuresResultDTO::failed([self::MODULES]);
+        }
+
+        $registrations = $set->sources;
 
         /** @var array<string, PersonalDataSourceErasureDTO> $erasures */
         $erasures = [];
@@ -168,7 +204,27 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
 
         ksort($erasures, SORT_STRING);
 
-        return PersonalDataErasuresResultDTO::read(array_values($erasures));
+        return PersonalDataErasuresResultDTO::read(array_values($erasures), $inactive);
+    }
+
+    /**
+     * Installed modules not running now, whose data no answer holds; null when they cannot be
+     * read, since an answer that cannot say what it left out must not look complete.
+     *
+     * @return list<string>|null
+     */
+    private function inactiveModules(): ?array
+    {
+        try {
+            return $this->inactiveModules->names();
+        } catch (Throwable $exception) {
+            $this->warnings->warn('reader|modules', 'The installed modules could not be read; personal data calls fail until they can.', [
+                'reason' => 'modules',
+                'exception' => $exception::class,
+            ]);
+
+            return null;
+        }
     }
 
     /**
@@ -233,14 +289,15 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
     {
         try {
             $source = $this->container->make($registration->class);
+            // A class that changed its key since the registry read it would answer for another source
+            $matches = $source instanceof PersonalDataSourceInterface && $source->key() === $registration->key;
         } catch (Throwable $exception) {
             $this->warn($registration, 'build', $exception);
 
             return null;
         }
 
-        // A class that changed its key since the registry read it would answer for another source
-        if (! $source instanceof PersonalDataSourceInterface || $source->key() !== $registration->key) {
+        if (! $matches) {
             $this->warn($registration, 'key');
 
             return null;

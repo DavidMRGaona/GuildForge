@@ -10,10 +10,13 @@ use App\Application\Services\UserServiceInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Filament\Resources\UserResource\Pages\EditUser;
+use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
@@ -47,6 +50,10 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         $this->moduleSource(static fn (): never => throw new RuntimeException('forum down'));
         $user = UserModel::factory()->create(['name' => 'Ana Prueba']);
         $user->roles()->attach($this->memberRoleId());
+        // Data of core sources that are erased before the module's one fails
+        DB::table('user_mail_preferences')->insert(['id' => (string) Str::uuid(), 'user_id' => $user->id, 'category' => 'core.account', 'enabled' => false, 'digest' => false, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('user_mail_subject_mutes')->insert(['id' => (string) Str::uuid(), 'user_id' => $user->id, 'subject_type' => 'core.conversation', 'subject_id' => 'x', 'label' => 'Conversación', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertNotNull(UserProfileModel::query()->find($user->id), 'The profile is created with the account.');
 
         try {
             $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id);
@@ -60,6 +67,9 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         $this->assertNull($user->anonymized_at);
         $this->assertSame('Ana Prueba', $user->name);
         $this->assertSame(1, $user->roles()->count(), 'The roles come back with the rest.');
+        $this->assertDatabaseHas('user_mail_preferences', ['user_id' => $user->id]);
+        $this->assertDatabaseHas('user_mail_subject_mutes', ['user_id' => $user->id]);
+        $this->assertNotNull(UserProfileModel::query()->find($user->id), 'What earlier sources erased comes back.');
     }
 
     public function test_a_source_that_cannot_be_built_stops_every_anonymization(): void
@@ -87,6 +97,33 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
             ->assertNotified(__('filament.users.actions.anonymizeFailed', ['sources' => 'forum.posts']));
 
         $this->assertNull($user->refresh()->anonymized_at);
+    }
+
+    public function test_anonymizing_returns_the_modules_left_out(): void
+    {
+        ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'installed_at' => now()]);
+        $user = UserModel::factory()->create();
+
+        $leftOut = $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id);
+
+        $this->assertSame(['surveys'], $leftOut);
+        $this->assertNotNull($user->refresh()->anonymized_at, 'Warned, never blocked.');
+    }
+
+    public function test_the_panel_warns_about_modules_that_keep_their_data(): void
+    {
+        Filament::setCurrentPanel('admin');
+        app()->setLocale('es');
+        ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'installed_at' => now()]);
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $user = UserModel::factory()->create();
+        $user->delete();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize')
+            ->assertNotified(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => 'surveys']));
+
+        $this->assertNotNull($user->refresh()->anonymized_at);
     }
 
     /**

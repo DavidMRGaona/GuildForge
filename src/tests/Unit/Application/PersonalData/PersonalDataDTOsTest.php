@@ -107,6 +107,20 @@ final class PersonalDataDTOsTest extends TestCase
         $this->assertSame('Art. 32 LOPDGDD', $erasure->retentionReason);
     }
 
+    public function test_a_retention_that_already_ended_is_refused(): void
+    {
+        foreach ([CarbonImmutable::yesterday(), CarbonImmutable::today()->setTime(23, 59)] as $until) {
+            try {
+                PersonalDataErasureDTO::retainedByLaw($until, 'Art. 32 LOPDGDD');
+                $this->fail('A retention that ended is no reason to keep anything: erase it.');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, PersonalDataErasureDTO::retainedByLaw(CarbonImmutable::tomorrow(), 'Art. 32 LOPDGDD')->outcome);
+    }
+
     public function test_retained_by_law_needs_a_reason(): void
     {
         $this->expectException(InvalidArgumentException::class);
