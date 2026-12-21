@@ -1,35 +1,32 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Link, useForm, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Link, usePage } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { MailWarning } from '@lucide/vue';
 import { useAuth } from '@/composables/useAuth';
 import { useRoutes } from '@/composables/useRoutes';
-import { useOnNavigate } from '@/composables/useOnNavigate';
-
-type ResendState = 'idle' | 'sent' | 'throttled' | 'error';
-
-const HTTP_TOO_MANY_REQUESTS = 429;
+import { useVerificationLinkResend } from '@/composables/useVerificationLinkResend';
 
 const { t } = useI18n();
 const page = usePage();
 const routes = useRoutes();
-const { user, mustVerifyEmail } = useAuth();
+const { user, isAuthenticated, isEmailVerified, mustVerifyEmail } = useAuth();
 
-// The notice page explains the same thing (and uses AuthLayout anyway)
+// Every unverified account (core#1032): some modules ask for a verified email even when the
+// site does not require it. The notice page explains the same thing (and uses AuthLayout anyway)
 const visible = computed<boolean>(
-    () => mustVerifyEmail.value && page.component !== 'Auth/VerifyEmail'
+    () => isAuthenticated.value && !isEmailVerified.value && page.component !== 'Auth/VerifyEmail'
 );
 
 const email = computed<string>(() => user.value?.verificationEmail ?? user.value?.email ?? '');
 
-const form = useForm({});
-const state = ref<ResendState>('idle');
+const message = computed<string>(() =>
+    mustVerifyEmail.value
+        ? t('auth.verificationBanner.messageRequired', { email: email.value })
+        : t('auth.verificationBanner.messageOptional', { email: email.value })
+);
 
-// The feedback is about this page's resend, not the next page's
-useOnNavigate(() => {
-    state.value = 'idle';
-});
+const { state, waitLabel, disabled, processing, resend } = useVerificationLinkResend();
 
 const feedback = computed<string>(() => {
     switch (state.value) {
@@ -44,34 +41,15 @@ const feedback = computed<string>(() => {
     }
 });
 
-function resend(): void {
-    state.value = 'idle';
+const buttonLabel = computed<string>(() => {
+    if (processing.value) {
+        return t('auth.verificationBanner.sending');
+    }
 
-    form.post(routes.auth.resendVerification, {
-        preserveScroll: true,
-        preserveState: true,
-        // Partial reload: the page does not get the resend flash (the banner shows its own
-        // feedback); the reload consumes it. Leaving `auth` keeps mustVerifyEmail current.
-        only: ['auth'],
-        onSuccess: () => {
-            state.value = 'sent';
-        },
-        onError: () => {
-            state.value = 'error';
-        },
-        // Handled here instead of Inertia's error dialog
-        onHttpException: (response) => {
-            state.value = response.status === HTTP_TOO_MANY_REQUESTS ? 'throttled' : 'error';
-
-            return false;
-        },
-        onNetworkError: () => {
-            state.value = 'error';
-
-            return false;
-        },
-    });
-}
+    return waitLabel.value !== ''
+        ? t('auth.verificationBanner.resendIn', { wait: waitLabel.value })
+        : t('auth.verificationBanner.resend');
+});
 </script>
 
 <template>
@@ -87,7 +65,7 @@ function resend(): void {
             <div class="flex items-start gap-3" role="status">
                 <MailWarning class="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
                 <div class="text-sm text-base-primary">
-                    <p>{{ t('auth.verificationBanner.message', { email }) }}</p>
+                    <p>{{ message }}</p>
                     <p v-if="feedback" class="mt-1 font-medium">{{ feedback }}</p>
                 </div>
             </div>
@@ -95,15 +73,13 @@ function resend(): void {
             <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 pl-8 sm:pl-0">
                 <button
                     type="button"
-                    class="min-h-[44px] text-sm font-semibold text-base-primary underline underline-offset-2 hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-wait disabled:opacity-70"
-                    :disabled="form.processing"
+                    class="min-h-[44px] text-sm font-semibold text-base-primary underline underline-offset-2 hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:no-underline disabled:opacity-70"
+                    :class="processing ? 'disabled:cursor-wait' : 'disabled:cursor-not-allowed'"
+                    :disabled="disabled"
+                    data-testid="verification-resend"
                     @click="resend"
                 >
-                    {{
-                        form.processing
-                            ? t('auth.verificationBanner.sending')
-                            : t('auth.verificationBanner.resend')
-                    }}
+                    {{ buttonLabel }}
                 </button>
                 <Link
                     :href="routes.auth.verifyEmail"

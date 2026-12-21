@@ -10,6 +10,8 @@ return [
     'verification_failed' => 'El enlace de verificación no es válido.',
     'email_verified' => 'Tu correo electrónico ha sido verificado.',
     'verification_link_sent' => 'Se ha enviado un nuevo enlace de verificación.',
+    'verification_link_throttled' => 'Ya has pedido un enlace hace poco. Espera un poco antes de pedir otro.',
+    'verification_link_unavailable' => 'Ahora no se puede enviar el enlace. Inténtalo de nuevo más tarde.',
     'email_verification_required' => 'Verifica tu correo electrónico para continuar.',
     'public_name' => [
         'required' => 'Elige tu nombre público para continuar.',

@@ -16,7 +16,7 @@ Algunas cuentas antiguas no tienen que hacerlo.
 
 ## Qué pasa mientras no lo verificas
 
-Puedes ver las páginas públicas y los ajustes de tu cuenta. Lo que pide tener cuenta queda en espera: por ejemplo, inscribirte, enviar formularios o cambiar la contraseña. Arriba de la página verás un aviso con tu dirección.
+Puedes ver las páginas públicas y los ajustes de tu cuenta. Lo que pide tener cuenta queda en espera: por ejemplo, inscribirte, enviar formularios o cambiar la contraseña. Tampoco verás en el menú los enlaces para personas con sesión hasta que lo verifiques. Arriba de la página verás un aviso con tu dirección.
 
 ## Cómo verificarlo
 
@@ -31,6 +31,6 @@ Puedes ver las páginas públicas y los ajustes de tu cuenta. Lo que pide tener 
 3. Si la dirección está mal, pulsa **Cámbialo en los ajustes de tu cuenta** y guarda la correcta. El enlace que llega a la nueva dirección también verifica tu cuenta.
 
 > [!TIP]
-> El enlace caduca en una hora: si ha caducado, pide otro. Si pides varios seguidos, espera un minuto antes de volver a intentarlo.
+> El enlace caduca en una hora: si ha caducado, pide otro. Puedes pedir un enlace por minuto, hasta cinco en una hora y diez en un día. Mientras tanto, el botón muestra cuánto falta para poder pedir el siguiente.
 
 [[action:profile.show|Ir a los ajustes de la cuenta]]

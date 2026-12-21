@@ -144,15 +144,5 @@ final class EmailVerificationControllerTest extends TestCase
         $this->assertNotNull($user->fresh()?->email_verified_at);
     }
 
-    public function test_sending_the_verification_email_again_is_throttled(): void
-    {
-        Notification::fake();
-        $this->actingAs(UserModel::factory()->unverified()->create());
-
-        for ($attempt = 1; $attempt <= 6; $attempt++) {
-            $this->post(route('verification.send'))->assertRedirect();
-        }
-
-        $this->post(route('verification.send'))->assertTooManyRequests();
-    }
+    // The resend's limits: VerificationLinkResendLimitTest
 }

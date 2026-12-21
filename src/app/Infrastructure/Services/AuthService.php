@@ -16,6 +16,7 @@ use App\Application\Services\AuthServiceInterface;
 use App\Application\Services\ImageOptimizationServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\Services\UserModelQueryServiceInterface;
+use App\Application\Services\VerificationLinkLimiterInterface;
 use App\Application\TwoFactor\Services\TwoFactorStatusReaderInterface;
 use App\Domain\Events\RegistrationFieldsSubmitted;
 use App\Domain\Events\UserLoggedIn;
@@ -53,6 +54,7 @@ final readonly class AuthService implements AuthServiceInterface
         private SiteBrandingServiceInterface $siteBranding,
         private TwoFactorStatusReaderInterface $twoFactor,
         private UsagePublisherInterface $usage,
+        private VerificationLinkLimiterInterface $verificationLinks,
         private AvatarPath $avatarPaths = new AvatarPath,
     ) {}
 
@@ -69,6 +71,8 @@ final readonly class AuthService implements AuthServiceInterface
         $this->memberRole->assignTo($userModel);
 
         event(new Registered($userModel));
+        // The link Registered sent is the first of the account's allowance (core#1032)
+        $this->recordVerificationLink($user->id()->value);
         Event::dispatch(new UserRegistered($user->id()->value, $user->email()));
         $this->announceRegistrationFields($user->id()->value, $registrationFields);
         $this->usage->record('core.account.registered');
@@ -347,6 +351,19 @@ final readonly class AuthService implements AuthServiceInterface
         $userModel = $this->userModelQuery->findModelById(UserId::fromString($userId));
 
         return $userModel instanceof UserModel && $userModel->hasVerifiedEmail();
+    }
+
+    private function recordVerificationLink(string $userId): void
+    {
+        try {
+            $this->verificationLinks->record($userId);
+        } catch (Throwable $exception) {
+            // Never worth losing the registration over: the resend still checks its limits
+            Log::warning('[AuthService] The verification link sent on registering could not be counted', [
+                'userId' => $userId,
+                'exception' => $exception::class,
+            ]);
+        }
     }
 
     /**

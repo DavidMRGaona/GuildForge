@@ -7,6 +7,8 @@ return [
     'verification_failed' => 'The verification link is invalid.',
     'email_verified' => 'Your email has been verified.',
     'verification_link_sent' => 'A new verification link has been sent.',
+    'verification_link_throttled' => 'You asked for a link a moment ago. Wait a little before asking for another.',
+    'verification_link_unavailable' => 'The link cannot be sent right now. Try again later.',
     'email_verification_required' => 'Verify your email address to continue.',
     'public_name' => [
         'required' => 'Choose your public name to continue.',

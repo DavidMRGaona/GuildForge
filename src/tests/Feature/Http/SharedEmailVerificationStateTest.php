@@ -6,6 +6,7 @@ namespace Tests\Feature\Http;
 
 use App\Application\Services\EmailVerificationPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Application\Services\VerificationLinkLimiterInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Log;
@@ -123,6 +124,51 @@ final class SharedEmailVerificationStateTest extends TestCase
         $this->assertFalse($this->sharedUser(UserModel::factory()->create())['mustVerifyEmail']);
     }
 
+    public function test_a_verified_account_has_no_link_to_ask_for(): void
+    {
+        $this->assertNull($this->sharedUser(UserModel::factory()->create())['verificationLinkAvailableIn']);
+    }
+
+    public function test_an_unverified_account_may_ask_for_a_link_at_once(): void
+    {
+        $this->assertSame(0, $this->sharedUser($this->newUnverifiedUser())['verificationLinkAvailableIn']);
+    }
+
+    public function test_after_a_link_the_account_is_told_how_long_to_wait(): void
+    {
+        $user = $this->newUnverifiedUser();
+        app(VerificationLinkLimiterInterface::class)->record((string) $user->id);
+
+        $wait = $this->sharedUser($user)['verificationLinkAvailableIn'];
+
+        $this->assertIsInt($wait);
+        $this->assertGreaterThan(0, $wait);
+        $this->assertLessThanOrEqual(60, $wait);
+    }
+
+    public function test_the_user_is_still_shared_when_the_link_limits_cannot_be_read(): void
+    {
+        $this->app->instance(VerificationLinkLimiterInterface::class, new class implements VerificationLinkLimiterInterface
+        {
+            public function secondsUntilAvailable(string $userId): int
+            {
+                throw new RuntimeException('Cache unreachable');
+            }
+
+            public function take(string $userId): int
+            {
+                throw new RuntimeException('Cache unreachable');
+            }
+
+            public function record(string $userId): void
+            {
+                throw new RuntimeException('Cache unreachable');
+            }
+        });
+
+        $this->assertNull($this->sharedUser($this->newUnverifiedUser())['verificationLinkAvailableIn']);
+    }
+
     private function requireVerification(): void
     {
         app(SettingsServiceInterface::class)->set('auth_email_verification_required', '1');
@@ -163,6 +209,7 @@ final class SharedEmailVerificationStateTest extends TestCase
         $this->assertArrayHasKey('mustVerifyEmail', $shared);
         $this->assertIsBool($shared['mustVerifyEmail']);
         $this->assertArrayHasKey('verificationEmail', $shared);
+        $this->assertArrayHasKey('verificationLinkAvailableIn', $shared);
 
         /** @var array<string, mixed> $shared */
         return $shared;
