@@ -6,11 +6,16 @@ import { useEvents } from '../useEvents';
 import en from '@/locales/en';
 import es from '@/locales/es';
 
-function formatPriceIn(locale: 'es' | 'en', price: number | null): string {
+type Locale = 'es' | 'en';
+
+function formattedIn(
+    locale: Locale,
+    format: (events: ReturnType<typeof useEvents>) => string
+): string {
     let formatted = '';
     const Harness = defineComponent({
         setup() {
-            formatted = useEvents().formatPrice(price);
+            formatted = format(useEvents());
             return {};
         },
         template: '<div />',
@@ -24,6 +29,18 @@ function formatPriceIn(locale: 'es' | 'en', price: number | null): string {
     return formatted.replace(/\s/g, ' ');
 }
 
+function formatPriceIn(locale: Locale, price: number | null): string {
+    return formattedIn(locale, (events) => events.formatPrice(price));
+}
+
+function formatEventPriceIn(
+    locale: Locale,
+    memberPrice: number | null,
+    nonMemberPrice: number | null
+): string {
+    return formattedIn(locale, (events) => events.formatEventPrice(memberPrice, nonMemberPrice));
+}
+
 describe('useEvents().formatPrice', () => {
     it('uses a decimal comma in Spanish', () => {
         expect(formatPriceIn('es', 23.6)).toBe('23,60 €');
@@ -35,5 +52,30 @@ describe('useEvents().formatPrice', () => {
 
     it('says the event is free when there is no price', () => {
         expect(formatPriceIn('es', null)).toBe('Gratuito');
+    });
+});
+
+describe('useEvents().formatEventPrice', () => {
+    it('says just that the event is free only when both prices are missing', () => {
+        expect(formatEventPriceIn('es', null, null)).toBe('Gratuito');
+    });
+
+    it('says the event is free for members when only non-members pay', () => {
+        expect(formatEventPriceIn('es', null, 10)).toBe(
+            'Precio socios: Gratuito · Precio no socios: 10,00 €'
+        );
+        expect(formatEventPriceIn('en', null, 10)).toBe(
+            'Member price: Free · Non-member price: €10.00'
+        );
+    });
+
+    it('shows both prices', () => {
+        expect(formatEventPriceIn('es', 5, 8)).toBe(
+            'Precio socios: 5,00 € · Precio no socios: 8,00 €'
+        );
+    });
+
+    it('never says it is free for non-members when only the member price is set', () => {
+        expect(formatEventPriceIn('es', 5, null)).toBe('Precio socios: 5,00 €');
     });
 });

@@ -96,6 +96,13 @@ describe('Events/Show', () => {
         expect(details).not.toContain('Gratuito');
     });
 
+    it('shows the non-member price of an event that is free for members', () => {
+        const page = mountPage({ event: event({ memberPrice: null, nonMemberPrice: 10 }) });
+
+        const details = page.get('[data-testid="event-details"]').text().replace(/\s/g, ' ');
+        expect(details).toContain('Precio socios: Gratuito · Precio no socios: 10,00 €');
+    });
+
     it('offers adding to the calendar after the module actions', () => {
         const page = mountPage({ event: event(), calendarLinks });
 

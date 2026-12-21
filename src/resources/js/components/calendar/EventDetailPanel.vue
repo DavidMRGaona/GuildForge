@@ -31,7 +31,7 @@ const emit = defineEmits<{
 }>();
 
 const { t, locale } = useI18n();
-const { formatDateRange, formatPrice, getExcerpt } = useEvents();
+const { formatDateRange, formatEventPrice, getExcerpt } = useEvents();
 
 const imageUrl = computed(() => buildCardImageUrl(props.event?.imagePublicId));
 
@@ -45,22 +45,7 @@ const formattedDate = computed(() => {
 const priceDisplay = computed(() => {
     if (!props.event) return '';
 
-    const memberPrice = props.event.memberPrice ?? null;
-    const nonMemberPrice = props.event.nonMemberPrice ?? null;
-
-    if (memberPrice === null && nonMemberPrice === null) {
-        return t('calendar.free');
-    }
-
-    const parts: string[] = [];
-    if (memberPrice !== null) {
-        parts.push(`${t('events.memberPrice')}: ${formatPrice(memberPrice)}`);
-    }
-    if (nonMemberPrice !== null) {
-        parts.push(`${t('events.nonMemberPrice')}: ${formatPrice(nonMemberPrice)}`);
-    }
-
-    return parts.join(' / ');
+    return formatEventPrice(props.event.memberPrice ?? null, props.event.nonMemberPrice ?? null);
 });
 
 const truncatedDescription = computed(() => {
@@ -267,7 +252,7 @@ const calendarLinks = computed(() => {
 
                 <!-- Pricing (events only; other activity types don't have core pricing) -->
                 <div v-if="isEventSource && priceDisplay" class="mt-3 flex items-center text-sm">
-                    <Ticket class="mr-2 h-4 w-4 text-base-muted" aria-hidden="true" />
+                    <Ticket class="mr-2 h-4 w-4 shrink-0 text-base-muted" aria-hidden="true" />
                     <span class="text-base-secondary">{{ priceDisplay }}</span>
                 </div>
             </div>

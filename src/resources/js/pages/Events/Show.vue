@@ -25,7 +25,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), { calendarLinks: null, proposedBy: null });
 
 const { t } = useI18n();
-const { formatDateRange, formatSchedule, formatPrice, isUpcoming } = useEvents();
+const { formatDateRange, formatSchedule, formatEventPrice, isUpcoming } = useEvents();
 const routes = useRoutes();
 
 const heroImageUrl = computed(() => buildHeroImageUrl(props.event.imagePublicId));
@@ -138,15 +138,9 @@ const asideFits = useFitsViewportHeight(aside, STICKY_MARGIN_PX);
                     <div class="flex items-center">
                         <span class="sr-only">{{ t('events.pricing') }}:</span>
                         <Ticket class="mr-2 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-                        <span v-if="props.event.memberPrice !== null">
-                            {{ t('events.memberPrice') }}:
-                            {{ formatPrice(props.event.memberPrice) }}
-                            <template v-if="props.event.nonMemberPrice !== null">
-                                · {{ t('events.nonMemberPrice') }}:
-                                {{ formatPrice(props.event.nonMemberPrice) }}
-                            </template>
-                        </span>
-                        <span v-else>{{ t('events.free') }}</span>
+                        <span>{{
+                            formatEventPrice(props.event.memberPrice, props.event.nonMemberPrice)
+                        }}</span>
                     </div>
                 </div>
 

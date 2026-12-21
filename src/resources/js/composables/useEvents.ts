@@ -10,6 +10,7 @@ interface UseEventsReturn {
     formatTimeRange: (startDate: string, endDate: string) => string;
     formatSchedule: (startDate: string, endDate: string) => string;
     formatPrice: (price: number | null) => string;
+    formatEventPrice: (memberPrice: number | null, nonMemberPrice: number | null) => string;
     isUpcoming: (event: Event) => boolean;
     getExcerpt: (description: string, maxLength?: number) => string;
     upcomingEvents: (events: Event[]) => Event[];
@@ -108,6 +109,21 @@ export function useEvents(): UseEventsReturn {
         );
     }
 
+    /**
+     * What an event costs, wherever it is shown. No member price means free for members, but no
+     * non-member price is only left out: it may be a members-only event, so it never says free.
+     */
+    function formatEventPrice(memberPrice: number | null, nonMemberPrice: number | null): string {
+        if (memberPrice === null && nonMemberPrice === null) return t('events.free');
+
+        const parts = [`${t('events.memberPrice')}: ${formatPrice(memberPrice)}`];
+        if (nonMemberPrice !== null) {
+            parts.push(`${t('events.nonMemberPrice')}: ${formatPrice(nonMemberPrice)}`);
+        }
+
+        return parts.join(' · ');
+    }
+
     function isUpcoming(event: Event): boolean {
         const startDate = new Date(event.startDate);
         const now = new Date();
@@ -141,6 +157,7 @@ export function useEvents(): UseEventsReturn {
         formatTimeRange,
         formatSchedule,
         formatPrice,
+        formatEventPrice,
         isUpcoming,
         getExcerpt,
         upcomingEvents,
