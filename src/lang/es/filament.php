@@ -772,6 +772,7 @@ return [
             'public' => 'Público',
             'authenticated' => 'Solo autenticados',
             'guests' => 'Solo invitados',
+            'members' => 'Solo socios',
             'permission' => 'Por permiso',
         ],
     ],

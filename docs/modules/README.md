@@ -644,6 +644,22 @@ public function registerRoutes(): array
 - Menu items whose `module` column holds the module name are deactivated when it is disabled, reactivated when it is enabled and deleted when it is uninstalled. Links created in the menu editor carry no module and are kept.
 - A link whose route is no longer available is shown in the editor as *Página no disponible: …*, so it can be deactivated or pointed at another page.
 
+#### Links seeded by a module
+
+A module that wants a link in the menu from the start adds it from a seeder with `MenuItemRepositoryInterface::save()` (a `MenuItem` with `module` set to the module's name, so the rules above apply; see the achievements module's `AchievementsMenuLinkSeeder`). Its `visibility` (`MenuVisibility`) decides who sees it, the same in the header, the fixed footer and the links blocks of the configurable footer:
+
+| Value | Who sees the link |
+|---|---|
+| `public` | Everybody |
+| `authenticated` | Signed-in accounts |
+| `guests` | Visitors without a session |
+| `members` | Association members (core ≥ the release with #1016): signed in, no pending email verification when the site requires it (`EmailVerificationPolicyInterface::mustVerify()`) and `AssociationMembershipServiceInterface::isAssociationMember()`. Accounts created before the site started requiring verification need not verify. Nobody while the association role setting is unusable (`admin`, `editor` or `member`, or a role that does not exist). A check that fails hides these links alone and logs a warning, at most once an hour, with the account id and the exception class |
+| `permission` | Signed-in accounts holding any of the item's `permissions` |
+
+- Seed only values the core you require knows: require the core release that brings a value before seeding it. A stored value the running core does not know fails when the menu is read (the model's enum cast), so the site loses the whole menu until it is fixed; reading the table tolerantly is pending (#1035). `MenuServiceInterface::userCanSeeItem()` called with a value it does not recognise answers `false` (core ≥ the release with #1016).
+- Admins can change the visibility later in the menu editor, and the seeder never runs again, so the module must not rely on it.
+- The visibility only hides the way in: the page behind the link checks access again with its own rule.
+
 ---
 
 ### Marking a menu link (badges)

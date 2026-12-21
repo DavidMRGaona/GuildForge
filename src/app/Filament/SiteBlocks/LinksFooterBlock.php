@@ -15,6 +15,10 @@ use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
  * The links of one footer menu, as the menu editor keeps them, filtered for the person viewing.
+ *
+ * The block registry is a singleton, so this block lives as long as the process: the menu service
+ * (scoped, remembering each menu and each person's membership for one request) is asked for on
+ * every call, never kept.
  */
 final class LinksFooterBlock extends CoreFooterBlock
 {
@@ -22,7 +26,6 @@ final class LinksFooterBlock extends CoreFooterBlock
     private array $visibleForVisitors = [];
 
     public function __construct(
-        private readonly MenuServiceInterface $menus,
         private readonly FooterMenusInterface $footerMenus,
     ) {}
 
@@ -59,7 +62,7 @@ final class LinksFooterBlock extends CoreFooterBlock
 
     public function props(array $settings, ?Authenticatable $user): array
     {
-        $items = $this->menus->getMenu($this->location($settings), $user);
+        $items = $this->menus()->getMenu($this->location($settings), $user);
 
         // No link this person can see (empty menu, inactive links, another audience): only the title would be left
         if ($items === []) {
@@ -77,7 +80,12 @@ final class LinksFooterBlock extends CoreFooterBlock
      */
     private function hasLinksForVisitors(MenuLocation $location): bool
     {
-        return $this->visibleForVisitors[$location->value] ??= $this->menus->getMenu($location, null) !== [];
+        return $this->visibleForVisitors[$location->value] ??= $this->menus()->getMenu($location, null) !== [];
+    }
+
+    private function menus(): MenuServiceInterface
+    {
+        return resolve(MenuServiceInterface::class);
     }
 
     /**

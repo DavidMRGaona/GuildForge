@@ -5,7 +5,7 @@ summary: Añade, ordena y oculta los enlaces de la cabecera y del pie de página
 category: content
 audience: panel
 order: 60
-keywords: [menú, navegación, enlaces, cabecera, pie de página, submenú, ordenar menú, ocultar enlace, añadir enlace, enlace externo]
+keywords: [menú, navegación, enlaces, cabecera, pie de página, submenú, ordenar menú, ocultar enlace, añadir enlace, enlace externo, solo socios]
 related: [core.panel.footer, core.panel.legal-pages, core.panel.site-settings]
 conditions:
   permissions:
@@ -29,6 +29,7 @@ El pie de página configurable puede usar hasta cuatro menús de pie. Los que ya
    - **Público**: lo ve todo el mundo.
    - **Solo autenticados**: solo quien ha iniciado sesión.
    - **Solo invitados**: solo quien no ha iniciado sesión.
+   - **Solo socios**: solo quien ha iniciado sesión y es {{association_role}}. Si la web exige verificar el email, tiene que haberlo verificado, salvo las cuentas creadas antes de que la web empezara a exigirlo. Si el rol de socio elegido en la configuración del sitio no es válido o no existe, no lo ve nadie.
    - **Por permiso**: solo quien tenga al menos uno de los **Permisos requeridos**.
 10. Deja **Activo** activado y pulsa **Crear**.
 
