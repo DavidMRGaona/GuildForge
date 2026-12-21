@@ -93,7 +93,7 @@ final readonly class AssociationMemberCount implements AssociationMemberCountInt
 
         // @phpstan-ignore smaller.alwaysFalse (what a provider breaking the contract could answer)
         if ($count < 0) {
-            $this->warn('invalid_answer', $class);
+            $this->warn('broke_contract', $class);
 
             throw AssociationMemberCountUnavailableException::providerAnswerInvalid();
         }

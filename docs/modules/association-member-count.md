@@ -22,7 +22,7 @@ When the count cannot be told it throws `AssociationMemberCountUnavailableExcept
 
 The reader is bound per request or job. Without a provider it reads the holders in one query: the accounts that hold the configured association member role, leaving out deactivated, anonymized and bot accounts, which are the accounts `AssociationMembershipServiceInterface::isAssociationMember()` takes for members (the active-role rules: the association role decides membership, so no other role pauses it). The role editor refuses «Requiere doble factor» on the association role; a role marked so by other means makes the count throw rather than count holders who are not members.
 
-Failures are logged once a day per provider and reason, with the provider class, the reason (`several_providers`, `unbuildable`, `not_a_provider`, `threw`, `invalid_answer`, `members_unreadable`, `role_requires_two_factor`) and the exception class only, never its message.
+Failures are logged once a day per provider and reason, with the provider class, the reason (`several_providers`, `unbuildable`, `not_a_provider`, `threw`, `broke_contract`, `members_unreadable`, `role_requires_two_factor`) and the exception class only, never its message.
 
 ## Offering the count
 

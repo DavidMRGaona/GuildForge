@@ -235,7 +235,7 @@ final class AssociationMemberCountTest extends TestCase
 
         $this->assertUnavailable($this->memberCount());
         $log->shouldHaveReceived('warning')->once()->withArgs(
-            static fn (string $message, array $context): bool => $context['reason'] === 'invalid_answer',
+            static fn (string $message, array $context): bool => $context['reason'] === 'broke_contract',
         );
     }
 
