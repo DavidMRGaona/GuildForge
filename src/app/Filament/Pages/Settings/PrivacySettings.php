@@ -33,6 +33,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 
 /**
  * «Privacidad» (core#1056): the retention periods of the privacy policy, read by modules and the
@@ -41,8 +42,11 @@ use Illuminate\Support\Facades\Auth;
  * limit. Switching one off asks for a box ticked (checked again on the server) and leaves a
  * warning on the page while it stays off; every change is listed below the form.
  *
- * Saving is a write: a read-only impersonation refuses it (RefuseChangesWhileOnlyLooking), since it
- * is never marked as reading. When the stored periods cannot be read, the page says so and saves
+ * Only the save action saves (no public method the browser could call with the box skipped), and
+ * only the periods the person changed from what the page loaded, each refused when somebody else
+ * changed it meanwhile: a page opened earlier never undoes another change. Saving is a write: a
+ * read-only impersonation refuses it (RefuseChangesWhileOnlyLooking), since it is never marked as
+ * reading. When the stored periods cannot be read, the page says so and saves
  * nothing: never over a value it could not read.
  *
  * @property Schema $form
@@ -70,10 +74,21 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     public ?array $data = [];
 
     /** The stored periods could not be read: nothing is shown nor saved */
+    #[Locked]
     public bool $unreadable = false;
 
     /** @var list<string> the periods switched off as stored, by RetentionPeriodKey value */
+    #[Locked]
     public array $disabledPeriods = [];
+
+    /**
+     * The periods as read when the page loaded them: only what the person changed from these is
+     * saved, and only while the store still holds them.
+     *
+     * @var array<string, array{amount: int, enabled: bool}>
+     */
+    #[Locked]
+    public array $loaded = [];
 
     public static function getNavigationLabel(): string
     {
@@ -166,16 +181,17 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ->accepted()
                     ->required(),
             ])
+            // The acceptance comes only from the box above, validated as accepted
             ->action(function (array $data): void {
-                $this->save(($data['confirmation'] ?? false) === true);
+                $this->persist(($data['confirmation'] ?? false) === true);
             });
     }
 
     /**
-     * Callable on its own (Livewire methods are): the permission and the acceptance of switching a
-     * period off are checked here and again by the service.
+     * Never a public method: Livewire would let the browser call it with `true` and skip the box.
+     * The permission is checked again here, and the acceptance again by the service.
      */
-    public function save(bool $disablingAccepted = false): void
+    private function persist(bool $disablingAccepted): void
     {
         abort_unless(self::canAccess(), 403);
 
@@ -187,16 +203,24 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             return;
         }
 
-        $state = $this->form->getState();
+        [$settings, $expected] = $this->changesFrom($this->form->getState());
 
         try {
-            $service->save($this->settingsFrom($state), (string) Auth::id(), $disablingAccepted);
+            $service->save($settings, (string) Auth::id(), $disablingAccepted, $expected);
         } catch (InvalidRetentionSettingException $exception) {
+            $period = self::label($exception->period->value ?? '');
             $notification = Notification::make();
-            $exception->reason === 'not_accepted'
-                ? $notification->title(__('filament.privacy_settings.not_accepted'))->warning()
-                : $notification->title(__('filament.privacy_settings.refused', ['period' => self::label($exception->period->value ?? '')]))->danger();
+            match ($exception->reason) {
+                'not_accepted' => $notification->title(__('filament.privacy_settings.not_accepted'))->warning(),
+                'changed_meanwhile' => $notification->title(__('filament.privacy_settings.changed_meanwhile', ['period' => $period]))->warning(),
+                default => $notification->title(__('filament.privacy_settings.refused', ['period' => $period]))->danger(),
+            };
             $notification->send();
+
+            if ($exception->reason === 'changed_meanwhile') {
+                // Shows what is stored now, so the person decides again from it
+                $this->load($service);
+            }
 
             return;
         } catch (RetentionPolicyUnavailableException) {
@@ -229,15 +253,18 @@ final class PrivacySettings extends Page implements HasForms, HasTable
         } catch (RetentionPolicyUnavailableException) {
             $this->unreadable = true;
             $this->disabledPeriods = [];
+            $this->loaded = [];
 
             return;
         }
 
         $this->unreadable = false;
         $this->disabledPeriods = [];
+        $this->loaded = [];
         $state = [];
         foreach (RetentionPeriodKey::cases() as $key) {
             $setting = $current[$key->value];
+            $this->loaded[$key->value] = ['amount' => $setting->amount, 'enabled' => $setting->enabled];
             $state[$key->value.'_amount'] = $setting->amount;
             if ($key->canBeDisabled()) {
                 $state[$key->value.'_enabled'] = $setting->enabled;
@@ -284,20 +311,38 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     }
 
     /**
+     * Only the periods the person changed from what the page loaded, with what it loaded of each:
+     * a period nobody touched is never sent, so it is never switched back on or overwritten.
+     *
      * @param  array<string, mixed>  $state
-     * @return array<string, RetentionSetting>
+     * @return array{array<string, RetentionSetting>, array<string, RetentionSetting>}
      */
-    private function settingsFrom(array $state): array
+    private function changesFrom(array $state): array
     {
         $settings = [];
+        $expected = [];
         foreach (RetentionPeriodKey::cases() as $key) {
-            $enabled = ! $key->canBeDisabled() || ($state[$key->value.'_enabled'] ?? true) !== false;
+            $loaded = $this->loaded[$key->value] ?? null;
+            if ($loaded === null) {
+                continue;
+            }
+
+            $enabled = $key->canBeDisabled()
+                ? ($state[$key->value.'_enabled'] ?? $loaded['enabled']) !== false
+                : true;
             $amount = $state[$key->value.'_amount'] ?? null;
-            // A disabled field is not sent: the amount of a period switched off is ignored anyway
-            $settings[$key->value] = new RetentionSetting(is_numeric($amount) ? (int) $amount : $key->defaultAmount(), $enabled);
+            // A disabled field is not sent: its amount waits, unchanged, for the period to come back
+            $amount = is_numeric($amount) ? (int) $amount : $loaded['amount'];
+
+            if ($enabled === $loaded['enabled'] && (! $enabled || $amount === $loaded['amount'])) {
+                continue;
+            }
+
+            $settings[$key->value] = new RetentionSetting($amount, $enabled);
+            $expected[$key->value] = new RetentionSetting($loaded['amount'], $loaded['enabled']);
         }
 
-        return $settings;
+        return [$settings, $expected];
     }
 
     /**

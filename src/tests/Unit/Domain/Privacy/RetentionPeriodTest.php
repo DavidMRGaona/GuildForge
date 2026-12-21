@@ -30,6 +30,17 @@ final class RetentionPeriodTest extends TestCase
         $this->assertSame('2030-02-28 08:30:00', $period->after($moment)->format('Y-m-d H:i:s'));
     }
 
+    public function test_years_from_the_29th_of_february_never_spill_into_march(): void
+    {
+        $period = new RetentionPeriod(2, RetentionUnit::Years);
+        $leapDay = new DateTimeImmutable('2028-02-29 23:15:00+00:00');
+
+        // The last day of February, never the 1st of March: a day later would erase a day early
+        $this->assertSame('2026-02-28 23:15:00', $period->before($leapDay)->format('Y-m-d H:i:s'));
+        $this->assertSame('2030-02-28 23:15:00', $period->after($leapDay)->format('Y-m-d H:i:s'));
+        $this->assertSame('2032-02-29 23:15:00', (new RetentionPeriod(4, RetentionUnit::Years))->after($leapDay)->format('Y-m-d H:i:s'));
+    }
+
     public function test_the_moment_keeps_its_zone(): void
     {
         $moment = new DateTimeImmutable('2027-01-10 12:00:00', new \DateTimeZone('Europe/Madrid'));

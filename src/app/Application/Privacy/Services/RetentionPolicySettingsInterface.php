@@ -30,11 +30,16 @@ interface RetentionPolicySettingsInterface
      * periods may be switched off, and switching one off needs `$disablingAccepted`. While a period
      * stays off, an amount sent for it is ignored. Never saves over a stored value it cannot read.
      *
+     * Give only the periods the person changed, and in `$expected` what the caller read of each of
+     * them before: a period stored differently now (somebody else changed it meanwhile), or not in
+     * `$expected`, is refused and nothing is saved, so a page opened earlier never undoes a change.
+     *
      * @param  array<string, RetentionSetting>  $settings  keyed by RetentionPeriodKey value
+     * @param  array<string, RetentionSetting>  $expected  what the caller read, keyed the same way
      * @return list<RetentionPeriodKey> the periods whose value in force changed
      *
      * @throws InvalidRetentionSettingException
      * @throws RetentionPolicyUnavailableException
      */
-    public function save(array $settings, string $actorId, bool $disablingAccepted): array;
+    public function save(array $settings, string $actorId, bool $disablingAccepted, array $expected): array;
 }

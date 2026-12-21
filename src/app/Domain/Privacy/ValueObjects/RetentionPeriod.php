@@ -9,7 +9,8 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 
 /**
- * A retention period in force: an amount of days or calendar years. `before()` gives the moment
+ * A retention period in force: an amount of days or calendar years (never spilling over the end of
+ * a month). `before()` gives the moment
  * the period started counting back from another one (what ended before it is past the period);
  * `after()` the moment the period ends when it starts at the one given.
  */
@@ -26,12 +27,12 @@ final readonly class RetentionPeriod
 
     public function before(DateTimeImmutable $moment): DateTimeImmutable
     {
-        return $moment->modify('-'.$this->modifier());
+        return $this->shift($moment, -1);
     }
 
     public function after(DateTimeImmutable $moment): DateTimeImmutable
     {
-        return $moment->modify('+'.$this->modifier());
+        return $this->shift($moment, 1);
     }
 
     public function equals(self $other): bool
@@ -39,8 +40,22 @@ final readonly class RetentionPeriod
         return $this->amount === $other->amount && $this->unit === $other->unit;
     }
 
-    private function modifier(): string
+    /**
+     * Years never spill into the next month: from the 29th of February they land on the 28th
+     * in a common year, never on the 1st of March, which would erase a day early.
+     */
+    private function shift(DateTimeImmutable $moment, int $direction): DateTimeImmutable
     {
-        return $this->amount.' '.($this->unit === RetentionUnit::Years ? 'years' : 'days');
+        $sign = $direction < 0 ? '-' : '+';
+
+        if ($this->unit === RetentionUnit::Days) {
+            return $moment->modify($sign.$this->amount.' days');
+        }
+
+        $shifted = $moment->modify($sign.$this->amount.' years');
+
+        return $shifted->format('d') === $moment->format('d')
+            ? $shifted
+            : $shifted->modify('last day of previous month');
     }
 }

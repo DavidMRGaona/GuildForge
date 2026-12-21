@@ -6,15 +6,23 @@ namespace Tests\Feature\Filament\Pages;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\Privacy\ValueObjects\RetentionSetting;
+use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Pages\Settings\PrivacySettings;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Privacy\RetentionSettingsStore;
+use Filament\Actions\Action;
+use Filament\Tables\Columns\Column;
+use Filament\Tables\Columns\TextColumn;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Livewire\Exceptions\MethodNotFoundException;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
@@ -131,14 +139,38 @@ final class PrivacySettingsTest extends TestCase
             ->assertSee('90 días → Desactivado');
     }
 
-    public function test_a_save_called_directly_never_switches_a_period_off_unaccepted(): void
+    public function test_the_browser_cannot_save_on_its_own_and_skip_the_box(): void
     {
-        $this->page()
-            ->fillForm(['account_inactivity_enabled' => false])
-            ->call('save', false)
-            ->assertNotified(__('filament.privacy_settings.not_accepted'));
+        $page = $this->page()->fillForm(['account_inactivity_enabled' => false]);
+
+        // Only the action saves: `$wire.save(true)` would otherwise switch a period off unaccepted
+        foreach (['save', 'persist'] as $method) {
+            try {
+                $page->call($method, true);
+                $this->fail("{$method}() is callable from the browser");
+            } catch (MethodNotFoundException) {
+                // expected
+            }
+        }
 
         $this->assertNotNull(app(RetentionPolicyInterface::class)->accountInactivity());
+        $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
+    }
+
+    public function test_what_the_page_knows_about_the_stored_periods_cannot_be_changed_from_the_browser(): void
+    {
+        $page = $this->page();
+
+        foreach (['unreadable' => true, 'disabledPeriods' => ['guest_anonymization'], 'loaded' => []] as $property => $value) {
+            try {
+                $page->set($property, $value);
+                $this->fail("{$property} can be changed from the browser");
+            } catch (CannotUpdateLockedPropertyException $exception) {
+                $this->assertStringContainsString($property, $exception->getMessage());
+            }
+        }
+
+        $page->assertSet('unreadable', false)->assertSet('disabledPeriods', []);
     }
 
     public function test_saving_checks_the_permission_again(): void
@@ -147,8 +179,8 @@ final class PrivacySettingsTest extends TestCase
         $this->admin->roles()->detach();
         app(AuthorizationServiceInterface::class)->invalidateCacheFor($this->admin);
 
-        // Called straight, with the form already filled: save() checks the permission on its own
-        $page->call('save', false)->assertForbidden();
+        // The action runs at once (nothing is being switched off), straight into the check
+        $page->call('mountAction', 'save')->assertForbidden();
 
         $this->assertSame(14, app(RetentionPolicyInterface::class)->deletionGrace()->amount);
     }
@@ -159,10 +191,66 @@ final class PrivacySettingsTest extends TestCase
 
         $this->page()
             ->assertSee(__('filament.privacy_settings.unreadable.heading'))
-            ->call('save', false)
-            ->assertNotified(__('filament.privacy_settings.unreadable.heading'));
+            ->assertActionHidden('save');
 
         $this->assertSame('not json', app(SettingsServiceInterface::class)->getStored(RetentionSettingsStore::SETTING_KEY));
+    }
+
+    public function test_a_page_opened_before_another_change_never_undoes_it(): void
+    {
+        $page = $this->page();
+        // Somebody else switches the guests' period off and lengthens the notice meanwhile
+        $this->otherAdminSaves([
+            'guest_anonymization' => new RetentionSetting(90, false),
+            'inactivity_notice' => new RetentionSetting(45, true),
+        ], disablingAccepted: true);
+
+        $page->fillForm(['deletion_grace_amount' => 21])
+            ->callAction('save')
+            ->assertNotified(__('filament.privacy_settings.saved'));
+
+        $policy = app(RetentionPolicyInterface::class);
+        $this->assertNull($policy->guestAnonymization());
+        $this->assertSame(45, $policy->inactivityNotice()->amount);
+        $this->assertSame(21, $policy->deletionGrace()->amount);
+        // And the page now shows what is stored
+        $page->assertFormSet(['guest_anonymization_enabled' => false, 'inactivity_notice_amount' => 45]);
+    }
+
+    public function test_a_period_changed_by_somebody_else_meanwhile_is_not_saved_over(): void
+    {
+        $page = $this->page();
+        $this->otherAdminSaves(['deletion_grace' => new RetentionSetting(20, true)]);
+
+        $page->fillForm(['deletion_grace_amount' => 21])
+            ->callAction('save')
+            ->assertNotified(__('filament.privacy_settings.changed_meanwhile', ['period' => 'Plazo de gracia de la baja']))
+            // Reloaded with what is stored now, so the person sees it before trying again
+            ->assertFormSet(['deletion_grace_amount' => 20]);
+
+        $this->assertSame(20, app(RetentionPolicyInterface::class)->deletionGrace()->amount);
+    }
+
+    public function test_the_history_table_fits_narrow_screens(): void
+    {
+        /** @var PrivacySettings $page */
+        $page = $this->page()->instance();
+        $table = $page->getTable();
+
+        $this->assertSame(
+            ['period' => null, 'created_at' => 'sm', 'actor_name' => 'md'],
+            array_map(static fn (Column $column): ?string => $column->getVisibleFrom(), $table->getColumns()),
+        );
+        $period = $table->getColumn('period');
+        $this->assertInstanceOf(TextColumn::class, $period);
+        $this->assertTrue($period->canWrap());
+
+        // Hidden columns stay readable: the eye icon, the only row action
+        $actions = $table->getRecordActions();
+        $this->assertCount(1, $actions);
+        $this->assertInstanceOf(Action::class, $actions[0]);
+        $this->assertSame(RowDetailsAction::NAME, $actions[0]->getName());
+        $this->assertTrue($actions[0]->isIconButton());
     }
 
     public function test_it_is_refused_while_impersonating_in_read_only_mode(): void
@@ -176,6 +264,15 @@ final class PrivacySettingsTest extends TestCase
             ->assertNotified(__('filament.impersonation_read_only.refused', ['name' => 'Laura']));
 
         $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
+    }
+
+    /**
+     * @param  array<string, RetentionSetting>  $settings
+     */
+    private function otherAdminSaves(array $settings, bool $disablingAccepted = false): void
+    {
+        $service = app(RetentionPolicySettingsInterface::class);
+        $service->save($settings, (string) UserModel::factory()->admin()->create()->id, $disablingAccepted, $service->current());
     }
 
     /**

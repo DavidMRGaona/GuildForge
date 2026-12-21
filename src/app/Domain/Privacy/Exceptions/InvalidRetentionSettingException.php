@@ -40,4 +40,10 @@ final class InvalidRetentionSettingException extends DomainException
     {
         return new self("Switching the retention period {$period->value} off was not accepted.", $period, 'not_accepted');
     }
+
+    /** Changed by somebody else since the caller read it (or never read): nothing is saved over it */
+    public static function changedMeanwhile(RetentionPeriodKey $period): self
+    {
+        return new self("The retention period {$period->value} changed since it was read.", $period, 'changed_meanwhile');
+    }
 }

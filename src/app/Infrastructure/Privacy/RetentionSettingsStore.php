@@ -9,15 +9,16 @@ use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Domain\Privacy\ValueObjects\RetentionSetting;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
+use Illuminate\Support\Str;
 use JsonException;
 
 /**
  * The retention periods as one settings row (core#1056):
  * `{"version":1,"periods":{"<key>":{"amount":<int>,"enabled":<bool>}}}`.
  *
- * Without the row every period is its default, so each site keeps its own choice and no
- * migration writes one. A period missing from the row takes its default too (a period added in a
- * later version). Anything else it cannot trust (another version, a wrong type, an amount out of
+ * Without the row, or with a row without a value, every period is its default, so each site
+ * keeps its own choice and no migration writes one. A period missing from the row takes its
+ * default too (a period added in a later version). Anything else it cannot trust (another version, a wrong type, an amount out of
  * bounds, a period switched off that may not be) makes the whole row malformed: never read
  * partly. It reads the table, never the cache: erasing data is decided on what it answers.
  */
@@ -40,7 +41,9 @@ final readonly class RetentionSettingsStore
     }
 
     /**
-     * The same read, locking the row until the transaction it runs in ends (when it exists).
+     * The same read, locking the row until the transaction it runs in ends. A missing row is
+     * created empty first (left alone when another save created it meanwhile), so there is always
+     * a row to lock and two first saves never collide on its key.
      *
      * @return array<string, RetentionSetting>
      *
@@ -48,6 +51,15 @@ final readonly class RetentionSettingsStore
      */
     public function readForUpdate(): array
     {
+        $now = now();
+        SettingModel::query()->insertOrIgnore([
+            'id' => (string) Str::uuid7(),
+            'key' => self::SETTING_KEY,
+            'value' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
         return $this->decode(SettingModel::query()->where('key', self::SETTING_KEY)->lockForUpdate()->value('value'));
     }
 

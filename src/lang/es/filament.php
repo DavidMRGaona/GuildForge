@@ -1580,6 +1580,7 @@ return [
         ],
         'saved' => 'Plazos guardados',
         'not_accepted' => 'No se ha desactivado ningún plazo: hay que aceptar la responsabilidad en el diálogo.',
+        'changed_meanwhile' => '«:period» ha cambiado mientras tenías la página abierta y no se ha guardado nada. Revisa el valor actual y vuelve a guardar.',
         'refused' => 'No se ha guardado nada: «:period» no admite ese valor.',
         'history' => [
             'heading' => 'Historial de cambios',

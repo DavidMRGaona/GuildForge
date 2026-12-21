@@ -12,6 +12,7 @@ use App\Domain\Privacy\Exceptions\InvalidRetentionSettingException;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Domain\Privacy\ValueObjects\RetentionSetting;
 use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Privacy\RetentionSettingsStore;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -50,7 +51,7 @@ final class RetentionPolicySettingsTest extends TestCase
     {
         $log = Log::spy();
 
-        $changed = $this->settings()->save([
+        $changed = $this->save([
             'deletion_grace' => new RetentionSetting(21, true),
             'former_members' => new RetentionSetting(6, true),
         ], $this->actorId, false);
@@ -71,7 +72,7 @@ final class RetentionPolicySettingsTest extends TestCase
 
     public function test_saving_the_same_values_records_nothing(): void
     {
-        $changed = $this->settings()->save($this->settings()->current(), $this->actorId, false);
+        $changed = $this->save($this->settings()->current(), $this->actorId, false);
 
         $this->assertSame([], $changed);
         $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
@@ -81,7 +82,7 @@ final class RetentionPolicySettingsTest extends TestCase
     {
         foreach ([[RetentionPeriodKey::DeletionGrace, 6], [RetentionPeriodKey::DeletionGrace, 31], [RetentionPeriodKey::GuestAnonymization, 29], [RetentionPeriodKey::FormerMembers, 16]] as [$key, $amount]) {
             try {
-                $this->settings()->save([$key->value => new RetentionSetting($amount, true)], $this->actorId, false);
+                $this->save([$key->value => new RetentionSetting($amount, true)], $this->actorId, false);
                 $this->fail("{$key->value} took {$amount}");
             } catch (InvalidRetentionSettingException $exception) {
                 $this->assertSame($key, $exception->period);
@@ -96,7 +97,7 @@ final class RetentionPolicySettingsTest extends TestCase
     {
         foreach ([RetentionPeriodKey::InactivityNotice, RetentionPeriodKey::DeletionGrace, RetentionPeriodKey::FormerMembers] as $key) {
             try {
-                $this->settings()->save([$key->value => new RetentionSetting($key->defaultAmount(), false)], $this->actorId, true);
+                $this->save([$key->value => new RetentionSetting($key->defaultAmount(), false)], $this->actorId, true);
                 $this->fail("{$key->value} was switched off");
             } catch (InvalidRetentionSettingException $exception) {
                 $this->assertSame($key, $exception->period);
@@ -109,14 +110,14 @@ final class RetentionPolicySettingsTest extends TestCase
     public function test_switching_a_period_off_needs_it_accepted(): void
     {
         try {
-            $this->settings()->save(['guest_anonymization' => new RetentionSetting(90, false)], $this->actorId, false);
+            $this->save(['guest_anonymization' => new RetentionSetting(90, false)], $this->actorId, false);
             $this->fail('A period was switched off without accepting it');
         } catch (InvalidRetentionSettingException $exception) {
             $this->assertSame(RetentionPeriodKey::GuestAnonymization, $exception->period);
         }
         $this->assertNotNull(app(RetentionPolicyInterface::class)->guestAnonymization());
 
-        $changed = $this->settings()->save(['guest_anonymization' => new RetentionSetting(90, false)], $this->actorId, true);
+        $changed = $this->save(['guest_anonymization' => new RetentionSetting(90, false)], $this->actorId, true);
 
         $this->assertSame([RetentionPeriodKey::GuestAnonymization], $changed);
         $this->assertNull(app(RetentionPolicyInterface::class)->guestAnonymization());
@@ -127,15 +128,15 @@ final class RetentionPolicySettingsTest extends TestCase
 
     public function test_a_period_switched_off_keeps_its_amount_and_needs_no_acceptance_to_stay_off(): void
     {
-        $this->settings()->save(['account_inactivity' => new RetentionSetting(3, true)], $this->actorId, false);
-        $this->settings()->save(['account_inactivity' => new RetentionSetting(3, false)], $this->actorId, true);
+        $this->save(['account_inactivity' => new RetentionSetting(3, true)], $this->actorId, false);
+        $this->save(['account_inactivity' => new RetentionSetting(3, false)], $this->actorId, true);
 
         // An amount sent while it stays off is ignored: the stored one waits for it to come back
-        $changed = $this->settings()->save(['account_inactivity' => new RetentionSetting(9, false)], $this->actorId, false);
+        $changed = $this->save(['account_inactivity' => new RetentionSetting(9, false)], $this->actorId, false);
         $this->assertSame([], $changed);
         $this->assertEquals(new RetentionSetting(3, false), $this->settings()->current()['account_inactivity']);
 
-        $this->settings()->save(['account_inactivity' => new RetentionSetting(3, true)], $this->actorId, false);
+        $this->save(['account_inactivity' => new RetentionSetting(3, true)], $this->actorId, false);
         $this->assertSame(3, app(RetentionPolicyInterface::class)->accountInactivity()?->amount);
         $this->assertSame(
             [[2, 3], [3, null], [null, 3]],
@@ -143,11 +144,60 @@ final class RetentionPolicySettingsTest extends TestCase
         );
     }
 
+    public function test_a_period_changed_since_it_was_read_is_refused(): void
+    {
+        $read = $this->settings()->current();
+        // Somebody else switches the guests' period off meanwhile
+        $this->save(['guest_anonymization' => new RetentionSetting(90, false)], $this->actorId, true);
+
+        try {
+            $this->settings()->save(['guest_anonymization' => new RetentionSetting(120, true)], $this->actorId, false, $read);
+            $this->fail('A period changed meanwhile was saved over');
+        } catch (InvalidRetentionSettingException $exception) {
+            $this->assertSame(RetentionPeriodKey::GuestAnonymization, $exception->period);
+            $this->assertSame('changed_meanwhile', $exception->reason);
+        }
+
+        $this->assertNull(app(RetentionPolicyInterface::class)->guestAnonymization());
+        $this->assertSame(1, PrivacyRetentionChangeModel::query()->count());
+    }
+
+    public function test_only_the_periods_given_are_compared_and_saved(): void
+    {
+        $read = $this->settings()->current();
+        $this->save(['guest_anonymization' => new RetentionSetting(90, false)], $this->actorId, true);
+
+        // Another period, read before that change: saved, and the guests' one stays off
+        $changed = $this->settings()->save(['deletion_grace' => new RetentionSetting(21, true)], $this->actorId, false, $read);
+
+        $this->assertSame([RetentionPeriodKey::DeletionGrace], $changed);
+        $this->assertNull(app(RetentionPolicyInterface::class)->guestAnonymization());
+        $this->assertSame(21, app(RetentionPolicyInterface::class)->deletionGrace()->amount);
+    }
+
+    public function test_a_period_given_without_what_was_read_of_it_is_refused(): void
+    {
+        $this->expectException(InvalidRetentionSettingException::class);
+
+        $this->settings()->save(['deletion_grace' => new RetentionSetting(21, true)], $this->actorId, false, []);
+    }
+
+    public function test_the_first_save_finds_its_row_already_created_by_another(): void
+    {
+        // A save that won the race for the first row left it empty, then this one runs
+        SettingModel::query()->create(['key' => RetentionSettingsStore::SETTING_KEY, 'value' => null]);
+
+        $changed = $this->save(['deletion_grace' => new RetentionSetting(21, true)], $this->actorId, false);
+
+        $this->assertSame([RetentionPeriodKey::DeletionGrace], $changed);
+        $this->assertSame(1, SettingModel::query()->where('key', RetentionSettingsStore::SETTING_KEY)->count());
+    }
+
     public function test_an_unknown_period_is_refused(): void
     {
         $this->expectException(InvalidRetentionSettingException::class);
 
-        $this->settings()->save(['forever' => new RetentionSetting(1, true)], $this->actorId, false);
+        $this->save(['forever' => new RetentionSetting(1, true)], $this->actorId, false);
     }
 
     public function test_nothing_is_saved_over_a_stored_value_it_cannot_read(): void
@@ -155,7 +205,9 @@ final class RetentionPolicySettingsTest extends TestCase
         app(SettingsServiceInterface::class)->set(RetentionSettingsStore::SETTING_KEY, 'not json');
 
         try {
-            $this->settings()->save(['deletion_grace' => new RetentionSetting(21, true)], $this->actorId, false);
+            $this->settings()->save(['deletion_grace' => new RetentionSetting(21, true)], $this->actorId, false, [
+                'deletion_grace' => RetentionSetting::defaultFor(RetentionPeriodKey::DeletionGrace),
+            ]);
             $this->fail('Saved over an unreadable policy');
         } catch (RetentionPolicyUnavailableException) {
             // expected
@@ -163,6 +215,17 @@ final class RetentionPolicySettingsTest extends TestCase
 
         $this->assertSame('not json', app(SettingsServiceInterface::class)->getStored(RetentionSettingsStore::SETTING_KEY));
         $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
+    }
+
+    /**
+     * Saves as a page that read the periods just before.
+     *
+     * @param  array<string, RetentionSetting>  $settings
+     * @return list<RetentionPeriodKey>
+     */
+    private function save(array $settings, string $actorId, bool $disablingAccepted): array
+    {
+        return $this->settings()->save($settings, $actorId, $disablingAccepted, $this->settings()->current());
     }
 
     private function settings(): RetentionPolicySettingsInterface

@@ -15,9 +15,11 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Changes the retention periods (core#1056). The row is locked while the new value is worked out,
- * so two saves at once never record a wrong previous value; the change history is written in the
- * same transaction. The log says who changed which period, never the values.
+ * Changes the retention periods (core#1056). The settings row is created empty first when missing
+ * (a row without a value reads as the defaults), so even the first saves of a site lock it: two
+ * saves at once never collide on its key nor record a wrong previous value. A period changed since
+ * the caller read it is refused. The change history is written in the same transaction; the log
+ * says who changed which period, never the values.
  */
 final readonly class RetentionPolicySettings implements RetentionPolicySettingsInterface
 {
@@ -34,11 +36,11 @@ final readonly class RetentionPolicySettings implements RetentionPolicySettingsI
         }
     }
 
-    public function save(array $settings, string $actorId, bool $disablingAccepted): array
+    public function save(array $settings, string $actorId, bool $disablingAccepted, array $expected): array
     {
         $wanted = $this->checked($settings);
 
-        $changed = DB::transaction(function () use ($wanted, $actorId, $disablingAccepted): array {
+        $changed = DB::transaction(function () use ($wanted, $actorId, $disablingAccepted, $expected): array {
             try {
                 $current = $this->store->readForUpdate();
             } catch (RetentionPolicyUnavailableException $exception) {
@@ -49,6 +51,11 @@ final readonly class RetentionPolicySettings implements RetentionPolicySettingsI
 
             $next = $current;
             foreach ($wanted as $value => [$key, $setting]) {
+                $read = $expected[$value] ?? null;
+                if (! $read instanceof RetentionSetting || $read->amount !== $current[$value]->amount || $read->enabled !== $current[$value]->enabled) {
+                    throw InvalidRetentionSettingException::changedMeanwhile($key);
+                }
+
                 if ($setting->enabled) {
                     $next[$value] = $setting;
 

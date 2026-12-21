@@ -666,6 +666,7 @@ return [
         ],
         'saved' => 'Periods saved',
         'not_accepted' => 'No period was switched off: the responsibility must be accepted in the dialog.',
+        'changed_meanwhile' => '«:period» changed while you had the page open and nothing was saved. Check its current value and save again.',
         'refused' => 'Nothing was saved: «:period» does not take that value.',
         'history' => [
             'heading' => 'History of changes',

@@ -10,6 +10,7 @@ use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Enums\RetentionUnit;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Domain\Privacy\ValueObjects\RetentionPeriod;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Privacy\RetentionSettingsStore;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Log;
@@ -51,6 +52,13 @@ final class RetentionPolicyTest extends TestCase
         $this->assertEquals(new RetentionPeriod(21, RetentionUnit::Days), $policy->deletionGrace());
         // A period never chosen keeps its default
         $this->assertEquals(new RetentionPeriod(6, RetentionUnit::Years), $policy->formerMembers());
+    }
+
+    public function test_a_row_without_a_value_means_nothing_was_chosen_yet(): void
+    {
+        SettingModel::query()->create(['key' => RetentionSettingsStore::SETTING_KEY, 'value' => null]);
+
+        $this->assertEquals(new RetentionPeriod(90, RetentionUnit::Days), app(RetentionPolicyInterface::class)->guestAnonymization());
     }
 
     public function test_a_period_not_stored_yet_takes_its_default_and_unknown_ones_are_ignored(): void

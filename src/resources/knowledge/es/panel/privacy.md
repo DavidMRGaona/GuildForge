@@ -33,13 +33,13 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 - **Plazo de gracia de la baja**: quien se da de baja deja de poder entrar al momento, pero sus datos esperan este tiempo antes de anonimizarse. Hasta entonces puede cancelar la baja desde el correo.
 - **Conservación de exsocios**: la ficha de quien deja de ser socio se bloquea y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.
 
-Los plazos de años cuentan años de calendario: dos años después del 10 de marzo es el 10 de marzo.
+Los plazos de años cuentan años de calendario: dos años después del 10 de marzo es el 10 de marzo, y dos años después de un 29 de febrero es el 28 de febrero.
 
 Mientras nadie cambie nada, valen los valores por defecto. Cada sitio guarda los suyos.
 
 ## Cambiar un plazo
 
-Escribe el nuevo valor y pulsa **Guardar**. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo. Si acortas un plazo, los datos que ya lo hayan superado se anonimizarán o borrarán en esa revisión.
+Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo. Si acortas un plazo, los datos que ya lo hayan superado se anonimizarán o borrarán en esa revisión.
 
 ## Desactivar un plazo
 

@@ -20,7 +20,7 @@ The reader lives in `App\Application\Privacy\Services`, the period keys and unit
 
 `period(RetentionPeriodKey $key): ?RetentionPeriod` answers any of them. Defaults and bounds are fixed in `RetentionPeriodKey` (the same on every site); each site only chooses a value inside them. Until a site chooses, the defaults apply: no migration writes a value.
 
-Years are calendar years. A `RetentionPeriod` counts from a moment and keeps its time zone:
+Years are calendar years and never spill into the next month: two years from the 29th of February is the 28th, never the 1st of March. A `RetentionPeriod` counts from a moment and keeps its time zone:
 
 ```php
 $period = $this->retention->guestAnonymization();
