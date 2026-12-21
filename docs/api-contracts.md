@@ -102,6 +102,7 @@ Listing query parameters (`/eventos`, `/articulos`, `/galeria`): `page` (integer
       emailVerified: boolean;
       mustVerifyEmail: boolean;            // EmailVerificationPolicyInterface::mustVerify() for this account
       verificationEmail: string;           // where a verification link goes: pending email if any, else email
+      verificationLinkAvailableIn: number | null; // seconds until another verification link may be asked for; null when verified or unreadable (core#1032)
       createdAt: string;
       roles: string[];
       permissions: string[];
@@ -165,7 +166,7 @@ Listing query parameters (`/eventos`, `/articulos`, `/galeria`): `page` (integer
 | `POST` | `/cerrar-sesion` | `LoginController@destroy` | -- | Redirect to `/` | `logout` |
 | `GET` | `/verificar-email` | `EmailVerificationController@notice` | -- | Inertia `Auth/VerifyEmail`; an account already verified is redirected to the intended URL or `/` | `verification.notice` |
 | `GET` | `/verificar-email/{id}/{hash}` | `EmailVerificationController@verify` | `signed` | Redirect to the intended URL or `/` (`success`), or to `/verificar-email` (`error`, also when `{id}` is not the signed-in account) | `verification.verify` |
-| `POST` | `/verificar-email/reenviar` | `EmailVerificationController@resend` | `throttle:6,1` | Redirect back with `success` (to `/` when the email is already verified). With an email change pending, sends the confirmation link to the pending address instead | `verification.send` |
+| `POST` | `/verificar-email/reenviar` | `EmailVerificationController@resend` | `VerificationLinkLimiterInterface` (1/min, 5/h, 10/day per account, the registration link counts) | Redirect back with `success` (to `/` when the email is already verified). With an email change pending, sends the confirmation link to the pending address instead. `429` with `Retry-After` past the limits, `503` when they cannot be read; nothing is sent then | `verification.send` |
 | `GET` | `/verificar-email-pendiente/{id}/{hash}` | `EmailVerificationController@verifyPendingEmail` | `signed` | Redirect to `/perfil` with `success` or `error` (`error` also when `{id}` is not the signed-in account); on success the new address replaces the old one and the account counts as verified | `verification.pending-email` |
 | `GET` | `/perfil` | `ProfileController@show` | -- | Inertia `Profile/Show` | `profile.show` |
 | `POST` | `/perfil` | `ProfileController@update` | `throttle:6,1,profile` | Redirect back with `success`; a new email is stored as pending and its confirmation link is mailed to the new address | `profile.update` |
@@ -913,7 +914,7 @@ Because the first four are in the `web` group, `/api/*` responses get no Inertia
 | `login` | 5 per minute | email + IP | `POST /iniciar-sesion` |
 | `contact` | 3 per minute | IP | `POST /contacto` |
 | `throttle:5,1` | 5 per minute | IP | `POST /registro`, `POST /olvide-contrasena` |
-| `throttle:6,1` | 6 per minute | user | `POST /verificar-email/reenviar` |
+| `VerificationLinkLimiterInterface` | 1 per minute, 5 per hour, 10 per day | user | `POST /verificar-email/reenviar` (in the controller, core#1032) |
 | `throttle:6,1,profile` | 6 per minute | user | `POST /perfil` |
 | `throttle:6,1,calendar-feed-token` | 6 per minute | user | `POST` and `DELETE /perfil/calendario` |
 | `calendar-feed` | 6 per minute and 120 per minute | token hash; IP | `GET /calendario/personal/{token}.ics` (per token, because calendar services fetch everyone's feeds from a few shared addresses) |

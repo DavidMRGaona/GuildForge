@@ -941,6 +941,12 @@ export default {
             description:
                 'Gracias por registrarte. Antes de continuar, verifica tu dirección de correo electrónico haciendo clic en el enlace que te acabamos de enviar. Si no recibiste el correo, te enviaremos otro.',
             resend: 'Reenviar correo de verificación',
+            resendIn: 'Reenviar en {wait}',
+            sending: 'Enviando…',
+            sent: 'Te hemos enviado un nuevo enlace. Revisa tu bandeja de entrada.',
+            throttled:
+                'Ya has pedido un enlace hace poco. Podrás pedir otro cuando se active el botón.',
+            error: 'No se pudo enviar el enlace. Inténtalo de nuevo más tarde.',
             sentTo: 'Enviamos el enlace a {email}.',
             sentToPending:
                 'Enviamos el enlace a {email}, la nueva dirección que indicaste. Al confirmarla, tu cuenta quedará verificada.',
@@ -960,15 +966,24 @@ export default {
         },
         verificationBanner: {
             label: 'Verificación de email',
-            message:
-                'Verifica tu email para inscribirte y usar los formularios. Te enviamos un enlace a {email}.',
+            messageRequired:
+                'Verifica tu email para poder usar todas las funciones. Si no te ha llegado el enlace a {email}, pide otro.',
+            messageOptional:
+                'Puede que algunas funciones no estén disponibles hasta que verifiques tu email. Si no te ha llegado el enlace a {email}, pide otro.',
             resend: 'Reenviar enlace',
+            resendIn: 'Reenviar en {wait}',
             sending: 'Enviando…',
             sent: 'Te hemos enviado un nuevo enlace. Revisa tu bandeja de entrada.',
             throttled:
-                'Has pedido varios enlaces seguidos. Espera un minuto antes de volver a intentarlo.',
+                'Ya has pedido un enlace hace poco. Podrás pedir otro cuando se active el botón.',
             error: 'No se pudo enviar el enlace. Inténtalo de nuevo más tarde.',
             moreInfo: 'Más información',
+        },
+        verificationWait: {
+            seconds: '{n} s',
+            minutes: '{n} min',
+            hours: '{h} h',
+            hoursAndMinutes: '{h} h {m} min',
         },
         verificationGate: {
             linkLabel: 'Ver cómo',

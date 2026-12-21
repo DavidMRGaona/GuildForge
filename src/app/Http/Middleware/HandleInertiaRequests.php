@@ -23,6 +23,7 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\Services\ThemeSettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Application\Services\VerificationLinkLimiterInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Application\Social\SocialNetwork;
 use App\Application\WebPush\Services\WebPushConfigurationInterface;
@@ -618,6 +619,8 @@ final class HandleInertiaRequests extends Middleware
                 'mustVerifyEmail' => $this->mustVerifyEmail($user, $userDTO->emailVerified),
                 // Where a verification link goes: a pending address replaces the current one
                 'verificationEmail' => $userDTO->pendingEmail ?? $userDTO->email,
+                // Seconds until another verification link may be asked for (core#1032); null when verified
+                'verificationLinkAvailableIn' => $this->verificationLinkAvailableIn($userDTO->id, $userDTO->emailVerified),
                 // Where the person's own public profile is (core#745); null when the account has none
                 'publicProfilePath' => $this->publicProfilePath($user),
                 'createdAt' => app(TimezoneServiceInterface::class)->iso($userDTO->createdAt),
@@ -650,6 +653,28 @@ final class HandleInertiaRequests extends Middleware
             ]);
 
             return ! $emailVerified;
+        }
+    }
+
+    /**
+     * How long the banner and the notice page keep «Reenviar enlace» disabled. Null when there is
+     * nothing to verify, or when the limits cannot be read (the button stays enabled and the
+     * resend itself refuses if it must).
+     */
+    private function verificationLinkAvailableIn(string $userId, bool $emailVerified): ?int
+    {
+        if ($emailVerified) {
+            return null;
+        }
+
+        try {
+            return app(VerificationLinkLimiterInterface::class)->secondsUntilAvailable($userId);
+        } catch (\Throwable $e) {
+            logger()->warning('[HandleInertiaRequests::verificationLinkAvailableIn] The verification link limits could not be read', [
+                'exception' => $e::class,
+            ]);
+
+            return null;
         }
     }
 

@@ -47,9 +47,7 @@ final class ProfileControllerTest extends TestCase
         $user = UserModel::factory()->unverified()->create();
         $this->actingAs($user);
 
-        for ($attempt = 1; $attempt <= 6; $attempt++) {
-            $this->post(route('verification.send'))->assertRedirect();
-        }
+        $this->post(route('verification.send'))->assertRedirect();
         $this->post(route('verification.send'))->assertTooManyRequests();
 
         $this->post(route('profile.update'), [

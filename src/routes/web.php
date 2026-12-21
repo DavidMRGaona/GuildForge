@@ -309,8 +309,8 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/verificar-email/{id}/{hash}', [EmailVerificationController::class, 'verify'])
         ->middleware('signed')
         ->name('verification.verify');
+    // Limited per account by VerificationLinkLimiterInterface (core#1032), which says how long to wait
     Route::post('/verificar-email/reenviar', [EmailVerificationController::class, 'resend'])
-        ->middleware('throttle:6,1')
         ->name('verification.send');
     Route::get('/verificar-email-pendiente/{id}/{hash}', [EmailVerificationController::class, 'verifyPendingEmail'])
         ->middleware('signed')
@@ -319,7 +319,7 @@ Route::middleware('auth')->group(function (): void {
     // Profile
     Route::get('/perfil', [ProfileController::class, 'show'])->name('profile.show');
     // Throttled: it stays open to unverified accounts and an email change sends a mail.
-    // Own prefix: without it, it would share the per-user counter of verification.send
+    // Own prefix: without it, it would share the per-user counter of every other unnamed throttle
     Route::post('/perfil', [ProfileController::class, 'update'])
         ->middleware('throttle:6,1,profile')
         ->name('profile.update');
@@ -455,7 +455,7 @@ Route::middleware('auth')->group(function (): void {
 
     // Help centre. Literal routes go before /ayuda/{guide}, whose pattern would swallow them
     Route::get('/ayuda', [KnowledgeController::class, 'index'])->name('knowledge.index');
-    // Own prefixes: without them, search, vote and verification.send would share one per-user counter
+    // Own prefixes: without them, search and vote would share one per-user counter
     Route::get('/ayuda/buscar', KnowledgeSearchController::class)
         ->middleware('throttle:60,1,knowledge-search')
         ->name('knowledge.search');

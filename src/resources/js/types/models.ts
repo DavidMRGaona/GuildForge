@@ -23,6 +23,11 @@ export interface User {
      */
     verificationEmail?: string;
     /**
+     * Shared `auth.user` only (core#1032): seconds until another verification link may be asked
+     * for, 0 when it may now; `null` when the email is verified or the limits cannot be read.
+     */
+    verificationLinkAvailableIn?: number | null;
+    /**
      * Shared `auth.user` only (core#745): the path of the account's own public profile, worked out by
      * the server; `null` when the account has no public profile. Use it as it comes, never build it.
      * Absent from cores older than the release with #745.

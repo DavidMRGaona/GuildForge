@@ -941,6 +941,12 @@ export default {
             description:
                 "Thanks for signing up! Before getting started, please verify your email address by clicking on the link we just sent you. If you didn't receive the email, we'll gladly send you another.",
             resend: 'Resend verification email',
+            resendIn: 'Resend in {wait}',
+            sending: 'Sending…',
+            sent: 'We have sent you a new link. Check your inbox.',
+            throttled:
+                'You asked for a link a moment ago. You can ask for another once the button is enabled.',
+            error: 'The link could not be sent. Try again later.',
             sentTo: 'We sent the link to {email}.',
             sentToPending:
                 'We sent the link to {email}, the new address you entered. Confirming it also verifies your account.',
@@ -960,14 +966,24 @@ export default {
         },
         verificationBanner: {
             label: 'Email verification',
-            message: 'Verify your email to sign up and use the forms. We sent a link to {email}.',
+            messageRequired:
+                "Verify your email to use every feature. If the link to {email} didn't reach you, ask for another.",
+            messageOptional:
+                "Some features may not be available until you verify your email. If the link to {email} didn't reach you, ask for another.",
             resend: 'Resend link',
+            resendIn: 'Resend in {wait}',
             sending: 'Sending…',
             sent: 'We have sent you a new link. Check your inbox.',
             throttled:
-                'You have asked for several links in a row. Wait a minute before trying again.',
+                'You asked for a link a moment ago. You can ask for another once the button is enabled.',
             error: 'The link could not be sent. Try again later.',
             moreInfo: 'More information',
+        },
+        verificationWait: {
+            seconds: '{n} s',
+            minutes: '{n} min',
+            hours: '{h} h',
+            hoursAndMinutes: '{h} h {m} min',
         },
         verificationGate: {
             linkLabel: 'See how',

@@ -85,6 +85,7 @@ use App\Application\Services\ThemeSettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Application\Services\UserModelQueryServiceInterface;
 use App\Application\Services\UserServiceInterface;
+use App\Application\Services\VerificationLinkLimiterInterface;
 use App\Application\Surveys\Contracts\SubjectEndSurveyChoiceInterface;
 use App\Application\Surveys\Contracts\SurveySubjectLinksInterface;
 use App\Application\Surveys\Services\SurveySubjectSourceRegistryInterface;
@@ -244,6 +245,7 @@ use App\Infrastructure\Services\ThemeSettingsService;
 use App\Infrastructure\Services\TimezoneService;
 use App\Infrastructure\Services\UserModelQueryService;
 use App\Infrastructure\Services\UserService;
+use App\Infrastructure\Services\VerificationLinkLimiter;
 use App\Infrastructure\Storage\Cloudinary\CloudinaryPathMapper;
 use App\Infrastructure\Storage\Cloudinary\CloudinaryStorageAdapter;
 use App\Infrastructure\Support\DailyWarnings;
@@ -346,6 +348,7 @@ class AppServiceProvider extends ServiceProvider
         // Fields modules add to the registration form (core#699), registered as they load
         $this->app->singleton(RegistrationFieldRegistryInterface::class, RegistrationFieldRegistry::class);
         $this->app->singleton(EmailVerificationPolicyInterface::class, EmailVerificationPolicy::class);
+        $this->app->singleton(VerificationLinkLimiterInterface::class, VerificationLinkLimiter::class);
         $this->app->singleton(UserModelQueryServiceInterface::class, UserModelQueryService::class);
         $this->app->singleton(UserServiceInterface::class, UserService::class);
         $this->app->singleton(LegalPageServiceInterface::class, LegalPageService::class);

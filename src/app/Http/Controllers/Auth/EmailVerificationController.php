@@ -7,18 +7,24 @@ namespace App\Http\Controllers\Auth;
 use App\Application\Seo\DTOs\SeoPageDTO;
 use App\Application\Seo\Services\SeoMetadataFactoryInterface;
 use App\Application\Services\AuthServiceInterface;
+use App\Application\Services\VerificationLinkLimiterInterface;
 use App\Http\Controllers\Controller;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Throwable;
 
 final class EmailVerificationController extends Controller
 {
     public function __construct(
         private readonly AuthServiceInterface $authService,
         private readonly SeoMetadataFactoryInterface $seo,
+        private readonly VerificationLinkLimiterInterface $links,
     ) {}
 
     /**
@@ -66,6 +72,8 @@ final class EmailVerificationController extends Controller
             return redirect()->route('home');
         }
 
+        $this->takeLink($userId);
+
         // With an email change pending, the current address is the one the user is replacing
         // (often a typo): send the link that confirms the new one, which also verifies the account
         if (! $this->authService->sendPendingEmailVerificationNotification($userId)) {
@@ -84,6 +92,28 @@ final class EmailVerificationController extends Controller
 
         return redirect()->route('profile.show')
             ->with('success', __('auth.email_changed'));
+    }
+
+    /**
+     * One link from the account's allowance (core#1032), or a 429 saying how long to wait. Without
+     * the counters nothing is sent: an unlimited resend would let anybody mail an address at will.
+     */
+    private function takeLink(string $userId): void
+    {
+        try {
+            $wait = $this->links->take($userId);
+        } catch (Throwable $e) {
+            Log::warning('Verification link not sent: its limits could not be read', [
+                'user_id' => $userId,
+                'exception' => $e::class,
+            ]);
+
+            throw new HttpException(503, (string) __('auth.verification_link_unavailable'), null, ['Retry-After' => '30']);
+        }
+
+        if ($wait > 0) {
+            throw new ThrottleRequestsException((string) __('auth.verification_link_throttled'), null, ['Retry-After' => (string) $wait]);
+        }
     }
 
     /**
