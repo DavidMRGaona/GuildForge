@@ -27,7 +27,7 @@ Las actividades que forman parte de un evento, como las partidas de unas jornada
 2. Verás su resumen: fecha, lugar, descripción y, en los eventos, el precio.
    - En el ordenador sale en la columna de la derecha. Al entrar, ya muestra el próximo evento.
    - En el móvil se abre desde abajo. Ciérralo con la ✕ o tocando fuera.
-3. Si el evento tiene actividades dentro, aparecen en **Incluye**. Pulsa una para ver su resumen; desde ella, **Dentro de** te devuelve al evento.
+3. Si el evento tiene actividades dentro, aparecen en **Incluye**: las cinco primeras y, si hay más, **Ver todas** para desplegar el resto. Pulsa una para ver su resumen; desde ella, **Dentro de** te devuelve al evento.
 4. Pulsa **Ver evento completo** para abrir su página. En otras actividades el botón dice **Ver ficha completa**.
 
 > [!TIP]

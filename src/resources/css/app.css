@@ -1079,6 +1079,16 @@ button[data-headlessui-state]:hover {
    time range on the first line, the title below it */
 .event-calendar .calendar-event--block:not(.calendar-event--column) .calendar-event-inner {
     display: block;
+    /* FullCalendar leaves no inner padding: time, title and the children's pills sat 1 px
+       from the edge. Two pixels while the day columns are a few dozen wide, four once the
+       calendar is wide enough for one toolbar row (the query below) */
+    padding-inline: 0.125rem;
+}
+
+@container calendar (min-width: 34rem) {
+    .event-calendar .calendar-event--block:not(.calendar-event--column) .calendar-event-inner {
+        padding-inline: 0.25rem;
+    }
 }
 
 .event-calendar .calendar-event--block:not(.calendar-event--column) .calendar-event-time,
@@ -1151,15 +1161,29 @@ button[data-headlessui-state]:hover {
 }
 
 .event-calendar .calendar-event-children {
-    margin: 0.125rem 0 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    margin: 0.25rem 0 0;
     padding: 0;
     list-style: none;
 }
 
+/* Each line is a pill, so the block says at a glance that it holds sessions: the
+   block's two colours swapped (FullCalendar sets them on the block). Its contrast is
+   then the block's own, 4.5:1 in both schemes; a translucent tint of the text colour
+   would lower it (white text on a white tint over a mid orange fell to 3.4:1) */
 .event-calendar .calendar-event-child {
     display: flex;
     align-items: flex-start;
     gap: 0.25rem;
+    max-width: 100%;
+    padding: 0.0625rem 0.375rem;
+    border-radius: 0.375rem;
+    background-color: var(--fc-event-contrast-color, currentColor);
+    color: var(--fc-event-color, var(--fc-classic-event));
+    font-weight: 600;
 }
 
 .event-calendar .calendar-event-child-icon {
@@ -1167,6 +1191,31 @@ button[data-headlessui-state]:hover {
     height: 0.75rem;
     flex-shrink: 0;
     margin-top: 0.0625rem;
+}
+
+.event-calendar .calendar-event-child-short {
+    display: none;
+}
+
+/* Narrow calendars (phones): a day column is about 40 px, and «20 partidas» with
+   the pill's padding and icon broke letter by letter. Counts show their short form
+   («🎲 20», «+2»), named children lose the icon, the padding shrinks */
+@container calendar (max-width: 33.99rem) {
+    .event-calendar .calendar-event-child {
+        padding-inline: 0.1875rem;
+    }
+
+    .event-calendar .calendar-event-child--short .calendar-event-child-text {
+        display: none;
+    }
+
+    .event-calendar .calendar-event-child--short .calendar-event-child-short {
+        display: inline;
+    }
+
+    .event-calendar .calendar-event-child:not(.calendar-event-child--short) .calendar-event-child-icon {
+        display: none;
+    }
 }
 
 /* The list shows the children as rows of their own, right under their parent

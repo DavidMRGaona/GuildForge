@@ -147,15 +147,16 @@ describe('childLines', () => {
         }),
     ];
     const timeRange = (item: CalendarEntry): string => `${item.start}→${item.end}`;
+    const more = (count: number): string => `+${count} más`;
 
     it('counts the children per source on the whole calendar', () => {
-        expect(childLines(parent, children, false, timeRange)).toEqual([
-            { key: 'game-table', icon: 'dice', text: '2 partidas' },
+        expect(childLines(parent, children, false, timeRange, more)).toEqual([
+            { key: 'game-table', icon: 'dice', text: '2 partidas', shortText: '2' },
         ]);
     });
 
     it('names each of the person’s own children, with their time when it differs', () => {
-        expect(childLines(parent, children, true, timeRange)).toEqual([
+        expect(childLines(parent, children, true, timeRange, more)).toEqual([
             { key: 'game-table:castle', icon: 'dice', text: 'Castle trouble' },
             {
                 key: 'game-table:snow',
@@ -165,8 +166,22 @@ describe('childLines', () => {
         ]);
     });
 
+    it('names at most three of the person’s own children and counts the rest', () => {
+        const many = ['a', 'b', 'c', 'd', 'e'].map((id) =>
+            child(id, 'gathering', { title: `Table ${id}` })
+        );
+
+        expect(childLines(parent, many, true, timeRange, more)).toEqual([
+            { key: 'game-table:a', icon: 'dice', text: 'Table a' },
+            { key: 'game-table:b', icon: 'dice', text: 'Table b' },
+            { key: 'game-table:c', icon: 'dice', text: 'Table c' },
+            { key: 'more', icon: null, text: '+2 más', shortText: '+2' },
+        ]);
+        expect(childLines(parent, many.slice(0, 3), true, timeRange, more)).toHaveLength(3);
+    });
+
     it('has nothing to say without children', () => {
-        expect(childLines(entry('alone'), [], false, timeRange)).toEqual([]);
-        expect(childLines(entry('alone'), [], true, timeRange)).toEqual([]);
+        expect(childLines(entry('alone'), [], false, timeRange, more)).toEqual([]);
+        expect(childLines(entry('alone'), [], true, timeRange, more)).toEqual([]);
     });
 });

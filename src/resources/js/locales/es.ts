@@ -194,6 +194,9 @@ export default {
             withChildren: 'con {children}',
             includes: 'Incluye',
             partOf: 'Dentro de',
+            more: '+{count} más',
+            showAll: 'Ver todas ({count})',
+            showFewer: 'Ver menos',
         },
         free: 'Gratuito',
         addToCalendar: {

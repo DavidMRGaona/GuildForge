@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { defineComponent, h, type PropType, type Slots, type VNode } from 'vue';
+import { defineComponent, h, ref, type PropType, type Slots, type VNode } from 'vue';
 import { createI18n } from 'vue-i18n';
 import type { CalendarOptions, EventInput, EventSourceFuncInfo } from '@fullcalendar/vue3';
 import EventCalendar from '../EventCalendar.vue';
@@ -22,13 +22,33 @@ vi.mock('@inertiajs/vue3', () => ({
     },
 }));
 
-// FullCalendar itself is not rendered: the stub keeps the options it receives
+/** Blocks the stub draws through the calendar's `eventContent` slot, as FullCalendar would. */
+const drawnBlocks = ref<Record<string, unknown>[]>([]);
+
+// FullCalendar itself is not rendered: the stub keeps the options it receives, draws
+// `drawnBlocks` through the content slot and answers the few API calls the calendar makes
 vi.mock('@fullcalendar/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@fullcalendar/vue3')>()),
     default: defineComponent({
         name: 'FullCalendar',
         props: { options: { type: Object as PropType<CalendarOptions>, required: true } },
-        setup: () => (): VNode => h('div', { class: 'full-calendar-stub' }),
+        setup(props: { options: CalendarOptions }, { slots, expose }) {
+            expose({
+                getApi: () => ({
+                    view: { type: props.options.initialView },
+                    refetchEvents: (): void => undefined,
+                }),
+            });
+
+            return (): VNode =>
+                h(
+                    'div',
+                    { class: 'full-calendar-stub' },
+                    drawnBlocks.value.map((arg) =>
+                        h('div', { class: 'block' }, slots.eventContent?.(arg))
+                    )
+                );
+        },
     }),
 }));
 
@@ -107,7 +127,17 @@ async function loadEntries(mounted: VueWrapper, entries: CalendarEntry[]): Promi
     return given;
 }
 
+/** What FullCalendar hands the content slot for a month block of the given entry. */
+function monthBlock(item: CalendarEntry): Record<string, unknown> {
+    return {
+        event: { id: `${item.sourceType}:${item.id}`, title: item.title, extendedProps: {} },
+        view: { type: 'dayGridMonth' },
+        timeText: '',
+    };
+}
+
 afterEach(() => {
+    drawnBlocks.value = [];
     wrapper?.unmount();
     wrapper = null;
     vi.unstubAllGlobals();
@@ -146,6 +176,34 @@ describe('EventCalendar families', () => {
         expect(events.map((event) => event.id)).toEqual(['event:gathering']);
     });
 
+    it('keeps the counts of the entries on screen until the personal ones arrive', async () => {
+        const gathering = entry('gathering', {
+            childGroups: [
+                { sourceType: 'game-table', count: 2, label: '2 partidas', icon: 'dice' },
+            ],
+        });
+        wrapper = mount(EventCalendar, { global: { plugins: [i18n()] } });
+        await loadEntries(wrapper, [
+            gathering,
+            session('castle', 'gathering'),
+            session('dungeon', 'gathering'),
+        ]);
+        drawnBlocks.value = [monthBlock(gathering)];
+
+        // Switched on: the public entries are still the ones drawn
+        await wrapper.setProps({ onlyMine: true });
+
+        expect(wrapper.findAll('.calendar-event-child-text').map((item) => item.text())).toEqual([
+            '2 partidas',
+        ]);
+
+        await loadEntries(wrapper, [gathering, session('castle', 'gathering')]);
+
+        expect(wrapper.findAll('.calendar-event-child-text').map((item) => item.text())).toEqual([
+            'Partida castle',
+        ]);
+    });
+
     it('lists the children as rows of their own', async () => {
         wrapper = mount(EventCalendar, {
             props: { initialView: 'list' },
@@ -182,10 +240,32 @@ describe('EventFamilyLines', () => {
         });
 
         const items = wrapper.findAll('li');
-        expect(items.map((item) => item.text())).toEqual(['2 partidas', '<b>1 actividad</b>']);
+        expect(items.map((item) => item.get('.calendar-event-child-text').text())).toEqual([
+            '2 partidas',
+            '<b>1 actividad</b>',
+        ]);
         expect(items[0]?.find('svg').exists()).toBe(true);
         expect(items[1]?.find('svg').exists()).toBe(false);
         expect(wrapper.find('b').exists()).toBe(false);
+    });
+
+    it('keeps a short form for narrow calendars, hidden from screen readers', () => {
+        wrapper = mount(EventFamilyLines, {
+            props: {
+                lines: [
+                    { key: 'game-table', icon: 'dice', text: '20 partidas', shortText: '20' },
+                    { key: 'game-table:castle', icon: 'dice', text: 'Partida castle' },
+                ],
+            },
+            global: { plugins: [i18n()] },
+        });
+
+        const [counted, named] = wrapper.findAll('li');
+        expect(counted?.get('.calendar-event-child-short').text()).toBe('20');
+        expect(counted?.get('.calendar-event-child-short').attributes('aria-hidden')).toBe('true');
+        expect(counted?.classes()).toContain('calendar-event-child--short');
+        expect(named?.find('.calendar-event-child-short').exists()).toBe(false);
+        expect(named?.classes()).not.toContain('calendar-event-child--short');
     });
 
     it('draws nothing without a family', () => {
@@ -213,6 +293,45 @@ describe('EventDetailPanel families', () => {
         await button.trigger('click');
 
         expect(wrapper.emitted('select')).toEqual([[child]]);
+    });
+
+    it('shows the first five children and the rest on demand', async () => {
+        const children = Array.from({ length: 20 }, (_, index) =>
+            session(`t${index + 1}`, 'gathering')
+        );
+        wrapper = mount(EventDetailPanel, {
+            props: { event: entry('gathering'), children },
+            global: { plugins: [i18n()] },
+        });
+
+        expect(wrapper.findAll('section li')).toHaveLength(5);
+        const toggle = wrapper.get('[data-testid="children-toggle"]');
+        expect(toggle.text()).toBe('Ver todas (20)');
+        expect(toggle.attributes('aria-expanded')).toBe('false');
+
+        await toggle.trigger('click');
+
+        expect(wrapper.findAll('section li')).toHaveLength(20);
+        expect(toggle.text()).toBe('Ver menos');
+        expect(toggle.attributes('aria-expanded')).toBe('true');
+
+        // Another entry starts folded again
+        await wrapper.setProps({ event: entry('market'), children });
+
+        expect(wrapper.findAll('section li')).toHaveLength(5);
+    });
+
+    it('offers no toggle for five children or fewer', () => {
+        const children = Array.from({ length: 5 }, (_, index) =>
+            session(`t${index + 1}`, 'gathering')
+        );
+        wrapper = mount(EventDetailPanel, {
+            props: { event: entry('gathering'), children },
+            global: { plugins: [i18n()] },
+        });
+
+        expect(wrapper.findAll('section li')).toHaveLength(5);
+        expect(wrapper.find('[data-testid="children-toggle"]').exists()).toBe(false);
     });
 
     it('goes back to a parent on screen without leaving the calendar', async () => {
