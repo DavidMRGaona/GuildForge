@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { Calendar, MapPin } from '@lucide/vue';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { CalendarEntry } from '@/types/models';
+import type { CalendarChildLine } from '@/utils/calendarEntries';
+import { resolveCalendarMetaIcon } from '@/utils/icons';
 import { useEvents } from '@/composables/useEvents';
 
 interface Props {
@@ -9,9 +12,15 @@ interface Props {
     x: number;
     y: number;
     visible: boolean;
+    /** Lines for the children drawn inside the entry's block (core#1044). */
+    childLines?: CalendarChildLine[];
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    childLines: () => [],
+});
+
+const { t } = useI18n();
 
 const { formatDateRange } = useEvents();
 
@@ -52,6 +61,20 @@ const tooltipStyle = computed(() => ({
                 <p v-if="event.location" class="mt-1 text-tooltip-secondary">
                     <MapPin class="mr-1 inline-block h-3 w-3" aria-hidden="true" />
                     {{ event.location }}
+                </p>
+
+                <!-- The entry it hangs from, and its children (core#1044) -->
+                <p v-if="event.parent" class="mt-1 text-tooltip-secondary">
+                    {{ t('calendar.children.inParent', { title: event.parent.title }) }}
+                </p>
+                <p v-for="line in childLines" :key="line.key" class="mt-1 text-tooltip-secondary">
+                    <component
+                        :is="resolveCalendarMetaIcon(line.icon)"
+                        v-if="line.icon"
+                        class="mr-1 inline-block h-3 w-3"
+                        aria-hidden="true"
+                    />
+                    {{ line.text }}
                 </p>
 
                 <!-- Tooltip arrow -->

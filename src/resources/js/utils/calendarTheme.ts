@@ -148,7 +148,9 @@ export const calendarClassOptions: CalendarOptions = {
         return joinClassNames(
             'calendar-event',
             multiday && 'calendar-event--multiday',
-            misleadingTime && 'calendar-event--no-time'
+            misleadingTime && 'calendar-event--no-time',
+            // A row of the list that hangs from the row above (core#1044, calendarEntries.ts)
+            info.event.extendedProps.isChild === true && 'calendar-event--child'
         );
     },
     blockEventClass: 'calendar-event--block',

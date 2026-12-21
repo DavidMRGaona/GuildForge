@@ -1130,6 +1130,56 @@ button[data-headlessui-state]:hover {
     transform: none;
 }
 
+/* Families (core#1044). In the month grid a parent's block lists its children
+   under the title, one short line each, in the block's own colours; an entry
+   whose parent is not on screen says where it happens */
+.event-calendar .calendar-event-parent,
+.event-calendar .calendar-event-children {
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    white-space: normal;
+    /* Hyphenated by syllable like the title, for the narrow day columns of phones */
+    hyphens: auto;
+    hyphenate-limit-chars: 6 3 3;
+    overflow-wrap: anywhere;
+}
+
+.event-calendar .calendar-event-parent {
+    font-style: italic;
+    opacity: 0.9;
+}
+
+.event-calendar .calendar-event-children {
+    margin: 0.125rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.event-calendar .calendar-event-child {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
+}
+
+.event-calendar .calendar-event-child-icon {
+    width: 0.75rem;
+    height: 0.75rem;
+    flex-shrink: 0;
+    margin-top: 0.0625rem;
+}
+
+/* The list shows the children as rows of their own, right under their parent
+   (CALENDAR_EVENT_ORDER), their dot and title indented so they read as part of it */
+.event-calendar .calendar-list .calendar-event--child .calendar-event-dot {
+    margin-inline-start: 1.25rem;
+}
+
+.event-calendar .calendar-list .calendar-event-parent {
+    display: inline;
+    margin-inline-start: 0.5rem;
+}
+
 .dark .event-calendar .calendar-more-link {
     color: var(--color-primary-action, var(--color-primary-link));
 }

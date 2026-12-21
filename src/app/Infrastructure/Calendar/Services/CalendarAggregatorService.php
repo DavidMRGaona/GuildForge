@@ -8,18 +8,14 @@ use App\Application\Calendar\Contracts\CalendarEntryLookupInterface;
 use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;
 use App\Application\Calendar\DTOs\CalendarEntryDTO;
 use App\Application\Calendar\Services\CalendarAggregatorServiceInterface;
-use App\Application\Calendar\Services\CalendarSourceRegistryInterface;
-use App\Infrastructure\Calendar\Sources\EventCalendarSource;
 use DateTimeImmutable;
-use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 final readonly class CalendarAggregatorService implements CalendarAggregatorServiceInterface
 {
     public function __construct(
-        private Container $container,
-        private CalendarSourceRegistryInterface $sourceRegistry,
+        private CalendarSources $sources,
     ) {}
 
     /**
@@ -29,7 +25,7 @@ final readonly class CalendarAggregatorService implements CalendarAggregatorServ
     {
         $entries = [];
 
-        foreach ($this->sources() as $source) {
+        foreach ($this->sources->all() as $source) {
             $entries = [...$entries, ...$this->safeFindByDateRange($source, $from, $to)];
         }
 
@@ -69,34 +65,13 @@ final readonly class CalendarAggregatorService implements CalendarAggregatorServ
      */
     private function lookupSource(string $sourceType): ?CalendarEntryLookupInterface
     {
-        foreach ($this->sources() as $source) {
-            if ($source instanceof CalendarEntryLookupInterface && $this->safeSourceType($source) === $sourceType) {
+        foreach ($this->sources->all() as $source) {
+            if ($source instanceof CalendarEntryLookupInterface && $this->sources->typeOf($source) === $sourceType) {
                 return $source;
             }
         }
 
         return null;
-    }
-
-    /**
-     * @return array<CalendarEntrySourceInterface>
-     */
-    private function sources(): array
-    {
-        $sources = [$this->container->make(EventCalendarSource::class)];
-
-        foreach ($this->sourceRegistry->all() as $sourceClass) {
-            try {
-                $sources[] = $this->container->make($sourceClass);
-            } catch (Throwable $exception) {
-                Log::warning('[CalendarAggregatorService] Failed to resolve calendar source', [
-                    'source' => $sourceClass,
-                    'error' => $exception->getMessage(),
-                ]);
-            }
-        }
-
-        return $sources;
     }
 
     /**
@@ -112,20 +87,11 @@ final readonly class CalendarAggregatorService implements CalendarAggregatorServ
         } catch (Throwable $exception) {
             Log::warning('[CalendarAggregatorService] Calendar source failed to provide entries', [
                 'source' => $source::class,
-                'sourceType' => $this->safeSourceType($source),
+                'sourceType' => $this->sources->typeOf($source),
                 'error' => $exception->getMessage(),
             ]);
 
             return [];
-        }
-    }
-
-    private function safeSourceType(CalendarEntrySourceInterface $source): string
-    {
-        try {
-            return $source->sourceType();
-        } catch (Throwable) {
-            return 'unknown';
         }
     }
 }

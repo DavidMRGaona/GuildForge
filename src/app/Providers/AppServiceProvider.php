@@ -9,6 +9,7 @@ use App\Application\Association\Fees\Services\FeeScheduleInterface;
 use App\Application\Calendar\Services\AddToCalendarLinksFactoryInterface;
 use App\Application\Calendar\Services\CalendarAggregatorServiceInterface;
 use App\Application\Calendar\Services\CalendarAttendanceSourceRegistryInterface;
+use App\Application\Calendar\Services\CalendarFamiliesInterface;
 use App\Application\Calendar\Services\CalendarFeedTokenServiceInterface;
 use App\Application\Calendar\Services\CalendarSourceRegistryInterface;
 use App\Application\Calendar\Services\CalendarSubscriptionLinksFactoryInterface;
@@ -132,6 +133,7 @@ use App\Infrastructure\Calendar\Feed\PublicCalendarFeed;
 use App\Infrastructure\Calendar\Feed\PublicCalendarFeedDocument;
 use App\Infrastructure\Calendar\Services\CalendarAggregatorService;
 use App\Infrastructure\Calendar\Services\CalendarAttendanceSourceRegistry;
+use App\Infrastructure\Calendar\Services\CalendarFamilies;
 use App\Infrastructure\Calendar\Services\CalendarSourceRegistry;
 use App\Infrastructure\Calendar\Services\PersonalCalendarService;
 use App\Infrastructure\Content\Services\EditorImageMover;
@@ -464,6 +466,8 @@ class AppServiceProvider extends ServiceProvider
         // Calendar system bindings
         $this->app->singleton(CalendarSourceRegistryInterface::class, CalendarSourceRegistry::class);
         $this->app->singleton(CalendarAggregatorServiceInterface::class, CalendarAggregatorService::class);
+        // Entries that hang from another one, such as the game sessions of an event (core#1044)
+        $this->app->bind(CalendarFamiliesInterface::class, CalendarFamilies::class);
         $this->app->bind(ICalendarWriterInterface::class, ICalendarWriter::class);
         $this->app->bind(AddToCalendarLinksFactoryInterface::class, AddToCalendarLinksFactory::class);
         $this->app->bind(CalendarSubscriptionLinksFactoryInterface::class, CalendarSubscriptionLinksFactory::class);

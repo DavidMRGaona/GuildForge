@@ -6,6 +6,9 @@ return [
     'sources' => [
         'event' => 'Eventos',
     ],
+    'children' => [
+        'generic' => '{1} :count actividad|[2,*] :count actividades',
+    ],
     'public' => [
         'feed_name' => 'Calendario · :site',
     ],

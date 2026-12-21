@@ -188,6 +188,13 @@ export default {
             'Eventos, partidas y torneos en los que tienes plaza confirmada o que diriges.',
         onlyMineEmpty: 'Este mes no estás inscrito en nada.',
         entryAriaLabel: '{source}: {title}',
+        // Entries that hang from another one, such as the game sessions of an event (core#1044)
+        children: {
+            inParent: 'en {title}',
+            withChildren: 'con {children}',
+            includes: 'Incluye',
+            partOf: 'Dentro de',
+        },
         free: 'Gratuito',
         addToCalendar: {
             button: 'Añadir al calendario',

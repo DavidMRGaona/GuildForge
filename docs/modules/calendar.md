@@ -6,6 +6,7 @@ The public calendar (`/calendario` and the home widget) shows core events and wh
 |----------|------|---------------|
 | `CalendarEntrySourceInterface` | `registerCalendarSources()` | The module's entries in the public calendar |
 | `CalendarEntryLookupInterface` (optional, on the same source) | — | Downloading one entry as `.ics` and the «Añadir al calendario» links (core ≥ 3.37.0) |
+| `NamesCalendarChildren` (optional, on the same source) | — | The count of its entries inside their parent («2 partidas»), see [Entries inside another one](#entries-inside-another-one) (core ≥ the release with #1044) |
 | `CalendarAttendanceSourceInterface` | `registerCalendarAttendanceSources()` | Which entries each person takes part in, for their personal calendar (core ≥ 3.38.0) |
 | `PublicCalendarFeedInterface` (to use, not to implement) | — | The address of the public feed and its subscription links (core ≥ 3.40.0) |
 
@@ -35,6 +36,28 @@ A source implements `CalendarEntrySourceInterface`:
 The same source may also implement `CalendarEntryLookupInterface::findEntry(string $id): ?CalendarEntryDTO`. Then each entry can be downloaded at `/calendario/{sourceType}/{id}.ics`, and `AddToCalendarLinksFactoryInterface` adds the `.ics` link to the Google Calendar and Outlook ones (`AddToCalendarMenu.vue` shows them on the module's pages).
 
 - Return the entry only when the public calendar would show it, and `null` for anything else, including ids that are not well formed: the download answers 404 then.
+
+## Entries inside another one
+
+An entry can hang from another one, of any source: the game sessions of an event, say. Give `CalendarEntryDTO` its `parent`, a `CalendarEntryReferenceDTO` (`new CalendarEntryReferenceDTO('event', $eventId)`), the last argument, `null` by default (core ≥ the release with #1044). Then:
+
+- **Month view**: when the parent is on screen too, the child is not drawn on its own. The parent's block lists its children under the title, one line per source with its count («2 partidas»); with «Solo en lo que estoy inscrito» every child is the person's own, so each one is named, with its hours when they differ from the parent's.
+- **List view**: the child keeps its row, right under its parent and indented.
+- **Detail panel**: the parent's lists its children («Incluye»), and each child's says «Dentro de» with its parent, which opens in the panel or, when not on screen, links to its page.
+- **Parent not on screen** (it falls outside the month, or the person only attends the child): the child is drawn as before, with «en <parent's title>» under its title.
+
+The core resolves the parent for every answer (`CalendarFamiliesInterface`): first among the entries of the same answer, then through the public calendar (`CalendarAggregatorServiceInterface::findEntry()`, so the parent's source must implement `CalendarEntryLookupInterface`; the core's events do). A parent the public calendar does not show (a draft, a cancelled event, an unknown id, a source that fails) is never named: the child is drawn on its own, as before. Families are one level deep: a parent that has a parent of its own, and an entry that points at itself, are ignored. Each entry of the JSON answer carries `parent` (`{sourceType, id, title, url}` or `null`) and `childGroups` (`[{sourceType, count, label, icon}]`, the children counted under it in the same answer).
+
+To name the count, the child's source implements `NamesCalendarChildren`:
+
+| Method | Returns |
+|--------|---------|
+| `childrenLabel(int $count)` | Translated count, for `$count` ≥ 1 (`trans_choice()`: «1 partida», «2 partidas»); cut to 60 characters |
+| `childrenIcon()` | One of the meta row icons (`dice`, `user`, `users`, `monitor`, `clock`, `map-pin`) or `null`; a name the core does not know draws its neutral icon, and anything that is not a plain name (`[a-z0-9-]`) is dropped |
+
+Without it, or when it throws (logged), the core writes «1 actividad», «2 actividades» and no icon.
+
+The subscription feeds (public and personal) and the home widget do not change: every entry is still its own `VEVENT` and its own dot, since calendar apps do not group and whoever subscribes needs the exact hours of their own session.
 
 ## The personal calendar
 

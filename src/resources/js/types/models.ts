@@ -228,6 +228,29 @@ export interface AddToCalendarLinks {
     ics: string | null;
 }
 
+/**
+ * The entry another one hangs from (the event of a game session), as the
+ * public calendar shows it. Null when it hangs from nothing the calendar shows.
+ */
+export interface CalendarEntryParent {
+    sourceType: string;
+    id: string;
+    title: string;
+    url: string;
+}
+
+/**
+ * The children of one source counted inside a parent of the same answer,
+ * named by their source («2 partidas»). `icon` is a `CalendarEntryMetaIcon`,
+ * any newer name (drawn with the fallback icon) or null for none.
+ */
+export interface CalendarChildGroup {
+    sourceType: string;
+    count: number;
+    label: string;
+    icon: string | null;
+}
+
 export interface CalendarEntry {
     id: string;
     /** Generic source identifier (e.g. 'event', 'game-table'). Frontend stays agnostic of module types. */
@@ -249,6 +272,10 @@ export interface CalendarEntry {
     /** Source-specific rows (e.g. game system, players); absent on core events. */
     meta?: CalendarEntryMetaItem[];
     calendarLinks?: AddToCalendarLinks;
+    /** The entry this one hangs from (core#1044); absent from older answers. */
+    parent?: CalendarEntryParent | null;
+    /** Children counted under this entry in the same answer. */
+    childGroups?: CalendarChildGroup[];
 }
 
 /** @deprecated Use CalendarEntry instead */

@@ -21,6 +21,12 @@ final readonly class CalendarEntryDTO
      * (core#1027): a source that counts the changes of an entry's date, time or place gives the
      * count, so clients that look at it take the entry as updated. Null leaves them out.
      *
+     * `$parent` points at the entry this one hangs from (a game session of an
+     * event: `('event', $eventId)`). The calendar draws it inside its parent
+     * when both are shown, and names the parent otherwise, only when the public
+     * calendar shows it. One level only: a parent that hangs from another
+     * entry, or an entry that points at itself, is drawn on its own.
+     *
      * @param  array<string, mixed>  $details
      */
     public function __construct(
@@ -35,5 +41,6 @@ final readonly class CalendarEntryDTO
         public array $details = [],
         public ?int $sequence = null,
         public ?DateTimeImmutable $lastModified = null,
+        public ?CalendarEntryReferenceDTO $parent = null,
     ) {}
 }

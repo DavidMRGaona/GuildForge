@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Application\Calendar\Services\CalendarAggregatorServiceInterface;
+use App\Application\Calendar\Services\CalendarFamiliesInterface;
 use App\Application\Calendar\Services\PersonalCalendarServiceInterface;
 use App\Application\Services\EmailVerificationPolicyInterface;
 use App\Http\Controllers\Controller;
@@ -21,6 +22,7 @@ final class CalendarController extends Controller
         private readonly CalendarAggregatorServiceInterface $calendarAggregatorService,
         private readonly PersonalCalendarServiceInterface $personalCalendar,
         private readonly EmailVerificationPolicyInterface $emailVerification,
+        private readonly CalendarFamiliesInterface $families,
     ) {}
 
     public function index(CalendarRequest $request): JsonResponse
@@ -35,7 +37,7 @@ final class CalendarController extends Controller
         );
 
         return response()->json(
-            CalendarEntryResource::collection($entries)->resolve()
+            CalendarEntryResource::withFamilies($entries, $this->families->relate($entries), $request)
         );
     }
 
@@ -74,7 +76,7 @@ final class CalendarController extends Controller
 
         // Never kept by a shared cache: the answer depends on who asks
         return response()->json(
-            CalendarEntryResource::collection($entries)->resolve(),
+            CalendarEntryResource::withFamilies($entries, $this->families->relate($entries), $request),
             Response::HTTP_OK,
             ['Cache-Control' => 'private, no-store'],
         );

@@ -240,25 +240,152 @@ export function collapseEntriesByActivityType(entries: CalendarEntry[]): Calenda
 }
 
 /**
+ * Uid of the entry another one hangs from, or null when it hangs from nothing.
+ */
+export function parentUidOf(entry: CalendarEntry): string | null {
+    return entry.parent ? entryUid(entry.parent) : null;
+}
+
+/**
+ * Children drawn inside their parent (core#1044): those whose parent is in the
+ * same set and hangs from nothing itself, keyed by the parent's uid, each list
+ * in the order given. The server already keeps families one level deep; this
+ * holds the same rule so a stale or hand-made set can never nest further.
+ */
+export function nestedChildrenByParent(entries: CalendarEntry[]): Map<string, CalendarEntry[]> {
+    const entriesByUid = new Map(entries.map((item) => [entryUid(item), item]));
+    const nested = new Map<string, CalendarEntry[]>();
+
+    for (const item of entries) {
+        const parentUid = parentUidOf(item);
+
+        if (parentUid === null || parentUid === entryUid(item)) {
+            continue;
+        }
+
+        const parent = entriesByUid.get(parentUid);
+
+        if (parent === undefined || parentUidOf(parent) !== null) {
+            continue;
+        }
+
+        const siblings = nested.get(parentUid);
+
+        if (siblings) {
+            siblings.push(item);
+        } else {
+            nested.set(parentUid, [item]);
+        }
+    }
+
+    return nested;
+}
+
+/**
+ * How FullCalendar orders the entries of a day: by family first (a family
+ * sorts at its parent's start, the parent before its children), then as
+ * FullCalendar does by default. Only the list shows children as rows of their
+ * own, right under their parent; elsewhere both fields equal the entry's own.
+ */
+export const CALENDAR_EVENT_ORDER = [
+    'familyStart',
+    'familyRank',
+    'start',
+    '-duration',
+    'allDay',
+    'title',
+];
+
+/**
  * Map calendar entries to FullCalendar's EventInput shape.
  *
  * The colours are CSS variable references, not values: FullCalendar copies
  * them into each event's `--fc-event-color` / `--fc-event-contrast-color`, and
  * the browser resolves them against `--calendar-entry-*` (resources/css/app.css),
  * which follow the site's configured colours and dark mode.
+ *
+ * In the month grid (`layout` 'grid') a child whose parent is drawn too is left
+ * out: EventCalendar draws it inside the parent's block. The list keeps it as
+ * a row of its own, ordered right under its parent (`CALENDAR_EVENT_ORDER`).
  */
-export function toFullCalendarEvents(entries: CalendarEntry[]): EventInput[] {
-    return entries.map((entry) => {
+export function toFullCalendarEvents(
+    entries: CalendarEntry[],
+    layout: 'grid' | 'list' = 'grid'
+): EventInput[] {
+    const entriesByUid = new Map(entries.map((item) => [entryUid(item), item]));
+    const nestedUids = new Set(
+        [...nestedChildrenByParent(entries).values()].flat().map((item) => entryUid(item))
+    );
+
+    return entries.flatMap((item) => {
+        const isChild = nestedUids.has(entryUid(item));
+
+        if (isChild && layout === 'grid') {
+            return [];
+        }
+
+        const parent = isChild ? entriesByUid.get(parentUidOf(item) ?? '') : undefined;
         const baseEvent: EventInput = {
-            id: entryUid(entry),
-            title: entry.title,
-            start: entry.start,
-            url: entry.url,
-            color: `var(--calendar-entry-${entry.color})`,
-            contrastColor: `var(--calendar-entry-${entry.color}-text)`,
+            id: entryUid(item),
+            title: item.title,
+            start: item.start,
+            url: item.url,
+            color: `var(--calendar-entry-${item.color})`,
+            contrastColor: `var(--calendar-entry-${item.color}-text)`,
+            extendedProps: {
+                familyStart: Date.parse((parent ?? item).start),
+                familyRank: isChild ? 1 : 0,
+                isChild,
+            },
         };
 
-        return entry.end !== null ? { ...baseEvent, end: entry.end } : baseEvent;
+        return [item.end !== null ? { ...baseEvent, end: item.end } : baseEvent];
+    });
+}
+
+/** One line drawn under a parent's title: a count of children or one of them. */
+export interface CalendarChildLine {
+    key: string;
+    icon: string | null;
+    text: string;
+}
+
+/**
+ * Lines under a parent's title for the children drawn inside it.
+ *
+ * On the whole calendar, one count per source, as the server named it («2
+ * partidas»). With «only mine» every child is the person's own, so each is
+ * named, with its time (`timeRange`) when it does not match the parent's.
+ */
+export function childLines(
+    parent: CalendarEntry,
+    children: CalendarEntry[],
+    onlyMine: boolean,
+    timeRange: (item: CalendarEntry) => string
+): CalendarChildLine[] {
+    if (children.length === 0) {
+        return [];
+    }
+
+    const groups = parent.childGroups ?? [];
+
+    if (!onlyMine) {
+        return groups.map((group) => ({
+            key: group.sourceType,
+            icon: group.icon,
+            text: group.label,
+        }));
+    }
+
+    return children.map((item) => {
+        const sameTime = item.start === parent.start && item.end === parent.end;
+        const time = sameTime ? '' : timeRange(item);
+
+        return {
+            key: entryUid(item),
+            icon: groups.find((group) => group.sourceType === item.sourceType)?.icon ?? null,
+            text: time !== '' ? `${item.title} · ${time}` : item.title,
+        };
     });
 }
 

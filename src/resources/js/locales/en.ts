@@ -187,6 +187,13 @@ export default {
             'Events, games and tournaments where you have a confirmed place or that you run.',
         onlyMineEmpty: 'You are not signed up for anything this month.',
         entryAriaLabel: '{source}: {title}',
+        // Entries that hang from another one, such as the game sessions of an event (core#1044)
+        children: {
+            inParent: 'at {title}',
+            withChildren: 'with {children}',
+            includes: 'Includes',
+            partOf: 'Part of',
+        },
         free: 'Free',
         addToCalendar: {
             button: 'Add to calendar',
