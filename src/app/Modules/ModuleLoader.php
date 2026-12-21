@@ -9,6 +9,7 @@ use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
+use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Bots\Services\BotRegistryInterface;
@@ -367,6 +368,7 @@ final class ModuleLoader
 
         foreach ([
             FeeScheduleProviderInterface::class => $provider->registerFeeScheduleProvider(),
+            AssociationMemberCountProviderInterface::class => $provider->registerAssociationMemberCountProvider(),
         ] as $contract => $providerClass) {
             if ($providerClass !== null) {
                 $registry->register($contract, $providerClass, $moduleName);

@@ -8,21 +8,26 @@ use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterf
 use App\Application\Authorization\DTOs\AssociationMemberCountDTO;
 use App\Application\Authorization\Services\AssociationMemberCountInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
+use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Domain\Authorization\Enums\AssociationMemberCountSource;
 use App\Domain\Authorization\Exceptions\AssociationMemberCountUnavailableException;
+use App\Infrastructure\Modules\SingleProviders\ResolvedSingleProvider;
+use App\Infrastructure\Modules\SingleProviders\SingleProvider;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Support\DailyWarnings;
-use Closure;
-use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Eloquent\Builder;
 use Throwable;
 
 /**
- * Counts the association members now (core#1017). With a provider, its figure; a provider that
- * fails never falls back to the role, since the two figures differ (the register counts members
- * without an account). Without one, the configured role's holders in one query: the related
- * accounts' global scopes leave out deactivated accounts and bots, and anonymized ones are left
- * out here.
+ * Counts the association members now (core#1017). With a provider (one module at most, through
+ * the single provider registry of core#1018), its figure. Unlike other single-provider contracts,
+ * «nobody offers it» and «it cannot be used» are told apart: without a provider the role is
+ * counted, while a provider that cannot be built, is not one, throws, breaks the contract or has
+ * a rival never falls back to the role, since the two figures differ (the register counts members
+ * without an account).
+ *
+ * Without a provider, the configured role's holders in one query: the related accounts' global
+ * scopes leave out deactivated accounts and bots, and anonymized ones are left out here.
  *
  * Why that is the active-role rule (ActiveRoleResolver): the association role is the one that
  * decides membership, so a membership requirement on it is always met by its own holders, and
@@ -37,63 +42,56 @@ final readonly class AssociationMemberCount implements AssociationMemberCountInt
 {
     public const string WARNING_PREFIX = 'association_member_count:warned:';
 
+    public const string WARNING_MESSAGE = 'The association members could not be counted';
+
     /**
-     * @param  Closure(): list<string>  $providers  the provider classes modules registered
+     * @param  SingleProvider<AssociationMemberCountProviderInterface>  $provider
+     * @param  DailyWarnings  $warnings  the same instance the provider warns through
      */
     public function __construct(
         private AssociationMembershipServiceInterface $membership,
-        private Container $container,
+        private SingleProviderRegistryInterface $registry,
+        private SingleProvider $provider,
         private DailyWarnings $warnings,
-        private Closure $providers,
     ) {}
 
     public function current(): AssociationMemberCountDTO
     {
-        $providers = ($this->providers)();
+        // In memory: nobody offering it is a site without the module, not a fault
+        $registrations = $this->registry->registrationsOf(AssociationMemberCountProviderInterface::class);
 
-        if (count($providers) > 1) {
-            $this->warn('several_providers', implode(', ', $providers));
-
-            throw AssociationMemberCountUnavailableException::severalProviders();
+        if ($registrations === []) {
+            return $this->countHolders();
         }
 
-        if ($providers !== []) {
-            return AssociationMemberCountDTO::counted($this->ask($providers[0]), AssociationMemberCountSource::Register);
-        }
-
-        return $this->countHolders();
+        return AssociationMemberCountDTO::counted($this->askProvider(count($registrations)), AssociationMemberCountSource::Register);
     }
 
     /**
      * @return int<0, max>
      */
-    private function ask(string $class): int
+    private function askProvider(int $registrations): int
     {
-        try {
-            $provider = $this->container->make($class);
-        } catch (Throwable $exception) {
-            $this->warn('unbuildable', $class, $exception);
+        // Null here is a fault, already warned: several providers, unbuildable or not a provider
+        $resolved = $this->provider->resolve();
 
-            throw AssociationMemberCountUnavailableException::providerFailed();
-        }
-
-        if (! $provider instanceof AssociationMemberCountProviderInterface) {
-            $this->warn('not_a_provider', $class);
-
-            throw AssociationMemberCountUnavailableException::providerFailed();
+        if (! $resolved instanceof ResolvedSingleProvider) {
+            throw $registrations > 1
+                ? AssociationMemberCountUnavailableException::severalProviders()
+                : AssociationMemberCountUnavailableException::providerFailed();
         }
 
         try {
-            $count = $provider->currentCount();
+            $count = $resolved->instance->currentCount();
         } catch (Throwable $exception) {
-            $this->warn('threw', $class, $exception);
+            $this->provider->warn($resolved, 'threw', $exception);
 
             throw AssociationMemberCountUnavailableException::providerFailed();
         }
 
         // @phpstan-ignore smaller.alwaysFalse (what a provider breaking the contract could answer)
         if ($count < 0) {
-            $this->warn('broke_contract', $class);
+            $this->provider->warn($resolved, 'broke_contract');
 
             throw AssociationMemberCountUnavailableException::providerAnswerInvalid();
         }
@@ -112,7 +110,7 @@ final readonly class AssociationMemberCount implements AssociationMemberCountInt
                 ->withCount(['users as holders_count' => static fn (Builder $accounts): Builder => $accounts->whereNull('users.anonymized_at')])
                 ->first();
         } catch (Throwable $exception) {
-            $this->warn('members_unreadable', null, $exception);
+            $this->warnAboutRole('members_unreadable', $exception);
 
             throw AssociationMemberCountUnavailableException::membersUnreadable();
         }
@@ -123,7 +121,7 @@ final readonly class AssociationMemberCount implements AssociationMemberCountInt
         }
 
         if ($role->requires_two_factor) {
-            $this->warn('role_requires_two_factor');
+            $this->warnAboutRole('role_requires_two_factor');
 
             throw AssociationMemberCountUnavailableException::roleRequiresTwoFactor();
         }
@@ -134,13 +132,12 @@ final readonly class AssociationMemberCount implements AssociationMemberCountInt
         );
     }
 
-    private function warn(string $reason, ?string $provider = null, ?Throwable $exception = null): void
+    private function warnAboutRole(string $reason, ?Throwable $exception = null): void
     {
         $this->warnings->warn(
-            ($provider ?? 'role').'|'.$reason,
-            'The association members could not be counted',
+            'role|'.$reason,
+            self::WARNING_MESSAGE,
             array_filter([
-                'provider' => $provider,
                 'reason' => $reason,
                 // Its class only: a message may carry what a person entered
                 'exception' => $exception instanceof Throwable ? $exception::class : null,

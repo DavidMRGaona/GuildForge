@@ -4,7 +4,7 @@ Some pages tell the association's members how many members there are: the transp
 
 | Contract | Hook | What it gives |
 |----------|------|---------------|
-| `AssociationMemberCountProviderInterface` | `HOOK_PENDING()` | How many members the module's register holds now |
+| `AssociationMemberCountProviderInterface` | `registerAssociationMemberCountProvider()` | How many members the module's register holds now |
 | `AssociationMemberCountInterface` (to use, not to implement) | — | How many members there are now, from the register or the role, failing closed |
 
 The provider lives in `App\Application\Authorization\Contracts`, the reader in `App\Application\Authorization\Services`, the result in `App\Application\Authorization\DTOs\AssociationMemberCountDTO`, the source enum in `App\Domain\Authorization\Enums` and the exception in `App\Domain\Authorization\Exceptions`. A module never asks another module how many members there are: it asks the reader.
@@ -22,14 +22,14 @@ When the count cannot be told it throws `AssociationMemberCountUnavailableExcept
 
 The reader is bound per request or job. Without a provider it reads the holders in one query: the accounts that hold the configured association member role, leaving out deactivated, anonymized and bot accounts, which are the accounts `AssociationMembershipServiceInterface::isAssociationMember()` takes for members (the active-role rules: the association role decides membership, so no other role pauses it). The role editor refuses «Requiere doble factor» on the association role; a role marked so by other means makes the count throw rather than count holders who are not members.
 
-Failures are logged once a day per provider and reason, with the provider class, the reason (`several_providers`, `unbuildable`, `not_a_provider`, `threw`, `broke_contract`, `members_unreadable`, `role_requires_two_factor`) and the exception class only, never its message.
+Failures are logged once a day per provider and reason, with the reason (`several_providers`, `unbuildable`, `not_a_provider`, `threw`, `broke_contract`, `members_unreadable`, `role_requires_two_factor`), the contract, the provider class and its module when there is one, and the exception class only, never its message.
 
 ## Offering the count
 
-Only the module that keeps the members register (the members module) implements `AssociationMemberCountProviderInterface::currentCount(): int` and returns it from the provider:
+Only the module that keeps the members register (the members module) implements `AssociationMemberCountProviderInterface::currentCount(): int` and returns its class from the provider. It is one of the contracts one module at most may offer, kept in the core's single provider registry (core#1018), like the fee schedule:
 
 ```php
-public function HOOK_PENDING(): ?string
+public function registerAssociationMemberCountProvider(): ?string
 {
     return MembersRegisterCount::class;
 }
@@ -39,9 +39,10 @@ public function HOOK_PENDING(): ?string
 - Count in one query (`count()` in SQL), never by walking members in PHP.
 - Answer the same for everybody: never read the signed-in user, the session or the request. The reader is asked from queued jobs and scheduled commands.
 - Throw when it cannot be read; never answer 0 for that. A negative count is a broken contract and makes the reader throw.
-- Only one module may provide it: with two, neither is asked and the reader throws.
+- Only one module may provide it: with two, neither is asked and the reader throws. The provider is built from the container on every call, so it never keeps one request's state.
 
 ## Testing
 
-- `Tests\Support\Authorization\FakeAssociationMemberCount` stands for the reader in the tests of a module that shows the figure: `FakeAssociationMemberCount::counted(12, AssociationMemberCountSource::Register)`, `::notConfigured()` or `::failing(AssociationMemberCountUnavailableException::providerFailed())`; it counts its `calls`. Bind it over `AssociationMemberCountInterface`.
-- `Tests\Support\Authorization\FakeAssociationMemberCountProvider` stands for the register: it answers its `count` or throws its `failure`, and counts its `calls`. Bind the instance in the container and register its class to check how the reader treats a provider.
+- **A module that shows the figure**: bind `Tests\Support\Authorization\FakeAssociationMemberCount` over `AssociationMemberCountInterface`: `FakeAssociationMemberCount::counted(12, AssociationMemberCountSource::Register)`, `::notConfigured()` or `::failing(AssociationMemberCountUnavailableException::providerFailed())`. It counts its `calls`.
+- **The reader with a register**: the trait `Tests\Support\Authorization\FakesAssociationMemberCountProvider` gives `fakeAssociationMemberCountProvider($count, $failure)`, which makes `FakeAssociationMemberCountProvider` the only provider (answers its `count` or throws its `failure`, counts its `calls`), and `withoutAssociationMemberCountProvider()`, which leaves the role count.
+- **The module that keeps the register**: extend `Tests\Support\Authorization\AssociationMemberCountProviderTestCase` (set `$moduleName`, build the provider, create a current member with or without an account and a former member). Its checks (`AssociationMemberCountProviderContractTests`) make sure the module registers the provider, the core reads its figure with the source `register`, members without an account count, former members do not, it takes one query at most and it answers the same for everybody.

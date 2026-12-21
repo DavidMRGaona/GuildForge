@@ -7,10 +7,12 @@ namespace Tests\Integration\Infrastructure\Authorization;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
 use App\Application\Authorization\Services\AssociationMemberCountInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
+use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Authorization\Enums\AssociationMemberCountSource;
 use App\Domain\Authorization\Exceptions\AssociationMemberCountUnavailableException;
 use App\Infrastructure\Authorization\Services\AssociationMemberCount;
+use App\Infrastructure\Modules\SingleProviders\SingleProvider;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Support\DailyWarnings;
@@ -23,6 +25,7 @@ use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use stdClass;
 use Tests\Support\Authorization\FakeAssociationMemberCountProvider;
+use Tests\Support\Authorization\FakesAssociationMemberCountProvider;
 use Tests\Support\Authorization\SecondFakeAssociationMemberCountProvider;
 use Tests\TestCase;
 
@@ -33,10 +36,18 @@ use Tests\TestCase;
  */
 final class AssociationMemberCountTest extends TestCase
 {
+    use FakesAssociationMemberCountProvider;
     use LazilyRefreshDatabase;
 
-    /** @var list<string> */
-    private array $providers = [];
+    private SingleProviderRegistryInterface $registry;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->registry = $this->app->make(SingleProviderRegistryInterface::class);
+        $this->registry->forget(AssociationMemberCountProviderInterface::class);
+    }
 
     public function test_the_count_is_bound_once_per_request_or_job(): void
     {
@@ -45,6 +56,23 @@ final class AssociationMemberCountTest extends TestCase
         $this->assertSame($count, $this->app->make(AssociationMemberCountInterface::class));
         $this->app->forgetScopedInstances();
         $this->assertNotSame($count, $this->app->make(AssociationMemberCountInterface::class));
+    }
+
+    public function test_the_bound_count_asks_the_provider_a_module_registered(): void
+    {
+        $this->holders(2);
+        $provider = $this->fakeAssociationMemberCountProvider(9);
+
+        $result = $this->app->make(AssociationMemberCountInterface::class)->current();
+
+        $this->assertSame(9, $result->count);
+        $this->assertSame(AssociationMemberCountSource::Register, $result->source);
+        $this->assertSame(1, $provider->calls);
+
+        $this->withoutAssociationMemberCountProvider();
+        $this->app->forgetScopedInstances();
+
+        $this->assertSame(2, $this->app->make(AssociationMemberCountInterface::class)->current()->count);
     }
 
     public function test_without_a_provider_it_counts_the_active_accounts_holding_the_association_role(): void
@@ -223,6 +251,7 @@ final class AssociationMemberCountTest extends TestCase
         $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context['reason'] === 'threw'
                 && $context['provider'] === FakeAssociationMemberCountProvider::class
+                && $context['module'] === 'memberships'
                 && $context['exception'] === RuntimeException::class
                 && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'secret@example.test'),
         );
@@ -241,7 +270,7 @@ final class AssociationMemberCountTest extends TestCase
 
     public function test_a_provider_that_cannot_be_built_fails_closed(): void
     {
-        $this->providers = ['App\\No\\Such\\Provider'];
+        $this->registry->register(AssociationMemberCountProviderInterface::class, 'App\\No\\Such\\Provider', 'memberships');
         $log = Log::spy();
 
         $this->assertUnavailable($this->memberCount());
@@ -252,7 +281,7 @@ final class AssociationMemberCountTest extends TestCase
 
     public function test_a_registered_class_that_is_not_a_provider_fails_closed(): void
     {
-        $this->providers = [stdClass::class];
+        $this->registry->register(AssociationMemberCountProviderInterface::class, stdClass::class, 'memberships');
         $log = Log::spy();
 
         $this->assertUnavailable($this->memberCount());
@@ -265,10 +294,11 @@ final class AssociationMemberCountTest extends TestCase
     {
         $first = new FakeAssociationMemberCountProvider(5);
         $this->provide($first);
-        $this->providers[] = SecondFakeAssociationMemberCountProvider::class;
+        $this->registry->register(AssociationMemberCountProviderInterface::class, SecondFakeAssociationMemberCountProvider::class, 'another-module');
         $log = Log::spy();
 
-        $this->assertUnavailable($this->memberCount());
+        $exception = $this->assertUnavailable($this->memberCount());
+        $this->assertSame(AssociationMemberCountUnavailableException::severalProviders()->getMessage(), $exception->getMessage());
         $this->assertSame(0, $first->calls);
         $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context['reason'] === 'several_providers',
@@ -289,20 +319,20 @@ final class AssociationMemberCountTest extends TestCase
 
     private function memberCount(): AssociationMemberCount
     {
-        $providers = $this->providers;
+        $warnings = new DailyWarnings(AssociationMemberCount::WARNING_PREFIX, static fn (): Repository => new Repository(new ArrayStore));
 
         return new AssociationMemberCount(
             app(AssociationMembershipServiceInterface::class),
-            $this->app,
-            new DailyWarnings(AssociationMemberCount::WARNING_PREFIX, static fn (): Repository => new Repository(new ArrayStore)),
-            static fn (): array => $providers,
+            $this->registry,
+            new SingleProvider(AssociationMemberCountProviderInterface::class, $this->registry, $this->app, $warnings, AssociationMemberCount::WARNING_MESSAGE),
+            $warnings,
         );
     }
 
     private function provide(AssociationMemberCountProviderInterface $provider): void
     {
         $this->app->instance($provider::class, $provider);
-        $this->providers[] = $provider::class;
+        $this->registry->register(AssociationMemberCountProviderInterface::class, $provider::class, 'memberships');
     }
 
     private function assertUnavailable(AssociationMemberCount $count): AssociationMemberCountUnavailableException

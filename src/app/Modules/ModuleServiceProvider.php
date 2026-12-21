@@ -8,6 +8,7 @@ use App\Application\Activity\Contracts\ActivitySourceInterface;
 use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
 use App\Application\Analytics\DTOs\UsageFilterDTO;
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
+use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Calendar\Contracts\CalendarAttendanceSourceInterface;
 use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;
@@ -331,6 +332,19 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return class-string<FeeScheduleProviderInterface>|null
      */
     public function registerFeeScheduleProvider(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The association member count provider this module offers, if any (core#1017): how many
+     * members its members register holds now, with or without an account, read by consumers through
+     * AssociationMemberCountInterface. One module at most may offer it: when two do, neither counts
+     * and the count is unavailable (never the role's holders instead).
+     *
+     * @return class-string<AssociationMemberCountProviderInterface>|null
+     */
+    public function registerAssociationMemberCountProvider(): ?string
     {
         return null;
     }
