@@ -1,0 +1,448 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\PersonalData\Exports;
+
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
+use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
+use App\Application\Services\UserServiceInterface;
+use App\Domain\PersonalData\Exceptions\DataExportRefusedException;
+use App\Domain\PersonalData\Exceptions\PersonalDataArchiveException;
+use App\Domain\PersonalData\Exports\DataExportRefusal;
+use App\Domain\PersonalData\Exports\DataExportStatus;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Exports\BuildDataExportJob;
+use App\Infrastructure\PersonalData\Exports\DataExportFiles;
+use App\Infrastructure\PersonalData\Exports\DataExportNotices;
+use App\Notifications\PersonalData\DataExportFailedNotification;
+use App\Notifications\PersonalData\DataExportReadyNotification;
+use App\Notifications\PersonalData\DataExportRequestedNotification;
+use Closure;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Mockery;
+use RuntimeException;
+use Tests\Support\PersonalData\FakePersonalDataSource;
+use Tests\Support\PersonalData\PreparesDataExports;
+use Tests\TestCase;
+use ZipArchive;
+
+/**
+ * Asking for a copy of one's data, preparing it, keeping it and letting it go (core#1058).
+ */
+final class DataExportsTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+    use PreparesDataExports;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Notification::fake();
+        $this->useDataExportsDisk();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    public function test_asking_prepares_the_copy_and_mails_twice(): void
+    {
+        $user = UserModel::factory()->create();
+
+        $export = $this->readyExport($user);
+
+        $this->assertSame(DataExportStatus::Ready, $export->status);
+        $this->assertSame([$export->file], $this->filesOnDisk());
+        $this->assertNotNull($export->ready_at);
+        $this->assertSame($export->ready_at->copy()->addDays(7)->getTimestamp(), $export->expires_at?->getTimestamp());
+        Notification::assertSentToTimes($user, DataExportRequestedNotification::class, 1);
+        Notification::assertSentToTimes($user, DataExportReadyNotification::class, 1);
+    }
+
+    public function test_the_file_says_nothing_of_the_person_and_only_its_owner_reads_it(): void
+    {
+        $user = UserModel::factory()->create();
+
+        $file = (string) $this->readyExport($user)->file;
+
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{40}\.zip$/', $file);
+        $path = Storage::disk(DataExportFiles::DISK)->path($file);
+        $this->assertSame('0600', substr(sprintf('%o', fileperms($path)), -4));
+    }
+
+    public function test_the_disk_is_private_and_out_of_public(): void
+    {
+        $disk = config('filesystems.disks.'.DataExportFiles::DISK);
+
+        $this->assertSame('local', $disk['driver']);
+        $this->assertFalse($disk['serve']);
+        $this->assertSame('private', $disk['visibility']);
+        $this->assertSame('private', $disk['directory_visibility']);
+        // Neither the public disk nor the one Laravel serves behind signed addresses (app/private)
+        $this->assertSame(storage_path('app/personal-data-exports'), $disk['root']);
+    }
+
+    // One a day
+
+    public function test_a_second_one_within_a_day_is_refused(): void
+    {
+        $user = UserModel::factory()->create();
+        Carbon::setTestNow(Carbon::now()->startOfMinute());
+        $this->readyExport($user);
+        $availableAt = Carbon::now()->addDay();
+
+        Carbon::setTestNow(Carbon::now()->addHours(23)->addMinutes(59));
+        $refusal = $this->refusal($user);
+
+        $this->assertSame(DataExportRefusal::TooSoon, $refusal?->reason);
+        $this->assertSame($availableAt->getTimestamp(), $refusal->availableAt?->getTimestamp());
+        $this->assertSame(1, PersonalDataExportModel::query()->count());
+    }
+
+    public function test_a_day_later_the_new_copy_takes_the_place_of_the_old_one(): void
+    {
+        $user = UserModel::factory()->create();
+        $first = $this->readyExport($user);
+
+        Carbon::setTestNow(Carbon::now()->addDay()->addSecond());
+        $second = $this->readyExport($user);
+
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertSame([$second->id], PersonalDataExportModel::query()->pluck('id')->all());
+        $this->assertSame([$second->file], $this->filesOnDisk());
+    }
+
+    public function test_one_being_prepared_counts(): void
+    {
+        Queue::fake();
+        $user = UserModel::factory()->create();
+        $this->dataExports()->request((string) $user->id);
+
+        $this->assertSame(DataExportRefusal::TooSoon, $this->refusal($user)?->reason);
+    }
+
+    public function test_somebody_elses_does_not_count(): void
+    {
+        $this->readyExport(UserModel::factory()->create());
+
+        $this->assertNull($this->refusal(UserModel::factory()->create()));
+    }
+
+    public function test_a_failed_one_does_not_count(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->offerPersonalData($this->failingSource());
+        $this->dataExports()->request((string) $user->id);
+        $this->assertSame(DataExportStatus::Failed, PersonalDataExportModel::query()->sole()->status);
+
+        $this->offerPersonalData(new FakePersonalDataSource('core.account'));
+
+        $this->assertNull($this->refusal($user));
+        $this->assertSame(DataExportStatus::Ready, PersonalDataExportModel::query()->sole()->status);
+    }
+
+    public function test_one_whose_file_the_server_lost_does_not_count(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->readyExport($user);
+        Storage::disk(DataExportFiles::DISK)->delete((string) $export->file);
+
+        $state = $this->dataExports()->stateFor((string) $user->id);
+
+        $this->assertTrue($state?->fileGone);
+        $this->assertNull($state->copy);
+        $this->assertNull($state->availableAt);
+        $this->assertNull($this->refusal($user));
+    }
+
+    public function test_a_queue_that_does_not_take_it_uses_up_nothing(): void
+    {
+        $user = UserModel::factory()->create();
+        Queue::shouldReceive('connection')->andThrow(new RuntimeException('down'));
+
+        $this->assertSame(DataExportRefusal::Unavailable, $this->refusal($user)?->reason);
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
+        Notification::assertNothingSent();
+    }
+
+    public function test_no_active_account_no_copy(): void
+    {
+        $gone = UserModel::factory()->create();
+        $gone->delete();
+        $anonymized = UserModel::factory()->create(['anonymized_at' => now()]);
+
+        $this->assertSame(DataExportRefusal::Unavailable, $this->refusal($gone)?->reason);
+        $this->assertSame(DataExportRefusal::Unavailable, $this->refusal($anonymized)?->reason);
+    }
+
+    // Whose data
+
+    public function test_the_address_goes_along_only_once_verified(): void
+    {
+        $seen = [];
+        $this->offerPersonalData(new FakePersonalDataSource('core.account', export: function (PersonalDataSubject $subject) use (&$seen): PersonalDataExportDTO {
+            $seen[] = [$subject->userId(), $subject->email()];
+
+            return PersonalDataExportDTO::nothing();
+        }));
+        $verified = UserModel::factory()->create(['email' => 'Ana@Example.com', 'email_verified_at' => now()]);
+        $unverified = UserModel::factory()->create(['email_verified_at' => null]);
+
+        $this->readyExport($verified);
+        $this->readyExport($unverified);
+
+        $this->assertSame([[(string) $verified->id, 'ana@example.com'], [(string) $unverified->id, null]], $seen);
+    }
+
+    public function test_the_core_sources_make_a_copy_that_never_holds_another_one(): void
+    {
+        $this->app->forgetInstance(PersonalDataSourceRegistryInterface::class);
+        $user = UserModel::factory()->create(['name' => 'Ana Muñoz']);
+        $first = $this->readyExport($user);
+        Carbon::setTestNow(Carbon::now()->addDays(2));
+
+        $second = $this->readyExport($user);
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open(Storage::disk(DataExportFiles::DISK)->path((string) $second->file), ZipArchive::RDONLY));
+        $content = '';
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $this->assertStringEndsNotWith('.zip', (string) $zip->getNameIndex($i));
+            $content .= $zip->getFromIndex($i);
+        }
+        $zip->close();
+
+        $this->assertStringContainsString('Ana Muñoz', $content);
+        foreach ([$first, $second] as $export) {
+            $this->assertStringNotContainsString(substr((string) $export->file, 0, 40), $content);
+            $this->assertStringNotContainsString($export->id, $content);
+        }
+    }
+
+    // The job
+
+    public function test_the_job_is_encrypted_and_holds_the_request_only(): void
+    {
+        Queue::fake();
+        $user = UserModel::factory()->create(['email' => 'ana@example.com']);
+        $this->dataExports()->request((string) $user->id);
+
+        Queue::assertPushed(BuildDataExportJob::class, function (BuildDataExportJob $job) use ($user): bool {
+            $this->assertContains(ShouldBeEncrypted::class, class_implements($job));
+            $this->assertStringNotContainsString('ana@example.com', serialize($job));
+            $this->assertStringNotContainsString((string) $user->id, serialize($job));
+            $this->assertLessThan((int) config('queue.connections.database.retry_after'), $job->timeout);
+
+            return true;
+        });
+    }
+
+    public function test_running_it_twice_leaves_one_copy_and_one_mail(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->readyExport($user);
+
+        $this->app->call([new BuildDataExportJob($export->id), 'handle']);
+
+        $this->assertSame([$export->file], $this->filesOnDisk());
+        Notification::assertSentToTimes($user, DataExportReadyNotification::class, 1);
+    }
+
+    public function test_an_account_gone_before_it_runs_gets_nothing(): void
+    {
+        $export = $this->queued($user = UserModel::factory()->create());
+        // Straight in the table: the event that also clears the request must not be what saves it
+        UserModel::query()->whereKey($user->id)->toBase()->update(['deleted_at' => now()]);
+
+        $this->app->call([new BuildDataExportJob($export->id), 'handle']);
+
+        $this->assertSame([], $this->filesOnDisk());
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
+        Notification::assertNotSentTo($user, DataExportReadyNotification::class);
+    }
+
+    public function test_an_account_gone_while_it_is_prepared_gets_nothing(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->queued($user);
+        $this->offerPersonalData(new FakePersonalDataSource('core.account', export: static function () use ($user): PersonalDataExportDTO {
+            UserModel::query()->whereKey($user->id)->toBase()->update(['deleted_at' => now()]);
+
+            return PersonalDataExportDTO::nothing();
+        }));
+
+        $this->app->call([new BuildDataExportJob($export->id), 'handle']);
+
+        $this->assertSame([], $this->filesOnDisk());
+        Notification::assertNotSentTo($user, DataExportReadyNotification::class);
+    }
+
+    public function test_a_failing_source_hands_nothing_over_tells_the_person_and_names_the_source_to_the_administration(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->offerPersonalData(new FakePersonalDataSource('core.account'), $this->failingSource());
+
+        $this->dataExports()->request((string) $user->id);
+
+        $export = PersonalDataExportModel::query()->sole();
+        $this->assertSame(DataExportStatus::Failed, $export->status);
+        $this->assertSame(['forum.posts'], $export->failed_sources);
+        $this->assertSame([], $this->filesOnDisk());
+        Notification::assertSentToTimes($user, DataExportFailedNotification::class, 1);
+        Notification::assertNotSentTo($user, DataExportReadyNotification::class);
+
+        $failures = $this->dataExports()->recentFailures();
+        $this->assertSame(['forum.posts'], $failures?->sources);
+        $this->assertSame($export->requested_at->getTimestamp(), $failures->lastAt->getTimestamp());
+    }
+
+    public function test_an_unexpected_failure_carries_nothing_of_the_person(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->queued($user);
+        $archive = Mockery::mock(PersonalDataArchiveBuilderInterface::class);
+        $archive->shouldReceive('build')->andThrow(new RuntimeException('ana@example.com'));
+
+        try {
+            (new BuildDataExportJob($export->id))->handle($archive, new DataExportFiles, $this->app->make(DataExportNotices::class));
+            $this->fail('Expected an exception');
+        } catch (PersonalDataArchiveException $exception) {
+            $this->assertStringNotContainsString('ana@example.com', (string) $exception);
+            $this->assertStringContainsString(RuntimeException::class, $exception->getMessage());
+            $this->assertNull($exception->getPrevious());
+        }
+
+        // Still pending: the queue tries again
+        $this->assertSame(DataExportStatus::Pending, PersonalDataExportModel::query()->sole()->status);
+    }
+
+    // Letting it go
+
+    public function test_deactivating_the_account_takes_its_copies(): void
+    {
+        $this->assertGoesWithTheAccount(static fn (UserModel $user) => $user->delete());
+    }
+
+    public function test_anonymizing_the_account_takes_its_copies(): void
+    {
+        // The real sources, so the erasure goes through the one that knows about the copies
+        $this->app->forgetInstance(PersonalDataSourceRegistryInterface::class);
+
+        $this->assertGoesWithTheAccount(fn (UserModel $user) => $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id));
+    }
+
+    public function test_it_goes_with_its_file_after_a_week(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->readyExport($user);
+
+        Carbon::setTestNow($export->expires_at?->copy()->subSecond());
+        $this->artisanCommand('personal-data:prune-exports')->assertSuccessful();
+        $this->assertCount(1, $this->filesOnDisk());
+
+        Carbon::setTestNow($export->expires_at?->copy());
+        $this->artisanCommand('personal-data:prune-exports')->assertSuccessful();
+        $this->assertSame([], $this->filesOnDisk());
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
+    }
+
+    public function test_a_failed_one_waits_a_week_for_the_administration(): void
+    {
+        $this->offerPersonalData($this->failingSource());
+        $this->dataExports()->request((string) UserModel::factory()->create()->id);
+
+        Carbon::setTestNow(Carbon::now()->addDays(6));
+        $this->dataExports()->prune();
+        $this->assertNotNull($this->dataExports()->recentFailures());
+
+        Carbon::setTestNow(Carbon::now()->addDays(2));
+        $this->dataExports()->prune();
+        $this->assertNull($this->dataExports()->recentFailures());
+    }
+
+    public function test_a_request_whose_job_was_lost_is_given_up_and_the_person_told(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->queued($user);
+
+        Carbon::setTestNow(Carbon::now()->addHours(25));
+        $this->dataExports()->prune();
+        $this->dataExports()->prune();
+
+        $this->assertSame(DataExportStatus::Failed, PersonalDataExportModel::query()->sole()->status);
+        Notification::assertSentToTimes($user, DataExportFailedNotification::class, 1);
+        $this->assertNull($this->dataExports()->nextRequestAt((string) $user->id));
+    }
+
+    public function test_what_a_dead_process_left_is_cleaned_and_a_live_one_is_not_touched(): void
+    {
+        $known = $this->readyExport(UserModel::factory()->create());
+        $disk = Storage::disk(DataExportFiles::DISK);
+        $old = Str::random(40).'.zip';
+        $recent = Str::random(40).'.zip';
+        $disk->put($old, 'x');
+        $disk->put($recent, 'x');
+        $disk->put('.work-old/index.html', 'x');
+        $disk->put('.work-recent/index.html', 'x');
+        $disk->put('notes.txt', 'x');
+        foreach ([$old, '.work-old', 'notes.txt', (string) $known->file] as $entry) {
+            touch($disk->path($entry), time() - 3 * 3600);
+        }
+
+        $pruned = $this->dataExports()->prune();
+
+        $this->assertSame(['exports' => 0, 'files' => 2], $pruned);
+        $left = $this->filesOnDisk();
+        sort($left);
+        $expected = ['.work-recent', 'notes.txt', $recent, (string) $known->file];
+        sort($expected);
+        $this->assertSame($expected, $left);
+    }
+
+    private function assertGoesWithTheAccount(Closure $leave): void
+    {
+        $user = UserModel::factory()->create();
+        $other = $this->readyExport(UserModel::factory()->create());
+        $this->readyExport($user);
+
+        $leave($user);
+
+        $this->assertSame([$other->id], PersonalDataExportModel::query()->pluck('id')->all());
+        $this->assertSame([$other->file], $this->filesOnDisk());
+    }
+
+    private function queued(UserModel $user): PersonalDataExportModel
+    {
+        return PersonalDataExportModel::query()->create(['user_id' => $user->id, 'status' => DataExportStatus::Pending, 'requested_at' => now()]);
+    }
+
+    private function failingSource(): FakePersonalDataSource
+    {
+        return new FakePersonalDataSource('forum.posts', export: static fn (): PersonalDataExportDTO => throw new RuntimeException('ana@example.com'));
+    }
+
+    private function refusal(UserModel $user): ?DataExportRefusedException
+    {
+        try {
+            $this->dataExports()->request((string) $user->id);
+
+            return null;
+        } catch (DataExportRefusedException $exception) {
+            return $exception;
+        }
+    }
+}

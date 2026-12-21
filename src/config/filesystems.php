@@ -62,6 +62,19 @@ return [
             'report' => false,
         ],
 
+        // Copies of people's data waiting to be downloaded (core#1058): out of `public`, with no
+        // address (`serve` off) and readable by their owner alone. Must survive restarts and be the
+        // same folder for the web and the queue workers
+        'personal_data_exports' => [
+            'driver' => 'local',
+            'root' => storage_path('app/personal-data-exports'),
+            'serve' => false,
+            'visibility' => 'private',
+            'directory_visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ],
+
         'images' => [
             'driver' => 'cloudinary',
             'url' => env('CLOUDINARY_URL'),

@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\PersonalData\Exports;
+
+use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
+use App\Domain\PersonalData\Exceptions\PersonalDataArchiveException;
+use App\Domain\PersonalData\Exports\DataExportRules;
+use App\Domain\PersonalData\Exports\DataExportStatus;
+use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountPersonalDataSubject;
+use Carbon\CarbonImmutable;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Prepares a copy of somebody's data (core#1058). Carries the request's id only; whose it is and
+ * whether the account is still active are read when it runs, and again, under the account's lock,
+ * before handing the file over: a copy never outlives the account.
+ *
+ * Every attempt writes a new file and only the one that finds the request still pending keeps it, so
+ * repeating it, or two workers at once, is harmless. What fails is thrown as a
+ * PersonalDataArchiveException, which holds nothing of the person, to be tried again; after the last
+ * attempt the request is failed (it does not count for the day) and the person told.
+ */
+final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+
+    public int $tries = 3;
+
+    /** Under the queue's `retry_after`, so no second worker takes it while the first is still at it */
+    public int $timeout = 600;
+
+    /** One that takes too long would again: told at once instead of after three times ten minutes */
+    public bool $failOnTimeout = true;
+
+    public function __construct(
+        public readonly string $exportId,
+    ) {}
+
+    /**
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [60, 300];
+    }
+
+    public function handle(PersonalDataArchiveBuilderInterface $archive, DataExportFiles $files, DataExportNotices $notices): void
+    {
+        $name = null;
+
+        try {
+            $export = PersonalDataExportModel::query()->find($this->exportId);
+
+            if (! $export instanceof PersonalDataExportModel || $export->status !== DataExportStatus::Pending) {
+                return;
+            }
+
+            $user = UserModel::query()->whereNull('anonymized_at')->find($export->user_id);
+
+            if (! $user instanceof UserModel) {
+                $export->delete();
+
+                return;
+            }
+
+            $name = $files->newName();
+            $result = $archive->build(AccountPersonalDataSubject::of($user), $files->pathForNew($name));
+
+            if (! $result->written) {
+                throw PersonalDataArchiveException::forSources($result->failedSources);
+            }
+
+            $expiresAt = $this->handOver($export, $name, $result->inactiveModules, $files);
+        } catch (Throwable $exception) {
+            $files->delete($name);
+
+            throw $exception instanceof PersonalDataArchiveException ? $exception : PersonalDataArchiveException::unexpected($exception);
+        }
+
+        if (! $expiresAt instanceof CarbonImmutable) {
+            // Deactivated, anonymized or withdrawn while it was being prepared
+            $files->delete($name);
+
+            return;
+        }
+
+        Log::info('Data export ready.', ['user_id' => $export->user_id, 'export_id' => $export->id]);
+        $notices->ready($export->user_id, $export->id, $expiresAt, $result->inactiveModules);
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $sources = $exception instanceof PersonalDataArchiveException ? $exception->failedSources : [];
+        $export = PersonalDataExportModel::query()->find($this->exportId);
+
+        if (! $export instanceof PersonalDataExportModel || $export->status !== DataExportStatus::Pending) {
+            return;
+        }
+
+        $export->update(['status' => DataExportStatus::Failed, 'failed_sources' => $sources]);
+        Log::error('A data export failed.', [
+            'user_id' => $export->user_id,
+            'export_id' => $export->id,
+            'failed_sources' => $sources,
+            'exception' => $exception instanceof Throwable ? $exception::class : null,
+        ]);
+        resolve(DataExportNotices::class)->failed($export->user_id);
+    }
+
+    /**
+     * Null when nobody is waiting for it any more. Earlier copies of the account go: one is enough.
+     *
+     * @param  list<string>  $inactiveModules
+     */
+    private function handOver(PersonalDataExportModel $export, string $name, array $inactiveModules, DataExportFiles $files): ?CarbonImmutable
+    {
+        return DB::transaction(static function () use ($export, $name, $inactiveModules, $files): ?CarbonImmutable {
+            $user = UserModel::query()->whereNull('anonymized_at')->lockForUpdate()->find($export->user_id);
+            $current = PersonalDataExportModel::query()->lockForUpdate()->find($export->id);
+
+            if (! $user instanceof UserModel || ! $current instanceof PersonalDataExportModel || $current->status !== DataExportStatus::Pending) {
+                return null;
+            }
+
+            $readyAt = CarbonImmutable::now();
+            $expiresAt = $readyAt->addDays(DataExportRules::LIFETIME_DAYS);
+            $current->update([
+                'status' => DataExportStatus::Ready,
+                'ready_at' => $readyAt,
+                'expires_at' => $expiresAt,
+                'file' => $name,
+                'inactive_modules' => $inactiveModules,
+            ]);
+
+            $earlier = PersonalDataExportModel::query()->where('user_id', $user->id)->whereKeyNot($current->id)->get();
+            PersonalDataExportModel::query()->whereKey($earlier->modelKeys())->delete();
+            DB::afterCommit(static function () use ($earlier, $files): void {
+                $earlier->pluck('file')->filter()->each(static fn (string $file): bool => $files->delete($file));
+            });
+
+            return $expiresAt;
+        });
+    }
+}

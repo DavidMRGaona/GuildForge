@@ -16,6 +16,50 @@ return [
         'no' => 'No',
         'none' => '—',
     ],
+    // The ZIP of «Descargar mis datos» (core#1058)
+    'archive' => [
+        'title' => 'Your data at :site',
+        'heading' => 'Your personal data',
+        'intro' => 'This is what :site keeps about you, as it was on :when.',
+        'files' => 'This page is the version to read. The «datos» folder holds the same in JSON files, a format other applications can open in case you want to take it elsewhere.',
+        'keep_safe' => 'Keep these files somewhere safe and do not share them: they hold personal information.',
+        'contents' => 'Contents',
+        'category' => ':what. What for: :purpose. Legal basis: :basis.',
+        'json' => 'The same data in JSON: :source',
+        'nothing' => 'We keep nothing of yours here.',
+        'missing' => 'What this copy leaves out',
+        'missing_intro' => 'These parts of the site are switched off right now and may keep data of yours that is not here:',
+        'missing_help' => 'If you want that data, ask the site administration for it.',
+    ],
+    'exports' => [
+        'download_name' => 'my-data',
+        'refused' => [
+            'too_soon' => 'You asked for a copy less than 24 hours ago. You can ask for another one from :when.',
+            'impersonating' => 'A copy of the data cannot be requested while you view somebody else\'s account.',
+            'unavailable' => 'We could not register the request. Try again later.',
+        ],
+        'file_gone' => 'The copy of your data is no longer on the server. You can ask for another one from here.',
+        'mail' => [
+            'requested' => [
+                'subject' => 'A copy of your data was requested at :site',
+                'body' => 'A copy of the personal data of your account at :site was requested on :when. We are preparing it and will write to you when it is ready. It can only be downloaded by signing in to your account.',
+            ],
+            'ready' => [
+                'subject' => 'You can now download the copy of your data from :site',
+                'body' => 'The copy of the personal data of your account at :site is ready. It is a ZIP file with a page to read and the same data in JSON format.',
+                'until' => 'You can download it until :until, signing in to your account. After that it is deleted and you will have to ask for another one.',
+                'missing' => 'It does not include the data of these parts of the site, which are switched off right now: :modules. If you want it, ask the site administration for it.',
+                'action' => 'Download my data',
+            ],
+            'failed' => [
+                'subject' => 'We could not prepare the copy of your data from :site',
+                'body' => 'Something failed while preparing the copy of the personal data of your account at :site, and we do not hand over an incomplete copy. You can ask for it again right away from your account settings. If it fails again, tell the site administration.',
+            ],
+            'not_you' => 'If it was not you, change your password as soon as possible and tell the site administration.',
+            'not_asked' => 'If you did not ask for it, change your password as soon as possible and tell the site administration.',
+            'action' => 'Go to the account settings',
+        ],
+    ],
     'sources' => [
         'account' => [
             'label' => 'Account',
@@ -219,6 +263,18 @@ return [
                 'enabled' => 'On',
                 'since' => 'Since',
                 'recovery_codes_left' => 'Unused recovery codes',
+            ],
+        ],
+        'data_exports' => [
+            'label' => 'Copies of your data',
+            'record' => 'Copy of your data',
+            'categories' => [
+                'requests' => 'When you asked for a copy of your data',
+                'requests_purpose' => 'Handing you the copy and preparing no more than one a day',
+            ],
+            'fields' => [
+                'requested_at' => 'Requested',
+                'expires_at' => 'Available until',
             ],
         ],
     ],

@@ -641,6 +641,11 @@ return [
             'amount' => 'Period',
             'bounds' => 'By default, :default. Between :minimum and :maximum.',
         ],
+        'export_failures' => [
+            'heading' => 'Some copies of «Descargar mis datos» could not be prepared',
+            'sources' => 'The last one was requested on :when. These personal data sources fail: :sources. While they do, nobody can download their data: the detail is in the server log.',
+            'no_source' => 'The last one was requested on :when. No data source failed: check «Errores» and the server log for a full disk or a stopped queue.',
+        ],
         'units' => [
             'days' => '{1} :count day|[2,*] :count days',
             'years' => '{1} :count year|[2,*] :count years',

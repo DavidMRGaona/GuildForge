@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages\Settings;
 
+use App\Application\PersonalData\DTOs\DataExportFailuresDTO;
+use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
+use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Enums\RetentionUnit;
 use App\Domain\Privacy\Exceptions\InvalidRetentionSettingException;
@@ -48,6 +51,8 @@ use Livewire\Attributes\Locked;
  * read-only impersonation refuses it (RefuseChangesWhileOnlyLooking), since it is never marked as
  * reading. When the stored periods cannot be read, the page says so and saves
  * nothing: never over a value it could not read.
+ *
+ * It also tells which personal data sources keep people from getting a copy of their data (core#1058).
  *
  * @property Schema $form
  */
@@ -129,6 +134,10 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ]))
                     ->warning()
                     ->visible(fn (): bool => ! $this->unreadable && $this->disabledPeriods !== []),
+                Callout::make(__('filament.privacy_settings.export_failures.heading'))
+                    ->description(fn (): string => $this->exportFailures() ?? '')
+                    ->danger()
+                    ->visible(fn (): bool => $this->exportFailures() !== null),
                 ...array_map($this->periodSection(...), RetentionPeriodKey::cases()),
             ])
             ->statePath('data');
@@ -356,6 +365,25 @@ final class PrivacySettings extends Page implements HasForms, HasTable
         }
 
         return [$settings, $expected];
+    }
+
+    /**
+     * Copies of «Descargar mis datos» that could not be prepared lately (core#1058): which sources fail,
+     * by key, never whose copies they were. Null when none did.
+     */
+    private function exportFailures(): ?string
+    {
+        $failures = app(DataExportsInterface::class)->recentFailures();
+
+        if (! $failures instanceof DataExportFailuresDTO) {
+            return null;
+        }
+
+        $when = app(TimezoneServiceInterface::class)->format($failures->lastAt);
+
+        return $failures->sources === []
+            ? __('filament.privacy_settings.export_failures.no_source', ['when' => $when])
+            : __('filament.privacy_settings.export_failures.sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]);
     }
 
     /**

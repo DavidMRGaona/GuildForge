@@ -4,14 +4,20 @@ import { useForm } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import BaseCard from '@/components/ui/BaseCard.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
+import DataExportCard from '@/components/profile/dataExport/DataExportCard.vue';
 import { useNotifications } from '@/composables/useNotifications';
+import type { DataExportProps } from '@/types/dataExport';
 import type { User, UpdateProfileFormData } from '@/types/models';
 
 interface Props {
     user: User;
+    /** «Tus datos» (core#1058); null hides the card. */
+    dataExport?: DataExportProps | null;
+    /** Two-factor authentication is on: sensitive requests take a code too. */
+    twoFactorActive?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { dataExport: null, twoFactorActive: false });
 
 const { t } = useI18n();
 const notifications = useNotifications();
@@ -38,7 +44,7 @@ const updateProfile = () => {
 <template>
     <div class="space-y-6">
         <!-- Grid for desktop: 2 columns -->
-        <div class="grid gap-6 lg:grid-cols-2">
+        <div class="grid items-start gap-6 lg:grid-cols-2">
             <!-- Profile Information Card -->
             <BaseCard>
                 <template #header>
@@ -131,6 +137,13 @@ const updateProfile = () => {
                     </div>
                 </form>
             </BaseCard>
+
+            <!-- A copy of the account's data -->
+            <DataExportCard
+                v-if="dataExport"
+                :data-export="dataExport"
+                :asks-for-code="twoFactorActive"
+            />
         </div>
     </div>
 </template>

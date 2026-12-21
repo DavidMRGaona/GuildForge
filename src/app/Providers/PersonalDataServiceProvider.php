@@ -6,12 +6,20 @@ namespace App\Providers;
 
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\Services\DataExportsInterface;
+use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
+use App\Domain\Events\UserAnonymized;
+use App\Domain\Events\UserDeactivated;
 use App\Infrastructure\Modules\Services\InactiveModules;
+use App\Infrastructure\PersonalData\Exports\DataExports;
+use App\Infrastructure\PersonalData\Exports\ForgetAccountDataExports;
+use App\Infrastructure\PersonalData\Exports\PersonalDataArchiveBuilder;
 use App\Infrastructure\PersonalData\PersonalDataReader;
 use App\Infrastructure\PersonalData\PersonalDataSourceRegistry;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
+use App\Infrastructure\PersonalData\Sources\DataExportsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\ImpersonationsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\MailPreferencesPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\MailSubjectMutesPersonalDataSource;
@@ -21,6 +29,7 @@ use App\Infrastructure\PersonalData\Sources\PublicProfilePersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\SiteNotificationsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\TwoFactorPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\WebPushPersonalDataSource;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -42,6 +51,7 @@ final class PersonalDataServiceProvider extends ServiceProvider
         ProposalsPersonalDataSource::class,
         ImpersonationsPersonalDataSource::class,
         TwoFactorPersonalDataSource::class,
+        DataExportsPersonalDataSource::class,
     ];
 
     public function register(): void
@@ -55,5 +65,15 @@ final class PersonalDataServiceProvider extends ServiceProvider
         });
         $this->app->scoped(PersonalDataReaderInterface::class, PersonalDataReader::class);
         $this->app->scoped(InactiveModulesInterface::class, InactiveModules::class);
+        // The ZIP of a person's data (core#1058); not kept, since it uses the scoped reader
+        $this->app->bind(PersonalDataArchiveBuilderInterface::class, PersonalDataArchiveBuilder::class);
+        // «Descargar mis datos» (core#1058); not kept either: the impersonation it asks about is scoped
+        $this->app->bind(DataExportsInterface::class, DataExports::class);
+    }
+
+    public function boot(): void
+    {
+        // Nobody could download them any more (core#1058)
+        Event::listen([UserDeactivated::class, UserAnonymized::class], ForgetAccountDataExports::class);
     }
 }

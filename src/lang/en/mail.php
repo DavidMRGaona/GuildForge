@@ -27,7 +27,7 @@ return [
             ],
             'account_security' => [
                 'label' => 'Account security',
-                'description' => 'Two-factor authentication turned on or off, recovery codes used or generated again.',
+                'description' => 'Two-factor authentication turned on or off, recovery codes used or generated again, and copies of your data requested.',
                 'reason' => 'Security notices about your account: if it was not you, this is how you find out in time.',
             ],
             'role_management' => [

@@ -87,6 +87,11 @@ Schedule::command('messages:prune')
     ->daily()
     ->withoutOverlapping();
 
+// Copies of people's data (core#1058): the file and its row go a week after it was ready
+Schedule::command('personal-data:prune-exports')
+    ->hourly()
+    ->withoutOverlapping(55);
+
 // Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them
 Schedule::command('proposals:purge-rejected')
     ->daily()

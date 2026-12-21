@@ -1,0 +1,369 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Http\Controllers\Auth;
+
+use App\Application\Impersonation\Services\ImpersonationServiceInterface;
+use App\Application\TwoFactor\Services\SecondFactorProof;
+use App\Application\TwoFactor\Services\TwoFactorServiceInterface;
+use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\TwoFactor\Exceptions\TwoFactorUnavailableException;
+use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Exports\DataExportFiles;
+use App\Infrastructure\PersonalData\Exports\DataExportLinks;
+use App\Infrastructure\TwoFactor\TwoFactorSessionSeal;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
+use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PragmaRX\Google2FA\Google2FA;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\PersonalData\PreparesDataExports;
+use Tests\TestCase;
+
+/**
+ * «Descargar mis datos» from the account settings (core#1058): what must be proved to ask for a copy
+ * and who gets the file. For anybody but its owner, a copy does not exist.
+ */
+final class DataExportControllerTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+    use PreparesDataExports;
+
+    /** The middle of the previous 30-second step */
+    private int $now;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        app()->setLocale('es');
+        $this->now = intdiv(time(), 30) * 30 - 15;
+        Carbon::setTestNow(Carbon::createFromTimestamp($this->now));
+        Notification::fake();
+        $this->useDataExportsDisk();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    // Asking
+
+    public function test_a_guest_cannot_ask(): void
+    {
+        $this->postJson(route('profile.data-export.store'), ['current_password' => 'password'])->assertUnauthorized();
+    }
+
+    public function test_asking_takes_the_password(): void
+    {
+        $user = UserModel::factory()->create();
+
+        $this->ask($user, ['current_password' => 'not-it'])->assertUnprocessable()->assertJsonValidationErrors('current_password');
+        $this->ask($user, [])->assertUnprocessable()->assertJsonValidationErrors('current_password');
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
+
+        $this->ask($user, ['current_password' => 'password'])->assertNoContent();
+        $this->assertSame(1, PersonalDataExportModel::query()->count());
+    }
+
+    public function test_with_two_factor_on_it_takes_a_code_too(): void
+    {
+        $user = UserModel::factory()->create();
+        [$secret] = $this->enable($user);
+
+        $this->ask($user, ['current_password' => 'password'])->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->ask($user, ['current_password' => 'password', 'code' => '000000'])->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
+
+        $this->ask($user, ['current_password' => 'password', 'code' => $this->code($secret, 1)])->assertNoContent();
+    }
+
+    public function test_a_wrong_password_uses_up_no_code(): void
+    {
+        $user = UserModel::factory()->create();
+        [, $codes] = $this->enable($user);
+
+        $this->ask($user, ['current_password' => 'not-it', 'code' => $codes[0]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('current_password')
+            ->assertJsonMissingValidationErrors('code');
+        $this->assertSame(8, $this->twoFactor()->status((string) $user->id)->recoveryCodesRemaining);
+
+        $this->ask($user, ['current_password' => 'password', 'code' => $codes[0]])->assertNoContent();
+        $this->assertSame(7, $this->twoFactor()->status((string) $user->id)->recoveryCodesRemaining);
+    }
+
+    public function test_asking_too_soon_uses_up_no_code_and_says_when(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->readyExport($user);
+        [, $codes] = $this->enable($user);
+
+        $answer = $this->ask($user, ['current_password' => 'password', 'code' => $codes[0]])->assertConflict();
+
+        $this->assertSame('too_soon', $answer->json('reason'));
+        $this->assertStringContainsString('a partir del', (string) $answer->json('message'));
+        $this->assertSame(8, $this->twoFactor()->status((string) $user->id)->recoveryCodesRemaining);
+    }
+
+    public function test_not_knowing_whether_a_code_is_needed_refuses(): void
+    {
+        $twoFactor = Mockery::mock(TwoFactorServiceInterface::class);
+        $twoFactor->shouldReceive('isEnabled')->andThrow(new TwoFactorUnavailableException);
+        $user = UserModel::factory()->create();
+        $this->app->bind(SecondFactorProof::class, static fn (): SecondFactorProof => new SecondFactorProof($twoFactor));
+
+        $this->ask($user, ['current_password' => 'password'])->assertServiceUnavailable();
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
+    }
+
+    public function test_it_shares_the_limit_of_the_two_factor_routes(): void
+    {
+        $user = UserModel::factory()->create();
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->actingAs($user)->postJson(route('profile.two-factor.begin'), ['current_password' => 'not-it'])->assertUnprocessable();
+            $this->ask($user, ['current_password' => 'not-it'])->assertUnprocessable();
+        }
+
+        $this->ask($user, ['current_password' => 'password'])->assertTooManyRequests();
+        $this->ask(UserModel::factory()->create(), ['current_password' => 'password'])->assertNoContent();
+    }
+
+    public function test_the_code_never_comes_back_to_the_page(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->enable($user);
+
+        // A plain form, which would flash its input to the session
+        $this->asSealed($user)->from('/perfil')
+            ->post(route('profile.data-export.store'), ['current_password' => 'not-it', 'code' => 'abcde-fghij'])
+            ->assertRedirect('/perfil')
+            ->assertSessionHasErrors('current_password');
+
+        $this->assertArrayNotHasKey('code', (array) session()->getOldInput());
+        $this->assertArrayNotHasKey('current_password', (array) session()->getOldInput());
+    }
+
+    // Downloading
+
+    public function test_the_owner_downloads_the_file(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->readyExport($user);
+
+        $response = $this->actingAs($user)->get($this->link($export))->assertOk();
+
+        $this->assertSame(Storage::disk(DataExportFiles::DISK)->get((string) $export->file), $response->streamedContent());
+        $this->assertSame('application/zip', $response->headers->get('Content-Type'));
+        $this->assertMatchesRegularExpression('/^attachment; filename=mis-datos-\d{4}-\d{2}-\d{2}\.zip$/', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));
+        $this->assertSame('noindex, nofollow', $response->headers->get('X-Robots-Tag'));
+        $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+        $this->assertSame((string) Storage::disk(DataExportFiles::DISK)->size((string) $export->file), $response->headers->get('Content-Length'));
+    }
+
+    public function test_a_guest_is_sent_to_sign_in_whether_it_exists_or_not(): void
+    {
+        $export = $this->readyExport(UserModel::factory()->create());
+
+        $this->get($this->link($export))->assertRedirect(route('login'));
+        $this->get(DataExportLinks::download((string) Str::uuid(), now()->addDay()))->assertRedirect(route('login'));
+    }
+
+    public function test_for_anybody_else_it_does_not_exist(): void
+    {
+        $owner = UserModel::factory()->create();
+        $export = $this->readyExport($owner);
+        $other = UserModel::factory()->create();
+        $admin = UserModel::factory()->admin()->create();
+        $expiry = now()->addDay();
+
+        $unknown = $this->actingAs($other)->get(DataExportLinks::download((string) Str::uuid(), $expiry))->assertNotFound();
+
+        $answers = [
+            'somebody else' => $this->actingAs($other)->get($this->link($export)),
+            'an administrator' => $this->actingAs($admin)->get($this->link($export)),
+            'the owner without a signature' => $this->actingAs($owner)->get(route('profile.data-export.download', ['export' => $export->id])),
+            'the owner with another signature' => $this->actingAs($owner)->get($this->link($export).'0'),
+            'a malformed id' => $this->actingAs($owner)->get(DataExportLinks::download('not-an-id', $expiry)),
+        ];
+
+        foreach ($answers as $who => $answer) {
+            $this->assertSame(404, $answer->getStatusCode(), $who);
+            $this->assertSame($this->comparable($unknown), $this->comparable($answer), $who);
+        }
+    }
+
+    public function test_it_stops_working_when_it_expires_even_before_the_cleaning(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->readyExport($user);
+        $link = $this->link($export);
+
+        Carbon::setTestNow($export->expires_at?->copy()->addSecond());
+
+        $this->actingAs($user)->get($link)->assertNotFound();
+        // Not even with a signature made to last longer
+        $this->get(DataExportLinks::download($export->id, now()->addDay()))->assertNotFound();
+    }
+
+    public function test_a_file_the_server_lost_is_said_plainly(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->readyExport($user);
+        Storage::disk(DataExportFiles::DISK)->delete((string) $export->file);
+
+        $this->actingAs($user)->get($this->link($export))
+            ->assertRedirect(route('profile.show'))
+            ->assertSessionHas('error', 'La copia de tus datos ya no está en el servidor. Puedes pedir otra desde aquí.');
+    }
+
+    // The page
+
+    public function test_the_page_of_somebody_who_never_asked_offers_it(): void
+    {
+        $this->actingAs(UserModel::factory()->create())->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page
+            ->where('dataExport.status', null)
+            ->where('dataExport.copy', null)
+            ->where('dataExport.availableAt', null)
+            ->where('dataExport.missingModules', []));
+    }
+
+    public function test_the_page_knows_how_it_went_and_links_the_copy(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->withInactiveModules(['surveys']);
+        $export = $this->readyExport($user);
+
+        $page = $this->actingAs($user)->get(route('profile.show'));
+        $page->assertInertia(fn (Assert $inertia) => $inertia
+            ->where('dataExport.status', 'ready')
+            ->where('dataExport.fileGone', false)
+            ->where('dataExport.copy.url', $this->link($export))
+            ->where('dataExport.copy.missingModules', ['surveys'])
+            ->where('dataExport.missingModules', ['surveys']));
+        $this->assertStringNotContainsString((string) $export->file, (string) $page->getContent());
+    }
+
+    // Impersonating
+
+    /**
+     * @return iterable<string, array{ImpersonationMode}>
+     */
+    public static function modes(): iterable
+    {
+        yield 'only looking' => [ImpersonationMode::ReadOnly];
+        yield 'simulating' => [ImpersonationMode::Simulate];
+    }
+
+    #[DataProvider('modes')]
+    public function test_an_administrator_impersonating_cannot_ask_nor_learn_the_password(ImpersonationMode $mode): void
+    {
+        $target = UserModel::factory()->create();
+        $this->impersonate($target, $mode);
+
+        foreach (['password', 'not-it'] as $password) {
+            $this->postJson(route('profile.data-export.store'), ['current_password' => $password])
+                ->assertForbidden()
+                ->assertJsonMissingValidationErrors('current_password');
+        }
+
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
+        Notification::assertNothingSent();
+    }
+
+    #[DataProvider('modes')]
+    public function test_an_administrator_impersonating_neither_downloads_nor_sees_one(ImpersonationMode $mode): void
+    {
+        $target = UserModel::factory()->create();
+        $export = $this->readyExport($target);
+        $this->impersonate($target, $mode);
+
+        $answer = $this->get($this->link($export))->assertNotFound();
+        $unknown = $this->get(DataExportLinks::download((string) Str::uuid(), now()->addDay()))->assertNotFound();
+        $this->assertSame($this->comparable($unknown), $this->comparable($answer));
+        $this->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page->where('dataExport', null));
+    }
+
+    /**
+     * @param  array<string, string>  $body
+     * @return TestResponse<Response>
+     */
+    private function ask(UserModel $user, array $body): TestResponse
+    {
+        return $this->asSealed($user)->postJson(route('profile.data-export.store'), $body);
+    }
+
+    private function link(PersonalDataExportModel $export): string
+    {
+        $this->assertNotNull($export->expires_at);
+
+        return DataExportLinks::download($export->id, $export->expires_at);
+    }
+
+    /**
+     * What a visitor could tell two answers apart by, without what changes on every request.
+     *
+     * @param  TestResponse<Response>  $response
+     * @return array<string, mixed>
+     */
+    private function comparable(TestResponse $response): array
+    {
+        $headers = $response->headers->all();
+        unset($headers['set-cookie'], $headers['date'], $headers['content-security-policy']);
+        ksort($headers);
+
+        $body = (string) preg_replace(['/nonce="[^"]*"/', '/csrf-token" content="[^"]*"/', '#/perfil/mis-datos/[^"\s<]*#'], '', (string) $response->getContent());
+
+        return ['headers' => $headers, 'body' => $body];
+    }
+
+    private function twoFactor(): TwoFactorServiceInterface
+    {
+        return $this->app->make(TwoFactorServiceInterface::class);
+    }
+
+    /**
+     * @return array{string, list<string>}
+     */
+    private function enable(UserModel $user): array
+    {
+        $setup = $this->twoFactor()->beginSetup((string) $user->id);
+
+        return [$setup->secret, $this->twoFactor()->confirmSetup((string) $user->id, $this->code($setup->secret))];
+    }
+
+    private function code(string $secret, int $stepOffset = 0): string
+    {
+        return (new Google2FA)->oathTotp($secret, intdiv($this->now, 30) + $stepOffset);
+    }
+
+    private function asSealed(UserModel $user): static
+    {
+        $fresh = $user->fresh();
+        $this->assertNotNull($fresh);
+
+        return $this->actingAs($fresh)->withSession([TwoFactorSessionSeal::SESSION_KEY => (string) $fresh->session_seal]);
+    }
+
+    private function impersonate(UserModel $target, ImpersonationMode $mode): void
+    {
+        $admin = UserModel::factory()->admin()->create()->fresh();
+        $this->assertNotNull($admin);
+        $this->actingAs($admin);
+        $this->app->make(ImpersonationServiceInterface::class)->start($admin, $target, $mode);
+    }
+}

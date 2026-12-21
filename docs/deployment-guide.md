@@ -135,7 +135,7 @@ REDIS_HOST=redis-prod
 
 **Persistent volumes** (Docker prefixes them with the Compose project name, by default the checkout directory, e.g. `<project>_guildforge_prod_db_data`):
 - `guildforge_prod_db_data` - PostgreSQL data
-- `guildforge_prod_storage` - Laravel storage (logs, cache, sessions, uploads)
+- `guildforge_prod_storage` - Laravel storage (logs, cache, sessions, uploads, copies of personal data waiting to be downloaded)
 - `guildforge_prod_redis_data` - Redis data
 - `guildforge_prod_modules` - installed modules
 

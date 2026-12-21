@@ -1121,6 +1121,33 @@ export default {
                 error: 'The operation could not be completed. Please try again.',
                 tooMany: 'Too many attempts. Wait a minute and try again.',
             },
+            dataExport: {
+                title: 'Your data',
+                intro: 'Download a copy of everything we keep about you: a page to read and the same data in a format other applications can open.',
+                request: 'Download my data',
+                requestAnother: 'Ask for another copy',
+                requested: 'Request registered. We will write to you when your copy is ready.',
+                pending:
+                    'We are preparing the copy you asked for on {date}. We will write to you when it is ready.',
+                failed: 'We could not prepare your last copy. Ask for it again; if it fails once more, tell the site administration.',
+                fileGone:
+                    'Your last copy is no longer on the server. You can ask for another one right now.',
+                ready: 'Your copy has been ready since {date}.',
+                until: 'You can download it until {date}. After that it is deleted.',
+                leavesOut:
+                    'It does not include the data of these parts of the site, which were switched off: {modules}. If you want it, ask the site administration for it.',
+                download: 'Download the copy (ZIP)',
+                availableAt: 'You can ask for another copy from {date}.',
+                dialog: {
+                    title: 'Download my data',
+                    intro: 'Confirm it is you with your password. We will prepare the copy and write to you when it is ready. You can only ask for one every 24 hours.',
+                    introWithCode:
+                        'Confirm it is you with your password and a code. We will prepare the copy and write to you when it is ready. You can only ask for one every 24 hours.',
+                    missing:
+                        'The copy will not include the data of these parts of the site, which are switched off right now: {modules}.',
+                    submit: 'Ask for my copy',
+                },
+            },
             calendarFeed: {
                 title: 'My calendar',
                 intro: 'Subscribe once from Google Calendar, Apple Calendar, Outlook or any other calendar app and you will see there everything you signed up for or run. It updates itself with new sign-ups, time changes and cancellations.',

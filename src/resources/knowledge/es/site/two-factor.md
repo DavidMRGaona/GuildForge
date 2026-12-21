@@ -104,6 +104,10 @@ Volverá a bastar con tu contraseña para iniciar sesión. Si confirmas con un c
 
 Si alguno de tus roles exige el doble factor, **Desactivar** no está disponible. Lo que sí puedes es **Cambiar de app**.
 
+## Cuándo más te pide un código
+
+Con el doble factor activado, también te lo pide **Descargar mis datos**, en la pestaña **Cuenta**: así, quien se encuentre tu sesión abierta no puede llevarse una copia de tus datos.
+
 ## Si lo pierdes todo
 
 Si has perdido el móvil y no tienes ningún código de recuperación, no puedes entrar por tu cuenta, y es a propósito: si fuera fácil saltarse el doble factor, no protegería nada.
