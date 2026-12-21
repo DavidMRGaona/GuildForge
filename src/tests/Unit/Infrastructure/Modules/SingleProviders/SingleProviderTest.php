@@ -38,6 +38,22 @@ final class SingleProviderTest extends TestCase
         $log->shouldNotHaveReceived('warning');
     }
 
+    public function test_it_tells_a_contract_nobody_offers_from_one_whose_provider_is_broken(): void
+    {
+        $this->assertFalse($this->provider()->isOffered());
+
+        $this->registry->register(ExampleCountProviderInterface::class, stdClass::class, 'example-module');
+
+        $this->assertTrue($this->provider()->isOffered());
+        $this->assertNull($this->provider()->resolve());
+
+        $this->registry->register(ExampleCountProviderInterface::class, FixedExampleCountProvider::class, 'example-module');
+        $this->registry->register(ExampleCountProviderInterface::class, FixedExampleCountProvider::class, 'other-module');
+
+        $this->assertTrue($this->provider()->isOffered());
+        $this->assertNull($this->provider()->resolve());
+    }
+
     public function test_the_one_provider_is_built_from_the_container_on_every_call(): void
     {
         $this->registry->register(ExampleCountProviderInterface::class, FixedExampleCountProvider::class, 'example-module');

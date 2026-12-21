@@ -41,6 +41,16 @@ final readonly class SingleProvider
     ) {}
 
     /**
+     * Whether any module registered a provider, working or not. resolve() gives null both when
+     * nobody offers the contract and when the provider is broken; a reader that must tell those
+     * apart (a fallback only for a site without the module) asks this first.
+     */
+    public function isOffered(): bool
+    {
+        return $this->registry->registrationsOf($this->contract) !== [];
+    }
+
+    /**
      * @return ResolvedSingleProvider<T>|null
      */
     public function resolve(): ?ResolvedSingleProvider

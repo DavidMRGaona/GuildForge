@@ -13,7 +13,7 @@ The contracts live in `App\Application\Association\Fees\Contracts` and `…\Serv
 
 Unlike sources, which the core joins, a fee schedule has a single source of truth. One module at most may offer it: when two modules register a provider, **neither counts** and the fees are unavailable, so the answer never depends on the order modules load. The site logs it once a day (`several_providers`, naming both modules).
 
-The mechanism is generic: `SingleProviderRegistryInterface` (in `App\Application\Modules\Services`) keeps, per contract, the class each module registered, never instances, and the reader of each contract resolves its provider through `App\Infrastructure\Modules\SingleProviders\SingleProvider`. Another contract of this kind only adds its interfaces, its hook (one line in `ModuleLoader::registerProviderSingleProviders()`) and its reader.
+The mechanism is generic: `SingleProviderRegistryInterface` (in `App\Application\Modules\Services`) keeps, per contract, the class each module registered, never instances, and the reader of each contract resolves its provider through `App\Infrastructure\Modules\SingleProviders\SingleProvider`. Another contract of this kind only adds its interfaces, its hook (one line in `ModuleLoader::registerProviderSingleProviders()`) and its reader. `resolve()` gives `null` both when nobody offers the contract and when the provider is broken; a reader that must tell those apart (a fallback only for a site without the module) asks `isOffered()` first.
 
 ## Offering the fees
 
