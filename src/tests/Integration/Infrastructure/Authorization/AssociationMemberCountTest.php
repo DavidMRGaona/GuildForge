@@ -298,7 +298,7 @@ final class AssociationMemberCountTest extends TestCase
         $log = Log::spy();
 
         $exception = $this->assertUnavailable($this->memberCount());
-        $this->assertSame(AssociationMemberCountUnavailableException::severalProviders()->getMessage(), $exception->getMessage());
+        $this->assertSame(AssociationMemberCountUnavailableException::providerUnusable()->getMessage(), $exception->getMessage());
         $this->assertSame(0, $first->calls);
         $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context['reason'] === 'several_providers',
@@ -323,7 +323,6 @@ final class AssociationMemberCountTest extends TestCase
 
         return new AssociationMemberCount(
             app(AssociationMembershipServiceInterface::class),
-            $this->registry,
             new SingleProvider(AssociationMemberCountProviderInterface::class, $this->registry, $this->app, $warnings, AssociationMemberCount::WARNING_MESSAGE),
             $warnings,
         );

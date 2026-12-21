@@ -23,9 +23,9 @@ final class AssociationMemberCountUnavailableException extends RuntimeException
         return new self('The module that keeps the members register answered a count that is not one.');
     }
 
-    public static function severalProviders(): self
+    public static function providerUnusable(): self
     {
-        return new self('More than one module offers to count the association members, so none is asked.');
+        return new self('The module that keeps the members register could not be asked: its provider cannot be used, or more than one module offers one.');
     }
 
     public static function membersUnreadable(): self

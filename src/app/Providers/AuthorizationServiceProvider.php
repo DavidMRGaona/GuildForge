@@ -90,7 +90,6 @@ class AuthorizationServiceProvider extends ServiceProvider
 
             return new AssociationMemberCount(
                 $app->make(AssociationMembershipServiceInterface::class),
-                $registry,
                 new SingleProvider(AssociationMemberCountProviderInterface::class, $registry, $app, $warnings, AssociationMemberCount::WARNING_MESSAGE),
                 $warnings,
             );

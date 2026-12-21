@@ -8,7 +8,6 @@ use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterf
 use App\Application\Authorization\DTOs\AssociationMemberCountDTO;
 use App\Application\Authorization\Services\AssociationMemberCountInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
-use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Domain\Authorization\Enums\AssociationMemberCountSource;
 use App\Domain\Authorization\Exceptions\AssociationMemberCountUnavailableException;
 use App\Infrastructure\Modules\SingleProviders\ResolvedSingleProvider;
@@ -50,35 +49,30 @@ final readonly class AssociationMemberCount implements AssociationMemberCountInt
      */
     public function __construct(
         private AssociationMembershipServiceInterface $membership,
-        private SingleProviderRegistryInterface $registry,
         private SingleProvider $provider,
         private DailyWarnings $warnings,
     ) {}
 
     public function current(): AssociationMemberCountDTO
     {
-        // In memory: nobody offering it is a site without the module, not a fault
-        $registrations = $this->registry->registrationsOf(AssociationMemberCountProviderInterface::class);
-
-        if ($registrations === []) {
+        // Nobody offering it is a site without the module, not a fault: the role is counted then
+        if (! $this->provider->isOffered()) {
             return $this->countHolders();
         }
 
-        return AssociationMemberCountDTO::counted($this->askProvider(count($registrations)), AssociationMemberCountSource::Register);
+        return AssociationMemberCountDTO::counted($this->askProvider(), AssociationMemberCountSource::Register);
     }
 
     /**
      * @return int<0, max>
      */
-    private function askProvider(int $registrations): int
+    private function askProvider(): int
     {
         // Null here is a fault, already warned: several providers, unbuildable or not a provider
         $resolved = $this->provider->resolve();
 
         if (! $resolved instanceof ResolvedSingleProvider) {
-            throw $registrations > 1
-                ? AssociationMemberCountUnavailableException::severalProviders()
-                : AssociationMemberCountUnavailableException::providerFailed();
+            throw AssociationMemberCountUnavailableException::providerUnusable();
         }
 
         try {
