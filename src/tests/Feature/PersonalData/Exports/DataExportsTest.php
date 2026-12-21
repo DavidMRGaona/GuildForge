@@ -85,6 +85,21 @@ final class DataExportsTest extends TestCase
         $this->assertSame('0600', substr(sprintf('%o', fileperms($path)), -4));
     }
 
+    public function test_the_cleaning_closes_again_files_something_opened(): void
+    {
+        $file = (string) $this->readyExport(UserModel::factory()->create())->file;
+        $disk = Storage::disk(DataExportFiles::DISK);
+        // As a start of the server that opens the whole storage folder does
+        chmod($disk->path($file), 0775);
+        chmod($disk->path(''), 0775);
+
+        $this->dataExports()->prune();
+        clearstatcache();
+
+        $this->assertSame(0600, fileperms($disk->path($file)) & 0777);
+        $this->assertSame(0700, fileperms($disk->path('')) & 0777);
+    }
+
     public function test_the_disk_is_private_and_out_of_public(): void
     {
         $disk = config('filesystems.disks.'.DataExportFiles::DISK);

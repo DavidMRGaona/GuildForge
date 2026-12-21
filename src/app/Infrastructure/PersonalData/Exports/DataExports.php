@@ -17,7 +17,6 @@ use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -154,7 +153,7 @@ final readonly class DataExports implements DataExportsInterface
 
     public function forget(string $userId): void
     {
-        $this->delete(PersonalDataExportModel::query()->where('user_id', $userId)->get());
+        $this->delete($userId);
     }
 
     public function prune(): array
@@ -170,14 +169,18 @@ final readonly class DataExports implements DataExportsInterface
                 ->where('requested_at', '<=', $now->copy()->subDays(DataExportRules::LIFETIME_DAYS)))
             // Of an account no longer active, when deleting them with it failed
             ->orWhereNotIn('user_id', UserModel::query()->whereNull('anonymized_at')->select('id'))
-            ->get();
-        $this->delete($expired);
+            ->get(['id', 'user_id']);
+        $deleted = 0;
+        foreach ($expired->groupBy('user_id') as $userId => $exports) {
+            $deleted += $this->delete((string) $userId, array_values($exports->modelKeys()));
+        }
 
+        $this->files->restrict();
         /** @var list<string> $known */
         $known = PersonalDataExportModel::query()->whereNotNull('file')->pluck('file')->all();
 
         return [
-            'exports' => $expired->count(),
+            'exports' => $deleted,
             'files' => $this->files->deleteUnknown($known, $now->copy()->subMinutes(DataExportRules::ORPHAN_AFTER_MINUTES)),
         ];
     }
@@ -218,7 +221,7 @@ final readonly class DataExports implements DataExportsInterface
         foreach ($abandoned as $export) {
             $given = PersonalDataExportModel::query()->whereKey($export->id)
                 ->where('status', DataExportStatus::Pending)
-                ->update(['status' => DataExportStatus::Failed, 'failed_sources' => []]);
+                ->update(['status' => DataExportStatus::Failed, 'failed_sources' => '[]']);
 
             if ($given > 0) {
                 Log::warning('A data export was given up: its job never finished.', ['user_id' => $export->user_id, 'export_id' => $export->id]);
@@ -228,23 +231,33 @@ final readonly class DataExports implements DataExportsInterface
     }
 
     /**
-     * @param  Collection<int, PersonalDataExportModel>  $exports
+     * The account first, as the job does when it hands a copy over: read before waiting for it, a request
+     * would not say yet which file it has, and the file would stay. The other way round, a deadlock.
+     *
+     * @param  list<string>|null  $exportIds  only these; null for every one of the account
+     * @return int how many went
      */
-    private function delete(Collection $exports): void
+    private function delete(string $userId, ?array $exportIds = null): int
     {
-        if ($exports->isEmpty()) {
-            return;
-        }
+        return DB::transaction(function () use ($userId, $exportIds): int {
+            UserModel::query()->withTrashed()->lockForUpdate()->find($userId);
 
-        DB::transaction(function () use ($exports): void {
+            $exports = PersonalDataExportModel::query()
+                ->where('user_id', $userId)
+                ->when($exportIds !== null, static fn ($query) => $query->whereKey($exportIds))
+                ->lockForUpdate()
+                ->get();
             PersonalDataExportModel::query()->whereKey($exports->modelKeys())->delete();
-            $files = $exports->pluck('file')->filter()->all();
+
             // After the commit: rolled back, the rows would point at files already gone
+            $files = $exports->pluck('file')->filter()->all();
             DB::afterCommit(function () use ($files): void {
                 foreach ($files as $file) {
                     $this->files->delete($file);
                 }
             });
+
+            return $exports->count();
         });
     }
 }

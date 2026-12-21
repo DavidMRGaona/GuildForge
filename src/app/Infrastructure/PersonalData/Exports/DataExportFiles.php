@@ -32,8 +32,29 @@ final readonly class DataExportFiles
     public function pathForNew(string $name): string
     {
         $this->disk()->makeDirectory('');
+        @chmod($this->disk()->path(''), 0700);
 
         return $this->path($name);
+    }
+
+    /**
+     * Closes the folder and its files again to anybody but their owner: a server that starts may open up
+     * the whole storage folder.
+     */
+    public function restrict(): void
+    {
+        $root = rtrim($this->disk()->path(''), '/');
+
+        if (! is_dir($root)) {
+            return;
+        }
+
+        @chmod($root, 0700);
+        foreach (scandir($root) ?: [] as $entry) {
+            if ($this->isName($entry)) {
+                @chmod($root.'/'.$entry, 0600);
+            }
+        }
     }
 
     public function exists(?string $name): bool

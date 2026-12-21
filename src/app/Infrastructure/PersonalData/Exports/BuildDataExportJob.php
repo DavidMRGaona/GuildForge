@@ -106,11 +106,19 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
         $sources = $exception instanceof PersonalDataArchiveException ? $exception->failedSources : [];
         $export = PersonalDataExportModel::query()->find($this->exportId);
 
-        if (! $export instanceof PersonalDataExportModel || $export->status !== DataExportStatus::Pending) {
+        if (! $export instanceof PersonalDataExportModel) {
             return;
         }
 
-        $export->update(['status' => DataExportStatus::Failed, 'failed_sources' => $sources]);
+        // Only while still pending: another worker may have just handed it over
+        $given = PersonalDataExportModel::query()->whereKey($export->id)
+            ->where('status', DataExportStatus::Pending)
+            ->update(['status' => DataExportStatus::Failed, 'failed_sources' => json_encode($sources, JSON_THROW_ON_ERROR)]);
+
+        if ($given === 0) {
+            return;
+        }
+
         Log::error('A data export failed.', [
             'user_id' => $export->user_id,
             'export_id' => $export->id,
