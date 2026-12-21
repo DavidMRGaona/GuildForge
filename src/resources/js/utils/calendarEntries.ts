@@ -348,20 +348,28 @@ export interface CalendarChildLine {
     key: string;
     icon: string | null;
     text: string;
+    /** What a count says where the day columns are too narrow for `text` («20», «+2»). */
+    shortText?: string;
 }
+
+/** Children named one by one inside a month block; the rest are counted (`moreText`). */
+export const MAX_NAMED_CHILDREN = 3;
 
 /**
  * Lines under a parent's title for the children drawn inside it.
  *
  * On the whole calendar, one count per source, as the server named it («2
  * partidas»). With «only mine» every child is the person's own, so each is
- * named, with its time (`timeRange`) when it does not match the parent's.
+ * named, with its time (`timeRange`) when it does not match the parent's, up
+ * to `MAX_NAMED_CHILDREN`; a last line counts the rest (`moreText`, «+2 más»)
+ * so a busy day cell does not grow without end.
  */
 export function childLines(
     parent: CalendarEntry,
     children: CalendarEntry[],
     onlyMine: boolean,
-    timeRange: (item: CalendarEntry) => string
+    timeRange: (item: CalendarEntry) => string,
+    moreText: (count: number) => string
 ): CalendarChildLine[] {
     if (children.length === 0) {
         return [];
@@ -374,10 +382,11 @@ export function childLines(
             key: group.sourceType,
             icon: group.icon,
             text: group.label,
+            shortText: String(group.count),
         }));
     }
 
-    return children.map((item) => {
+    const named = children.slice(0, MAX_NAMED_CHILDREN).map((item) => {
         const sameTime = item.start === parent.start && item.end === parent.end;
         const time = sameTime ? '' : timeRange(item);
 
@@ -387,6 +396,12 @@ export function childLines(
             text: time !== '' ? `${item.title} · ${time}` : item.title,
         };
     });
+    const rest = children.length - named.length;
+
+    // Uids always hold a colon, so this key never clashes with a child's
+    return rest > 0
+        ? [...named, { key: 'more', icon: null, text: moreText(rest), shortText: `+${rest}` }]
+        : named;
 }
 
 /**

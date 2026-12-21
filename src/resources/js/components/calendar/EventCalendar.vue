@@ -87,6 +87,10 @@ const calendarRef = ref<InstanceType<typeof FullCalendar> | null>(null);
 const childrenByParent = ref<Map<string, CalendarEntry[]>>(new Map());
 const nestedChildUids = ref<Set<string>>(new Set());
 const layout = ref<'grid' | 'list'>('grid');
+// Whether the entries on screen were asked for with «only mine». The prop changes at
+// once, the entries only when the new answer arrives: the children's lines follow the
+// entries, or the public ones would be named one by one for a moment.
+const loadedOnlyMine = ref(false);
 
 // Tooltip state
 const tooltipEvent = ref<CalendarEntry | null>(null);
@@ -116,7 +120,8 @@ const fetchEvents = async (
             start: info.startStr,
             end: info.endStr,
         });
-        if (props.onlyMine) {
+        const askedOnlyMine = props.onlyMine;
+        if (askedOnlyMine) {
             params.set('mine', '1');
         }
 
@@ -135,6 +140,7 @@ const fetchEvents = async (
             ? new Map<string, CalendarEntry[]>()
             : nestedChildrenByParent(data);
         childrenByParent.value = nested;
+        loadedOnlyMine.value = askedOnlyMine;
         nestedChildUids.value = new Set([...nested.values()].flat().map(entryUid));
 
         // First venue day on screen, so long entries that started earlier still get dots
@@ -224,8 +230,9 @@ const childLinesOf = (
         ? childLines(
               entry,
               childrenByParent.value.get(entryUid(entry)) ?? [],
-              props.onlyMine,
-              entryTimeRange
+              loadedOnlyMine.value,
+              entryTimeRange,
+              (count) => t('calendar.children.more', { count })
           )
         : [];
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { CalendarEntry } from '@/types/models';
 import type { CalendarSubscriptionLinks } from '@/types/calendarFeed';
@@ -17,6 +17,7 @@ import {
     parentUidOf,
     type CalendarLegendItem,
 } from '@/utils/calendarEntries';
+import { useDescendantOffset } from '@/composables/useDescendantOffset';
 import { useMediaQuery } from '@/composables/useMediaQuery';
 import { trackFilter } from '@/utils/analytics';
 
@@ -34,6 +35,14 @@ withDefaults(defineProps<Props>(), {
 
 const { t } = useI18n();
 const isMobile = useMediaQuery('(max-width: 1023px)');
+
+// The detail panel starts level with the day grid, below the calendar's toolbar, whose
+// height follows the site's button settings: measured, never assumed
+const desktopCalendar = useTemplateRef<HTMLElement>('desktopCalendar');
+const gridOffset = useDescendantOffset(desktopCalendar, '.calendar-table');
+const panelOffsetStyle = computed(() =>
+    gridOffset.value !== null ? { marginTop: `${gridOffset.value}px` } : undefined
+);
 
 const selectedEvent = ref<CalendarEntry | null>(null);
 const showMobileModal = ref(false);
@@ -175,7 +184,7 @@ const closeMobileModal = (): void => {
         <div class="lg:grid lg:grid-cols-3 lg:gap-x-8">
             <!-- Calendar (2/3 width on desktop) -->
             <div class="lg:col-span-2">
-                <div class="hidden lg:block">
+                <div ref="desktopCalendar" class="hidden lg:block">
                     <EventCalendar
                         show-tooltips
                         :only-mine="onlyMine"
@@ -233,10 +242,13 @@ const closeMobileModal = (): void => {
 
             <!--
                 Detail panel (1/3 width, desktop only; mobile opens it in a modal). It starts
-                level with the day grid, not the toolbar: mt-14 is the toolbar band (36 px
-                buttons + the theme's 20 px gap), checked in the browser at lg and xl.
+                level with the day grid, not the toolbar: its top margin is the grid's measured
+                offset (gridOffset); mt-14, a toolbar with default buttons, only until measured.
             -->
-            <div class="hidden lg:col-start-3 lg:mt-14 lg:block">
+            <div
+                :class="['hidden lg:col-start-3 lg:block', { 'lg:mt-14': gridOffset === null }]"
+                :style="panelOffsetStyle"
+            >
                 <div class="sticky top-4">
                     <EventDetailPanel
                         :event="selectedEvent"

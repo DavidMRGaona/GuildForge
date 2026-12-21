@@ -9,6 +9,8 @@ import { resolveCalendarMetaIcon } from '@/utils/icons';
  * the children drawn inside it. Draws nothing when there is neither.
  *
  * Inside the block, which is itself a link: plain text only, never another link.
+ * A count also carries a short form (`shortText`) that app.css shows instead
+ * while the calendar is narrow, where «20 partidas» would break letter by letter.
  * The block's aria-label already says all of it (EventCalendar's eventDidMount).
  */
 interface Props {
@@ -29,7 +31,11 @@ const { t } = useI18n();
         {{ t('calendar.children.inParent', { title: parentTitle }) }}
     </div>
     <ul v-if="lines.length > 0" class="calendar-event-children">
-        <li v-for="line in lines" :key="line.key" class="calendar-event-child">
+        <li
+            v-for="line in lines"
+            :key="line.key"
+            :class="['calendar-event-child', { 'calendar-event-child--short': line.shortText }]"
+        >
             <component
                 :is="resolveCalendarMetaIcon(line.icon)"
                 v-if="line.icon"
@@ -37,7 +43,11 @@ const { t } = useI18n();
                 :stroke-width="2"
                 aria-hidden="true"
             />
-            <span>{{ line.text }}</span>
+            <span class="calendar-event-child-text">{{ line.text }}</span>
+            <!-- Narrow calendars show this one instead (app.css); the block's label says it all -->
+            <span v-if="line.shortText" class="calendar-event-child-short" aria-hidden="true">
+                {{ line.shortText }}
+            </span>
         </li>
     </ul>
 </template>

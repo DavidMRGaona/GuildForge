@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Calendar, CornerLeftUp, MapPin, Ticket } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import type { CalendarEntry } from '@/types/models';
@@ -88,6 +88,26 @@ const childSummary = (child: CalendarEntry): string =>
     ]
         .filter((part) => part !== '')
         .join(' · ');
+
+/**
+ * Children listed before «Ver todas»: an event with twenty game sessions would
+ * otherwise push the panel's buttons far below the screen (the panel is sticky).
+ */
+const FOLDED_CHILDREN = 5;
+const showAllChildren = ref(false);
+const childListId = useId();
+
+const visibleChildren = computed(() =>
+    showAllChildren.value ? props.children : props.children.slice(0, FOLDED_CHILDREN)
+);
+
+// Every entry opens folded, whatever the last one was left as
+watch(
+    () => (props.event ? `${props.event.sourceType}:${props.event.id}` : null),
+    () => {
+        showAllChildren.value = false;
+    }
+);
 
 // Adding an entry that is already over to a personal calendar is of no use.
 const calendarLinks = computed(() => {
@@ -209,8 +229,11 @@ const calendarLinks = computed(() => {
                     <h4 class="text-sm font-semibold text-base-primary">
                         {{ t('calendar.children.includes') }}
                     </h4>
-                    <ul class="mt-2 space-y-1">
-                        <li v-for="child in children" :key="`${child.sourceType}:${child.id}`">
+                    <ul :id="childListId" class="mt-2 space-y-1">
+                        <li
+                            v-for="child in visibleChildren"
+                            :key="`${child.sourceType}:${child.id}`"
+                        >
                             <button
                                 type="button"
                                 class="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
@@ -225,6 +248,21 @@ const calendarLinks = computed(() => {
                             </button>
                         </li>
                     </ul>
+                    <button
+                        v-if="children.length > FOLDED_CHILDREN"
+                        type="button"
+                        data-testid="children-toggle"
+                        class="mt-1 rounded-md px-2 py-1.5 text-sm font-medium text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+                        :aria-expanded="showAllChildren ? 'true' : 'false'"
+                        :aria-controls="childListId"
+                        @click="showAllChildren = !showAllChildren"
+                    >
+                        {{
+                            showAllChildren
+                                ? t('calendar.children.showFewer')
+                                : t('calendar.children.showAll', { count: children.length })
+                        }}
+                    </button>
                 </section>
 
                 <!-- Pricing (events only; other activity types don't have core pricing) -->
