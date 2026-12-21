@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\PrivateFiles;
+
+/**
+ * Why the private file store refused a call (core#1015). Asking again with the same input gets the same answer.
+ */
+enum PrivateFileRefusal: string
+{
+    /** The file is larger than the module's maximum */
+    case TooLarge = 'too_large';
+    /** The bytes are none of the kinds the module takes (a macro-enabled workbook, say) */
+    case KindNotAccepted = 'kind_not_accepted';
+    /** The file is empty or cannot be read */
+    case Unreadable = 'unreadable';
+    /** The folder is malformed or no media source claims it */
+    case FolderNotClaimed = 'folder_not_claimed';
+    /** The path is not one the store gives */
+    case InvalidPath = 'invalid_path';
+    /** No storage prefix: the store would not be scoped to the site */
+    case EmptyPrefix = 'empty_prefix';
+    /** Writes and deletions are refused while impersonating, in both modes */
+    case Impersonating = 'impersonating';
+}

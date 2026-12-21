@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Infrastructure\Media;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Domain\Media\Enums\MediaDestroyOutcome;
 use App\Domain\Media\Exceptions\MediaCatalogUnavailableException;
 use App\Domain\Media\ValueObjects\MediaFileId;
@@ -21,13 +22,17 @@ use RuntimeException;
 
 final class CloudinaryMediaCatalogTest extends TestCase
 {
-    public function test_lists_every_page_of_images_only(): void
+    public function test_lists_every_page_of_public_images_then_private_files(): void
     {
         $admin = $this->createMock(AdminApi::class);
         $calls = [];
-        $admin->expects($this->exactly(3))->method('assets')->willReturnCallback(
+        $admin->expects($this->exactly(5))->method('assets')->willReturnCallback(
             function (array $options) use (&$calls): ApiResponse {
                 $calls[] = $options;
+
+                if ($options['type'] !== 'upload') {
+                    return $this->page(0, 0, null);
+                }
 
                 return match ($options['next_cursor'] ?? null) {
                     null => $this->page(500, 0, 'c1'),
@@ -40,7 +45,10 @@ final class CloudinaryMediaCatalogTest extends TestCase
         $assets = $this->catalog(admin: $admin)->all();
 
         $this->assertCount(1200, $assets);
-        $this->assertSame(['image'], array_values(array_unique(array_column($calls, 'resource_type'))));
+        $this->assertSame(
+            [['upload', 'image'], ['upload', 'image'], ['upload', 'image'], ['private', 'raw'], ['private', 'image']],
+            array_map(static fn (array $call): array => [$call['type'], $call['resource_type']], $calls),
+        );
         $this->assertSame('events/a0', $assets[0]->id->value);
         $this->assertSame('UTC', $assets[0]->uploadedAt->getTimezone()->getName());
         $this->assertSame(10, $assets[0]->bytes);
@@ -49,7 +57,7 @@ final class CloudinaryMediaCatalogTest extends TestCase
     public function test_assets_carry_their_versioned_delivery_url(): void
     {
         $admin = $this->createStub(AdminApi::class);
-        $admin->method('assets')->willReturn(new ApiResponse(['resources' => [[
+        $admin->method('assets')->willReturnCallback(fn (array $options): ApiResponse => $options['type'] !== 'upload' ? $this->page(0, 0, null) : new ApiResponse(['resources' => [[
             'public_id' => 'guildforge/events/b',
             'created_at' => '2026-01-01T00:00:00Z',
             'secure_url' => 'https://res.cloudinary.com/demo/image/upload/v1767225600/guildforge/events/b.jpg',
@@ -64,8 +72,8 @@ final class CloudinaryMediaCatalogTest extends TestCase
     public function test_prefix_filter_has_trailing_slash(): void
     {
         $admin = $this->createMock(AdminApi::class);
-        $admin->expects($this->once())->method('assets')
-            ->with($this->callback(static fn (array $o): bool => $o['prefix'] === 'guildforge/' && $o['type'] === 'upload' && $o['max_results'] === 500))
+        $admin->expects($this->exactly(3))->method('assets')
+            ->with($this->callback(static fn (array $o): bool => $o['prefix'] === 'guildforge/' && $o['max_results'] === 500))
             ->willReturn($this->page(1, 0, null));
 
         $this->catalog(admin: $admin)->all();
@@ -74,7 +82,7 @@ final class CloudinaryMediaCatalogTest extends TestCase
     public function test_assets_of_another_prefix_are_dropped(): void
     {
         $admin = $this->createStub(AdminApi::class);
-        $admin->method('assets')->willReturn(new ApiResponse(['resources' => [
+        $admin->method('assets')->willReturnCallback(fn (array $options): ApiResponse => $options['type'] !== 'upload' ? $this->page(0, 0, null) : new ApiResponse(['resources' => [
             ['public_id' => 'guildforge-smoke/events/a', 'created_at' => '2026-01-01T00:00:00Z'],
             ['public_id' => 'guildforge/events/b', 'created_at' => '2026-01-01T00:00:00Z'],
         ]], []));
@@ -162,7 +170,7 @@ final class CloudinaryMediaCatalogTest extends TestCase
         /** @var UploadApi&MockObject $upload */
         $upload = $this->createMock(UploadApi::class);
         $upload->expects($this->once())->method('destroy')
-            ->with('guildforge/events/a', ['resource_type' => 'image', 'invalidate' => true])
+            ->with('guildforge/events/a', ['resource_type' => 'image', 'type' => 'upload', 'invalidate' => true])
             ->willReturn(new ApiResponse(['result' => 'ok'], []));
 
         $this->catalog(upload: $upload)->destroy(new MediaFileId('events/a'), 'image');
@@ -172,7 +180,7 @@ final class CloudinaryMediaCatalogTest extends TestCase
     {
         $admin = $this->createMock(AdminApi::class);
         $admin->expects($this->once())->method('asset')
-            ->with('guildforge/events/a', ['resource_type' => 'image'])
+            ->with('guildforge/events/a', ['resource_type' => 'image', 'type' => 'upload'])
             ->willReturn(new ApiResponse([
                 'public_id' => 'guildforge/events/a', 'format' => 'jpg', 'bytes' => 99, 'width' => 10, 'height' => 20,
                 'created_at' => '2026-03-01T10:00:00+02:00',
@@ -196,6 +204,64 @@ final class CloudinaryMediaCatalogTest extends TestCase
         $broken->method('asset')->willThrowException(new RuntimeException('down'));
         $this->expectException(MediaCatalogUnavailableException::class);
         $this->catalog(admin: $broken)->find(new MediaFileId('events/a'), 'image');
+    }
+
+    public function test_private_files_are_listed_without_any_address(): void
+    {
+        $admin = $this->createStub(AdminApi::class);
+        $admin->method('assets')->willReturnCallback(static fn (array $options): ApiResponse => new ApiResponse([
+            'resources' => $options['type'] === 'private' && $options['resource_type'] === 'raw' ? [[
+                'public_id' => 'guildforge/transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e',
+                'bytes' => 120,
+                'created_at' => '2026-12-01T00:00:00Z',
+                // Signed for ever by Cloudinary: never kept
+                'secure_url' => 'https://res.cloudinary.com/demo/raw/private/s--abc--/v1/guildforge/transparency/documents/x',
+            ]] : [],
+        ], []));
+
+        $assets = $this->catalog(admin: $admin)->all();
+
+        $this->assertCount(1, $assets);
+        $this->assertSame('transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e', $assets[0]->id->value);
+        $this->assertSame('raw', $assets[0]->resourceType);
+        $this->assertSame(MediaDeliveryType::Private, $assets[0]->deliveryType);
+        $this->assertNull($assets[0]->deliveryUrl);
+        $this->assertNull($assets[0]->format);
+    }
+
+    public function test_a_failing_private_listing_fails_the_whole_listing(): void
+    {
+        $admin = $this->createStub(AdminApi::class);
+        $admin->method('assets')->willReturnCallback(
+            fn (array $options): ApiResponse => $options['type'] === 'private' ? throw new RuntimeException('boom') : $this->page(3, 0, null),
+        );
+
+        $this->expectException(MediaCatalogUnavailableException::class);
+
+        $this->catalog(admin: $admin)->all();
+    }
+
+    public function test_find_and_destroy_ask_for_a_private_file_as_such(): void
+    {
+        $admin = $this->createMock(AdminApi::class);
+        $admin->expects($this->once())->method('asset')
+            ->with('guildforge/transparency/documents/a', ['resource_type' => 'raw', 'type' => 'private'])
+            ->willReturn(new ApiResponse([
+                'public_id' => 'guildforge/transparency/documents/a', 'bytes' => 99, 'created_at' => '2026-03-01T10:00:00Z',
+                'secure_url' => 'https://res.cloudinary.com/demo/raw/private/s--abc--/v1/guildforge/transparency/documents/a',
+            ], []));
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->once())->method('destroy')
+            ->with('guildforge/transparency/documents/a', ['resource_type' => 'raw', 'type' => 'private', 'invalidate' => true])
+            ->willReturn(new ApiResponse(['result' => 'ok'], []));
+        $catalog = $this->catalog($admin, $upload);
+        $id = new MediaFileId('transparency/documents/a');
+
+        $asset = $catalog->find($id, 'raw', MediaDeliveryType::Private);
+
+        $this->assertSame(MediaDeliveryType::Private, $asset?->deliveryType);
+        $this->assertNull($asset->deliveryUrl);
+        $this->assertSame(MediaDestroyOutcome::Deleted, $catalog->destroy($id, 'raw', MediaDeliveryType::Private));
     }
 
     public function test_every_operation_refuses_an_empty_prefix_before_calling_the_api(): void

@@ -6,6 +6,7 @@ namespace App\Infrastructure\Media\Cloudinary;
 
 use App\Application\Media\DTOs\MediaAssetDTO;
 use App\Application\Media\Services\MediaCatalogInterface;
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Domain\Media\Enums\MediaDestroyOutcome;
 use App\Domain\Media\Exceptions\MediaCatalogUnavailableException;
 use App\Domain\Media\ValueObjects\MediaFileId;
@@ -33,14 +34,14 @@ final class DeferredMediaCatalog implements MediaCatalogInterface
         return $this->catalog()->all();
     }
 
-    public function find(MediaFileId $id, string $resourceType): ?MediaAssetDTO
+    public function find(MediaFileId $id, string $resourceType, MediaDeliveryType $deliveryType = MediaDeliveryType::Upload): ?MediaAssetDTO
     {
-        return $this->catalog()->find($id, $resourceType);
+        return $this->catalog()->find($id, $resourceType, $deliveryType);
     }
 
-    public function destroy(MediaFileId $id, string $resourceType): MediaDestroyOutcome
+    public function destroy(MediaFileId $id, string $resourceType, MediaDeliveryType $deliveryType = MediaDeliveryType::Upload): MediaDestroyOutcome
     {
-        return $this->catalog()->destroy($id, $resourceType);
+        return $this->catalog()->destroy($id, $resourceType, $deliveryType);
     }
 
     private function catalog(): MediaCatalogInterface

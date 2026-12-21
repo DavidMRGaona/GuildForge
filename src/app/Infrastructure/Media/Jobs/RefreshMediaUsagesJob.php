@@ -9,6 +9,7 @@ use App\Application\Media\DTOs\MediaAssetDTO;
 use App\Application\Media\Services\MediaCatalogInterface;
 use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Infrastructure\Media\Persistence\Eloquent\Models\MediaFileModel;
 use App\Infrastructure\Media\Persistence\Eloquent\Models\MediaUsageModel;
@@ -39,8 +40,11 @@ final class RefreshMediaUsagesJob implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
 
-    /** Only image resources are listed by the catalog, so only those are looked up */
-    private const string LISTED_RESOURCE_TYPE = 'image';
+    /**
+     * How a used file missing from the index is looked up, by the resource type of its stored path: the disk
+     * stores images, and raw files are those of the private store (core#1015), whose ids have no extension.
+     */
+    private const array LOOKUPS = ['image' => MediaDeliveryType::Upload, 'raw' => MediaDeliveryType::Private];
 
     public int $timeout = 120;
 
@@ -150,12 +154,15 @@ final class RefreshMediaUsagesJob implements ShouldQueue
         $known = MediaFileModel::query()->whereIn('file_id', array_map(strval(...), array_keys($paths)))->pluck('file_id')->all();
 
         foreach (array_diff_key($paths, array_flip($known)) as $fileId => $storedPath) {
-            if ($resolver->resourceType($storedPath) !== self::LISTED_RESOURCE_TYPE) {
+            $resourceType = $resolver->resourceType($storedPath);
+            $deliveryType = self::LOOKUPS[$resourceType] ?? null;
+
+            if (! $deliveryType instanceof MediaDeliveryType) {
                 continue;
             }
 
             try {
-                $asset = $this->catalog()->find(new MediaFileId((string) $fileId), self::LISTED_RESOURCE_TYPE);
+                $asset = $this->catalog()->find(new MediaFileId((string) $fileId), $resourceType, $deliveryType);
             } catch (Throwable $e) {
                 // The catalog is down: the nightly sync adds what is left
                 $this->warn('[Media] A used file could not be looked up; it is added by the nightly sync.', $e);
@@ -188,7 +195,8 @@ final class RefreshMediaUsagesJob implements ShouldQueue
             }
 
             try {
-                $asset = $this->catalog()->find(new MediaFileId($fileId), $file->resource_type);
+                // A private file asked for as a public one would be «not found» and dropped while it still exists
+                $asset = $this->catalog()->find(new MediaFileId($fileId), $file->resource_type, $file->delivery_type);
             } catch (Throwable $e) {
                 // Kept: an unused file the catalog cannot vouch for stays listed until the nightly sync
                 $this->warn('[Media] A file that lost its last usage could not be looked up; it was kept.', $e);

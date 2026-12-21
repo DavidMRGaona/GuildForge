@@ -13,6 +13,7 @@ use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Domain\Media\Enums\MediaDeletionKind;
 use App\Domain\Media\Enums\MediaDeletionRefusal;
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Domain\Media\Enums\MediaDestroyOutcome;
 use App\Domain\Media\Enums\MediaFileStatus;
 use App\Domain\Media\Exceptions\MediaDeletionDisabledException;
@@ -97,7 +98,7 @@ final readonly class MediaDeletionService implements MediaDeletionServiceInterfa
             }
 
             [$file, $sourceType] = $checked;
-            $outcome = $this->destroy($id, $file->resource_type);
+            $outcome = $this->destroy($id, $file->resource_type, $file->delivery_type);
 
             if (! $outcome instanceof MediaDestroyOutcome) {
                 $refused[$id->value] = MediaDeletionRefusal::CatalogFailed;
@@ -105,7 +106,7 @@ final readonly class MediaDeletionService implements MediaDeletionServiceInterfa
                 continue;
             }
 
-            $this->record($id, $file, $file->resource_type, $sourceType, $outcome, $actorId, MediaDeletionKind::Manual);
+            $this->record($id, $file, $file->resource_type, $file->delivery_type, $sourceType, $outcome, $actorId, MediaDeletionKind::Manual);
 
             if ($outcome === MediaDestroyOutcome::Deleted) {
                 $deleted++;
@@ -118,7 +119,7 @@ final readonly class MediaDeletionService implements MediaDeletionServiceInterfa
         return new MediaDeletionResultDTO($deleted, $missing, $freedBytes, $refused);
     }
 
-    public function releaseIfUnused(MediaFileId $id, string $resourceType, ?string $actorId): ?MediaDeletionRefusal
+    public function releaseIfUnused(MediaFileId $id, string $resourceType, ?string $actorId, MediaDeliveryType $deliveryType = MediaDeliveryType::Upload): ?MediaDeletionRefusal
     {
         try {
             if ($this->resolver->prefix() === '') {
@@ -141,13 +142,15 @@ final readonly class MediaDeletionService implements MediaDeletionServiceInterfa
             return $checked;
         }
 
-        $outcome = $this->destroy($id, $file instanceof MediaFileModel ? $file->resource_type : $resourceType);
+        // The index knows how the file is delivered; the caller says it for a file not indexed yet
+        $deliveryType = $file instanceof MediaFileModel ? $file->delivery_type : $deliveryType;
+        $outcome = $this->destroy($id, $file instanceof MediaFileModel ? $file->resource_type : $resourceType, $deliveryType);
 
         if (! $outcome instanceof MediaDestroyOutcome) {
             return MediaDeletionRefusal::CatalogFailed;
         }
 
-        $this->record($id, $file, $resourceType, $checked, $outcome, $actorId, MediaDeletionKind::Automatic);
+        $this->record($id, $file, $resourceType, $deliveryType, $checked, $outcome, $actorId, MediaDeletionKind::Automatic);
 
         return null;
     }
@@ -292,10 +295,10 @@ final readonly class MediaDeletionService implements MediaDeletionServiceInterfa
     /**
      * @return MediaDestroyOutcome|null null when the store did not confirm
      */
-    private function destroy(MediaFileId $id, string $resourceType): ?MediaDestroyOutcome
+    private function destroy(MediaFileId $id, string $resourceType, MediaDeliveryType $deliveryType): ?MediaDestroyOutcome
     {
         try {
-            return $this->container->make(MediaCatalogInterface::class)->destroy($id, $resourceType);
+            return $this->container->make(MediaCatalogInterface::class)->destroy($id, $resourceType, $deliveryType);
         } catch (Throwable $e) {
             Log::warning('[Media] The media store did not confirm a deletion; the file was kept in the index.', [
                 'file_id' => $id->value,
@@ -315,6 +318,7 @@ final readonly class MediaDeletionService implements MediaDeletionServiceInterfa
         MediaFileId $id,
         ?MediaFileModel $file,
         string $resourceType,
+        MediaDeliveryType $deliveryType,
         string $sourceType,
         MediaDestroyOutcome $outcome,
         ?string $actorId,
@@ -323,6 +327,7 @@ final readonly class MediaDeletionService implements MediaDeletionServiceInterfa
         $row = [
             'file_id' => $id->value,
             'resource_type' => $file instanceof MediaFileModel ? $file->resource_type : $resourceType,
+            'delivery_type' => $deliveryType->value,
             'folder' => $file instanceof MediaFileModel ? $file->folder : $id->folder(),
             'source_type' => $sourceType,
             'bytes' => $file?->bytes,
@@ -331,7 +336,7 @@ final readonly class MediaDeletionService implements MediaDeletionServiceInterfa
             'outcome' => $outcome->value,
             'kind' => $kind->value,
             // Decided before the index rows go: «Borrados» never names a file the library did not (core#841)
-            'is_hidden' => $this->concealed($id, $file),
+            'is_hidden' => $this->concealed($id, $file, $deliveryType),
             'deleted_by' => $actorId,
             'deleted_at' => CarbonImmutable::now(),
         ];
@@ -355,11 +360,11 @@ final readonly class MediaDeletionService implements MediaDeletionServiceInterfa
      * Whether the library conceals the file, as it does on the page; a file that was never indexed (released
      * right after its upload) is judged without usages. Any doubt conceals it.
      */
-    private function concealed(MediaFileId $id, ?MediaFileModel $file): bool
+    private function concealed(MediaFileId $id, ?MediaFileModel $file, MediaDeliveryType $deliveryType): bool
     {
         try {
             $file ??= (new MediaFileModel)
-                ->forceFill(['file_id' => $id->value, 'folder' => $id->folder()])
+                ->forceFill(['file_id' => $id->value, 'folder' => $id->folder(), 'delivery_type' => $deliveryType])
                 ->setRelation('usages', new Collection);
 
             return $this->container->make(MediaLibraryQueryInterface::class)->conceals($file);

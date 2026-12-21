@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\PrivateFiles;
+
+use App\Domain\PrivateFiles\PrivateFileKind;
+use App\Domain\PrivateFiles\PrivateFileRules;
+use Throwable;
+use ZipArchive;
+
+/**
+ * What a file is, read from its bytes (core#1015). A PDF opens with its signature; a workbook is a ZIP
+ * package whose main part is an ordinary spreadsheet (never a macro-enabled one, and with no macro project
+ * inside); an OpenDocument spreadsheet is a ZIP whose first entry is `mimetype` naming it, with no Basic or
+ * script folder; a CSV is text in UTF-8 or Windows-1252 with no control character but tab and line breaks.
+ * The name and the type a browser claims are never read. Only the package's index entries are inflated,
+ * each up to a small size, so a ZIP bomb costs nothing here.
+ */
+final class PrivateFileKindDetector
+{
+    private const string ZIP_SIGNATURE = "PK\x03\x04";
+
+    private const string PDF_SIGNATURE = '%PDF-';
+
+    /** Largest `[Content_Types].xml` or `mimetype` entry read */
+    private const int INDEX_ENTRY_BYTES = 1024 * 1024;
+
+    private const string WORKBOOK_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml';
+
+    private const string ODS_MIME_TYPE = 'application/vnd.oasis.opendocument.spreadsheet';
+
+    /** Content types that mean a package carries macros */
+    private const array MACRO_CONTENT_TYPES = ['macroenabled', 'vbaproject', 'activex'];
+
+    /** Bytes Windows-1252 leaves undefined */
+    private const string WINDOWS_1252_UNDEFINED = "\x81\x8D\x8F\x90\x9D";
+
+    /**
+     * The kind of the file among those asked for, or null when it is none of them (or cannot be read).
+     *
+     * @param  list<PrivateFileKind>  $accepted
+     */
+    public function detect(string $path, array $accepted): ?PrivateFileKind
+    {
+        $kind = $this->kindOf($path);
+
+        return $kind instanceof PrivateFileKind && in_array($kind, $accepted, true) ? $kind : null;
+    }
+
+    private function kindOf(string $path): ?PrivateFileKind
+    {
+        try {
+            if (! is_file($path) || ! is_readable($path)) {
+                return null;
+            }
+
+            $size = filesize($path);
+
+            // Never more than the store takes: the CSV check reads the whole file
+            if ($size === false || $size === 0 || $size > PrivateFileRules::MAX_BYTES) {
+                return null;
+            }
+
+            $head = (string) file_get_contents($path, length: 8);
+
+            return match (true) {
+                str_starts_with($head, self::PDF_SIGNATURE) => PrivateFileKind::Pdf,
+                str_starts_with($head, self::ZIP_SIGNATURE) => $this->packageKind($path),
+                default => $this->isText($path) ? PrivateFileKind::Csv : null,
+            };
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function packageKind(string $path): ?PrivateFileKind
+    {
+        $zip = new ZipArchive;
+
+        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
+            return null;
+        }
+
+        try {
+            if ($zip->getNameIndex(0) === 'mimetype') {
+                return $this->entry($zip, 'mimetype') === self::ODS_MIME_TYPE && ! $this->hasOpenDocumentMacros($zip)
+                    ? PrivateFileKind::Ods
+                    : null;
+            }
+
+            return $this->isPlainWorkbook($zip) ? PrivateFileKind::Xlsx : null;
+        } finally {
+            $zip->close();
+        }
+    }
+
+    private function isPlainWorkbook(ZipArchive $zip): bool
+    {
+        $types = $this->entry($zip, '[Content_Types].xml');
+
+        if ($types === null || $zip->locateName('xl/vbaProject.bin', ZipArchive::FL_NOCASE) !== false) {
+            return false;
+        }
+
+        $lower = strtolower($types);
+
+        if (array_any(self::MACRO_CONTENT_TYPES, static fn (string $marker): bool => str_contains($lower, $marker))) {
+            return false;
+        }
+
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $name = $zip->getNameIndex($index);
+
+            if (is_string($name) && str_ends_with(strtolower($name), '.bin') && str_contains(strtolower($name), 'vba')) {
+                return false;
+            }
+        }
+
+        return str_contains($types, '"'.self::WORKBOOK_CONTENT_TYPE.'"');
+    }
+
+    private function hasOpenDocumentMacros(ZipArchive $zip): bool
+    {
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $name = $zip->getNameIndex($index);
+
+            if (is_string($name) && (str_starts_with($name, 'Basic/') || str_starts_with($name, 'Scripts/'))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * An index entry of the package, or null when it is missing or larger than an index ever is.
+     */
+    private function entry(ZipArchive $zip, string $name): ?string
+    {
+        $stat = $zip->statName($name);
+
+        if ($stat === false || $stat['size'] > self::INDEX_ENTRY_BYTES) {
+            return null;
+        }
+
+        $contents = $zip->getFromName($name, self::INDEX_ENTRY_BYTES);
+
+        return is_string($contents) ? $contents : null;
+    }
+
+    private function isText(string $path): bool
+    {
+        $contents = file_get_contents($path);
+
+        if (! is_string($contents) || $contents === '') {
+            return false;
+        }
+
+        // Tab, line feed, form feed and carriage return are the only control characters text keeps
+        if (preg_match('/[\x00-\x08\x0B\x0E-\x1F\x7F]/', $contents) === 1) {
+            return false;
+        }
+
+        return mb_check_encoding($contents, 'UTF-8') || strpbrk($contents, self::WINDOWS_1252_UNDEFINED) === false;
+    }
+}

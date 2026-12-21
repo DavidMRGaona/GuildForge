@@ -8,6 +8,7 @@ use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Media\DTOs\MediaAssetDTO;
 use App\Application\Media\Services\MediaCatalogInterface;
 use App\Application\Media\Services\MediaFileIdResolverInterface;
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Domain\Media\Enums\MediaDestroyOutcome;
 use App\Domain\Media\Exceptions\MediaCatalogUnavailableException;
 use App\Domain\Media\ValueObjects\MediaFileId;
@@ -18,13 +19,17 @@ use DateTimeZone;
 use Throwable;
 
 /**
- * Cloudinary admin/upload API behind the media library. Only `image` resources are listed:
- * every upload goes through the disk as an image, and raw public ids keep their extension in
- * Cloudinary while stored paths normalize without it, so a used raw file could look unused.
+ * Cloudinary admin/upload API behind the media library. Public files are listed as `image` resources only:
+ * every upload goes through the disk as an image, and public raw ids keep their extension in Cloudinary
+ * while stored paths normalize without it, so a used raw file could look unused. Private files (core#1015)
+ * are listed as `raw` (the private store gives ids without extension) and `image`; Cloudinary keeps them
+ * apart from public ones, so every call names the delivery type. A private file's address is never kept:
+ * Cloudinary signs it for ever.
  */
 final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
 {
-    private const string LISTED_RESOURCE_TYPE = 'image';
+    /** What is listed, in order: delivery type and resource type */
+    private const array LISTINGS = [['upload', 'image'], ['private', 'raw'], ['private', 'image']];
 
     private const int PAGE_SIZE = 500;
 
@@ -39,6 +44,22 @@ final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
         $this->assertScoped();
 
         $assets = [];
+
+        foreach (self::LISTINGS as [$deliveryType, $resourceType]) {
+            array_push($assets, ...$this->listing(MediaDeliveryType::from($deliveryType), $resourceType));
+        }
+
+        return $assets;
+    }
+
+    /**
+     * Every asset of one delivery and resource type, or an exception.
+     *
+     * @return list<MediaAssetDTO>
+     */
+    private function listing(MediaDeliveryType $deliveryType, string $resourceType): array
+    {
+        $assets = [];
         $cursor = null;
         /** @var array<string, true> $seenCursors */
         $seenCursors = [];
@@ -46,8 +67,8 @@ final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
         try {
             do {
                 $options = [
-                    'type' => 'upload',
-                    'resource_type' => self::LISTED_RESOURCE_TYPE,
+                    'type' => $deliveryType->value,
+                    'resource_type' => $resourceType,
                     'prefix' => $this->resolver->prefix().'/',
                     'max_results' => self::PAGE_SIZE,
                 ];
@@ -64,7 +85,7 @@ final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
                 }
 
                 foreach ($resources as $resource) {
-                    $asset = is_array($resource) ? $this->toDto($resource, self::LISTED_RESOURCE_TYPE) : null;
+                    $asset = is_array($resource) ? $this->toDto($resource, $resourceType, $deliveryType) : null;
 
                     if ($asset instanceof MediaAssetDTO) {
                         $assets[] = $asset;
@@ -92,14 +113,17 @@ final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
         return $assets;
     }
 
-    public function find(MediaFileId $id, string $resourceType): ?MediaAssetDTO
+    public function find(MediaFileId $id, string $resourceType, MediaDeliveryType $deliveryType = MediaDeliveryType::Upload): ?MediaAssetDTO
     {
         $this->assertScoped();
 
         try {
-            $response = $this->cloudinary->adminApi()->asset($this->publicId($id), ['resource_type' => $resourceType]);
+            $response = $this->cloudinary->adminApi()->asset($this->publicId($id), [
+                'resource_type' => $resourceType,
+                'type' => $deliveryType->value,
+            ]);
 
-            return $this->toDto($response->getArrayCopy(), $resourceType);
+            return $this->toDto($response->getArrayCopy(), $resourceType, $deliveryType);
         } catch (NotFound) {
             return null;
         } catch (MediaCatalogUnavailableException $e) {
@@ -109,7 +133,7 @@ final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
         }
     }
 
-    public function destroy(MediaFileId $id, string $resourceType): MediaDestroyOutcome
+    public function destroy(MediaFileId $id, string $resourceType, MediaDeliveryType $deliveryType = MediaDeliveryType::Upload): MediaDestroyOutcome
     {
         $this->assertScoped();
 
@@ -121,6 +145,7 @@ final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
         try {
             $response = $this->cloudinary->uploadApi()->destroy($this->publicId($id), [
                 'resource_type' => $resourceType,
+                'type' => $deliveryType->value,
                 'invalidate' => true,
             ]);
             $result = $response['result'] ?? null;
@@ -158,7 +183,7 @@ final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
     /**
      * @param  array<array-key, mixed>  $resource
      */
-    private function toDto(array $resource, string $resourceType): ?MediaAssetDTO
+    private function toDto(array $resource, string $resourceType, MediaDeliveryType $deliveryType): ?MediaAssetDTO
     {
         $publicId = $resource['public_id'] ?? null;
         $id = is_string($publicId) ? $this->resolver->fromPublicId($publicId) : null;
@@ -187,7 +212,9 @@ final readonly class CloudinaryMediaCatalog implements MediaCatalogInterface
             width: is_numeric($resource['width'] ?? null) ? (int) $resource['width'] : null,
             height: is_numeric($resource['height'] ?? null) ? (int) $resource['height'] : null,
             uploadedAt: $uploadedAt,
-            deliveryUrl: is_string($resource['secure_url'] ?? null) ? $resource['secure_url'] : null,
+            // A private file's address carries a signature that never expires
+            deliveryUrl: $deliveryType->isPublic() && is_string($resource['secure_url'] ?? null) ? $resource['secure_url'] : null,
+            deliveryType: $deliveryType,
         );
     }
 }

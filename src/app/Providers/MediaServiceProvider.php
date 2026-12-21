@@ -13,6 +13,7 @@ use App\Application\Media\Services\MediaIndexerInterface;
 use App\Application\Media\Services\MediaOriginalsInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Application\Media\Services\MediaUrlExtractorInterface;
+use App\Application\PrivateFiles\Services\PrivateFileStoreInterface;
 use App\Domain\Knowledge\Enums\GuideSource;
 use App\Domain\Modules\Events\ModuleDisabled;
 use App\Domain\Modules\Events\ModuleEnabled;
@@ -52,6 +53,8 @@ use App\Infrastructure\Persistence\Eloquent\Models\HeroSlideModel;
 use App\Infrastructure\Persistence\Eloquent\Models\PhotoModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
+use App\Infrastructure\PrivateFiles\CloudinaryPrivateFileStore;
+use App\Infrastructure\PrivateFiles\PrivateFileKindDetector;
 use Cloudinary\Cloudinary;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Factory as HttpFactory;
@@ -95,6 +98,18 @@ final class MediaServiceProvider extends ServiceProvider
                 $app->make(MediaFileIdResolverInterface::class),
                 $app->make(ImpersonationContextInterface::class),
                 $app->make(HttpFactory::class),
+            ),
+        );
+        // Files only some people may read, kept as private resources and handed over by the site (core#1015)
+        $this->app->bind(
+            PrivateFileStoreInterface::class,
+            static fn ($app): PrivateFileStoreInterface => new CloudinaryPrivateFileStore(
+                static fn (): Cloudinary => new Cloudinary(config('filesystems.disks.images.url') ?? config('cloudinary.cloud_url')),
+                $app->make(MediaFileIdResolverInterface::class),
+                $app->make(MediaSourceRegistryInterface::class),
+                $app->make(ImpersonationContextInterface::class),
+                $app->make(HttpFactory::class),
+                new PrivateFileKindDetector,
             ),
         );
         // Not a singleton: it takes the bus dispatcher at resolution time, so Bus::fake() reaches it

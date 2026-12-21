@@ -73,8 +73,8 @@ interface MediaLibraryQueryInterface
      * of its thumbnail and preview, and no link to it. Hidden by default: only a file whose folder is claimed
      * by an active, visible source that shows its previews (ShowsMediaPreviews), with no hidden usage, is
      * shown; an unused one is concealed too when any visible source claiming it conceals its unused files
-     * (ConcealsUnusedMediaFiles, core#843). Unknown origin and any failure conceal it. Never changes its status
-     * or whether it can be deleted.
+     * (ConcealsUnusedMediaFiles, core#843). Unknown origin and any failure conceal it, and a private file
+     * always is (core#1015). Never changes its status or whether it can be deleted.
      */
     public function conceals(MediaFileModel $file): bool;
 

@@ -358,7 +358,9 @@ final class MediaStripMetadataCommand extends Command
     {
         $candidates = array_values(array_filter(
             $assets,
+            // Private files are never rewritten here: they are read only through the private store (core#1015)
             static fn (MediaAssetDTO $asset): bool => $asset->resourceType === 'image'
+                && $asset->deliveryType->isPublic()
                 && in_array(strtolower((string) $asset->format), self::FORMATS, true)
                 && ($folder === null || str_starts_with($asset->id->value, $folder.'/')),
         ));

@@ -11,6 +11,7 @@ use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Media\Enums\MediaDeletionRefusal;
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Pages\MediaLibraryPage;
@@ -451,6 +452,63 @@ final class MediaLibraryPageTest extends TestCase
         $this->assertIsString($thumbnail->getState());
         $this->assertStringContainsString('/site/events/unused', $this->detailsHtml($file));
         $this->assertSame('unused', $this->detailsAction($file)->getModalHeading());
+    }
+
+    public function test_a_private_file_is_a_private_document_without_preview_address_or_original(): void
+    {
+        // Its source shows previews: a private file (core#1015) is concealed all the same
+        $this->catalog->addPrivate('events/0f8fad5b-d9cb-469f-a165-70867728950e');
+        $file = MediaFileModel::query()->create([
+            'file_id' => 'events/0f8fad5b-d9cb-469f-a165-70867728950e',
+            'resource_type' => 'raw',
+            'delivery_type' => MediaDeliveryType::Private,
+            'folder' => 'events/',
+            'bytes' => 1000,
+            'uploaded_at' => CarbonImmutable::now()->subMonth(),
+            'last_seen_at' => CarbonImmutable::now(),
+        ]);
+        $this->actingAs($this->viewer());
+
+        $thumbnail = $this->table(Livewire::test(MediaLibraryPage::class))->getColumn('thumbnail');
+        $this->assertNotNull($thumbnail);
+        $thumbnail->record($file);
+        $this->assertNull($thumbnail->getState());
+        $this->assertSame(__('filament.media_library.private_file.alt'), $this->detailsAction($file)->getModalHeading());
+        $html = $this->detailsHtml($file);
+        $this->assertStringNotContainsString('res.cloudinary.com', $html);
+        $this->assertStringNotContainsString('0f8fad5b', $html);
+        $this->assertStringContainsString(__('filament.media_library.private_file.notice'), $html);
+
+        $names = array_map(
+            static fn (mixed $action): ?string => $action instanceof Action ? $action->getName() : null,
+            $this->detailsAction($file)->getExtraModalFooterActions(),
+        );
+        $this->assertNotContains('openOriginal', $names);
+        $this->assertNotContains('copyUrl', $names);
+    }
+
+    public function test_the_deletions_log_names_a_private_file_as_a_private_document(): void
+    {
+        $deleter = $this->deleter();
+        MediaDeletionModel::query()->create([
+            'file_id' => 'events/0f8fad5b-d9cb-469f-a165-70867728950e',
+            'resource_type' => 'raw',
+            'delivery_type' => MediaDeliveryType::Private,
+            'folder' => 'events/',
+            'source_type' => 'events',
+            'outcome' => 'deleted',
+            'deleted_by' => $deleter->id,
+            'deleted_at' => CarbonImmutable::now()->subHour(),
+        ]);
+        $this->actingAs($deleter);
+
+        $page = Livewire::test(MediaLibraryPage::class)->mountAction('deletions');
+        $content = $this->mountedAction($page)->getModalContent();
+        $this->assertInstanceOf(View::class, $content);
+        $html = $content->render();
+
+        $this->assertStringNotContainsString('0f8fad5b', $html);
+        $this->assertStringContainsString('Documento privado', $html);
     }
 
     public function test_the_title_of_a_hidden_usage_is_still_the_one_its_source_gives(): void
