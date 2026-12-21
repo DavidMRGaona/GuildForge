@@ -644,6 +644,22 @@ public function registerRoutes(): array
 - Menu items whose `module` column holds the module name are deactivated when it is disabled, reactivated when it is enabled and deleted when it is uninstalled. Links created in the menu editor carry no module and are kept.
 - A link whose route is no longer available is shown in the editor as *Página no disponible: …*, so it can be deactivated or pointed at another page.
 
+#### Links seeded by a module
+
+A module that wants a link in the menu from the start adds it from a seeder with `MenuItemRepositoryInterface::save()` (a `MenuItem` with `module` set to the module's name, so the rules above apply; see the achievements module's `AchievementsMenuLinkSeeder`). Its `visibility` (`MenuVisibility`) decides who sees it, the same in the header, the fixed footer and the links blocks of the configurable footer:
+
+| Value | Who sees the link |
+|---|---|
+| `public` | Everybody |
+| `authenticated` | Signed-in accounts |
+| `guests` | Visitors without a session |
+| `members` | Association members (core ≥ the release with #1016): signed in, no pending email verification when the site requires it (`EmailVerificationPolicyInterface::mustVerify()`) and `AssociationMembershipServiceInterface::isAssociationMember()`. Nobody while the association role setting is unusable (a base role, or a role that does not exist). A check that fails hides these links alone and logs a warning with the account id and the exception class |
+| `permission` | Signed-in accounts holding any of the item's `permissions` |
+
+- A value the core does not know hides the link from everybody (core ≥ the release with #1016; before, it was shown as public). Require the core release that brings a value before seeding it.
+- Admins can change the visibility later in the menu editor, and the seeder never runs again, so the module must not rely on it.
+- The visibility only hides the way in: the page behind the link checks access again with its own rule.
+
 ---
 
 ### Marking a menu link (badges)

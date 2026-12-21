@@ -178,8 +178,10 @@ class MenuItemResource extends BaseResource
                                 MenuVisibility::Public->value => __('filament.menu_items.visibility.public'),
                                 MenuVisibility::Authenticated->value => __('filament.menu_items.visibility.authenticated'),
                                 MenuVisibility::Guests->value => __('filament.menu_items.visibility.guests'),
+                                MenuVisibility::Members->value => __('filament.menu_items.visibility.members'),
                                 MenuVisibility::Permission->value => __('filament.menu_items.visibility.permission'),
                             ])
+                            ->required()
                             ->default(MenuVisibility::Public->value)
                             ->native(false)
                             ->live(),
@@ -247,12 +249,14 @@ class MenuItemResource extends BaseResource
                         MenuVisibility::Public => 'success',
                         MenuVisibility::Authenticated => 'warning',
                         MenuVisibility::Guests => 'info',
+                        MenuVisibility::Members => 'primary',
                         MenuVisibility::Permission => 'danger',
                     })
                     ->formatStateUsing(fn (MenuVisibility $state): string => match ($state) {
                         MenuVisibility::Public => __('filament.menu_items.visibility.public'),
                         MenuVisibility::Authenticated => __('filament.menu_items.visibility.authenticated'),
                         MenuVisibility::Guests => __('filament.menu_items.visibility.guests'),
+                        MenuVisibility::Members => __('filament.menu_items.visibility.members'),
                         MenuVisibility::Permission => __('filament.menu_items.visibility.permission'),
                     })
                     ->visibleFrom('sm'),
@@ -285,6 +289,7 @@ class MenuItemResource extends BaseResource
                         MenuVisibility::Public->value => __('filament.menu_items.visibility.public'),
                         MenuVisibility::Authenticated->value => __('filament.menu_items.visibility.authenticated'),
                         MenuVisibility::Guests->value => __('filament.menu_items.visibility.guests'),
+                        MenuVisibility::Members->value => __('filament.menu_items.visibility.members'),
                         MenuVisibility::Permission->value => __('filament.menu_items.visibility.permission'),
                     ]),
             ])

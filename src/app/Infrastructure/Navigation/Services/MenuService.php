@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Navigation\Services;
 
+use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Navigation\DTOs\MenuItemDTO;
 use App\Application\Navigation\Services\MenuItemHrefResolverInterface;
 use App\Application\Navigation\Services\MenuServiceInterface;
+use App\Application\Services\EmailVerificationPolicyInterface;
 use App\Domain\Navigation\Entities\MenuItem;
 use App\Domain\Navigation\Enums\MenuLocation;
 use App\Domain\Navigation\Enums\MenuVisibility;
@@ -15,6 +17,7 @@ use App\Domain\Navigation\Repositories\MenuItemRepositoryInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
@@ -26,10 +29,16 @@ final class MenuService implements MenuServiceInterface
     /** @var array<string, array<MenuItemDTO>> Location and person => items, for this request */
     private array $menus = [];
 
+    /** @var array<string, bool> Person => whether they see links for association members, for this request */
+    private array $members = [];
+
     public function __construct(
         private readonly MenuItemRepositoryInterface $repository,
         private readonly AuthorizationServiceInterface $authService,
         private readonly MenuItemHrefResolverInterface $hrefResolver,
+        private readonly EmailVerificationPolicyInterface $emailVerification,
+        private readonly AssociationMembershipServiceInterface $membership,
+        private readonly LoggerInterface $logger,
     ) {}
 
     public function getHeaderMenu(?Authenticatable $user): array
@@ -49,14 +58,45 @@ final class MenuService implements MenuServiceInterface
 
     public function userCanSeeItem(?Authenticatable $user, string $visibility, array $permissions): bool
     {
-        $visibilityEnum = MenuVisibility::tryFrom($visibility) ?? MenuVisibility::Public;
+        $visibilityEnum = MenuVisibility::tryFrom($visibility);
+
+        // A value this version does not know (written by a newer one, or by hand) hides the link
+        if ($visibilityEnum === null) {
+            return false;
+        }
 
         return match ($visibilityEnum) {
             MenuVisibility::Public => true,
             MenuVisibility::Authenticated => $user instanceof Authenticatable,
             MenuVisibility::Guests => ! $user instanceof Authenticatable,
+            MenuVisibility::Members => $user instanceof Authenticatable && $this->seesMembersLinks($user),
             MenuVisibility::Permission => $user instanceof Authenticatable && $this->userHasAnyPermission($user, $permissions),
         };
+    }
+
+    /**
+     * An association member who need not verify the email. Asked once per person and request,
+     * and fails closed: a check that throws hides these links alone, never the whole menu.
+     */
+    private function seesMembersLinks(Authenticatable $user): bool
+    {
+        $key = (string) $user->getAuthIdentifier();
+
+        if (array_key_exists($key, $this->members)) {
+            return $this->members[$key];
+        }
+
+        try {
+            $sees = ! $this->emailVerification->mustVerify($user) && $this->membership->isAssociationMember($user);
+        } catch (Throwable $e) {
+            $this->logger->warning('Menu links for association members left out: the membership check failed', [
+                'user_id' => $user->getAuthIdentifier(),
+                'exception' => $e::class,
+            ]);
+            $sees = false;
+        }
+
+        return $this->members[$key] = $sees;
     }
 
     /**
