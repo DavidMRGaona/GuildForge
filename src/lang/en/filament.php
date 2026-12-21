@@ -609,6 +609,73 @@ return [
             'empty' => 'Nobody was left without an answer these days.',
         ],
     ],
+    'privacy_settings' => [
+        'navigation' => 'Privacy',
+        'title' => 'Privacy',
+        'intro' => 'How long personal data is kept before it is anonymized or deleted. The privacy policy follows these periods.',
+        'periods' => [
+            'guest_anonymization' => [
+                'label' => 'Anonymize guests after the activity',
+                'description' => 'The data of whoever signs up without an account (name, email, phone) is anonymized this long after the activity ends or is cancelled. Places and answers are kept as «Guest».',
+            ],
+            'account_inactivity' => [
+                'label' => 'Account inactivity',
+                'description' => 'An account without activity for this long is warned and, without an answer, deleted. Never current members nor accounts with a role besides the basic one.',
+            ],
+            'inactivity_notice' => [
+                'label' => 'Notice before deletion for inactivity',
+                'description' => 'How long before the deletion for inactivity the account is warned.',
+            ],
+            'deletion_grace' => [
+                'label' => 'Grace period of a deletion',
+                'description' => 'A deleted account is deactivated at once and anonymized when this period ends. Until then it can be cancelled from the email.',
+            ],
+            'former_members' => [
+                'label' => 'Former members kept',
+                'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept.',
+            ],
+        ],
+        'fields' => [
+            'enabled' => 'On',
+            'enabled_help' => 'Off, this data is kept without a limit.',
+            'amount' => 'Period',
+            'bounds' => 'By default, :default. Between :minimum and :maximum.',
+        ],
+        'units' => [
+            'days' => '{1} :count day|[2,*] :count days',
+            'years' => '{1} :count year|[2,*] :count years',
+        ],
+        'units_suffix' => [
+            'days' => 'days',
+            'years' => 'years',
+        ],
+        'disabled' => 'Off',
+        'disabled_warning' => [
+            'heading' => 'Some retention periods are off',
+            'description' => 'Off: :periods. While they stay so, that data is kept without a limit at the risk of whoever switched them off, and the privacy policy must say so.',
+        ],
+        'unreadable' => [
+            'heading' => 'The stored periods could not be read',
+            'description' => 'Meanwhile nothing is anonymized or deleted by period. If it keeps happening, tell whoever runs the server: the detail is in the log.',
+        ],
+        'disable' => [
+            'heading' => 'Switch a retention period off',
+            'description' => 'You are switching off: :periods. That data will no longer be anonymized or deleted and will be kept without a limit.',
+            'confirmation' => 'I understand this data will be kept without a limit and I take responsibility for it',
+            'submit' => 'Switch off and save',
+        ],
+        'saved' => 'Periods saved',
+        'not_accepted' => 'No period was switched off: the responsibility must be accepted in the dialog.',
+        'refused' => 'Nothing was saved: «:period» does not take that value.',
+        'history' => [
+            'heading' => 'History of changes',
+            'period' => 'Period',
+            'change' => ':previous → :new',
+            'created_at' => 'Date',
+            'actor' => 'Who',
+            'empty' => 'Nobody has changed the periods yet: the defaults are in force.',
+        ],
+    ],
     'messaging_settings' => [
         'navigation' => 'Private messages',
         'title' => 'Private messages',

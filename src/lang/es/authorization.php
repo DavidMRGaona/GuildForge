@@ -49,6 +49,7 @@ return [
         'bots' => 'Bots',
         'analytics' => 'Analítica',
         'system_errors' => 'Errores del servidor',
+        'privacy' => 'Privacidad',
     ],
 
     'actions' => [
@@ -180,6 +181,9 @@ return [
         'analytics' => [
             'configure' => 'Configurar la analítica de uso',
         ],
+        'privacy' => [
+            'manage' => 'Gestionar los plazos de conservación de datos personales',
+        ],
         'system_errors' => [
             'view' => 'Ver los errores del servidor y recibir sus avisos',
         ],
@@ -188,6 +192,9 @@ return [
     'permission_descriptions' => [
         'mail' => [
             'manage_content' => 'Cambiar el asunto, el texto, la despedida y los botones de los correos que se pueden personalizar, y enviarse pruebas.',
+        ],
+        'privacy' => [
+            'manage' => 'Cambiar los plazos de conservación de la política de privacidad y desactivar los de invitados e inactividad. Solo para la administración.',
         ],
         'system_errors' => [
             'view' => 'Ver la página «Errores» del panel (qué falla, cuántas veces y en qué módulo, nunca el texto del error), marcarlos como resueltos o ignorarlos, y recibir el aviso de cada error nuevo.',

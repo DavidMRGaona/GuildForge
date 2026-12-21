@@ -91,6 +91,18 @@ final class CorePermissionDefinitionsTest extends TestCase
         $this->assertNotEmpty($definition->description);
     }
 
+    public function test_managing_privacy_is_defined_for_no_default_role(): void
+    {
+        $definition = $this->findDefinition('privacy.manage');
+
+        $this->assertSame([], $definition->defaultRoles);
+        $this->assertSame('privacy', $definition->resource);
+        $this->assertSame('manage', $definition->action);
+        $this->assertTrue($definition->adminOnly);
+        $this->assertNotSame('authorization.permissions.privacy.manage', $definition->label);
+        $this->assertNotEmpty($definition->description);
+    }
+
     public function test_sensitive_core_permissions_have_a_description(): void
     {
         foreach (['settings.manage', 'users.assign_roles', 'modules.configure', 'modules.manage', 'pages.manage', 'admin.access'] as $key) {

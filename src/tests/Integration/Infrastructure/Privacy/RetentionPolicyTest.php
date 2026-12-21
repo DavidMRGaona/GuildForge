@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration\Infrastructure\Privacy;
+
+use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use App\Domain\Privacy\Enums\RetentionUnit;
+use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
+use App\Domain\Privacy\ValueObjects\RetentionPeriod;
+use App\Infrastructure\Privacy\RetentionSettingsStore;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/**
+ * What modules and the core read before keeping or erasing personal data (core#1056). A period
+ * switched off is null; a policy that cannot be read throws, so nobody erases with a guess.
+ */
+final class RetentionPolicyTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    public function test_without_a_stored_choice_every_period_is_its_default(): void
+    {
+        $policy = app(RetentionPolicyInterface::class);
+
+        $this->assertEquals(new RetentionPeriod(90, RetentionUnit::Days), $policy->guestAnonymization());
+        $this->assertEquals(new RetentionPeriod(2, RetentionUnit::Years), $policy->accountInactivity());
+        $this->assertEquals(new RetentionPeriod(30, RetentionUnit::Days), $policy->inactivityNotice());
+        $this->assertEquals(new RetentionPeriod(14, RetentionUnit::Days), $policy->deletionGrace());
+        $this->assertEquals(new RetentionPeriod(6, RetentionUnit::Years), $policy->formerMembers());
+    }
+
+    public function test_it_reads_what_the_site_chose_and_null_for_a_period_switched_off(): void
+    {
+        $this->store([
+            'guest_anonymization' => ['amount' => 120, 'enabled' => false],
+            'account_inactivity' => ['amount' => 3, 'enabled' => true],
+            'deletion_grace' => ['amount' => 21, 'enabled' => true],
+        ]);
+        $policy = app(RetentionPolicyInterface::class);
+
+        $this->assertNull($policy->guestAnonymization());
+        $this->assertNull($policy->period(RetentionPeriodKey::GuestAnonymization));
+        $this->assertEquals(new RetentionPeriod(3, RetentionUnit::Years), $policy->accountInactivity());
+        $this->assertEquals(new RetentionPeriod(21, RetentionUnit::Days), $policy->deletionGrace());
+        // A period never chosen keeps its default
+        $this->assertEquals(new RetentionPeriod(6, RetentionUnit::Years), $policy->formerMembers());
+    }
+
+    public function test_a_period_not_stored_yet_takes_its_default_and_unknown_ones_are_ignored(): void
+    {
+        $this->store(['some_future_period' => ['amount' => 5, 'enabled' => true]]);
+
+        $this->assertEquals(new RetentionPeriod(14, RetentionUnit::Days), app(RetentionPolicyInterface::class)->deletionGrace());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unreadableValues(): array
+    {
+        return [
+            'not json' => ['{"version":1,'],
+            'not an object' => ['[1,2]'],
+            'another version' => [(string) json_encode(['version' => 2, 'periods' => []])],
+            'no periods' => [(string) json_encode(['version' => 1])],
+            'amount as text' => [(string) json_encode(['version' => 1, 'periods' => ['deletion_grace' => ['amount' => '14', 'enabled' => true]]])],
+            'below the minimum' => [(string) json_encode(['version' => 1, 'periods' => ['deletion_grace' => ['amount' => 3, 'enabled' => true]]])],
+            'above the maximum' => [(string) json_encode(['version' => 1, 'periods' => ['guest_anonymization' => ['amount' => 9999, 'enabled' => true]]])],
+            'switched off where it may not be' => [(string) json_encode(['version' => 1, 'periods' => ['former_members' => ['amount' => 6, 'enabled' => false]]])],
+            'switch missing' => [(string) json_encode(['version' => 1, 'periods' => ['deletion_grace' => ['amount' => 14]]])],
+        ];
+    }
+
+    #[DataProvider('unreadableValues')]
+    public function test_a_stored_value_it_cannot_trust_throws_for_every_period(string $stored): void
+    {
+        app(SettingsServiceInterface::class)->set(RetentionSettingsStore::SETTING_KEY, $stored);
+        $policy = app(RetentionPolicyInterface::class);
+
+        foreach (RetentionPeriodKey::cases() as $key) {
+            try {
+                $policy->period($key);
+                $this->fail("{$key->value} was read from an untrustworthy value");
+            } catch (RetentionPolicyUnavailableException $exception) {
+                $this->assertNull($exception->getPrevious());
+            }
+        }
+    }
+
+    public function test_a_failing_read_throws_without_its_cause_and_warns_once_a_day(): void
+    {
+        Schema::drop('settings');
+        $log = Log::spy();
+
+        $policy = app(RetentionPolicyInterface::class);
+        for ($i = 0; $i < 3; $i++) {
+            try {
+                $policy->deletionGrace();
+                $this->fail('A period was read without its settings');
+            } catch (RetentionPolicyUnavailableException $exception) {
+                $this->assertNull($exception->getPrevious());
+            }
+        }
+
+        $log->shouldHaveReceived('warning')
+            ->once()
+            ->withArgs(static fn (string $message, array $context): bool => $message === 'The retention policy could not be read'
+                && $context['reason'] === 'unreadable'
+                && array_keys($context) === ['reason', 'exception']);
+    }
+
+    public function test_an_untrustworthy_value_is_warned_without_the_value(): void
+    {
+        app(SettingsServiceInterface::class)->set(RetentionSettingsStore::SETTING_KEY, '{"secret":');
+        $log = Log::spy();
+
+        try {
+            app(RetentionPolicyInterface::class)->formerMembers();
+        } catch (RetentionPolicyUnavailableException) {
+            // expected
+        }
+
+        $log->shouldHaveReceived('warning')
+            ->once()
+            ->withArgs(static fn (string $message, array $context): bool => $context === ['reason' => 'malformed']);
+    }
+
+    /**
+     * @param  array<string, array{amount: int, enabled: bool}>  $periods
+     */
+    private function store(array $periods): void
+    {
+        app(SettingsServiceInterface::class)->set(
+            RetentionSettingsStore::SETTING_KEY,
+            (string) json_encode(['version' => 1, 'periods' => $periods]),
+        );
+    }
+}

@@ -87,6 +87,8 @@ Telling the core who took part in an event through the module (its registrations
 
 Offering the association's fees in force (name, amount, period and member type) to other modules, for the transparency portal or any other consumer, is covered in [Fee schedule](./fee-schedule.md): implement `FeeScheduleProviderInterface`, return it from `registerFeeScheduleProvider()` (one module at most: with two, neither counts), and read the fees through `FeeScheduleInterface`, which fails closed (only `Read` is an answer).
 
+Anonymizing or deleting personal data after some time (guests' data, former members' records) is covered in [Retention policy](./retention-policy.md): read each period through `RetentionPolicyInterface` when the job runs, keep the data when it answers `null` (switched off on purpose) and erase nothing when it throws `RetentionPolicyUnavailableException`; never hard-code a period or fall back to a default.
+
 Offering accounts that are not people and act for the site (the publisher of a forum), asking for their id, showing them as authors and turning an old system account into one is covered in [Bots](./bots.md): implement `BotInterface`, return it from `registerBots()`, ask `BotsInterface::id()` (outside a transaction when you can), add `withBots()` where you resolve author names and never call `withoutGlobalScopes()` without arguments on `UserModel`.
 
 ---
@@ -920,7 +922,7 @@ protected static ?string $cluster = SettingsCluster::class;
 protected static ?int $navigationSort = 130;
 ```
 
-Core settings use 10–70 (Configuración del sitio 10 · Correo 20 · Contenido de los correos 25 · Estadísticas de correo 30 · Escritorio 40 · Propuestas 50 · Mensajes privados 60 · Analítica 70). Module slots: Anuncios 105 · Banner de cookies 110 · Boletín 115 · Encuestas 120 · Foro 125 · Inscripciones 127 · Logros 128 · Mesas 130 · Notificaciones a canales 140 · Página de enlaces 150 · Reservas 160 · Socios 170 · Torneos 180 · Transparencia 185. A module declares its page with `getSettingsPage()` too, so the «Configuración» button of *Módulos* opens it (see [Module settings](#module-settings)). A clustered page's path and route name gain the cluster prefix (`/admin/configuracion/<slug>`, `filament.admin.configuracion.pages.<slug>`). The core keeps a redirect under the old path and route name, query string included, so existing links and guides keep working; new guides use the new name.
+Core settings use 10–80 (Configuración del sitio 10 · Correo 20 · Contenido de los correos 25 · Estadísticas de correo 30 · Escritorio 40 · Propuestas 50 · Mensajes privados 60 · Analítica 70 · Privacidad 80). Module slots: Anuncios 105 · Banner de cookies 110 · Boletín 115 · Encuestas 120 · Foro 125 · Inscripciones 127 · Logros 128 · Mesas 130 · Notificaciones a canales 140 · Página de enlaces 150 · Reservas 160 · Socios 170 · Torneos 180 · Transparencia 185. A module declares its page with `getSettingsPage()` too, so the «Configuración» button of *Módulos* opens it (see [Module settings](#module-settings)). A clustered page's path and route name gain the cluster prefix (`/admin/configuracion/<slug>`, `filament.admin.configuracion.pages.<slug>`). The core keeps a redirect under the old path and route name, query string included, so existing links and guides keep working; new guides use the new name.
 
 Modules declare no groups of their own: `registerNavigationGroups()` was removed from `ModuleServiceProvider` once every module had migrated (core#429).
 

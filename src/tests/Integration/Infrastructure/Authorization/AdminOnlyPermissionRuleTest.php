@@ -37,6 +37,16 @@ final class AdminOnlyPermissionRuleTest extends TestCase
         $this->assertTrue($rule->isAdminOnly('updates.apply'));
     }
 
+    public function test_managing_privacy_is_admin_only(): void
+    {
+        $rule = app(AdminOnlyPermissionRule::class);
+
+        // Switching a retention period off keeps personal data without a limit (core#1056)
+        $this->assertTrue($rule->isAdminOnly('privacy.manage'));
+        $this->assertTrue($rule->mayHold('admin', 'privacy.manage'));
+        $this->assertFalse($rule->mayHold('presidencia', 'privacy.manage'));
+    }
+
     public function test_resetting_two_factor_is_admin_only(): void
     {
         $rule = app(AdminOnlyPermissionRule::class);

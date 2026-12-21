@@ -39,6 +39,7 @@ return [
         'bots' => 'Bots',
         'analytics' => 'Analytics',
         'system_errors' => 'Server errors',
+        'privacy' => 'Privacy',
     ],
 
     'actions' => [
@@ -170,6 +171,9 @@ return [
         'analytics' => [
             'configure' => 'Configure usage analytics',
         ],
+        'privacy' => [
+            'manage' => 'Manage the retention periods of personal data',
+        ],
         'system_errors' => [
             'view' => 'See server errors and get their notices',
         ],
@@ -178,6 +182,9 @@ return [
     'permission_descriptions' => [
         'mail' => [
             'manage_content' => 'Change the subject, text, sign-off and buttons of the mails that can be customized, and send oneself tests.',
+        ],
+        'privacy' => [
+            'manage' => 'Change the retention periods of the privacy policy and switch off those of guests and inactivity. Administration only.',
         ],
         'system_errors' => [
             'view' => 'See the panel\'s «Errores» page (what fails, how often and in which module, never the error\'s text), mark errors as resolved or ignore them, and get the notice of each new error.',

@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Domain\Privacy;
+
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use App\Domain\Privacy\Enums\RetentionUnit;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The retention periods of the privacy policy (core#1056): their default, bounds and whether
+ * they may be switched off, as the issue fixes them.
+ */
+final class RetentionPeriodKeyTest extends TestCase
+{
+    /**
+     * @return array<string, array{RetentionPeriodKey, RetentionUnit, int, int, int, bool}>
+     */
+    public static function periods(): array
+    {
+        return [
+            'guests' => [RetentionPeriodKey::GuestAnonymization, RetentionUnit::Days, 90, 30, 730, true],
+            'inactivity' => [RetentionPeriodKey::AccountInactivity, RetentionUnit::Years, 2, 1, 10, true],
+            'inactivity notice' => [RetentionPeriodKey::InactivityNotice, RetentionUnit::Days, 30, 7, 90, false],
+            'deletion grace' => [RetentionPeriodKey::DeletionGrace, RetentionUnit::Days, 14, 7, 30, false],
+            'former members' => [RetentionPeriodKey::FormerMembers, RetentionUnit::Years, 6, 1, 15, false],
+        ];
+    }
+
+    #[DataProvider('periods')]
+    public function test_each_period_has_its_default_bounds_and_switch(
+        RetentionPeriodKey $key,
+        RetentionUnit $unit,
+        int $default,
+        int $minimum,
+        int $maximum,
+        bool $canBeDisabled,
+    ): void {
+        $this->assertSame($unit, $key->unit());
+        $this->assertSame($default, $key->defaultAmount());
+        $this->assertSame($minimum, $key->minimum());
+        $this->assertSame($maximum, $key->maximum());
+        $this->assertSame($canBeDisabled, $key->canBeDisabled());
+
+        $this->assertTrue($key->allows($minimum));
+        $this->assertTrue($key->allows($maximum));
+        $this->assertTrue($key->allows($default));
+        $this->assertFalse($key->allows($minimum - 1));
+        $this->assertFalse($key->allows($maximum + 1));
+    }
+
+    /**
+     * Stored in the settings row and the change history: they never change.
+     *
+     * @return array<string, array{string, RetentionPeriodKey}>
+     */
+    public static function storedKeys(): array
+    {
+        return [
+            'guests' => ['guest_anonymization', RetentionPeriodKey::GuestAnonymization],
+            'inactivity' => ['account_inactivity', RetentionPeriodKey::AccountInactivity],
+            'inactivity notice' => ['inactivity_notice', RetentionPeriodKey::InactivityNotice],
+            'deletion grace' => ['deletion_grace', RetentionPeriodKey::DeletionGrace],
+            'former members' => ['former_members', RetentionPeriodKey::FormerMembers],
+        ];
+    }
+
+    #[DataProvider('storedKeys')]
+    public function test_each_period_keeps_its_stored_key(string $stored, RetentionPeriodKey $key): void
+    {
+        $this->assertSame($key, RetentionPeriodKey::from($stored));
+    }
+}

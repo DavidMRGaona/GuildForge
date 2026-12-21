@@ -1523,6 +1523,73 @@ return [
             'footer_logo' => 'Logotipo del pie',
         ],
     ],
+    'privacy_settings' => [
+        'navigation' => 'Privacidad',
+        'title' => 'Privacidad',
+        'intro' => 'Cuánto tiempo se guardan los datos personales antes de anonimizarlos o borrarlos. La política de privacidad sigue estos plazos.',
+        'periods' => [
+            'guest_anonymization' => [
+                'label' => 'Anonimizar a los invitados tras la actividad',
+                'description' => 'Los datos de quien se apunta sin cuenta (nombre, email, teléfono) se anonimizan este tiempo después de que la actividad acabe o se cancele. Las plazas y las respuestas se conservan como «Invitado/a».',
+            ],
+            'account_inactivity' => [
+                'label' => 'Inactividad de una cuenta',
+                'description' => 'Una cuenta sin actividad durante este tiempo recibe un aviso y, si no responde, se da de baja. Nunca las de los socios actuales ni las cuentas con algún rol además del básico.',
+            ],
+            'inactivity_notice' => [
+                'label' => 'Antelación del aviso por inactividad',
+                'description' => 'Cuánto antes de la baja por inactividad se avisa a la cuenta.',
+            ],
+            'deletion_grace' => [
+                'label' => 'Plazo de gracia de la baja',
+                'description' => 'Al darse de baja, la cuenta se desactiva al momento y se anonimiza al acabar este plazo. Hasta entonces se puede cancelar desde el correo.',
+            ],
+            'former_members' => [
+                'label' => 'Conservación de exsocios',
+                'description' => 'La ficha de quien deja de ser socio queda bloqueada y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.',
+            ],
+        ],
+        'fields' => [
+            'enabled' => 'Activo',
+            'enabled_help' => 'Desactivado, estos datos se guardan sin plazo.',
+            'amount' => 'Plazo',
+            'bounds' => 'Por defecto, :default. Entre :minimum y :maximum.',
+        ],
+        'units' => [
+            'days' => '{1} :count día|[2,*] :count días',
+            'years' => '{1} :count año|[2,*] :count años',
+        ],
+        'units_suffix' => [
+            'days' => 'días',
+            'years' => 'años',
+        ],
+        'disabled' => 'Desactivado',
+        'disabled_warning' => [
+            'heading' => 'Hay plazos de conservación desactivados',
+            'description' => 'Desactivados: :periods. Mientras sigan así, esos datos se guardan sin plazo bajo la responsabilidad de quien los desactivó, y la política de privacidad debe decirlo.',
+        ],
+        'unreadable' => [
+            'heading' => 'No se han podido leer los plazos guardados',
+            'description' => 'Mientras tanto no se anonimiza ni se borra nada por plazo. Si sigue pasando, avisa a quien administra el servidor: el detalle está en el registro.',
+        ],
+        'disable' => [
+            'heading' => 'Desactivar un plazo de conservación',
+            'description' => 'Vas a desactivar: :periods. Esos datos dejarán de anonimizarse o borrarse y se guardarán sin plazo.',
+            'confirmation' => 'Entiendo que estos datos se guardarán sin plazo y asumo la responsabilidad',
+            'submit' => 'Desactivar y guardar',
+        ],
+        'saved' => 'Plazos guardados',
+        'not_accepted' => 'No se ha desactivado ningún plazo: hay que aceptar la responsabilidad en el diálogo.',
+        'refused' => 'No se ha guardado nada: «:period» no admite ese valor.',
+        'history' => [
+            'heading' => 'Historial de cambios',
+            'period' => 'Plazo',
+            'change' => ':previous → :new',
+            'created_at' => 'Fecha',
+            'actor' => 'Quién',
+            'empty' => 'Todavía nadie ha cambiado los plazos: están los valores por defecto.',
+        ],
+    ],
     'messaging_settings' => [
         'navigation' => 'Mensajes privados',
         'title' => 'Mensajes privados',

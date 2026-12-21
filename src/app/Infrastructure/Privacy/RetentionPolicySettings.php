@@ -1,0 +1,122 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Privacy;
+
+use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use App\Domain\Privacy\Exceptions\InvalidRetentionSettingException;
+use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
+use App\Domain\Privacy\ValueObjects\RetentionSetting;
+use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Changes the retention periods (core#1056). The row is locked while the new value is worked out,
+ * so two saves at once never record a wrong previous value; the change history is written in the
+ * same transaction. The log says who changed which period, never the values.
+ */
+final readonly class RetentionPolicySettings implements RetentionPolicySettingsInterface
+{
+    public function __construct(private RetentionSettingsStore $store) {}
+
+    public function current(): array
+    {
+        try {
+            return $this->store->read();
+        } catch (RetentionPolicyUnavailableException $exception) {
+            throw $exception;
+        } catch (Throwable) {
+            throw RetentionPolicyUnavailableException::unreadable();
+        }
+    }
+
+    public function save(array $settings, string $actorId, bool $disablingAccepted): array
+    {
+        $wanted = $this->checked($settings);
+
+        $changed = DB::transaction(function () use ($wanted, $actorId, $disablingAccepted): array {
+            try {
+                $current = $this->store->readForUpdate();
+            } catch (RetentionPolicyUnavailableException $exception) {
+                throw $exception;
+            } catch (Throwable) {
+                throw RetentionPolicyUnavailableException::unreadable();
+            }
+
+            $next = $current;
+            foreach ($wanted as $value => [$key, $setting]) {
+                if ($setting->enabled) {
+                    $next[$value] = $setting;
+
+                    continue;
+                }
+
+                // Switched off: the stored amount waits for it to come back
+                $next[$value] = new RetentionSetting($current[$value]->amount, false);
+                if ($current[$value]->enabled && ! $disablingAccepted) {
+                    throw InvalidRetentionSettingException::disablingNotAccepted($key);
+                }
+            }
+
+            $changed = [];
+            foreach (RetentionPeriodKey::cases() as $key) {
+                $before = $current[$key->value]->effectiveAmount();
+                $after = $next[$key->value]->effectiveAmount();
+                if ($before === $after) {
+                    continue;
+                }
+
+                $changed[] = $key;
+                PrivacyRetentionChangeModel::query()->create([
+                    'period' => $key->value,
+                    'previous_amount' => $before,
+                    'new_amount' => $after,
+                    'actor_id' => $actorId,
+                ]);
+            }
+
+            if ($changed !== []) {
+                $this->store->write($next);
+            }
+
+            return $changed;
+        });
+
+        foreach ($changed as $key) {
+            Log::info('Retention period changed', ['actor_id' => $actorId, 'period' => $key->value]);
+        }
+
+        return $changed;
+    }
+
+    /**
+     * Checked before anything is read: unknown periods, amounts out of bounds and switching off a
+     * period that may not be.
+     *
+     * @param  array<string, RetentionSetting>  $settings
+     * @return array<string, array{RetentionPeriodKey, RetentionSetting}>
+     */
+    private function checked(array $settings): array
+    {
+        $checked = [];
+        foreach ($settings as $value => $setting) {
+            $key = RetentionPeriodKey::tryFrom($value) ?? throw InvalidRetentionSettingException::unknownPeriod();
+
+            if (! $setting->enabled && ! $key->canBeDisabled()) {
+                throw InvalidRetentionSettingException::cannotBeDisabled($key);
+            }
+
+            if ($setting->enabled && ! $key->allows($setting->amount)) {
+                throw InvalidRetentionSettingException::outOfBounds($key);
+            }
+
+            $checked[$key->value] = [$key, $setting];
+        }
+
+        return $checked;
+    }
+}
