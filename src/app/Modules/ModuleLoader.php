@@ -8,6 +8,7 @@ use App\Application\Activity\Services\ActivitySourceRegistryInterface;
 use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
+use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Bots\Services\BotRegistryInterface;
@@ -30,6 +31,7 @@ use App\Application\Modules\Services\ModulePageRegistryInterface;
 use App\Application\Modules\Services\ModulePanelScriptsInterface;
 use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
+use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileSectionRegistryInterface;
 use App\Application\Profiles\Services\ProfileStatRegistryInterface;
@@ -110,6 +112,11 @@ final class ModuleLoader
         // ServiceProviders require the $app parameter - use direct instantiation
         /** @var ModuleServiceProvider $provider */
         $provider = new $providerClass($this->app);
+
+        // Before anything else of the module runs (core#1018): if booting it fails further on,
+        // the contracts it offers stay registered, so their readers see a broken provider and
+        // fail closed instead of taking the site for one without the module
+        $this->registerProviderSingleProviders($provider, $module->name()->value);
 
         $this->registerTranslationNamespace($provider->moduleName(), $modulePath.'/lang');
 
@@ -343,6 +350,27 @@ final class ModuleLoader
 
         if ($this->app->bound(EventParticipantSourceRegistryInterface::class)) {
             $this->app->make(EventParticipantSourceRegistryInterface::class)->registerMany($sources, $moduleName);
+        }
+    }
+
+    /**
+     * Register the contracts one module at most may offer (core#1018). Each hook returns a class
+     * or null; a new contract of this kind adds its line here, with its interface and its hook.
+     */
+    private function registerProviderSingleProviders(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        if (! $this->app->bound(SingleProviderRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(SingleProviderRegistryInterface::class);
+
+        foreach ([
+            FeeScheduleProviderInterface::class => $provider->registerFeeScheduleProvider(),
+        ] as $contract => $providerClass) {
+            if ($providerClass !== null) {
+                $registry->register($contract, $providerClass, $moduleName);
+            }
         }
     }
 

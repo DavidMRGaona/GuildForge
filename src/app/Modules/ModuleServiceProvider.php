@@ -7,6 +7,7 @@ namespace App\Modules;
 use App\Application\Activity\Contracts\ActivitySourceInterface;
 use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
 use App\Application\Analytics\DTOs\UsageFilterDTO;
+use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Calendar\Contracts\CalendarAttendanceSourceInterface;
 use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;
@@ -320,6 +321,18 @@ abstract class ModuleServiceProvider extends ServiceProvider
     public function registerEventParticipantSources(): array
     {
         return [];
+    }
+
+    /**
+     * The fee schedule provider this module offers, if any (core#1018): the fees in force, for the
+     * transparency portal and any other consumer, which read them through FeeScheduleInterface.
+     * One module at most may offer it: when two do, neither counts and the fees are unavailable.
+     *
+     * @return class-string<FeeScheduleProviderInterface>|null
+     */
+    public function registerFeeScheduleProvider(): ?string
+    {
+        return null;
     }
 
     /**
