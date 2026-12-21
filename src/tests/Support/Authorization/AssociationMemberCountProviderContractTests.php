@@ -6,9 +6,12 @@ namespace Tests\Support\Authorization;
 
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
 use App\Application\Authorization\Services\AssociationMemberCountInterface;
+use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Domain\Authorization\Enums\AssociationMemberCountSource;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -93,23 +96,44 @@ trait AssociationMemberCountProviderContractTests
         // Settings and other cached reads happen on the first call
         $provider = $this->associationMemberCountProvider();
         $provider->currentCount();
-        $queries = 0;
-        DB::listen(static function () use (&$queries): void {
-            $queries++;
+        /** @var list<string> $queries */
+        $queries = [];
+        DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
         });
 
         $provider->currentCount();
 
-        $this->assertLessThanOrEqual(1, $queries, 'Count the members in one query, never by walking them in PHP.');
+        $this->assertLessThanOrEqual(1, count($queries), 'Count the members in one query, never by walking them in PHP.');
+
+        foreach ($queries as $sql) {
+            // Counted in SQL: a query that reads the members' rows and counts them in PHP has no count(
+            $this->assertStringContainsString('count(', $sql, 'Count the members in SQL, never by reading their rows.');
+        }
     }
 
     public function test_association_member_count_is_the_same_for_everybody(): void
     {
+        $associationRole = RoleModel::query()->firstOrCreate(
+            ['name' => $this->app->make(AssociationMembershipServiceInterface::class)->roleName() ?? 'socio'],
+            ['display_name' => 'Socio'],
+        );
+        $associationMember = UserModel::factory()->create();
+        $associationMember->roles()->syncWithoutDetaching([$associationRole->id]);
+
+        $viewers = [
+            'a signed-in account' => UserModel::factory()->create(),
+            'an association member' => $associationMember,
+            'an administrator' => UserModel::factory()->admin()->create(),
+        ];
+
         $this->createCurrentMember(withAccount: true);
         $asGuest = $this->associationMemberCountProvider()->currentCount();
 
-        $this->actingAs(UserModel::factory()->create());
+        foreach ($viewers as $who => $viewer) {
+            $this->actingAs($viewer);
 
-        $this->assertSame($asGuest, $this->associationMemberCountProvider()->currentCount());
+            $this->assertSame($asGuest, $this->associationMemberCountProvider()->currentCount(), "The count changes for {$who}.");
+        }
     }
 }

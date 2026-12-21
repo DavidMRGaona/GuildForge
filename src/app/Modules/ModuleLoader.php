@@ -47,8 +47,11 @@ use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Exceptions\ModuleNotFoundException;
 use App\Domain\Modules\ValueObjects\ModuleSetFingerprint;
 use App\Infrastructure\Modules\Services\ModulePathResolver;
+use App\Infrastructure\Modules\SingleProviders\UnreadableProviderHook;
+use Closure;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 final class ModuleLoader
 {
@@ -75,7 +78,7 @@ final class ModuleLoader
         foreach ($modules as $module) {
             try {
                 $this->bootModule($module);
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 Log::error('[ModuleLoader] Failed to boot module', [
                     'module' => $module->name()->value,
                     'error' => $e->getMessage(),
@@ -357,6 +360,11 @@ final class ModuleLoader
     /**
      * Register the contracts one module at most may offer (core#1018). Each hook returns a class
      * or null; a new contract of this kind adds its line here, with its interface and its hook.
+     *
+     * Each hook is read on its own (core#1017), so one that throws never costs the module its other
+     * contracts. A hook that throws registers UnreadableProviderHook: the contract stays offered
+     * but cannot be built, so its reader warns and fails closed instead of taking the site for one
+     * without the module.
      */
     private function registerProviderSingleProviders(ModuleServiceProvider $provider, string $moduleName): void
     {
@@ -366,10 +374,20 @@ final class ModuleLoader
 
         $registry = $this->app->make(SingleProviderRegistryInterface::class);
 
-        foreach ([
-            FeeScheduleProviderInterface::class => $provider->registerFeeScheduleProvider(),
-            AssociationMemberCountProviderInterface::class => $provider->registerAssociationMemberCountProvider(),
-        ] as $contract => $providerClass) {
+        /** @var array<class-string, Closure(): ?string> $hooks */
+        $hooks = [
+            FeeScheduleProviderInterface::class => $provider->registerFeeScheduleProvider(...),
+            AssociationMemberCountProviderInterface::class => $provider->registerAssociationMemberCountProvider(...),
+        ];
+
+        foreach ($hooks as $contract => $hook) {
+            try {
+                $providerClass = $hook();
+            } catch (Throwable) {
+                // Warned by the contract's reader, once a day, when it tries to build the provider
+                $providerClass = UnreadableProviderHook::class;
+            }
+
             if ($providerClass !== null) {
                 $registry->register($contract, $providerClass, $moduleName);
             }
@@ -602,7 +620,7 @@ final class ModuleLoader
                     array_values(array_map(static fn (PagePrefixDTO $prefix): string => $prefix->prefix, $provider->registerPagePrefixes())),
                 );
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             logger()->warning('A module\'s usage filters could not be read; none is sent.', [
                 'module' => $moduleName,
                 'exception' => $e::class,
@@ -752,7 +770,7 @@ final class ModuleLoader
 
         try {
             $classes = $provider->publicMiddleware();
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $registry->unreadable($moduleName, $e::class);
 
             return;

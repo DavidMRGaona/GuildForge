@@ -19,6 +19,7 @@ use App\Infrastructure\Support\DailyWarnings;
 use Closure;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -110,7 +111,7 @@ final class AssociationMemberCountTest extends TestCase
         $this->assertSame(0, $result->count);
     }
 
-    public function test_it_counts_who_the_membership_service_takes_for_a_member(): void
+    public function test_among_active_accounts_it_counts_who_the_membership_service_takes_for_a_member(): void
     {
         $members = $this->holders(2);
         // A role of the association that requires membership: written by hand on the association role, it changes nothing
@@ -205,14 +206,18 @@ final class AssociationMemberCountTest extends TestCase
         $count = $this->memberCount();
         // The setting is cached by SettingsService: read it once before counting
         app(AssociationMembershipServiceInterface::class)->roleName();
-        $queries = 0;
-        DB::listen(static function () use (&$queries): void {
-            $queries++;
+        /** @var list<string> $queries */
+        $queries = [];
+        DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
         });
 
-        $count->current();
+        $this->assertSame(3, $count->current()->count);
 
-        $this->assertSame(1, $queries);
+        $this->assertCount(1, $queries);
+        // Counted in SQL, and the one row read is the role's: never the holders' rows
+        $this->assertStringContainsString('count(', $queries[0]);
+        $this->assertMatchesRegularExpression('/\) as ["`]?holders_count["`]? from ["`]?roles["`]? where .+ limit 1$/', $queries[0]);
     }
 
     public function test_with_a_provider_it_answers_the_register_figure(): void
@@ -305,7 +310,27 @@ final class AssociationMemberCountTest extends TestCase
         );
     }
 
-    public function test_a_failure_is_warned_once_a_day(): void
+    public function test_a_failure_is_warned_once_a_day_across_requests(): void
+    {
+        $this->fakeAssociationMemberCountProvider(failure: new RuntimeException('down'));
+        $log = Log::spy();
+
+        // Two requests: each builds its own reader, and the cache remembers the warning
+        foreach ([1, 2] as $request) {
+            $this->app->forgetScopedInstances();
+
+            try {
+                $this->app->make(AssociationMemberCountInterface::class)->current();
+                $this->fail("The count should have been unavailable in request {$request}.");
+            } catch (AssociationMemberCountUnavailableException) {
+                // Expected
+            }
+        }
+
+        $log->shouldHaveReceived('warning')->once();
+    }
+
+    public function test_a_failure_is_warned_once_within_a_request(): void
     {
         $this->provide(new FakeAssociationMemberCountProvider(failure: new RuntimeException('down')));
         $log = Log::spy();

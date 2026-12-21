@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Modules;
 
+use App\Application\Association\Fees\Services\FeeScheduleInterface;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
 use App\Application\Authorization\Services\AssociationMemberCountInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
@@ -12,6 +13,7 @@ use App\Domain\Authorization\Exceptions\AssociationMemberCountUnavailableExcepti
 use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
 use App\Domain\Modules\ValueObjects\ModuleName;
+use App\Infrastructure\Modules\SingleProviders\UnreadableProviderHook;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -82,9 +84,44 @@ final class ModuleLoaderAssociationMemberCountBootTest extends TestCase
         $this->assertSame(AssociationMemberCountSource::Role, $result->source);
     }
 
-    public function test_a_members_module_whose_boot_fails_makes_the_count_unavailable_instead_of_the_role(): void
+    public function test_a_fee_schedule_hook_that_throws_keeps_the_members_register_count(): void
     {
-        // Its boot fails, so its provider cannot read the register either
+        $this->writeModule(offersCount: true, feeHookThrows: true);
+        Log::spy();
+
+        $this->app->make(ModuleLoader::class)->bootModule($this->module());
+
+        $result = $this->app->make(AssociationMemberCountInterface::class)->current();
+        $this->assertSame(5, $result->count);
+        $this->assertSame(AssociationMemberCountSource::Register, $result->source);
+        $this->assertFalse($this->app->make(FeeScheduleInterface::class)->currentFees()->isRead());
+    }
+
+    public function test_a_member_count_hook_that_throws_makes_the_count_unavailable_instead_of_the_role(): void
+    {
+        $this->writeModule(offersCount: true, countHookThrows: true);
+        $log = Log::spy();
+
+        $this->app->make(ModuleLoader::class)->bootModule($this->module());
+
+        try {
+            $this->app->make(AssociationMemberCountInterface::class)->current();
+            $this->fail('The count should have been unavailable.');
+        } catch (AssociationMemberCountUnavailableException) {
+            // Offered but broken: never the role's holders instead
+        }
+
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context['reason'] === 'unbuildable'
+                && $context['provider'] === UnreadableProviderHook::class
+                && $context['module'] === self::MODULE,
+        );
+    }
+
+    public function test_a_members_module_whose_boot_fails_stays_asked_and_a_provider_that_then_throws_makes_the_count_unavailable(): void
+    {
+        // Its boot fails after its service provider was built: its provider stays registered and
+        // is asked; here it cannot read the register either, so it throws
         $this->writeModule(offersCount: true, registerThrows: true);
         Log::spy();
 
@@ -117,7 +154,7 @@ final class ModuleLoaderAssociationMemberCountBootTest extends TestCase
         }
     }
 
-    private function writeModule(bool $offersCount, bool $registerThrows = false): void
+    private function writeModule(bool $offersCount, bool $registerThrows = false, bool $feeHookThrows = false, bool $countHookThrows = false): void
     {
         File::ensureDirectoryExists($this->modulesPath.'/'.self::MODULE.'/src');
 
@@ -126,6 +163,24 @@ final class ModuleLoaderAssociationMemberCountBootTest extends TestCase
     public function registerAssociationMemberCountProvider(): ?string
     {
         return MembersBootCountProvider::class;
+    }
+PHP : '';
+
+        if ($countHookThrows) {
+            $hook = <<<'PHP'
+
+    public function registerAssociationMemberCountProvider(): ?string
+    {
+        throw new \RuntimeException('Broken hook.');
+    }
+PHP;
+        }
+
+        $feeHook = $feeHookThrows ? <<<'PHP'
+
+    public function registerFeeScheduleProvider(): ?string
+    {
+        throw new \RuntimeException('Broken hook.');
     }
 PHP : '';
 
@@ -156,6 +211,7 @@ class MembersBootServiceProvider extends ModuleServiceProvider
         return 'members-boot';
     }
 {$hook}
+{$feeHook}
 {$register}
 }
 PHP);
