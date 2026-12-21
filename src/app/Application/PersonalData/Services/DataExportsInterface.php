@@ -48,7 +48,7 @@ interface DataExportsInterface
     public function forget(string $userId): void;
 
     /**
-     * Deletes what expired with its file, gives up requests whose job was lost (telling the person)
+     * Deletes what expired with its file and what is left of accounts no longer active, gives up requests whose job was lost (telling the person)
      * and cleans files no request knows about. Returns how many requests and files went.
      *
      * @return array{exports: int, files: int}

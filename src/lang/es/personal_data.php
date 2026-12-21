@@ -28,7 +28,7 @@ return [
         'json' => 'Los mismos datos en JSON: :source',
         'nothing' => 'No guardamos nada tuyo aquí.',
         'missing' => 'Lo que falta en esta copia',
-        'missing_intro' => 'Estas partes de la web están desactivadas ahora mismo y pueden guardar datos tuyos que no están aquí:',
+        'missing_intro' => 'Estas partes de la web estaban desactivadas al preparar la copia y pueden guardar datos tuyos que no están aquí:',
         'missing_help' => 'Si quieres esos datos, pídeselos a la administración del sitio.',
     ],
     'exports' => [

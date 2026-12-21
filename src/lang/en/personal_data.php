@@ -28,7 +28,7 @@ return [
         'json' => 'The same data in JSON: :source',
         'nothing' => 'We keep nothing of yours here.',
         'missing' => 'What this copy leaves out',
-        'missing_intro' => 'These parts of the site are switched off right now and may keep data of yours that is not here:',
+        'missing_intro' => 'These parts of the site were switched off when the copy was prepared and may keep data of yours that is not here:',
         'missing_help' => 'If you want that data, ask the site administration for it.',
     ],
     'exports' => [

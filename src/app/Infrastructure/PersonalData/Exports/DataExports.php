@@ -168,6 +168,8 @@ final readonly class DataExports implements DataExportsInterface
             ->orWhere(static fn ($query) => $query
                 ->where('status', DataExportStatus::Failed)
                 ->where('requested_at', '<=', $now->copy()->subDays(DataExportRules::LIFETIME_DAYS)))
+            // Of an account no longer active, when deleting them with it failed
+            ->orWhereNotIn('user_id', UserModel::query()->whereNull('anonymized_at')->select('id'))
             ->get();
         $this->delete($expired);
 

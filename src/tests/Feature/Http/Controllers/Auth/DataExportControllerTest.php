@@ -9,6 +9,7 @@ use App\Application\TwoFactor\Services\SecondFactorProof;
 use App\Application\TwoFactor\Services\TwoFactorServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\TwoFactor\Exceptions\TwoFactorUnavailableException;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Exports\DataExportFiles;
@@ -181,6 +182,22 @@ final class DataExportControllerTest extends TestCase
 
         $this->get($this->link($export))->assertRedirect(route('login'));
         $this->get(DataExportLinks::download((string) Str::uuid(), now()->addDay()))->assertRedirect(route('login'));
+    }
+
+    /**
+     * The link of the mail opened signed out: signing in is an Inertia visit, which follows the redirect
+     * here and cannot take a file. It lands on the page with the copy, whatever the address was.
+     */
+    public function test_signing_in_from_the_mail_lands_on_the_page_with_the_copy(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->readyExport($user);
+        $version = (string) $this->app->make(HandleInertiaRequests::class)->version(request());
+        $inertia = ['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Requested-With' => 'XMLHttpRequest'];
+
+        foreach ([$this->link($export), DataExportLinks::download((string) Str::uuid(), now()->addDay())] as $link) {
+            $this->actingAs($user)->get($link, $inertia)->assertRedirect(route('profile.show'));
+        }
     }
 
     public function test_for_anybody_else_it_does_not_exist(): void

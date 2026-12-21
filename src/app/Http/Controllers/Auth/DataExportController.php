@@ -71,6 +71,12 @@ final class DataExportController extends Controller
 
     public function download(Request $request, string $export): StreamedResponse|RedirectResponse
     {
+        // Signing in from the mail's link gets here on an Inertia visit, which cannot take a file. Before
+        // looking at anything, so the answer says nothing about the address
+        if ($request->hasHeader('X-Inertia')) {
+            return to_route('profile.show');
+        }
+
         $file = $request->hasValidSignature() ? $this->exports->open($this->userId($request), $export) : null;
 
         if (! $file instanceof DataExportFileDTO) {

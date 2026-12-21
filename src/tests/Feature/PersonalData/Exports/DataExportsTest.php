@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\PersonalData\Exports;
 
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
+use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Services\UserServiceInterface;
@@ -343,6 +344,23 @@ final class DataExportsTest extends TestCase
         $this->app->forgetInstance(PersonalDataSourceRegistryInterface::class);
 
         $this->assertGoesWithTheAccount(fn (UserModel $user) => $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id));
+    }
+
+    public function test_a_failure_letting_them_go_stops_nothing_and_the_cleaning_finishes_it(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->readyExport($user);
+        $broken = Mockery::mock(DataExportsInterface::class);
+        $broken->shouldReceive('forget')->once()->andThrow(new RuntimeException('down'));
+        $working = $this->dataExports();
+        $this->app->bind(DataExportsInterface::class, static fn (): DataExportsInterface => $broken);
+
+        $user->delete();
+        $this->assertCount(1, $this->filesOnDisk());
+
+        $working->prune();
+        $this->assertSame([], $this->filesOnDisk());
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
     }
 
     public function test_it_goes_with_its_file_after_a_week(): void
