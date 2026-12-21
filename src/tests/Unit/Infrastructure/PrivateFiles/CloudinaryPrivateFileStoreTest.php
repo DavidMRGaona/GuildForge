@@ -83,6 +83,36 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
         $this->assertArrayNotHasKey('filename_override', $sent[1]);
     }
 
+    public function test_the_permanently_signed_address_of_the_upload_answer_never_leaves_the_store(): void
+    {
+        $log = Log::spy();
+        $answer = fn (string $type): UploadApi => $this->answering([
+            'resource_type' => 'raw',
+            'type' => $type,
+            'bytes' => 10,
+            'url' => 'http://res.cloudinary.com/test-cloud/raw/private/s--permanent--/v1/x',
+            'secure_url' => 'https://res.cloudinary.com/test-cloud/raw/private/s--permanent--/v1/x',
+        ]);
+
+        // Stored: the DTO holds path, kind and size only
+        $stored = $this->store(upload: $answer('private'))->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+        $this->assertStringNotContainsString('s--permanent--', serialize($stored));
+        $this->assertSame(['path', 'kind', 'bytes'], array_keys(get_object_vars($stored)));
+
+        // Refused answer: neither the exception nor the log carries it
+        try {
+            $this->store(upload: $answer('upload'))->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('An answer for another delivery type must throw');
+        } catch (PrivateFileUnavailableException $e) {
+            $this->assertStringNotContainsString('s--permanent--', $e->getMessage());
+            $this->assertNull($e->getPrevious());
+        }
+
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => ! str_contains($message.json_encode($context, JSON_THROW_ON_ERROR), 'permanent'),
+        );
+    }
+
     public function test_two_uploads_get_different_ids(): void
     {
         $store = $this->store(upload: $this->acceptingUpload());
@@ -330,6 +360,20 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
             'resource_type' => 'raw',
             'type' => 'private',
             'bytes' => 10,
+        ], []));
+
+        return $upload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer  merged into an answer for the public id asked for
+     */
+    private function answering(array $answer): UploadApi
+    {
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('upload')->willReturnCallback(static fn (string $file, array $options): ApiResponse => new ApiResponse([
+            'public_id' => $options['public_id'],
+            ...$answer,
         ], []));
 
         return $upload;

@@ -229,6 +229,33 @@ final class CloudinaryMediaCatalogTest extends TestCase
         $this->assertNull($assets[0]->format);
     }
 
+    public function test_no_private_asset_keeps_its_address_whatever_its_resource_type(): void
+    {
+        $admin = $this->createStub(AdminApi::class);
+        $admin->method('assets')->willReturnCallback(static fn (array $options): ApiResponse => new ApiResponse([
+            'resources' => [[
+                'public_id' => 'guildforge/'.$options['type'].'/'.$options['resource_type'],
+                'created_at' => '2026-12-01T00:00:00Z',
+                'url' => 'http://res.cloudinary.com/demo/'.$options['resource_type'].'/'.$options['type'].'/s--permanent--/v1/x',
+                'secure_url' => 'https://res.cloudinary.com/demo/'.$options['resource_type'].'/'.$options['type'].'/s--permanent--/v1/x',
+            ]],
+        ], []));
+
+        $assets = $this->catalog(admin: $admin)->all();
+
+        $byId = [];
+
+        foreach ($assets as $asset) {
+            $byId[$asset->id->value] = $asset;
+        }
+
+        $this->assertSame(['upload/image', 'private/raw', 'private/image'], array_keys($byId));
+        $this->assertNotNull($byId['upload/image']->deliveryUrl);
+        $this->assertNull($byId['private/raw']->deliveryUrl);
+        $this->assertNull($byId['private/image']->deliveryUrl);
+        $this->assertStringNotContainsString('s--permanent--', serialize([$byId['private/raw'], $byId['private/image']]));
+    }
+
     public function test_a_failing_private_listing_fails_the_whole_listing(): void
     {
         $admin = $this->createStub(AdminApi::class);

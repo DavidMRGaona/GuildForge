@@ -11,6 +11,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 - The kind is read from the file's bytes, never from its name or the type the browser claims: PDF, `.xlsx` (never a macro-enabled workbook nor one carrying a macro project), `.ods` (without Basic or script folders) and CSV (text in UTF-8 or Windows-1252). Each module says which kinds it takes.
 - A module sets its own maximum per call, at most 10 MB (`PrivateFileRules::MAX_BYTES`, the upload limit of Cloudinary's free plan). The size is checked before anything is sent.
 - Every file goes under a folder a media source of the module claims, like any other upload ([Media sources](./media-sources.md)). The media library lists and keeps private files, names them «Documento privado» and never shows a preview, «Abrir original» or «Copiar URL» for them, whatever the source declares. They are deleted like any other file: only when no source uses them.
+- **Never forward or keep an address Cloudinary gives for a private file.** The answer to an upload carries one (`secure_url`) signed for ever: whoever holds it reads the file without the site. The store never hands it out, the media catalog drops it, and a module never stores, logs, shows or sends any Cloudinary address of a private file, nor builds one. Keep only the path and the kind from `StoredPrivateFileDTO`.
 - Storing and releasing are refused while impersonating, in both modes (Cloudinary is outside the rolled back transaction). Reading is allowed: it changes nothing.
 
 ## Storing a file
