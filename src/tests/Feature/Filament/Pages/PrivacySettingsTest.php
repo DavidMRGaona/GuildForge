@@ -238,7 +238,7 @@ final class PrivacySettingsTest extends TestCase
         $table = $page->getTable();
 
         $this->assertSame(
-            ['period' => null, 'created_at' => 'sm', 'actor_name' => 'md'],
+            ['period' => null, 'created_at' => 'xl', 'actor_name' => 'xl'],
             array_map(static fn (Column $column): ?string => $column->getVisibleFrom(), $table->getColumns()),
         );
         $period = $table->getColumn('period');

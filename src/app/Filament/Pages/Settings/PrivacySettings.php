@@ -149,12 +149,14 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                 TextColumn::make('created_at')
                     ->label(__('filament.privacy_settings.history.created_at'))
                     ->dateTime('d/m/Y H:i')
-                    ->visibleFrom('sm'),
+                    // The cluster's own menu sits beside the page from md: with the sidebar open
+                    // only the period fits until xl (320 px at 1024)
+                    ->visibleFrom('xl'),
                 TextColumn::make('actor_name')
                     ->label(__('filament.privacy_settings.history.actor'))
                     ->state(static fn (PrivacyRetentionChangeModel $record): ?string => $record->actor?->display_name ?: $record->actor?->name)
                     ->placeholder('—')
-                    ->visibleFrom('md'),
+                    ->visibleFrom('xl'),
             ])
             ->recordActions([RowDetailsAction::makeIconButton()])
             ->paginated([10, 25, 50])
