@@ -258,7 +258,7 @@ final class MediaLibraryPage extends Page implements HasTable
             // A concealed file is not named by its id either (core#830, core#837)
             ->modalHeading(fn (?MediaFileModel $record): string => match (true) {
                 ! $record instanceof MediaFileModel => '',
-                $this->concealed($record) => (string) __('filament.media_library.hidden_preview.alt'),
+                $this->concealed($record) => $this->concealedText($record, 'alt'),
                 default => basename($record->file_id),
             })
             ->modalContent(fn (?MediaFileModel $record): ?View => $record instanceof MediaFileModel
@@ -419,7 +419,7 @@ final class MediaLibraryPage extends Page implements HasTable
                 : $this->urls()->mediaThumbnail($record->file_id, self::THUMBNAIL_SIZE, $record->format))
             ->defaultImageUrl(fn (MediaFileModel $record): ?string => $this->concealed($record) ? self::hiddenPreviewUrl() : null)
             ->tooltip(fn (MediaFileModel $record): ?string => $this->concealed($record)
-                ? (string) __('filament.media_library.hidden_preview.tooltip')
+                ? $this->concealedText($record, 'tooltip')
                 : null);
     }
 
@@ -436,7 +436,7 @@ final class MediaLibraryPage extends Page implements HasTable
         return [
             ...$attributes,
             'class' => trim(($attributes['class'] ?? '').' bg-gray-100 dark:bg-white/5'),
-            'alt' => (string) __('filament.media_library.hidden_preview.alt'),
+            'alt' => $this->concealedText($record, 'alt'),
         ];
     }
 
@@ -530,7 +530,7 @@ final class MediaLibraryPage extends Page implements HasTable
     {
         [$previous, $next] = $this->adjacentFiles($file);
         // A concealed file is neither opened nor its address copied
-        $original = $this->concealed($file) ? null : $this->urls()->mediaOriginal($file->file_id, $file->resource_type);
+        $original = $this->concealed($file) ? null : $this->urls()->mediaOriginal($file->file_id, $file->resource_type, $file->delivery_type);
 
         return array_values(array_filter([
             ReadOnlyActions::allow(Action::make('previous')
@@ -857,6 +857,8 @@ final class MediaLibraryPage extends Page implements HasTable
         return [
             'imageUrl' => $concealed ? null : $this->urls()->mediaPreview($file->file_id, self::PREVIEW_WIDTH, $file->format),
             'concealed' => $concealed,
+            'private' => $file->isPrivate(),
+            'concealedNotice' => $this->concealedText($file, 'notice'),
             'fileId' => $file->file_id,
             'dimensions' => $file->width !== null && $file->height !== null ? $file->width.' × '.$file->height : null,
             'size' => FileSize::format($file->bytes),
@@ -904,7 +906,11 @@ final class MediaLibraryPage extends Page implements HasTable
             ->get()
             ->map(fn (MediaDeletionModel $row): array => [
                 // A file the library concealed is never named by its id (core#841)
-                'fileId' => $row->is_hidden ? (string) __('filament.media_library.hidden_preview.alt') : $row->file_id,
+                'fileId' => match (true) {
+                    ! $row->delivery_type->isPublic() => (string) __('filament.media_library.private_file.alt'),
+                    $row->is_hidden => (string) __('filament.media_library.hidden_preview.alt'),
+                    default => $row->file_id,
+                },
                 'origin' => $row->source_type !== null
                     ? ($this->sourceLabel($registry->source($row->source_type)) ?? $row->source_type)
                     : (string) __('filament.media_library.unknown_origin'),
@@ -996,7 +1002,17 @@ final class MediaLibraryPage extends Page implements HasTable
      */
     private function fileName(MediaFileModel $file): string
     {
-        return $this->concealed($file) ? (string) __('filament.media_library.hidden_preview.alt') : $file->file_id;
+        return $this->concealed($file) ? $this->concealedText($file, 'alt') : $file->file_id;
+    }
+
+    /**
+     * How a concealed file is named and explained: a private document (core#1015) or an image kept out of sight.
+     *
+     * @param  'alt'|'tooltip'|'notice'  $key
+     */
+    private function concealedText(MediaFileModel $file, string $key): string
+    {
+        return (string) __('filament.media_library.'.($file->isPrivate() ? 'private_file' : 'hidden_preview').'.'.$key);
     }
 
     /**

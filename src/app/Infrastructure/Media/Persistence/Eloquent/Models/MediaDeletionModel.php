@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Media\Persistence\Eloquent\Models;
 
 use App\Domain\Media\Enums\MediaDeletionKind;
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -18,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $file_id
  * @property string $resource_type
+ * @property MediaDeliveryType $delivery_type how Cloudinary delivered the file (core#1015)
  * @property string $folder
  * @property string|null $source_type
  * @property int|null $bytes
@@ -42,6 +44,7 @@ final class MediaDeletionModel extends Model
         'id',
         'file_id',
         'resource_type',
+        'delivery_type',
         'folder',
         'source_type',
         'bytes',
@@ -65,6 +68,7 @@ final class MediaDeletionModel extends Model
             'height' => 'integer',
             'deleted_at' => 'datetime',
             'kind' => MediaDeletionKind::class,
+            'delivery_type' => MediaDeliveryType::class,
             'is_hidden' => 'boolean',
         ];
     }

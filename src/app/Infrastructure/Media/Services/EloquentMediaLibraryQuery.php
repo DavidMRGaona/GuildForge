@@ -11,6 +11,7 @@ use App\Application\Media\Contracts\ShowsMediaPreviews;
 use App\Application\Media\Services\MediaIndexerInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Domain\Media\Enums\MediaFileStatus;
 use App\Domain\Media\MediaFileStatusRule;
 use App\Domain\Media\ValueObjects\MediaFileId;
@@ -112,6 +113,8 @@ final class EloquentMediaLibraryQuery implements MediaLibraryQueryInterface
         $concealingUnused = array_filter($visible, static fn (array $claim): bool => $claim['concealsUnused']);
 
         $query->where('media_files.resource_type', 'image')
+            // A private file is never offered, whatever claims it (core#1015)
+            ->where('media_files.delivery_type', MediaDeliveryType::Upload->value)
             ->whereNotNull('media_files.format')
             // An image a usage keeps out of sight, or one with a usage the index may hold stale, is never offered
             ->whereDoesntHave('usages', fn (Builder $usages): Builder => $this->whereConcealing($usages));
@@ -154,6 +157,11 @@ final class EloquentMediaLibraryQuery implements MediaLibraryQueryInterface
 
     public function conceals(MediaFileModel $file): bool
     {
+        // A private file is never drawn, opened or named by its address, whatever its sources say (core#1015)
+        if ($file->isPrivate()) {
+            return true;
+        }
+
         if (! $this->visibleClaimer($file->file_id) instanceof ShowsMediaPreviews) {
             return true;
         }

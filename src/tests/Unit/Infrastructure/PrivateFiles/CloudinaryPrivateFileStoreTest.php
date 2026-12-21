@@ -1,0 +1,487 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Infrastructure\PrivateFiles;
+
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Media\Contracts\MediaUsageSourceInterface;
+use App\Application\Media\Services\MediaSourceRegistryInterface;
+use App\Domain\Media\Enums\MediaDeliveryType;
+use App\Domain\Media\ValueObjects\MediaFileId;
+use App\Domain\PrivateFiles\Exceptions\PrivateFileRefusedException;
+use App\Domain\PrivateFiles\Exceptions\PrivateFileUnavailableException;
+use App\Domain\PrivateFiles\PrivateFileKind;
+use App\Domain\PrivateFiles\PrivateFileRefusal;
+use App\Domain\PrivateFiles\PrivateFileRules;
+use App\Infrastructure\Media\Jobs\ReleaseMediaFileJob;
+use App\Infrastructure\Media\Services\CloudinaryMediaFileIdResolver;
+use App\Infrastructure\PrivateFiles\CloudinaryPrivateFileStore;
+use App\Infrastructure\PrivateFiles\PrivateFileKindDetector;
+use Cloudinary\Api\ApiResponse;
+use Cloudinary\Api\Upload\UploadApi;
+use Cloudinary\Cloudinary;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
+use RuntimeException;
+use Tests\Support\Media\FakeMediaSource;
+use Tests\Support\PrivateFiles\PrivateFileFixtures;
+use Tests\TestCase;
+
+final class CloudinaryPrivateFileStoreTest extends TestCase
+{
+    use PrivateFileFixtures;
+
+    private const string FOLDER = 'transparency/documents/';
+
+    private const string DOWNLOAD_URL = 'https://api.cloudinary.com/v1_1/test-cloud/raw/download?signature=secret';
+
+    protected function tearDown(): void
+    {
+        $this->removePrivateFileFixtures();
+
+        parent::tearDown();
+    }
+
+    public function test_a_file_is_uploaded_as_a_private_raw_resource_with_a_random_id_under_the_prefix(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $sent = null;
+        $upload->expects($this->once())->method('upload')->willReturnCallback(
+            static function (string $file, array $options) use (&$sent): ApiResponse {
+                $sent = [$file, $options];
+
+                return new ApiResponse([
+                    'public_id' => $options['public_id'],
+                    'resource_type' => 'raw',
+                    'type' => 'private',
+                    'bytes' => 120,
+                    // Signed for ever: never kept nor handed out
+                    'secure_url' => 'https://res.cloudinary.com/test-cloud/raw/private/s--abc--/v1/x',
+                ], []);
+            },
+        );
+        $path = $this->pdfFixture();
+
+        $stored = $this->store(upload: $upload)->store($path, self::FOLDER, [PrivateFileKind::Pdf], 1024 * 1024);
+
+        $this->assertIsArray($sent);
+        $this->assertMatchesRegularExpression('#\Atransparency/documents/[0-9a-f-]{36}\z#', $stored->path);
+        $this->assertTrue(PrivateFileRules::isPath($stored->path));
+        $this->assertSame(PrivateFileKind::Pdf, $stored->kind);
+        $this->assertSame(filesize($path), $stored->bytes);
+        $this->assertSame($path, $sent[0]);
+        $this->assertSame('guildforge/'.$stored->path, $sent[1]['public_id']);
+        $this->assertSame('raw', $sent[1]['resource_type']);
+        $this->assertSame('private', $sent[1]['type']);
+        $this->assertFalse($sent[1]['overwrite']);
+        $this->assertSame('guildforge/transparency/documents', $sent[1]['asset_folder']);
+        $this->assertArrayNotHasKey('filename_override', $sent[1]);
+    }
+
+    public function test_the_permanently_signed_address_of_the_upload_answer_never_leaves_the_store(): void
+    {
+        $log = Log::spy();
+        $answer = fn (string $type): UploadApi => $this->answering([
+            'resource_type' => 'raw',
+            'type' => $type,
+            'bytes' => 10,
+            'url' => 'http://res.cloudinary.com/test-cloud/raw/private/s--permanent--/v1/x',
+            'secure_url' => 'https://res.cloudinary.com/test-cloud/raw/private/s--permanent--/v1/x',
+        ]);
+
+        // Stored: the DTO holds path, kind and size only
+        $stored = $this->store(upload: $answer('private'))->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+        $this->assertStringNotContainsString('s--permanent--', serialize($stored));
+        $this->assertSame(['path', 'kind', 'bytes'], array_keys(get_object_vars($stored)));
+
+        // Refused answer: neither the exception nor the log carries it
+        try {
+            $this->store(upload: $answer('upload'))->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('An answer for another delivery type must throw');
+        } catch (PrivateFileUnavailableException $e) {
+            $this->assertStringNotContainsString('s--permanent--', $e->getMessage());
+            $this->assertNull($e->getPrevious());
+        }
+
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => ! str_contains($message.json_encode($context, JSON_THROW_ON_ERROR), 'permanent'),
+        );
+    }
+
+    public function test_two_uploads_get_different_ids(): void
+    {
+        $store = $this->store(upload: $this->acceptingUpload());
+        $first = $store->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+        $second = $store->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+
+        $this->assertNotSame($first->path, $second->path);
+    }
+
+    public function test_a_file_larger_than_the_modules_maximum_is_refused_before_anything_is_sent(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+
+        $refusal = $this->refusal(fn () => $this->store(upload: $upload)->store($this->pdfFixture(str_repeat('x', 400)), self::FOLDER, [PrivateFileKind::Pdf], 100));
+
+        $this->assertSame(PrivateFileRefusal::TooLarge, $refusal->reason);
+        $this->assertSame(100, $refusal->maxBytes);
+    }
+
+    public function test_a_maximum_above_the_stores_limit_is_a_programming_error(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->store()->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], PrivateFileRules::MAX_BYTES + 1);
+    }
+
+    public function test_an_empty_list_of_kinds_is_a_programming_error(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->store()->store($this->pdfFixture(), self::FOLDER, [], 1024);
+    }
+
+    public function test_a_file_of_another_kind_is_refused_whatever_its_name(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+
+        $refusal = $this->refusal(fn () => $this->store(upload: $upload)->store(
+            $this->xlsxFixture(mainContentType: 'application/vnd.ms-excel.sheet.macroEnabled.main+xml', name: 'cuentas.xlsx'),
+            self::FOLDER,
+            [PrivateFileKind::Pdf, PrivateFileKind::Xlsx],
+            1024 * 1024,
+        ));
+
+        $this->assertSame(PrivateFileRefusal::KindNotAccepted, $refusal->reason);
+        $this->assertSame([PrivateFileKind::Pdf, PrivateFileKind::Xlsx], $refusal->accepted);
+    }
+
+    public function test_an_empty_or_missing_file_is_unreadable(): void
+    {
+        $this->assertSame(PrivateFileRefusal::Unreadable, $this->refusal(fn () => $this->store()->store($this->fixture(''), self::FOLDER, [PrivateFileKind::Csv], 1024))->reason);
+        $this->assertSame(PrivateFileRefusal::Unreadable, $this->refusal(fn () => $this->store()->store('/nonexistent/file', self::FOLDER, [PrivateFileKind::Csv], 1024))->reason);
+    }
+
+    public function test_a_folder_no_source_claims_is_refused(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+
+        $refusal = $this->refusal(fn () => $this->store(upload: $upload)->store($this->pdfFixture(), 'elsewhere/', [PrivateFileKind::Pdf], 1024));
+
+        $this->assertSame(PrivateFileRefusal::FolderNotClaimed, $refusal->reason);
+    }
+
+    public function test_a_malformed_folder_is_refused(): void
+    {
+        foreach (['transparency/documents', '/transparency/', '../x/', 'Transparency/', ''] as $folder) {
+            $this->assertSame(
+                PrivateFileRefusal::FolderNotClaimed,
+                $this->refusal(fn () => $this->store()->store($this->pdfFixture(), $folder, [PrivateFileKind::Pdf], 1024))->reason,
+                $folder,
+            );
+        }
+    }
+
+    public function test_a_folder_of_a_hidden_source_is_refused(): void
+    {
+        // Like the avatars: its files are never listed, so a private file there could never be released
+        $registry = $this->createStub(MediaSourceRegistryInterface::class);
+        $registry->method('claimingSource')->willReturn(new FakeMediaSource('transparency.documents', [self::FOLDER], hidden: true));
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+
+        $refusal = $this->refusal(fn () => $this->store(upload: $upload, registry: $registry)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024));
+
+        $this->assertSame(PrivateFileRefusal::FolderNotClaimed, $refusal->reason);
+    }
+
+    public function test_an_upload_kept_as_something_else_is_undone_as_cloudinary_described_it(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $upload->method('upload')->willReturnCallback(static fn (string $file, array $options): ApiResponse => new ApiResponse([
+            'public_id' => $options['public_id'],
+            'resource_type' => 'raw',
+            'type' => 'upload',
+            'secure_url' => 'https://res.cloudinary.com/test-cloud/raw/upload/v1/x',
+        ], []));
+        $destroyed = null;
+        $upload->expects($this->once())->method('destroy')->willReturnCallback(
+            static function (string $publicId, array $options) use (&$destroyed): ApiResponse {
+                $destroyed = [$publicId, $options];
+
+                return new ApiResponse(['result' => 'ok'], []);
+            },
+        );
+
+        try {
+            $this->store(upload: $upload)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('An answer for another delivery type must throw');
+        } catch (PrivateFileUnavailableException) {
+        }
+
+        $this->assertIsArray($destroyed);
+        $this->assertMatchesRegularExpression('#\Aguildforge/transparency/documents/[0-9a-f-]{36}\z#', $destroyed[0]);
+        $this->assertSame(['resource_type' => 'raw', 'type' => 'upload', 'invalidate' => true], $destroyed[1]);
+    }
+
+    public function test_an_undo_that_fails_leaves_a_warning_without_the_address(): void
+    {
+        $log = Log::spy();
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('upload')->willReturnCallback(static fn (string $file, array $options): ApiResponse => new ApiResponse([
+            'public_id' => $options['public_id'],
+            'resource_type' => 'image',
+            'type' => 'upload',
+            'secure_url' => 'https://res.cloudinary.com/test-cloud/image/upload/v1/leaked',
+        ], []));
+        $upload->method('destroy')->willThrowException(new RuntimeException('https://res.cloudinary.com/test-cloud/image/upload/v1/leaked'));
+
+        try {
+            $this->store(upload: $upload)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('An answer for another delivery type must throw');
+        } catch (PrivateFileUnavailableException) {
+        }
+
+        $log->shouldHaveReceived('warning')->withArgs(
+            static fn (string $message, array $context): bool => str_contains($message, 'could not be undone')
+                && str_starts_with((string) $context['path'], self::FOLDER)
+                && $context['exception'] === RuntimeException::class
+                && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'leaked'),
+        )->once();
+    }
+
+    public function test_a_registry_that_fails_refuses_the_folder(): void
+    {
+        $registry = $this->createStub(MediaSourceRegistryInterface::class);
+        $registry->method('claimingSource')->willThrowException(new RuntimeException('broken'));
+
+        $refusal = $this->refusal(fn () => $this->store(registry: $registry)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024));
+
+        $this->assertSame(PrivateFileRefusal::FolderNotClaimed, $refusal->reason);
+    }
+
+    public function test_storing_is_refused_while_impersonating(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+
+        $refusal = $this->refusal(fn () => $this->store(upload: $upload, impersonating: true)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024));
+
+        $this->assertSame(PrivateFileRefusal::Impersonating, $refusal->reason);
+    }
+
+    public function test_storing_without_a_prefix_is_refused(): void
+    {
+        $refusal = $this->refusal(fn () => $this->store(prefix: '')->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024));
+
+        $this->assertSame(PrivateFileRefusal::EmptyPrefix, $refusal->reason);
+    }
+
+    public function test_an_upload_that_fails_is_unavailable_without_its_cause(): void
+    {
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('upload')->willThrowException(new RuntimeException('api_key=secret'));
+
+        try {
+            $this->store(upload: $upload)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('A failed upload must throw');
+        } catch (PrivateFileUnavailableException $e) {
+            $this->assertNull($e->getPrevious());
+            $this->assertStringNotContainsString('secret', $e->getMessage());
+        }
+    }
+
+    public function test_an_answer_that_is_not_the_private_raw_file_asked_for_is_unavailable(): void
+    {
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('upload')->willReturnCallback(static fn (string $file, array $options): ApiResponse => new ApiResponse([
+            'public_id' => $options['public_id'],
+            'resource_type' => 'raw',
+            'type' => 'upload',
+        ], []));
+
+        $this->expectException(PrivateFileUnavailableException::class);
+
+        $this->store(upload: $upload)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+    }
+
+    public function test_open_reads_the_file_with_a_signed_address_that_expires_in_minutes(): void
+    {
+        Http::fake([self::DOWNLOAD_URL => Http::response('%PDF-1.4 bytes')]);
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->once())->method('privateDownloadUrl')
+            ->with(
+                'guildforge/transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e',
+                '',
+                $this->callback(static fn (array $options): bool => $options['resource_type'] === 'raw'
+                    && $options['type'] === 'private'
+                    && $options['expires_at'] > time()
+                    && $options['expires_at'] <= time() + PrivateFileRules::READ_URL_SECONDS),
+            )
+            ->willReturn(self::DOWNLOAD_URL);
+
+        $stream = $this->store(upload: $upload)->open('transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e');
+
+        $this->assertSame('%PDF-1.4 bytes', $stream->getContents());
+        Http::assertSent(static fn (Request $request): bool => $request->url() === self::DOWNLOAD_URL);
+    }
+
+    public function test_open_is_allowed_while_impersonating(): void
+    {
+        Http::fake([self::DOWNLOAD_URL => Http::response('bytes')]);
+
+        $stream = $this->store(upload: $this->downloading(), impersonating: true)->open('transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e');
+
+        $this->assertSame('bytes', (string) $stream);
+    }
+
+    public function test_a_failed_download_is_logged_without_the_signed_address(): void
+    {
+        Http::fake([self::DOWNLOAD_URL => Http::response('', 401, ['X-Cld-Error' => 'deny or ACL failure'])]);
+        $log = Log::spy();
+
+        try {
+            $this->store(upload: $this->downloading())->open('transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e');
+            $this->fail('A refused download must throw');
+        } catch (PrivateFileUnavailableException $e) {
+            $this->assertNull($e->getPrevious());
+            $this->assertStringNotContainsString('signature', $e->getMessage());
+        }
+
+        $log->shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => $context['status'] === 401
+            && $context['path'] === 'transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e'
+            && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'signature'))->once();
+    }
+
+    public function test_a_download_that_cannot_connect_never_carries_the_address(): void
+    {
+        Http::fake(static fn () => throw new RuntimeException('cURL error 28 for '.self::DOWNLOAD_URL));
+
+        try {
+            $this->store(upload: $this->downloading())->open('transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e');
+            $this->fail('A failed download must throw');
+        } catch (PrivateFileUnavailableException $e) {
+            $this->assertNull($e->getPrevious());
+            $this->assertStringNotContainsString('signature', $e->getMessage());
+        }
+    }
+
+    public function test_open_refuses_a_path_the_store_never_gives(): void
+    {
+        foreach (['transparency/documents/report.pdf', '../secrets/0f8fad5b-d9cb-469f-a165-70867728950e', 'https://res.cloudinary.com/x'] as $path) {
+            $this->assertSame(PrivateFileRefusal::InvalidPath, $this->refusal(fn () => $this->store()->open($path))->reason, $path);
+        }
+    }
+
+    public function test_release_queues_the_library_check_after_the_commit_as_a_private_raw_file(): void
+    {
+        Bus::fake();
+
+        $this->store()->release('transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e');
+
+        Bus::assertDispatched(ReleaseMediaFileJob::class, static fn (ReleaseMediaFileJob $job): bool => $job->afterCommit === true
+            && $job->fileId === 'transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e'
+            && $job->resourceType === 'raw'
+            && $job->deliveryType === MediaDeliveryType::Private->value);
+    }
+
+    public function test_release_is_refused_while_impersonating(): void
+    {
+        Bus::fake();
+
+        $this->assertSame(PrivateFileRefusal::Impersonating, $this->refusal(fn () => $this->store(impersonating: true)->release('transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e'))->reason);
+        Bus::assertNothingDispatched();
+    }
+
+    public function test_release_refuses_a_path_the_store_never_gives(): void
+    {
+        Bus::fake();
+
+        $this->assertSame(PrivateFileRefusal::InvalidPath, $this->refusal(fn () => $this->store()->release('events/2026/11/photo.jpg'))->reason);
+        Bus::assertNothingDispatched();
+    }
+
+    private function refusal(callable $call): PrivateFileRefusedException
+    {
+        try {
+            $call();
+        } catch (PrivateFileRefusedException $e) {
+            return $e;
+        }
+
+        $this->fail('The store should have refused');
+    }
+
+    private function acceptingUpload(): UploadApi
+    {
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('upload')->willReturnCallback(static fn (string $file, array $options): ApiResponse => new ApiResponse([
+            'public_id' => $options['public_id'],
+            'resource_type' => 'raw',
+            'type' => 'private',
+            'bytes' => 10,
+        ], []));
+
+        return $upload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer  merged into an answer for the public id asked for
+     */
+    private function answering(array $answer): UploadApi
+    {
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('upload')->willReturnCallback(static fn (string $file, array $options): ApiResponse => new ApiResponse([
+            'public_id' => $options['public_id'],
+            ...$answer,
+        ], []));
+
+        return $upload;
+    }
+
+    private function downloading(): UploadApi
+    {
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('privateDownloadUrl')->willReturn(self::DOWNLOAD_URL);
+
+        return $upload;
+    }
+
+    private function store(
+        ?UploadApi $upload = null,
+        bool $impersonating = false,
+        string $prefix = 'guildforge',
+        ?MediaSourceRegistryInterface $registry = null,
+    ): CloudinaryPrivateFileStore {
+        $cloudinary = $this->createStub(Cloudinary::class);
+        $cloudinary->method('uploadApi')->willReturn($upload ?? $this->acceptingUpload());
+
+        $impersonation = $this->createStub(ImpersonationContextInterface::class);
+        $impersonation->method('isActive')->willReturn($impersonating);
+
+        if (! $registry instanceof MediaSourceRegistryInterface) {
+            $registry = $this->createStub(MediaSourceRegistryInterface::class);
+            $source = new FakeMediaSource('transparency.documents', [self::FOLDER]);
+            $registry->method('claimingSource')->willReturnCallback(
+                static fn (MediaFileId $file): ?MediaUsageSourceInterface => str_starts_with($file->value, self::FOLDER) ? $source : null,
+            );
+        }
+
+        return new CloudinaryPrivateFileStore(
+            static fn (): Cloudinary => $cloudinary,
+            new CloudinaryMediaFileIdResolver($prefix),
+            $registry,
+            $impersonation,
+            $this->app->make(Factory::class),
+            new PrivateFileKindDetector,
+        );
+    }
+}

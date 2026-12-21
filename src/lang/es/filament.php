@@ -1367,6 +1367,11 @@ return [
             'tooltip' => 'La biblioteca no muestra esta imagen.',
             'notice' => 'La biblioteca no muestra esta imagen: su origen no la enseña aquí, no está al día o uno de sus usos la oculta. Su estado y el borrado no cambian.',
         ],
+        'private_file' => [
+            'alt' => 'Documento privado',
+            'tooltip' => 'Documento privado: solo se abre desde la página que lo publica.',
+            'notice' => 'Este fichero es privado: la biblioteca no lo muestra ni da su dirección, y solo se abre desde la página que lo publica. Su estado y el borrado no cambian.',
+        ],
         'uploaded_on' => ':origin · subido el :date',
         'select_unused' => 'Seleccionar los sin usar',
         'sort' => [

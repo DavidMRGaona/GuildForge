@@ -51,6 +51,8 @@ Putting a module's entries in the public calendar and in each person's personal 
 
 Drawing QR codes (SVG or PNG) for pages of the site is covered in [QR codes](./qr-codes.md).
 
+Keeping files only some people may read (minutes, accounts, receipts) in Cloudinary as private resources, checked by their bytes and handed over by the site itself, is covered in [Private files](./private-files.md): `PrivateFileStoreInterface` and `PrivateFileResponder`; never the Cloudinary SDK.
+
 Reading uploaded `.csv` and `.xlsx` files into rows of text (for imports) and writing `.xlsx` templates to download is covered in [Spreadsheets](./spreadsheets.md): `SpreadsheetReaderInterface` with the module's limits, `SpreadsheetWriterInterface` for the template; never openspout or league/csv directly.
 
 Letting the pages frame players of other services (a video, a post) is covered in [Content Security Policy](./content-security-policy.md): register the exact https origins for `frame-src`; without any, it stays `'self'`.

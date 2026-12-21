@@ -104,6 +104,7 @@ final readonly class MediaIndexWriter
             $byId[$asset->id->value] = [
                 'file_id' => $asset->id->value,
                 'resource_type' => $asset->resourceType,
+                'delivery_type' => $asset->deliveryType->value,
                 'folder' => $asset->id->folder(),
                 'format' => $asset->format,
                 'bytes' => $asset->bytes,
@@ -123,7 +124,7 @@ final readonly class MediaIndexWriter
             MediaFileModel::query()->upsert(
                 array_values($chunk),
                 ['file_id'],
-                ['resource_type', 'folder', 'format', 'bytes', 'width', 'height', 'uploaded_at', 'last_seen_at'],
+                ['resource_type', 'delivery_type', 'folder', 'format', 'bytes', 'width', 'height', 'uploaded_at', 'last_seen_at'],
             );
         }
 

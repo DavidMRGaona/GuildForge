@@ -9,6 +9,7 @@ use App\Application\Media\Services\MediaDeletionServiceInterface;
 use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaFileReleaserInterface;
 use App\Domain\Media\Enums\MediaDeletionRefusal;
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Infrastructure\Media\Jobs\ReleaseMediaFileJob;
 use App\Infrastructure\Media\Services\CloudinaryMediaFileIdResolver;
@@ -47,7 +48,7 @@ final class MediaFileReleaserTest extends TestCase
                 throw new RuntimeException('not used');
             }
 
-            public function releaseIfUnused(MediaFileId $id, string $resourceType, ?string $actorId): ?MediaDeletionRefusal
+            public function releaseIfUnused(MediaFileId $id, string $resourceType, ?string $actorId, MediaDeliveryType $deliveryType = MediaDeliveryType::Upload): ?MediaDeletionRefusal
             {
                 return $this->test->record($id->value, $resourceType, $actorId);
             }

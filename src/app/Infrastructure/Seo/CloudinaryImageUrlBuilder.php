@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Seo;
 
+use App\Domain\Media\Enums\MediaDeliveryType;
+
 /**
  * Server-side counterpart of resources/js/utils/cloudinary.ts, limited to the
  * presets link previews, the panel media library and the profile card need. Keep the public ID normalization in sync.
@@ -136,10 +138,14 @@ final readonly class CloudinaryImageUrlBuilder
     }
 
     /**
-     * The file as it was uploaded.
+     * The file as it was uploaded. Never for a private file (core#1015): only the private store reads those.
      */
-    public function mediaOriginal(string $fileId, string $resourceType = 'image'): ?string
+    public function mediaOriginal(string $fileId, string $resourceType = 'image', MediaDeliveryType $deliveryType = MediaDeliveryType::Upload): ?string
     {
+        if (! $deliveryType->isPublic()) {
+            return null;
+        }
+
         return $this->buildMedia($fileId, $resourceType, null);
     }
 

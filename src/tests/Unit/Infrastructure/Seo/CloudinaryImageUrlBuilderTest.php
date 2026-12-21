@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Infrastructure\Seo;
 
+use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Infrastructure\Seo\CloudinaryImageUrlBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -160,6 +161,8 @@ final class CloudinaryImageUrlBuilderTest extends TestCase
         $this->assertSame('https://res.cloudinary.com/demo/image/upload/site/site/a%20b%23c', $builder->mediaOriginal('site/a b#c'));
         $this->assertSame('https://res.cloudinary.com/demo/raw/upload/site/docs/a', $builder->mediaOriginal('docs/a', 'raw'));
         $this->assertNull($builder->mediaOriginal('docs/a', 'raw/../x'));
+        // A private file has no address to build (core#1015)
+        $this->assertNull($builder->mediaOriginal('docs/a', 'raw', MediaDeliveryType::Private));
         $this->assertNull((new CloudinaryImageUrlBuilder('', 'site'))->mediaThumbnail('events/a', 400));
     }
 

@@ -7,6 +7,7 @@ namespace Tests;
 use App\Application\Authorization\Services\PermissionSyncRunnerInterface;
 use App\Application\Media\Services\MediaCatalogInterface;
 use App\Application\Media\Services\MediaOriginalsInterface;
+use App\Application\PrivateFiles\Services\PrivateFileStoreInterface;
 use App\Application\Search\Services\SearchSyncRunnerInterface;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Testing\PendingCommand;
@@ -19,6 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Authorization\FakePermissionSyncRunner;
 use Tests\Support\Media\InMemoryMediaCatalog;
 use Tests\Support\Media\InMemoryMediaOriginals;
+use Tests\Support\PrivateFiles\InMemoryPrivateFileStore;
 use Tests\Support\Search\FakeSearchSyncRunner;
 
 abstract class TestCase extends BaseTestCase
@@ -57,6 +59,8 @@ abstract class TestCase extends BaseTestCase
         $mediaCatalog = new InMemoryMediaCatalog;
         $this->app->instance(MediaCatalogInterface::class, $mediaCatalog);
         $this->app->instance(MediaOriginalsInterface::class, new InMemoryMediaOriginals($mediaCatalog));
+        // The private file store calls Cloudinary too (core#1015)
+        $this->app->instance(PrivateFileStoreInterface::class, new InMemoryPrivateFileStore);
 
         // Override Inertia's assertInertia macro to preserve float types in JSON round-trip.
         // Inertia 3 omits encryptHistory and clearHistory when they are false.
