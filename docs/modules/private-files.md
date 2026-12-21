@@ -1,0 +1,123 @@
+# Private files
+
+Some files may only be read by some people: minutes, annual accounts, receipts. The core keeps them for modules in Cloudinary as **private** resources behind one contract, and hands them over itself: the browser never gets an address of the store, so a copied link is useless outside the site. Modules never call the Cloudinary SDK. For the rest of the module SDK, see the [module development guide](./README.md).
+
+Requirement: set `requires.core` in `module.json` to the core release that introduces the contract (the one with core#1015). An older core has no binding for it.
+
+## How it works
+
+- A file is stored as a `raw` resource with the `private` delivery type, under `<prefix>/<folder><uuid>`. The id is random and the original name is not kept. An address without Cloudinary's signature answers 401.
+- The site reads a file on the server through Cloudinary's download API, with an address signed for five minutes (`PrivateFileRules::READ_URL_SECONDS`), and streams it to the browser. Cloudinary's block on delivering PDF and ZIP files («Allow delivery of PDF and ZIP files», off on free accounts) does not affect that address, so no setting needs changing.
+- The kind is read from the file's bytes, never from its name or the type the browser claims: PDF, `.xlsx` (never a macro-enabled workbook nor one carrying a macro project), `.ods` (without Basic or script folders) and CSV (text in UTF-8 or Windows-1252). Each module says which kinds it takes.
+- A module sets its own maximum per call, at most 10 MB (`PrivateFileRules::MAX_BYTES`, the upload limit of Cloudinary's free plan). The size is checked before anything is sent.
+- Every file goes under a folder a media source of the module claims, like any other upload ([Media sources](./media-sources.md)). The media library lists and keeps private files, names them «Documento privado» and never shows a preview, «Abrir original» or «Copiar URL» for them, whatever the source declares. They are deleted like any other file: only when no source uses them.
+- Storing and releasing are refused while impersonating, in both modes (Cloudinary is outside the rolled back transaction). Reading is allowed: it changes nothing.
+
+## Storing a file
+
+Resolve `App\Application\PrivateFiles\Services\PrivateFileStoreInterface` and call `store()` with a local path, the folder, the kinds you take and your maximum:
+
+```php
+use App\Application\PrivateFiles\Services\PrivateFileStoreInterface;
+use App\Domain\PrivateFiles\Exceptions\PrivateFileRefusedException;
+use App\Domain\PrivateFiles\Exceptions\PrivateFileUnavailableException;
+use App\Domain\PrivateFiles\PrivateFileKind;
+use Illuminate\Validation\ValidationException;
+
+try {
+    $stored = app(PrivateFileStoreInterface::class)->store(
+        $upload->getRealPath(),
+        'transparency/documents/',
+        [PrivateFileKind::Pdf, PrivateFileKind::Xlsx, PrivateFileKind::Ods, PrivateFileKind::Csv],
+        10 * 1024 * 1024,
+    );
+} catch (PrivateFileRefusedException $exception) {
+    // $exception->reason is a PrivateFileRefusal; userMessage() is translated
+    throw ValidationException::withMessages(['file' => $exception->userMessage()]);
+}
+
+$document->file_path = $stored->path;        // transparency/documents/<uuid>
+$document->file_kind = $stored->kind->value; // pdf, xlsx, ods or csv
+$document->file_bytes = $stored->bytes;
+```
+
+Keep the path and the kind with the record: the path opens or releases the file, the kind answers its download. `PrivateFileUnavailableException` means Cloudinary could not be reached or did not take the file: tell the person to try again later.
+
+| Refusal (`PrivateFileRefusal`) | When |
+|--------------------------------|------|
+| `TooLarge` | The file is larger than your maximum (`maxBytes` on the exception) |
+| `KindNotAccepted` | The bytes are none of your kinds (`accepted` on the exception) |
+| `Unreadable` | The file is empty or cannot be read |
+| `FolderNotClaimed` | The folder is malformed (lower-case segments, trailing slash) or no media source claims it; any doubt refuses it |
+| `InvalidPath` | `open()` or `release()` got a path the store never gives |
+| `EmptyPrefix` | The site has no storage prefix |
+| `Impersonating` | A write or a release while impersonating |
+
+An empty list of kinds, or a maximum below 1 byte or above 10 MB, is a programming error (`InvalidArgumentException`).
+
+To show the error on the field before saving, add `App\Http\Rules\AcceptedPrivateFile` to the field's rules with the same kinds and maximum; the store checks again whatever the form says:
+
+```php
+use App\Http\Rules\AcceptedPrivateFile;
+
+FileUpload::make('file')
+    ->rules([new AcceptedPrivateFile([PrivateFileKind::Pdf, PrivateFileKind::Xlsx], 10 * 1024 * 1024)])
+    ->maxSize(10 * 1024)
+    ->storeFiles(false); // the local temporary file is handed to the store, never to a public disk
+```
+
+## Serving a file
+
+Decide first who may read the file, with the module's own rules, and answer the same 404 for a record that does not exist, a draft or a malformed id. Then hand the file over with `App\Http\Responses\PrivateFileResponder`:
+
+```php
+use App\Domain\PrivateFiles\Exceptions\PrivateFileRefusedException;
+use App\Domain\PrivateFiles\Exceptions\PrivateFileUnavailableException;
+use App\Domain\PrivateFiles\PrivateFileKind;
+use App\Http\Responses\PrivateFileResponder;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+public function download(string $id, PrivateFileResponder $responder): StreamedResponse
+{
+    $document = $this->documents->findPublished($id) ?? abort(404);
+    abort_unless($this->membership->isAssociationMember(auth()->user()), 404);
+
+    try {
+        return $responder->respond($document->file_path, PrivateFileKind::from($document->file_kind), $document->title);
+    } catch (PrivateFileRefusedException|PrivateFileUnavailableException) {
+        abort(503);
+    }
+}
+```
+
+The answer carries the kind's `Content-Type`, `inline` for a PDF and `attachment` for spreadsheets, a file name built from the title (control, format and bidi characters and path separators dropped, cut to 120 characters, with an ASCII fallback), `Cache-Control: no-store, private`, `X-Robots-Tag: noindex, nofollow` and `X-Content-Type-Options: nosniff`. The file is opened before the answer starts, so a store failure throws in your controller. A refusal from Cloudinary is logged with the path, the status and Cloudinary's reason, never with the signed address.
+
+Put the route in the `web` group with `auth` (so the email verification setting applies) and `KeepOutOfSearchEngines`, and consider a per-account limit with `ThrottleWhereListed`.
+
+If you need the bytes without an answer, `open($path)` returns a PSR-7 stream.
+
+## Releasing a file
+
+When a record no longer names its file (deleted, or given another one), call `release()` inside the transaction that changes the record:
+
+```php
+DB::transaction(function () use ($document, $store): void {
+    $path = $document->file_path;
+    $document->delete();
+    $store->release($path);
+});
+```
+
+Once the transaction commits, the core deletes the file if no media source uses it any more, as the media library would; any doubt keeps it, and it then shows as unused in the library. A replaced file goes the same way: store the new one first, save the record, then release the old path.
+
+## The media source
+
+Register a source for the folder, as for any other upload ([Media sources](./media-sources.md)). Report the stored path as it is (`transparency/documents/<uuid>`) and count soft-deleted records. Do not implement `ShowsMediaPreviews`: a private file never shows, but leaving it out keeps the module's other files hidden too. `EloquentColumnMediaSource` fits a column that holds the path.
+
+## Tests
+
+`Tests\TestCase` binds `Tests\Support\PrivateFiles\InMemoryPrivateFileStore` for every test, so no test reaches Cloudinary. It refuses like the real store (size, kind read from the bytes by the real detector, malformed folders and paths, `$impersonating`), keeps the files in `$files`, the released paths in `$released`, and `$unavailable` makes every call fail. `put()` adds a file as if stored earlier. Pass a list of folders to the constructor to refuse the others, as an unclaimed folder would be.
+
+`Tests\Support\PrivateFiles\PrivateFileFixtures` writes small files of every kind (`pdfFixture()`, `xlsxFixture()`, `odsFixture()`, `fixture()` for CSV or anything else) and deletes them in `removePrivateFileFixtures()`.
+
+`InMemoryMediaCatalog::addPrivate()` adds a private file to the media catalog double.
