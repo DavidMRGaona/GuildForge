@@ -33,6 +33,7 @@ use App\Application\Modules\Services\ModulePanelScriptsInterface;
 use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
+use App\Application\Payments\Services\PaymentSourceRegistryInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileSectionRegistryInterface;
@@ -182,6 +183,9 @@ final class ModuleLoader
 
         // Register activity sources from the provider
         $this->registerProviderActivitySources($provider, $module->name()->value);
+
+        // Register payment sources from the provider
+        $this->registerProviderPaymentSources($provider, $module->name()->value);
         $this->registerProviderUsageFilters($provider, $module->name()->value);
 
         // Register publication sources from the provider
@@ -622,6 +626,22 @@ final class ModuleLoader
 
         if ($this->app->bound(ActivitySourceRegistryInterface::class)) {
             $this->app->make(ActivitySourceRegistryInterface::class)->registerMany($sources, $moduleName);
+        }
+    }
+
+    /**
+     * Register payment sources from a module provider (core#1024).
+     */
+    private function registerProviderPaymentSources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        $sources = $provider->registerPaymentSources();
+
+        if ($sources === []) {
+            return;
+        }
+
+        if ($this->app->bound(PaymentSourceRegistryInterface::class)) {
+            $this->app->make(PaymentSourceRegistryInterface::class)->registerMany($sources, $moduleName);
         }
     }
 
