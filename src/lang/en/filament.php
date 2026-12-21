@@ -637,7 +637,7 @@ return [
         ],
         'fields' => [
             'enabled' => 'On',
-            'enabled_help' => 'Off, this data is kept without a limit.',
+            'enabled_help' => 'If you switch it off, this data is kept without a limit.',
             'amount' => 'Period',
             'bounds' => 'By default, :default. Between :minimum and :maximum.',
         ],
@@ -664,6 +664,7 @@ return [
             'confirmation' => 'I understand this data will be kept without a limit and I take responsibility for it',
             'submit' => 'Switch off and save',
         ],
+        'nothing_to_save' => 'There are no changes to save',
         'saved' => 'Periods saved',
         'not_accepted' => 'No period was switched off: the responsibility must be accepted in the dialog.',
         'changed_meanwhile' => '«:period» changed while you had the page open and nothing was saved. Check its current value and save again.',

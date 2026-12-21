@@ -177,6 +177,8 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             ->modalIcon('heroicon-o-exclamation-triangle')
             ->modalIconColor('danger')
             ->modalSubmitActionLabel(__('filament.privacy_settings.disable.submit'))
+            // Red in the dialog only: the page's own button keeps its colour
+            ->modalSubmitAction(static fn (Action $action): Action => $action->color('danger'))
             ->schema(fn (): array => $this->periodsBeingSwitchedOff() === [] ? [] : [
                 Checkbox::make('confirmation')
                     ->label(__('filament.privacy_settings.disable.confirmation'))
@@ -206,6 +208,15 @@ final class PrivacySettings extends Page implements HasForms, HasTable
         }
 
         [$settings, $expected] = $this->changesFrom($this->form->getState());
+
+        if ($settings === []) {
+            Notification::make()
+                ->title(__('filament.privacy_settings.nothing_to_save'))
+                ->info()
+                ->send();
+
+            return;
+        }
 
         try {
             $service->save($settings, (string) Auth::id(), $disablingAccepted, $expected);

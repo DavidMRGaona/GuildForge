@@ -1551,7 +1551,7 @@ return [
         ],
         'fields' => [
             'enabled' => 'Activo',
-            'enabled_help' => 'Desactivado, estos datos se guardan sin plazo.',
+            'enabled_help' => 'Si lo desactivas, estos datos se guardan sin plazo.',
             'amount' => 'Plazo',
             'bounds' => 'Por defecto, :default. Entre :minimum y :maximum.',
         ],
@@ -1578,6 +1578,7 @@ return [
             'confirmation' => 'Entiendo que estos datos se guardarán sin plazo y asumo la responsabilidad',
             'submit' => 'Desactivar y guardar',
         ],
+        'nothing_to_save' => 'No hay cambios que guardar',
         'saved' => 'Plazos guardados',
         'not_accepted' => 'No se ha desactivado ningún plazo: hay que aceptar la responsabilidad en el diálogo.',
         'changed_meanwhile' => '«:period» ha cambiado mientras tenías la página abierta y no se ha guardado nada. Revisa el valor actual y vuelve a guardar.',

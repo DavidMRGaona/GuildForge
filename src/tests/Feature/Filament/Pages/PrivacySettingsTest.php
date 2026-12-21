@@ -15,6 +15,7 @@ use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Pages\Settings\PrivacySettings;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Privacy\RetentionSettingsStore;
 use Filament\Actions\Action;
@@ -25,6 +26,7 @@ use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use RuntimeException;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\TestCase;
 
@@ -194,6 +196,29 @@ final class PrivacySettingsTest extends TestCase
             ->assertActionHidden('save');
 
         $this->assertSame('not json', app(SettingsServiceInterface::class)->getStored(RetentionSettingsStore::SETTING_KEY));
+    }
+
+    public function test_a_failing_database_is_said_and_leaves_nothing_to_save(): void
+    {
+        // Only the periods' own read fails: dropping the table would abort the whole transaction on PostgreSQL
+        $settings = $this->createStub(SettingsServiceInterface::class);
+        $settings->method('getStored')->willThrowException(new RuntimeException('SQLSTATE[08006] connection lost'));
+        $this->app->when(RetentionSettingsStore::class)->needs(SettingsServiceInterface::class)->give(static fn (): SettingsServiceInterface => $settings);
+
+        $this->page()
+            ->assertSee(__('filament.privacy_settings.unreadable.heading'))
+            ->assertDontSee(__('filament.privacy_settings.periods.deletion_grace.description'))
+            ->assertActionHidden('save');
+    }
+
+    public function test_saving_without_changes_writes_nothing_and_says_so(): void
+    {
+        $this->page()
+            ->callAction('save')
+            ->assertNotified(__('filament.privacy_settings.nothing_to_save'));
+
+        $this->assertFalse(SettingModel::query()->where('key', RetentionSettingsStore::SETTING_KEY)->exists());
+        $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
     }
 
     public function test_a_page_opened_before_another_change_never_undoes_it(): void
