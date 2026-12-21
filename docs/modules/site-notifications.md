@@ -38,6 +38,7 @@ public function registerMailCategories(): array
 
 - Every category is mail only unless it says `site: true` (`mail` defaults to `true`, `site` to `false`), so nothing changes for categories declared before core#491.
 - A category needs at least one channel, and the daily digest (`digestible: true`) needs mail: otherwise the registry throws `InvalidMailCategoryException` (in local and testing; elsewhere the category is skipped with a warning).
+- To tell everybody in the bell and mail only whoever asks for it, keep the mail and add `mailOffByDefault: true` (core ≥ the release with #1071): see [Mail off by default](./mail-categories.md#mail-off-by-default).
 - A **mandatory** category with `site: true` is always shown on the site too, with the same padlock and reason in the profile.
 - `audience` works as for mail: it only decides who sees the category in their profile.
 

@@ -57,6 +57,8 @@ final class FilterMailByPreferences
             return null;
         }
 
+        $category = null;
+
         try {
             $category = $this->categories->forNotification($event->notification);
 
@@ -72,13 +74,18 @@ final class FilterMailByPreferences
                 return false;
             }
         } catch (Throwable $exception) {
-            Log::warning('Could not check the mail preferences; the mail is sent.', [
-                'notification' => $event->notification::class,
-                'user_id' => $event->notifiable->id,
-                'exception' => $exception,
-            ]);
+            // Mail off by default only goes to whoever asked for it: without an answer, to nobody (core#1071)
+            $heldBack = $category instanceof MailCategoryDTO && $category->mailOffByDefault;
 
-            return null;
+            Log::warning($heldBack
+                ? 'Could not check the mail preferences; the mail, off by default, is not sent.'
+                : 'Could not check the mail preferences; the mail is sent.', [
+                    'notification' => $event->notification::class,
+                    'user_id' => $event->notifiable->id,
+                    'exception' => $exception,
+                ]);
+
+            return $heldBack ? false : null;
         }
 
         // Only what every rule let through may wait for the digest: paused or muted mail is dropped

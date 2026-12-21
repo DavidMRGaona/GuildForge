@@ -243,6 +243,55 @@ final class MailCategoryOptOutStatisticsTest extends TestCase
         $this->assertSame(1, $this->row('test.moderation')->inDigest);
     }
 
+    public function test_a_category_off_by_default_counts_who_turned_it_on(): void
+    {
+        $this->registerNews();
+        $this->registry->registerMany([
+            MailCategoryDTO::optional(
+                key: 'test.documents',
+                section: 'Pruebas',
+                label: 'Documentos',
+                description: 'Documentos de prueba',
+                digestible: true,
+                mailOffByDefault: true,
+            ),
+            MailCategoryDTO::optional(
+                key: 'test.board',
+                section: 'Pruebas',
+                label: 'Junta',
+                description: 'Junta de prueba',
+                audience: static fn (object $user): bool => $user instanceof UserModel && $user->name === 'Board',
+                digestible: true,
+                mailOffByDefault: true,
+            ),
+        ], 'test');
+        $board = UserModel::factory()->create(['name' => 'Board']);
+        $other = UserModel::factory()->create(['name' => 'Someone']);
+        $left = UserModel::factory()->create(['name' => 'Board']);
+        UserModel::factory()->create(['name' => 'Board']);
+        $anonymized = UserModel::factory()->create(['anonymized_at' => now()]);
+        foreach (['test.documents', 'test.board'] as $category) {
+            $this->optIn($board, $category);
+            $this->digest($other, $category);
+            $this->optOut($left, $category);
+            $this->optIn($anonymized, $category);
+        }
+
+        $documents = $this->row('test.documents');
+        $this->assertSame([2, 1, 4, 1], [$documents->optedIn, $documents->optedOut, $documents->eligible, $documents->inDigest]);
+        $audience = $this->row('test.board');
+        $this->assertSame([1, 1, 3, 0], [$audience->optedIn, $audience->optedOut, $audience->eligible, $audience->inDigest]);
+        $this->assertNull($this->row('test.news')->optedIn);
+    }
+
+    private function optIn(UserModel $user, string $category): void
+    {
+        DB::table('user_mail_preferences')->insert([
+            'id' => (string) Str::uuid(), 'user_id' => $user->id,
+            'category' => $category, 'enabled' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     private function digest(UserModel $user, string $category): void
     {
         DB::table('user_mail_preferences')->insert([

@@ -10,10 +10,11 @@ use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\Mail\Services\MailDigestServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Mail\Enums\MailDelivery;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
-use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Mail\Digest\Jobs\SendMailDigestJob;
+use App\Infrastructure\Mail\Preferences\EffectiveMailDelivery;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
@@ -37,7 +38,7 @@ final readonly class MailDigestService implements MailDigestServiceInterface
     public const int KEEP_DAYS = 7;
 
     public function __construct(
-        private MailPreferenceRepositoryInterface $preferences,
+        private EffectiveMailDelivery $deliveries,
         private MailDigestItemRepositoryInterface $items,
         private SettingsServiceInterface $settings,
         private TimezoneServiceInterface $timezone,
@@ -49,9 +50,7 @@ final readonly class MailDigestService implements MailDigestServiceInterface
             return false;
         }
 
-        $userId = UserId::fromString($user->id);
-
-        if (! in_array($category->key, $this->preferences->digestFor($userId), true)) {
+        if ($this->deliveries->forUser($user, $category) !== MailDelivery::Digest) {
             return false;
         }
 
@@ -61,7 +60,7 @@ final readonly class MailDigestService implements MailDigestServiceInterface
             return false;
         }
 
-        $this->items->add($userId, $category->key, $line->text, $line->url, $subject?->type, $subject?->id, $line->actorId);
+        $this->items->add(UserId::fromString($user->id), $category->key, $line->text, $line->url, $subject?->type, $subject?->id, $line->actorId);
 
         return true;
     }

@@ -78,6 +78,28 @@ final class MailOptOutWidgetTest extends TestCase
             ->assertTableColumnStateSet('in_digest', null, 'test.news');
     }
 
+    public function test_a_category_off_by_default_says_so_and_how_many_receive_it(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $this->app->make(MailCategoryRegistryInterface::class)->register(MailCategoryDTO::optional(
+            key: 'test.documents',
+            section: 'Sección de prueba',
+            label: 'Documentos de prueba',
+            description: 'Documentos',
+            mailOffByDefault: true,
+        ), 'test');
+        foreach (UserModel::factory()->count(2)->create() as $person) {
+            DB::table('user_mail_preferences')->insert([
+                'id' => (string) Str::uuid(), 'user_id' => $person->id, 'category' => 'test.documents',
+                'enabled' => true, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        Livewire::test(MailOptOutWidget::class)
+            ->assertTableColumnHasDescription('label', 'Apagada por defecto: la reciben 2 cuentas', 'test.documents')
+            ->assertTableColumnDoesNotHaveDescription('label', 'Apagada por defecto: no la recibe ninguna cuenta', 'test.news');
+    }
+
     public function test_it_reads_the_report_once_per_render(): void
     {
         $this->actingAs(UserModel::factory()->admin()->create());

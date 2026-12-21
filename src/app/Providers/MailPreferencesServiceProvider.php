@@ -23,6 +23,7 @@ use App\Infrastructure\Mail\Digest\MailDigestService;
 use App\Infrastructure\Mail\Footer\CurrentMailFooter;
 use App\Infrastructure\Mail\Listeners\FilterMailByPreferences;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
+use App\Infrastructure\Mail\Preferences\EffectiveMailDelivery;
 use App\Infrastructure\Mail\Preferences\MailCategoryOptOutStatistics;
 use App\Infrastructure\Mail\Preferences\MailCategoryRegistry;
 use App\Infrastructure\Mail\Preferences\MailPauseService;
@@ -72,6 +73,7 @@ final class MailPreferencesServiceProvider extends ServiceProvider
         $this->app->bind(MailPreferenceServiceInterface::class, fn (Application $app): MailPreferenceService => new MailPreferenceService(
             $app->make(MailCategoryRegistryInterface::class),
             $app->make(MailPreferenceRepositoryInterface::class),
+            $app->make(EffectiveMailDelivery::class),
             $app->tagged(MailDeliveryRuleInterface::TAG),
             $app->make(SiteNotificationPreferenceRepositoryInterface::class),
             $app->make(WebPushPreferenceRepositoryInterface::class),

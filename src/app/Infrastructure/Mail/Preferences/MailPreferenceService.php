@@ -30,6 +30,7 @@ final readonly class MailPreferenceService implements MailPreferenceServiceInter
     public function __construct(
         private MailCategoryRegistryInterface $categories,
         private MailPreferenceRepositoryInterface $preferences,
+        private EffectiveMailDelivery $deliveries,
         private iterable $rules,
         private SiteNotificationPreferenceRepositoryInterface $sitePreferences,
         private WebPushPreferenceRepositoryInterface $pushPreferences,
@@ -42,8 +43,7 @@ final readonly class MailPreferenceService implements MailPreferenceServiceInter
         }
 
         $userId = UserId::fromString($user->id);
-        $disabled = $this->preferences->disabledFor($userId);
-        $digest = $this->preferences->digestFor($userId);
+        $choices = $this->deliveries->choicesOf($user);
         $siteDisabled = $this->sitePreferences->disabledFor($userId);
         $pushEnabled = $this->pushPreferences->enabledFor($userId);
 
@@ -60,7 +60,7 @@ final readonly class MailPreferenceService implements MailPreferenceServiceInter
                 $icons[$category->section] = $category->icon;
             }
 
-            $delivery = $this->deliveryOf($category, $disabled, $digest);
+            $delivery = $this->deliveries->decide($category, $choices);
 
             $sections[$category->section][] = new MailPreferenceDTO(
                 key: $category->key,
@@ -140,39 +140,25 @@ final readonly class MailPreferenceService implements MailPreferenceServiceInter
                     return false;
                 }
             } catch (Throwable $exception) {
-                // Missing a cancellation is worse than one reminder too many
-                Log::warning('A mail delivery rule failed; the mail is sent.', [
+                // Missing a cancellation is worse than one reminder too many, except where mail
+                // only goes to whoever asked for it (core#1071)
+                $message = $category->mailOffByDefault
+                    ? 'A mail delivery rule failed; the mail, off by default, is not sent.'
+                    : 'A mail delivery rule failed; the mail is sent.';
+                Log::warning($message, [
                     'rule' => $rule::class,
                     'category' => $category->key,
                     'user_id' => $user->id,
                     'exception' => $exception,
                 ]);
+
+                if ($category->mailOffByDefault) {
+                    return false;
+                }
             }
         }
 
         return true;
-    }
-
-    /**
-     * A digest choice stored for a category that is no longer digestible counts as «at once»,
-     * as the delivery itself does.
-     *
-     * @param  list<string>  $disabled
-     * @param  list<string>  $digest
-     */
-    private function deliveryOf(MailCategoryDTO $category, array $disabled, array $digest): MailDelivery
-    {
-        if ($category->isMandatory()) {
-            return MailDelivery::Immediate;
-        }
-
-        if (in_array($category->key, $disabled, true)) {
-            return MailDelivery::None;
-        }
-
-        return $this->offersDigest($category) && in_array($category->key, $digest, true)
-            ? MailDelivery::Digest
-            : MailDelivery::Immediate;
     }
 
     private function offersDigest(MailCategoryDTO $category): bool

@@ -12,6 +12,7 @@ Group the module's mail into a few categories under one section, the module's vi
 
 - **Mandatory**: the mail confirms something the person did, changes their plans or asks them to act (a sign-up confirmation, a cancellation, a request to approve). It is always sent.
 - **Optional**: everything else (reminders, news, notices about other people). It is on until the person turns it off.
+- **Off by default** (optional only): notices of little urgency that the bell already gives everybody. Its mail only goes to whoever turns it on in their profile (see [Mail off by default](#mail-off-by-default)).
 - **Digestible** (optional only): notices that come in bursts and can wait a day, such as «someone joined your table». The person can get them as a daily digest instead (see [Daily digest](#daily-digest)).
 
 The module's own global switches (settings the administrators set for the whole site) still decide first: a personal preference only ever means receiving less, never more.
@@ -59,6 +60,7 @@ public function registerMailCategories(): array
 - `icon` (optional, `optional()` and `mandatory()`) is the Lucide icon name, in kebab case, of the section's card in the profile; the first category of a section that declares one decides. The profile knows a closed list (`mailSectionIconMap` in `resources/js/utils/icons.ts`: `bell`, `book-open`, `building-2`, `calendar-check`, `calendar-days`, `circle-user-round`, `clipboard-list`, `credit-card`, `dices`, `handshake`, `heart`, `id-card`, `mail`, `megaphone`, `map-pin`, `newspaper`, `settings-2`, `shield-check`, `swords`, `ticket`, `trophy`, `users`) and uses a generic mail icon for a missing or unknown name; a name that is not kebab case throws `InvalidMailCategoryException` like the other invalid values. Needs a core with the field: declare the minimum version in the module.
 - `digestible: true` (on `optional()` only; `mandatory()` has no such parameter) offers the daily digest for the category.
 - `pushSuggested: true` (with `site: true`, core ≥ the release with #804) marks the category as worth receiving as a push notification: a mention, a reply, something waiting for the person. The profile shows «Sugerido» next to its switch and offers «Activar las sugeridas». It never turns push on for anybody: every category is off until the person chooses it. Without `site`, it throws `InvalidMailCategoryException`. `mandatory()` has no such parameter: a mandatory category is never pushed.
+- `mailOffByDefault: true` (on `optional()` only; `mandatory()` has no such parameter; core ≥ the release with #1071) sends the mail of the category only to whoever turned it on. See [Mail off by default](#mail-off-by-default).
 - `audience` only decides who sees the category in their profile. It never decides whether a mail goes out, and if it throws, the category is hidden. Without it, everyone sees the category.
 - The core loads the categories of enabled modules only. A key without the module's prefix, a malformed key or a mandatory category without a reason throws `InvalidMailCategoryException` in local and testing (module CI included); in production the category is skipped with a warning.
 
@@ -188,6 +190,32 @@ What the core does with it:
 
 Never read `user_mail_digest_items` or the `digest` column of `user_mail_preferences` directly: `MailPreferenceServiceInterface::sectionsFor()` says how each category is received (`delivery`: `immediate`, `digest` or `none`; `enabled` is false only for `none`) and `MailDigestServiceInterface` keeps and sends the notices.
 
+## Mail off by default
+
+Some notices are worth a line in the bell for everybody and a mail only for the few who ask for it («se ha publicado un documento»). Declare the category with `mailOffByDefault: true`:
+
+```php
+MailCategoryDTO::optional(
+    key: 'my-module.documents',
+    section: 'my-module::mail.categories.section',
+    label: 'my-module::mail.categories.documents.label',
+    description: 'my-module::mail.categories.documents.description',
+    digestible: true,
+    site: true,
+    mailOffByDefault: true,
+),
+```
+
+- **Without a choice** the mail is not sent, nor kept for the daily digest. The profile shows the category off by mail, and the person can turn it on (at once or, when it is digestible, as a daily digest).
+- **With a choice** the choice decides, as in any other category: turning it on is stored like turning it off, so it holds whatever the default is, and the unsubscribe link of the mail turns it off again.
+- **The bell and push do not change**: `site: true` still shows the notice to everybody until they turn it off there, and push stays off until chosen. The notification keeps `mail` in its `via()`; the core decides who gets it.
+- **It fails closed**, unlike the other categories: when the preferences cannot be read, or any delivery rule fails, the mail is not sent (one warning in the log).
+- It needs mail: with `mail: false` the registry throws `InvalidMailCategoryException` (in local and testing; elsewhere the category is skipped with a warning).
+- Adding it to a category that already exists stops its mail for everybody who never touched that switch; only people with a stored choice keep it.
+- An older core does not know the parameter and fails when the module declares its categories: set `requires.core` to the release with core#1071.
+
+As in every category, a notification sent to a bare address (`Notification::route('mail', …)`) is not filtered: notify the account.
+
 ## Values people wrote in the lines
 
 Lines and greeting are Markdown. Write the values a person wrote (names, titles, places, reasons) with `LiteralMailLine`, so they never open a link or format the mail, and the plain text part shows them without backslashes: see [Values written by people in the fixed lines](./editable-mails.md#values-written-by-people-in-the-fixed-lines).
@@ -208,11 +236,11 @@ When a notification is about to go out by mail to an account, the core:
 
 1. Sends nothing to an anonymized account.
 2. Sends mail of a mandatory category always.
-3. Holds back mail of an optional category the person turned off, while their optional mail is paused, or about a thing they muted.
+3. Holds back mail of an optional category the person turned off (or never turned on, when its mail is off by default), while their optional mail is paused, or about a thing they muted.
 4. Keeps what is left of a digestible category for the daily digest, when the person chose it (core#333).
-5. Sends the mail if the preferences cannot be read: missing a cancellation is worse than one reminder too many.
+5. Sends the mail if the preferences cannot be read: missing a cancellation is worse than one reminder too many. A category whose mail is off by default is the exception: it is not sent (core#1071).
 
-Each reason to hold optional mail back is a `MailDeliveryRuleInterface` tagged `mail.delivery_rules`: `allows($user, $category, $subject)`, where `$subject` is the `MailSubjectDTO` of the notification or `null`. Mandatory categories never reach the rules, and a rule that throws lets the mail through.
+Each reason to hold optional mail back is a `MailDeliveryRuleInterface` tagged `mail.delivery_rules`: `allows($user, $category, $subject)`, where `$subject` is the `MailSubjectDTO` of the notification or `null`. Mandatory categories never reach the rules, and a rule that throws lets the mail through, except in a category whose mail is off by default.
 
 The check runs when the mail is delivered, inside the queue worker for queued notifications, so a choice made while the mail was waiting counts.
 
@@ -252,5 +280,6 @@ The profile has a **Avisos** tab (`/perfil?tab=mail`, id `mail`, exported as `MA
 
 - «Can receive it» is the active accounts: neither anonymized nor deactivated, which count nowhere. A category without `audience` costs two grouped counts.
 - With an `audience`, the closure runs on the active accounts in chunks of 500 and the result is cached for 10 minutes; someone who turned the category off and no longer sees it is not counted. A closure that throws counts nobody for that account.
+- A category whose mail is off by default (core#1071) also says so under its name, with how many accounts turned it on (`MailCategoryOptOutDTO::$optedIn`, null for the others): «Bajas» still counts only who turned it off, never who did not choose.
 - Mandatory categories are not listed, and neither are choices stored for categories that are no longer registered (a disabled module).
 

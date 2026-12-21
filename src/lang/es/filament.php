@@ -434,6 +434,7 @@ return [
             'in_digest' => 'En resumen diario',
         ],
         'empty' => 'No hay categorías de correo optativas',
+        'off_by_default' => '{0} Apagada por defecto: no la recibe ninguna cuenta|{1} Apagada por defecto: la recibe :count cuenta|[2,*] Apagada por defecto: la reciben :count cuentas',
     ],
     'mail_statistics' => [
         'title' => 'Estadísticas de correo',

@@ -8,19 +8,16 @@ use App\Domain\Mail\Enums\MailDelivery;
 use App\Domain\ValueObjects\UserId;
 
 /**
- * Each person's choice per mail category. A category without a row is enabled and sent at once.
+ * Each person's choice per mail category. A category without a row has no choice: what that
+ * means is up to the category (sent at once, or not at all when its mail is off by default,
+ * core#1071), never to this repository.
  */
 interface MailPreferenceRepositoryInterface
 {
     /**
-     * @return list<string> Keys of the categories the person turned off.
+     * @return array<string, MailDelivery> What the person chose, by category key; a category they never chose is not there.
      */
-    public function disabledFor(UserId $userId): array;
-
-    /**
-     * @return list<string> Keys of the categories the person receives as a daily digest (core#333).
-     */
-    public function digestFor(UserId $userId): array;
+    public function choicesFor(UserId $userId): array;
 
     /**
      * Save the given categories, leaving the others as they are. A boolean is the switch:

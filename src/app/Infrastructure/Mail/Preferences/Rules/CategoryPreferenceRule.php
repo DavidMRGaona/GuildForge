@@ -7,25 +7,22 @@ namespace App\Infrastructure\Mail\Preferences\Rules;
 use App\Application\Mail\Contracts\MailDeliveryRuleInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\DTOs\MailSubjectDTO;
-use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
-use App\Domain\ValueObjects\UserId;
+use App\Domain\Mail\Enums\MailDelivery;
+use App\Infrastructure\Mail\Preferences\EffectiveMailDelivery;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 
 /**
- * Holds back an optional mail whose category the person turned off.
+ * Holds back an optional mail whose category the person turned off, or never turned on when its
+ * mail is off by default (core#1071).
  */
 final readonly class CategoryPreferenceRule implements MailDeliveryRuleInterface
 {
     public function __construct(
-        private MailPreferenceRepositoryInterface $preferences,
+        private EffectiveMailDelivery $deliveries,
     ) {}
 
     public function allows(object $user, MailCategoryDTO $category, ?MailSubjectDTO $subject = null): bool
     {
-        if (! $user instanceof UserModel) {
-            return true;
-        }
-
-        return ! in_array($category->key, $this->preferences->disabledFor(UserId::fromString($user->id)), true);
+        return ! $user instanceof UserModel || $this->deliveries->forUser($user, $category) !== MailDelivery::None;
     }
 }
