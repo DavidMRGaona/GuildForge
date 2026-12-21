@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\PersonalData\DTOs;
+
+use App\Domain\PersonalData\PersonalDataErasureOutcome;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use InvalidArgumentException;
+
+/**
+ * What a source did when asked to erase a person's data (core#1055): erased it (also when it kept
+ * nothing), anonymized it (the rows stay, nothing in them names the person), or keeps some of it
+ * because a law says so, until a date and for a reason the person is told (translated).
+ */
+final readonly class PersonalDataErasureDTO
+{
+    public const int MAX_REASON_LENGTH = 500;
+
+    private function __construct(
+        public PersonalDataErasureOutcome $outcome,
+        public ?CarbonImmutable $retainedUntil,
+        public ?string $retentionReason,
+    ) {}
+
+    public static function erased(): self
+    {
+        return new self(PersonalDataErasureOutcome::Erased, null, null);
+    }
+
+    public static function anonymized(): self
+    {
+        return new self(PersonalDataErasureOutcome::Anonymized, null, null);
+    }
+
+    /**
+     * @param  DateTimeInterface  $until  the day it will be erased; only its date counts
+     */
+    public static function retainedByLaw(DateTimeInterface $until, string $reason): self
+    {
+        if (trim($reason) === '' || mb_strlen($reason) > self::MAX_REASON_LENGTH) {
+            throw new InvalidArgumentException('Data retained by law needs a reason of at most '.self::MAX_REASON_LENGTH.' characters.');
+        }
+
+        return new self(PersonalDataErasureOutcome::RetainedByLaw, CarbonImmutable::instance($until)->startOfDay(), $reason);
+    }
+}

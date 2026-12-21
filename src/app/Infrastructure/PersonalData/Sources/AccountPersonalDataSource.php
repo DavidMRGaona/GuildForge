@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\PersonalData\Sources;
+
+use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
+use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
+use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
+use App\Application\Services\SettingsServiceInterface;
+use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+/**
+ * The account itself (core#1055): name, public name, addresses, picture and roles. Erasing it is
+ * the anonymization of the `users` row: the reader runs it after every other source, so they all
+ * still find the account as it was. Bots are not people and are never read here; deactivated
+ * accounts are. An anonymized account hands nothing over.
+ */
+final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
+{
+    public const string KEY = 'core.account';
+
+    public function __construct(
+        private readonly SettingsServiceInterface $settings,
+        private readonly PersonalDataValues $values,
+    ) {}
+
+    public function key(): string
+    {
+        return self::KEY;
+    }
+
+    public function label(): string
+    {
+        return __('personal_data.sources.account.label');
+    }
+
+    public function describe(): array
+    {
+        return [
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.account.categories.identity'),
+                __('personal_data.sources.account.categories.identity_purpose'),
+                PersonalDataLegalBasis::Contract,
+            ),
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.account.categories.roles'),
+                __('personal_data.sources.account.categories.roles_purpose'),
+                PersonalDataLegalBasis::Contract,
+            ),
+        ];
+    }
+
+    protected function exportForAccount(string $userId): PersonalDataExportDTO
+    {
+        $user = $this->account($userId);
+
+        if (! $user instanceof UserModel || $user->anonymized_at !== null) {
+            return PersonalDataExportDTO::nothing();
+        }
+
+        /** @var list<string> $roles */
+        $roles = $user->roles()->orderBy('roles.name')->pluck('roles.name')->all();
+        $field = static fn (string $name): string => __('personal_data.sources.account.fields.'.$name);
+
+        return new PersonalDataExportDTO(
+            [
+                'id' => (string) $user->id,
+                'name' => $user->name,
+                'display_name' => $user->display_name,
+                'email' => $user->email,
+                'pending_email' => $user->pending_email,
+                'email_verified_at' => $this->values->iso($user->email_verified_at),
+                'avatar_public_id' => $user->avatar_public_id,
+                'created_at' => $this->values->iso($user->created_at),
+                'deactivated_at' => $this->values->iso($user->deleted_at),
+                'roles' => $roles,
+            ],
+            [new PersonalDataRecordDTO(__('personal_data.sources.account.record'), [
+                $field('name') => $user->name,
+                $field('display_name') => $this->values->text($user->display_name),
+                $field('email') => $user->email,
+                $field('pending_email') => $this->values->text($user->pending_email),
+                $field('email_verified_at') => $this->values->when($user->email_verified_at),
+                $field('avatar') => $this->values->yesNo($user->avatar_public_id !== null && $user->avatar_public_id !== ''),
+                $field('created_at') => $this->values->when($user->created_at),
+                $field('deactivated_at') => $this->values->when($user->deleted_at),
+                $field('roles') => $this->values->text(implode(', ', $roles)),
+            ])],
+        );
+    }
+
+    /**
+     * The update deletes the picture at once (avatars are never shared), which is why the reader
+     * runs this source last: a failure before it keeps the picture with the rest.
+     */
+    protected function eraseForAccount(string $userId): PersonalDataErasureDTO
+    {
+        $user = $this->account($userId);
+
+        if (! $user instanceof UserModel) {
+            return PersonalDataErasureDTO::erased();
+        }
+
+        if ($user->anonymized_at === null) {
+            $anonymousName = $this->settings->get('anonymized_user_name', 'Anónimo');
+
+            $user->update([
+                'name' => is_string($anonymousName) && trim($anonymousName) !== '' ? $anonymousName : 'Anónimo',
+                'display_name' => null,
+                'email' => 'anonymized_'.$user->id.'@anonymous.local',
+                'pending_email' => null,
+                'password' => Hash::make(Str::random(32)),
+                'avatar_public_id' => null,
+                'anonymized_at' => now(),
+            ]);
+        }
+
+        return PersonalDataErasureDTO::anonymized();
+    }
+
+    private function account(string $userId): ?UserModel
+    {
+        return UserModel::query()->withTrashed()->find($userId);
+    }
+}

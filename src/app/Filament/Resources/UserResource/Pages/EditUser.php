@@ -7,6 +7,7 @@ namespace App\Filament\Resources\UserResource\Pages;
 use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\Events\UserProfileUpdated;
+use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\ResetPublicProfileAction;
 use App\Filament\Actions\ResetTwoFactorAction;
@@ -269,15 +270,26 @@ class EditUser extends EditRecord
                     $contentCounts = $userService->countUserContent($record->id);
                     $articlesCount = $contentCounts['articles'];
 
-                    if ($articlesCount === 0) {
-                        $userService->anonymize($record->id);
-                    } else {
-                        $dto = new AnonymizeUserDTO(
-                            userId: $record->id,
-                            contentAction: $data['content_action'] ?? 'anonymize',
-                            transferToUserId: $data['transfer_to_user_id'] ?? null,
-                        );
-                        $userService->anonymizeWithContentTransfer($dto);
+                    try {
+                        if ($articlesCount === 0) {
+                            $userService->anonymize($record->id);
+                        } else {
+                            $dto = new AnonymizeUserDTO(
+                                userId: $record->id,
+                                contentAction: $data['content_action'] ?? 'anonymize',
+                                transferToUserId: $data['transfer_to_user_id'] ?? null,
+                            );
+                            $userService->anonymizeWithContentTransfer($dto);
+                        }
+                    } catch (PersonalDataErasureFailedException $exception) {
+                        // Nothing changed: the sources to fix, never anything of the person (core#1055)
+                        Notification::make()
+                            ->title(__('filament.users.actions.anonymizeFailed', ['sources' => implode(', ', $exception->failedSources)]))
+                            ->danger()
+                            ->persistent()
+                            ->send();
+
+                        return;
                     }
 
                     Notification::make()

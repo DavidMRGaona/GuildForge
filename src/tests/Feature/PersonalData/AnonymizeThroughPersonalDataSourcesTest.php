@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\PersonalData;
+
+use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
+use App\Application\Services\UserServiceInterface;
+use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Filament\Resources\UserResource\Pages\EditUser;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use RuntimeException;
+use Tests\Support\PersonalData\FakePersonalDataSource;
+use Tests\TestCase;
+
+/**
+ * Anonymizing an account erases it from every personal data source (core#1055), the modules' too,
+ * and nothing at all when one of them fails: the panel then names the sources to fix.
+ */
+final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    public function test_anonymizing_asks_every_source_with_the_verified_address(): void
+    {
+        $source = $this->moduleSource();
+        $user = UserModel::factory()->create(['email' => 'Ana.Prueba@Example.org', 'email_verified_at' => now()]);
+
+        $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id);
+
+        $this->assertCount(1, $source->erased);
+        $this->assertSame(strtolower((string) $user->id), $source->erased[0]->userId());
+        $this->assertSame('ana.prueba@example.org', $source->erased[0]->email());
+        $user->refresh();
+        $this->assertNotNull($user->anonymized_at);
+        $this->assertSame('anonymized_'.$user->id.'@anonymous.local', $user->email);
+    }
+
+    public function test_a_failing_source_leaves_the_account_as_it_was(): void
+    {
+        $this->moduleSource(static fn (): never => throw new RuntimeException('forum down'));
+        $user = UserModel::factory()->create(['name' => 'Ana Prueba']);
+        $user->roles()->attach($this->memberRoleId());
+
+        try {
+            $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id);
+            $this->fail('A failing source must stop the anonymization.');
+        } catch (PersonalDataErasureFailedException $exception) {
+            $this->assertSame(['forum.posts'], $exception->failedSources);
+            $this->assertStringNotContainsString('Ana', $exception->getMessage());
+        }
+
+        $user->refresh();
+        $this->assertNull($user->anonymized_at);
+        $this->assertSame('Ana Prueba', $user->name);
+        $this->assertSame(1, $user->roles()->count(), 'The roles come back with the rest.');
+    }
+
+    public function test_a_source_that_cannot_be_built_stops_every_anonymization(): void
+    {
+        $this->app->bind('broken-personal-data-source', static fn (): never => throw new RuntimeException('down'));
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->register('broken-personal-data-source', 'forum');
+        $user = UserModel::factory()->create();
+
+        $this->expectException(PersonalDataErasureFailedException::class);
+
+        $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id);
+    }
+
+    public function test_the_panel_names_the_failing_sources(): void
+    {
+        Filament::setCurrentPanel('admin');
+        app()->setLocale('es');
+        $this->moduleSource(static fn (): never => throw new RuntimeException('forum down'));
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $user = UserModel::factory()->create(['name' => 'Ana Prueba']);
+        $user->delete();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize')
+            ->assertNotified(__('filament.users.actions.anonymizeFailed', ['sources' => 'forum.posts']));
+
+        $this->assertNull($user->refresh()->anonymized_at);
+    }
+
+    /**
+     * @param  (\Closure(PersonalDataSubject): PersonalDataErasureDTO)|null  $erase
+     */
+    private function moduleSource(?\Closure $erase = null): FakePersonalDataSource
+    {
+        $source = new FakePersonalDataSource('forum.posts', erase: $erase);
+        $this->app->instance('forum-posts-personal-data-source', $source);
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->register('forum-posts-personal-data-source', 'forum');
+
+        return $source;
+    }
+
+    private function memberRoleId(): string
+    {
+        return (string) DB::table('roles')->where('name', 'member')->value('id');
+    }
+}

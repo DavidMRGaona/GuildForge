@@ -592,6 +592,7 @@ return [
             'anonymize' => 'Anonimizar (GDPR)',
             'anonymizeConfirm' => '¿Estás seguro de que deseas anonimizar este usuario? Esta acción es IRREVERSIBLE. Se eliminarán todos sus datos personales pero se mantendrá su contenido.',
             'anonymized' => 'Usuario anonimizado',
+            'anonymizeFailed' => 'No se ha anonimizado nada: estas fuentes de datos personales fallan y hay que arreglarlas antes (las que no se pueden cargar o están repetidas también cuentan). Fuentes: :sources',
             'cannotAnonymizeSelf' => 'No puedes anonimizar tu propia cuenta',
             'cannotDeactivateSelf' => 'No puedes desactivar tu propia cuenta',
             'anonymizeModal' => [

@@ -33,6 +33,7 @@ use App\Application\Modules\Services\ModulePanelScriptsInterface;
 use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileSectionRegistryInterface;
 use App\Application\Profiles\Services\ProfileStatRegistryInterface;
@@ -180,6 +181,9 @@ final class ModuleLoader
         // Register activity sources from the provider
         $this->registerProviderActivitySources($provider, $module->name()->value);
         $this->registerProviderUsageFilters($provider, $module->name()->value);
+
+        // Register personal data sources from the provider (core#1055)
+        $this->registerProviderPersonalDataSources($provider, $module->name()->value);
 
         // Register publication sources from the provider
         $this->registerProviderPublicationSources($provider, $module->name()->value);
@@ -584,6 +588,22 @@ final class ModuleLoader
         if ($this->app->bound(SurveySubjectSourceRegistryInterface::class)) {
             $sourceRegistry = $this->app->make(SurveySubjectSourceRegistryInterface::class);
             $sourceRegistry->registerMany($sources, $moduleName);
+        }
+    }
+
+    /**
+     * Register personal data sources from a module provider (core#1055).
+     */
+    private function registerProviderPersonalDataSources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        $sources = $provider->registerPersonalDataSources();
+
+        if ($sources === []) {
+            return;
+        }
+
+        if ($this->app->bound(PersonalDataSourceRegistryInterface::class)) {
+            $this->app->make(PersonalDataSourceRegistryInterface::class)->registerMany($sources, $moduleName);
         }
     }
 

@@ -8,20 +8,16 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\RoleAuditLoggerInterface;
 use App\Application\Calendar\Services\CalendarFeedTokenServiceInterface;
 use App\Application\DTOs\AnonymizeUserDTO;
-use App\Application\Messaging\Services\MessagingErasureInterface;
-use App\Application\Profiles\Services\UserProfileServiceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataErasuresResultDTO;
+use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Proposals\Services\ProposalServiceInterface;
-use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\UserModelQueryServiceInterface;
 use App\Application\Services\UserServiceInterface;
-use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Application\WebPush\Services\WebPushPreferenceServiceInterface;
 use App\Application\WebPush\Services\WebPushSubscriptionServiceInterface;
 use App\Domain\Exceptions\UserNotFoundException;
-use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
-use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
-use App\Domain\SiteNotifications\Repositories\SiteNotificationPreferenceRepositoryInterface;
-use App\Domain\SiteNotifications\Repositories\SiteNotificationRepositoryInterface;
+use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Services\UserService;
@@ -38,31 +34,13 @@ final class UserServiceTest extends TestCase
 
     private AuthorizationServiceInterface&MockInterface $authService;
 
-    private SettingsServiceInterface&MockInterface $settingsService;
-
     private RoleAuditLoggerInterface&MockInterface $audit;
 
     private CalendarFeedTokenServiceInterface&MockInterface $calendarFeedTokens;
 
-    private MailPreferenceRepositoryInterface&MockInterface $mailPreferences;
-
-    private SiteNotificationRepositoryInterface&MockInterface $siteNotifications;
-
-    private SiteNotificationPreferenceRepositoryInterface&MockInterface $siteNotificationPreferences;
-
-    private SiteNotificationServiceInterface&MockInterface $siteNotificationService;
-
-    private MailDigestItemRepositoryInterface&MockInterface $mailDigestItems;
-
     private ProposalServiceInterface&MockInterface $proposals;
 
-    private UserProfileServiceInterface&MockInterface $profiles;
-
-    private MessagingErasureInterface&MockInterface $messaging;
-
-    private WebPushSubscriptionServiceInterface&MockInterface $pushSubscriptions;
-
-    private WebPushPreferenceServiceInterface&MockInterface $pushPreferences;
+    private PersonalDataReaderInterface&MockInterface $personalData;
 
     protected function setUp(): void
     {
@@ -70,43 +48,26 @@ final class UserServiceTest extends TestCase
 
         $this->userModelQuery = Mockery::mock(UserModelQueryServiceInterface::class);
         $this->authService = Mockery::mock(AuthorizationServiceInterface::class);
-        $this->settingsService = Mockery::mock(SettingsServiceInterface::class);
         $this->audit = Mockery::mock(RoleAuditLoggerInterface::class);
         $this->calendarFeedTokens = Mockery::mock(CalendarFeedTokenServiceInterface::class);
-        $this->mailPreferences = Mockery::mock(MailPreferenceRepositoryInterface::class);
-        $this->siteNotifications = Mockery::mock(SiteNotificationRepositoryInterface::class);
-        $this->siteNotificationPreferences = Mockery::mock(SiteNotificationPreferenceRepositoryInterface::class);
-        $this->siteNotificationService = Mockery::mock(SiteNotificationServiceInterface::class);
-        $this->mailDigestItems = Mockery::mock(MailDigestItemRepositoryInterface::class);
         $this->proposals = Mockery::mock(ProposalServiceInterface::class);
         $this->proposals->shouldReceive('deleteUnpublishedOf')->byDefault()->andReturn(0);
-        $this->profiles = Mockery::mock(UserProfileServiceInterface::class);
-        $this->profiles->shouldReceive('forget')->byDefault();
-        $this->messaging = Mockery::mock(MessagingErasureInterface::class);
-        $this->messaging->shouldReceive('forget')->byDefault();
-        // Listens to UserAnonymized and UserDeactivated (core#803); this test has no database
-        $this->pushSubscriptions = Mockery::mock(WebPushSubscriptionServiceInterface::class);
-        $this->pushSubscriptions->shouldReceive('forgetUser')->byDefault();
-        $this->app->instance(WebPushSubscriptionServiceInterface::class, $this->pushSubscriptions);
-        // And to UserAnonymized for the push choices (core#804)
-        $this->pushPreferences = Mockery::mock(WebPushPreferenceServiceInterface::class);
-        $this->pushPreferences->shouldReceive('forgetUser')->byDefault();
-        $this->app->instance(WebPushPreferenceServiceInterface::class, $this->pushPreferences);
+        $this->personalData = Mockery::mock(PersonalDataReaderInterface::class);
+        // Listeners of UserAnonymized (core#803, core#804); this test has no database
+        $pushSubscriptions = Mockery::mock(WebPushSubscriptionServiceInterface::class);
+        $pushSubscriptions->shouldReceive('forgetUser');
+        $this->app->instance(WebPushSubscriptionServiceInterface::class, $pushSubscriptions);
+        $pushPreferences = Mockery::mock(WebPushPreferenceServiceInterface::class);
+        $pushPreferences->shouldReceive('forgetUser');
+        $this->app->instance(WebPushPreferenceServiceInterface::class, $pushPreferences);
 
         $this->service = new UserService(
             $this->userModelQuery,
             $this->authService,
-            $this->settingsService,
             $this->audit,
             $this->calendarFeedTokens,
-            $this->mailPreferences,
-            $this->siteNotifications,
-            $this->siteNotificationPreferences,
-            $this->siteNotificationService,
-            $this->mailDigestItems,
             $this->proposals,
-            $this->profiles,
-            $this->messaging,
+            $this->personalData,
         );
     }
 
@@ -174,29 +135,14 @@ final class UserServiceTest extends TestCase
         $userId = UserId::generate();
         $userModel = Mockery::mock(UserModel::class)->makePartial();
         $userModel->id = $userId->value();
-        $userModel->avatar_public_id = 'some-avatar-id';
+        $userModel->email = 'Ana@Example.org';
+        $userModel->email_verified_at = now();
 
         $this->userModelQuery
             ->shouldReceive('findModelByIdWithTrashed')
             ->once()
             ->with(Mockery::on(fn ($arg) => $arg->value() === $userId->value()))
             ->andReturn($userModel);
-
-        $this->settingsService
-            ->shouldReceive('get')
-            ->once()
-            ->with('anonymized_user_name', 'Anónimo')
-            ->andReturn('Usuario anónimo');
-
-        $updates = [];
-        $userModel
-            ->shouldReceive('update')
-            ->once()
-            ->andReturnUsing(function (array $data) use (&$updates): bool {
-                $updates[] = $data;
-
-                return true;
-            });
 
         $rolesRelation = Mockery::mock(BelongsToMany::class);
         $rolesRelation->shouldReceive('pluck')->once()->with('roles.name')->andReturn(collect(['member']));
@@ -208,25 +154,91 @@ final class UserServiceTest extends TestCase
         $this->authService->shouldReceive('invalidateCacheFor')->once()->with($userModel);
         // The personal calendar address goes too
         $this->calendarFeedTokens->shouldReceive('revoke')->once()->with($userId->value());
-        // And the mail preferences, which would still describe the person
-        $this->mailPreferences->shouldReceive('deleteForUser')->once()->with(Mockery::on(fn (UserId $id): bool => $id->value() === $userId->value()));
-        // And the notification centre with its choices (core#491)
-        $this->siteNotifications->shouldReceive('deleteForUser')->once()->with(Mockery::on(fn (UserId $id): bool => $id->value() === $userId->value()));
-        $this->siteNotificationPreferences->shouldReceive('deleteForUser')->once()->with(Mockery::on(fn (UserId $id): bool => $id->value() === $userId->value()));
-        $this->siteNotificationService->shouldReceive('forgetActor')->once()->with($userId->value());
-        $this->mailDigestItems->shouldReceive('deleteForActor')->once()->with($userId->value());
-        // And the browsers that received its push notifications (core#803). The id is not checked:
-        // the mocked model casts its key as an integer, so the event carries another value here
-        $this->pushSubscriptions->shouldReceive('forgetUser')->once();
-        $this->pushPreferences->shouldReceive('forgetUser')->once();
+        // Everything else, the account row included, goes through every personal data source (core#1055)
+        $subjects = [];
+        $this->personalData->shouldReceive('eraseFor')->once()->andReturnUsing(function (PersonalDataSubject $subject) use (&$subjects): PersonalDataErasuresResultDTO {
+            $subjects[] = $subject;
+
+            return PersonalDataErasuresResultDTO::read([]);
+        });
 
         $this->service->anonymize($userId->value());
 
-        $this->assertCount(1, $updates);
-        $this->assertSame('Usuario anónimo', $updates[0]['name']);
-        $this->assertNull($updates[0]['display_name']);
-        $this->assertNull($updates[0]['avatar_public_id']);
-        $this->assertNotNull($updates[0]['anonymized_at']);
+        $this->assertCount(1, $subjects);
+        $this->assertSame(strtolower($userId->value()), $subjects[0]->userId());
+        $this->assertSame('ana@example.org', $subjects[0]->email(), 'A verified address is part of the account.');
+    }
+
+    public function test_an_unverified_address_is_not_part_of_the_account(): void
+    {
+        $userId = UserId::generate();
+        $userModel = $this->anonymizableUser($userId);
+        $userModel->email = 'somebody-else@example.org';
+        $userModel->email_verified_at = null;
+
+        $asked = null;
+        $this->personalData->shouldReceive('eraseFor')->once()->andReturnUsing(static function (PersonalDataSubject $subject) use (&$asked): PersonalDataErasuresResultDTO {
+            $asked = $subject;
+
+            return PersonalDataErasuresResultDTO::read([]);
+        });
+
+        $this->service->anonymize($userId->value());
+
+        $this->assertInstanceOf(PersonalDataSubject::class, $asked);
+        $this->assertNull($asked->email(), 'An address nobody confirmed may be somebody else\'s.');
+    }
+
+    public function test_nothing_is_anonymized_when_a_source_fails(): void
+    {
+        $userId = UserId::generate();
+        $this->anonymizableUser($userId);
+
+        $this->personalData->shouldReceive('eraseFor')->once()->andReturn(PersonalDataErasuresResultDTO::failed(['forum.posts']));
+        $this->authService->shouldNotReceive('invalidateCacheFor');
+
+        try {
+            $this->service->anonymize($userId->value());
+            $this->fail('A failed erasure must stop the anonymization.');
+        } catch (PersonalDataErasureFailedException $exception) {
+            $this->assertSame(['forum.posts'], $exception->failedSources);
+        }
+    }
+
+    public function test_content_transfer_also_erases_every_source(): void
+    {
+        $userId = UserId::generate();
+        $this->anonymizableUser($userId);
+
+        $erased = 0;
+        $this->personalData->shouldReceive('eraseFor')->once()->andReturnUsing(static function () use (&$erased): PersonalDataErasuresResultDTO {
+            $erased++;
+
+            return PersonalDataErasuresResultDTO::read([]);
+        });
+        $this->authService->shouldReceive('invalidateCacheFor')->once();
+
+        $this->service->anonymizeWithContentTransfer(new AnonymizeUserDTO(userId: $userId->value(), contentAction: 'anonymize'));
+
+        $this->assertSame(1, $erased);
+    }
+
+    private function anonymizableUser(UserId $userId): UserModel&MockInterface
+    {
+        $userModel = Mockery::mock(UserModel::class)->makePartial();
+        $userModel->id = $userId->value();
+        $userModel->email = 'ana@example.org';
+        $userModel->email_verified_at = now();
+
+        $this->userModelQuery->shouldReceive('findModelByIdWithTrashed')->andReturn($userModel);
+        $rolesRelation = Mockery::mock(BelongsToMany::class);
+        $rolesRelation->shouldReceive('pluck')->andReturn(collect([]));
+        $rolesRelation->shouldReceive('detach');
+        $userModel->shouldReceive('roles')->andReturn($rolesRelation);
+        $this->authService->shouldReceive('invalidateCacheFor')->byDefault();
+        $this->calendarFeedTokens->shouldReceive('revoke');
+
+        return $userModel;
     }
 
     public function test_it_throws_exception_when_anonymizing_nonexistent_user(): void
