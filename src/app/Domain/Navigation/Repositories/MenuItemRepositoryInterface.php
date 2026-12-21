@@ -64,12 +64,14 @@ interface MenuItemRepositoryInterface
     public function deleteByModule(string $module): void;
 
     /**
-     * Deactivate all menu items from a module.
+     * Deactivate the active menu items of a module, remembering that the module switched them off.
+     * Items already inactive (switched off by hand) are left as they are.
      */
     public function deactivateByModule(string $module): void;
 
     /**
-     * Activate all menu items from a module.
+     * Activate again only the menu items that deactivateByModule() switched off and nobody
+     * switched by hand since; items switched off by hand stay off.
      */
     public function activateByModule(string $module): void;
 

@@ -647,7 +647,7 @@ public function registerRoutes(): array
 ```
 
 - While the module is not loaded (disabled or incompatible), links to its routes are left out of the public menu; they come back when it loads again.
-- Menu items whose `module` column holds the module name are deactivated when it is disabled, reactivated when it is enabled and deleted when it is uninstalled. Links created in the menu editor carry no module and are kept.
+- Menu items whose `module` column holds the module name are deactivated when it is disabled, reactivated when it is enabled and deleted when it is uninstalled. Enabling it again brings back only the items its disabling switched off (`menu_items.deactivated_with_module`): an item an admin had switched off, or switched on or off while the module was disabled, keeps what they chose (core#1042). Links created in the menu editor carry no module and are kept.
 - A link whose route is no longer available is shown in the editor as *Página no disponible: …*, so it can be deactivated or pointed at another page.
 
 #### Links seeded by a module

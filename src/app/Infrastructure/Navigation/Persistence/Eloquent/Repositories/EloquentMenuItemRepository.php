@@ -110,12 +110,19 @@ final readonly class EloquentMenuItemRepository implements MenuItemRepositoryInt
 
     public function deactivateByModule(string $module): void
     {
-        MenuItemModel::query()->where('module', $module)->update(['is_active' => false]);
+        // A bulk update: the model's saving hook must not clear the mark it writes
+        MenuItemModel::query()
+            ->where('module', $module)
+            ->where('is_active', true)
+            ->update(['is_active' => false, 'deactivated_with_module' => true]);
     }
 
     public function activateByModule(string $module): void
     {
-        MenuItemModel::query()->where('module', $module)->update(['is_active' => true]);
+        MenuItemModel::query()
+            ->where('module', $module)
+            ->where('deactivated_with_module', true)
+            ->update(['is_active' => true, 'deactivated_with_module' => false]);
     }
 
     public function maxSortOrder(MenuLocation $location, ?MenuItemId $parentId = null): int

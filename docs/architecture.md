@@ -501,7 +501,7 @@ Modules may also define `registerFilamentWidgets()`: it is not declared on `Modu
 
 1. **Install (optional)**: from `ModulesPage`, an admin uploads a release ZIP (maintenance mode required). `ModuleInstaller::installFromZip()` validates the manifest, rejects incompatible packages, moves the module into `src/modules/`, publishes its pre-built assets and fires `ModuleInstalled`; the page then runs discovery. A module cloned into `src/modules/` skips this step
 2. **Discover**: `php artisan module:discover` (or the panel) scans `src/modules/` and registers modules in the database. Fires `ModuleDiscovered`
-3. **Enable**: `php artisan module:enable` or the panel. Refuses an incompatible module, checks dependencies, runs the module's migrations and seeders the first time it is enabled (a failing migration stops the enable and reaches the caller; `ModuleSeederRunner` boots the module's provider before its first pending seeder, so seeders can resolve what the provider binds; it never boots a disabled module, whose pending seeders wait until it is enabled again, and `module:seed` refuses one, core#525), then fires `ModuleEnabled` (clears caches, queues the Vue asset build, reactivates the module's existing menu links)
+3. **Enable**: `php artisan module:enable` or the panel. Refuses an incompatible module, checks dependencies, runs the module's migrations and seeders the first time it is enabled (a failing migration stops the enable and reaches the caller; `ModuleSeederRunner` boots the module's provider before its first pending seeder, so seeders can resolve what the provider binds; it never boots a disabled module, whose pending seeders wait until it is enabled again, and `module:seed` refuses one, core#525), then fires `ModuleEnabled` (clears caches, queues the Vue asset build, reactivates the module's menu links that disabling it switched off; those switched off by hand stay off, core#1042)
 4. **Boot**: on every request, `ModuleLoader::boot()` loads the ServiceProvider of each module `EnabledModulesResolver` accepts and registers its hooks. Migrations of every compatible module on disk are known to `migrate` (`EnabledModulesResolver::migrationPaths()`); `module:migrate` runs one module's
 5. **Disable**: `php artisan module:disable` deactivates the module without deleting data. Fires `ModuleDisabled` (deactivates its menu links)
 6. **Uninstall**: `ModuleManagerService::uninstall()` deletes the module directory and, when asked to delete data, rolls back its migrations. Fires `ModuleUninstalled` (deletes its menu links)
@@ -1169,7 +1169,7 @@ Domain events decouple business logic from its side effects:
 ModuleEnabled
     -> ClearCachesOnModuleChange (module:refresh-caches in a fresh process: rebuilds in place the caches in use)
     -> BuildModuleAssetsOnEnabled (builds module Vue components)
-    -> ActivateMenuItemsOnModuleEnabled (reactivates the module's existing menu links)
+    -> ActivateMenuItemsOnModuleEnabled (reactivates the module's menu links that disabling it switched off)
 
 MessageSending -> CheckQuotaBeforeSending (prevents sending if quota exceeded)
 MessageSent -> LogSentEmail (records email in email_logs)

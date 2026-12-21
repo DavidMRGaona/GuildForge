@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property array<string> $permissions
  * @property int $sort_order
  * @property bool $is_active
+ * @property bool $deactivated_with_module Set when disabling the module switched the link off
  * @property string|null $module
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -86,7 +87,19 @@ final class MenuItemModel extends Model
             'permissions' => 'array',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
+            'deactivated_with_module' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Switching a link on or off by hand decides its state from then on: enabling the module
+        // again must not bring back one that was switched off meanwhile
+        self::saving(function (self $item): void {
+            if ($item->exists && $item->isDirty('is_active') && ! $item->isDirty('deactivated_with_module')) {
+                $item->deactivated_with_module = false;
+            }
+        });
     }
 
     /**
