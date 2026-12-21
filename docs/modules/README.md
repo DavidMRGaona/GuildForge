@@ -653,10 +653,10 @@ A module that wants a link in the menu from the start adds it from a seeder with
 | `public` | Everybody |
 | `authenticated` | Signed-in accounts |
 | `guests` | Visitors without a session |
-| `members` | Association members (core ≥ the release with #1016): signed in, no pending email verification when the site requires it (`EmailVerificationPolicyInterface::mustVerify()`) and `AssociationMembershipServiceInterface::isAssociationMember()`. Nobody while the association role setting is unusable (a base role, or a role that does not exist). A check that fails hides these links alone and logs a warning with the account id and the exception class |
+| `members` | Association members (core ≥ the release with #1016): signed in, no pending email verification when the site requires it (`EmailVerificationPolicyInterface::mustVerify()`) and `AssociationMembershipServiceInterface::isAssociationMember()`. Accounts created before the site started requiring verification need not verify. Nobody while the association role setting is unusable (`admin`, `editor` or `member`, or a role that does not exist). A check that fails hides these links alone and logs a warning, at most once an hour, with the account id and the exception class |
 | `permission` | Signed-in accounts holding any of the item's `permissions` |
 
-- A value the core does not know hides the link from everybody (core ≥ the release with #1016; before, it was shown as public). Require the core release that brings a value before seeding it.
+- Seed only values the core you require knows: require the core release that brings a value before seeding it. A stored value the running core does not know fails when the menu is read (the model's enum cast), so the site loses the whole menu until it is fixed; reading the table tolerantly is pending (#1035). `MenuServiceInterface::userCanSeeItem()` called with a value it does not recognise answers `false` (core ≥ the release with #1016).
 - Admins can change the visibility later in the menu editor, and the seeder never runs again, so the module must not rely on it.
 - The visibility only hides the way in: the page behind the link checks access again with its own rule.
 

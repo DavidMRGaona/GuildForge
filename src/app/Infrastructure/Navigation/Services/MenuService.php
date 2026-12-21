@@ -89,14 +89,31 @@ final class MenuService implements MenuServiceInterface
         try {
             $sees = ! $this->emailVerification->mustVerify($user) && $this->membership->isAssociationMember($user);
         } catch (Throwable $e) {
-            $this->logger->warning('Menu links for association members left out: the membership check failed', [
-                'user_id' => $user->getAuthIdentifier(),
-                'exception' => $e::class,
-            ]);
+            $this->reportMembershipCheckFailed($user, $e);
             $sees = false;
         }
 
         return $this->members[$key] = $sees;
+    }
+
+    /**
+     * Once an hour, whoever is visiting: a broken check fails for every member on every page.
+     * Without a cache it still warns (the per-person memo keeps it to once per request).
+     */
+    private function reportMembershipCheckFailed(Authenticatable $user, Throwable $e): void
+    {
+        try {
+            if (! Cache::add('menu:members-check-failed', true, now()->addHour())) {
+                return;
+            }
+        } catch (Throwable) {
+            // The cache may be what failed
+        }
+
+        $this->logger->warning('Menu links for association members left out: the membership check failed', [
+            'user_id' => $user->getAuthIdentifier(),
+            'exception' => $e::class,
+        ]);
     }
 
     /**

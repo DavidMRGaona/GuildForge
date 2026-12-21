@@ -16,6 +16,7 @@ use App\Domain\Navigation\Repositories\MenuItemRepositoryInterface;
 use App\Domain\Navigation\ValueObjects\MenuItemId;
 use App\Infrastructure\Navigation\Services\MenuService;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\Cache;
 use Mockery;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -95,10 +96,43 @@ final class MenuServiceTest extends TestCase
 
     public function test_a_failing_email_verification_check_hides_the_members_link(): void
     {
+        $user = $this->user();
         $this->emailVerification->allows('mustVerify')->andThrow(new RuntimeException('settings unreadable'));
         $this->membership->allows('isAssociationMember')->andReturnTrue();
 
+        $this->assertSame(['Inicio'], $this->labels($user));
+        $this->logger->shouldHaveReceived('warning')
+            ->withArgs(static fn (string $message, array $context): bool => $context === ['user_id' => $user->id, 'exception' => RuntimeException::class])
+            ->once();
+    }
+
+    public function test_a_failing_check_is_logged_once_an_hour_however_many_requests_and_people(): void
+    {
+        $this->membership->allows('isAssociationMember')->andThrow(new RuntimeException('cache down'));
+        $other = new UserModel;
+        $other->id = '0193a8d2-1b2c-7d3e-8f40-cba987654321';
+
+        // A new service per request, as the scoped binding gives
         $this->assertSame(['Inicio'], $this->labels($this->user()));
+        $this->assertSame(['Inicio'], $this->labels($this->user()));
+        $this->assertSame(['Inicio'], $this->labels($other));
+
+        $this->logger->shouldHaveReceived('warning')->once();
+
+        $this->travel(61)->minutes();
+        $this->assertSame(['Inicio'], $this->labels($other));
+
+        $this->logger->shouldHaveReceived('warning')->twice();
+    }
+
+    public function test_a_failing_check_is_still_logged_when_the_cache_is_unreachable(): void
+    {
+        Cache::shouldReceive('add')->andThrow(new RuntimeException('cache down'));
+        $this->membership->allows('isAssociationMember')->andThrow(new RuntimeException('cache down'));
+
+        $this->assertSame(['Inicio'], $this->labels($this->user()));
+
+        $this->logger->shouldHaveReceived('warning')->once();
     }
 
     public function test_the_membership_is_asked_once_per_person_and_request(): void

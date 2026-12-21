@@ -1154,7 +1154,7 @@ All enums are string-backed; the values below are the stored values.
 | RequirementType | Modules\Enums | `core`, `php`, `laravel`, `filament`, `extension`, `manifest` |
 | LinkTarget | Navigation\Enums | `_self`, `_blank` |
 | MenuLocation | Navigation\Enums | `header`, `footer` |
-| MenuVisibility | Navigation\Enums | `public`, `authenticated`, `guests`, `members` (association members, core#1016), `permission`; an unknown value hides the link |
+| MenuVisibility | Navigation\Enums | `public`, `authenticated`, `guests`, `members` (association members, core#1016), `permission`; a stored value outside these fails when the row is read (#1035) |
 | UpdateStatus | Updates\Enums | `pending`, `downloading`, `verifying`, `backing_up`, `applying`, `migrating`, `seeding`, `health_checking`, `completed`, `failed`, `rolled_back` |
 
 ### Modules
