@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
+use App\Application\Association\Fees\Services\FeeScheduleInterface;
 use App\Application\Calendar\Services\AddToCalendarLinksFactoryInterface;
 use App\Application\Calendar\Services\CalendarAggregatorServiceInterface;
 use App\Application\Calendar\Services\CalendarAttendanceSourceRegistryInterface;
@@ -49,6 +51,7 @@ use App\Application\Modules\Services\ModulePermissionRegistryInterface;
 use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleScaffoldingServiceInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
+use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Application\Navigation\Services\FooterMenusInterface;
 use App\Application\Navigation\Services\MenuItemHrefResolverInterface;
 use App\Application\Navigation\Services\MenuServiceInterface;
@@ -116,6 +119,7 @@ use App\Domain\TwoFactor\TwoFactorChallengeRule;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSelects;
+use App\Infrastructure\Association\Fees\FeeScheduleReader;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
 use App\Infrastructure\Calendar\Export\AddToCalendarLinksFactory;
 use App\Infrastructure\Calendar\Export\ICalendarWriter;
@@ -184,6 +188,8 @@ use App\Infrastructure\Modules\Services\ModuleSchemaGuard;
 use App\Infrastructure\Modules\Services\ModuleSeederRunner;
 use App\Infrastructure\Modules\Services\ModuleSlotRegistry;
 use App\Infrastructure\Modules\Services\StubRenderer;
+use App\Infrastructure\Modules\SingleProviders\SingleProvider;
+use App\Infrastructure\Modules\SingleProviders\SingleProviderRegistry;
 use App\Infrastructure\Navigation\Listeners\ActivateMenuItemsOnModuleEnabled;
 use App\Infrastructure\Navigation\Listeners\DeactivateMenuItemsOnModuleDisabled;
 use App\Infrastructure\Navigation\Listeners\DeleteMenuItemsOnModuleUninstalled;
@@ -469,6 +475,17 @@ class AppServiceProvider extends ServiceProvider
             $app,
             new DailyWarnings(EventParticipantsReader::WARNING_PREFIX, static fn () => Cache::store()),
         ));
+
+        // Contracts one module at most may offer, each read through its own reader (core#1018)
+        $this->app->singleton(SingleProviderRegistryInterface::class, SingleProviderRegistry::class);
+        // The fees in force, from the module that keeps them (core#1018)
+        $this->app->scoped(FeeScheduleInterface::class, static fn ($app): FeeScheduleReader => new FeeScheduleReader(new SingleProvider(
+            FeeScheduleProviderInterface::class,
+            $app->make(SingleProviderRegistryInterface::class),
+            $app,
+            new DailyWarnings(FeeScheduleReader::WARNING_PREFIX, static fn () => Cache::store()),
+            FeeScheduleReader::WARNING_MESSAGE,
+        )));
 
         // Survey subject sources offered by modules
         $this->app->singleton(SurveySubjectSourceRegistryInterface::class, SurveySubjectSourceRegistry::class);

@@ -8,6 +8,7 @@ use App\Application\Activity\Services\ActivitySourceRegistryInterface;
 use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
+use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Bots\Services\BotRegistryInterface;
@@ -30,6 +31,7 @@ use App\Application\Modules\Services\ModulePageRegistryInterface;
 use App\Application\Modules\Services\ModulePanelScriptsInterface;
 use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
+use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileSectionRegistryInterface;
 use App\Application\Profiles\Services\ProfileStatRegistryInterface;
@@ -136,6 +138,9 @@ final class ModuleLoader
 
         // Register event participant sources from the provider
         $this->registerProviderEventParticipantSources($provider, $module->name()->value);
+
+        // Register the contracts the module offers that one module at most may offer (core#1018)
+        $this->registerProviderSingleProviders($provider, $module->name()->value);
 
         // Register indexed search sources from the provider
         $this->registerProviderSearchSources($provider, $module->name()->value);
@@ -343,6 +348,27 @@ final class ModuleLoader
 
         if ($this->app->bound(EventParticipantSourceRegistryInterface::class)) {
             $this->app->make(EventParticipantSourceRegistryInterface::class)->registerMany($sources, $moduleName);
+        }
+    }
+
+    /**
+     * Register the contracts one module at most may offer (core#1018). Each hook returns a class
+     * or null; a new contract of this kind adds its line here, with its interface and its hook.
+     */
+    private function registerProviderSingleProviders(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        if (! $this->app->bound(SingleProviderRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(SingleProviderRegistryInterface::class);
+
+        foreach ([
+            FeeScheduleProviderInterface::class => $provider->registerFeeScheduleProvider(),
+        ] as $contract => $providerClass) {
+            if ($providerClass !== null) {
+                $registry->register($contract, $providerClass, $moduleName);
+            }
         }
     }
 
