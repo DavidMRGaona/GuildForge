@@ -5,7 +5,7 @@ summary: Qué es la campana de la cabecera, cómo se leen los avisos y cómo ele
 category: account
 audience: site
 order: 41
-keywords: [avisos, notificaciones, campana, sin leer, avisos nuevos, número de la campana, el número no se va, marcar como leído, respuestas, menciones, me gusta, avisos en la web, contador, no me llegan avisos, demasiados avisos, novedades, eventos nuevos, artículos nuevos, galerías nuevas]
+keywords: [avisos, notificaciones, campana, sin leer, avisos nuevos, número de la campana, el número no se va, marcar como leído, respuestas, menciones, me gusta, avisos en la web, contador, no me llegan avisos, demasiados avisos, novedades, eventos nuevos, artículos nuevos, galerías nuevas, cambio de fecha, cambio de hora, cambio de lugar, evento cambiado]
 related: [core.account.mail-preferences, core.site.push-notifications]
 ---
 Además de los correos, {{site_name}} te avisa dentro de la web de lo que pasa mientras navegas: una respuesta en un tema que sigues, una mención, una plaza libre… Los avisos se ven en la campana de la cabecera, junto a tu nombre.
@@ -36,6 +36,14 @@ Cuando se publica por primera vez un evento, un artículo o una galería, te lle
 - Solo se avisa la primera vez que se publica. Si después se corrige o se vuelve a publicar, no llega otro aviso.
 - No se avisa de lo que publicas tú, ni de lo que propusiste tú: de eso ya te llega el aviso de tu propuesta.
 - Estas novedades solo llegan a la web, nunca por correo. Si no las quieres, desactívalas en **Ajustes de la cuenta**, pestaña **Avisos**, sección **Novedades**.
+
+## Cambios en eventos a los que vas
+
+Si cambian la fecha, la hora o el lugar de un evento al que vas (porque te inscribiste o juegas o diriges una de sus mesas), te llega un aviso en la campana y por correo, con lo que había antes y lo que hay ahora, por ejemplo «Lugar: Local de la asociación → Sala del centro cívico».
+
+- El aviso sale unos minutos después del cambio. Si lo corrigen varias veces seguidas, te llega uno solo con el resultado final.
+- Los cambios del título o de la descripción no avisan, y los cambios menores pueden guardarse sin avisar.
+- Si no quieres estos avisos, desactívalos en **Ajustes de la cuenta**, pestaña **Avisos**, sección **Eventos**. Para dejar de recibirlos de un evento concreto, usa **No recibir más avisos de «…»** en el correo.
 
 ## Elegir qué avisos recibes
 

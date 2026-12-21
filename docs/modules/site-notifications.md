@@ -211,6 +211,15 @@ The core uses the bell itself for its own content (core#613): the first publicat
 
 A module that wants the same for its own content (a new announcement, a general survey opened) declares its own site-only category and sends its own notification: never `core.site-news`.
 
+## The core's event changes
+
+When the date, time or place of a published event still to come changes (core#1027), whoever goes hears it in the bell and by mail, in the optional category `core.event-changes` («Cambios en eventos a los que vas», section «Eventos», push suggested, on by default). It is an editable mail (`core.event-schedule-changed`).
+
+- `EventScheduleObserver` watches every event, whoever saves it. A change of `start_date`, `end_date` or `location` raises `events.schedule_sequence` in the same save (the feeds' `SEQUENCE`); for an event published before and after, `EventScheduleNoticesInterface::recordChange()` keeps in `event_change_notices` what whoever goes last heard of and queues `NotifyEventScheduleChangeJob` for 10 minutes later (`EventChangeNoticeRules::WAIT_MINUTES`). Every edit starts the wait again: only the job of the last one finds the notice due at its own time, so several edits give one notice, and none when everything ends as it was.
+- The job compares the event as it is then with what was last heard of and tells the accounts `EventParticipantsInterface` returns (core#1004): registrations, players and directors of the event's tables, whatever modules offer. A `Failed` result sends nothing and keeps what was last heard of, so the next notice carries the change too. A deleted, unpublished or ended event tells nobody; nothing happens while impersonating.
+- `EventScheduleNoticesInterface::quietly($eventId, $save)` runs a save without announcing it (the panel's «Guardar sin avisar a quien va»): the change becomes what was last heard of, but a notice already waiting still goes out with the event as it is then. Logged at `info` with `actor_id` and `event_id` only.
+- Mail subject `core.event` (`EventMailSubject`, the type the site news give an event too): the footer mutes one event. Deleting the event forgets its notices and mutes.
+
 ## Testing
 
 Send the notification to an account and read what the core stored:
