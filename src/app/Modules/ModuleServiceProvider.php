@@ -28,6 +28,7 @@ use App\Application\Modules\DTOs\PanelScriptDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\Modules\DTOs\SlotRegistrationDTO;
 use App\Application\Modules\Services\ModuleSettingsConfigInterface;
+use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\Profiles\Contracts\ProfileBadgeSourceInterface;
 use App\Application\Profiles\Contracts\ProfileSectionInterface;
 use App\Application\Profiles\Contracts\ProfileStatInterface;
@@ -518,6 +519,20 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<ActivitySourceInterface>>
      */
     public function registerActivitySources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the personal data sources this module offers (core#1055): everything it keeps of a
+     * person (accounts, guests by their email), so the core can hand it over and erase it. Each key
+     * starts with the module name and a dot (`<module>.participants`). Every module that keeps
+     * personal data offers one from its first version; while one of them cannot be built, exports
+     * and erasures fail as a whole. See docs/modules/personal-data.md.
+     *
+     * @return array<class-string<PersonalDataSourceInterface>>
+     */
+    public function registerPersonalDataSources(): array
     {
         return [];
     }

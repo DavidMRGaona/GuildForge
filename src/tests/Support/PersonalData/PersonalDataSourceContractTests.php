@@ -1,0 +1,401 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Support\PersonalData;
+
+use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
+use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataReaderInterface;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
+use App\Domain\PersonalData\PersonalDataErasureOutcome;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSourceKey;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * What every personal data source must do (core#1055). Extend PersonalDataSourceTestCase, which
+ * enables the module before each test, and say how to build the source, how to store a person's data
+ * and in which tables it ends up:
+ *
+ *     final class ParticipantsPersonalDataSourceTest extends PersonalDataSourceTestCase
+ *     {
+ *         protected ?string $moduleName = 'game-tables';
+ *
+ *         protected function personalDataSource(): PersonalDataSourceInterface
+ *         {
+ *             return $this->app->make(ParticipantsPersonalDataSource::class);
+ *         }
+ *
+ *         protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
+ *         {
+ *             // A participant of the account (or, for an email subject, a guest), with the
+ *             // person's first name, last name, email and phone wherever the module copies them
+ *         }
+ *
+ *         protected function personalDataTables(): array
+ *         {
+ *             return ['gametables_participants', 'gametables_status_history'];
+ *         }
+ *     }
+ *
+ * The account subjects come with an account of the person (its name, public name and verified
+ * address are the person's) and carry its verified address, as the core builds them. The person's
+ * address comes with capitals and spaces around: store it as it comes. What is seeded must show up
+ * in personalDataTables() (a name, the address, the phone or the account's id). After eraseFor()
+ * none of the person's first name, last name, address or phone digits may be left in any column of
+ * those tables, except the columns of retainedPersonalDataColumns() when the source answers
+ * RetainedByLaw. Columns cast as `encrypted` hold ciphertext and are not searched: check them in the
+ * module's own test. Another person's data must stay. Test methods start with `test_personal_data_`
+ * so they never clash with the class's own.
+ */
+trait PersonalDataSourceContractTests
+{
+    /** The source under test, built from the container as the core builds it */
+    abstract protected function personalDataSource(): PersonalDataSourceInterface;
+
+    /** The module that registers the source (`core` for the core's own) */
+    abstract protected function personalDataSourceOwner(): string;
+
+    /**
+     * Stores this source's data of the subject: for an account subject, rows of that account; for an
+     * email subject (only when storesDataOfEmailsWithoutAccount()), rows of a guest with that address.
+     * Use the person's names, address and phone wherever the module copies them.
+     */
+    abstract protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void;
+
+    /**
+     * Every table the source keeps personal data in.
+     *
+     * @return list<string>
+     */
+    abstract protected function personalDataTables(): array;
+
+    /** Whether the source keeps data of people without an account (guests, external contacts) */
+    protected function storesDataOfEmailsWithoutAccount(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Columns that keep naming the person when eraseFor() answers RetainedByLaw (the members'
+     * register), table => columns. Every other column of every declared table is still checked.
+     *
+     * @return array<string, list<string>>
+     */
+    protected function retainedPersonalDataColumns(): array
+    {
+        return [];
+    }
+
+    /**
+     * Whether the module stores guests' addresses already normalised (trimmed, lower case) on
+     * purpose. Say so only when its own code does it on every write: otherwise the seed must store
+     * the address as the guest typed it, or a source that compares with case would pass.
+     */
+    protected function normalisesStoredEmails(): bool
+    {
+        return false;
+    }
+
+    /** An account of the person, verified, and its subject as the core builds it */
+    protected function personalDataAccountSubject(PersonalDataPerson $person): PersonalDataSubject
+    {
+        $user = UserModel::factory()->create([
+            'name' => $person->name(),
+            'display_name' => $person->name(),
+            'email' => $person->normalisedEmail(),
+            'email_verified_at' => now(),
+        ]);
+
+        return PersonalDataSubject::forAccount((string) $user->id, $person->normalisedEmail());
+    }
+
+    public function test_personal_data_source_key_belongs_to_its_owner(): void
+    {
+        $source = $this->personalDataSource();
+        $key = PersonalDataSourceKey::tryFrom($source->key());
+
+        $this->assertInstanceOf(PersonalDataSourceKey::class, $key, 'The key must be `<module>.<thing>`.');
+        $this->assertSame($this->personalDataSourceOwner(), $key->owner(), 'The key must start with the module that registers it.');
+        $this->assertNotSame('', trim($source->label()), 'The source needs a label.');
+    }
+
+    public function test_personal_data_source_is_registered_and_read_by_the_core(): void
+    {
+        $source = $this->personalDataSource();
+
+        $this->assertNotNull(
+            $this->app->make(PersonalDataSourceRegistryInterface::class)->find($source->key()),
+            'Return the class from registerPersonalDataSources().',
+        );
+
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+
+        $this->assertTrue(
+            $this->app->make(PersonalDataReaderInterface::class)->exportFrom($source->key(), $subject)->isRead(),
+            'The core could not read its export: see the warning in the log.',
+        );
+    }
+
+    public function test_personal_data_tables_are_declared(): void
+    {
+        $tables = $this->personalDataTables();
+
+        $this->assertNotSame([], $tables, 'Declare every table the source keeps personal data in.');
+
+        foreach ($tables as $table) {
+            $this->assertTrue(Schema::hasTable($table), "Table '{$table}' does not exist.");
+        }
+
+        foreach ($this->retainedPersonalDataColumns() as $table => $columns) {
+            $this->assertContains($table, $tables, "Retained table '{$table}' is not one of personalDataTables().");
+            $this->assertNotSame([], $columns);
+
+            foreach ($columns as $column) {
+                $this->assertTrue(Schema::hasColumn($table, $column), "Retained column '{$table}.{$column}' does not exist.");
+            }
+        }
+    }
+
+    public function test_personal_data_description_is_valid(): void
+    {
+        $categories = $this->personalDataSource()->describe();
+
+        $this->assertNotSame([], $categories, 'Describe at least one kind of personal data.');
+        $this->assertContainsOnlyInstancesOf(PersonalDataCategoryDTO::class, $categories);
+    }
+
+    public function test_personal_data_export_holds_what_it_keeps(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+
+        $this->assertExportsSomething($subject);
+    }
+
+    public function test_personal_data_export_never_holds_somebody_else(): void
+    {
+        $person = PersonalDataPerson::make();
+        $this->seedPersonalData($this->personalDataAccountSubject($person), $person);
+
+        $stranger = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $export = $this->personalDataSource()->exportFor($stranger);
+
+        $this->assertSame([], $this->personalDataNamedIn(json_encode($export->data).json_encode($export->records), $person), 'Nothing of another person is handed over.');
+        $this->assertTrue($this->personalDataSource()->exportFor(PersonalDataSubject::forEmail(PersonalDataPerson::make()->email))->isEmpty());
+    }
+
+    public function test_personal_data_erasure_leaves_nothing_that_names_the_person(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+
+        $this->assertErasesEverything($subject, $person);
+    }
+
+    public function test_personal_data_erasure_can_run_twice(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+
+        $first = $this->erasePersonalData($subject);
+        $second = $this->erasePersonalData($subject);
+
+        $this->assertSame($first->outcome === PersonalDataErasureOutcome::RetainedByLaw, $second->outcome === PersonalDataErasureOutcome::RetainedByLaw);
+        $this->assertErasureIsValid($second);
+    }
+
+    public function test_personal_data_of_an_email_without_account_is_exported_and_erased(): void
+    {
+        if (! $this->storesDataOfEmailsWithoutAccount()) {
+            // Nothing to find for an address with no account; asking must not fail
+            $this->assertTrue($this->personalDataSource()->exportFor(PersonalDataSubject::forEmail(PersonalDataPerson::make()->email))->isEmpty());
+            $this->assertErasureIsValid($this->erasePersonalData(PersonalDataSubject::forEmail(PersonalDataPerson::make()->email)));
+
+            return;
+        }
+
+        $person = PersonalDataPerson::make();
+        // Stored as the guest typed it, with capitals and spaces: compared without either
+        $subject = PersonalDataSubject::forEmail($person->email);
+        $this->seedPersonalData($subject, $person);
+        $this->assertEmailStoredAsWritten($person);
+
+        $this->assertExportsSomething($subject);
+        $this->assertErasesEverything($subject, $person);
+    }
+
+    private function assertExportsSomething(PersonalDataSubject $subject): void
+    {
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertFalse($export->isEmpty(), 'What was stored is handed over.');
+        $this->assertNotSame([], $export->data, 'The JSON version holds the data.');
+        $this->assertNotSame([], $export->records, 'The readable version holds the data.');
+        $this->assertJson((string) json_encode($export->data));
+    }
+
+    private function assertErasesEverything(PersonalDataSubject $subject, PersonalDataPerson $person): void
+    {
+        $other = PersonalDataPerson::make();
+        $otherSubject = $subject->isAccount() ? $this->personalDataAccountSubject($other) : PersonalDataSubject::forEmail($other->email);
+        $this->seedPersonalData($otherSubject, $other);
+
+        $this->assertSeededIntoDeclaredTables($subject, $person);
+
+        $erasure = $this->erasePersonalData($subject);
+        $this->assertErasureIsValid($erasure);
+
+        $retained = $erasure->outcome === PersonalDataErasureOutcome::RetainedByLaw ? $this->retainedPersonalDataColumns() : [];
+
+        foreach ($this->personalDataTables() as $table) {
+            foreach ($this->personalDataLeftIn($table, $person, $retained[$table] ?? []) as $found) {
+                $this->fail("Table '{$table}' still holds the person's {$found} after eraseFor().");
+            }
+        }
+
+        $after = $this->personalDataSource()->exportFor($subject);
+
+        if ($erasure->outcome === PersonalDataErasureOutcome::Erased) {
+            $this->assertTrue($after->isEmpty(), 'Nothing is handed over once erased.');
+        } elseif ($erasure->outcome === PersonalDataErasureOutcome::Anonymized) {
+            $this->assertSame([], $this->personalDataNamedIn(json_encode($after->data).json_encode($after->records), $person), 'Nothing handed over names the person once anonymized.');
+        }
+
+        $this->assertFalse($this->personalDataSource()->exportFor($otherSubject)->isEmpty(), "Another person's data must stay.");
+    }
+
+    private function assertErasureIsValid(PersonalDataErasureDTO $erasure): void
+    {
+        if ($erasure->outcome !== PersonalDataErasureOutcome::RetainedByLaw) {
+            return;
+        }
+
+        $this->assertNotNull($erasure->retainedUntil, 'RetainedByLaw needs the date until which it is kept.');
+        $this->assertTrue($erasure->retainedUntil->isFuture(), 'RetainedByLaw is kept until a day still to come.');
+        $this->assertNotSame('', trim((string) $erasure->retentionReason), 'RetainedByLaw needs the reason the law gives.');
+    }
+
+    /** As the core runs it: inside a transaction */
+    private function erasePersonalData(PersonalDataSubject $subject): PersonalDataErasureDTO
+    {
+        return DB::transaction(fn (): PersonalDataErasureDTO => $this->personalDataSource()->eraseFor($subject));
+    }
+
+    /**
+     * What was stored must be where the source says: its name, address or phone, or the account's
+     * id, in one of the declared tables. Otherwise the scan after the erasure would prove nothing.
+     */
+    private function assertSeededIntoDeclaredTables(PersonalDataSubject $subject, PersonalDataPerson $person): void
+    {
+        foreach ($this->personalDataTables() as $table) {
+            if ($this->personalDataLeftIn($table, $person, []) !== []) {
+                return;
+            }
+
+            if ($subject->isAccount() && $this->tableHolds($table, (string) $subject->userId())) {
+                return;
+            }
+        }
+
+        $this->fail('seedPersonalData() stored nothing of the person in personalDataTables(): declare the tables it writes.');
+    }
+
+    /**
+     * A seed that stores $subject->email() would hide a source that compares with case or spaces.
+     */
+    private function assertEmailStoredAsWritten(PersonalDataPerson $person): void
+    {
+        $expected = $this->normalisesStoredEmails() ? $person->normalisedEmail() : $person->email;
+
+        foreach ($this->personalDataTables() as $table) {
+            foreach (DB::table($table)->get() as $row) {
+                foreach ((array) $row as $value) {
+                    if (is_string($value) && str_contains($value, $expected)) {
+                        return;
+                    }
+                }
+            }
+        }
+
+        $this->fail('seedPersonalData() must store $person->email exactly as it comes, capitals and spaces included. If the module normalises addresses on every write, say so with normalisesStoredEmails().');
+    }
+
+    private function tableHolds(string $table, string $needle): bool
+    {
+        foreach (DB::table($table)->get() as $row) {
+            foreach ((array) $row as $value) {
+                if (is_scalar($value) && str_contains(strtolower((string) $value), strtolower($needle))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What of the person is still somewhere in the table, outside the columns retained by law.
+     * Columns cast as `encrypted` hold ciphertext and are never found here: a module that keeps
+     * personal data in one checks it in its own test.
+     *
+     * @param  list<string>  $retainedColumns
+     * @return list<string>
+     */
+    private function personalDataLeftIn(string $table, PersonalDataPerson $person, array $retainedColumns): array
+    {
+        $found = [];
+
+        foreach (DB::table($table)->get() as $row) {
+            foreach ((array) $row as $column => $value) {
+                if (in_array($column, $retainedColumns, true)) {
+                    continue;
+                }
+
+                if (is_resource($value)) {
+                    $value = stream_get_contents($value);
+                }
+
+                if (is_scalar($value)) {
+                    foreach ($this->personalDataNamedIn((string) $value, $person) as $what) {
+                        $found[$what] = $what;
+                    }
+                }
+            }
+        }
+
+        return array_values($found);
+    }
+
+    /**
+     * Which of the person's first name, last name, email and phone the text holds.
+     *
+     * @return list<string>
+     */
+    private function personalDataNamedIn(string|false $text, PersonalDataPerson $person): array
+    {
+        $text = strtolower((string) $text);
+        $found = [];
+
+        foreach (['first name' => $person->firstName, 'last name' => $person->lastName, 'email' => $person->normalisedEmail()] as $what => $needle) {
+            if (str_contains($text, strtolower($needle))) {
+                $found[] = $what;
+            }
+        }
+
+        if (str_contains((string) preg_replace('/\D/', '', $text), $person->phoneDigits())) {
+            $found[] = 'phone';
+        }
+
+        return $found;
+    }
+}

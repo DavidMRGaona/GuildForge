@@ -30,8 +30,8 @@ use Tests\Support\SiteNotifications\SiteTestNotification;
 use Tests\TestCase;
 
 /**
- * The avatar is deleted from storage as soon as the account row changes, so the roles (and
- * their history entries) go first: a failed history write leaves the account and its
+ * The avatar is deleted from storage only once the anonymization commits (core#1055), and the
+ * roles (and their history entries) go first: a failed history write leaves the account and its
  * avatar as they were.
  */
 final class UserServiceAnonymizeTest extends TestCase

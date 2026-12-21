@@ -33,6 +33,7 @@ use App\Application\Modules\Services\ModulePanelScriptsInterface;
 use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileSectionRegistryInterface;
 use App\Application\Profiles\Services\ProfileStatRegistryInterface;
@@ -121,6 +122,8 @@ final class ModuleLoader
         // the contracts it offers stay registered, so their readers see a broken provider and
         // fail closed instead of taking the site for one without the module
         $this->registerProviderSingleProviders($provider, $module->name()->value);
+        // The same for what it keeps about people (core#1055): never forgotten because it broke later
+        $this->registerProviderPersonalDataSources($provider, $module->name()->value);
 
         $this->registerTranslationNamespace($provider->moduleName(), $modulePath.'/lang');
 
@@ -584,6 +587,25 @@ final class ModuleLoader
         if ($this->app->bound(SurveySubjectSourceRegistryInterface::class)) {
             $sourceRegistry = $this->app->make(SurveySubjectSourceRegistryInterface::class);
             $sourceRegistry->registerMany($sources, $moduleName);
+        }
+    }
+
+    /**
+     * Register personal data sources from a module provider (core#1055).
+     */
+    private function registerProviderPersonalDataSources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        if (! $this->app->bound(PersonalDataSourceRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(PersonalDataSourceRegistryInterface::class);
+
+        try {
+            $registry->registerMany($provider->registerPersonalDataSources(), $moduleName);
+        } catch (Throwable) {
+            // Warned by the registry; the module goes on, and every export and erasure fails
+            $registry->markUnreadable($moduleName);
         }
     }
 

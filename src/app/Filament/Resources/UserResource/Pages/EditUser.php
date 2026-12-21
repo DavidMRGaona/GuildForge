@@ -7,12 +7,14 @@ namespace App\Filament\Resources\UserResource\Pages;
 use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\Events\UserProfileUpdated;
+use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\ResetPublicProfileAction;
 use App\Filament\Actions\ResetTwoFactorAction;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Resources\UserResource;
 use App\Filament\Resources\UserResource\Concerns\SavesRolesThroughTheGrantRule;
+use App\Filament\Support\AnonymizationNotices;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\VerifyPendingEmailNotification;
 use Filament\Actions\Action;
@@ -238,10 +240,11 @@ class EditUser extends EditRecord
                     $articlesCount = $contentCounts['articles'];
 
                     if ($articlesCount === 0) {
-                        return [];
+                        return AnonymizationNotices::beforeConfirming();
                     }
 
                     return [
+                        ...AnonymizationNotices::beforeConfirming(),
                         Radio::make('content_action')
                             ->label(__('filament.users.actions.anonymizeModal.contentActionLabel'))
                             ->options([
@@ -269,21 +272,24 @@ class EditUser extends EditRecord
                     $contentCounts = $userService->countUserContent($record->id);
                     $articlesCount = $contentCounts['articles'];
 
-                    if ($articlesCount === 0) {
-                        $userService->anonymize($record->id);
-                    } else {
-                        $dto = new AnonymizeUserDTO(
-                            userId: $record->id,
-                            contentAction: $data['content_action'] ?? 'anonymize',
-                            transferToUserId: $data['transfer_to_user_id'] ?? null,
-                        );
-                        $userService->anonymizeWithContentTransfer($dto);
+                    try {
+                        if ($articlesCount === 0) {
+                            $result = $userService->anonymize($record->id);
+                        } else {
+                            $dto = new AnonymizeUserDTO(
+                                userId: $record->id,
+                                contentAction: $data['content_action'] ?? 'anonymize',
+                                transferToUserId: $data['transfer_to_user_id'] ?? null,
+                            );
+                            $result = $userService->anonymizeWithContentTransfer($dto);
+                        }
+                    } catch (PersonalDataErasureFailedException $exception) {
+                        AnonymizationNotices::failed($exception);
+
+                        return;
                     }
 
-                    Notification::make()
-                        ->title(__('filament.users.actions.anonymized'))
-                        ->success()
-                        ->send();
+                    AnonymizationNotices::done($result);
                     $this->redirect(UserResource::getUrl('index'));
                 }),
             ...array_filter([$this->knowledgeGuideAction('core.panel.impersonation')]),
