@@ -120,6 +120,8 @@ use App\Domain\TwoFactor\TwoFactorChallengeRule;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSelects;
+use App\Filament\Support\PlainLabel;
+use App\Filament\Support\SentenceCase;
 use App\Infrastructure\Association\Fees\FeeScheduleReader;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
 use App\Infrastructure\Calendar\Export\AddToCalendarLinksFactory;
@@ -276,6 +278,7 @@ use Cloudinary\Cloudinary;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Field;
 use Filament\Forms\Components\FileUpload;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -811,6 +814,7 @@ class AppServiceProvider extends ServiceProvider
         PanelSelects::apply();
         $this->showFilamentDatesInDisplayTimezone();
         $this->keepSentenceCaseInBulkDeleteHeadings();
+        $this->keepAcronymsInValidationMessages();
 
         // Cloudinary driver of the "images" disk (App\Infrastructure\Storage\Cloudinary):
         // URLs built locally, images optimized before upload, missing assets ignored on delete
@@ -893,7 +897,24 @@ class AppServiceProvider extends ServiceProvider
         DeleteBulkAction::configureUsing(fn (DeleteBulkAction $action): DeleteBulkAction => $action
             ->modalHeading(fn (DeleteBulkAction $action): string => __(
                 'filament-actions::delete.multiple.modal.heading',
-                ['label' => mb_lcfirst((string) $action->getPluralModelLabel())],
+                ['label' => SentenceCase::lowerFirst((string) $action->getPluralModelLabel())],
             )));
+    }
+
+    /**
+     * Validation messages name a field by its label in lower case («El campo título es obligatorio»).
+     * Filament lowers the first letter whatever follows, so «URL externa» became «uRL externa»: every
+     * field of the core and the modules lowers it only when the label does not open with an acronym
+     * (core#1034). A field that names its own validation attribute keeps it.
+     */
+    private function keepAcronymsInValidationMessages(): void
+    {
+        Field::configureUsing(fn (Field $field): Field => $field->validationAttribute(
+            function (Field $component): ?string {
+                $label = PlainLabel::of($component->getLabel());
+
+                return $label === '' ? null : SentenceCase::lowerFirst($label);
+            },
+        ));
     }
 }
