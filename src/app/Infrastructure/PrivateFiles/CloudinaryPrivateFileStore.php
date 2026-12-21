@@ -42,6 +42,11 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
 {
     public const string RESOURCE_TYPE = 'raw';
 
+    /** What an upload answer may name, to undo an upload the store did not ask for */
+    private const array KNOWN_DELIVERY_TYPES = ['upload', 'private', 'authenticated'];
+
+    private const array KNOWN_RESOURCE_TYPES = ['raw', 'image', 'video'];
+
     private const int DOWNLOAD_TIMEOUT_SECONDS = 60;
 
     private ?Cloudinary $client = null;
@@ -104,6 +109,9 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
         if (($answer['public_id'] ?? null) !== $publicId
             || ($answer['resource_type'] ?? null) !== self::RESOURCE_TYPE
             || ($answer['type'] ?? null) !== MediaDeliveryType::Private->value) {
+            // Whatever Cloudinary kept may be public and is unknown to the library: it must not stay
+            $this->undo($answer, $publicId, $path);
+
             throw $this->unavailable('the upload answer is not the private file asked for');
         }
 
@@ -157,8 +165,40 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
     }
 
     /**
-     * A new path under a folder a media source claims, so the library lists and keeps the file. Any doubt
-     * about the claim refuses it: an unclaimed file could never be deleted.
+     * Deletes, as best it can, what an upload left that is not the private file asked for, as Cloudinary
+     * described it: a file kept public, or under another id, would be readable by its address and never
+     * listed nor released. A failure leaves a warning with the path, never the answer's address.
+     *
+     * @param  array<array-key, mixed>  $answer
+     */
+    private function undo(array $answer, string $publicId, string $path): void
+    {
+        $answeredId = $answer['public_id'] ?? null;
+        $deliveryType = $answer['type'] ?? null;
+        $resourceType = $answer['resource_type'] ?? null;
+
+        try {
+            $this->client()->uploadApi()->destroy(
+                // Only an id of this site is ever deleted
+                is_string($answeredId) && str_starts_with($answeredId, $this->prefix().'/') ? $answeredId : $publicId,
+                [
+                    'resource_type' => in_array($resourceType, self::KNOWN_RESOURCE_TYPES, true) ? $resourceType : self::RESOURCE_TYPE,
+                    'type' => in_array($deliveryType, self::KNOWN_DELIVERY_TYPES, true) ? $deliveryType : MediaDeliveryType::Private->value,
+                    'invalidate' => true,
+                ],
+            );
+        } catch (Throwable $e) {
+            Log::warning('[PrivateFiles] An upload the store did not ask for could not be undone; it may remain in the store.', [
+                'path' => $path,
+                'exception' => $e::class,
+            ]);
+        }
+    }
+
+    /**
+     * A new path under a folder a visible media source claims, so the library lists and keeps the file. Any
+     * doubt about the claim refuses it: an unclaimed file, or one of a hidden source (avatars), could never
+     * be deleted.
      */
     private function newPath(string $folder): string
     {
@@ -169,7 +209,8 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
         $path = $folder.Str::uuid()->toString();
 
         try {
-            $claimed = $this->registry->claimingSource(new MediaFileId($path)) instanceof MediaUsageSourceInterface;
+            $source = $this->registry->claimingSource(new MediaFileId($path));
+            $claimed = $source instanceof MediaUsageSourceInterface && ! $source->hidden();
         } catch (Throwable) {
             $claimed = false;
         }

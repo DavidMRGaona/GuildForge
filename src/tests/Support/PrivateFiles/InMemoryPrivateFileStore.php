@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Support\PrivateFiles;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Media\Contracts\MediaUsageSourceInterface;
+use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Application\PrivateFiles\DTOs\StoredPrivateFileDTO;
 use App\Application\PrivateFiles\Services\PrivateFileStoreInterface;
+use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Domain\PrivateFiles\Exceptions\PrivateFileRefusedException;
 use App\Domain\PrivateFiles\Exceptions\PrivateFileUnavailableException;
 use App\Domain\PrivateFiles\PrivateFileKind;
@@ -16,11 +20,15 @@ use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
+use Throwable;
 
 /**
  * The private file store in memory (core#1015), bound for every test by Tests\TestCase so no test reaches
  * Cloudinary. It refuses as the real store does: size, kind read from the bytes by the real detector,
- * malformed folders and paths, and writes while $impersonating. Released paths are kept in $released and
+ * malformed folders and paths, a folder no visible media source claims (asked to the registry at each
+ * call), and writes and releases while impersonating (asked to the impersonation context at each call, or
+ * forced with $impersonating). A test that does not care about sources or impersonation turns those checks
+ * off explicitly with $checksFolders / $checksImpersonation. Released paths are kept in $released and
  * forgotten from $files at once (the real store deletes them only if no media source uses them).
  */
 final class InMemoryPrivateFileStore implements PrivateFileStoreInterface
@@ -31,16 +39,17 @@ final class InMemoryPrivateFileStore implements PrivateFileStoreInterface
     /** @var list<string> paths released, in order */
     public array $released = [];
 
-    /** Refuses writes and releases, as while impersonating */
+    /** Refuses writes and releases, as while impersonating, whatever the impersonation context says */
     public bool $impersonating = false;
+
+    /** Whether a folder must be claimed by a visible media source, as in the real store */
+    public bool $checksFolders = true;
+
+    /** Whether the impersonation context is asked, as in the real store */
+    public bool $checksImpersonation = true;
 
     /** Makes every call fail as an unreachable store would */
     public bool $unavailable = false;
-
-    /**
-     * @param  list<string>|null  $claimedFolders  folders a media source claims; null takes any well-formed folder
-     */
-    public function __construct(private readonly ?array $claimedFolders = null) {}
 
     /**
      * Puts a file straight in the store, as if it had been stored earlier.
@@ -59,11 +68,9 @@ final class InMemoryPrivateFileStore implements PrivateFileStoreInterface
             throw new InvalidArgumentException('Invalid kinds or maximum size.');
         }
 
-        if ($this->impersonating) {
-            throw new PrivateFileRefusedException(PrivateFileRefusal::Impersonating);
-        }
+        $this->assertNotImpersonating();
 
-        if (! PrivateFileRules::isFolder($folder) || ($this->claimedFolders !== null && ! in_array($folder, $this->claimedFolders, true))) {
+        if (! PrivateFileRules::isFolder($folder) || ($this->checksFolders && ! $this->isClaimed($folder))) {
             throw new PrivateFileRefusedException(PrivateFileRefusal::FolderNotClaimed);
         }
 
@@ -109,12 +116,31 @@ final class InMemoryPrivateFileStore implements PrivateFileStoreInterface
             throw new PrivateFileRefusedException(PrivateFileRefusal::InvalidPath);
         }
 
-        if ($this->impersonating) {
-            throw new PrivateFileRefusedException(PrivateFileRefusal::Impersonating);
-        }
+        $this->assertNotImpersonating();
 
         $this->released[] = $path;
         unset($this->files[$path]);
+    }
+
+    private function assertNotImpersonating(): void
+    {
+        if ($this->impersonating || ($this->checksImpersonation && app(ImpersonationContextInterface::class)->isActive())) {
+            throw new PrivateFileRefusedException(PrivateFileRefusal::Impersonating);
+        }
+    }
+
+    /**
+     * The same rule as the real store: a visible media source claims a file of the folder.
+     */
+    private function isClaimed(string $folder): bool
+    {
+        try {
+            $source = app(MediaSourceRegistryInterface::class)->claimingSource(new MediaFileId($folder.Str::uuid()->toString()));
+
+            return $source instanceof MediaUsageSourceInterface && ! $source->hidden();
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function failIfUnavailable(): void

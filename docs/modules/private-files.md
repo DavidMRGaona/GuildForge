@@ -10,7 +10,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 - The site reads a file on the server through Cloudinary's download API, with an address signed for five minutes (`PrivateFileRules::READ_URL_SECONDS`), and streams it to the browser. Cloudinary's block on delivering PDF and ZIP files («Allow delivery of PDF and ZIP files», off on free accounts) does not affect that address, so no setting needs changing.
 - The kind is read from the file's bytes, never from its name or the type the browser claims: PDF, `.xlsx` (never a macro-enabled workbook nor one carrying a macro project), `.ods` (without Basic or script folders) and CSV (text in UTF-8 or Windows-1252). Each module says which kinds it takes.
 - A module sets its own maximum per call, at most 10 MB (`PrivateFileRules::MAX_BYTES`, the upload limit of Cloudinary's free plan). The size is checked before anything is sent.
-- Every file goes under a folder a media source of the module claims, like any other upload ([Media sources](./media-sources.md)). The media library lists and keeps private files, names them «Documento privado» and never shows a preview, «Abrir original» or «Copiar URL» for them, whatever the source declares. They are deleted like any other file: only when no source uses them.
+- Every file goes under a folder a visible media source of the module claims, like any other upload ([Media sources](./media-sources.md)). The media library lists and keeps private files, names them «Documento privado» and never shows a preview, «Abrir original» or «Copiar URL» for them, whatever the source declares. They are deleted like any other file: only when no source uses them.
 - **Never forward or keep an address Cloudinary gives for a private file.** The answer to an upload carries one (`secure_url`) signed for ever: whoever holds it reads the file without the site. The store never hands it out, the media catalog drops it, and a module never stores, logs, shows or sends any Cloudinary address of a private file, nor builds one. Keep only the path and the kind from `StoredPrivateFileDTO`.
 - Storing and releasing are refused while impersonating, in both modes (Cloudinary is outside the rolled back transaction). Reading is allowed: it changes nothing.
 
@@ -49,7 +49,7 @@ Keep the path and the kind with the record: the path opens or releases the file,
 | `TooLarge` | The file is larger than your maximum (`maxBytes` on the exception) |
 | `KindNotAccepted` | The bytes are none of your kinds (`accepted` on the exception) |
 | `Unreadable` | The file is empty or cannot be read |
-| `FolderNotClaimed` | The folder is malformed (lower-case segments, trailing slash) or no media source claims it; any doubt refuses it |
+| `FolderNotClaimed` | The folder is malformed (lower-case segments, trailing slash), no media source claims it or the one that does is hidden; any doubt refuses it |
 | `InvalidPath` | `open()` or `release()` got a path the store never gives |
 | `EmptyPrefix` | The site has no storage prefix |
 | `Impersonating` | A write or a release while impersonating |
@@ -117,7 +117,7 @@ Register a source for the folder, as for any other upload ([Media sources](./med
 
 ## Tests
 
-`Tests\TestCase` binds `Tests\Support\PrivateFiles\InMemoryPrivateFileStore` for every test, so no test reaches Cloudinary. It refuses like the real store (size, kind read from the bytes by the real detector, malformed folders and paths, `$impersonating`), keeps the files in `$files`, the released paths in `$released`, and `$unavailable` makes every call fail. `put()` adds a file as if stored earlier. Pass a list of folders to the constructor to refuse the others, as an unclaimed folder would be.
+`Tests\TestCase` binds `Tests\Support\PrivateFiles\InMemoryPrivateFileStore` for every test, so no test reaches Cloudinary. It refuses like the real store: size, kind read from the bytes by the real detector, malformed folders and paths, a folder no visible media source claims (it asks the registry, so register your source in the test as the module does) and writes and releases while impersonating (it asks `ImpersonationContextInterface`; `$impersonating = true` forces it). A test that does not care about sources or impersonation turns those checks off explicitly with `$checksFolders = false` and `$checksImpersonation = false`. It keeps the files in `$files`, the released paths in `$released`, and `$unavailable` makes every call fail. `put()` adds a file as if stored earlier.
 
 `Tests\Support\PrivateFiles\PrivateFileFixtures` writes small files of every kind (`pdfFixture()`, `xlsxFixture()`, `odsFixture()`, `fixture()` for CSV or anything else) and deletes them in `removePrivateFileFixtures()`.
 

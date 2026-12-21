@@ -84,6 +84,17 @@ final class PrivateMediaFilesTest extends TestCase
         $this->assertSame(self::FILE, MediaUsageModel::query()->sole()->file_id);
     }
 
+    public function test_a_raw_path_the_private_store_never_gives_is_not_looked_up(): void
+    {
+        // A raw file of another origin: the rate-limited Admin API is not asked on every refresh
+        $this->source()->use('documents/report.pdf', 'doc-3');
+
+        $this->app->call([new RefreshMediaUsagesJob('documents', 'doc-3'), 'handle']);
+
+        $this->assertSame([], $this->catalog->lookups);
+        $this->assertSame(0, MediaFileModel::query()->count());
+    }
+
     public function test_a_private_file_that_loses_its_last_usage_stays_indexed_while_it_exists(): void
     {
         $this->source();

@@ -53,6 +53,28 @@ final class PrivateFileKindDetectorTest extends TestCase
         $this->assertNull($this->detect($this->xlsxFixture(extraOverride: '<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/>')));
     }
 
+    public function test_a_workbook_with_a_macro_project_elsewhere_is_refused(): void
+    {
+        $this->assertNull($this->detect($this->xlsxFixture(extra: ['xl/media/VbaData.bin' => 'macros'])));
+    }
+
+    public function test_a_workbook_embedding_an_ole_object_is_refused(): void
+    {
+        $this->assertNull($this->detect($this->xlsxFixture(extra: ['xl/embeddings/oleObject1.bin' => 'ole'])));
+        $this->assertNull($this->detect($this->xlsxFixture(
+            extraOverride: '<Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.oleObject"/>',
+        )));
+    }
+
+    public function test_a_workbook_with_an_excel_4_macro_sheet_is_refused(): void
+    {
+        foreach (['macrosheet', 'intlmacrosheet'] as $sheet) {
+            $this->assertNull($this->detect($this->xlsxFixture(
+                extraOverride: '<Override PartName="/xl/macrosheets/sheet1.xml" ContentType="application/vnd.ms-excel.'.$sheet.'+xml"/>',
+            )), $sheet);
+        }
+    }
+
     public function test_a_word_document_is_not_a_workbook(): void
     {
         $this->assertNull($this->detect($this->zipFixture([
@@ -118,6 +140,35 @@ final class PrivateFileKindDetectorTest extends TestCase
             'byte undefined in windows-1252' => ["a;b\n1;\x812\n"],
             'png' => ["\x89PNG\r\n\x1A\n\x00\x00\x00\rIHDR"],
         ];
+    }
+
+    #[DataProvider('markup')]
+    public function test_markup_is_not_a_csv(string $contents): void
+    {
+        $this->assertNull($this->detect($this->fixture($contents)));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function markup(): array
+    {
+        return [
+            'html page' => ["<!DOCTYPE html>\n<p>hola</p>\n"],
+            'html after a byte order mark and spaces' => ["\xEF\xBB\xBF  \n<html><body>x</body></html>"],
+            'svg' => ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+            'xml prolog' => ['<?xml version="1.0"?><root/>'],
+            'xml declaration further down' => ["nombre;importe\n<?xml version=\"1.0\"?>\n"],
+            'html element further down' => ["nombre;importe\nAna;<HTML>\n"],
+            'svg element further down' => ["nombre;importe\nAna;<svg onload=x>\n"],
+            'script element further down' => ["nombre;importe\nAna;<script>x</script>\n"],
+            'flat opendocument' => ["a;b\n<office:document office:mimetype=\"application/vnd.oasis.opendocument.spreadsheet\">\n"],
+        ];
+    }
+
+    public function test_text_with_a_less_than_sign_inside_is_still_a_csv(): void
+    {
+        $this->assertSame(PrivateFileKind::Csv, $this->detect($this->fixture("concepto;importe\nCuotas < 10;5\n")));
     }
 
     public function test_an_empty_file_is_nothing(): void

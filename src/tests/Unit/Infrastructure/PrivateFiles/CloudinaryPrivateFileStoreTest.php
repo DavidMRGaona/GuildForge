@@ -190,6 +190,74 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
         }
     }
 
+    public function test_a_folder_of_a_hidden_source_is_refused(): void
+    {
+        // Like the avatars: its files are never listed, so a private file there could never be released
+        $registry = $this->createStub(MediaSourceRegistryInterface::class);
+        $registry->method('claimingSource')->willReturn(new FakeMediaSource('transparency.documents', [self::FOLDER], hidden: true));
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+
+        $refusal = $this->refusal(fn () => $this->store(upload: $upload, registry: $registry)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024));
+
+        $this->assertSame(PrivateFileRefusal::FolderNotClaimed, $refusal->reason);
+    }
+
+    public function test_an_upload_kept_as_something_else_is_undone_as_cloudinary_described_it(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $upload->method('upload')->willReturnCallback(static fn (string $file, array $options): ApiResponse => new ApiResponse([
+            'public_id' => $options['public_id'],
+            'resource_type' => 'raw',
+            'type' => 'upload',
+            'secure_url' => 'https://res.cloudinary.com/test-cloud/raw/upload/v1/x',
+        ], []));
+        $destroyed = null;
+        $upload->expects($this->once())->method('destroy')->willReturnCallback(
+            static function (string $publicId, array $options) use (&$destroyed): ApiResponse {
+                $destroyed = [$publicId, $options];
+
+                return new ApiResponse(['result' => 'ok'], []);
+            },
+        );
+
+        try {
+            $this->store(upload: $upload)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('An answer for another delivery type must throw');
+        } catch (PrivateFileUnavailableException) {
+        }
+
+        $this->assertIsArray($destroyed);
+        $this->assertMatchesRegularExpression('#\Aguildforge/transparency/documents/[0-9a-f-]{36}\z#', $destroyed[0]);
+        $this->assertSame(['resource_type' => 'raw', 'type' => 'upload', 'invalidate' => true], $destroyed[1]);
+    }
+
+    public function test_an_undo_that_fails_leaves_a_warning_without_the_address(): void
+    {
+        $log = Log::spy();
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('upload')->willReturnCallback(static fn (string $file, array $options): ApiResponse => new ApiResponse([
+            'public_id' => $options['public_id'],
+            'resource_type' => 'image',
+            'type' => 'upload',
+            'secure_url' => 'https://res.cloudinary.com/test-cloud/image/upload/v1/leaked',
+        ], []));
+        $upload->method('destroy')->willThrowException(new RuntimeException('https://res.cloudinary.com/test-cloud/image/upload/v1/leaked'));
+
+        try {
+            $this->store(upload: $upload)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('An answer for another delivery type must throw');
+        } catch (PrivateFileUnavailableException) {
+        }
+
+        $log->shouldHaveReceived('warning')->withArgs(
+            static fn (string $message, array $context): bool => str_contains($message, 'could not be undone')
+                && str_starts_with((string) $context['path'], self::FOLDER)
+                && $context['exception'] === RuntimeException::class
+                && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'leaked'),
+        )->once();
+    }
+
     public function test_a_registry_that_fails_refuses_the_folder(): void
     {
         $registry = $this->createStub(MediaSourceRegistryInterface::class);

@@ -11,6 +11,7 @@ use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Domain\Media\Enums\MediaDeliveryType;
 use App\Domain\Media\ValueObjects\MediaFileId;
+use App\Domain\PrivateFiles\PrivateFileRules;
 use App\Infrastructure\Media\Persistence\Eloquent\Models\MediaFileModel;
 use App\Infrastructure\Media\Persistence\Eloquent\Models\MediaUsageModel;
 use App\Infrastructure\Media\Services\MediaIndexWriter;
@@ -43,6 +44,7 @@ final class RefreshMediaUsagesJob implements ShouldQueue
     /**
      * How a used file missing from the index is looked up, by the resource type of its stored path: the disk
      * stores images, and raw files are those of the private store (core#1015), whose ids have no extension.
+     * Only paths the private store gives are looked up as raw: the Admin API is rate limited.
      */
     private const array LOOKUPS = ['image' => MediaDeliveryType::Upload, 'raw' => MediaDeliveryType::Private];
 
@@ -157,7 +159,8 @@ final class RefreshMediaUsagesJob implements ShouldQueue
             $resourceType = $resolver->resourceType($storedPath);
             $deliveryType = self::LOOKUPS[$resourceType] ?? null;
 
-            if (! $deliveryType instanceof MediaDeliveryType) {
+            if (! $deliveryType instanceof MediaDeliveryType
+                || ($deliveryType === MediaDeliveryType::Private && ! PrivateFileRules::isPath((string) $fileId))) {
                 continue;
             }
 

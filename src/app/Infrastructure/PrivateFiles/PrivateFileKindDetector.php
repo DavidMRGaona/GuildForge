@@ -13,7 +13,9 @@ use ZipArchive;
  * What a file is, read from its bytes (core#1015). A PDF opens with its signature; a workbook is a ZIP
  * package whose main part is an ordinary spreadsheet (never a macro-enabled one, and with no macro project
  * inside); an OpenDocument spreadsheet is a ZIP whose first entry is `mimetype` naming it, with no Basic or
- * script folder; a CSV is text in UTF-8 or Windows-1252 with no control character but tab and line breaks.
+ * script folder; a CSV is text in UTF-8 or Windows-1252 with no control character but tab and line breaks
+ * and no markup (an HTML page, an SVG, a flat XML OpenDocument with Basic macros). A workbook carrying
+ * embedded OLE objects or Excel 4 macro sheets is refused like a macro-enabled one.
  * The name and the type a browser claims are never read. Only the package's index entries are inflated,
  * each up to a small size, so a ZIP bomb costs nothing here.
  */
@@ -30,8 +32,11 @@ final class PrivateFileKindDetector
 
     private const string ODS_MIME_TYPE = 'application/vnd.oasis.opendocument.spreadsheet';
 
-    /** Content types that mean a package carries macros */
-    private const array MACRO_CONTENT_TYPES = ['macroenabled', 'vbaproject', 'activex'];
+    /** Content types that mean a package carries macros or other executable content (lower case) */
+    private const array MACRO_CONTENT_TYPES = ['macroenabled', 'vbaproject', 'activex', 'oleobject', 'macrosheet'];
+
+    /** Markup a CSV never holds (lower case) */
+    private const array MARKUP_MARKERS = ['<?xml', '<html', '<svg', '<script', 'office:document'];
 
     /** Bytes Windows-1252 leaves undefined */
     private const string WINDOWS_1252_UNDEFINED = "\x81\x8D\x8F\x90\x9D";
@@ -111,8 +116,10 @@ final class PrivateFileKindDetector
 
         for ($index = 0; $index < $zip->numFiles; $index++) {
             $name = $zip->getNameIndex($index);
+            $name = is_string($name) ? strtolower($name) : '';
 
-            if (is_string($name) && str_ends_with(strtolower($name), '.bin') && str_contains(strtolower($name), 'vba')) {
+            // A macro project or an embedded OLE object, wherever the package puts it
+            if (str_ends_with($name, '.bin') && (str_contains($name, 'vba') || str_contains($name, 'oleobject'))) {
                 return false;
             }
         }
@@ -162,6 +169,26 @@ final class PrivateFileKindDetector
             return false;
         }
 
-        return mb_check_encoding($contents, 'UTF-8') || strpbrk($contents, self::WINDOWS_1252_UNDEFINED) === false;
+        if (! mb_check_encoding($contents, 'UTF-8') && strpbrk($contents, self::WINDOWS_1252_UNDEFINED) !== false) {
+            return false;
+        }
+
+        return ! $this->isMarkup($contents);
+    }
+
+    /**
+     * A page, an image or a document in markup, which a browser or an office suite would run or draw.
+     */
+    private function isMarkup(string $contents): bool
+    {
+        $start = ltrim(str_starts_with($contents, "\xEF\xBB\xBF") ? substr($contents, 3) : $contents);
+
+        if (str_starts_with($start, '<')) {
+            return true;
+        }
+
+        $lower = strtolower($contents);
+
+        return array_any(self::MARKUP_MARKERS, static fn (string $marker): bool => str_contains($lower, $marker));
     }
 }
