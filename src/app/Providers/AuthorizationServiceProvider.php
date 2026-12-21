@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
+use App\Application\Authorization\Services\AssociationMemberCountInterface;
 use App\Application\Authorization\Services\AssociationMembersAmongInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
@@ -13,6 +15,7 @@ use App\Application\Authorization\Services\PermissionSyncRunnerInterface;
 use App\Application\Authorization\Services\RoleAuditLoggerInterface;
 use App\Application\Authorization\Services\RolePermissionGrantsInterface;
 use App\Application\Authorization\Services\RoleServiceInterface;
+use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Domain\Authorization\Repositories\PermissionRepositoryInterface;
 use App\Domain\Authorization\Repositories\RoleRepositoryInterface;
 use App\Domain\Events\AssociationRoleLost;
@@ -28,6 +31,7 @@ use App\Infrastructure\Authorization\Listeners\NotifyInactiveRoles;
 use App\Infrastructure\Authorization\Listeners\NotifyTwoFactorRolesPaused;
 use App\Infrastructure\Authorization\Repositories\EloquentPermissionRepository;
 use App\Infrastructure\Authorization\Repositories\EloquentRoleRepository;
+use App\Infrastructure\Authorization\Services\AssociationMemberCount;
 use App\Infrastructure\Authorization\Services\AssociationMemberRoleWarning;
 use App\Infrastructure\Authorization\Services\AssociationMembersAmong;
 use App\Infrastructure\Authorization\Services\AssociationMembershipService;
@@ -43,10 +47,13 @@ use App\Infrastructure\Authorization\Services\RoleAuditSourceResolver;
 use App\Infrastructure\Authorization\Services\RolePermissionGrants;
 use App\Infrastructure\Authorization\Services\RoleService;
 use App\Infrastructure\Authorization\Services\TwoFactorHolders;
+use App\Infrastructure\Modules\SingleProviders\SingleProvider;
+use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -76,6 +83,17 @@ class AuthorizationServiceProvider extends ServiceProvider
         $this->app->singleton(AssociationMembershipServiceInterface::class, AssociationMembershipService::class);
         // The batched form (core#824), apart so doubles of the interface above keep working
         $this->app->bind(AssociationMembersAmongInterface::class, AssociationMembersAmong::class);
+        // How many members there are (core#1017): per request or job, like the providers it builds
+        $this->app->scoped(AssociationMemberCountInterface::class, static function (Application $app): AssociationMemberCount {
+            $registry = $app->make(SingleProviderRegistryInterface::class);
+            $warnings = new DailyWarnings(AssociationMemberCount::WARNING_PREFIX, static fn () => Cache::store());
+
+            return new AssociationMemberCount(
+                $app->make(AssociationMembershipServiceInterface::class),
+                new SingleProvider(AssociationMemberCountProviderInterface::class, $registry, $app, $warnings, AssociationMemberCount::WARNING_MESSAGE),
+                $warnings,
+            );
+        });
         // Per request or job, so a forbidden association member role is logged once per lifecycle
         $this->app->scoped(AssociationMemberRoleWarning::class);
         $this->app->singleton(MemberRoleServiceInterface::class, MemberRoleService::class);
