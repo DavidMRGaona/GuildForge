@@ -83,6 +83,8 @@ Telling other modules who took part in the module's things and how (who played o
 
 Telling the core who took part in an event through the module (its registrations, the players and directors of the event's tables), for the event's surveys and any other consumer, is covered in [Event participants](./event-participants.md): implement `EventParticipantSourceInterface`, return it from `registerEventParticipantSources()`, and read everybody through `EventParticipantsInterface`, which fails closed.
 
+Offering the association's fees in force (name, amount, period and member type) to other modules, for the transparency portal or any other consumer, is covered in [Fee schedule](./fee-schedule.md): implement `FeeScheduleProviderInterface`, return it from `registerFeeScheduleProvider()` (one module at most: with two, neither counts), and read the fees through `FeeScheduleInterface`, which fails closed (only `Read` is an answer).
+
 Offering accounts that are not people and act for the site (the publisher of a forum), asking for their id, showing them as authors and turning an old system account into one is covered in [Bots](./bots.md): implement `BotInterface`, return it from `registerBots()`, ask `BotsInterface::id()` (outside a transaction when you can), add `withBots()` where you resolve author names and never call `withoutGlobalScopes()` without arguments on `UserModel`.
 
 ---
@@ -2561,6 +2563,7 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `registerSurveySubjectSources()` | `class-string<SurveySubjectSourceInterface>[]` | Records the surveys module can survey (tables, tournaments…) |
 | `registerActivitySources()` | `class-string<ActivitySourceInterface>[]` | Who took part in the module's things and how, for the achievements module; types start with the module, only what any signed-in member can know exists, read by consumers through a reader that fails closed (see [Activity sources](./activity-sources.md)) |
 | `registerEventParticipantSources()` | `class-string<EventParticipantSourceInterface>[]` | Who takes part in an event through the module (registrations, players and directors of its tables), read by consumers through `EventParticipantsInterface`, which joins every source and fails closed (see [Event participants](./event-participants.md)) |
+| `registerFeeScheduleProvider()` | `class-string<FeeScheduleProviderInterface>\|null` | The fees in force, for the transparency portal and other consumers; one module at most (with two, neither counts), read through `FeeScheduleInterface`, which fails closed (see [Fee schedule](./fee-schedule.md)) |
 | `registerBots()` | `class-string<BotInterface>[]` | Accounts that are not people and act for the site; keys start with the module, hidden from every account query, asked for with `BotsInterface::id()` (see [Bots](./bots.md)) |
 | `registerConversationContexts()` | `class-string<ConversationContextInterface>[]` | Things people may talk about privately («a request to join a campaign»); types start with the module, one conversation per thing kept and drawn by the core (see [Private messaging](./messaging.md)) |
 | `registerConversationParties()` | `class-string<ConversationPartyInterface>[]` | Groups of accounts that take part in those conversations as one, members read at each moment (see [Private messaging](./messaging.md)) |
