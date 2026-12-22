@@ -23,11 +23,11 @@ use Illuminate\Support\Facades\Schema;
  *
  * It checks what the module says against the tables its migrations create, and fails closed: every
  * column needs a written reason, except dates, flags and numbers that are no id and do not sound
- * like a person, the table's own `id`, and foreign keys to another table of the module or to a thing
- * of the core. Whatever cannot be read (raw SQL, renames, a table that is not there or belongs to
+ * like a person, the table's own `id` (its primary key, and no key to somebody else's table), and
+ * foreign keys to another table of the module or to a thing of the core. Whatever cannot be read (raw SQL, renames, a table that is not there or belongs to
  * somebody else, a migration in which no table is recognised, no migrations at all) needs one too.
  *
- * It does NOT see the module's settings, what goes into the core's own tables or cache, files, logs,
+ * It does NOT see an own `id` filled with an account's without a foreign key, the module's settings, what goes into the core's own tables or cache, files, logs,
  * nor data sent to an external service, which counts as keeping it even with no table at all. And
  * it cannot tell whether a reason is true: read them in the review.
  */
@@ -41,8 +41,13 @@ trait AssertsNoPersonalData
         'numeric', 'decimal', 'float', 'float4', 'float8', 'double', 'real',
     ];
 
-    /** Dates and numbers that are about a person all the same: ids, birth dates, phones */
-    private const string SUSPICIOUS_NAME = '/(^|_)(id|ids|by)$|birth|phone|mobile|telefono|dni|nif|iban|(^|_)ip($|_)/i';
+    /**
+     * Dates and numbers that are about a person all the same: ids, birth dates, phones, where somebody
+     * is. Short words only as a whole word of the name (`age`, never `page` or `image_count`), and an
+     * age only when it is somebody's, not the limits of an activity (`min_age`, `age_limit`).
+     */
+    private const string SUSPICIOUS_NAME = '/(^|_)(id|ids|by)$|birth|phone|mobile|telefono|dni|nif|iban|passport|latitude|longitude|post(al)?_?code'
+        .'|(^|_)(ip|tel|born|dob|owner|zip|lat|lng|lon)($|_)|(^|_)(member_number|assigned_to)$|(^|_)(?<!min_|max_|minimum_|maximum_)age$/i';
 
     /** Core tables of things: a key to one of them points at nobody. Any other needs a reason */
     private const array CORE_THINGS = [
@@ -142,10 +147,11 @@ trait AssertsNoPersonalData
         }
 
         $suspects = [];
+        $ownId = in_array(['id'], array_column(array_filter(Schema::getIndexes($table), static fn (array $index): bool => $index['primary']), 'columns'), true);
 
         foreach (Schema::getColumns($table) as $column) {
             $name = $column['name'];
-            $harmless = $name === 'id'
+            $harmless = ($name === 'id' && $ownId)
                 || in_array($name, $things, true)
                 || (in_array(strtolower($column['type_name']), self::HARMLESS_TYPES, true) && preg_match(self::SUSPICIOUS_NAME, $name) !== 1);
 

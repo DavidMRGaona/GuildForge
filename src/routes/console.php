@@ -107,3 +107,8 @@ Schedule::command('profiles:create-missing')
 Schedule::command('uploads:prune-temporary')
     ->hourly()
     ->withoutOverlapping(55);
+
+// Private files (core#1148): copies of private documents that a killed process left in the temporary folder
+Schedule::command('private-files:prune-copies')
+    ->hourly()
+    ->withoutOverlapping(55);

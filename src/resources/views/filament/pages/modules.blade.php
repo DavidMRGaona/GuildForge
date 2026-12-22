@@ -262,7 +262,7 @@
                         <input
                             type="checkbox"
                             wire:model="confirmDeleteData"
-                            class="fi-checkbox-input rounded border-neutral-300 text-primary-600 shadow-sm focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 mt-0.5"
+                            class="fi-checkbox-input shrink-0 rounded border-neutral-300 text-primary-600 shadow-sm focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 mt-0.5"
                         />
                         <span class="text-sm">
                             <span class="font-medium text-neutral-700 dark:text-neutral-200">
@@ -274,6 +274,13 @@
                         </span>
                     </label>
                 </div>
+
+                @if($this->mayLeavePersonalData($uninstallModule))
+                    <div class="mt-4 flex items-start gap-2 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200">
+                        <x-heroicon-m-exclamation-triangle class="shrink-0" style="width: 1.25rem; height: 1.25rem;" />
+                        <p>{{ __('modules.filament.confirm.personal_data_warning') }}</p>
+                    </div>
+                @endif
 
                 <x-slot name="footerActions">
                     <x-filament::button

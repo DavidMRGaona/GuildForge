@@ -60,6 +60,7 @@ return [
         'circular_dependency' => 'Circular dependency detected: :cycle.',
         'invalid_manifest' => 'Invalid module.json for module :name: :error.',
         'cannot_uninstall_with_dependents' => 'Cannot uninstall module :name because it is required by: :dependents.',
+        'uninstalled_notes_unreadable' => 'the data it would leave behind cannot be noted down. Check that the database migrations are up to date and try again. Nothing was deleted.',
         'installation_failed' => 'Failed to install module: :error.',
         'invalid_zip' => 'The file is not a valid ZIP.',
         'zip_too_large' => 'The ZIP file exceeds the limit of :limit MB.',
@@ -178,6 +179,7 @@ return [
             'migrations_run' => ':count migration(s) executed.',
             'migrations_run_first_install' => 'Migrations have been executed.',
             'data_deleted' => 'Module data has been deleted.',
+            'data_may_remain' => 'No table was deleted, so data of an earlier version may remain. The site will go on naming it when somebody\'s data is exported or erased. The help of this page explains how to solve it.',
             'incompatible' => 'Cannot enable :name: :reasons',
             'incompatible_package' => 'The package :name :version is not compatible: :reasons',
         ],
@@ -188,6 +190,7 @@ return [
             'uninstall_cancel' => 'Cancel',
             'delete_data_label' => 'Also delete module data',
             'delete_data_help' => 'If checked, the tables and data created by the module will be deleted. If unchecked, the data will be preserved in case you want to reinstall the module in the future.',
+            'personal_data_warning' => 'This module may keep personal data. If you keep it, it will be left out of personal data exports and erasures until you install and enable the module again.',
         ],
         'empty' => [
             'title' => 'No modules',

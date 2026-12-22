@@ -12,7 +12,7 @@ use InvalidArgumentException;
 /**
  * What a source did when asked to erase a person's data (core#1055): erased it (also when it kept
  * nothing), anonymized it (the rows stay, nothing in them names the person), or keeps some of it
- * because a law says so, until a date and for a reason the person is told (translated).
+ * for a while, until a date and for a reason the person is told (translated).
  */
 final readonly class PersonalDataErasureDTO
 {
@@ -35,6 +35,10 @@ final readonly class PersonalDataErasureDTO
     }
 
     /**
+     * Whatever the name says, not only a law: also what the site keeps for a legitimate interest. The
+     * contract does not tell them apart, so the reason does (core#1121): it must be true and say why
+     * it is kept, naming a law only when that law makes the site keep it.
+     *
      * @param  DateTimeInterface  $until  the day it will be erased, still to come; only its date counts
      */
     public static function retainedByLaw(DateTimeInterface $until, string $reason): self
