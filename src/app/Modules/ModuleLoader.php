@@ -34,6 +34,7 @@ use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Application\Payments\Services\PaymentSourceRegistryInterface;
+use App\Application\PeriodActivities\Services\PeriodActivitySourceRegistryInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileSectionRegistryInterface;
@@ -123,6 +124,8 @@ final class ModuleLoader
         // the contracts it offers stay registered, so their readers see a broken provider and
         // fail closed instead of taking the site for one without the module
         $this->registerProviderSingleProviders($provider, $module->name()->value);
+        // The same for the activities it held (core#1021): a report never takes them for none
+        $this->registerProviderPeriodActivitySources($provider, $module->name()->value);
         // The same for what it keeps about people (core#1055): never forgotten because it broke later
         $undeclared = $this->registerProviderPersonalDataSources($provider, $module->name()->value);
 
@@ -366,6 +369,25 @@ final class ModuleLoader
 
         if ($this->app->bound(EventParticipantSourceRegistryInterface::class)) {
             $this->app->make(EventParticipantSourceRegistryInterface::class)->registerMany($sources, $moduleName);
+        }
+    }
+
+    /**
+     * Register period activity sources from a module provider (core#1021).
+     */
+    private function registerProviderPeriodActivitySources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        if (! $this->app->bound(PeriodActivitySourceRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(PeriodActivitySourceRegistryInterface::class);
+
+        try {
+            $registry->registerMany($provider->registerPeriodActivitySources(), $moduleName);
+        } catch (Throwable) {
+            // Warned by the reader, once a day; the module goes on without its sources
+            $registry->markUnreadable($moduleName);
         }
     }
 
