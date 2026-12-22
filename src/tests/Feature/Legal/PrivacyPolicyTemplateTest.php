@@ -45,8 +45,8 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $this->assertStringNotContainsString('copia de su DNI', $content);
         $this->assertStringContainsString('Si tenemos dudas razonables sobre su identidad, podremos pedirle información adicional para confirmarla', $content);
-        $this->assertStringContainsString('«Descargar mis datos»', $content);
-        $this->assertStringContainsString('«Darme de baja»', $content);
+        $this->assertStringContainsString('"Descargar mis datos"', $content);
+        $this->assertStringContainsString('"Darme de baja"', $content);
         $this->assertStringContainsString('art. 32 LOPDGDD', $content);
         $this->assertStringNotContainsString('5 años tras la baja', $content);
     }

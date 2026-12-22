@@ -37,7 +37,7 @@ La política de privacidad que trae la web no escribe los plazos de conservació
 | Etiqueta | Qué muestra |
 |---|---|
 | `{{plazo_socios}}` | Los años que se guarda la ficha de un exsocio. |
-| `{{plazo_baja}}` | Los días de espera de «Darme de baja». |
+| `{{plazo_baja}}` | Los días de espera de "Darme de baja". |
 | `{{plazo_inactividad}}` | Una frase sobre las cuentas inactivas. Si ese plazo está desactivado, no promete ningún borrado. |
 | `{{plazo_invitados}}` | Una frase sobre los datos de invitados. Si ese plazo está desactivado, dice que se conservan hasta que se pida su supresión. |
 

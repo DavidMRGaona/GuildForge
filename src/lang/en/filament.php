@@ -49,24 +49,24 @@ return [
                 'mail_notices' => 'Email notices',
             ],
             'privacy_labels' => [
-                'help' => 'In the privacy policy the periods set on «Privacidad» are filled in when the page is shown: {{plazo_socios}}, {{plazo_baja}}, {{plazo_inactividad}} and {{plazo_invitados}}. A switched-off period changes its sentence so it promises nothing; if the periods cannot be read, a sentence with no numbers is shown.',
+                'help' => 'In the privacy policy the periods set on "Privacidad" are filled in when the page is shown: {{plazo_socios}}, {{plazo_baja}}, {{plazo_inactividad}} and {{plazo_invitados}}. A switched-off period changes its sentence so it promises nothing. If the periods cannot be read, a sentence with no numbers is shown.',
             ],
             'template_notice' => [
                 'title' => 'A newer privacy policy template is available',
                 'description' => 'The text you saved is yours and never changes by itself. You can see the differences, keep your text or apply the template to the form.',
-                'applied_unsaved' => 'You applied the template but it is not saved yet: your previous text stays published until you press «Save».',
+                'applied_unsaved' => 'You applied the template but it is not saved yet: your previous text stays published until you press "Save".',
                 'differences' => 'See differences',
                 'differences_title' => 'Your saved text against the template',
                 'keep' => 'Keep my text',
                 'apply' => 'Apply the new template',
                 'apply_heading' => 'Apply the new template?',
-                'apply_description' => 'The template will replace the text now in the privacy policy form, including manual changes. Nothing is saved until you press «Save».',
+                'apply_description' => 'The template will replace the text now in the privacy policy form, including manual changes. Nothing is saved until you press "Save".',
                 'apply_confirm' => 'Apply to the form',
                 'apply_checkbox' => 'I understand the form text is replaced by the template',
                 'stale_title' => 'Nothing was saved',
                 'stale_body' => 'The privacy policy changed since you opened this page (somebody else saved it or applied the template). Reload the page and make your changes again.',
                 'applied_title' => 'Template applied, not saved yet',
-                'applied_body' => 'Press «Save» to publish it. Until then the previous text stays published.',
+                'applied_body' => 'Press "Save" to publish it. Until then the previous text stays published.',
             ],
             'mail_notices' => [
                 'placeholders_help' => 'Available placeholders: :lista. "Restore the default text" goes back to the module\'s text.',
@@ -634,7 +634,7 @@ return [
     'privacy_settings' => [
         'navigation' => 'Privacy',
         'title' => 'Privacy',
-        'intro' => 'How long personal data is kept before it is anonymized or deleted. The privacy policy that comes with the site follows these periods; if your site has a text of its own, review it so it says the same.',
+        'intro' => 'How long personal data is kept before it is anonymized or deleted. The privacy policy that comes with the site follows these periods. If your site has a text of its own, review it so it says the same.',
         'periods' => [
             'guest_anonymization' => [
                 'label' => 'Anonymize guests after the activity',
