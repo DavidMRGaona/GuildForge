@@ -13,6 +13,8 @@ use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\ManagesPageSettings;
 use App\Infrastructure\Mail\Digest\MailDigestService;
+use App\Infrastructure\Mail\Resend\ResendWebhookSecret;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -93,6 +95,11 @@ final class MailSettings extends Page implements HasForms
     public function save(SettingsServiceInterface $settingsService): void
     {
         $formData = $this->form->getState();
+        // Hidden with another driver, but Resend still tells about the mails already sent with it
+        if (! array_key_exists(ResendWebhookSecret::SETTING, $formData)) {
+            $formData[ResendWebhookSecret::SETTING] = $settingsService->getEncrypted(ResendWebhookSecret::SETTING, '');
+        }
+
         $this->saveSettings($settingsService, $formData);
 
         // Apply changes to runtime config immediately
@@ -124,6 +131,7 @@ final class MailSettings extends Page implements HasForms
             'mail_ses_access_key_id',
             'mail_ses_secret_access_key',
             'mail_resend_api_key',
+            ResendWebhookSecret::SETTING,
             'mail_quota_daily_limit',
             'mail_quota_monthly_limit',
             'mail_quota_warning_threshold',
@@ -152,7 +160,7 @@ final class MailSettings extends Page implements HasForms
      */
     protected function getEncryptedFields(): array
     {
-        return ['mail_smtp_password', 'mail_ses_secret_access_key', 'mail_resend_api_key'];
+        return ['mail_smtp_password', 'mail_ses_secret_access_key', 'mail_resend_api_key', ResendWebhookSecret::SETTING];
     }
 
     /**
@@ -175,6 +183,7 @@ final class MailSettings extends Page implements HasForms
             'mail_ses_access_key_id' => '',
             'mail_ses_secret_access_key' => '',
             'mail_resend_api_key' => '',
+            ResendWebhookSecret::SETTING => '',
             'mail_quota_daily_limit' => '0',
             'mail_quota_monthly_limit' => '0',
             'mail_quota_warning_threshold' => '80',
@@ -362,6 +371,19 @@ final class MailSettings extends Page implements HasForms
                             ->password()
                             ->revealable()
                             ->maxLength(255),
+
+                        TextInput::make(ResendWebhookSecret::SETTING)
+                            ->label(__('filament.mail.fields.resend_webhook_secret'))
+                            ->helperText(__('filament.mail.fields.resend_webhook_secret_help', ['url' => url(config('resend.path', 'resend').'/webhook')]))
+                            ->password()
+                            ->revealable()
+                            ->trim()
+                            ->maxLength(255)
+                            ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
+                                if (! is_string($value) || ! ResendWebhookSecret::isUsable($value)) {
+                                    $fail(__('filament.mail.fields.resend_webhook_secret_invalid'));
+                                }
+                            }),
                     ]),
             ])
             ->visible(fn (Get $get): bool => ($get('mail_driver') ?? 'smtp') === 'resend');

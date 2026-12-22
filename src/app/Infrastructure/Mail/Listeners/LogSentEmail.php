@@ -81,11 +81,13 @@ final readonly class LogSentEmail
 
     /**
      * The identifier the provider gave when taking the mail, the one its bounce and complaint notices
-     * name (core#1120). Laravel's SES transports only leave it in a header; the others, in the sent message.
+     * name (core#1120). The transports of SES and Resend only leave it in a header; SMTP, in the sent message.
      */
     private function providerMessageId(MessageSent $event, Email $message): ?string
     {
-        $id = $message->getHeaders()->get('X-SES-Message-ID')?->getBodyAsString() ?? $event->sent->getMessageId();
+        $headers = $message->getHeaders();
+        $header = $headers->get('X-SES-Message-ID') ?? $headers->get('X-Resend-Email-ID');
+        $id = $header?->getBodyAsString() ?? $event->sent->getMessageId();
 
         return $id === '' ? null : mb_substr($id, 0, 255);
     }
