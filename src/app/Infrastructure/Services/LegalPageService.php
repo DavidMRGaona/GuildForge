@@ -81,15 +81,43 @@ final readonly class LegalPageService implements LegalPageServiceInterface
         return $value === '1' || $value === 'true';
     }
 
+    /**
+     * Without a data protection contact (a small association may have none) the general address answers,
+     * and with no address at all a phrase that still reads well.
+     */
     private function dataProtectionEmail(): string
     {
         $dpo = trim((string) $this->settings->get('legal_entity_dpo_email', ''));
 
-        return $dpo !== '' ? $dpo : (string) $this->settings->get('legal_entity_email', '');
+        if ($dpo !== '') {
+            return $dpo;
+        }
+
+        $general = trim((string) $this->settings->get('legal_entity_email', ''));
+
+        return $general !== '' ? $general : (string) __('legal.contact_fallback');
+    }
+
+    /**
+     * «{{email}} o {{email_dpo}}» (the default cookie policy) would say the same address twice
+     * when there is no data protection contact.
+     */
+    private function mergeRepeatedAddress(string $content): string
+    {
+        $general = trim((string) $this->settings->get('legal_entity_email', ''));
+        $dpo = trim((string) $this->settings->get('legal_entity_dpo_email', ''));
+
+        if ($dpo === '' || strcasecmp($general, $dpo) === 0) {
+            return str_replace('{{email}} o {{email_dpo}}', '{{email}}', $content);
+        }
+
+        return $content;
     }
 
     private function replacePlaceholders(string $content): string
     {
+        $content = $this->mergeRepeatedAddress($content);
+
         $placeholders = [
             '{{nombre}}' => (string) $this->settings->get('legal_entity_name', ''),
             '{{cif}}' => (string) $this->settings->get('legal_entity_cif', ''),

@@ -46,10 +46,10 @@ Datos registrales: {{registro}}</p>
 <p>En el tratamiento de sus datos personales, aplicamos los siguientes principios conforme al artículo 5 del RGPD:</p>
 <ul>
 <li><strong>Licitud, lealtad y transparencia:</strong> Tratamos sus datos solo cuando hay una base legal del artículo 6 del RGPD, que indicamos para cada uso. Si la base es su consentimiento, se lo pediremos antes y podrá retirarlo cuando quiera.</li>
-<li><strong>Minimización de datos:</strong> solo solicitaremos los datos estrictamente necesarios para los fines para los que los requerimos.</li>
-<li><strong>Limitación del plazo de conservación:</strong> los datos se mantendrán durante el tiempo estrictamente necesario para los fines del tratamiento.</li>
-<li><strong>Integridad y confidencialidad:</strong> sus datos serán tratados de forma que se garantice una seguridad adecuada, incluida la protección contra el tratamiento no autorizado o ilícito y contra su pérdida, destrucción o daño accidental.</li>
-<li><strong>Exactitud:</strong> los datos serán exactos y, si fuera necesario, actualizados.</li>
+<li><strong>Minimización de datos:</strong> Solo solicitaremos los datos estrictamente necesarios para los fines para los que los requerimos.</li>
+<li><strong>Limitación del plazo de conservación:</strong> Los datos se mantendrán durante el tiempo estrictamente necesario para los fines del tratamiento.</li>
+<li><strong>Integridad y confidencialidad:</strong> Sus datos serán tratados de forma que se garantice una seguridad adecuada, incluida la protección contra el tratamiento no autorizado o ilícito y contra su pérdida, destrucción o daño accidental.</li>
+<li><strong>Exactitud:</strong> Los datos serán exactos y, si fuera necesario, actualizados.</li>
 </ul>
 
 <h2>5. Para qué usamos sus datos</h2>
@@ -57,9 +57,9 @@ Datos registrales: {{registro}}</p>
 
 <h3>Su cuenta en la web</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> su nombre, su nombre público, su correo electrónico y su contraseña (que guardamos cifrada), para que pueda crear la cuenta, entrar en {{dominio}} y usar sus servicios. Si lo activa, la configuración del doble factor. Si quiere, también su foto, su biografía y su perfil público.</li>
-<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD). La foto, la biografía y el perfil público son opcionales y los publica usted con su consentimiento (art. 6.1.a).</li>
-<li><strong>Obligatorio:</strong> el nombre, el correo y la contraseña, sí. Sin ellos no podemos crear la cuenta.</li>
+<li><strong>Datos y finalidad:</strong> su nombre, su nombre público, su correo electrónico y su contraseña (que guardamos cifrada), para que pueda crear la cuenta, entrar en {{dominio}} y usar sus servicios. Al crear la cuenta se crea también su perfil, con su nombre público, que ven las demás personas con cuenta. Puede cambiar quién lo ve (cualquier persona, las personas con cuenta, solo los socios) u ocultarlo del todo, desde su perfil. Si lo activa, la configuración del doble factor. Si quiere, también su foto y su biografía.</li>
+<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD), también para su perfil. La foto y la biografía son opcionales y las publica usted con su consentimiento (art. 6.1.a).</li>
+<li><strong>Obligatorio:</strong> el nombre, el nombre público, el correo y la contraseña, sí. Sin ellos no podemos crear la cuenta.</li>
 <li><strong>Conservación:</strong> mientras la cuenta esté activa, con los plazos del apartado 7.</li>
 </ul>
 
@@ -75,7 +75,7 @@ Datos registrales: {{registro}}</p>
 <ul>
 <li><strong>Datos y finalidad:</strong> su ficha de socio (número de socio, nombre, apellidos, correo, teléfono, dirección, fecha de nacimiento, tipo de socio, fechas de alta y baja y cuotas) y las notas internas de la asociación sobre su ficha, para gestionar su pertenencia a la asociación.</li>
 <li><strong>Base legal:</strong> ejecución de la relación asociativa (art. 6.1.b RGPD) y cumplimiento de obligaciones legales, como llevar la relación de socios (art. 6.1.c RGPD y art. 14 de la Ley Orgánica 1/2002).</li>
-<li><strong>Obligatorio:</strong> sí. Sin estos datos no podemos darle de alta como socio.</li>
+<li><strong>Obligatorio:</strong> el nombre y los apellidos, sí. Sin ellos no podemos darle de alta como socio. Los datos de contacto y la fecha de nacimiento son opcionales.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
 </ul>
 
@@ -84,7 +84,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos y finalidad:</strong> su correo electrónico, para enviarle el boletín con las novedades de la asociación.</li>
 <li><strong>Base legal:</strong> su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera.</li>
 <li><strong>Obligatorio:</strong> no. Si no nos lo da, no recibirá el boletín.</li>
-<li><strong>Conservación:</strong> hasta que se dé de baja del boletín o retire su consentimiento.</li>
+<li><strong>Conservación:</strong> hasta que se dé de baja del boletín o retire su consentimiento. Al darse de baja, el proveedor guarda su dirección marcada como baja para no volver a escribirle, y la borra del todo cuando se suprimen sus datos.</li>
 </ul>
 
 <h3>Encuestas</h3>
@@ -123,7 +123,7 @@ Datos registrales: {{registro}}</p>
 <ul>
 <li><strong>Datos y finalidad:</strong> su cuenta y sus preferencias, para avisarle de lo que le afecta (en la web, por correo y, si lo activa, en su navegador).</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD) en los avisos necesarios. Las notificaciones del navegador las activa usted con su consentimiento (art. 6.1.a).</li>
-<li><strong>Obligatorio:</strong> los avisos sobre su cuenta y sobre lo que usted ha solicitado, sí. Los demás puede elegirlos en sus ajustes.</li>
+<li><strong>Obligatorio:</strong> los avisos sobre su cuenta y sobre lo que usted ha solicitado o le afecta directamente (inscripciones, reservas, cuotas, suspensiones del foro o la fecha elegida en una encuesta), sí. Los demás puede elegirlos en sus ajustes.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
 </ul>
 
@@ -137,7 +137,7 @@ Datos registrales: {{registro}}</p>
 
 <h3>Cookies y medición de uso</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> su elección sobre las cookies, que guardamos junto con un identificador de visitante, el tipo de navegador y una huella cifrada de su dirección IP, para poder demostrar que la dio. Si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como crear un hilo o apuntarse a una actividad, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día y que nunca va junto a ningún dato de su cuenta. Para unir esas acciones a su visita pasamos a la herramienta de medición su dirección IP y su navegador, que la herramienta usa para calcular la sesión y el país. En algunas páginas públicas se registra también dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos.</li>
+<li><strong>Datos y finalidad:</strong> su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, el tipo de navegador y una huella cifrada de su dirección IP, para poder demostrar que la dio. Si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como crear un hilo o apuntarse a una actividad, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique. Para unir esas acciones a su visita pasamos a la herramienta de medición su dirección IP y su navegador, que la herramienta usa para calcular la sesión y el país. En algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos. Contamos además los errores de la página, sin su mensaje, y qué filtros se usan en los listados, solo con los valores que la web ofrece.</li>
 <li><strong>Base legal:</strong> cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 RGPD). La medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f).</li>
 <li><strong>Obligatorio:</strong> no. Puede rechazar las cookies que no sean necesarias, y si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7. Véase nuestra política de cookies.</li>
@@ -151,7 +151,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos de socios:</strong> fecha de nacimiento, tipo de socio, fechas de alta y baja, y cuotas.</li>
 <li><strong>Lo que usted escribe:</strong> mensajes, publicaciones y respuestas a encuestas.</li>
 <li><strong>Datos de imagen:</strong> fotografías de eventos y actividades, y su foto de perfil.</li>
-<li><strong>Datos de navegación:</strong> dirección IP, tipo de navegador y sesiones (véase nuestra política de cookies).</li>
+<li><strong>Datos de navegación:</strong> dirección IP, tipo de navegador, sesiones, páginas visitadas y búsquedas, su elección sobre las cookies y sus preferencias de avisos (véase nuestra política de cookies).</li>
 <li><strong>Datos de participación:</strong> inscripciones, mesas, torneos y reservas.</li>
 <li><strong>Datos de acceso:</strong> contraseña (guardada cifrada) y, si lo activa, la configuración del doble factor.</li>
 <li><strong>Anotaciones de la asociación:</strong> notas internas sobre su ficha de socio, sus inscripciones o sus reservas.</li>
@@ -160,7 +160,7 @@ Datos registrales: {{registro}}</p>
 <h2>7. Plazo de conservación</h2>
 <p>Los datos personales se conservarán mientras se mantenga la relación asociativa o de usuario, y una vez finalizada, durante los plazos legalmente establecidos. En concreto:</p>
 <ul>
-<li><strong>Datos de socios:</strong> durante la vigencia de la relación asociativa. Al dejar de ser socio, la ficha se bloquea (art. 32 LOPDGDD): se identifica y se reserva, sin que pueda verse ni usarse, y solo se pone a disposición de jueces y tribunales, del Ministerio Fiscal o de las administraciones públicas competentes para exigir posibles responsabilidades derivadas del tratamiento. Plazo de conservación tras dejar de ser socio: {{plazo_socios}}. Al terminar ese plazo, la ficha se anonimiza y solo se conservan los periodos de pertenencia y las cuotas, sin datos que identifiquen a la persona.</li>
+<li><strong>Datos de socios:</strong> durante la vigencia de la relación asociativa. Al dejar de ser socio, la ficha se bloquea (art. 32 LOPDGDD): se identifica y se reserva. Deja de aparecer y de usarse, y solo puede consultarla la persona autorizada para atender esas obligaciones. Se pone a disposición de jueces y tribunales, del Ministerio Fiscal o de las administraciones públicas competentes para exigir posibles responsabilidades derivadas del tratamiento. Si vuelve a hacerse socio, se recupera. Plazo de conservación tras dejar de ser socio: {{plazo_socios}}. Al terminar ese plazo, la ficha se anonimiza y solo se conservan los periodos de pertenencia y las cuotas, sin datos que identifiquen a la persona.</li>
 <li><strong>Datos de usuarios web:</strong> {{plazo_inactividad}}.</li>
 <li><strong>Datos de personas invitadas</strong> (quienes se inscriben en una actividad sin tener cuenta): {{plazo_invitados}}.</li>
 <li>Datos fiscales y contables: 6 años conforme al Código de Comercio.</li>
@@ -168,16 +168,19 @@ Datos registrales: {{registro}}</p>
 <li>Imágenes y fotografías: hasta que la persona retire su consentimiento, se oponga o pida que se retire la fotografía.</li>
 <li>Avisos en la web: se borran a los 90 días si están leídos y a los 180 si no lo están. La suscripción a las notificaciones del navegador se borra si no se usa durante 90 días.</li>
 <li>Sesiones: caducan tras un periodo de inactividad.</li>
-<li>Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): {{plazo_correos}}. Si se anonimiza su cuenta, su dirección se quita de ese registro antes.</li>
+<li>Registros técnicos del servidor (dirección IP, navegador y errores): el tiempo necesario para la seguridad y el diagnóstico.</li>
+<li>Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): {{plazo_correos}}. Si se anonimiza su cuenta, su dirección verificada actual se quita del registro enseguida y las anteriores desaparecen al cumplirse ese plazo.</li>
 <li>Registro de su elección sobre las cookies: mientras su elección valga y, después, {{plazo_cookies}}.</li>
 </ul>
 
 <h2>8. Destinatarios de los datos</h2>
-<p>Sus datos solo los reciben:</p>
+<p>Sus datos los reciben:</p>
 <ul>
 <li>Las administraciones públicas, cuando así lo exija la normativa vigente.</li>
-<li>Los proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD: alojamiento y servidores, envío de correo, almacenamiento de imágenes y, si está suscrito, envío del boletín.</li>
+<li>Los proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD: alojamiento y servidores, envío de correo, almacenamiento de imágenes, medición de uso (si la asociación la tiene activada) y, si está suscrito, envío del boletín.</li>
 <li>El servicio de notificaciones que elige su navegador, si activa las notificaciones del navegador. Solo recibe un identificador del aviso, nunca su contenido.</li>
+<li>El servicio de mapas, que recibe la dirección IP de quien abre la página "Nosotros" cuando la asociación ha indicado su ubicación, porque el mapa se carga solo, sin pulsar nada.</li>
+<li>Las demás personas del sitio, que ven lo que usted publica y su perfil, según lo que tenga elegido.</li>
 </ul>
 
 <h2>9. Transferencias internacionales</h2>

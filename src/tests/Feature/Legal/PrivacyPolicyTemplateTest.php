@@ -328,7 +328,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('En algunas actividades puede hacerlo sin cuenta.', $content);
         $this->assertStringNotContainsString('con o sin cuenta', $content);
         $this->assertStringContainsString('lo que publicó en el foro se conserva sin su nombre, para no dejar huecos en las conversaciones de otras personas', $content);
-        $this->assertStringContainsString('los avisos sobre su cuenta y sobre lo que usted ha solicitado, sí. Los demás puede elegirlos en sus ajustes.', $content);
+        $this->assertStringContainsString('los avisos sobre su cuenta y sobre lo que usted ha solicitado o le afecta directamente (inscripciones, reservas, cuotas, suspensiones del foro o la fecha elegida en una encuesta), sí. Los demás puede elegirlos en sus ajustes.', $content);
         $this->assertStringContainsString('Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.', $content);
         $this->assertStringContainsString('una huella cifrada de su dirección IP', $content);
         $this->assertStringNotContainsString('irreversible', $content);
@@ -358,10 +358,10 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $content = $this->template->content();
 
         $this->assertStringContainsString('<li>El servicio de notificaciones que elige su navegador, si activa las notificaciones del navegador. Solo recibe un identificador del aviso, nunca su contenido.</li>', $content);
-        $this->assertStringContainsString('almacenamiento de imágenes y, si está suscrito, envío del boletín.</li>', $content);
+        $this->assertStringContainsString('almacenamiento de imágenes, medición de uso (si la asociación la tiene activada) y, si está suscrito, envío del boletín.</li>', $content);
         $this->assertStringNotContainsString('almacenamiento de imágenes y notificaciones del navegador', $content);
         $this->assertStringNotContainsString('No se cederán datos personales a terceros', $content);
-        $this->assertStringContainsString('<p>Sus datos solo los reciben:</p>', $content);
+        $this->assertStringContainsString('<p>Sus datos los reciben:</p>', $content);
     }
 
     #[Test]
@@ -382,8 +382,53 @@ final class PrivacyPolicyTemplateTest extends TestCase
     {
         $content = $this->template->content();
 
-        $this->assertStringContainsString('Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): {{plazo_correos}}. Si se anonimiza su cuenta, su dirección se quita de ese registro antes.', $content);
+        $this->assertStringContainsString('Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): {{plazo_correos}}. Si se anonimiza su cuenta, su dirección verificada actual se quita del registro enseguida y las anteriores desaparecen al cumplirse ese plazo.', $content);
         $this->assertStringContainsString('Registro de su elección sobre las cookies: mientras su elección valga y, después, {{plazo_cookies}}.', $content);
         $this->assertStringNotContainsString('mientras sean necesarios para demostrarlos', $content);
+    }
+
+    #[Test]
+    public function the_review_corrections_are_in_the_template(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('medición de uso (si la asociación la tiene activada)', $content);
+        $this->assertStringContainsString('una reproducción de la visita', $content);
+        $this->assertStringContainsString('Si vuelve a hacerse socio, se recupera.', $content);
+        $this->assertStringContainsString('el tiempo necesario para la seguridad y el diagnóstico', $content);
+        $this->assertStringNotContainsString('nunca va junto a ningún dato de su cuenta', $content);
+    }
+
+    #[Test]
+    public function without_any_email_the_contact_phrase_still_reads_well(): void
+    {
+        $this->settings->set('legal_privacy_published', '1');
+        $this->settings->set('legal_privacy_content', '<p>Escriba a {{email_dpo}}.</p>');
+        $this->settings->set('legal_entity_email', '');
+        $this->settings->set('legal_entity_dpo_email', '');
+
+        $page = $this->app->make(LegalPageServiceInterface::class)->getPublishedPage('politica-de-privacidad');
+
+        $this->assertNotNull($page);
+        $this->assertStringContainsString('Escriba a la dirección de contacto de la asociación.', $page->content);
+    }
+
+    #[Test]
+    public function the_cookie_policy_does_not_say_the_same_address_twice(): void
+    {
+        $this->settings->set('legal_cookies_published', '1');
+        $this->settings->set('legal_cookies_content', '<p>Escriba a {{email}} o {{email_dpo}}.</p>');
+        $this->settings->set('legal_entity_email', 'general@example.test');
+        $this->settings->set('legal_entity_dpo_email', '');
+        $pages = $this->app->make(LegalPageServiceInterface::class);
+
+        $page = $pages->getPublishedPage('politica-de-cookies');
+        $this->assertNotNull($page);
+        $this->assertStringContainsString('Escriba a general@example.test.', $page->content);
+
+        $this->settings->set('legal_entity_dpo_email', 'dpd@example.test');
+        $page = $pages->getPublishedPage('politica-de-cookies');
+        $this->assertNotNull($page);
+        $this->assertStringContainsString('general@example.test o dpd@example.test', $page->content);
     }
 }

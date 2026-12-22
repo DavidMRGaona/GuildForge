@@ -8,6 +8,8 @@ return [
     'cookie_policy' => 'Política de cookies',
     'terms_and_conditions' => 'Términos y condiciones',
     'last_updated' => 'Última actualización',
+    // What stands for the data protection address when the site has neither that one nor a general one
+    'contact_fallback' => 'la dirección de contacto de la asociación',
     // Labels of the privacy policy that follow «Privacidad» (core#1061); see RetentionLabel
     // The clauses below are part of the published privacy policy, like PrivacyPolicyTemplate: changing a
     // word changes what every site that follows the template says without anybody saving anything.
@@ -18,7 +20,7 @@ return [
         'days' => '{1} :count día|[2,*] :count días',
         'inactivity_on' => 'mientras la cuenta esté activa y hasta :period después de su última actividad. Se avisará a su titular :notice antes de que se cumpla ese plazo y, si no vuelve a iniciar sesión, la cuenta web se dará de baja al cumplirse y se anonimizará al terminar el plazo de gracia de esa baja (:grace). Esta baja de la cuenta no se aplica a las personas que en ese momento sean socias ni a las cuentas que tengan algún rol o función en el sitio, además del de usuario',
         'inactivity_off' => 'mientras la cuenta esté activa y hasta que su titular solicite la baja de la cuenta',
-        'guests_on' => 'se anonimizan :period después de que acabe la actividad o de que se cancele, y la inscripción y las respuestas se conservan sin datos que identifiquen a la persona',
+        'guests_on' => 'se anonimizan :period después de que acabe la actividad o la encuesta, o de que se cancele, y la inscripción y las respuestas se conservan sin datos que identifiquen a la persona',
         'guests_off' => 'se conservan hasta que se solicite su supresión',
         'unavailable' => [
             'plazo_socios' => 'el que la asociación tiene establecido',
