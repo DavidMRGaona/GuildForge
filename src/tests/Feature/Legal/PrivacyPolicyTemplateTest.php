@@ -266,7 +266,9 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $this->assertStringContainsString('<h2>3. Contacto para protección de datos</h2>', $content);
         $this->assertStringContainsString('Para cualquier cuestión sobre sus datos personales puede escribir a {{email_dpo}}.', $content);
-        $this->assertStringContainsString('Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo, envío del boletín y notificaciones del navegador). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.', $content);
+        $this->assertStringContainsString('Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo y envío del boletín). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.', $content);
+        $this->assertStringContainsString('<p>El servicio de notificaciones de su navegador y el servicio de mapas también pueden tratar datos fuera del Espacio Económico Europeo. No los contrata la asociación y se rigen por sus propias políticas de privacidad.</p>', $content);
+        $this->assertStringNotContainsString('envío del boletín y notificaciones del navegador', $content);
         $this->assertStringContainsString('Tratamos sus datos solo cuando hay una base legal del artículo 6 del RGPD, que indicamos para cada uso. Si la base es su consentimiento, se lo pediremos antes y podrá retirarlo cuando quiera.', $content);
         $this->assertStringContainsString('Esto cierra su cuenta en la web. No es la baja como socio: para eso, escriba a la asociación.', $content);
         $this->assertStringContainsString('Los proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD:', $content);

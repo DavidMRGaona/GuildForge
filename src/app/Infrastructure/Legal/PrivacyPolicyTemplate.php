@@ -185,7 +185,8 @@ Datos registrales: {{registro}}</p>
 </ul>
 
 <h2>9. Transferencias internacionales</h2>
-<p>Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo, envío del boletín y notificaciones del navegador). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.</p>
+<p>Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo y envío del boletín). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.</p>
+<p>El servicio de notificaciones de su navegador y el servicio de mapas también pueden tratar datos fuera del Espacio Económico Europeo. No los contrata la asociación y se rigen por sus propias políticas de privacidad.</p>
 
 <h2>10. Derechos del interesado</h2>
 <p>Como titular de sus datos personales, tiene derecho a:</p>
