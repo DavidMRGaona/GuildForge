@@ -76,6 +76,7 @@ return [
     'private_file_kind' => 'This file type is not accepted. Accepted types: :kinds.',
     'private_file_size' => 'The file may not be larger than :size.',
     'private_file_unreadable' => 'The file could not be read.',
+    'private_file_pixels' => 'This photo has too high a resolution to be set upright (:megapixels megapixels at most). Make it smaller and upload it again.',
     'private_file_unavailable' => 'The file could not be saved. Please try again later.',
     'in' => 'The selected :attribute is invalid.',
     'in_array' => 'The :attribute field must exist in :other.',

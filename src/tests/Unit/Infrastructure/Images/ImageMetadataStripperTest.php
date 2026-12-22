@@ -63,6 +63,17 @@ final class ImageMetadataStripperTest extends TestCase
         $this->assertNoMetadata($cleaned);
     }
 
+    public function test_it_tells_which_images_it_has_to_decode(): void
+    {
+        $broken = substr(MetadataImageFixtures::jpeg(), 0, 20)."\xFF\xE5\xFF\xFFshort";
+
+        $this->assertFalse($this->stripper()->mustDecode(MetadataImageFixtures::jpeg()));
+        $this->assertTrue($this->stripper()->mustDecode(MetadataImageFixtures::jpeg(orientation: 6)));
+        $this->assertTrue($this->stripper()->mustDecode(MetadataImageFixtures::png(orientation: 3)));
+        $this->assertTrue($this->stripper()->mustDecode($broken));
+        $this->assertFalse($this->stripper()->mustDecode('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    }
+
     /**
      * @param  Closure(bool, bool): string  $image
      */

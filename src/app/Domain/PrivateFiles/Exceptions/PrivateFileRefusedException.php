@@ -6,6 +6,7 @@ namespace App\Domain\PrivateFiles\Exceptions;
 
 use App\Domain\PrivateFiles\PrivateFileKind;
 use App\Domain\PrivateFiles\PrivateFileRefusal;
+use App\Domain\PrivateFiles\PrivateFileRules;
 use RuntimeException;
 
 /**
@@ -34,6 +35,7 @@ final class PrivateFileRefusedException extends RuntimeException
             PrivateFileRefusal::TooLarge => __('validation.private_file_size', ['size' => self::megabytes($this->maxBytes ?? 0)]),
             PrivateFileRefusal::KindNotAccepted => __('validation.private_file_kind', ['kinds' => implode(', ', PrivateFileKind::labels($this->accepted))]),
             PrivateFileRefusal::Unreadable => __('validation.private_file_unreadable'),
+            PrivateFileRefusal::TooManyPixels => __('validation.private_file_pixels', ['megapixels' => intdiv(PrivateFileRules::MAX_TURNED_PIXELS, 1_000_000)]),
             default => __('validation.private_file_unavailable'),
         };
     }

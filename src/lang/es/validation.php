@@ -76,6 +76,7 @@ return [
     'private_file_kind' => 'Este tipo de fichero no se admite. Tipos admitidos: :kinds.',
     'private_file_size' => 'El fichero no puede pasar de :size.',
     'private_file_unreadable' => 'No se ha podido leer el fichero.',
+    'private_file_pixels' => 'Esta foto tiene demasiada resolución para ponerla derecha (el máximo es de :megapixels megapíxeles). Redúcela y vuelve a subirla.',
     'private_file_unavailable' => 'No se ha podido guardar el fichero. Inténtalo de nuevo más tarde.',
     'in' => 'El valor seleccionado en el campo :attribute no es válido.',
     'in_array' => 'El campo :attribute debe existir en :other.',

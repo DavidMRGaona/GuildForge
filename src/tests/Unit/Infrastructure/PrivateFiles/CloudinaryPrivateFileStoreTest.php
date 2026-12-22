@@ -18,6 +18,8 @@ use App\Infrastructure\Media\Jobs\ReleaseMediaFileJob;
 use App\Infrastructure\Media\Services\CloudinaryMediaFileIdResolver;
 use App\Infrastructure\PrivateFiles\CloudinaryPrivateFileStore;
 use App\Infrastructure\PrivateFiles\PrivateFileKindDetector;
+use App\Infrastructure\PrivateFiles\PrivateImageCleaner;
+use Closure;
 use Cloudinary\Api\ApiResponse;
 use Cloudinary\Api\Upload\UploadApi;
 use Cloudinary\Cloudinary;
@@ -27,7 +29,9 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Support\Images\MetadataImageFixtures;
 use Tests\Support\Media\FakeMediaSource;
 use Tests\Support\PrivateFiles\PrivateFileFixtures;
 use Tests\TestCase;
@@ -81,6 +85,94 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
         $this->assertFalse($sent[1]['overwrite']);
         $this->assertSame('guildforge/transparency/documents', $sent[1]['asset_folder']);
         $this->assertArrayNotHasKey('filename_override', $sent[1]);
+    }
+
+    /**
+     * @param  Closure(self): string  $photo
+     */
+    #[DataProvider('photos')]
+    public function test_only_a_clean_upright_copy_of_a_photo_is_uploaded(Closure $photo, PrivateFileKind $kind): void
+    {
+        $original = $photo($this);
+        $upload = $this->createMock(UploadApi::class);
+        $sent = null;
+        $upload->expects($this->once())->method('upload')->willReturnCallback(
+            static function (string $file, array $options) use (&$sent): ApiResponse {
+                $sent = [$file, (string) file_get_contents($file), $options];
+
+                return new ApiResponse(['public_id' => $options['public_id'], 'resource_type' => 'raw', 'type' => 'private'], []);
+            },
+        );
+
+        $stored = $this->store(upload: $upload)->store($original, self::FOLDER, [PrivateFileKind::Pdf, $kind], 1024 * 1024);
+
+        $this->assertIsArray($sent);
+        [$file, $contents, $options] = $sent;
+        $this->assertNotSame($original, $file);
+        $this->assertNoImageMetadata($contents);
+        $size = getimagesizefromstring($contents);
+        $this->assertIsArray($size);
+        $this->assertSame([MetadataImageFixtures::HEIGHT, MetadataImageFixtures::WIDTH], [$size[0], $size[1]]);
+        // Never an `image`: its transformed versions would open for anybody
+        $this->assertSame('raw', $options['resource_type']);
+        $this->assertSame('private', $options['type']);
+        $this->assertSame($kind, $stored->kind);
+        $this->assertSame(strlen($contents), $stored->bytes);
+        // The copy goes and the uploaded file stays the caller's
+        $this->assertFileDoesNotExist($file);
+        $this->assertFileExists($original);
+    }
+
+    /**
+     * @return array<string, array{Closure(self): string, PrivateFileKind}>
+     */
+    public static function photos(): array
+    {
+        return [
+            'JPEG' => [static fn (self $test): string => $test->jpegFixture(orientation: 6), PrivateFileKind::Jpeg],
+            'PNG' => [static fn (self $test): string => $test->pngFixture(orientation: 6), PrivateFileKind::Png],
+            'WebP' => [static fn (self $test): string => $test->webpFixture(orientation: 6), PrivateFileKind::Webp],
+        ];
+    }
+
+    public function test_the_clean_copy_goes_when_the_upload_fails(): void
+    {
+        $file = null;
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('upload')->willReturnCallback(static function (string $path) use (&$file): never {
+            $file = $path;
+
+            throw new RuntimeException('timeout');
+        });
+
+        try {
+            $this->store(upload: $upload)->store($this->jpegFixture(), self::FOLDER, [PrivateFileKind::Jpeg], 1024 * 1024);
+            $this->fail('A failed upload must throw');
+        } catch (PrivateFileUnavailableException) {
+            $this->assertIsString($file);
+            $this->assertFileDoesNotExist($file);
+        }
+    }
+
+    public function test_a_photo_that_cannot_be_cleaned_is_never_uploaded(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+        $damaged = $this->fixture("\xFF\xD8\xFF\x00".str_repeat('GPS 40.25N ', 20));
+
+        $refusal = $this->refusal(fn () => $this->store(upload: $upload)->store($damaged, self::FOLDER, [PrivateFileKind::Jpeg], 1024));
+
+        $this->assertSame(PrivateFileRefusal::Unreadable, $refusal->reason);
+    }
+
+    public function test_a_photo_is_refused_by_a_module_that_only_takes_documents(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+
+        $refusal = $this->refusal(fn () => $this->store(upload: $upload)->store($this->jpegFixture(), self::FOLDER, [PrivateFileKind::Pdf, PrivateFileKind::Csv], 1024 * 1024));
+
+        $this->assertSame(PrivateFileRefusal::KindNotAccepted, $refusal->reason);
     }
 
     public function test_the_permanently_signed_address_of_the_upload_answer_never_leaves_the_store(): void
@@ -482,6 +574,7 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
             $impersonation,
             $this->app->make(Factory::class),
             new PrivateFileKindDetector,
+            new PrivateImageCleaner,
         );
     }
 }

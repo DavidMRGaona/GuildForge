@@ -10,6 +10,7 @@ use App\Application\PrivateFiles\Services\PrivateFileStoreInterface;
 use App\Domain\PrivateFiles\Exceptions\PrivateFileRefusedException;
 use App\Domain\PrivateFiles\PrivateFileKind;
 use App\Domain\PrivateFiles\PrivateFileRefusal;
+use Tests\Support\Images\MetadataImageFixtures;
 use Tests\Support\Media\FakeMediaSource;
 use Tests\Support\PrivateFiles\InMemoryPrivateFileStore;
 use Tests\Support\PrivateFiles\PrivateFileFixtures;
@@ -53,6 +54,29 @@ final class InMemoryPrivateFileStoreTest extends TestCase
         $stored = $store->store($this->pdfFixture(), 'documents/', [PrivateFileKind::Pdf], 1024);
 
         $this->assertArrayHasKey($stored->path, $store->files);
+    }
+
+    public function test_a_photo_is_kept_clean_and_upright_as_in_the_real_store(): void
+    {
+        $this->register(new FakeMediaSource('documents', ['documents/']));
+        $store = new InMemoryPrivateFileStore;
+
+        $stored = $store->store($this->jpegFixture(orientation: 6), 'documents/', [PrivateFileKind::Jpeg], 1024 * 1024);
+
+        $contents = $store->files[$stored->path]['contents'];
+        $this->assertSame(PrivateFileKind::Jpeg, $stored->kind);
+        $this->assertSame(strlen($contents), $stored->bytes);
+        $this->assertNoImageMetadata($contents);
+        $size = getimagesizefromstring($contents);
+        $this->assertIsArray($size);
+        $this->assertSame([MetadataImageFixtures::HEIGHT, MetadataImageFixtures::WIDTH], [$size[0], $size[1]]);
+    }
+
+    public function test_a_damaged_photo_is_refused_as_in_the_real_store(): void
+    {
+        $this->register(new FakeMediaSource('documents', ['documents/']));
+
+        $this->assertRefused(PrivateFileRefusal::Unreadable, fn () => (new InMemoryPrivateFileStore)->store($this->fixture("\xFF\xD8\xFF\x00damaged"), 'documents/', [PrivateFileKind::Jpeg], 1024));
     }
 
     public function test_a_folder_no_source_claims_is_refused(): void
