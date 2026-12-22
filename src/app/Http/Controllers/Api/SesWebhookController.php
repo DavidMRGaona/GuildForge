@@ -104,7 +104,7 @@ final class SesWebhookController extends Controller
         $recipients = $this->extractRecipients($bounce['bouncedRecipients'] ?? []);
         $bounceType = is_string($bounce['bounceType'] ?? null) ? $bounce['bounceType'] : 'Unknown';
 
-        $this->emailLogRepository->updateStatusByMessageId($messageId, EmailStatus::Bounced);
+        $this->emailLogRepository->updateStatusByMessageId($messageId, EmailStatus::Bounced, $recipients);
         $this->usageTracker->incrementBounces();
 
         event(new SesBounceReceived($messageId, $bounceType, $recipients));
@@ -125,7 +125,7 @@ final class SesWebhookController extends Controller
 
         $recipients = $this->extractRecipients($complaint['complainedRecipients'] ?? []);
 
-        $this->emailLogRepository->updateStatusByMessageId($messageId, EmailStatus::Complained);
+        $this->emailLogRepository->updateStatusByMessageId($messageId, EmailStatus::Complained, $recipients);
         $this->usageTracker->incrementComplaints();
 
         event(new SesComplaintReceived($messageId, $recipients));
@@ -133,14 +133,10 @@ final class SesWebhookController extends Controller
 
     /**
      * @param  array<int, array<string, mixed>>  $recipientList
-     * @return array<int, string>
+     * @return list<string>
      */
     private function extractRecipients(array $recipientList): array
     {
-        return collect($recipientList)
-            ->pluck('emailAddress')
-            ->filter(fn (mixed $email): bool => is_string($email))
-            ->values()
-            ->all();
+        return array_values(array_filter(array_column($recipientList, 'emailAddress'), is_string(...)));
     }
 }

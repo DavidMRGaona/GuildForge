@@ -42,7 +42,7 @@ final class EmailQuotaServiceTest extends TestCase
 
         $emailLogRepository = $this->createMock(EmailLogRepositoryInterface::class);
         $emailLogRepository->expects($this->never())
-            ->method('countByStatusSince');
+            ->method('countTakenByProviderSince');
         $service = new EmailQuotaService($emailLogRepository, $this->settingsService);
 
         $result = $service->canSendEmail();
@@ -59,7 +59,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturn(50);
 
         $result = $this->service->canSendEmail();
@@ -76,7 +76,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturn(100);
 
         $result = $this->service->canSendEmail();
@@ -93,7 +93,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturn(1000);
 
         $result = $this->service->canSendEmail();
@@ -110,7 +110,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturnOnConsecutiveCalls(25, 200);
 
         $result = $this->service->getQuotaStatus();
@@ -133,7 +133,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturnOnConsecutiveCalls(85, 500);
 
         $result = $this->service->getQuotaStatus();
@@ -153,7 +153,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturn(150);
 
         $result = $this->service->canSendEmail();
@@ -170,7 +170,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturn(50);
 
         $result = $this->service->canSendEmail();
@@ -187,7 +187,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturnOnConsecutiveCalls(100, 500);
 
         $result = $this->service->getQuotaStatus();
@@ -205,7 +205,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturnOnConsecutiveCalls(60, 100);
 
         $result = $this->service->getQuotaStatus();
@@ -222,7 +222,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturnOnConsecutiveCalls(50, 200);
 
         $result = $this->service->getQuotaStatus();
@@ -241,7 +241,7 @@ final class EmailQuotaServiceTest extends TestCase
                 ['mail_quota_warning_threshold', '80', '80'],
             ]);
 
-        $this->emailLogRepository->method('countByStatusSince')
+        $this->emailLogRepository->method('countTakenByProviderSince')
             ->willReturnOnConsecutiveCalls(150, 500);
 
         $result = $this->service->getQuotaStatus();

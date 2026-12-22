@@ -8,7 +8,6 @@ use App\Application\Mail\DTOs\Response\QuotaStatusResponseDTO;
 use App\Application\Mail\Services\EmailQuotaServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
-use App\Domain\Mail\Enums\EmailStatus;
 use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use DateTimeImmutable;
 
@@ -26,10 +25,7 @@ final readonly class EmailQuotaService implements EmailQuotaServiceInterface
         $monthlyLimit = (int) $this->settingsService->get('mail_quota_monthly_limit', '0');
 
         if ($dailyLimit > 0) {
-            $sentToday = $this->emailLogRepository->countByStatusSince(
-                EmailStatus::Sent,
-                $this->startOfDay(),
-            );
+            $sentToday = $this->emailLogRepository->countTakenByProviderSince($this->startOfDay());
 
             if ($sentToday >= $dailyLimit) {
                 return false;
@@ -37,10 +33,7 @@ final readonly class EmailQuotaService implements EmailQuotaServiceInterface
         }
 
         if ($monthlyLimit > 0) {
-            $sentThisMonth = $this->emailLogRepository->countByStatusSince(
-                EmailStatus::Sent,
-                $this->startOfMonth(),
-            );
+            $sentThisMonth = $this->emailLogRepository->countTakenByProviderSince($this->startOfMonth());
 
             if ($sentThisMonth >= $monthlyLimit) {
                 return false;
@@ -56,15 +49,9 @@ final readonly class EmailQuotaService implements EmailQuotaServiceInterface
         $monthlyLimit = (int) $this->settingsService->get('mail_quota_monthly_limit', '0');
         $warningThreshold = (int) $this->settingsService->get('mail_quota_warning_threshold', '80');
 
-        $dailyUsed = $this->emailLogRepository->countByStatusSince(
-            EmailStatus::Sent,
-            $this->startOfDay(),
-        );
+        $dailyUsed = $this->emailLogRepository->countTakenByProviderSince($this->startOfDay());
 
-        $monthlyUsed = $this->emailLogRepository->countByStatusSince(
-            EmailStatus::Sent,
-            $this->startOfMonth(),
-        );
+        $monthlyUsed = $this->emailLogRepository->countTakenByProviderSince($this->startOfMonth());
 
         $percentageUsed = $this->calculatePercentage($dailyUsed, $dailyLimit, $monthlyUsed, $monthlyLimit);
         $isLimitReached = ($dailyLimit > 0 && $dailyUsed >= $dailyLimit)

@@ -219,8 +219,8 @@ Amazon SES notifications delivered by SNS. Route name `api.webhooks.ses`, `api` 
 | SNS `Type` | Behavior | Response |
 |------------|----------|----------|
 | `SubscriptionConfirmation` | Calls `SubscribeURL` to confirm the subscription | `200 {"status": "confirmed"}` |
-| `Notification` with `notificationType: Bounce` | Marks the `email_logs` row with that `messageId` as `bounced`, increments today's `bounces_count`, dispatches `SesBounceReceived` | `200 {"status": "ok"}` |
-| `Notification` with `notificationType: Complaint` | Marks the row as `complained`, increments `complaints_count`, dispatches `SesComplaintReceived` | `200 {"status": "ok"}` |
+| `Notification` with `notificationType: Bounce` | Marks the `email_logs` rows with that `messageId` and a recipient named in the notice as `bounced` (a mail with a single recipient, whatever address it names), increments today's `bounces_count`, dispatches `SesBounceReceived` | `200 {"status": "ok"}` |
+| `Notification` with `notificationType: Complaint` | The same, as `complained`, increments `complaints_count`, dispatches `SesComplaintReceived` | `200 {"status": "ok"}` |
 | Any other type or notification | Ignored | `200 {"status": "ok"}` |
 
 Errors: `400 {"error": "Invalid payload"}` when the body has no `Type`; `403 {"error": "Invalid signature"}` when the signature does not validate.

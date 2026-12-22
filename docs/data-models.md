@@ -427,7 +427,7 @@ Same structure: `{resource}_id` uuid + `tag_id` uuid (composite PK, both FK CASC
 | mailer | string | nullable |
 | status | string | `EmailStatus` |
 | error_message | text | nullable |
-| message_id | string | nullable (not unique) |
+| message_id | string | nullable, index (not unique: one row per recipient); the identifier the provider gave when taking the mail |
 | metadata | json | nullable |
 | sent_at | timestamp | nullable |
 | created_at / updated_at | timestamp | `created_at` indexed |

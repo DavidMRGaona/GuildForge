@@ -43,6 +43,14 @@ final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInt
             ->count();
     }
 
+    public function countTakenByProviderSince(\DateTimeInterface $since): int
+    {
+        return EmailLogModel::query()
+            ->whereIn('status', EmailStatus::takenByProvider())
+            ->where('created_at', '>=', $since)
+            ->count();
+    }
+
     /**
      * @return Collection<int, EmailLog>
      */
@@ -56,11 +64,16 @@ final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInt
             ->map(fn (EmailLogModel $model): EmailLog => $this->toDomain($model));
     }
 
-    public function updateStatusByMessageId(string $messageId, EmailStatus $status): void
+    public function updateStatusByMessageId(string $messageId, EmailStatus $status, array $recipients): void
     {
-        EmailLogModel::query()
-            ->where('message_id', $messageId)
-            ->update(['status' => $status->value]);
+        $logs = EmailLogModel::query()->where('message_id', $messageId)->get(['id', 'recipient']);
+        $named = array_map(mb_strtolower(...), $recipients);
+
+        if ($logs->count() > 1) {
+            $logs = $logs->filter(static fn (EmailLogModel $log): bool => in_array(mb_strtolower($log->recipient), $named, true));
+        }
+
+        EmailLogModel::query()->whereKey($logs->modelKeys())->update(['status' => $status->value]);
     }
 
     private function toDomain(EmailLogModel $model): EmailLog

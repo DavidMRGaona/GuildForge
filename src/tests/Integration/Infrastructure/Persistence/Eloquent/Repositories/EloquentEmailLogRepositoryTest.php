@@ -190,7 +190,7 @@ final class EloquentEmailLogRepositoryTest extends TestCase
             'message_id' => $messageId,
         ]);
 
-        $this->repository->updateStatusByMessageId($messageId, EmailStatus::Bounced);
+        $this->repository->updateStatusByMessageId($messageId, EmailStatus::Bounced, ['test@example.com']);
 
         $this->assertDatabaseHas('email_logs', [
             'message_id' => $messageId,
