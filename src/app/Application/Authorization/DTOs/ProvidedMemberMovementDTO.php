@@ -66,6 +66,12 @@ final readonly class ProvidedMemberMovementDTO
             return 'age_bands_missing';
         }
 
+        // Counted with $counts[$band]++, the bands come in the order they were met: right total, wrong bands
+        // @phpstan-ignore function.alreadyNarrowedType, function.alreadyNarrowedType (what a provider breaking the contract could answer)
+        if (! array_is_list($this->closingByAge->counts) || ! array_all($this->closingByAge->counts, static fn (mixed $count): bool => is_int($count))) {
+            return 'age_bands_not_a_list';
+        }
+
         if (min(0, $this->closingByAge->withoutBirthDate, ...$this->closingByAge->counts) < 0) {
             return 'negative_figure';
         }

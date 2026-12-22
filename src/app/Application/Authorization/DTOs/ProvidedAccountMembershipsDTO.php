@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace App\Application\Authorization\DTOs;
 
+use App\Application\Authorization\DTOs\Concerns\NeverStoresAccounts;
 use App\Domain\Authorization\Enums\AssociationMembershipStatus;
+use JsonSerializable;
 
 /**
  * What the module keeping the members register answers about some accounts on a day (core#1022): a
  * status for each account it was asked about and for no other. An account no record of the register
  * is linked to is NotMember, said so: one left out is a broken answer, since it would hide a mistake.
  *
- * It never throws: the reader checks it with brokenRule().
+ * Building it never throws: the reader checks it with brokenRule(). Dumping it hides the accounts, and
+ * it refuses to be serialized or turned into JSON.
  */
-final readonly class ProvidedAccountMembershipsDTO
+final readonly class ProvidedAccountMembershipsDTO implements JsonSerializable
 {
+    use NeverStoresAccounts;
+
     /** @var array<string, AssociationMembershipStatus> account id (lower case) => status */
     public array $statuses;
 
@@ -23,6 +28,7 @@ final readonly class ProvidedAccountMembershipsDTO
      * @param  bool  $approximate  whether the register can only tell that day roughly
      */
     public function __construct(
+        #[\SensitiveParameter]
         array $statuses,
         public bool $approximate = false,
     ) {
@@ -49,5 +55,16 @@ final readonly class ProvidedAccountMembershipsDTO
             array_diff_key($asked, $this->statuses) !== [] => 'missing_account',
             default => null,
         };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'statuses' => sprintf('[%d hidden]', count($this->statuses)),
+            'approximate' => $this->approximate,
+        ];
     }
 }

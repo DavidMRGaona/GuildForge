@@ -13,6 +13,7 @@ use App\Domain\Authorization\Enums\MemberHistoryGap;
 use App\Domain\Authorization\ValueObjects\AgeBands;
 use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Authorization\ValueObjects\MembershipPeriod;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
@@ -71,7 +72,8 @@ final class FakeAssociationMemberHistory implements AssociationMemberHistoryInte
 
     public function membersOn(MembershipDay $day, array $accountIds): AccountMembershipsDTO
     {
-        $accountIds = array_values(array_unique(array_map(strtolower(...), $accountIds)));
+        // Read as the reader does: in lower case, each once, anything that is not an account id ignored
+        $accountIds = array_values(array_unique(array_map(strtolower(...), array_filter($accountIds, Str::isUuid(...)))));
         $this->askedMembers[] = ['day' => $day->value, 'accounts' => $accountIds];
 
         // As the reader does, so a consumer that does not split its list finds out in its tests
@@ -84,7 +86,8 @@ final class FakeAssociationMemberHistory implements AssociationMemberHistoryInte
         }
 
         if ($this->gap instanceof MemberHistoryGap) {
-            return AccountMembershipsDTO::unknown($accountIds, $this->gap, $this->source);
+            // Only a history that does not reach back has a source: nobody was asked otherwise
+            return AccountMembershipsDTO::unknown($accountIds, $this->gap, $this->gap === MemberHistoryGap::BeforeHistory ? $this->source : null);
         }
 
         $statuses = [];

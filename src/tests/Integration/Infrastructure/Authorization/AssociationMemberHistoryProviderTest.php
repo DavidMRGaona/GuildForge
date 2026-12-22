@@ -308,6 +308,20 @@ final class AssociationMemberHistoryProviderTest extends TestCase
         );
     }
 
+    public function test_ages_that_are_not_a_list_are_a_broken_provider_too(): void
+    {
+        $bands = AgeBands::startingAt(0, 18);
+        // @phpstan-ignore argument.type (what a provider breaking the contract could answer)
+        $this->fakeAssociationMemberHistoryProvider()->answerMovement = new ProvidedMemberMovementDTO(1, 0, 0, 1, new MembersByAgeDTO($bands, ['young' => 1, 'old' => 0], 0));
+        $log = Log::spy();
+
+        $this->assertUnavailable(fn () => $this->history()->movement($this->period('2026-01-01', '2026-11-30'), $bands));
+
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context['reason'] === 'age_bands_not_a_list',
+        );
+    }
+
     public function test_the_answer_is_the_same_for_everybody(): void
     {
         $member = UserModel::factory()->create();

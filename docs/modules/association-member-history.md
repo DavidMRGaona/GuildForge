@@ -49,7 +49,7 @@ Both answers carry:
 
 - `source`: `AssociationMemberCountSource::Register` or `::Role`, or `null` when nobody could be asked.
 - `approximate`: whether what it says may differ from what really was. Say so next to the figure.
-- `gap`: why something is not known, to explain it. It is `null` when everything is.
+- `gap`: why something is not known, to explain it. In a movement it is `null` when every figure is known. In `membersOn()` it is only set when **nothing** is known that day: it is `null` while some accounts alone are `Unknown`, so always read the status of each account.
 
 | `MemberHistoryGap` | Meaning |
 |---|---|
@@ -63,7 +63,7 @@ Both answers carry:
 
 A fault is something else: `AssociationMemberHistoryUnavailableException`, without a cause. The provider threw, cannot be built, has a rival or broke the contract, or the core's tables could not be read. Keep the figures of an earlier answer and say it could not be read. It never falls back to the role.
 
-**Only totals leave this contract.** Never show, store or log which account was a member.
+**Only totals leave this contract.** Never show, store or log which account was a member. `AccountMembershipsDTO` hides the accounts when dumped and refuses to be serialized or turned into JSON: a queued job asks again.
 
 ## Without a members register: the role
 
@@ -73,15 +73,16 @@ It knows a day when that day ends after the latest of these three moments:
 
 - the first entry of the whole role history,
 - the creation of the role (one deleted and created again is another role),
-- the last time another role was chosen in the settings, since nothing keeps which it was before.
+- the last time another role was chosen in the settings, since nothing keeps which it was before. Renaming the role counts too: the setting names it, so it has to change with it. When the setting holds another role than the default and has no dates, only today is known.
 
 Today is always known. From then on:
 
 | Account | What is said |
 |---|---|
-| Held the role before the history starts | A member since it starts, until its first entry takes the role away |
+| Held the role before the history starts | A member since it starts (or since the account was created, if later), until its first entry takes the role away |
 | Given the role without an entry (seeders, by hand) | A member since the role was given (`user_role.created_at`). Without that date, unknown until today |
 | Lost the role without an entry | Unknown since its last entry until today |
+| Two entries alike in a row, or a role held since after its last entry | It changed in between without an entry: unknown from the first of them to the second |
 | Deactivated | A member until that day |
 | Anonymized | In the figures until that day. Unknown when asked about it |
 | A bot | Never a member |
@@ -89,7 +90,7 @@ Today is always known. From then on:
 
 When one account is unknown at the close, the whole period is (`UntraceableAccounts`). When it is unknown some other day of the period, only the closing is known.
 
-Every past day is `approximate`: an account deactivated and restored later leaves no trace of it. Only today is exact. A renamed role keeps its history, which follows its id. A role that requires two-factor authentication makes the reader throw, as in the count.
+Every past day is `approximate`, since some things leave no trace at all: an account deactivated and restored later, and whoever held the role before the history starts and lost it without an entry, who is told as not a member. Only today is exact. A role that requires two-factor authentication makes the reader throw, as in the count.
 
 ## Offering the history
 
@@ -106,7 +107,7 @@ public function registerAssociationMemberHistoryProvider(): ?string
 - **One person, one record.** Several membership periods of one person are the same person: a gap between two of them inside the period is neither a leave nor a join when they are a member at the start and at the close.
 - Members without an account count in the movement. `membersOn()` only answers for accounts.
 - `membersOn()` answers a `ProvidedAccountMembershipsDTO` with every account asked about and no other. One without a record is `NotMember`, said so.
-- `movement()` answers a `ProvidedMemberMovementDTO`. When bands are given, place each member at the close with `$bands->indexOf($bornOn, $period->lastDay)`: `null` counts in `withoutBirthDate`. A date of birth never leaves the module.
+- `movement()` answers a `ProvidedMemberMovementDTO`. When bands are given, place each member at the close with `$bands->indexOf($bornOn, $period->lastDay)`: `null` counts in `withoutBirthDate`. Answer one count per band, in their order: start from `array_fill(0, count($bands->starts), 0)`. A date of birth never leaves the module.
 - What the register does not reach is `null`: opening, joined and left together, or `ProvidedMemberMovementDTO::unknown()`. For a day, `Unknown`.
 - `approximate: true` when the register can only tell the past roughly, for instance because a member's status keeps no history.
 - The core never asks about a day still to come, bots, anonymized accounts or ones that do not exist. It does ask about deactivated ones: leaving the site is not leaving the association.
@@ -114,10 +115,10 @@ public function registerAssociationMemberHistoryProvider(): ?string
 - Answer the same for everybody: never read the signed-in user, the session or the request.
 - Throw when it cannot be read.
 
-The reader checks each answer. A broken one throws and is logged once a day with the provider class, its module and the reason only: `negative_figure`, `partial_movement`, `does_not_add_up`, `age_bands_missing`, `age_bands_do_not_add_up`, `unasked_account`, `missing_account` or `not_a_status`. The other reasons are the ones of the count (`several_providers`, `unbuildable`, `not_a_provider`, `threw`, `role_requires_two_factor`), plus `history_unreadable` for the core's own tables. Never a message, an account or a figure.
+The reader checks each answer. A broken one throws and is logged once a day with the provider class, its module and the reason only: `negative_figure`, `partial_movement`, `does_not_add_up`, `age_bands_missing`, `age_bands_not_a_list`, `age_bands_do_not_add_up`, `unasked_account`, `missing_account` or `not_a_status`. The other reasons are the ones of the count (`several_providers`, `unbuildable`, `not_a_provider`, `threw`, `role_requires_two_factor`), plus `history_unreadable` for the core's own tables. Never a message, an account or a figure.
 
 ## Testing
 
-- **A module that uses the history**: bind `Tests\Support\Authorization\FakeAssociationMemberHistory` over `AssociationMemberHistoryInterface`: `->member($id, from: '2026-01-15', until: '2026-06-30')`, `->unknown($id)`, `$movement`, `gap` and `failure`. Any other account is not a member. It keeps what it was asked.
+- **A module that uses the history**: bind `Tests\Support\Authorization\FakeAssociationMemberHistory` over `AssociationMemberHistoryInterface`: `->member($id, from: '2026-01-15', until: '2026-06-30')`, `->unknown($id)`, `$movement`, `gap` and `failure`. Any other account is not a member. It ignores what is not an account id and gives the `source` the reader would. It keeps what it was asked.
 - **The reader with a register**: the trait `FakesAssociationMemberHistoryProvider` gives `fakeAssociationMemberHistoryProvider()`, a register in memory (`members`, a list of `FakeRegisterMember`), and `withoutAssociationMemberHistoryProvider()`.
-- **The module that keeps the register**: extend `AssociationMemberHistoryProviderTestCase` (set `$moduleName`, build the provider and create a member between two days, with or without an account). Its checks (`AssociationMemberHistoryProviderContractTests`) make sure the module registers the history with the count, former members count on the days they were members, members without an account count, the close of a year is the start of the next, the close of today is today's count, the ages add up on the closing day, the queries do not grow with the members, and the answer is the same for everybody. Late renewals and the module's own statuses are for the module to test.
+- **The module that keeps the register**: extend `AssociationMemberHistoryProviderTestCase` (set `$moduleName`, build the provider and create a member between two days, with or without an account). Its checks (`AssociationMemberHistoryProviderContractTests`) make sure the module registers the history with the count, former members count on the days they were members, members without an account count, the close of a year is the start of the next, the close of today is today's count, the ages add up on the closing day, the past is marked as approximate (override `associationMemberHistoryIsExact()` when the module keeps enough to tell it exactly), the queries do not grow with the members, and the answer is the same for everybody. Late renewals and the module's own statuses are for the module to test.

@@ -60,6 +60,15 @@ trait AssociationMemberHistoryProviderContractTests
      */
     abstract protected function createRegisterMember(MembershipDay $firstDay, ?MembershipDay $lastDay, bool $withAccount, ?MembershipDay $bornOn): ?string;
 
+    /**
+     * Whether the module keeps enough to tell every past day exactly. False unless overridden: then
+     * whatever it says of a past day must be marked as approximate.
+     */
+    protected function associationMemberHistoryIsExact(): bool
+    {
+        return false;
+    }
+
     public function test_association_member_history_provider_is_the_one_registered_by_its_module_with_the_count(): void
     {
         $registry = $this->app->make(SingleProviderRegistryInterface::class);
@@ -189,6 +198,16 @@ trait AssociationMemberHistoryProviderContractTests
         }
 
         $this->assertSame($forOne, $this->historyQueries($accounts), 'Never ask the database once per member or account.');
+    }
+
+    public function test_association_member_history_says_when_the_past_is_approximate(): void
+    {
+        $this->travelToHistoryDay();
+        $account = $this->registerMember('2024-01-01', '2026-03-31');
+        $approximate = ! $this->associationMemberHistoryIsExact();
+
+        $this->assertSame($approximate, $this->memberHistory()->membersOn(MembershipDay::fromString('2026-03-01'), [$account])->approximate);
+        $this->assertSame($approximate, $this->movementOf2026()->approximate);
     }
 
     public function test_association_member_history_is_the_same_for_everybody(): void

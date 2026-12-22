@@ -36,6 +36,7 @@ final class AssociationMemberHistoryProviderContractTestsTest extends TestCase
         parent::setUp();
 
         $this->provider = $this->fakeAssociationMemberHistoryProvider('example-module');
+        $this->provider->approximate = true;
         $this->count = $this->fakeAssociationMemberCountProvider(module: 'example-module');
     }
 

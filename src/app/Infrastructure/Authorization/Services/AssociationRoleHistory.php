@@ -185,7 +185,12 @@ final readonly class AssociationRoleHistory
         $updatedAt = $this->timestamp($setting->getRawOriginal('updated_at'));
         $isDefault = in_array(trim((string) $setting->value), ['', AssociationMembershipServiceInterface::DEFAULT_ROLE], true);
 
-        return $isDefault && $createdAt === $updatedAt ? null : $updatedAt ?? $createdAt;
+        if ($isDefault && $createdAt === $updatedAt) {
+            return null;
+        }
+
+        // Another role chosen, nobody knows when: only today is known
+        return $updatedAt ?? $createdAt ?? PHP_INT_MAX;
     }
 
     private function isKnown(MembershipDay $day, ?int $knownSince, DateTimeImmutable $now): bool
@@ -236,7 +241,7 @@ final readonly class AssociationRoleHistory
                     ->orWhereIn('users.id', RoleAuditEntryModel::query()->select('user_id')->where('role_id', $role->id)->whereNotNull('user_id'))),
             )
             ->toBase()
-            ->get(['users.id', 'users.bot_key', 'users.deleted_at', 'users.anonymized_at', 'user_role.role_id as held_role', 'user_role.created_at as held_since']);
+            ->get(['users.id', 'users.bot_key', 'users.created_at', 'users.deleted_at', 'users.anonymized_at', 'user_role.role_id as held_role', 'user_role.created_at as held_since']);
 
         $timelines = [];
         foreach ($accounts as $account) {
@@ -251,6 +256,7 @@ final readonly class AssociationRoleHistory
                     $entries[$id] ?? [],
                     $account->held_role !== null,
                     $this->timestamp($account->held_since),
+                    $this->timestamp($account->created_at),
                     $ends === [] ? null : min($ends),
                     $now->getTimestamp(),
                 ),

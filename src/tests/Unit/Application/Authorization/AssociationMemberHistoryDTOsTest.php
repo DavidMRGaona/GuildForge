@@ -14,7 +14,9 @@ use App\Domain\Authorization\Enums\AssociationMembershipStatus;
 use App\Domain\Authorization\Enums\MemberHistoryGap;
 use App\Domain\Authorization\ValueObjects\AgeBands;
 use App\Domain\Authorization\ValueObjects\MembershipDay;
+use Closure;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -126,6 +128,12 @@ final class AssociationMemberHistoryDTOsTest extends TestCase
             'ages that do not add up to the closing' => [new ProvidedMemberMovementDTO(10, 3, 2, 11, new MembersByAgeDTO($bands, [4, 6], 0)), 'age_bands_do_not_add_up'],
             'a band missing' => [new ProvidedMemberMovementDTO(10, 3, 2, 11, new MembersByAgeDTO($bands, [10], 1)), 'age_bands_do_not_add_up'],
             'other bands' => [new ProvidedMemberMovementDTO(10, 3, 2, 11, new MembersByAgeDTO(AgeBands::startingAt(0, 14), [4, 6], 1)), 'age_bands_do_not_add_up'],
+            // @phpstan-ignore argument.type (what a provider breaking the contract could answer)
+            'bands out of order, as counting with $counts[$band]++ leaves them' => [new ProvidedMemberMovementDTO(10, 3, 2, 11, new MembersByAgeDTO($bands, [1 => 6, 0 => 4], 1)), 'age_bands_not_a_list'],
+            // @phpstan-ignore argument.type (what a provider breaking the contract could answer)
+            'bands by name' => [new ProvidedMemberMovementDTO(10, 3, 2, 11, new MembersByAgeDTO($bands, ['young' => 4, 'old' => 6], 1)), 'age_bands_not_a_list'],
+            // @phpstan-ignore argument.type (what a provider breaking the contract could answer)
+            'counts that are not numbers' => [new ProvidedMemberMovementDTO(10, 3, 2, 11, new MembersByAgeDTO($bands, ['4', '6'], 1)), 'age_bands_not_a_list'],
             'a negative band' => [new ProvidedMemberMovementDTO(10, 3, 2, 11, new MembersByAgeDTO($bands, [12, -1], 0)), 'negative_figure'],
         ];
     }
@@ -155,6 +163,37 @@ final class AssociationMemberHistoryDTOsTest extends TestCase
             'an account nobody asked about' => [[self::ANA => AssociationMembershipStatus::Member, self::LUIS => AssociationMembershipStatus::Member], 'unasked_account'],
             'an account left out' => [[], 'missing_account'],
             'something else than a status' => [[self::ANA => true], 'not_a_status'],
+        ];
+    }
+
+    /**
+     * @param  Closure(): object  $answer
+     */
+    #[DataProvider('answersNamingAccounts')]
+    public function test_an_answer_that_names_accounts_is_hidden_when_dumped_and_never_stored(Closure $answer): void
+    {
+        $this->assertStringNotContainsString(self::ANA, print_r($answer(), true));
+
+        foreach ([serialize(...), json_encode(...)] as $store) {
+            try {
+                $store($answer());
+                $this->fail('The accounts asked about are never stored.');
+            } catch (LogicException $exception) {
+                $this->assertStringNotContainsString(self::ANA, $exception->getMessage());
+            }
+        }
+    }
+
+    /**
+     * @return array<string, array{Closure(): object}>
+     */
+    public static function answersNamingAccounts(): array
+    {
+        $statuses = [self::ANA => AssociationMembershipStatus::Member];
+
+        return [
+            'the reader\'s' => [static fn (): object => AccountMembershipsDTO::known($statuses, AssociationMemberCountSource::Role, approximate: true)],
+            'the register\'s' => [static fn (): object => new ProvidedAccountMembershipsDTO($statuses)],
         ];
     }
 }

@@ -173,6 +173,59 @@ final class AssociationMemberHistoryRoleTest extends TestCase
         $this->assertSame(MemberHistoryGap::UntraceableAccounts, $year->gap);
     }
 
+    public function test_two_entries_alike_in_a_row_leave_the_days_between_them_unknown(): void
+    {
+        // Taken twice: it was given in between, and nobody knows when
+        $takenTwice = $this->account();
+        $this->log($takenTwice, 'removed', at: '2026-04-10 10:00');
+        $this->log($takenTwice, 'removed', at: '2026-04-30 10:00');
+        // Given twice: it was taken in between
+        $givenTwice = $this->account();
+        $this->log($givenTwice, 'assigned', at: '2026-04-10 10:00');
+        $this->log($givenTwice, 'assigned', at: '2026-04-30 10:00');
+        $this->log($givenTwice, 'removed', at: '2026-05-10 10:00');
+
+        $this->assertMember($takenTwice, '2026-04-09');
+        $this->assertNotMember($givenTwice, '2026-04-09');
+
+        foreach (['2026-04-10', '2026-04-29'] as $day) {
+            $this->assertStatus(AssociationMembershipStatus::Unknown, $takenTwice, $day);
+            $this->assertStatus(AssociationMembershipStatus::Unknown, $givenTwice, $day);
+        }
+
+        $this->assertNotMember($takenTwice, '2026-04-30');
+        $this->assertMember($givenTwice, '2026-04-30');
+        $this->assertMember($givenTwice, '2026-05-09');
+        $this->assertNotMember($givenTwice, '2026-05-10');
+    }
+
+    public function test_a_role_held_since_after_its_last_entry_was_lost_in_between(): void
+    {
+        $user = $this->account();
+        $this->log($user, 'assigned', at: '2026-04-10 10:00');
+        $this->hold($user, '2026-06-01 10:00');
+
+        $this->assertNotMember($user, '2026-04-09');
+        $this->assertStatus(AssociationMembershipStatus::Unknown, $user, '2026-04-10');
+        $this->assertStatus(AssociationMembershipStatus::Unknown, $user, '2026-05-31');
+        $this->assertMember($user, '2026-06-01');
+        $this->assertSame(MemberHistoryGap::UntraceableAccounts, $this->history()->movement($this->period('2026-05-01', '2026-05-31'))->gap);
+    }
+
+    public function test_nobody_was_a_member_before_their_account_existed(): void
+    {
+        $user = $this->account('2026-04-20 10:00');
+        $this->log($user, 'removed', at: '2026-05-05 10:00');
+        $untraced = $this->account('2026-04-20 10:00');
+        $this->hold($untraced, null);
+
+        $this->assertNotMember($user, '2026-04-19');
+        $this->assertMember($user, '2026-04-20');
+        $this->assertMember($user, '2026-05-04');
+        $this->assertNotMember($untraced, '2026-04-19');
+        $this->assertStatus(AssociationMembershipStatus::Unknown, $untraced, '2026-04-20');
+    }
+
     public function test_the_movement_adds_up_and_counts_each_person_once(): void
     {
         $before = $this->account();
@@ -299,15 +352,28 @@ final class AssociationMemberHistoryRoleTest extends TestCase
         $this->assertSame(0, $this->history()->movement($this->period('2026-05-01', '2026-05-31'))->closing);
     }
 
-    public function test_a_renamed_role_keeps_its_history(): void
+    public function test_renaming_the_role_cuts_its_history_where_the_setting_follows_it(): void
     {
         $user = $this->account();
         $this->give($user, '2026-04-10 18:00');
         $this->role->update(['name' => 'asociado']);
-        $this->configure('asociado', '2025-07-01 10:00');
+        // The setting names the role, so it has to change too, and nothing says it is the same role
+        $this->configure('asociado', '2026-06-01 10:00');
 
-        // Chosen before the history starts, so all of it counts
-        $this->assertMember($user, '2026-05-01');
+        $this->assertSame(MemberHistoryGap::BeforeHistory, $this->history()->membersOn($this->day('2026-05-31'), [$user->id])->gap);
+        $this->assertMember($user, '2026-06-01');
+    }
+
+    public function test_another_role_chosen_nobody_knows_when_leaves_only_today_known(): void
+    {
+        $user = $this->account();
+        $this->role->update(['name' => 'asociado']);
+        $this->give($user, '2026-04-10 18:00');
+        $this->configure('asociado', '2025-07-01 10:00');
+        DB::table('settings')->where('key', AssociationMembershipServiceInterface::SETTING_KEY)->update(['created_at' => null, 'updated_at' => null]);
+
+        $this->assertSame(MemberHistoryGap::BeforeHistory, $this->history()->membersOn($this->day('2026-12-21'), [$user->id])->gap);
+        $this->assertMember($user, '2026-12-22');
     }
 
     public function test_before_another_role_was_chosen_nothing_is_known(): void
@@ -488,10 +554,10 @@ final class AssociationMemberHistoryRoleTest extends TestCase
         $this->fail('The history should have been unavailable.');
     }
 
-    /** An account created long before the history */
-    private function account(): UserModel
+    /** An account created long before the history, unless told otherwise */
+    private function account(string $createdAt = '2025-06-01 09:00'): UserModel
     {
-        return UserModel::factory()->create(['created_at' => $this->instant('2025-06-01 09:00')]);
+        return UserModel::factory()->create(['created_at' => $this->instant($createdAt)]);
     }
 
     /** The role given as the core gives it: held, with its entry */

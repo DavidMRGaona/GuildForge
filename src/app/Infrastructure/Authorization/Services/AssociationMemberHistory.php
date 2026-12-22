@@ -8,6 +8,8 @@ use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterf
 use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
 use App\Application\Authorization\DTOs\AccountMembershipsDTO;
 use App\Application\Authorization\DTOs\MemberMovementDTO;
+use App\Application\Authorization\DTOs\ProvidedAccountMembershipsDTO;
+use App\Application\Authorization\DTOs\ProvidedMemberMovementDTO;
 use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Authorization\Enums\AssociationMemberCountSource;
@@ -114,8 +116,8 @@ final readonly class AssociationMemberHistory implements AssociationMemberHistor
         $answer = $this->ask(
             $provider,
             static fn (AssociationMemberHistoryProviderInterface $register) => $register->membersOn($day, $people),
+            static fn (ProvidedAccountMembershipsDTO $answer): ?string => $answer->brokenRule($people),
         );
-        $this->refuseWhenBroken($provider, $answer->brokenRule($people));
 
         return AccountMembershipsDTO::known(
             [...$statuses, ...$answer->statuses],
@@ -130,8 +132,8 @@ final readonly class AssociationMemberHistory implements AssociationMemberHistor
         $answer = $this->ask(
             $provider,
             static fn (AssociationMemberHistoryProviderInterface $register) => $register->movement($period, $bands),
+            static fn (ProvidedMemberMovementDTO $answer): ?string => $answer->brokenRule($bands),
         );
-        $this->refuseWhenBroken($provider, $answer->brokenRule($bands));
 
         $source = AssociationMemberCountSource::Register;
         $byAge = $bands instanceof AgeBands ? $answer->closingByAge : null;
@@ -189,33 +191,33 @@ final readonly class AssociationMemberHistory implements AssociationMemberHistor
     }
 
     /**
+     * Asks the register and checks its answer: whatever goes wrong, checking it included, is its fault.
+     *
      * @template TAnswer
      *
      * @param  ResolvedSingleProvider<AssociationMemberHistoryProviderInterface>  $provider
      * @param  Closure(AssociationMemberHistoryProviderInterface): TAnswer  $question
+     * @param  Closure(TAnswer): (string|null)  $brokenRule
      * @return TAnswer
      */
-    private function ask(ResolvedSingleProvider $provider, Closure $question): mixed
+    private function ask(ResolvedSingleProvider $provider, Closure $question, Closure $brokenRule): mixed
     {
         try {
-            return $question($provider->instance);
+            $answer = $question($provider->instance);
+            $rule = $brokenRule($answer);
         } catch (Throwable $exception) {
             $this->provider->warn($provider, 'threw', $exception);
 
             throw AssociationMemberHistoryUnavailableException::providerFailed();
         }
-    }
 
-    /**
-     * @param  ResolvedSingleProvider<AssociationMemberHistoryProviderInterface>  $provider
-     */
-    private function refuseWhenBroken(ResolvedSingleProvider $provider, ?string $rule): void
-    {
         if ($rule !== null) {
             $this->provider->warn($provider, $rule);
 
             throw AssociationMemberHistoryUnavailableException::providerAnswerInvalid();
         }
+
+        return $answer;
     }
 
     /**
