@@ -77,7 +77,8 @@ final class MailPreferencesPersonalDataSource extends AccountScopedPersonalDataS
         }
 
         foreach ($digest as $item) {
-            $data['digest'][] = ['category' => $item->category, 'line' => $item->line, 'url' => $item->url, 'created_at' => $this->values->iso($item->created_at)];
+            // Not its address: like a notice's, it may name what is not the person's
+            $data['digest'][] = ['category' => $item->category, 'line' => $item->line, 'created_at' => $this->values->iso($item->created_at)];
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.mail_preferences.digest_record'), [
                 $field('line') => $item->line,
                 $field('created_at') => $this->values->when($item->created_at),

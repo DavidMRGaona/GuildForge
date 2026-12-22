@@ -57,7 +57,7 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
         return [60, 300];
     }
 
-    public function handle(PersonalDataArchiveBuilderInterface $archive, DataExportFiles $files, DataExportNotices $notices): void
+    public function handle(PersonalDataArchiveBuilderInterface $archive, DataExportFiles $files, DataExportNotices $notices, AccountPasswordMark $password): void
     {
         $name = null;
 
@@ -83,7 +83,7 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
                 throw PersonalDataArchiveException::forSources($result->failedSources);
             }
 
-            $expiresAt = $this->handOver($export, $name, $result->inactiveModules, $files);
+            $expiresAt = $this->handOver($export, $name, $result->inactiveModules, $files, $password);
         } catch (Throwable $exception) {
             $files->delete($name);
 
@@ -91,7 +91,7 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
         }
 
         if (! $expiresAt instanceof CarbonImmutable) {
-            // Deactivated, anonymized or withdrawn while it was being prepared
+            // Deactivated, anonymized, withdrawn or with a new password while it was being prepared
             $files->delete($name);
 
             return;
@@ -133,13 +133,13 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
      *
      * @param  list<string>  $inactiveModules
      */
-    private function handOver(PersonalDataExportModel $export, string $name, array $inactiveModules, DataExportFiles $files): ?CarbonImmutable
+    private function handOver(PersonalDataExportModel $export, string $name, array $inactiveModules, DataExportFiles $files, AccountPasswordMark $password): ?CarbonImmutable
     {
-        return DB::transaction(static function () use ($export, $name, $inactiveModules, $files): ?CarbonImmutable {
+        return DB::transaction(static function () use ($export, $name, $inactiveModules, $files, $password): ?CarbonImmutable {
             $user = UserModel::query()->whereNull('anonymized_at')->lockForUpdate()->find($export->user_id);
             $current = PersonalDataExportModel::query()->lockForUpdate()->find($export->id);
 
-            if (! $user instanceof UserModel || ! $current instanceof PersonalDataExportModel || $current->status !== DataExportStatus::Pending) {
+            if (! $user instanceof UserModel || ! $current instanceof PersonalDataExportModel || $current->status !== DataExportStatus::Pending || ! $password->stillHolds($current, $user)) {
                 return null;
             }
 

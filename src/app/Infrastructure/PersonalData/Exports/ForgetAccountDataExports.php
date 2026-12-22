@@ -16,8 +16,8 @@ use Throwable;
  * administration, or anonymized (core#1058): nobody could download them any more.
  * Also when its password changes: the mail about a copy tells whoever did not ask to change it, and that
  * must take the copy, ready or being prepared, from somebody who still has a session open.
- * A failure never stops what else happens to the account: it is logged, and the hourly cleaning takes
- * the copies of accounts no longer active.
+ * A failure never stops what else happens to the account: it is logged, those copies cannot be
+ * downloaded any more anyway, and the hourly cleaning finishes the work in every case.
  */
 final readonly class ForgetAccountDataExports
 {
@@ -33,7 +33,7 @@ final readonly class ForgetAccountDataExports
                 ? $this->exports->withdraw($event->userId)
                 : $this->exports->forget($event->userId);
         } catch (Throwable $exception) {
-            Log::error('The data exports of an account could not be deleted; the hourly cleaning will.', ['user_id' => $event->userId, 'exception' => $exception::class]);
+            Log::error('The data exports of an account could not be taken away; nobody can download them and the hourly cleaning will delete them.', ['user_id' => $event->userId, 'exception' => $exception::class]);
         }
     }
 }

@@ -7,6 +7,7 @@ namespace Tests\Support\PersonalData;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Exports\AccountPasswordMark;
 use App\Infrastructure\PersonalData\Exports\DataExportFiles;
 use Illuminate\Support\Facades\Storage;
 
@@ -35,6 +36,11 @@ trait PreparesDataExports
         $this->dataExports()->request((string) $user->id);
 
         return PersonalDataExportModel::query()->where('user_id', $user->id)->latest('requested_at')->firstOrFail();
+    }
+
+    protected function passwordMark(UserModel $user): string
+    {
+        return $this->app->make(AccountPasswordMark::class)->of($user);
     }
 
     /**

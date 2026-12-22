@@ -12,7 +12,9 @@ use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\TwoFactor\Exceptions\TwoFactorUnavailableException;
 use App\Http\Middleware\EnsureEmailIsVerifiedWhenRequired;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Infrastructure\Persistence\Eloquent\Models\PermissionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Exports\DataExportFiles;
 use App\Infrastructure\PersonalData\Exports\DataExportLinks;
@@ -310,6 +312,30 @@ final class DataExportControllerTest extends TestCase
 
         $settings->set('maintenance_enabled', '0');
         $this->actingAs($user)->get($this->link($export))->assertOk();
+    }
+
+    /**
+     * Whoever would enter the panel with two-factor authentication on gets «Seguridad» alone then
+     * (core#772): not a way to the rest of the account.
+     */
+    public function test_under_maintenance_somebody_let_in_to_turn_two_factor_on_gets_no_copy(): void
+    {
+        $role = RoleModel::query()->create(['name' => 'tesoreria', 'display_name' => 'Tesorería', 'requires_two_factor' => true]);
+        $role->permissions()->attach(PermissionModel::query()->firstOrCreate(
+            ['key' => 'admin.access'],
+            ['label' => 'admin.access', 'resource' => 'admin', 'action' => 'access'],
+        )->id);
+        $user = UserModel::factory()->create();
+        $user->roles()->attach($role->id);
+        $export = $this->readyExport($user);
+        PersonalDataExportModel::query()->whereKey($export->id)->update(['requested_at' => now()->subDays(2)]);
+        $this->app->make(SettingsServiceInterface::class)->set('maintenance_enabled', '1');
+
+        $this->actingAs($user)->get(route('profile.show', ['tab' => 'seguridad']))
+            ->assertInertia(static fn (Assert $page) => $page->where('securityOnly', true)->missing('dataExport'));
+        $this->ask($user, ['current_password' => 'password'])->assertServiceUnavailable();
+        $this->actingAs($user)->get($this->link($export))->assertServiceUnavailable();
+        $this->assertSame(1, PersonalDataExportModel::query()->count());
     }
 
     // Impersonating

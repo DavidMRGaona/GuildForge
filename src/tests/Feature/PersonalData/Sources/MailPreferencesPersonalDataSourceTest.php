@@ -59,6 +59,18 @@ final class MailPreferencesPersonalDataSourceTest extends TestCase
         $this->assertSame(['core.event-changes', 'old-module.news'], array_column($export->data['preferences'], 'category'), 'The JSON keeps the keys.');
     }
 
+    /** It may lead to what somebody else wrote, like the address of a notice */
+    public function test_a_line_waiting_for_the_digest_goes_without_its_address(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        DB::table('user_mail_digest_items')->insert(['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'category' => 'core.messages', 'line' => 'Tienes un aviso', 'url' => 'https://example.com/hilo-secreto', 'created_at' => now()]);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertStringNotContainsString('hilo-secreto', (string) json_encode($export));
+        $this->assertSame(['category', 'line', 'created_at'], array_keys($export->data['digest'][0]));
+    }
+
     public function test_a_pause_without_an_end_says_so(): void
     {
         app()->setLocale('es');

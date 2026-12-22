@@ -23,6 +23,8 @@ return new class extends Migration
             $table->timestamp('ready_at')->nullable();
             $table->timestamp('expires_at')->nullable()->index();
             $table->string('file', 64)->nullable();
+            // Which password it was asked for with, as a keyed fingerprint: with another one it is worth nothing
+            $table->string('password_mark', 64)->nullable();
             $table->json('inactive_modules')->nullable();
             $table->json('failed_sources')->nullable();
             $table->timestamps();

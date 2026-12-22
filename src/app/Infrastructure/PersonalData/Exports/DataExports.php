@@ -36,6 +36,7 @@ final readonly class DataExports implements DataExportsInterface
         private DataExportFiles $files,
         private DataExportNotices $notices,
         private ImpersonationContextInterface $impersonation,
+        private AccountPasswordMark $password,
     ) {}
 
     public function request(string $userId): void
@@ -61,6 +62,7 @@ final readonly class DataExports implements DataExportsInterface
                 'user_id' => $userId,
                 'status' => DataExportStatus::Pending,
                 'requested_at' => now(),
+                'password_mark' => $this->password->of($user),
             ])->id;
         });
 
@@ -95,8 +97,7 @@ final readonly class DataExports implements DataExportsInterface
             ->get();
 
         foreach ($recent as $export) {
-            // One whose file the server lost was never handed over
-            if ($export->status !== DataExportStatus::Ready || $this->files->exists($export->file)) {
+            if (! $this->lostItsFile($export)) {
                 return $export->requested_at->copy()->addHours(DataExportRules::INTERVAL_HOURS)->toDateTimeImmutable();
             }
         }
@@ -116,13 +117,18 @@ final readonly class DataExports implements DataExportsInterface
             ->orderByDesc('id')
             ->get()
             ->reject(fn (PersonalDataExportModel $export): bool => $this->hasExpired($export));
+        $user = $exports->isEmpty() ? null : UserModel::query()->find($userId);
         $last = $exports->first();
-        $copy = $exports->first(fn (PersonalDataExportModel $export): bool => $export->status === DataExportStatus::Ready && $this->files->exists($export->file));
+        $copy = $exports->first(fn (PersonalDataExportModel $export): bool => $export->status === DataExportStatus::Ready
+            && $this->password->stillHolds($export, $user)
+            && $this->files->exists($export->file));
+        $fileGone = $last instanceof PersonalDataExportModel && $this->lostItsFile($last);
 
         return new DataExportStateDTO(
-            status: $last?->status,
+            // The same as once it is withdrawn, when that could not be done yet
+            status: $last instanceof PersonalDataExportModel && ! $fileGone && $this->isOutdated($last, $user) ? DataExportStatus::Withdrawn : $last?->status,
             requestedAt: $last?->requested_at->toDateTimeImmutable(),
-            fileGone: $last?->status === DataExportStatus::Ready && $last !== $copy,
+            fileGone: $fileGone,
             availableAt: $this->nextRequestAt($userId),
             copy: $copy?->ready_at instanceof Carbon && $copy->expires_at instanceof Carbon ? new DataExportCopyDTO(
                 $copy->id,
@@ -145,7 +151,8 @@ final readonly class DataExports implements DataExportsInterface
             ->where('status', DataExportStatus::Ready)
             ->first();
 
-        if (! $export instanceof PersonalDataExportModel || $this->hasExpired($export) || ! $export->ready_at instanceof Carbon) {
+        if (! $export instanceof PersonalDataExportModel || $this->hasExpired($export) || ! $export->ready_at instanceof Carbon
+            || ! $this->password->stillHolds($export, UserModel::query()->find($userId))) {
             return null;
         }
 
@@ -161,12 +168,14 @@ final readonly class DataExports implements DataExportsInterface
     {
         DB::transaction(function () use ($userId): void {
             // The account first, like every other change (delete())
-            UserModel::query()->withTrashed()->lockForUpdate()->find($userId);
+            $user = UserModel::query()->withTrashed()->lockForUpdate()->find($userId);
             $exports = PersonalDataExportModel::query()
                 ->where('user_id', $userId)
                 ->whereIn('status', [DataExportStatus::Pending, DataExportStatus::Ready])
                 ->lockForUpdate()
-                ->get();
+                ->get()
+                // One that lost its file was never handed over: withdrawn, it would count for the day
+                ->filter(fn (PersonalDataExportModel $export): bool => $this->isOutdated($export, $user) && ! $this->lostItsFile($export));
             PersonalDataExportModel::query()->whereKey($exports->modelKeys())
                 ->update(['status' => DataExportStatus::Withdrawn, 'file' => null, 'expires_at' => null]);
             $this->deleteAfterCommit($exports);
@@ -181,6 +190,8 @@ final readonly class DataExports implements DataExportsInterface
     public function prune(): array
     {
         $now = Carbon::now();
+        // Before giving up: one asked for with another password is nobody's failure
+        $this->withdrawOutdated();
         $this->giveUpAbandoned($now);
 
         $expired = PersonalDataExportModel::query()
@@ -222,6 +233,37 @@ final readonly class DataExports implements DataExportsInterface
         $sources = $failed->flatMap(static fn (PersonalDataExportModel $export): array => $export->failed_sources ?? [])->unique()->sort()->all();
 
         return new DataExportFailuresDTO($last->requested_at->toDateTimeImmutable(), array_values($sources));
+    }
+
+    /**
+     * Never handed over, so it does not count for the day.
+     */
+    private function lostItsFile(PersonalDataExportModel $export): bool
+    {
+        return $export->status === DataExportStatus::Ready && ! $this->files->exists($export->file);
+    }
+
+    private function isOutdated(PersonalDataExportModel $export, ?UserModel $user): bool
+    {
+        return in_array($export->status, [DataExportStatus::Pending, DataExportStatus::Ready], true)
+            && ! $this->password->stillHolds($export, $user);
+    }
+
+    /**
+     * What a new password could not take away when it changed.
+     */
+    private function withdrawOutdated(): void
+    {
+        $open = PersonalDataExportModel::query()->whereIn('status', [DataExportStatus::Pending, DataExportStatus::Ready])->get();
+        $users = UserModel::query()->whereKey($open->pluck('user_id')->unique()->all())->get()->keyBy('id');
+
+        foreach ($open->groupBy('user_id') as $userId => $exports) {
+            $user = $users->get((string) $userId);
+            // An account no longer active is not here: its copies are deleted, not withdrawn
+            if ($user instanceof UserModel && $exports->contains(fn (PersonalDataExportModel $export): bool => $this->isOutdated($export, $user))) {
+                $this->withdraw((string) $userId);
+            }
+        }
     }
 
     private function hasExpired(PersonalDataExportModel $export): bool

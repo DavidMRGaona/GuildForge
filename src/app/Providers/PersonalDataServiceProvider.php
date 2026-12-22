@@ -14,6 +14,7 @@ use App\Domain\Events\UserAnonymized;
 use App\Domain\Events\UserDeactivated;
 use App\Domain\Events\UserPasswordChanged;
 use App\Infrastructure\Modules\Services\InactiveModules;
+use App\Infrastructure\PersonalData\Exports\AccountPasswordMark;
 use App\Infrastructure\PersonalData\Exports\DataExports;
 use App\Infrastructure\PersonalData\Exports\ForgetAccountDataExports;
 use App\Infrastructure\PersonalData\Exports\PersonalDataArchiveBuilder;
@@ -70,6 +71,7 @@ final class PersonalDataServiceProvider extends ServiceProvider
         $this->app->bind(PersonalDataArchiveBuilderInterface::class, PersonalDataArchiveBuilder::class);
         // «Descargar mis datos» (core#1058); not kept either: the impersonation it asks about is scoped
         $this->app->bind(DataExportsInterface::class, DataExports::class);
+        $this->app->bind(AccountPasswordMark::class, static fn (): AccountPasswordMark => new AccountPasswordMark((string) config('app.key')));
     }
 
     public function boot(): void
