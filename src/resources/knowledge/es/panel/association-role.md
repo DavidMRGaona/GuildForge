@@ -13,7 +13,7 @@ conditions:
 ---
 Registrarse en la web no hace a nadie miembro de la asociación. Para eso hay un rol aparte: el que está elegido en el campo **Rol de socio**.
 
-Los módulos lo usan, por ejemplo, para el contenido reservado, el acceso anticipado o las membresías. También decide qué roles con «Requiere ser socio» están activos.
+Los módulos lo usan, por ejemplo, para el contenido reservado, el acceso anticipado o las membresías. También decide qué roles con "Requiere ser socio" están activos.
 
 ## Cambiar el rol
 
@@ -23,10 +23,10 @@ Los módulos lo usan, por ejemplo, para el contenido reservado, el acceso antici
 4. Lee el aviso que sale debajo, si sale.
 5. Pulsa **Guardar**.
 
-La lista no ofrece los roles de administración, edición ni «member», ni los roles que pueden entrar en el panel, que tienen activado «Requiere ser socio» o que tienen un máximo de personas.
+La lista no ofrece los roles de administración, edición ni "member", ni los roles que pueden entrar en el panel, que tienen activado "Requiere ser socio" o que tienen un máximo de personas.
 
 > [!WARNING]
-> Al cambiarlo, quien tenga el rol nuevo activa sus roles con «Requiere ser socio». Quien tenía el anterior y no tiene el nuevo los deja en pausa. El aviso te dice cuántas personas quedarán con roles inactivos.
+> Al cambiarlo, quien tenga el rol nuevo activa sus roles con "Requiere ser socio". Quien tenía el anterior y no tiene el nuevo los deja en pausa. El aviso te dice cuántas personas quedarán con roles inactivos.
 
 > [!IMPORTANT]
 > Si alguno de esos roles no lo puedes dar tú, no puedes hacer el cambio. El aviso te dice qué roles son.

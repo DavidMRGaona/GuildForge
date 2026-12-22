@@ -97,7 +97,7 @@ return [
                 'hidden' => 'Solo tú',
             ],
             'categories' => [
-                'profile' => 'Dirección, «Sobre mí», banner y visibilidad del perfil',
+                'profile' => 'Dirección, "Sobre mí", banner y visibilidad del perfil',
                 'profile_purpose' => 'Mostrar tu perfil a quien tú elijas',
             ],
             'fields' => [

@@ -20,10 +20,13 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Mail\Message;
+use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\Mime\Email;
@@ -91,7 +94,7 @@ final class SendMailDigestsTest extends TestCase
     {
         $user = UserModel::factory()->create();
         $other = UserModel::factory()->create();
-        $this->keep($user, 'example.sign-ups', 'Ana se ha apuntado a «La tumba»', '2026-11-09 18:00:00', 'https://example.test/mesas/1');
+        $this->keep($user, 'example.sign-ups', 'Ana se ha apuntado a "La tumba"', '2026-11-09 18:00:00', 'https://example.test/mesas/1');
         $this->keep($user, 'example.changes', 'La *mesa* cambia de hora', '2026-11-10 06:30:00');
         $this->keep($other, 'example.sign-ups', 'Luis se ha apuntado', '2026-11-10 06:59:00');
         $this->travelTo('2026-11-10 07:05:00');
@@ -104,7 +107,7 @@ final class SendMailDigestsTest extends TestCase
         $html = (string) $mail->getHtmlBody();
         $this->assertStringContainsString('Inscripciones en tus mesas', $html);
         $this->assertStringContainsString('Cambios en tus mesas', $html);
-        $this->assertStringContainsString('Ana se ha apuntado a «La tumba»', $html);
+        $this->assertStringContainsString('Ana se ha apuntado a "La tumba"', $html);
         $this->assertStringContainsString('https://example.test/mesas/1', $html);
         // Shown in the display zone, and the text of a module is never Markdown
         $this->assertStringContainsString('09/11 19:00', $html);
@@ -286,6 +289,75 @@ final class SendMailDigestsTest extends TestCase
         $this->assertSame(0, DB::table('user_mail_digest_items')->count());
     }
 
+    public function test_a_query_that_fails_in_a_check_never_sends_the_digest_twice(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->keep($user, 'example.sign-ups', 'Ana se ha apuntado', '2026-11-09 18:00:00');
+        $this->failingRule(failure: static fn (): mixed => DB::select('select missing_column from users'));
+        $this->failing = true;
+        Log::spy();
+
+        $this->travelTo('2026-11-10 07:05:00');
+        $this->artisanCommand('mail:send-digests');
+        $this->travelTo('2026-11-10 08:05:00');
+        $this->artisanCommand('mail:send-digests');
+
+        // On PostgreSQL a failed query spoils the whole transaction, the one that deletes the notices included
+        $this->assertSame(1, $this->deliveries());
+        $this->assertSame(0, DB::table('user_mail_digest_items')->count());
+    }
+
+    public function test_a_digest_stopped_by_the_mail_quota_keeps_its_notices(): void
+    {
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $user = UserModel::factory()->create();
+        $this->keep($user, 'example.sign-ups', 'Ana se ha apuntado', '2026-11-09 18:00:00');
+        $this->travelTo('2026-11-10 07:05:00');
+        $settings->set('mail_quota_daily_limit', '1');
+        Mail::raw('Test', static function (Message $message): void {
+            $message->to('person@example.com')->subject('Test');
+        });
+        $this->assertSame(1, $this->deliveries());
+
+        $this->artisanCommand('mail:send-digests')->assertSuccessful();
+
+        $this->assertSame(1, $this->deliveries());
+        $this->assertSame(['Ana se ha apuntado'], DB::table('user_mail_digest_items')->pluck('line')->all());
+
+        $settings->set('mail_quota_daily_limit', '0');
+        $this->travelTo('2026-11-10 08:05:00');
+        $this->artisanCommand('mail:send-digests')->assertSuccessful();
+
+        $this->assertSame(2, $this->deliveries());
+        $this->assertSame(0, DB::table('user_mail_digest_items')->count());
+    }
+
+    public function test_nothing_is_sent_when_the_notices_cannot_be_deleted(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->keep($user, 'example.sign-ups', 'Ana se ha apuntado', '2026-11-09 18:00:00');
+        $this->travelTo('2026-11-10 07:05:00');
+        $this->failing = true;
+        DB::connection()->beforeExecuting(function (string $query): void {
+            if ($this->failing && str_starts_with($query, 'delete from "user_mail_digest_items" where "id" in')) {
+                throw new RuntimeException('The notices cannot be deleted');
+            }
+        });
+        Log::spy();
+
+        $this->artisanCommand('mail:send-digests');
+
+        $this->assertSame(0, $this->deliveries());
+        $this->assertSame(1, DB::table('user_mail_digest_items')->count());
+
+        $this->failing = false;
+        $this->travelTo('2026-11-10 08:05:00');
+        $this->artisanCommand('mail:send-digests')->assertSuccessful();
+
+        $this->assertSame(1, $this->deliveries());
+        $this->assertSame(0, DB::table('user_mail_digest_items')->count());
+    }
+
     public function test_a_clear_no_drops_the_notice_even_when_another_check_fails(): void
     {
         $user = UserModel::factory()->create();
@@ -386,19 +458,27 @@ final class SendMailDigestsTest extends TestCase
 
     /**
      * One more delivery rule, which throws while `$failing`; with $first it is asked before the core's.
+     *
+     * @param  (Closure(): mixed)|null  $failure  How it fails; a plain exception by default.
      */
-    private function failingRule(bool $first = false): void
+    private function failingRule(bool $first = false, ?Closure $failure = null): void
     {
-        $rule = new readonly class(fn (): bool => $this->failing) implements MailDeliveryRuleInterface
+        $failure ??= static fn (): never => throw new RuntimeException('Unavailable');
+        $rule = new readonly class(fn (): bool => $this->failing, $failure) implements MailDeliveryRuleInterface
         {
             /**
              * @param  Closure(): bool  $failing
+             * @param  Closure(): mixed  $failure
              */
-            public function __construct(private Closure $failing) {}
+            public function __construct(private Closure $failing, private Closure $failure) {}
 
             public function allows(object $user, MailCategoryDTO $category, ?MailSubjectDTO $subject = null): bool
             {
-                return ($this->failing)() ? throw new RuntimeException('Unavailable') : true;
+                if (($this->failing)()) {
+                    ($this->failure)();
+                }
+
+                return true;
             }
         };
         $this->app->instance('test.failing-rule', $rule);
@@ -410,6 +490,17 @@ final class SendMailDigestsTest extends TestCase
         }
 
         $this->app->tag(['test.failing-rule'], MailDeliveryRuleInterface::TAG);
+    }
+
+    /**
+     * Mails handed to the transport, whatever failed afterwards.
+     */
+    private function deliveries(): int
+    {
+        $transport = Mail::mailer()->getSymfonyTransport();
+        $this->assertInstanceOf(ArrayTransport::class, $transport);
+
+        return $transport->messages()->count();
     }
 
     /**

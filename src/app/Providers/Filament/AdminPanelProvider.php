@@ -13,6 +13,7 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\ValueObjects\HexColor;
 use App\Domain\ValueObjects\NeutralPalette;
 use App\Filament\Auth\PanelLogin;
 use App\Filament\Auth\TwoFactorAuthenticationProvider;
@@ -26,6 +27,8 @@ use App\Filament\Support\PanelCreateMenu;
 use App\Filament\Support\PanelGlobalSearchProvider;
 use App\Filament\Support\PanelNavigationGroups;
 use App\Filament\Support\PanelSidebarMode;
+use App\Filament\View\PrimaryFill;
+use App\Filament\View\ReadablePrimaryShades;
 use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\AuthenticatePanel;
 use App\Http\Middleware\EnsureSessionPassedTwoFactor;
@@ -156,6 +159,16 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::HEAD_END,
                 fn (): string => $this->usageAnalyticsScript(),
             )
+            // The main button's colours, for what the theme fills with the primary colour (core#1108)
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                static fn (): string => PrimaryFill::style(),
+            )
+            // The shades text and focus rings are written with, readable whatever the site's colour (core#1118)
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                static fn (): string => ReadablePrimaryShades::style(),
+            )
             // Module scripts, each only on the pages that ask for it (core#946)
             ->renderHook(
                 PanelsRenderHook::SCRIPTS_AFTER,
@@ -171,6 +184,9 @@ class AdminPanelProvider extends PanelProvider
                         /* Time picker input wrapper - focus ring with Filament primary color */
                         .time-picker-input-wrapper:focus-within {
                             box-shadow: 0 0 0 2px var(--primary-600);
+                        }
+                        .dark .time-picker-input-wrapper:focus-within {
+                            box-shadow: 0 0 0 2px var(--primary-500);
                         }
 
                         /* Time wheel picker - iOS style with infinite scroll */
@@ -405,10 +421,10 @@ class AdminPanelProvider extends PanelProvider
     {
         try {
             $settingsService = app(SettingsServiceInterface::class);
-            /** @var string $hexColor */
-            $hexColor = $settingsService->get('theme_primary_color', '#D97706');
+            // The one the site settings write, for the site and its mails too (core#1110)
+            $color = HexColor::tryFrom((string) $settingsService->get('theme_primary_base_color', '')) ?? new HexColor('#D97706');
 
-            return Color::generateV3Palette($hexColor);
+            return Color::generateV3Palette((string) $color);
         } catch (Throwable) {
             // Fallback to amber if settings are unavailable
             return Color::Amber;

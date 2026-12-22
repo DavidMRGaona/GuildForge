@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages\Settings;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Mail\Services\MailConfigurationServiceInterface;
 use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Mail\Enums\MailDriver;
 use App\Domain\Mail\Enums\SmtpEncryption;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\ManagesPageSettings;
 use App\Infrastructure\Mail\Digest\MailDigestService;
+use App\Infrastructure\Mail\Resend\ResendWebhookSecret;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -38,6 +42,9 @@ final class MailSettings extends Page implements HasForms
     use HasKnowledgeGuideAction;
     use InteractsWithForms;
     use ManagesPageSettings;
+
+    /** Send with what the server is set up with: stored as an empty driver, so nothing here is applied over it. */
+    public const string SERVER_DRIVER = 'server';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-envelope';
 
@@ -69,7 +76,13 @@ final class MailSettings extends Page implements HasForms
 
     public function mount(SettingsServiceInterface $settingsService): void
     {
-        $this->form->fill($this->loadSettings($settingsService));
+        $settings = $this->loadSettings($settingsService);
+
+        if ($settings['mail_driver'] === '') {
+            $settings['mail_driver'] = self::SERVER_DRIVER;
+        }
+
+        $this->form->fill($settings);
     }
 
     public function form(Schema $schema): Schema
@@ -92,11 +105,21 @@ final class MailSettings extends Page implements HasForms
 
     public function save(SettingsServiceInterface $settingsService): void
     {
-        $formData = $this->form->getState();
+        // The fields of the services not chosen are hidden and do not come: they keep what they had, or their
+        // default, so choosing one later never finds its encryption, its key or its secret gone
+        $formData = $this->form->getState() + $this->loadSettings($settingsService);
+
+        if ($formData['mail_driver'] === self::SERVER_DRIVER) {
+            $formData['mail_driver'] = '';
+        }
+
         $this->saveSettings($settingsService, $formData);
 
         // Apply changes to runtime config immediately
-        app(MailConfigurationServiceInterface::class)->applyToRuntime();
+        // Never while impersonating, when no mail may leave: it would bring the server's mailer back
+        if (! app(ImpersonationContextInterface::class)->isActive()) {
+            $this->mail()->applyToRuntime();
+        }
 
         Notification::make()
             ->title(__('filament.mail.saved'))
@@ -124,6 +147,7 @@ final class MailSettings extends Page implements HasForms
             'mail_ses_access_key_id',
             'mail_ses_secret_access_key',
             'mail_resend_api_key',
+            ResendWebhookSecret::SETTING,
             'mail_quota_daily_limit',
             'mail_quota_monthly_limit',
             'mail_quota_warning_threshold',
@@ -152,7 +176,7 @@ final class MailSettings extends Page implements HasForms
      */
     protected function getEncryptedFields(): array
     {
-        return ['mail_smtp_password', 'mail_ses_secret_access_key', 'mail_resend_api_key'];
+        return ['mail_smtp_password', 'mail_ses_secret_access_key', 'mail_resend_api_key', ResendWebhookSecret::SETTING];
     }
 
     /**
@@ -162,7 +186,7 @@ final class MailSettings extends Page implements HasForms
     {
         return [
             'mail_enabled' => '1',
-            'mail_driver' => 'smtp',
+            'mail_driver' => self::SERVER_DRIVER,
             'mail_from_address' => '',
             'mail_from_name' => '',
             'mail_smtp_host' => '',
@@ -175,6 +199,7 @@ final class MailSettings extends Page implements HasForms
             'mail_ses_access_key_id' => '',
             'mail_ses_secret_access_key' => '',
             'mail_resend_api_key' => '',
+            ResendWebhookSecret::SETTING => '',
             'mail_quota_daily_limit' => '0',
             'mail_quota_monthly_limit' => '0',
             'mail_quota_warning_threshold' => '80',
@@ -208,6 +233,18 @@ final class MailSettings extends Page implements HasForms
         return $hours;
     }
 
+    private function mail(): MailConfigurationServiceInterface
+    {
+        return app(MailConfigurationServiceInterface::class);
+    }
+
+    private function serverDriverLabel(): string
+    {
+        $driver = $this->mail()->serverDriver();
+
+        return MailDriver::tryFrom($driver)?->label() ?? $driver;
+    }
+
     private function generalTab(): Tab
     {
         return Tab::make(__('filament.mail.tabs.general'))
@@ -221,10 +258,10 @@ final class MailSettings extends Page implements HasForms
                     ->label(__('filament.mail.fields.driver'))
                     ->helperText(__('filament.mail.fields.driver_help'))
                     ->options([
+                        self::SERVER_DRIVER => __('filament.mail.fields.driver_server', ['driver' => $this->serverDriverLabel()]),
                         'smtp' => 'SMTP',
                         'ses' => 'Amazon SES',
                         'resend' => 'Resend',
-                        'mail' => 'PHP Mail',
                         'log' => 'Log (solo pruebas)',
                     ])
                     ->native(false)
@@ -232,6 +269,7 @@ final class MailSettings extends Page implements HasForms
                     ->required(),
 
                 Grid::make(2)
+                    ->visible(fn (Get $get): bool => $get('mail_driver') !== self::SERVER_DRIVER)
                     ->schema([
                         TextInput::make('mail_from_address')
                             ->label(__('filament.mail.fields.from_address'))
@@ -267,6 +305,7 @@ final class MailSettings extends Page implements HasForms
                             ->schema([
                                 TextInput::make('mail_smtp_host')
                                     ->label(__('filament.mail.fields.smtp_host'))
+                                    ->required(fn (): bool => $this->mail()->serverDriver() !== 'smtp')
                                     ->maxLength(255),
 
                                 TextInput::make('mail_smtp_port')
@@ -306,7 +345,7 @@ final class MailSettings extends Page implements HasForms
                             ]),
                     ]),
             ])
-            ->visible(fn (Get $get): bool => ($get('mail_driver') ?? 'smtp') === 'smtp');
+            ->visible(fn (Get $get): bool => $get('mail_driver') === 'smtp');
     }
 
     private function sesTab(): Tab
@@ -346,7 +385,7 @@ final class MailSettings extends Page implements HasForms
                             ->maxLength(255),
                     ]),
             ])
-            ->visible(fn (Get $get): bool => ($get('mail_driver') ?? 'smtp') === 'ses');
+            ->visible(fn (Get $get): bool => $get('mail_driver') === 'ses');
     }
 
     private function resendTab(): Tab
@@ -359,12 +398,29 @@ final class MailSettings extends Page implements HasForms
                     ->schema([
                         TextInput::make('mail_resend_api_key')
                             ->label(__('filament.mail.fields.resend_api_key'))
+                            ->visible(fn (Get $get): bool => $get('mail_driver') === 'resend')
+                            ->required(fn (): bool => ! $this->mail()->serverHasResendKey())
+                            ->placeholder(fn (): ?string => $this->mail()->serverHasResendKey() ? (string) __('filament.mail.fields.resend_api_key_server') : null)
                             ->password()
                             ->revealable()
                             ->maxLength(255),
+
+                        TextInput::make(ResendWebhookSecret::SETTING)
+                            ->label(__('filament.mail.fields.resend_webhook_secret'))
+                            ->helperText(__('filament.mail.fields.resend_webhook_secret_help', ['url' => url(config('resend.path', 'resend').'/webhook')]))
+                            ->password()
+                            ->revealable()
+                            ->trim()
+                            ->maxLength(255)
+                            ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
+                                if (! is_string($value) || ! ResendWebhookSecret::isUsable($value)) {
+                                    $fail(__('filament.mail.fields.resend_webhook_secret_invalid'));
+                                }
+                            }),
                     ]),
             ])
-            ->visible(fn (Get $get): bool => ($get('mail_driver') ?? 'smtp') === 'resend');
+            ->visible(fn (Get $get): bool => $get('mail_driver') === 'resend'
+                || ($get('mail_driver') === self::SERVER_DRIVER && $this->mail()->serverDriver() === 'resend'));
     }
 
     private function quotasTab(): Tab

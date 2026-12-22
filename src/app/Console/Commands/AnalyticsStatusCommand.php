@@ -31,7 +31,7 @@ final class AnalyticsStatusCommand extends Command
         }
 
         if (! $configuration->enabled()) {
-            $this->line('Usage analytics is off: switched off in the panel («Analítica»), or its settings cannot be read.');
+            $this->line('Usage analytics is off: switched off in the panel ("Analítica"), or its settings cannot be read.');
 
             return self::FAILURE;
         }

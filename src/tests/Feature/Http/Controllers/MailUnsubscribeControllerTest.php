@@ -119,7 +119,7 @@ final class MailUnsubscribeControllerTest extends TestCase
 
         $this->delete($this->link($user, 'example.reminders'))
             ->assertRedirect($this->link($user, 'example.reminders'))
-            ->assertSessionHas('success', 'Vuelves a recibir correos de «Recordatorios».');
+            ->assertSessionHas('success', 'Vuelves a recibir correos de "Recordatorios".');
 
         $this->assertSame(['example.news'], $this->disabledFor($user));
     }

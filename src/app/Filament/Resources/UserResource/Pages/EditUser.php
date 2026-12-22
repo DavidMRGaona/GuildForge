@@ -17,6 +17,7 @@ use App\Filament\Resources\UserResource;
 use App\Filament\Resources\UserResource\Concerns\SavesRolesThroughTheGrantRule;
 use App\Filament\Support\AnonymizationNotices;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountRowLock;
 use App\Notifications\VerifyPendingEmailNotification;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -26,6 +27,8 @@ use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -65,6 +68,33 @@ class EditUser extends EditRecord
     }
 
     /**
+     * The page of an anonymized account opens for its history, but there is nothing left to edit.
+     */
+    public function defaultForm(Schema $schema): Schema
+    {
+        return parent::defaultForm($schema)->disabled(fn (): bool => $this->isAnonymized());
+    }
+
+    /**
+     * @return array<Action|ActionGroup>
+     */
+    protected function getFormActions(): array
+    {
+        return $this->isAnonymized() ? [$this->getCancelFormAction()] : parent::getFormActions();
+    }
+
+    /**
+     * A form opened before the account was anonymized (core#1099): refused before a chosen picture
+     * is stored. handleRecordUpdate() asks again with the row held.
+     */
+    protected function beforeValidate(): void
+    {
+        if ($this->isAnonymized()) {
+            $this->refuseAnonymized();
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     protected function handleRecordUpdate(Model $record, array $data): Model
@@ -74,7 +104,15 @@ class EditUser extends EditRecord
         [$data, $newEmail] = $this->splitEmailChange($record, $data);
         $actorId = (string) Auth::id();
 
-        $saved = $this->saveAccountWithRoles($record, $submittedRoles, static function () use ($record, $data, $newEmail, $actorId): UserModel {
+        $saved = $this->saveAccountWithRoles($record, $submittedRoles, function () use ($record, $data, $newEmail, $actorId): UserModel {
+            // Anonymizing takes the same row first: either it waits for this save and erases what it
+            // wrote, or it is already done and nothing of the person may be written back (core#1099)
+            AccountRowLock::hold((string) $record->getKey());
+
+            if (UserModel::withTrashed()->whereKey($record->getKey())->whereNotNull('anonymized_at')->exists()) {
+                $this->refuseAnonymized();
+            }
+
             $record->update($data);
 
             // The same event as when the person edits their own profile, once and after the
@@ -121,6 +159,30 @@ class EditUser extends EditRecord
         }
 
         return $saved;
+    }
+
+    private function isAnonymized(): bool
+    {
+        return $this->record instanceof UserModel && $this->record->anonymized_at !== null;
+    }
+
+    /**
+     * @throws Halt always, undoing the save
+     */
+    private function refuseAnonymized(): never
+    {
+        Notification::make()
+            ->title(__('filament.users.notifications.anonymizedNotSaved'))
+            ->body(__('filament.users.notifications.anonymizedNotSavedBody'))
+            ->danger()
+            ->persistent()
+            ->send();
+
+        // The erased data stays neither on the screen nor in the form
+        $this->getRecord()->refresh();
+        $this->fillForm();
+
+        throw (new Halt)->rollBackDatabaseTransaction();
     }
 
     protected function afterSave(): void

@@ -109,7 +109,7 @@ final class SystemErrorNoticesTest extends TestCase
 
             return $notice->errors === 3
                 && str_contains($mail, 'al menos 3 errores nuevos')
-                && str_contains($mail, '«Errores»');
+                && str_contains($mail, '\"Errores\"');
         });
         $this->assertSame(0, SystemErrorModel::query()->whereNotNull('pending_notice')->count());
 

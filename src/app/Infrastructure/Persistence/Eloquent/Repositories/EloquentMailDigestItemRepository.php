@@ -58,9 +58,9 @@ final readonly class EloquentMailDigestItemRepository implements MailDigestItemR
             ->all();
     }
 
-    public function takeForUser(UserId $userId, DateTimeInterface $before, Closure $send): void
+    public function takeForUser(UserId $userId, DateTimeInterface $before, Closure $choose, Closure $send): void
     {
-        DB::transaction(function () use ($userId, $before, $send): void {
+        DB::transaction(function () use ($userId, $before, $choose, $send): void {
             // A second run at the same time waits here, then finds nothing left to send
             $rows = UserMailDigestItemModel::query()
                 ->where('user_id', $userId->value())
@@ -74,7 +74,7 @@ final readonly class EloquentMailDigestItemRepository implements MailDigestItemR
                 return;
             }
 
-            $kept = $send(array_values($rows->map(fn (UserMailDigestItemModel $row): MailDigestItem => new MailDigestItem(
+            $kept = $choose(array_values($rows->map(fn (UserMailDigestItemModel $row): MailDigestItem => new MailDigestItem(
                 id: $row->id,
                 userId: $row->user_id,
                 category: $row->category,
@@ -86,6 +86,8 @@ final readonly class EloquentMailDigestItemRepository implements MailDigestItemR
             ))->all()));
 
             UserMailDigestItemModel::query()->whereIn('id', array_diff($rows->modelKeys(), $kept))->delete();
+
+            $send();
         });
     }
 

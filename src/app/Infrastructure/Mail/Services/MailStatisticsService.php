@@ -24,14 +24,16 @@ final readonly class MailStatisticsService implements MailStatisticsServiceInter
         $startOfDay = Carbon::instance($timezone->displayDayRange($timezone->today())[0]);
         $startOfMonth = Carbon::instance($timezone->displayMonthRange($timezone->today())[0]);
 
-        $sentToday = $this->emailLogRepository->countByStatusSince(EmailStatus::Sent, $startOfDay);
-        $sentThisMonth = $this->emailLogRepository->countByStatusSince(EmailStatus::Sent, $startOfMonth);
+        $sentToday = $this->emailLogRepository->countTakenByProviderSince($startOfDay);
+        $sentThisMonth = $this->emailLogRepository->countTakenByProviderSince($startOfMonth);
         $failedToday = $this->emailLogRepository->countByStatusSince(EmailStatus::Failed, $startOfDay);
         $failedThisMonth = $this->emailLogRepository->countByStatusSince(EmailStatus::Failed, $startOfMonth);
 
+        $bouncedToday = $this->emailLogRepository->countByStatusSince(EmailStatus::Bounced, $startOfDay);
+
         $totalToday = $sentToday + $failedToday;
         $deliveryRate = $totalToday > 0
-            ? round(($sentToday / $totalToday) * 100, 1)
+            ? round((($sentToday - $bouncedToday) / $totalToday) * 100, 1)
             : 100.0;
 
         return new MailStatisticsResponseDTO(

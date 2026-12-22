@@ -44,7 +44,7 @@ final class WebPushNoticeControllerTest extends TestCase
         $response = $this->actingAs($user)->getJson("/avisos/{$id}/push");
 
         $response->assertOk()->assertExactJson([
-            'title' => 'Ana respondió en «La tumba»',
+            'title' => 'Ana respondió en "La tumba"',
             'body' => 'Nos vemos el sábado',
             'url' => "/avisos/{$id}",
             'tag' => "notice-{$id}",
@@ -131,7 +131,7 @@ final class WebPushNoticeControllerTest extends TestCase
     private function deliver(UserModel $user, ?string $groupKey = null): string
     {
         $user->notify(new SiteTestNotification('example.replies', new SiteNotificationDTO(
-            title: 'Ana respondió en «La tumba»',
+            title: 'Ana respondió en "La tumba"',
             url: '/foro/temas/la-tumba#m42',
             body: 'Nos vemos el sábado',
             icon: 'message-square',

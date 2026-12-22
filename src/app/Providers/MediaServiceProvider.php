@@ -55,6 +55,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\PrivateFiles\CloudinaryPrivateFileStore;
 use App\Infrastructure\PrivateFiles\PrivateFileKindDetector;
+use App\Infrastructure\PrivateFiles\PrivateImageCleaner;
 use Cloudinary\Cloudinary;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Factory as HttpFactory;
@@ -110,6 +111,7 @@ final class MediaServiceProvider extends ServiceProvider
                 $app->make(ImpersonationContextInterface::class),
                 $app->make(HttpFactory::class),
                 new PrivateFileKindDetector,
+                new PrivateImageCleaner,
             ),
         );
         // Not a singleton: it takes the bus dispatcher at resolution time, so Bus::fake() reaches it

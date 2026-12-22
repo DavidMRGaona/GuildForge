@@ -29,7 +29,7 @@ Estas secciones están en el menú principal. En el móvil, ábrelo con el botó
 
 Están en el menú de usuario: pulsa tu nombre en la cabecera.
 
-Si ves un «?» junto al título de una página, púlsalo: abre la guía de esa página.
+Si ves un "?" junto al título de una página, púlsalo: abre la guía de esa página.
 
 > [!TIP]
 > Algunas secciones solo existen en ciertas webs. Cuando la tuya las tiene, sus guías aparecen también en esta ayuda.

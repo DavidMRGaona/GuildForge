@@ -37,9 +37,12 @@ class UserPolicy
         return $this->authorize($user, 'users.delete') && $user->id !== $model->id && $this->canManage($user, $model);
     }
 
+    /**
+     * Never an anonymized account: it is nobody any more (core#1111).
+     */
     public function restore(UserModel $user, UserModel $model): bool
     {
-        return $this->authorize($user, 'users.delete') && $this->canManage($user, $model);
+        return $this->authorize($user, 'users.delete') && $model->anonymized_at === null && $this->canManage($user, $model);
     }
 
     public function forceDelete(UserModel $user, UserModel $model): bool

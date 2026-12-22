@@ -80,7 +80,7 @@ describe('MutedMailSubjectsBlock', () => {
 
         expect(button.text()).toBe('Volver a recibir');
         expect(button.attributes('aria-label')).toBe(
-            'Volver a recibir avisos de «La tumba de los horrores»'
+            'Volver a recibir avisos de "La tumba de los horrores"'
         );
     });
 

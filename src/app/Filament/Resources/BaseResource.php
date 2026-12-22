@@ -8,6 +8,7 @@ use App\Filament\Support\SentenceCase;
 use Filament\Resources\Resource;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 abstract class BaseResource extends Resource
 {
@@ -16,6 +17,15 @@ abstract class BaseResource extends Resource
     public static function getTitleCaseModelLabel(): string
     {
         return SentenceCase::lowerFirst(static::getModelLabel());
+    }
+
+    /**
+     * What Filament uses as a heading: list title, breadcrumb and menu entry (core#1091). Resources may
+     * write their plural in lower case for the middle of a sentence, and that one is left as it is.
+     */
+    public static function getTitleCasePluralModelLabel(): string
+    {
+        return Str::ucfirst(static::getPluralModelLabel());
     }
 
     /**

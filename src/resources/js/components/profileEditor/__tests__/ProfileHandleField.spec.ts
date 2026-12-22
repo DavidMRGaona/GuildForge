@@ -82,7 +82,7 @@ describe('ProfileHandleField', () => {
 
         await vi.waitFor(() =>
             expect(wrapper.get('[data-testid="handle-status"]').text()).toBe(
-                'No se ha podido comprobar ahora; se comprobará al guardar.'
+                'No se ha podido comprobar ahora. Se comprobará al guardar.'
             )
         );
     });

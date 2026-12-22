@@ -111,6 +111,7 @@ final class SnsMessageValidatorTest extends TestCase
             'contains amazonaws but wrong domain' => ['https://not-amazonaws.com/cert.pem'],
             'amazonaws in path not host' => ['https://evil.com/amazonaws.com/cert.pem'],
             'empty string' => [''],
+            'a line after it' => ["https://sns.us-east-1.amazonaws.com/cert.pem\n"],
         ];
     }
 

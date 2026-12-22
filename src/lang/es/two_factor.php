@@ -15,7 +15,7 @@ return [
         ],
         'reset' => [
             'subject' => 'La administración ha quitado el doble factor de tu cuenta de :site',
-            'body' => 'La administración de :site ha quitado el doble factor de autenticación de tu cuenta el :when. Hemos cerrado todas las sesiones abiertas de tu cuenta. Para iniciar sesión basta con tu contraseña; puedes volver a activar el doble factor desde los ajustes de la cuenta.',
+            'body' => 'La administración de :site ha quitado el doble factor de autenticación de tu cuenta el :when. Hemos cerrado todas las sesiones abiertas de tu cuenta. Para iniciar sesión basta con tu contraseña. Puedes volver a activar el doble factor desde los ajustes de la cuenta.',
             'not_you' => 'Si no lo has pedido tú, cambia tu contraseña cuanto antes y avisa a la administración del sitio.',
         ],
         'repeated_code_failures' => [
@@ -35,7 +35,7 @@ return [
         ],
         'app_changed' => [
             'subject' => 'Aplicación de doble factor cambiada en :site',
-            'body' => 'Se ha cambiado la app de autenticación de tu cuenta de :site el :when. A partir de ahora, los códigos los genera la app nueva; la anterior ya no sirve. Tus códigos de recuperación siguen valiendo: si quieres otros, genéralos desde los ajustes de tu cuenta. Hemos cerrado las demás sesiones abiertas de tu cuenta.',
+            'body' => 'Se ha cambiado la app de autenticación de tu cuenta de :site el :when. A partir de ahora, los códigos los genera la app nueva y la anterior ya no sirve. Tus códigos de recuperación siguen valiendo: si quieres otros, genéralos desde los ajustes de tu cuenta. Hemos cerrado las demás sesiones abiertas de tu cuenta.',
         ],
         'not_you' => 'Si no has sido tú, cambia tu contraseña cuanto antes y avisa a la administración del sitio.',
         'action' => 'Ir a los ajustes de la cuenta',
@@ -63,7 +63,7 @@ return [
         // Asking for the factor in use: its app or a recovery code
         'invalid_code' => 'El código no es correcto o ya se ha usado. Prueba con el siguiente que muestre tu app, o con un código de recuperación.',
         // Confirming a new app (turning it on or changing it): only its first code counts
-        'invalid_new_code' => 'El código no es correcto o ya se ha usado. Escribe el que muestra ahora tu app; si acaba de cambiar, espera al siguiente.',
+        'invalid_new_code' => 'El código no es correcto o ya se ha usado. Escribe el que muestra ahora tu app. Si acaba de cambiar, espera al siguiente.',
         'cannot_disable' => 'No puedes desactivar el doble factor mientras tengas un rol que lo exige. Sí puedes cambiar de app.',
         'refused' => [
             'unknown_account' => 'No hemos encontrado tu cuenta. Vuelve a iniciar sesión.',

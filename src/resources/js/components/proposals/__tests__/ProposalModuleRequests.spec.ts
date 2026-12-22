@@ -109,7 +109,7 @@ describe('ProposalModuleRequests', () => {
     it('shows a dependent field and the server errors of each field', () => {
         const wrapper = mountRequests(
             { wanted: true, values: { capacity: '12', waitlist: false } },
-            { 'requests.fixture.registrations.capacity': '«Aforo» debe ser como máximo 500.' }
+            { 'requests.fixture.registrations.capacity': '"Aforo" debe ser como máximo 500.' }
         );
 
         expect(wrapper.find('#proposal-request-fixture-registrations-capacity').exists()).toBe(
@@ -118,7 +118,7 @@ describe('ProposalModuleRequests', () => {
         expect(wrapper.find('#proposal-request-fixture-registrations-waitlist').exists()).toBe(
             true
         );
-        expect(wrapper.text()).toContain('«Aforo» debe ser como máximo 500.');
+        expect(wrapper.text()).toContain('"Aforo" debe ser como máximo 500.');
     });
 
     it('hides the dependent field while what it waits for is empty', () => {

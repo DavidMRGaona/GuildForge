@@ -15,7 +15,7 @@ final class SiteNotificationDTOTest extends TestCase
     public function test_it_keeps_what_the_notice_says(): void
     {
         $notice = new SiteNotificationDTO(
-            title: 'Ana respondió en «La tumba de los horrores»',
+            title: 'Ana respondió en "La tumba de los horrores"',
             url: '/foro/temas/la-tumba?mensaje=42#m42',
             body: 'Tiro iniciativa y entro en la cripta.',
             icon: 'message-square',
@@ -23,7 +23,7 @@ final class SiteNotificationDTOTest extends TestCase
             actorId: '0193b2c4-7f1e-7a00-9c3d-5e6f7a8b9c0d',
         );
 
-        $this->assertSame('Ana respondió en «La tumba de los horrores»', $notice->title);
+        $this->assertSame('Ana respondió en "La tumba de los horrores"', $notice->title);
         $this->assertSame('/foro/temas/la-tumba?mensaje=42#m42', $notice->url);
         $this->assertSame('Tiro iniciativa y entro en la cripta.', $notice->body);
         $this->assertSame('message-square', $notice->icon);
@@ -44,9 +44,9 @@ final class SiteNotificationDTOTest extends TestCase
 
     public function test_the_title_is_kept_on_one_line_and_cut(): void
     {
-        $notice = new SiteNotificationDTO(title: "  Ana\n respondió\t\ten «Tema» \r\n", url: '/');
+        $notice = new SiteNotificationDTO(title: "  Ana\n respondió\t\ten \"Tema\" \r\n", url: '/');
 
-        $this->assertSame('Ana respondió en «Tema»', $notice->title);
+        $this->assertSame('Ana respondió en "Tema"', $notice->title);
 
         $long = new SiteNotificationDTO(title: str_repeat('a', 300), url: '/');
 
@@ -150,14 +150,14 @@ final class SiteNotificationDTOTest extends TestCase
     public function test_the_grouped_title_is_built_from_the_group(): void
     {
         $notice = new SiteNotificationDTO(
-            title: 'Ana respondió en «Tema»',
+            title: 'Ana respondió en "Tema"',
             url: '/',
             groupKey: 'forum.topic:1',
-            groupedTitle: static fn (SiteNotificationGroupDTO $group): string => sprintf('Ana y %d más respondieron en «Tema»', $group->otherActors),
+            groupedTitle: static fn (SiteNotificationGroupDTO $group): string => sprintf('Ana y %d más respondieron en "Tema"', $group->otherActors),
         );
 
         $this->assertSame(
-            'Ana y 3 más respondieron en «Tema»',
+            'Ana y 3 más respondieron en "Tema"',
             $notice->titleFor(new SiteNotificationGroupDTO(count: 5, otherActors: 3)),
         );
     }
@@ -165,15 +165,15 @@ final class SiteNotificationDTOTest extends TestCase
     public function test_a_single_notice_or_one_without_a_grouped_title_keeps_its_title(): void
     {
         $grouped = new SiteNotificationDTO(
-            title: 'Ana respondió en «Tema»',
+            title: 'Ana respondió en "Tema"',
             url: '/',
             groupKey: 'forum.topic:1',
             groupedTitle: static fn (SiteNotificationGroupDTO $group): string => 'Agrupado',
         );
-        $plain = new SiteNotificationDTO(title: 'Ana respondió en «Tema»', url: '/', groupKey: 'forum.topic:1');
+        $plain = new SiteNotificationDTO(title: 'Ana respondió en "Tema"', url: '/', groupKey: 'forum.topic:1');
 
-        $this->assertSame('Ana respondió en «Tema»', $grouped->titleFor(new SiteNotificationGroupDTO(count: 1, otherActors: 0)));
-        $this->assertSame('Ana respondió en «Tema»', $plain->titleFor(new SiteNotificationGroupDTO(count: 4, otherActors: 2)));
+        $this->assertSame('Ana respondió en "Tema"', $grouped->titleFor(new SiteNotificationGroupDTO(count: 1, otherActors: 0)));
+        $this->assertSame('Ana respondió en "Tema"', $plain->titleFor(new SiteNotificationGroupDTO(count: 4, otherActors: 2)));
     }
 
     public function test_the_grouped_title_is_cleaned_like_the_title(): void

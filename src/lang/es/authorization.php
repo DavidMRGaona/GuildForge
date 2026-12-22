@@ -15,7 +15,7 @@ return [
     ],
     'two_factor_roles' => [
         'subject' => 'Tus roles en :site esperan al doble factor',
-        'body' => 'Estos roles exigen el doble factor y no funcionan mientras no lo tengas activo: :roles. Actívalo en Ajustes de la cuenta, pestaña «Seguridad», y volverán a funcionar al momento.',
+        'body' => 'Estos roles exigen el doble factor y no funcionan mientras no lo tengas activo: :roles. Actívalo en Ajustes de la cuenta, pestaña "Seguridad", y volverán a funcionar al momento.',
         'action' => 'Activar el doble factor',
         'site_title' => 'Tu rol exige doble factor',
     ],
@@ -164,7 +164,7 @@ return [
             'configure' => 'Configurar el escritorio',
         ],
         'pages' => [
-            'manage' => 'Gestionar páginas legales y «Sobre nosotros»',
+            'manage' => 'Gestionar páginas legales y "Sobre nosotros"',
         ],
         'footer' => [
             'manage' => 'Componer el pie de página',
@@ -197,17 +197,17 @@ return [
             'manage' => 'Cambiar los plazos de conservación de la política de privacidad y desactivar los de invitados e inactividad. Solo para la administración.',
         ],
         'system_errors' => [
-            'view' => 'Ver la página «Errores» del panel (qué falla, cuántas veces y en qué módulo, nunca el texto del error), marcarlos como resueltos o ignorarlos, y recibir el aviso de cada error nuevo.',
+            'view' => 'Ver la página "Errores" del panel (qué falla, cuántas veces y en qué módulo, nunca el texto del error), marcarlos como resueltos o ignorarlos, y recibir el aviso de cada error nuevo.',
         ],
         'messages' => [
             'moderate' => 'Ver la copia de los mensajes privados denunciados, ocultarlos y retirar los mensajes privados a una cuenta. Nunca da acceso a las conversaciones.',
         ],
         'events' => [
-            'propose' => 'Solo cuenta si el acceso a las propuestas de eventos es «Con el permiso».',
+            'propose' => 'Solo cuenta si el acceso a las propuestas de eventos es "Con el permiso".',
             'publish_proposals_directly' => 'Al enviar una propuesta de evento, se publica sin pasar por revisión.',
         ],
         'articles' => [
-            'propose' => 'Solo cuenta si el acceso a las propuestas de artículos es «Con el permiso».',
+            'propose' => 'Solo cuenta si el acceso a las propuestas de artículos es "Con el permiso".',
             'publish_proposals_directly' => 'Al enviar una propuesta de artículo, se publica sin pasar por revisión.',
         ],
         'knowledge' => [
@@ -226,13 +226,13 @@ return [
             'configure' => 'Ajustes de los módulos habilitados. No permite instalarlos ni deshabilitarlos.',
         ],
         'pages' => [
-            'manage' => 'Aviso legal, política de privacidad y «Sobre nosotros».',
+            'manage' => 'Aviso legal, política de privacidad y "Sobre nosotros".',
         ],
         'footer' => [
             'manage' => 'Columnas y bloques del pie de la web, y nombres de los menús del pie.',
         ],
         'profiles' => [
-            'moderate' => 'Quitar el «Sobre mí» y el banner del perfil público de una cuenta que se pueda editar. La dirección no cambia.',
+            'moderate' => 'Quitar el "Sobre mí" y el banner del perfil público de una cuenta que se pueda editar. La dirección no cambia.',
         ],
         'bots' => [
             'manage' => 'Ver los bots de los módulos y cambiarles el nombre y el avatar.',
@@ -256,17 +256,17 @@ return [
     ],
 
     'errors' => [
-        'cannot_delete_base_role' => 'No se puede eliminar «:role»: es el rol base de todas las cuentas.',
-        'cannot_restrict_role' => 'El rol «:role» no admite requisito de socio ni máximo de personas.',
-        'cannot_require_two_factor' => 'El rol «:role» no puede exigir doble factor.',
-        'role_holder_limit' => '[0,1] El rol «:role» ya lo tiene :holders. Quítaselo antes de dárselo a otra persona.|[2,*] El rol «:role» ya lo tienen :holders. Quítaselo a alguien antes de dárselo a otra persona.',
-        'admin_only_permissions' => 'El rol «:role» no puede tener estos permisos, que son solo de la administración: :permissions.',
+        'cannot_delete_base_role' => 'No se puede eliminar ":role": es el rol base de todas las cuentas.',
+        'cannot_restrict_role' => 'El rol ":role" no admite requisito de socio ni máximo de personas.',
+        'cannot_require_two_factor' => 'El rol ":role" no puede exigir doble factor.',
+        'role_holder_limit' => '[0,1] El rol ":role" ya lo tiene :holders. Quítaselo antes de dárselo a otra persona.|[2,*] El rol ":role" ya lo tienen :holders. Quítaselo a alguien antes de dárselo a otra persona.',
+        'admin_only_permissions' => 'El rol ":role" no puede tener estos permisos, que son solo de la administración: :permissions.',
         'role_grant_denied' => 'No puedes dar ni quitar estos roles: :roles.',
     ],
 
     'member_role' => [
         'assigned' => '{1} :count usuario actualizado|[0,*] :count usuarios actualizados',
         'would_assign' => '{1} :count usuario se actualizaría|[0,*] :count usuarios se actualizarían',
-        'missing' => 'No existe el rol «member»: créalo (o ejecuta los seeders) antes de lanzar este comando.',
+        'missing' => 'No existe el rol "member": créalo (o ejecuta los seeders) antes de lanzar este comando.',
     ],
 ];

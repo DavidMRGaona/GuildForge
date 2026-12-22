@@ -13,10 +13,10 @@ Tu email no cambia hasta que confirmas la nueva dirección. Así sabemos que es 
 1. Pulsa tu nombre en la cabecera y elige **Ajustes de la cuenta**.
 2. En **Información personal**, escribe la nueva dirección en **Correo electrónico**.
 3. Pulsa **Guardar**.
-4. Abre el correo «Verifica tu nuevo correo electrónico» que llega a la nueva dirección.
+4. Abre el correo "Verifica tu nuevo correo electrónico" que llega a la nueva dirección.
 5. Pulsa **Verificar correo electrónico**. Si te pide iniciar sesión, entra con tu email de antes.
 
-Verás el aviso «Tu correo electrónico ha sido actualizado correctamente». Desde entonces, inicia sesión con la nueva dirección.
+Verás el aviso "Tu correo electrónico ha sido actualizado correctamente". Desde entonces, inicia sesión con la nueva dirección.
 
 > [!IMPORTANT]
 > El enlace caduca en una hora. Mientras no lo pulses, tu email sigue siendo el de antes y los ajustes de tu cuenta muestran un aviso con el cambio pendiente.

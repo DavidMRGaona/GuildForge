@@ -156,7 +156,7 @@
 
         .dark [data-permission-tabs] [data-tab-key]::after {
             color: var(--primary-300);
-            background-color: color-mix(in oklab, var(--primary-400) 18%, transparent);
+            background-color: color-mix(in oklab, var(--primary-400) 10%, transparent);
         }
     </style>
     <style x-text="css"></style>

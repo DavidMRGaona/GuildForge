@@ -386,9 +386,9 @@ export default {
         },
         confirm: {
             withdrawTitle: 'Retirar propuesta',
-            withdrawMessage: '«{title}» volverá a ser un borrador.',
+            withdrawMessage: '"{title}" volverá a ser un borrador.',
             deleteTitle: 'Eliminar propuesta',
-            deleteMessage: '«{title}» se eliminará. Esta acción no se puede deshacer.',
+            deleteMessage: '"{title}" se eliminará. Esta acción no se puede deshacer.',
         },
     },
     errors: {
@@ -398,25 +398,25 @@ export default {
     },
     mailUnsubscribe: {
         title: 'Darte de baja',
-        confirm: '¿Quieres dejar de recibir los correos de «{category}»?',
+        confirm: '¿Quieres dejar de recibir los correos de "{category}"?',
         confirmHint:
             'Seguirás recibiendo los correos que siempre se envían, como los de tu cuenta.',
         submit: 'Darme de baja',
         doneTitle: 'Te has dado de baja',
-        done: 'Ya no recibirás correos de «{category}».',
+        done: 'Ya no recibirás correos de "{category}".',
         undo: 'Deshacer',
         mandatoryTitle: 'Este correo siempre se envía',
-        mandatory: 'Los correos de «{category}» siempre se envían.',
+        mandatory: 'Los correos de "{category}" siempre se envían.',
         choose: 'Elegir qué correos recibes',
     },
     mailMuteSubject: {
         title: 'Dejar de recibir avisos',
-        confirm: '¿Quieres dejar de recibir los avisos de «{subject}»?',
+        confirm: '¿Quieres dejar de recibir los avisos de "{subject}"?',
         confirmHint:
             'Seguirás recibiendo los correos que siempre se envían, como las confirmaciones o las cancelaciones.',
         submit: 'No recibir más avisos',
         doneTitle: 'Avisos silenciados',
-        done: 'Ya no recibirás avisos de «{subject}».',
+        done: 'Ya no recibirás avisos de "{subject}".',
         undo: 'Deshacer',
         choose: 'Elegir qué correos recibes',
     },
@@ -489,7 +489,7 @@ export default {
         allCaughtUp: 'Estás al día.',
         choose: 'Elegir qué avisos y correos recibes',
         actions: {
-            menu: 'Opciones del aviso «{title}»',
+            menu: 'Opciones del aviso "{title}"',
             markRead: 'Marcar como leído',
             markUnread: 'Marcar como no leído',
             hide: 'Ocultar',
@@ -581,7 +581,7 @@ export default {
             block: 'Bloquear a {name}',
             blockTitle: '¿Bloquear a {name}?',
             blockMessage:
-                'Quien bloqueas no puede abrir conversaciones contigo, añadirte a una ni escribirte en las que compartáis. No se le avisa. Podrás deshacerlo en los ajustes de tu cuenta, en la pestaña «Mensajes».',
+                'Quien bloqueas no puede abrir conversaciones contigo, añadirte a una ni escribirte en las que compartáis. No se le avisa. Podrás deshacerlo en los ajustes de tu cuenta, en la pestaña "Mensajes".',
             blockConfirm: 'Bloquear',
             blocked: 'Has bloqueado a {name}',
         },
@@ -635,7 +635,7 @@ export default {
             delete: 'Borrar mensaje',
             deleteTitle: '¿Borrar el mensaje?',
             deleteMessage:
-                'El texto desaparecerá para todas las personas de la conversación y en su lugar se verá «Mensaje borrado». No se puede deshacer.',
+                'El texto desaparecerá para todas las personas de la conversación y en su lugar se verá "Mensaje borrado". No se puede deshacer.',
             deleteConfirm: 'Borrar',
             deleteFailed: 'No se ha podido borrar el mensaje.',
             deletedLive: 'Mensaje borrado.',
@@ -710,14 +710,14 @@ export default {
         title: 'Centro de ayuda',
         heroTitle: '¿En qué podemos ayudarte?',
         searchLabel: 'Buscar en la ayuda',
-        searchPlaceholder: 'Busca: «cambiar la contraseña», «buscar un evento»…',
+        searchPlaceholder: 'Busca: "cambiar la contraseña", "buscar un evento"…',
         searchResultsLabel: 'Resultados de la búsqueda',
         gettingStarted: 'Para empezar',
         categories: 'Categorías',
         guideCount: '{count} guía | {count} guías',
-        resultsFor: 'Resultados para «{query}»',
+        resultsFor: 'Resultados para "{query}"',
         resultsCount: '{count} resultado | {count} resultados',
-        noResults: 'No hemos encontrado ninguna guía para «{query}». Prueba con otras palabras.',
+        noResults: 'No hemos encontrado ninguna guía para "{query}". Prueba con otras palabras.',
         breadcrumb: 'Migas de pan',
         help: 'Ayuda',
         allCategories: 'Todas las categorías',
@@ -850,7 +850,7 @@ export default {
                 unavailable: 'No disponible',
                 malformed:
                     'Usa de {min} a {max} letras minúsculas sin tilde, cifras y guiones sueltos entre ellas.',
-                failed: 'No se ha podido comprobar ahora; se comprobará al guardar.',
+                failed: 'No se ha podido comprobar ahora. Se comprobará al guardar.',
             },
             bio: {
                 label: 'Sobre mí',
@@ -875,7 +875,7 @@ export default {
             },
             membership: {
                 label: 'Mostrar que soy socio',
-                description: 'Añade la etiqueta «Socio» junto a tu nombre.',
+                description: 'Añade la etiqueta "Socio" junto a tu nombre.',
             },
             sections: {
                 legend: 'Secciones',
@@ -885,9 +885,9 @@ export default {
                 legend: 'Contadores',
                 help: 'Las tarjetas de perfil muestran los cuatro primeros.',
             },
-            moveUp: 'Subir «{label}»',
-            moveDown: 'Bajar «{label}»',
-            moved: '«{label}»: posición {position} de {total}',
+            moveUp: 'Subir "{label}"',
+            moveDown: 'Bajar "{label}"',
+            moved: '"{label}": posición {position} de {total}',
         },
     },
     auth: {
@@ -966,9 +966,9 @@ export default {
         },
         choosePublicName: {
             title: 'Elige tu nombre público',
-            why: 'Es el nombre con el que te verán las demás personas en la web: en tu perfil, en las partidas en las que juegas o diriges y en los reconocimientos y logros. Sin él no podemos mostrarte en esos sitios; por ejemplo, nadie podrá darte un reconocimiento por una partida.',
+            why: 'Es el nombre con el que te verán las demás personas en la web: en tu perfil, en las partidas en las que juegas o diriges y en los reconocimientos y logros. Sin él no podemos mostrarte en esos sitios. Por ejemplo, nadie podrá darte un reconocimiento por una partida.',
             consent:
-                'Nunca mostramos públicamente el nombre con el que te registraste sin tu consentimiento. Puedes usar tu nombre, solo el nombre de pila o un alias: lo que prefieras. Podrás cambiarlo cuando quieras en «Ajustes de la cuenta», pero no dejarlo vacío.',
+                'Nunca mostramos públicamente el nombre con el que te registraste sin tu consentimiento. Puedes usar tu nombre, solo el nombre de pila o un alias: lo que prefieras. Podrás cambiarlo cuando quieras en "Ajustes de la cuenta", pero no dejarlo vacío.',
             label: 'Nombre público',
             submit: 'Guardar y continuar',
             error: 'No se pudo guardar el nombre público. Revisa el campo e inténtalo de nuevo.',
@@ -1118,7 +1118,7 @@ export default {
                 copyError: 'No se ha podido copiar. Selecciónalo y cópialo a mano.',
                 codesFileName: 'codigos-de-recuperacion.txt',
                 codesFile:
-                    'Códigos de recuperación de {site}. Cada código sirve una sola vez; guárdalos en un lugar seguro.',
+                    'Códigos de recuperación de {site}. Cada código sirve una sola vez. Guárdalos en un lugar seguro.',
                 error: 'No se ha podido completar la operación. Inténtalo de nuevo.',
                 tooMany: 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.',
             },
@@ -1224,19 +1224,19 @@ export default {
                 push: {
                     title: 'Avisos en tus dispositivos',
                     description:
-                        'Recibe como notificaciones del sistema los avisos que actives abajo en «En tus dispositivos», aunque tengas la web cerrada. Valen para todos los dispositivos que actives aquí.',
+                        'Recibe como notificaciones del sistema los avisos que actives abajo en "En tus dispositivos", aunque tengas la web cerrada. Valen para todos los dispositivos que actives aquí.',
                     enable: 'Recibir avisos en este dispositivo',
                     unsupported:
                         'Este navegador no puede recibir avisos. Prueba con otro navegador o dispositivo.',
                     homeScreen:
-                        'En iPhone y iPad, primero añade la web a la pantalla de inicio: pulsa «Compartir» y después «Añadir a la pantalla de inicio». Luego abre la web desde ese icono y vuelve aquí.',
+                        'En iPhone y iPad, primero añade la web a la pantalla de inicio: pulsa "Compartir" y después "Añadir a la pantalla de inicio". Luego abre la web desde ese icono y vuelve aquí.',
                     denied: 'Has bloqueado las notificaciones de esta web. Para recibirlas, permítelas en los ajustes del sitio de tu navegador (el icono junto a la dirección) y recarga la página.',
                     subscribed: 'Este dispositivo recibe tus avisos.',
                     enableError:
                         'No se han podido activar los avisos en este dispositivo. Inténtalo de nuevo.',
                     suggested: 'Activar las sugeridas',
                     suggestedHint:
-                        'Activa «En tus dispositivos» en los avisos marcados como sugeridos. Después guarda los cambios.',
+                        'Activa "En tus dispositivos" en los avisos marcados como sugeridos. Después guarda los cambios.',
                     test: 'Mandar un aviso de prueba',
                     testSent: 'Aviso de prueba enviado. Debería llegarte en unos segundos.',
                     testGone: 'Este dispositivo ya no recibía avisos. Vuelve a activarlos.',
@@ -1313,7 +1313,7 @@ export default {
                     empty: 'No has silenciado nada. Puedes hacerlo desde el pie de un correo que hable de algo concreto.',
                     since: 'Desde el {date}',
                     unmute: 'Volver a recibir',
-                    unmuteLabel: 'Volver a recibir avisos de «{subject}»',
+                    unmuteLabel: 'Volver a recibir avisos de "{subject}"',
                     error: 'No se ha podido deshacer. Inténtalo de nuevo.',
                 },
             },

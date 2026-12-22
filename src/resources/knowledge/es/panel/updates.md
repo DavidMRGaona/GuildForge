@@ -20,7 +20,7 @@ Las actualizaciones están en el grupo **Sistema** del menú lateral.
 3. Pulsa **Comprobar actualizaciones**.
 4. En **Actualizaciones disponibles**, pulsa **Ver detalles** para leer las notas de la versión y comprobar que es compatible.
 5. Pulsa **Actualizar** en un módulo, o **Actualizar todos**.
-6. Espera a que termine. Mientras, el botón dice «Actualizando...», y la página se actualiza sola y te avisa al acabar.
+6. Espera a que termine. Mientras, el botón dice "Actualizando...", y la página se actualiza sola y te avisa al acabar.
 7. Desactiva el modo mantenimiento.
 
 > [!IMPORTANT]

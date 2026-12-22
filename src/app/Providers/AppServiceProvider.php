@@ -125,6 +125,7 @@ use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSelects;
 use App\Filament\Support\PlainLabel;
 use App\Filament\Support\SentenceCase;
+use App\Filament\View\ReadableButtonComponent;
 use App\Infrastructure\Association\Fees\FeeScheduleReader;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
 use App\Infrastructure\Calendar\Export\AddToCalendarLinksFactory;
@@ -161,8 +162,13 @@ use App\Infrastructure\Footer\SettingsFooterLayoutService;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
 use App\Infrastructure\Legal\LegalMailNoticeRegistry;
 use App\Infrastructure\Legal\LegalMailNoticeService;
+use App\Infrastructure\Mail\Failures\FailedMails;
+use App\Infrastructure\Mail\Failures\FailureNotingMailManager;
 use App\Infrastructure\Mail\Listeners\CheckQuotaBeforeSending;
 use App\Infrastructure\Mail\Listeners\LogSentEmail;
+use App\Infrastructure\Mail\Listeners\RecordResendNotice;
+use App\Infrastructure\Mail\Listeners\StopMailWhenTurnedOff;
+use App\Infrastructure\Mail\Resend\ResendClient;
 use App\Infrastructure\Mail\Services\EmailQuotaService;
 use App\Infrastructure\Mail\Services\MailBrandingService;
 use App\Infrastructure\Mail\Services\MailConfigurationService;
@@ -293,6 +299,7 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Facades\FilamentTimezone;
+use Filament\Support\View\Components\ButtonComponent;
 use Filament\Tables\Columns\ColorColumn;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
@@ -304,6 +311,10 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Mail\MailManager;
+use Illuminate\Queue\Events\JobAttempted;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobTimedOut;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -315,6 +326,11 @@ use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use League\Flysystem\Filesystem;
 use Psr\Log\LoggerInterface;
+use Resend\Contracts\Client as ResendClientContract;
+use Resend\Laravel\Events\EmailBounced;
+use Resend\Laravel\Events\EmailComplained;
+use Resend\Laravel\Events\EmailFailed;
+use Resend\Laravel\Events\EmailSuppressed;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -325,6 +341,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // Image fields name the formats the site can clean, never any image/* (core#968)
         $this->app->bind(FileUpload::class, CleanImageFileUpload::class);
+        // Filled buttons whose label reads whatever the site's colour (core#1100)
+        $this->app->bind(ButtonComponent::class, ReadableButtonComponent::class);
 
         // Domain Repository bindings
         $this->app->bind(ArticleRepositoryInterface::class, EloquentArticleRepository::class);
@@ -371,6 +389,12 @@ class AppServiceProvider extends ServiceProvider
         // bind: CloudinaryImageUrlBuilder reads the config when built
         $this->app->bind(MailLogoServiceInterface::class, MailLogoService::class);
         $this->app->bind(EmailLogRepositoryInterface::class, EloquentEmailLogRepository::class);
+        $this->app->singleton(FailedMails::class, fn (): FailedMails => new FailedMails(
+            fn (): EmailLogRepositoryInterface => $this->app->make(EmailLogRepositoryInterface::class),
+        ));
+        // Laravel says when a mail leaves, not when it cannot (core#1130)
+        $this->app->extend('mail.manager', fn (): MailManager => new FailureNotingMailManager($this->app));
+        $this->app->singleton(ResendClientContract::class, static fn (): ResendClientContract => ResendClient::make());
         $this->app->singleton(EmailQuotaServiceInterface::class, EmailQuotaService::class);
         $this->app->singleton(MailStatisticsServiceInterface::class, MailStatisticsService::class);
         $this->app->singleton(SnsMessageValidatorInterface::class, SnsMessageValidator::class);
@@ -795,11 +819,22 @@ class AppServiceProvider extends ServiceProvider
             DeleteMenuItemsOnModuleUninstalled::class,
         );
 
+        // Before the quota, whose answer is the last one Laravel asks for
+        Event::listen(MessageSending::class, StopMailWhenTurnedOff::class);
+
         // Email quota enforcement: check quota before sending
         Event::listen(MessageSending::class, CheckQuotaBeforeSending::class);
 
         // Email logging: log every sent email to the database
         Event::listen(MessageSent::class, LogSentEmail::class);
+
+        // Those that could not be sent, once their job will not try again (core#1130)
+        Event::listen(JobProcessing::class, fn (JobProcessing $event) => $this->app->make(FailedMails::class)->jobStarted($event->connectionName, $event->job));
+        Event::listen(JobAttempted::class, fn (JobAttempted $event) => $this->app->make(FailedMails::class)->jobEnded($event->job));
+        Event::listen(JobTimedOut::class, fn (JobTimedOut $event) => $this->app->make(FailedMails::class)->jobTimedOut($event->job));
+
+        // What Resend tells about a mail later, in the same log (core#1127)
+        Event::listen([EmailBounced::class, EmailComplained::class, EmailFailed::class, EmailSuppressed::class], RecordResendNotice::class);
 
         // Email theme: site name, logo, colors and fonts for every mail view
         View::composer(['mail::*', 'emails.*'], static function (ViewContract $view): void {

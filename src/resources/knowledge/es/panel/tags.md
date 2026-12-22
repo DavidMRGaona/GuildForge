@@ -18,7 +18,7 @@ Las etiquetas clasifican el contenido. En la web, los visitantes las usan para f
 Hay dos niveles:
 
 - **Categorías**: las etiquetas sin **Etiqueta padre**. Todo evento, artículo y galería necesita una, en su campo **Categoría**.
-- **Etiquetas adicionales**: las que tienen una **Etiqueta padre**. En la lista salen como «Subcategoría de…». Se añaden en el campo **Etiquetas adicionales**.
+- **Etiquetas adicionales**: las que tienen una **Etiqueta padre**. En la lista salen como "Subcategoría de…". Se añaden en el campo **Etiquetas adicionales**.
 
 ## Crear una etiqueta
 

@@ -46,6 +46,14 @@ final class MailStatisticsServiceTest extends TestCase
 
                 return 0;
             });
+        $this->repository
+            ->expects($this->exactly(2))
+            ->method('countTakenByProviderSince')
+            ->willReturnCallback(function (Carbon $since) use (&$bounds): int {
+                $bounds[$since->getTimestamp()] = true;
+
+                return 0;
+            });
 
         $this->service->getStats();
 
@@ -60,18 +68,20 @@ final class MailStatisticsServiceTest extends TestCase
         Carbon::setTestNow(Carbon::create(2025, 6, 15, 14, 30, 0));
 
         $this->repository
-            ->expects($this->exactly(4))
+            ->expects($this->exactly(3))
             ->method('countByStatusSince')
             ->willReturnCallback(function (EmailStatus $status, Carbon $since): int {
-                if ($status === EmailStatus::Sent && $since->equalTo(Carbon::now(config('app.display_timezone'))->startOfDay())) {
-                    return 25;
-                }
                 if ($status === EmailStatus::Failed && $since->equalTo(Carbon::now(config('app.display_timezone'))->startOfDay())) {
                     return 3;
                 }
 
                 return 0;
             });
+
+        $this->repository
+            ->expects($this->exactly(2))
+            ->method('countTakenByProviderSince')
+            ->willReturnCallback(fn (Carbon $since): int => $since->equalTo(Carbon::now(config('app.display_timezone'))->startOfMonth()) ? 0 : 25);
 
         $result = $this->service->getStats();
 
@@ -86,20 +96,22 @@ final class MailStatisticsServiceTest extends TestCase
         Carbon::setTestNow(Carbon::create(2025, 6, 15, 14, 30, 0));
 
         $this->repository
-            ->expects($this->exactly(4))
+            ->expects($this->exactly(3))
             ->method('countByStatusSince')
             ->willReturnCallback(function (EmailStatus $status, Carbon $since): int {
                 $startOfMonth = Carbon::now(config('app.display_timezone'))->startOfMonth();
 
-                if ($status === EmailStatus::Sent && $since->equalTo($startOfMonth)) {
-                    return 450;
-                }
                 if ($status === EmailStatus::Failed && $since->equalTo($startOfMonth)) {
                     return 12;
                 }
 
                 return 0;
             });
+
+        $this->repository
+            ->expects($this->exactly(2))
+            ->method('countTakenByProviderSince')
+            ->willReturnCallback(fn (Carbon $since): int => $since->equalTo(Carbon::now(config('app.display_timezone'))->startOfMonth()) ? 450 : 0);
 
         $result = $this->service->getStats();
 
@@ -114,28 +126,27 @@ final class MailStatisticsServiceTest extends TestCase
         Carbon::setTestNow(Carbon::create(2025, 6, 15, 14, 30, 0));
 
         $this->repository
-            ->expects($this->exactly(4))
+            ->expects($this->exactly(3))
             ->method('countByStatusSince')
             ->willReturnCallback(function (EmailStatus $status, Carbon $since): int {
                 $startOfMonth = Carbon::now(config('app.display_timezone'))->startOfMonth();
 
-                if ($status === EmailStatus::Sent && $since->equalTo($startOfMonth)) {
-                    return 90;
-                }
                 if ($status === EmailStatus::Failed && $since->equalTo($startOfMonth)) {
                     return 10;
                 }
 
                 // Daily counts
-                if ($status === EmailStatus::Sent) {
-                    return 9;
-                }
                 if ($status === EmailStatus::Failed) {
                     return 1;
                 }
 
                 return 0;
             });
+
+        $this->repository
+            ->expects($this->exactly(2))
+            ->method('countTakenByProviderSince')
+            ->willReturnCallback(fn (Carbon $since): int => $since->equalTo(Carbon::now(config('app.display_timezone'))->startOfMonth()) ? 90 : 9);
 
         $result = $this->service->getStats();
 
@@ -149,7 +160,7 @@ final class MailStatisticsServiceTest extends TestCase
         Carbon::setTestNow(Carbon::create(2025, 6, 15, 14, 30, 0));
 
         $this->repository
-            ->expects($this->exactly(4))
+            ->expects($this->exactly(3))
             ->method('countByStatusSince')
             ->willReturn(0);
 

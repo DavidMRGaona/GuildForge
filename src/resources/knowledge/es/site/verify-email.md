@@ -22,7 +22,7 @@ Puedes ver las páginas públicas y los ajustes de tu cuenta. Lo que pide tener 
 
 1. Abre el correo que te enviamos al registrarte.
 2. Pulsa el enlace. Si te pide iniciar sesión, entra con tu cuenta.
-3. Verás el aviso «Tu correo electrónico ha sido verificado».
+3. Verás el aviso "Tu correo electrónico ha sido verificado".
 
 ## Si no te llega el correo
 

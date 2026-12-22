@@ -41,6 +41,13 @@
     }
 }
 
+/* Filled with the primary colour as the panel's main button, whose shades PrimaryFill (PHP) writes as
+   variables for each scheme, so the text always reads (core#1108) */
+.panel-fill {
+    background-color: var(--panel-fill-bg);
+    color: var(--panel-fill-text);
+}
+
 /* Guide body (server-rendered HTML from the knowledge renderer). Plain CSS on
    Filament's colour variables, so it follows the light and dark panel themes. */
 .kb-prose {
@@ -207,14 +214,15 @@
     margin: 0.5rem 0;
     padding: 0.5rem 1rem;
     border-radius: 0.5rem;
-    background-color: var(--primary-600);
-    color: #fff;
+    background-color: var(--panel-fill-bg);
+    color: var(--panel-fill-text);
     font-weight: 600;
     text-decoration: none;
 }
 
 .kb-prose a.kb-action:hover {
-    background-color: var(--primary-500);
+    background-color: var(--panel-fill-hover-bg);
+    color: var(--panel-fill-hover-text);
 }
 
 .kb-prose a.kb-action:focus-visible {
@@ -222,9 +230,8 @@
     outline-offset: 2px;
 }
 
-.dark .kb-prose a.kb-action {
-    background-color: var(--primary-500);
-    color: #fff;
+.dark .kb-prose a.kb-action:focus-visible {
+    outline-color: var(--primary-500);
 }
 
 @media (max-width: 639px) {
@@ -297,4 +304,27 @@
 .fi-fo-date-time-picker-panel,
 .fi-select-input .fi-dropdown-panel {
     z-index: 31;
+}
+
+/* Example texts and the dash of an empty cell (core#1100). Filament writes them in gray-400, and gray-500 in
+   the dark scheme, which stay at 2.5:1 to 3.1:1; one shade closer to the text they reach WCAG AA. Icons and
+   disabled inputs keep Filament's colour */
+.fi ::placeholder,
+.fi .fi-select-input-placeholder,
+.fi .fi-fo-modal-table-select-placeholder,
+.fi .fi-fo-markdown-editor-placeholder,
+.fi .tiptap p.is-editor-empty:first-child::before,
+.fi .fi-ta-placeholder,
+.fi .fi-in-placeholder {
+    color: var(--gray-500);
+}
+
+.fi.dark ::placeholder,
+.fi.dark .fi-select-input-placeholder,
+.fi.dark .fi-fo-modal-table-select-placeholder,
+.fi.dark .fi-fo-markdown-editor-placeholder,
+.fi.dark .tiptap p.is-editor-empty:first-child::before,
+.fi.dark .fi-ta-placeholder,
+.fi.dark .fi-in-placeholder {
+    color: var(--gray-400);
 }

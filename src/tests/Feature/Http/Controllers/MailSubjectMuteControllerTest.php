@@ -99,7 +99,7 @@ final class MailSubjectMuteControllerTest extends TestCase
 
         $this->delete($this->link($user))
             ->assertRedirect($this->link($user))
-            ->assertSessionHas('success', 'Vuelves a recibir avisos de «La tumba».');
+            ->assertSessionHas('success', 'Vuelves a recibir avisos de "La tumba".');
 
         $this->assertSame([], $this->mutedIds($user));
     }

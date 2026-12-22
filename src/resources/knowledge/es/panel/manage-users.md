@@ -24,7 +24,7 @@ Usa el buscador o los filtros de la lista:
 ## Crear una cuenta
 
 1. Pulsa **Crear usuario**.
-2. Rellena **Nombre de usuario**, **Correo electrónico** y **Contraseña** (mínimo 8 caracteres). El **Nombre público** es como verán a la persona en la web; si lo dejas vacío, lo elegirá ella al entrar. Una vez lo tiene, se puede cambiar, pero no dejar vacío.
+2. Rellena **Nombre de usuario**, **Correo electrónico** y **Contraseña** (mínimo 8 caracteres). El **Nombre público** es como verán a la persona en la web. Si lo dejas vacío, lo elegirá ella al entrar. Una vez lo tiene, se puede cambiar, pero no dejar vacío.
 3. Si puedes, marca sus roles en **Roles y permisos**.
 4. Pulsa **Crear**.
 
@@ -49,10 +49,10 @@ Si la dirección pendiente es un error, pulsa **Anular el cambio de correo** arr
 2. En **Roles y permisos**, marca o desmarca roles.
 3. Pulsa **Guardar cambios**.
 
-Toda cuenta tiene siempre el rol «member», el rol base: sale marcado y no se puede desmarcar.
+Toda cuenta tiene siempre el rol "member", el rol base: sale marcado y no se puede desmarcar.
 
 > [!IMPORTANT]
-> Solo das lo que tienes. Para cambiar roles necesitas el permiso «Asignar roles a usuarios», y solo puedes dar o quitar roles cuyos permisos tengas tú. Los demás salen marcados o desmarcados, pero bloqueados.
+> Solo das lo que tienes. Para cambiar roles necesitas el permiso "Asignar roles a usuarios", y solo puedes dar o quitar roles cuyos permisos tengas tú. Los demás salen marcados o desmarcados, pero bloqueados.
 
 Tampoco puedes editar una cuenta que tenga permisos que tú no tienes. Las cuentas de administración solo las edita otra persona administradora.
 
@@ -78,14 +78,16 @@ Están en el mismo menú **⋯** de la fila del usuario:
 > [!WARNING]
 > Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos.
 
+La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya no se puede editar. Si la tenías abierta de antes y pulsas **Guardar cambios**, no se guarda nada y te lo avisa.
+
 ## Restablecer un perfil público
 
-Si el «Sobre mí» o el banner del perfil público de alguien no son adecuados, abre la cuenta y pulsa **Restablecer perfil público** arriba. Confirma en el diálogo y marca la casilla.
+Si el "Sobre mí" o el banner del perfil público de alguien no son adecuados, abre la cuenta y pulsa **Restablecer perfil público** arriba. Confirma en el diálogo y marca la casilla.
 
-Se borran el «Sobre mí» y el banner. La dirección del perfil, quién puede verlo y el orden de sus secciones no cambian, y la persona puede volver a escribirlos. Queda registrado quién lo hizo.
+Se borran el "Sobre mí" y el banner. La dirección del perfil, quién puede verlo y el orden de sus secciones no cambian, y la persona puede volver a escribirlos. Queda registrado quién lo hizo.
 
 > [!IMPORTANT]
-> Necesitas el permiso «Restablecer perfiles públicos», que no tiene ningún rol de entrada: se concede en el editor de roles. Además tienes que poder editar esa cuenta, porque la acción está en su página: no sale en cuentas con permisos que tú no tienes, ni en las de administración si tú no eres de la administración.
+> Necesitas el permiso "Restablecer perfiles públicos", que no tiene ningún rol de entrada: se concede en el editor de roles. Además tienes que poder editar esa cuenta, porque la acción está en su página: no sale en cuentas con permisos que tú no tienes, ni en las de administración si tú no eres de la administración.
 
 ## Restablecer el doble factor
 
@@ -96,7 +98,7 @@ Se borran su app de autenticación y sus códigos de recuperación, se cierran t
 > [!IMPORTANT]
 > Antes de hacerlo, comprueba que quien lo pide es esa persona **por otro medio** que no sea el correo ni la contraseña: una llamada, o en persona. Este paso es la única salida cuando se pierde el doble factor, y quien tenga la contraseña de otra persona y un cómplice en el panel podría usarlo para saltárselo.
 
-Solo lo pueden hacer las cuentas del rol `admin`, porque el permiso «Restablecer el doble factor de otras cuentas» está reservado a la administración. La acción solo sale en cuentas que tienen el doble factor activo, no en la tuya (para eso están los ajustes de la cuenta) ni en cuentas anonimizadas. En una impersonación de solo lectura, tampoco.
+Solo lo pueden hacer las cuentas del rol `admin`, porque el permiso "Restablecer el doble factor de otras cuentas" está reservado a la administración. La acción solo sale en cuentas que tienen el doble factor activo, no en la tuya (para eso están los ajustes de la cuenta) ni en cuentas anonimizadas. En una impersonación de solo lectura, tampoco.
 
 En la lista de usuarios, la columna **Doble factor** y el filtro **Con doble factor** / **Sin doble factor** te dicen quién lo tiene activo.
 
@@ -108,7 +110,7 @@ Si quien lo pierde es la única cuenta de administración, nadie puede usar el b
 php artisan users:reset-two-factor correo@ejemplo.org
 ```
 
-Pide confirmación antes de quitarlo; con `--force` no la pide. Hace lo mismo que el botón y deja constancia.
+Pide confirmación antes de quitarlo, salvo con `--force`. Hace lo mismo que el botón y deja constancia.
 
 ## Historial de roles
 

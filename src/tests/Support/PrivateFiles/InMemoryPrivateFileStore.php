@@ -16,6 +16,7 @@ use App\Domain\PrivateFiles\PrivateFileKind;
 use App\Domain\PrivateFiles\PrivateFileRefusal;
 use App\Domain\PrivateFiles\PrivateFileRules;
 use App\Infrastructure\PrivateFiles\PrivateFileKindDetector;
+use App\Infrastructure\PrivateFiles\PrivateImageCleaner;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -27,7 +28,8 @@ use Throwable;
  * Cloudinary. It refuses as the real store does: size, kind read from the bytes by the real detector,
  * malformed folders and paths, a folder no visible media source claims (asked to the registry at each
  * call), and writes and releases while impersonating (asked to the impersonation context at each call, or
- * forced with $impersonating). A test that does not care about sources or impersonation turns those checks
+ * forced with $impersonating). Images are kept as the real store keeps them, cleaned and upright by the
+ * same class (core#1025). A test that does not care about sources or impersonation turns those checks
  * off explicitly with $checksFolders / $checksImpersonation. Released paths are kept in $released and
  * forgotten from $files at once (the real store deletes them only if no media source uses them).
  */
@@ -90,9 +92,13 @@ final class InMemoryPrivateFileStore implements PrivateFileStoreInterface
             throw new PrivateFileRefusedException(PrivateFileRefusal::KindNotAccepted, accepted: $accepted);
         }
 
+        $contents = $kind->isImage()
+            ? (new PrivateImageCleaner)->clean($localPath, $kind, $maxBytes)
+            : (string) file_get_contents($localPath);
+
         $this->failIfUnavailable();
 
-        return $this->put($folder, (string) file_get_contents($localPath), $kind);
+        return $this->put($folder, $contents, $kind);
     }
 
     public function open(string $path): StreamInterface

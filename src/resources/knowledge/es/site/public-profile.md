@@ -17,7 +17,7 @@ Tu perfil público es la página de {{site_name}} donde los demás ven quién er
 
 También puedes llegar desde los ajustes de la cuenta: pulsa **Ver mi perfil público**, arriba de la página.
 
-Si en el menú no aparece **Mi perfil**, tu cuenta todavía no tiene perfil público. Se crea sola con la cuenta; en una cuenta antigua puede tardar hasta un día. Si sigue sin aparecer después, pregunta a quien administra la web.
+Si en el menú no aparece **Mi perfil**, tu cuenta todavía no tiene perfil público. Se crea sola con la cuenta. En una cuenta antigua puede tardar hasta un día. Si sigue sin aparecer después, pregunta a quien administra la web.
 
 > [!TIP]
 > Cuando miras tu propio perfil, te avisa de lo que los demás no ven. Por ejemplo, si solo lo ves tú.
@@ -33,8 +33,8 @@ Hasta que guardes no cambia nada, con una excepción: el banner se sube o se qui
 
 Para cerrar el panel sin guardar, pulsa **Cancelar**, la X de la esquina, la tecla Escape o el botón Atrás de tu navegador.
 
-- Con **Cancelar**, la X, Escape o el velo de detrás, si hay cambios sin guardar te pregunta «¿Descartar los cambios?»: elige **Descartar** para perderlos o **Seguir editando** para volver.
-- Con Atrás, si hay cambios sin guardar, es el navegador quien pregunta, con un aviso que dice «Tienes cambios sin guardar en tu perfil. ¿Salir y descartarlos?» y los botones Aceptar y Cancelar. Aceptar descarta los cambios y cierra el panel.
+- Con **Cancelar**, la X, Escape o el velo de detrás, si hay cambios sin guardar te pregunta "¿Descartar los cambios?": elige **Descartar** para perderlos o **Seguir editando** para volver.
+- Con Atrás, si hay cambios sin guardar, es el navegador quien pregunta, con un aviso que dice "Tienes cambios sin guardar en tu perfil. ¿Salir y descartarlos?" y los botones Aceptar y Cancelar. Aceptar descarta los cambios y cierra el panel.
 
 > [!IMPORTANT]
 > Si la web te pide verificar tu email, **Editar perfil** no aparece: en su lugar verás un aviso con el botón **Verificar correo**.
@@ -53,16 +53,16 @@ Tú siempre ves tu perfil, elijas lo que elijas. Si tu cuenta está desactivada 
 > [!IMPORTANT]
 > Sin **nombre público**, tu perfil solo lo ves tú, aunque lo hayas abierto a más gente. Las cuentas nuevas lo eligen al registrarse, y las que no lo tienen, al entrar. Tu nombre real nunca se enseña en su lugar.
 
-Tu perfil tampoco aparece en buscadores como Google, lo veas tú o cualquier otra persona. El buscador de la web sí lo encuentra, por tu nombre público y tu dirección, para las mismas personas que pueden verlo; con **Solo yo** no sale ni para ti.
+Tu perfil tampoco aparece en buscadores como Google, lo veas tú o cualquier otra persona. El buscador de la web sí lo encuentra, por tu nombre público y tu dirección, para las mismas personas que pueden verlo. Con **Solo yo** no sale ni para ti.
 
 ## Cómo se elige la dirección
 
 Tu perfil vive en una dirección de la forma `/miembros/tu-direccion`.
 
-- **Sale de tu nombre público.** Si tu nombre público es «Ana Ejemplo», tu dirección empieza siendo `ana-ejemplo`. Si ya la tiene otra persona, se le añade un número.
+- **Sale de tu nombre público.** Si tu nombre público es "Ana Ejemplo", tu dirección empieza siendo `ana-ejemplo`. Si ya la tiene otra persona, se le añade un número.
 - **Sin nombre público**, la dirección es una aleatoria que empieza por `miembro-`, para que no se parezca a tu nombre real.
 - **Sigue a tu nombre.** Mientras no la elijas tú, la dirección cambia sola cuando cambias tu nombre público.
-- **Puedes elegirla tú**, en el campo **Dirección** del panel, que muestra `/miembros/` delante. Lleva de 3 a 30 letras minúsculas sin tilde, cifras y guiones sueltos entre ellas. Al escribirla aparece «Comprobando…» y después «Disponible», «No disponible» o «Es tu dirección actual». «No disponible» se dice igual de una dirección ocupada que de una que la web se reserva.
+- **Puedes elegirla tú**, en el campo **Dirección** del panel, que muestra `/miembros/` delante. Lleva de 3 a 30 letras minúsculas sin tilde, cifras y guiones sueltos entre ellas. Al escribirla aparece "Comprobando…" y después "Disponible", "No disponible" o "Es tu dirección actual". "No disponible" se dice igual de una dirección ocupada que de una que la web se reserva.
 - **Solo una vez cada 30 días**, contados desde la última vez que la elegiste tú. Los cambios que hace sola al seguir tu nombre no cuentan. Hasta entonces, el campo te dice a partir de qué día podrás cambiarla de nuevo. Una dirección elegida a mano ya no sigue a tu nombre.
 - **Las direcciones antiguas siguen funcionando** para quienes pueden ver tu perfil: los enlaces que ya compartiste llevan a la dirección nueva.
 

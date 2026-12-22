@@ -27,7 +27,7 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 | Plazo de gracia de la baja | 14 días | 7 días | 30 días | No |
 | Conservación de exsocios | 6 años | 1 año | 15 años | No |
 
-- **Anonimizar a los invitados tras la actividad**: los datos de quien se apunta sin cuenta (nombre, email, teléfono) se anonimizan este tiempo después de que la actividad acabe o se cancele. Las plazas y las respuestas se quedan, a nombre de «Invitado/a».
+- **Anonimizar a los invitados tras la actividad**: los datos de quien se apunta sin cuenta (nombre, email, teléfono) se anonimizan este tiempo después de que la actividad acabe o se cancele. Las plazas y las respuestas se quedan, a nombre de "Invitado/a".
 - **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo recibe un aviso y, si no responde, se da de baja. Nunca las de los socios actuales ni las que tienen algún rol además del básico.
 - **Antelación del aviso por inactividad**: cuánto antes de esa baja se avisa a la cuenta.
 - **Plazo de gracia de la baja**: quien se da de baja deja de poder entrar al momento, pero sus datos esperan este tiempo antes de anonimizarse. Hasta entonces puede cancelar la baja desde el correo.
@@ -56,7 +56,7 @@ El valor que tenía el plazo se guarda: al volver a activarlo, empieza desde ese
 
 ## Historial de cambios
 
-Debajo de los plazos, **Historial de cambios** muestra cada cambio, el más reciente primero: qué plazo, el valor antes y después («Desactivado» si estaba o quedó desactivado), cuándo y quién lo hizo. En pantallas estrechas, el icono del ojo muestra todas las columnas de una fila.
+Debajo de los plazos, **Historial de cambios** muestra cada cambio, el más reciente primero: qué plazo, el valor antes y después ("Desactivado" si estaba o quedó desactivado), cuándo y quién lo hizo. En pantallas estrechas, el icono del ojo muestra todas las columnas de una fila.
 
 ## Si fallan las copias de «Descargar mis datos»
 

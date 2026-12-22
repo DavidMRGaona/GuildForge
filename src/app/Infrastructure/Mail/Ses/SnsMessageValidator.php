@@ -27,7 +27,11 @@ final readonly class SnsMessageValidator implements SnsMessageValidatorInterface
             return false;
         }
 
-        if (! $this->isValidCertUrl($message['SigningCertURL'])) {
+        if (! $this->comesFromExpectedTopic($message) || ! $this->hasOnlyTextToSign($message)) {
+            return false;
+        }
+
+        if (! SnsAddress::isCertificate($message['SigningCertURL'])) {
             return false;
         }
 
@@ -42,19 +46,27 @@ final readonly class SnsMessageValidator implements SnsMessageValidatorInterface
         return array_all(self::REQUIRED_FIELDS, fn ($field) => isset($message[$field]) && is_string($message[$field]));
     }
 
-    private function isValidCertUrl(string $url): bool
+    /**
+     * The service signs the notices of every account alike, so a site that names its topic takes no other.
+     *
+     * @param  array<string, mixed>  $message
+     */
+    private function comesFromExpectedTopic(array $message): bool
     {
-        $parsed = parse_url($url);
+        $expected = config('services.ses.sns_topic_arn');
 
-        if (! isset($parsed['scheme'], $parsed['host'])) {
-            return false;
-        }
+        return ! is_string($expected) || $expected === '' || ($message['TopicArn'] ?? null) === $expected;
+    }
 
-        if ($parsed['scheme'] !== 'https') {
-            return false;
-        }
-
-        return str_ends_with($parsed['host'], '.amazonaws.com');
+    /**
+     * @param  array<string, mixed>  $message
+     */
+    private function hasOnlyTextToSign(array $message): bool
+    {
+        return array_all(
+            [...self::NOTIFICATION_SIGNING_FIELDS, ...self::SUBSCRIPTION_SIGNING_FIELDS],
+            static fn (string $field): bool => ! isset($message[$field]) || is_string($message[$field]),
+        );
     }
 
     /**
@@ -86,9 +98,11 @@ final readonly class SnsMessageValidator implements SnsMessageValidatorInterface
 
     private function fetchCertificate(string $url): ?string
     {
-        $response = Http::timeout(5)->get($url);
+        $response = Http::timeout(5)->withoutRedirecting()->get($url)
+            // The service tries again after an error of ours, but not after a refusal
+            ->throwIfServerError();
 
-        if ($response->failed()) {
+        if (! $response->successful()) {
             return null;
         }
 

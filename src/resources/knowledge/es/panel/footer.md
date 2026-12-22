@@ -38,20 +38,20 @@ Debajo de las columnas siempre sale una barra con el copyright y los enlaces a l
 
 ## Próximos eventos
 
-Muestra los siguientes eventos publicados, igual que el resto de la web: los que aún no han terminado, ordenados por fecha de inicio. Un evento que ya ha empezado pero dura todavía (una jornada de varios días, por ejemplo) sigue saliendo hasta que acaba. Las fechas y horas se ven en la zona horaria de la web y los borradores nunca salen. Si no hay eventos próximos, el bloque lo dice y deja el enlace a todos los eventos; si además has desactivado ese enlace, el bloque no se muestra, ni su título.
+Muestra los siguientes eventos publicados, igual que el resto de la web: los que aún no han terminado, ordenados por fecha de inicio. Un evento que ya ha empezado pero dura todavía (una jornada de varios días, por ejemplo) sigue saliendo hasta que acaba. Las fechas y horas se ven en la zona horaria de la web y los borradores nunca salen. Si no hay eventos próximos, el bloque lo dice y deja el enlace a todos los eventos. Si además has desactivado ese enlace, el bloque no se muestra, ni su título.
 
 ## Botón
 
 Escribe el **Texto del botón** y el **Enlace**. El enlace puede ser:
 
-- una dirección que empiece por `https://`, como `https://example.com/unete`;
-- o una ruta de esta web, como `/eventos` (con una sola barra al principio).
+- una dirección que empiece por `https://`, como `https://example.com/unete`
+- una ruta de esta web, como `/eventos` (con una sola barra al principio)
 
 No se admiten otras direcciones (por ejemplo `http://`, `mailto:` o `javascript:`): el panel no te deja guardar un botón con un enlace así y, si alguno llegara por otra vía, el botón no se muestra. Elige el estilo **Principal** para la acción más importante o **Secundario** para una acción discreta.
 
 ## Logotipos
 
-Pulsa **Añadir logotipo** (hasta 8) y sube una imagen o pulsa **Elegir de la biblioteca** para usar una que ya está en la biblioteca de medios. Cada logotipo necesita un **Texto alternativo** (obligatorio: lo leen los lectores de pantalla; di a quién pertenece el logotipo) y puede tener un enlace con las mismas reglas que el botón.
+Pulsa **Añadir logotipo** (hasta 8) y sube una imagen o pulsa **Elegir de la biblioteca** para usar una que ya está en la biblioteca de medios. Cada logotipo necesita un **Texto alternativo** (obligatorio, porque lo leen los lectores de pantalla: di a quién pertenece el logotipo) y puede tener un enlace con las mismas reglas que el botón.
 
 Los logotipos salen sobre un fondo claro para que se vean bien tengan el color que tengan. Se sirven reducidos (a unos 40 píxeles de alto) y en el mejor formato para cada navegador, así que no hace falta subirlos con un tamaño exacto. Si ningún logotipo se puede mostrar (por ejemplo, ninguno tiene texto alternativo), el bloque no se muestra, ni su título.
 
@@ -61,7 +61,7 @@ Las imágenes subidas desde el pie (logotipos y las del editor del bloque de tex
 
 ## Menús de enlaces
 
-Hay cuatro menús de pie. Sus enlaces se editan en **Sitio web** → **Navegación**, en la pestaña de cada menú. En **Menús de enlaces** puedes darles un nombre, por ejemplo «La asociación» o «Comunidad», para reconocerlos al elegirlos en un bloque de **Enlaces**. En la web solo se ve el título del bloque.
+Hay cuatro menús de pie. Sus enlaces se editan en **Sitio web** → **Navegación**, en la pestaña de cada menú. En **Menús de enlaces** puedes darles un nombre, por ejemplo "La asociación" o "Comunidad", para reconocerlos al elegirlos en un bloque de **Enlaces**. En la web solo se ve el título del bloque.
 
 ## Bloques que no se pueden mostrar
 

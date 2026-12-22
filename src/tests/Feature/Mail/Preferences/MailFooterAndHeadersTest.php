@@ -80,7 +80,7 @@ final class MailFooterAndHeadersTest extends TestCase
         $mail = $this->onlyMail();
         $html = (string) $mail->getHtmlBody();
         $this->assertStringContainsString(self::OPTIONAL_QUESTION, $html);
-        $this->assertStringContainsString('Darte de baja de «Recordatorios»', $html);
+        $this->assertStringContainsString('Darte de baja de "Recordatorios"', $html);
         $this->assertStringContainsString('href="'.e($links->unsubscribeUrl($user->id, 'example.reminders')).'"', $html);
         $this->assertStringContainsString('Elegir qué correos recibes', $html);
         $this->assertStringContainsString('href="'.e($links->preferencesUrl()).'"', $html);

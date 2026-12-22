@@ -10,6 +10,7 @@ use App\Domain\Mail\Events\SesComplaintReceived;
 use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Http\Controllers\Controller;
 use App\Infrastructure\Mail\Ses\SesUsageTracker;
+use App\Infrastructure\Mail\Ses\SnsAddress;
 use App\Infrastructure\Mail\Ses\SnsMessageValidatorInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,10 +52,19 @@ final class SesWebhookController extends Controller
     {
         $subscribeUrl = $payload['SubscribeURL'] ?? null;
 
-        if (is_string($subscribeUrl)) {
-            Http::get($subscribeUrl);
-            Log::info('SES SNS subscription confirmed', ['topic' => $payload['TopicArn'] ?? 'unknown']);
+        if (! is_string($subscribeUrl) || ! SnsAddress::isConfirmation($subscribeUrl)) {
+            return response()->json(['error' => 'Invalid payload'], 400);
         }
+
+        $answer = Http::timeout(5)->withoutRedirecting()->get($subscribeUrl);
+
+        if (! $answer->successful()) {
+            Log::warning('SES SNS subscription could not be confirmed', ['topic' => $payload['TopicArn'] ?? 'unknown', 'status' => $answer->status()]);
+
+            return response()->json(['error' => 'Subscription not confirmed'], 502);
+        }
+
+        Log::info('SES SNS subscription confirmed', ['topic' => $payload['TopicArn'] ?? 'unknown']);
 
         return response()->json(['status' => 'confirmed']);
     }
@@ -101,10 +111,15 @@ final class SesWebhookController extends Controller
             return;
         }
 
+        // Somebody's automatic reply comes as a bounce too, but the mail did arrive
+        if (($bounce['bounceSubType'] ?? null) === 'AutoReply') {
+            return;
+        }
+
         $recipients = $this->extractRecipients($bounce['bouncedRecipients'] ?? []);
         $bounceType = is_string($bounce['bounceType'] ?? null) ? $bounce['bounceType'] : 'Unknown';
 
-        $this->emailLogRepository->updateStatusByMessageId($messageId, EmailStatus::Bounced);
+        $this->emailLogRepository->updateStatusByMessageId($messageId, EmailStatus::Bounced, $recipients);
         $this->usageTracker->incrementBounces();
 
         event(new SesBounceReceived($messageId, $bounceType, $recipients));
@@ -125,22 +140,21 @@ final class SesWebhookController extends Controller
 
         $recipients = $this->extractRecipients($complaint['complainedRecipients'] ?? []);
 
-        $this->emailLogRepository->updateStatusByMessageId($messageId, EmailStatus::Complained);
+        $this->emailLogRepository->updateStatusByMessageId($messageId, EmailStatus::Complained, $recipients);
         $this->usageTracker->incrementComplaints();
 
         event(new SesComplaintReceived($messageId, $recipients));
     }
 
     /**
-     * @param  array<int, array<string, mixed>>  $recipientList
-     * @return array<int, string>
+     * @return list<string>
      */
-    private function extractRecipients(array $recipientList): array
+    private function extractRecipients(mixed $recipientList): array
     {
-        return collect($recipientList)
-            ->pluck('emailAddress')
-            ->filter(fn (mixed $email): bool => is_string($email))
-            ->values()
-            ->all();
+        if (! is_array($recipientList)) {
+            return [];
+        }
+
+        return array_values(array_filter(array_column($recipientList, 'emailAddress'), is_string(...)));
     }
 }

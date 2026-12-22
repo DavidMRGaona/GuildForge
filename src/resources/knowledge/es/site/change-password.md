@@ -15,7 +15,7 @@ related: [core.account.complete-profile, core.account.verify-email]
 5. Repítela en **Confirmar contraseña**.
 6. Pulsa **Actualizar contraseña**.
 
-Verás el aviso «Contraseña actualizada correctamente». La próxima vez que inicies sesión, usa la nueva.
+Verás el aviso "Contraseña actualizada correctamente". La próxima vez que inicies sesión, usa la nueva.
 
 > [!WARNING]
 > Si la contraseña actual no es correcta, no se cambia nada. Revisa las mayúsculas y vuelve a probar.
