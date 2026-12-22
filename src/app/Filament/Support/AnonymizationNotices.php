@@ -6,6 +6,7 @@ namespace App\Filament\Support;
 
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\DTOs\AnonymizationResultDTO;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Callout;
@@ -20,14 +21,16 @@ final class AnonymizationNotices
 {
     /**
      * For the top of the confirmation dialog: the modules that would keep their data, or that they
-     * could not be read. Empty when every installed module runs.
+     * could not be read, and those that did not say what they keep (core#1083). Empty when
+     * every installed module runs and has said it.
      *
      * @return list<Callout>
      */
     public static function beforeConfirming(): array
     {
         try {
-            $modules = resolve(InactiveModulesInterface::class)->names();
+            $inactive = resolve(InactiveModulesInterface::class)->names();
+            $undeclared = array_values(array_diff(resolve(PersonalDataSourceRegistryInterface::class)->undeclaredModules(), $inactive));
         } catch (Throwable $exception) {
             report($exception);
 
@@ -38,15 +41,21 @@ final class AnonymizationNotices
             ];
         }
 
-        if ($modules === []) {
-            return [];
+        $callouts = [];
+
+        if ($inactive !== []) {
+            $callouts[] = Callout::make(__('filament.users.actions.anonymizeModal.inactiveModules', ['modules' => implode(', ', $inactive)]))
+                ->description(__('filament.users.actions.anonymizeModal.inactiveModulesHelp'))
+                ->warning();
         }
 
-        return [
-            Callout::make(__('filament.users.actions.anonymizeModal.inactiveModules', ['modules' => implode(', ', $modules)]))
-                ->description(__('filament.users.actions.anonymizeModal.inactiveModulesHelp'))
-                ->warning(),
-        ];
+        if ($undeclared !== []) {
+            $callouts[] = Callout::make(__('filament.users.actions.anonymizeModal.undeclaredModules', ['modules' => implode(', ', $undeclared)]))
+                ->description(__('filament.users.actions.anonymizeModal.undeclaredModulesHelp'))
+                ->warning();
+        }
+
+        return $callouts;
     }
 
     public static function done(AnonymizationResultDTO $result): void
@@ -63,6 +72,10 @@ final class AnonymizationNotices
 
         if ($result->inactiveModules !== []) {
             $left[] = __('filament.users.actions.anonymizedWithInactiveModules', ['modules' => implode(', ', $result->inactiveModules)]);
+        }
+
+        if ($result->undeclaredModules !== []) {
+            $left[] = __('filament.users.actions.anonymizedWithUndeclaredModules', ['modules' => implode(', ', $result->undeclaredModules)]);
         }
 
         if ($result->addressUnreadable) {

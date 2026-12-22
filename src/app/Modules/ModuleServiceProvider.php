@@ -539,6 +539,18 @@ abstract class ModuleServiceProvider extends ServiceProvider
     }
 
     /**
+     * Whether this module keeps nothing about people (core#1083): no names, addresses, phones or
+     * free text about a person, nor accounts' ids next to what they did, whether in its tables, in its
+     * settings or in an external service it sends them to. Return true only then, and
+     * offer no source: both at once is a contradiction and fails every export and erasure. While a
+     * module without sources does not say so, every export and erasure names it as undeclared.
+     */
+    public function keepsNoPersonalData(): bool
+    {
+        return false;
+    }
+
+    /**
      * Register the payment sources this module offers (core#1024): the payments it received (membership
      * fees, paid registrations), for the treasury module and any other consumer. Each type starts with
      * the module name and a dot (`<module>.fee`); a payment never says who paid it, and the module calls

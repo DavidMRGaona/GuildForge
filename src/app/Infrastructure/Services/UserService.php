@@ -9,6 +9,7 @@ use App\Application\Authorization\Services\RoleAuditLoggerInterface;
 use App\Application\Calendar\Services\CalendarFeedTokenServiceInterface;
 use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\PersonalData\DTOs\AnonymizationResultDTO;
+use App\Application\PersonalData\DTOs\PersonalDataErasuresResultDTO;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Proposals\Services\ProposalServiceInterface;
 use App\Application\Services\UserModelQueryServiceInterface;
@@ -65,7 +66,7 @@ final readonly class UserService implements UserServiceInterface
         $subject = $this->subjectOf($userModel, $userId);
         $addressUnreadable = $this->hasVerifiedAddress($userModel) && $subject->email() === null;
 
-        $inactiveModules = DB::transaction(function () use ($userModel, $userId, $subject): array {
+        $erasure = DB::transaction(function () use ($userModel, $userId, $subject): PersonalDataErasuresResultDTO {
             AccountRowLock::hold($userId);
 
             return $this->forgetAccount($userModel, $userId, $subject);
@@ -74,7 +75,7 @@ final readonly class UserService implements UserServiceInterface
         $this->authService->invalidateCacheFor($userModel);
         $this->announceAnonymized((string) $userModel->id);
 
-        return new AnonymizationResultDTO($inactiveModules, $addressUnreadable);
+        return new AnonymizationResultDTO($erasure->inactiveModules, $addressUnreadable, $erasure->undeclaredModules);
     }
 
     public function isAdmin(string $userId): bool
@@ -106,7 +107,7 @@ final readonly class UserService implements UserServiceInterface
         $subject = $this->subjectOf($userModel, $dto->userId);
         $addressUnreadable = $this->hasVerifiedAddress($userModel) && $subject->email() === null;
 
-        $inactiveModules = DB::transaction(function () use ($dto, $userModel, $subject): array {
+        $erasure = DB::transaction(function () use ($dto, $userModel, $subject): PersonalDataErasuresResultDTO {
             AccountRowLock::hold($dto->userId);
 
             // Before any transfer, which would hand them to somebody else: unpublished proposals
@@ -123,17 +124,15 @@ final readonly class UserService implements UserServiceInterface
         $this->authService->invalidateCacheFor($userModel);
         $this->announceAnonymized((string) $userModel->id);
 
-        return new AnonymizationResultDTO($inactiveModules, $addressUnreadable);
+        return new AnonymizationResultDTO($erasure->inactiveModules, $addressUnreadable, $erasure->undeclaredModules);
     }
 
     /**
      * In the caller's transaction, roles first: a failed history write stops the anonymization
      * before any source runs. The account row is the last source erased; its picture is deleted
-     * once everything commits. Returns the installed modules not running now, which keep their data.
-     *
-     * @return list<string>
+     * once everything commits.
      */
-    private function forgetAccount(UserModel $userModel, string $userId, PersonalDataSubject $subject): array
+    private function forgetAccount(UserModel $userModel, string $userId, PersonalDataSubject $subject): PersonalDataErasuresResultDTO
     {
         $this->removeEveryRole($userModel);
         // The personal calendar address would still tell what the person attends
@@ -146,7 +145,7 @@ final readonly class UserService implements UserServiceInterface
             throw PersonalDataErasureFailedException::forSources($result->failedSources);
         }
 
-        return $result->inactiveModules;
+        return $result;
     }
 
     /**

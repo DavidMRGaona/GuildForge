@@ -14,14 +14,16 @@ final readonly class AnonymizationResultDTO
      * @param  list<string>  $inactiveModules  installed modules not running, which keep their data
      * @param  bool  $addressUnreadable  the stored verified address could not be read: what was kept
      *                                   under it, and not under the account's id, was not looked for
+     * @param  list<string>  $undeclaredModules  running modules that did not say what they keep (core#1083)
      */
     public function __construct(
         public array $inactiveModules = [],
         public bool $addressUnreadable = false,
+        public array $undeclaredModules = [],
     ) {}
 
     public function isComplete(): bool
     {
-        return $this->inactiveModules === [] && ! $this->addressUnreadable;
+        return $this->inactiveModules === [] && $this->undeclaredModules === [] && ! $this->addressUnreadable;
     }
 }

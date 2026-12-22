@@ -594,6 +594,7 @@ return [
             'anonymizeConfirm' => '¿Estás seguro de que deseas anonimizar este usuario? Esta acción es IRREVERSIBLE. Se borrarán o anonimizarán sus datos personales, salvo los que la ley obligue a conservar y los de módulos que no estén en marcha, y se mantendrá su contenido.',
             'anonymized' => 'Usuario anonimizado',
             'anonymizedWithInactiveModules' => 'Estos módulos instalados no están en marcha y conservan sus datos: :modules. Apúntalo para tratarlo a mano: ya no se puede repetir desde aquí.',
+            'anonymizedWithUndeclaredModules' => 'Estos módulos no declaran qué datos personales guardan y pueden conservar alguno: :modules. Apúntalo para revisarlo a mano.',
             'anonymizedWithUnreadableAddress' => 'El email guardado de la cuenta no se podía leer, así que solo se ha borrado lo ligado a la cuenta: puede quedar algo guardado con ese email.',
             'anonymizeFailed' => 'No se ha anonimizado nada: estas fuentes de datos personales o módulos fallan y hay que arreglarlos antes (los que no se pueden cargar o están repetidos también cuentan): :sources',
             'cannotAnonymizeSelf' => 'No puedes anonimizar tu propia cuenta',
@@ -601,6 +602,8 @@ return [
             'anonymizeModal' => [
                 'inactiveModules' => 'Estos módulos no están en marcha y conservarán sus datos: :modules',
                 'inactiveModulesHelp' => 'Están instalados, pero desactivados o son incompatibles. Reactívalos antes de continuar: después de anonimizar no se puede repetir, porque el email de la cuenta ya no estará.',
+                'undeclaredModules' => 'Estos módulos no declaran qué datos personales guardan: :modules',
+                'undeclaredModulesHelp' => 'Están en marcha, pero no se puede saber si conservan datos de esta persona ni borrarlos desde aquí. Actualízalos antes si hay una versión que los declare, o revísalos a mano.',
                 'modulesUnreadable' => 'No se ha podido comprobar qué módulos están en marcha',
                 'modulesUnreadableHelp' => 'Puede haber módulos que conserven datos de esta persona. Mientras no se puedan comprobar, la anonimización fallará sin cambiar nada.',
                 'heading' => 'Eliminar usuario: :name',

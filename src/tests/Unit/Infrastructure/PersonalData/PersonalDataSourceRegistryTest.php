@@ -142,13 +142,15 @@ final class PersonalDataSourceRegistryTest extends TestCase
         $this->assertNotNull($this->registry->find('core.account'));
     }
 
-    public function test_a_second_owner_of_one_class_is_ignored(): void
+    public function test_a_second_owner_of_one_class_is_refused_and_named(): void
     {
         $class = $this->source('forum.posts');
         $this->registry->register($class, 'forum');
         $this->registry->register($class, 'game-tables');
 
         $this->assertSame('forum', $this->registry->find('forum.posts')?->module);
+        // Its data would be in no answer: a broken source, not a module without one
+        $this->assertSame(['game-tables'], $this->registry->unavailable());
     }
 
     private function source(string $key): string

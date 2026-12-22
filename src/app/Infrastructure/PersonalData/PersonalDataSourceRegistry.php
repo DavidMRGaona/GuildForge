@@ -32,8 +32,11 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
     /** @var array<string, ?string> Class (or container id) => owning module (null for the core) */
     private array $classes = [];
 
-    /** @var array<string, true> Modules whose hook threw */
+    /** @var array<string, true> Modules whose word cannot be trusted: a hook threw, or it contradicts itself */
     private array $unreadable = [];
+
+    /** @var array<string, true> Modules without sources that do not say they keep nothing */
+    private array $undeclared = [];
 
     /** @var array<string, PersonalDataSourceRegistrationDTO|false> Class => what it read, or false when refused for good */
     private array $built = [];
@@ -64,12 +67,18 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
         // A second owner of the same class would take over the first one's key
         if (array_key_exists($class, $this->classes)) {
             if ($this->classes[$class] !== $module) {
-                $this->warnings->warn('registry|'.$class.'|owner_conflict', 'A personal data source class is already registered by another owner; the second registration is ignored.', [
+                $this->warnings->warn('registry|'.$class.'|owner_conflict', 'A personal data source class is already registered by another owner; the second owner counts as a broken source.', [
                     'class' => $class,
                     'module' => $module,
                     'owner' => $this->classes[$class],
                     'reason' => 'owner_conflict',
                 ]);
+
+                // Its data would be in no answer, and it is not a module without sources
+                if ($module !== null) {
+                    $this->unreadable[$module] = true;
+                    $this->offered = null;
+                }
             }
 
             return;
@@ -86,19 +95,32 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
         }
     }
 
-    public function markUnreadable(string $module): void
+    public function markUnreadable(string $module, string $reason = 'hook'): void
     {
         $this->unreadable[$module] = true;
         $this->offered = null;
-        $this->warnings->warn('registry|'.$module.'|hook', 'A module could not say which personal data sources it has; every export and erasure fails until it can.', [
+        $this->warnings->warn('registry|'.$module.'|'.$reason, 'A module could not say what personal data it keeps, or contradicts itself; every export and erasure fails until it is fixed.', [
             'module' => $module,
-            'reason' => 'hook',
+            'reason' => $reason,
         ]);
+    }
+
+    public function markUndeclared(string $module): void
+    {
+        $this->undeclared[$module] = true;
+    }
+
+    public function undeclaredModules(): array
+    {
+        $names = array_map(strval(...), array_keys($this->undeclared));
+        sort($names, SORT_STRING);
+
+        return $names;
     }
 
     public function unregisterModule(string $module): void
     {
-        unset($this->unreadable[$module]);
+        unset($this->unreadable[$module], $this->undeclared[$module]);
         $this->classes = array_filter(
             $this->classes,
             static fn (?string $owner): bool => $owner !== $module,
