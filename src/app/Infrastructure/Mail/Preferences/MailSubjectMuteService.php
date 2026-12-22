@@ -62,8 +62,8 @@ final readonly class MailSubjectMuteService implements MailSubjectMuteServiceInt
     public function forgetSubject(string $type, string $id): void
     {
         $this->mutes->forgetSubject($type, $id);
-        // The lines kept for the daily digest would lead nowhere (core#681). Before the notices, the
-        // order of an erasure (NoticesNamingPeople), so the two never wait for each other
+        // The lines kept for the daily digest would lead nowhere (core#681). Before the notices,
+        // the order NoticesNamingPeople follows too, so the two seldom wait for each other
         $this->digestItems->deleteForSubject($type, $id);
         // Nor would its notices in the notification centre (core#491)
         $this->siteNotifications->deleteForSubject($type, $id);

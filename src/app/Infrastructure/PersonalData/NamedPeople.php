@@ -21,8 +21,9 @@ final class NamedPeople
     private const int CHUNK = 500;
 
     /**
-     * The valid ones. An absent account (a guest's) is left out, and the rest too, with a warning a day per notification and reason, which
-     * never says what they held: a mistake there costs neither the notice nor the mail.
+     * Only the valid references. A guest's absent account is left out in silence. An invalid one is
+     * left out with a warning, once a day per notification and reason, that never says what it held:
+     * a mistake there costs neither the notice nor the mail.
      *
      * @param  array<array-key, mixed>  $people  As a module gave them.
      * @return list<PersonReference>

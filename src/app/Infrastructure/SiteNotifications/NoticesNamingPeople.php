@@ -44,8 +44,8 @@ final readonly class NoticesNamingPeople implements NoticesNamingPeopleInterface
             return;
         }
 
-        // Lines first and notices after, as the erasure of an account does, so two at once never
-        // wait for each other
+        // Lines first and notices after, the same order in every call, so two at once seldom wait for
+        // each other. In each call only: another source may forget more lines later in one erasure
         DB::transaction(function () use ($records, $accounts): void {
             $this->digestItems->deleteNaming($records);
             array_walk($accounts, fn (string $accountId) => $this->digestItems->deleteForActor($accountId));
