@@ -8,8 +8,8 @@ use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
 use Illuminate\Console\Command;
 
 /**
- * Anonymizes the accounts whose grace period ended and reminds the administration of modules that
- * would keep their data (core#1057). Scheduled daily.
+ * Anonymizes the accounts whose grace period ended and reminds the administration of modules an
+ * erasure would not cover (core#1057). Scheduled daily.
  */
 final class CompleteAccountDeletionsCommand extends Command
 {
@@ -20,7 +20,7 @@ final class CompleteAccountDeletionsCommand extends Command
     public function handle(DueAccountDeletionsInterface $due): int
     {
         $sweep = $due->complete();
-        $reminded = $due->remindOfInactiveModules();
+        $reminded = $due->remindOfModulesLeftOut();
 
         $this->info('Completed: '.$sweep->completed.', failed: '.$sweep->failed.', reminded about: '.$reminded);
 

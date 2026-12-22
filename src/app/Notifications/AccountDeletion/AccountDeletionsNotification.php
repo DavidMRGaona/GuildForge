@@ -62,11 +62,13 @@ abstract class AccountDeletionsNotification extends Notification implements HasM
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject($this->text('subject'))
-            ->line($this->text('body'))
-            ->line($this->text('what_to_do'))
-            ->action(__($this->action()), url($this->path()));
+        $mail = (new MailMessage)->subject($this->text('subject'));
+
+        foreach ([...$this->facts(), ...$this->whatToDo()] as $line) {
+            $mail->line($line);
+        }
+
+        return $mail->action(__($this->action()), url($this->path()));
     }
 
     public function toSiteNotification(object $notifiable): SiteNotificationDTO
@@ -74,9 +76,29 @@ abstract class AccountDeletionsNotification extends Notification implements HasM
         return new SiteNotificationDTO(
             title: $this->text('subject'),
             url: $this->path(),
-            body: $this->text('body'),
+            body: implode(' ', $this->facts()),
             icon: self::ICON,
         );
+    }
+
+    /**
+     * What happened, a line each: the mail and the bell say it.
+     *
+     * @return list<string>
+     */
+    protected function facts(): array
+    {
+        return [$this->text('body')];
+    }
+
+    /**
+     * How to put it right, a line each: only the mail has room for it.
+     *
+     * @return list<string>
+     */
+    protected function whatToDo(): array
+    {
+        return [$this->text('what_to_do')];
     }
 
     /** Translation key of the button's text */
@@ -90,7 +112,7 @@ abstract class AccountDeletionsNotification extends Notification implements HasM
         return ModulesPage::getUrl(isAbsolute: false);
     }
 
-    private function text(string $line): string
+    protected function text(string $line): string
     {
         return trans_choice('account_deletion.notices.'.$this->type().'.'.$line, $this->accounts(), ['count' => $this->accounts(), ...$this->values()]);
     }

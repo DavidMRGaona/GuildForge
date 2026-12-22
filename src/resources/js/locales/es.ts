@@ -1165,6 +1165,8 @@ export default {
                     until: 'Hasta el {date}, si se borrara hoy.',
                     inactiveModules:
                         'Estas partes de la web están apagadas ahora, y sus datos no se borrarían: {modules}. Avisaremos a la administración para que las encienda antes de que acabe el plazo.',
+                    undeclaredModules:
+                        'No podemos asegurar que se borren tus datos en estas partes de la web: {modules}. Avisaremos a la administración para que lo revise.',
                     confirmation:
                         'Entiendo que mi cuenta se desactiva ahora y que, si no cancelo la baja, mis datos se borrarán y no se podrán recuperar.',
                     submit: 'Darme de baja',

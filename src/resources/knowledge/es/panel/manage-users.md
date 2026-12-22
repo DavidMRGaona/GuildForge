@@ -86,7 +86,7 @@ No tienes que hacer nada: el sitio borra los datos solo cuando llega el día. Si
 
 Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, sin decir nunca de quién es la cuenta:
 
-- **Hay módulos desactivados**: conservarían los datos de esas cuentas. Actívalos antes de la fecha que dice el aviso. Una vez borrada una cuenta, no se puede repetir.
+- **Una baja dejaría datos en algunos módulos**: los que están desactivados conservarían los datos de esas cuentas, y los que no declaran qué datos guardan podrían conservar alguno. Activa o actualiza los que nombra el aviso antes de la fecha que dice. Una vez borrada una cuenta, no se puede repetir.
 - **Alguien no ha podido darse de baja**: un módulo falla y el sitio no puede decirle qué pasaría con sus datos. Puede que solo le pase a esa persona. El aviso dice qué revisar.
 - **Ahora nadie puede darse de baja**: no se pueden leer los plazos de la página **Privacidad**.
 - **No se ha podido completar una baja**: el aviso dice qué falla. La cuenta sigue desactivada y el sitio lo vuelve a intentar cada día.

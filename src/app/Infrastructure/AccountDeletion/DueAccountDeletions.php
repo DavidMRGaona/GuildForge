@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Infrastructure\AccountDeletion;
 
 use App\Application\AccountDeletion\DTOs\AccountDeletionSweepDTO;
+use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
 use App\Application\Modules\Services\InactiveModulesInterface;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\AccountDeletion\AccountDeletionRules;
@@ -29,6 +31,7 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
     public function __construct(
         private UserServiceInterface $users,
         private InactiveModulesInterface $inactiveModules,
+        private PersonalDataSourceRegistryInterface $sources,
         private AccountDeletionNotices $notices,
         private TimezoneServiceInterface $timezone,
     ) {}
@@ -39,7 +42,7 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
         $failed = 0;
         $left = 0;
         $sources = [];
-        $modules = [];
+        $modules = new ModulesLeftOutDTO;
 
         $due = AccountDeletionModel::query()
             ->where('due_at', '<=', $this->timezone->toStorage(Carbon::now()))
@@ -49,7 +52,7 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
 
         foreach ($due as $deletion) {
             $context = ['user_id' => $deletion->user_id, 'reason' => $deletion->reason->value];
-            /** @var list<string>|null $leftOut null while it was not anonymized */
+            /** @var ModulesLeftOutDTO|null $leftOut null while it was not anonymized */
             $leftOut = null;
 
             try {
@@ -74,34 +77,39 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
                 Log::error('An account was deleted, but something that follows it failed.', [...$context, 'exception' => $exception::class]);
             }
 
-            if ($leftOut === null) {
+            if (! $leftOut instanceof ModulesLeftOutDTO) {
                 continue;
             }
 
             $completed++;
-            $left += $leftOut === [] ? 0 : 1;
-            $modules = [...$modules, ...$leftOut];
-            Log::info('Account deletion completed', [...$context, 'inactive_modules' => $leftOut]);
+            $left += $leftOut->isEmpty() ? 0 : 1;
+            $modules = $modules->with($leftOut);
+            Log::info('Account deletion completed', [
+                ...$context,
+                'inactive_modules' => $leftOut->inactive,
+                'undeclared_modules' => $leftOut->undeclared,
+            ]);
         }
 
         $sources = array_values(array_unique($sources));
-        $modules = array_values(array_unique($modules));
 
         if ($failed > 0) {
             $this->notices->failed($failed, $sources);
         }
 
         if ($left > 0) {
-            $this->notices->modulesKeptTheirData($left, $modules);
+            $this->notices->modulesWereLeftOut($left, $modules);
         }
 
         return new AccountDeletionSweepDTO($completed, $failed, $sources, $modules);
     }
 
-    public function remindOfInactiveModules(): int
+    public function remindOfModulesLeftOut(): int
     {
         try {
-            $modules = $this->inactiveModules->names();
+            $inactive = $this->inactiveModules->names();
+            // As the reader names them: one turned off while still loaded is inactive, not undeclared
+            $modules = new ModulesLeftOutDTO($inactive, array_values(array_diff($this->sources->undeclaredModules(), $inactive)));
         } catch (Throwable $exception) {
             // The erasure itself fails while they cannot be read, and says so
             Log::warning('The installed modules could not be read; nobody was reminded of account deletions.', ['exception' => $exception::class]);
@@ -109,7 +117,7 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
             return 0;
         }
 
-        if ($modules === []) {
+        if ($modules->isEmpty()) {
             return 0;
         }
 
@@ -128,7 +136,7 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
         }
 
         // Marked only once sent: one that failed is tried again on the next run
-        if (! $this->notices->modulesWouldKeepTheirData($soon->count(), $modules, $first->due_at)) {
+        if (! $this->notices->modulesWouldBeLeftOut($soon->count(), $modules, $first->due_at)) {
             return 0;
         }
 
@@ -139,11 +147,9 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
 
     /**
      * Under the account's lock: null when there is nothing to anonymize any more, otherwise the
-     * modules that kept their data.
-     *
-     * @return list<string>|null
+     * modules that did not follow.
      */
-    private function anonymize(string $deletionId, string $userId): ?array
+    private function anonymize(string $deletionId, string $userId): ?ModulesLeftOutDTO
     {
         AccountRowLock::hold($userId);
         $user = UserModel::query()->withTrashed()->find($userId);
@@ -160,7 +166,9 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
             return null;
         }
 
-        return $this->users->anonymize($userId)->inactiveModules;
+        $result = $this->users->anonymize($userId);
+
+        return new ModulesLeftOutDTO($result->inactiveModules, $result->undeclaredModules);
     }
 
     private function isAnonymized(string $userId): bool

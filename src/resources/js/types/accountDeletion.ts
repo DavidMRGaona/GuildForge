@@ -13,6 +13,8 @@ export interface AccountDeletionPreview {
     retained: RetainedData[];
     /** Installed modules not running now: their data would stay. */
     inactiveModules: string[];
+    /** Running modules that do not say what they keep: some of their data may stay. */
+    undeclaredModules: string[];
 }
 
 export interface AccountDeletionResult {

@@ -17,7 +17,7 @@ Si lo que quieres es recibir menos correos, no hace falta que te des de baja: el
 1. Pulsa tu nombre en la cabecera y elige **Ajustes de la cuenta**.
 2. Abre la pestaña **Seguridad**.
 3. Al final, en **Darme de baja**, pulsa el botón **Darme de baja**.
-4. Lee qué va a pasar: hasta cuándo puedes cancelarla y si la ley obliga a conservar algo.
+4. Lee qué va a pasar: hasta cuándo puedes cancelarla, si la ley obliga a conservar algo y si hay partes de la web donde podrían quedar datos tuyos.
 5. Escribe tu contraseña y, si tienes el doble factor activado, un código de tu app o de recuperación.
 6. Marca la casilla y pulsa **Darme de baja**.
 

@@ -6,6 +6,7 @@ namespace Tests\Feature\Http\Controllers\Auth;
 
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\TwoFactor\Services\TwoFactorServiceInterface;
@@ -72,6 +73,7 @@ final class AccountDeletionControllerTest extends TestCase
     {
         $this->offerPersonalData(new FakePersonalDataSource('members.register', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(Carbon::parse('2033-01-15'), 'Lo pide la ley'), label: 'Libro de socios'));
         ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'display_name' => 'Encuestas', 'installed_at' => now()]);
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
         $user = UserModel::factory()->create();
 
         $response = $this->actingAs($user)->postJson(route('profile.deletion.preview'))->assertOk();
@@ -80,6 +82,7 @@ final class AccountDeletionControllerTest extends TestCase
             'dueAt' => Carbon::createFromTimestamp(self::NOW)->addDays(14)->setTimezone(config('app.display_timezone'))->toIso8601String(),
             'retained' => [['label' => 'Libro de socios', 'until' => '2033-01-15', 'reason' => 'Lo pide la ley']],
             'inactiveModules' => ['Encuestas'],
+            'undeclaredModules' => ['inventory'],
         ]);
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->assertNotSoftDeleted($user);

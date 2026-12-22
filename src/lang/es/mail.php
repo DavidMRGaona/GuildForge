@@ -56,7 +56,7 @@ return [
             ],
             'account_deletions' => [
                 'label' => 'Bajas de cuentas',
-                'description' => 'Aviso cuando una baja no se puede pedir o completar, o dejaría datos en módulos desactivados. Nunca dice de quién es la cuenta.',
+                'description' => 'Aviso cuando una baja no se puede pedir o completar, o podría dejar datos en algún módulo. Nunca dice de quién es la cuenta.',
             ],
             'event_changes' => [
                 'label' => 'Cambios en eventos a los que vas',

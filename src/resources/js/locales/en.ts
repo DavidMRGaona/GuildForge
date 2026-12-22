@@ -1164,6 +1164,8 @@ export default {
                     until: 'Until {date}, if it were erased today.',
                     inactiveModules:
                         'These parts of the site are off now, and their data would not be erased: {modules}. We will ask the administration to turn them on before the time is up.',
+                    undeclaredModules:
+                        'We cannot be sure that your data is erased in these parts of the site: {modules}. We will ask the administration to check them.',
                     confirmation:
                         'I understand that my account is deactivated now and that, unless I keep it, my data will be erased and cannot be recovered.',
                     submit: 'Delete my account',

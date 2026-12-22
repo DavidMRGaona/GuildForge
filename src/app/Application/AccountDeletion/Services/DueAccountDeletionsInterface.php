@@ -17,9 +17,9 @@ interface DueAccountDeletionsInterface
     public function complete(): AccountDeletionSweepDTO;
 
     /**
-     * Reminds the administration, once per account, of the installed modules not running whose data
+     * Reminds the administration, once per account, of the modules an erasure would not cover, whose data
      * would stay when accounts due soon are anonymized. Returns how many accounts it was about; none
      * when it could not be sent, which is tried again on the next run.
      */
-    public function remindOfInactiveModules(): int;
+    public function remindOfModulesLeftOut(): int;
 }

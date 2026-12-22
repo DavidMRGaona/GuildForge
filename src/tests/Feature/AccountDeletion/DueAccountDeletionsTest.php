@@ -8,14 +8,15 @@ use App\Application\AccountDeletion\DTOs\AccountDeletionDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use App\Notifications\AccountDeletion\DeletionsFailedNotification;
-use App\Notifications\AccountDeletion\InactiveModulesNotification;
 use App\Notifications\AccountDeletion\ModulesLeftOutNotification;
+use App\Notifications\AccountDeletion\ModulesToBeLeftOutNotification;
 use ArrayObject;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -73,7 +74,7 @@ final class DueAccountDeletionsTest extends TestCase
         $this->assertDatabaseMissing('account_deletions', ['user_id' => $due->id]);
         $this->assertDatabaseHas('account_deletions', ['user_id' => $waiting->id]);
         $log->shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $message === 'Account deletion completed'
-            && $context === ['user_id' => (string) $due->id, 'reason' => 'self', 'inactive_modules' => []])->once();
+            && $context === ['user_id' => (string) $due->id, 'reason' => 'self', 'inactive_modules' => [], 'undeclared_modules' => []])->once();
         Notification::assertNotSentTo($this->admin, DeletionsFailedNotification::class);
     }
 
@@ -150,17 +151,21 @@ final class DueAccountDeletionsTest extends TestCase
         $this->leave(UserModel::factory()->create());
         $this->leave(UserModel::factory()->create());
         $this->withInactiveModules(['surveys']);
+        // Turned off while this process still has it loaded: it is one or the other, never both
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('surveys');
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
 
         Carbon::setTestNow('2027-01-01 10:00:00');
-        $this->assertSame(0, $this->due()->remindOfInactiveModules(), 'More than three days left.');
+        $this->assertSame(0, $this->due()->remindOfModulesLeftOut(), 'More than three days left.');
 
         Carbon::setTestNow('2027-01-02 11:00:00');
         $this->artisanCommand('accounts:complete-deletions')->assertSuccessful();
-        Notification::assertSentTo($this->admin, InactiveModulesNotification::class, static fn (InactiveModulesNotification $notice): bool => $notice->accounts === 2 && $notice->modules === ['surveys']);
+        Notification::assertSentTo($this->admin, ModulesToBeLeftOutNotification::class, static fn (ModulesToBeLeftOutNotification $notice): bool => $notice->accounts === 2
+            && $notice->inactiveModules === ['surveys'] && $notice->undeclaredModules === ['inventory']);
 
         Carbon::setTestNow('2027-01-03 11:00:00');
-        $this->assertSame(0, $this->due()->remindOfInactiveModules());
-        Notification::assertSentToTimes($this->admin, InactiveModulesNotification::class, 1);
+        $this->assertSame(0, $this->due()->remindOfModulesLeftOut());
+        Notification::assertSentToTimes($this->admin, ModulesToBeLeftOutNotification::class, 1);
     }
 
     public function test_a_reminder_that_was_not_sent_is_tried_again(): void
@@ -170,13 +175,25 @@ final class DueAccountDeletionsTest extends TestCase
         Carbon::setTestNow('2027-01-03 11:00:00');
         Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('queue down'));
 
-        $this->assertSame(0, $this->due()->remindOfInactiveModules());
+        $this->assertSame(0, $this->due()->remindOfModulesLeftOut());
         $this->assertDatabaseHas('account_deletions', ['modules_reminded_at' => null]);
 
         Notification::fake();
-        $this->assertSame(1, $this->due()->remindOfInactiveModules());
-        Notification::assertSentTo($this->admin, InactiveModulesNotification::class);
+        $this->assertSame(1, $this->due()->remindOfModulesLeftOut());
+        Notification::assertSentTo($this->admin, ModulesToBeLeftOutNotification::class);
         $this->assertDatabaseMissing('account_deletions', ['modules_reminded_at' => null]);
+    }
+
+    public function test_a_module_that_only_does_not_say_what_it_keeps_is_reminded_of_too(): void
+    {
+        $this->leave(UserModel::factory()->create());
+        $this->withInactiveModules([]);
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
+        Carbon::setTestNow('2027-01-03 11:00:00');
+
+        $this->assertSame(1, $this->due()->remindOfModulesLeftOut());
+        Notification::assertSentTo($this->admin, ModulesToBeLeftOutNotification::class, static fn (ModulesToBeLeftOutNotification $notice): bool => $notice->inactiveModules === []
+            && $notice->undeclaredModules === ['inventory']);
     }
 
     public function test_nobody_is_reminded_when_every_module_runs(): void
@@ -185,7 +202,7 @@ final class DueAccountDeletionsTest extends TestCase
         $this->withInactiveModules([]);
         Carbon::setTestNow('2027-01-04');
 
-        $this->assertSame(0, $this->due()->remindOfInactiveModules());
+        $this->assertSame(0, $this->due()->remindOfModulesLeftOut());
         $this->assertDatabaseHas('account_deletions', ['modules_reminded_at' => null]);
     }
 
@@ -193,14 +210,17 @@ final class DueAccountDeletionsTest extends TestCase
     {
         $user = UserModel::factory()->create();
         $this->leave($user);
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
         $this->withInactiveModules(['surveys']);
         Carbon::setTestNow('2027-01-06');
 
         $sweep = $this->due()->complete();
 
         $this->assertSame(1, $sweep->completed, 'Warned, never blocked.');
-        $this->assertSame(['surveys'], $sweep->inactiveModules);
-        Notification::assertSentTo($this->admin, ModulesLeftOutNotification::class, static fn (ModulesLeftOutNotification $notice): bool => $notice->accounts === 1 && $notice->modules === ['surveys']);
+        $this->assertSame(['surveys'], $sweep->modulesLeftOut->inactive);
+        $this->assertSame(['inventory'], $sweep->modulesLeftOut->undeclared);
+        Notification::assertSentTo($this->admin, ModulesLeftOutNotification::class, static fn (ModulesLeftOutNotification $notice): bool => $notice->accounts === 1
+            && $notice->inactiveModules === ['surveys'] && $notice->undeclaredModules === ['inventory']);
     }
 
     private function leave(UserModel $user): AccountDeletionDTO

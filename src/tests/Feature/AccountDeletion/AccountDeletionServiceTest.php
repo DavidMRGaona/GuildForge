@@ -6,6 +6,7 @@ namespace Tests\Feature\AccountDeletion;
 
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
@@ -19,7 +20,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
 use App\Notifications\AccountDeletion\DeletionsBlockedNotification;
-use App\Notifications\AccountDeletion\InactiveModulesNotification;
+use App\Notifications\AccountDeletion\ModulesToBeLeftOutNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,7 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\OffersPersonalDataSources;
@@ -325,6 +327,7 @@ final class AccountDeletionServiceTest extends TestCase
             new FakePersonalDataSource('members.register', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(now()->addYears(6), 'La ley obliga'), label: 'Libro de socios'),
             new FakePersonalDataSource('forum.posts'),
         );
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
         $this->withInactiveModules(['surveys']);
         $user = UserModel::factory()->create();
 
@@ -333,6 +336,7 @@ final class AccountDeletionServiceTest extends TestCase
         $this->assertSame('2027-01-05', $preview->dueAt->format('Y-m-d'));
         $this->assertSame(['Libro de socios'], array_map(static fn ($source): string => $source->label, $preview->retainedByLaw));
         $this->assertSame(['surveys'], $preview->inactiveModules);
+        $this->assertSame(['inventory'], $preview->undeclaredModules);
         $this->assertNotSoftDeleted($user);
         $this->assertDatabaseCount('account_deletions', 0);
     }
@@ -346,8 +350,57 @@ final class AccountDeletionServiceTest extends TestCase
 
         $this->service()->request((string) $member->id, AccountDeletionReason::OwnRequest);
 
-        Notification::assertSentTo($admin, InactiveModulesNotification::class, static fn (InactiveModulesNotification $notice): bool => $notice->modules === ['surveys'] && $notice->accounts === 1);
-        Notification::assertNotSentTo($member, InactiveModulesNotification::class);
+        Notification::assertSentTo($admin, ModulesToBeLeftOutNotification::class, static fn (ModulesToBeLeftOutNotification $notice): bool => $notice->inactiveModules === ['surveys']
+            && $notice->undeclaredModules === [] && $notice->accounts === 1);
+        Notification::assertNotSentTo($member, ModulesToBeLeftOutNotification::class);
+    }
+
+    public function test_the_administration_is_told_of_modules_that_do_not_say_what_they_keep(): void
+    {
+        Notification::fake();
+        $admin = UserModel::factory()->admin()->create();
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
+
+        $this->service()->request((string) UserModel::factory()->create()->id, AccountDeletionReason::OwnRequest);
+
+        Notification::assertSentTo($admin, ModulesToBeLeftOutNotification::class, static fn (ModulesToBeLeftOutNotification $notice): bool => $notice->inactiveModules === []
+            && $notice->undeclaredModules === ['inventory']);
+    }
+
+    /**
+     * @param  list<string>  $inactive
+     * @param  list<string>  $undeclared
+     * @param  list<string>  $expected
+     */
+    #[DataProvider('modulesLeftOut')]
+    public function test_the_notice_has_a_line_for_each_kind_of_module(array $inactive, array $undeclared, array $expected): void
+    {
+        app()->setLocale('es');
+        $notice = new ModulesToBeLeftOutNotification(1, $inactive, $undeclared, '2027-01-05T10:00:00+01:00');
+        $admin = UserModel::factory()->admin()->create();
+
+        $this->assertSame([
+            'Hay una cuenta pendiente de borrar el 05/01/2027.',
+            ...$expected,
+            'Una vez borrada una cuenta, no se puede repetir.',
+        ], $notice->toMail($admin)->introLines);
+        // The bell says what happens; what to do has room in the mail only
+        $this->assertStringNotContainsString('Una vez borrada', (string) $notice->toSiteNotification($admin)->body);
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, list<string>, list<string>}>
+     */
+    public static function modulesLeftOut(): iterable
+    {
+        $off = 'Estos módulos están instalados, pero no funcionan ahora, y conservarían sus datos: Encuestas.';
+        $turnOn = 'Activa antes de esa fecha los que no funcionan.';
+        $silent = 'Estos módulos no declaran qué datos personales guardan y podrían conservar alguno: Inventario, Foro.';
+        $update = 'Actualiza los que no declaran sus datos, si hay una versión que lo haga, o revísalos a mano.';
+
+        yield 'not running' => [['Encuestas'], [], [$off, $turnOn]];
+        yield 'not declared' => [[], ['Inventario', 'Foro'], [$silent, $update]];
+        yield 'both' => [['Encuestas'], ['Inventario', 'Foro'], [$off, $silent, $turnOn, $update]];
     }
 
     public function test_the_modules_notice_counts_only_those_still_to_come(): void
@@ -361,7 +414,7 @@ final class AccountDeletionServiceTest extends TestCase
 
         $deletion = $this->service()->request((string) UserModel::factory()->create()->id, AccountDeletionReason::OwnRequest)->deletion;
 
-        Notification::assertSentTo($admin, InactiveModulesNotification::class, static fn (InactiveModulesNotification $notice): bool => $notice->accounts === 1
+        Notification::assertSentTo($admin, ModulesToBeLeftOutNotification::class, static fn (ModulesToBeLeftOutNotification $notice): bool => $notice->accounts === 1
             && Carbon::parse($notice->firstDue)->equalTo($deletion->dueAt));
     }
 
@@ -375,7 +428,7 @@ final class AccountDeletionServiceTest extends TestCase
         $this->service()->request((string) $user->id, AccountDeletionReason::Inactivity);
 
         Notification::assertSentTo($user, AccountDeletionRequestedNotification::class);
-        Notification::assertSentTimes(InactiveModulesNotification::class, 0);
+        Notification::assertSentTimes(ModulesToBeLeftOutNotification::class, 0);
     }
 
     public function test_an_earlier_request_left_behind_stops_nothing_and_erases_nobody(): void

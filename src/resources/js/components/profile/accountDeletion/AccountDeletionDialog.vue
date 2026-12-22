@@ -313,6 +313,18 @@ const inputClasses =
                         }}
                     </p>
 
+                    <p
+                        v-if="preview.undeclaredModules.length > 0"
+                        class="rounded-md bg-warning-light p-3 text-sm text-base-primary"
+                        data-testid="account-deletion-undeclared-modules"
+                    >
+                        {{
+                            t('auth.profile.deletion.dialog.undeclaredModules', {
+                                modules: preview.undeclaredModules.join(', '),
+                            })
+                        }}
+                    </p>
+
                     <div>
                         <label
                             :for="`${id}-password`"

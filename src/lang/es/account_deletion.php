@@ -30,15 +30,22 @@ return [
     'notices' => [
         'action' => 'Ir a los módulos',
         'privacy_action' => 'Ir a Privacidad',
-        'inactive_modules' => [
-            'subject' => '{1} Una baja pendiente dejaría datos en módulos desactivados|[2,*] :count bajas pendientes dejarían datos en módulos desactivados',
-            'body' => '{1} Hay una cuenta pendiente de borrar el :date. Estos módulos están instalados, pero no funcionan ahora, y conservarían sus datos: :modules.|[2,*] Hay :count cuentas pendientes de borrar, la primera el :date. Estos módulos están instalados, pero no funcionan ahora, y conservarían sus datos: :modules.',
-            'what_to_do' => 'Actívalos antes de esa fecha para que se borre todo. Una vez borrada una cuenta, no se puede repetir.',
+        'modules_to_be_left_out' => [
+            'subject' => '{1} Una baja pendiente dejaría datos en algunos módulos|[2,*] :count bajas pendientes dejarían datos en algunos módulos',
+            'body' => '{1} Hay una cuenta pendiente de borrar el :date.|[2,*] Hay :count cuentas pendientes de borrar, la primera el :date.',
+            'inactive' => 'Estos módulos están instalados, pero no funcionan ahora, y conservarían sus datos: :inactive.',
+            'undeclared' => 'Estos módulos no declaran qué datos personales guardan y podrían conservar alguno: :undeclared.',
+            'inactive_what_to_do' => 'Activa antes de esa fecha los que no funcionan.',
+            'undeclared_what_to_do' => 'Actualiza los que no declaran sus datos, si hay una versión que lo haga, o revísalos a mano.',
+            'once' => 'Una vez borrada una cuenta, no se puede repetir.',
         ],
         'modules_left_out' => [
-            'subject' => '{1} Se ha borrado una cuenta, pero quedan datos en módulos desactivados|[2,*] Se han borrado :count cuentas, pero quedan datos en módulos desactivados',
-            'body' => '{1} Ha terminado el plazo de una baja y se han borrado sus datos, salvo los de estos módulos, que no funcionan ahora: :modules.|[2,*] Ha terminado el plazo de :count bajas y se han borrado sus datos, salvo los de estos módulos, que no funcionan ahora: :modules.',
-            'what_to_do' => 'Si no vas a volver a usarlos, desinstálalos borrando sus datos.',
+            'subject' => '{1} Se ha borrado una cuenta, pero pueden quedar datos en algunos módulos|[2,*] Se han borrado :count cuentas, pero pueden quedar datos en algunos módulos',
+            'body' => '{1} Ha terminado el plazo de una baja y se han borrado sus datos, salvo en algunos módulos.|[2,*] Ha terminado el plazo de :count bajas y se han borrado sus datos, salvo en algunos módulos.',
+            'inactive' => 'Estos no funcionan ahora y conservan los suyos: :inactive.',
+            'undeclared' => 'Estos no declaran qué datos personales guardan y pueden conservar alguno: :undeclared.',
+            'inactive_what_to_do' => 'Si no vas a volver a usar los que no funcionan, desinstálalos borrando sus datos.',
+            'undeclared_what_to_do' => 'Revisa a mano los que no declaran sus datos.',
         ],
         'blocked_sources' => [
             'subject' => 'Alguien no ha podido darse de baja',

@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AccountDeletion;
 
+use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Infrastructure\Authorization\Services\PermissionHolderFinder;
 use App\Infrastructure\PersonalData\ModuleLabels;
 use App\Notifications\AccountDeletion\AccountDeletionsNotification;
 use App\Notifications\AccountDeletion\DeletionsBlockedNotification;
 use App\Notifications\AccountDeletion\DeletionsFailedNotification;
-use App\Notifications\AccountDeletion\InactiveModulesNotification;
 use App\Notifications\AccountDeletion\ModulesLeftOutNotification;
+use App\Notifications\AccountDeletion\ModulesToBeLeftOutNotification;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Cache\Repository as Cache;
@@ -38,20 +39,25 @@ final readonly class AccountDeletionNotices
     ) {}
 
     /**
-     * @param  list<string>  $modules
      * @return bool whether somebody was told
      */
-    public function modulesWouldKeepTheirData(int $accounts, array $modules, DateTimeInterface $firstDue): bool
+    public function modulesWouldBeLeftOut(int $accounts, ModulesLeftOutDTO $modules, DateTimeInterface $firstDue): bool
     {
-        return $this->tell(fn (): InactiveModulesNotification => new InactiveModulesNotification($accounts, $this->labels->of($modules), (string) $this->timezone->iso($firstDue)));
+        return $this->tell(fn (): ModulesToBeLeftOutNotification => new ModulesToBeLeftOutNotification(
+            $accounts,
+            $this->labels->of($modules->inactive),
+            $this->labels->of($modules->undeclared),
+            (string) $this->timezone->iso($firstDue),
+        ));
     }
 
-    /**
-     * @param  list<string>  $modules
-     */
-    public function modulesKeptTheirData(int $accounts, array $modules): void
+    public function modulesWereLeftOut(int $accounts, ModulesLeftOutDTO $modules): void
     {
-        $this->tell(fn (): ModulesLeftOutNotification => new ModulesLeftOutNotification($accounts, $this->labels->of($modules)));
+        $this->tell(fn (): ModulesLeftOutNotification => new ModulesLeftOutNotification(
+            $accounts,
+            $this->labels->of($modules->inactive),
+            $this->labels->of($modules->undeclared),
+        ));
     }
 
     /**

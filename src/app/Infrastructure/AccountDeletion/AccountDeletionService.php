@@ -6,6 +6,7 @@ namespace App\Infrastructure\AccountDeletion;
 
 use App\Application\AccountDeletion\DTOs\AccountDeletionDTO;
 use App\Application\AccountDeletion\DTOs\AccountDeletionPreviewDTO;
+use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\AccountDeletion\DTOs\RequestedAccountDeletionDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
@@ -85,7 +86,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
             throw AccountDeletionRefusedException::because(AccountDeletionRefusal::PersonalDataUnavailable);
         }
 
-        return new AccountDeletionPreviewDTO($dueAt, $erasure->retainedByLaw(), $erasure->inactiveModules);
+        return new AccountDeletionPreviewDTO($dueAt, $erasure->retainedByLaw(), $erasure->inactiveModules, $erasure->undeclaredModules);
     }
 
     public function request(string $userId, AccountDeletionReason $reason): RequestedAccountDeletionDTO
@@ -104,7 +105,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
                 // order, and one that fails would leave its owner without the link to come back
                 DB::afterCommit(function () use ($user, $preview, &$deletion, &$mailed): void {
                     if ($deletion instanceof AccountDeletionDTO) {
-                        $mailed = $this->announce($user, $deletion, $preview->inactiveModules);
+                        $mailed = $this->announce($user, $deletion, new ModulesLeftOutDTO($preview->inactiveModules, $preview->undeclaredModules));
                     }
                 });
 
@@ -229,10 +230,8 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
     /**
      * The account is already deactivated: whatever fails here is logged and undoes nothing. Whether
      * its owner was mailed.
-     *
-     * @param  list<string>  $inactiveModules
      */
-    private function announce(UserModel $user, AccountDeletionDTO $deletion, array $inactiveModules): bool
+    private function announce(UserModel $user, AccountDeletionDTO $deletion, ModulesLeftOutDTO $modules): bool
     {
         Log::info('Account deletion requested', ['user_id' => $deletion->userId, 'reason' => $deletion->reason->value]);
         $mailed = true;
@@ -253,26 +252,23 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         }
 
         // Accounts leaving for lack of use come in batches: the daily run tells of them together
-        if ($deletion->reason === AccountDeletionReason::OwnRequest && $inactiveModules !== []) {
-            $this->tellOfInactiveModules($deletion, $inactiveModules);
+        if ($deletion->reason === AccountDeletionReason::OwnRequest && ! $modules->isEmpty()) {
+            $this->tellOfModulesLeftOut($deletion, $modules);
         }
 
         return $mailed;
     }
 
-    /**
-     * @param  list<string>  $modules
-     */
-    private function tellOfInactiveModules(AccountDeletionDTO $deletion, array $modules): void
+    private function tellOfModulesLeftOut(AccountDeletionDTO $deletion, ModulesLeftOutDTO $modules): void
     {
         try {
             // Those past their day failed, and the daily run says so: this is about the ones still to come
             $pending = AccountDeletionModel::query()->where('due_at', '>', $this->timezone->toStorage(Carbon::now()));
             $firstDue = (clone $pending)->orderBy('due_at')->first()?->due_at->toImmutable() ?? $deletion->dueAt;
 
-            $this->notices->modulesWouldKeepTheirData($pending->count(), $modules, $firstDue);
+            $this->notices->modulesWouldBeLeftOut($pending->count(), $modules, $firstDue);
         } catch (Throwable $exception) {
-            Log::warning('The administration could not be told of modules that would keep the data of an account.', ['exception' => $exception::class]);
+            Log::warning('The administration could not be told of modules an account deletion would not cover.', ['exception' => $exception::class]);
         }
     }
 

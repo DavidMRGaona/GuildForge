@@ -19,6 +19,7 @@ const PREVIEW = {
     dueAt: '2027-01-05T10:00:00+01:00',
     retained: [{ label: 'Libro de socios', until: '2033-01-15', reason: 'Lo pide la ley' }],
     inactiveModules: ['Encuestas'],
+    undeclaredModules: ['Inventario'],
 };
 
 function answer(body: unknown, status = 200): Response {
@@ -81,16 +82,26 @@ describe('AccountDeletionDialog', () => {
         expect(wrapper.get('[data-testid="account-deletion-modules"]').text()).toContain(
             'Encuestas'
         );
+        const undeclared = wrapper
+            .get('[data-testid="account-deletion-undeclared-modules"]')
+            .text();
+        expect(undeclared).toContain('No podemos asegurar que se borren tus datos');
+        expect(undeclared).toContain('Inventario');
         expect(wrapper.find('input[autocomplete="one-time-code"]').exists()).toBe(false);
     });
 
     it('leaves out what does not apply', async () => {
-        fetchMock.mockResolvedValueOnce(answer({ ...PREVIEW, retained: [], inactiveModules: [] }));
+        fetchMock.mockResolvedValueOnce(
+            answer({ ...PREVIEW, retained: [], inactiveModules: [], undeclaredModules: [] })
+        );
 
         const wrapper = await openDialog();
 
         expect(wrapper.find('[data-testid="account-deletion-retained"]').exists()).toBe(false);
         expect(wrapper.find('[data-testid="account-deletion-modules"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="account-deletion-undeclared-modules"]').exists()).toBe(
+            false
+        );
     });
 
     it('only shows why when it is refused', async () => {

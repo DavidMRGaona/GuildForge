@@ -5,31 +5,13 @@ declare(strict_types=1);
 namespace App\Notifications\AccountDeletion;
 
 /**
- * Accounts were anonymized while installed modules were not running (core#1057): those modules still
- * keep their data.
+ * Accounts were anonymized and some modules did not follow (core#1057): those modules keep their data, or
+ * may keep some.
  */
-final class ModulesLeftOutNotification extends AccountDeletionsNotification
+final class ModulesLeftOutNotification extends UncoveredModulesNotification
 {
-    /**
-     * @param  list<string>  $modules  as the panel names them
-     */
-    public function __construct(
-        public readonly int $accounts,
-        public readonly array $modules,
-    ) {}
-
     protected function type(): string
     {
         return 'modules_left_out';
-    }
-
-    protected function accounts(): int
-    {
-        return $this->accounts;
-    }
-
-    protected function values(): array
-    {
-        return ['modules' => implode(', ', $this->modules)];
     }
 }

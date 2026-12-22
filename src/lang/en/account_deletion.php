@@ -30,15 +30,22 @@ return [
     'notices' => [
         'action' => 'Go to the modules',
         'privacy_action' => 'Go to Privacy',
-        'inactive_modules' => [
-            'subject' => '{1} An account being deleted would leave data in modules that are off|[2,*] :count accounts being deleted would leave data in modules that are off',
-            'body' => '{1} One account will be erased on :date. These modules are installed but not running now, and would keep its data: :modules.|[2,*] :count accounts will be erased, the first one on :date. These modules are installed but not running now, and would keep their data: :modules.',
-            'what_to_do' => 'Turn them on before that date so that everything is erased. Once an account is erased, it cannot be done again.',
+        'modules_to_be_left_out' => [
+            'subject' => '{1} An account being deleted would leave data in some modules|[2,*] :count accounts being deleted would leave data in some modules',
+            'body' => '{1} One account will be erased on :date.|[2,*] :count accounts will be erased, the first one on :date.',
+            'inactive' => 'These modules are installed but not running now, and would keep their data: :inactive.',
+            'undeclared' => 'These modules do not say what personal data they keep, and might keep some: :undeclared.',
+            'inactive_what_to_do' => 'Turn on the ones not running before that date.',
+            'undeclared_what_to_do' => 'Update the ones that do not say what they keep, if there is a version that does, or check them by hand.',
+            'once' => 'Once an account is erased, it cannot be done again.',
         ],
         'modules_left_out' => [
-            'subject' => '{1} An account was erased, but data is left in modules that are off|[2,*] :count accounts were erased, but data is left in modules that are off',
-            'body' => '{1} The grace period of an account ended and its data was erased, except in these modules, which are not running now: :modules.|[2,*] The grace period of :count accounts ended and their data was erased, except in these modules, which are not running now: :modules.',
-            'what_to_do' => 'If you will not use them again, uninstall them and delete their data.',
+            'subject' => '{1} An account was erased, but some modules may still hold data|[2,*] :count accounts were erased, but some modules may still hold data',
+            'body' => '{1} The grace period of an account ended and its data was erased, except in some modules.|[2,*] The grace period of :count accounts ended and their data was erased, except in some modules.',
+            'inactive' => 'These are not running now and keep theirs: :inactive.',
+            'undeclared' => 'These do not say what personal data they keep, and may keep some: :undeclared.',
+            'inactive_what_to_do' => 'If you will not use the ones not running again, uninstall them and delete their data.',
+            'undeclared_what_to_do' => 'Check by hand the ones that do not say what they keep.',
         ],
         'blocked_sources' => [
             'subject' => 'Somebody could not delete their account',

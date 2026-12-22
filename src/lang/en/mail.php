@@ -56,7 +56,7 @@ return [
             ],
             'account_deletions' => [
                 'label' => 'Accounts being deleted',
-                'description' => 'Notice when an account deletion cannot be asked for or completed, or would leave data in modules that are off. It never says whose account it is.',
+                'description' => 'Notice when an account deletion cannot be asked for or completed, or might leave data in some module. It never says whose account it is.',
             ],
             'event_changes' => [
                 'label' => 'Changes to events you are going to',
