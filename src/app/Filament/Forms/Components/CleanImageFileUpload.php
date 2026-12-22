@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\Forms\Components;
 
+use App\Domain\Media\Exceptions\UploadedImageRefusedException;
 use App\Filament\Forms\ImageUploads;
 use Filament\Forms\Components\FileUpload;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Filament's FileUpload, whose `image()` names the formats the site can clean (core#968) instead of any
@@ -21,5 +23,18 @@ class CleanImageFileUpload extends FileUpload
         ImageUploads::images($this);
 
         return $this;
+    }
+
+    /**
+     * An image only storing it found out it could not be stored (core#1096) is told on the field, like any
+     * other the field's rules refuse.
+     */
+    public function saveUploadedFiles(): void
+    {
+        try {
+            parent::saveUploadedFiles();
+        } catch (UploadedImageRefusedException $refusal) {
+            throw ValidationException::withMessages([(string) $this->getStatePath() => $refusal->userMessage()]);
+        }
     }
 }

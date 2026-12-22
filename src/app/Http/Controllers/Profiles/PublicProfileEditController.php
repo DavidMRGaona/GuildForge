@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Profiles;
 use App\Application\Profiles\Services\ProfileEditorInterface;
 use App\Application\Profiles\Services\UserProfileServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Media\Exceptions\UploadedImageRefusedException;
 use App\Domain\Profiles\Exceptions\InvalidProfileHandleException;
 use App\Domain\Profiles\Exceptions\ProfileHandleChangeTooSoonException;
 use App\Domain\Profiles\Exceptions\ProfileHandleTakenException;
@@ -86,6 +87,8 @@ final class PublicProfileEditController extends Controller
     ): RedirectResponse {
         try {
             $profiles->replaceBanner($request->ownerId(), $request->banner());
+        } catch (UploadedImageRefusedException $refusal) {
+            throw ValidationException::withMessages(['banner' => $refusal->userMessage()]);
         } catch (Throwable $exception) {
             $log->error('[Profiles] A profile banner could not be stored.', [
                 'user_id' => $request->ownerId(),

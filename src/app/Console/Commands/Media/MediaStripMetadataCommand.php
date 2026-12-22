@@ -11,6 +11,7 @@ use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaOriginalsInterface;
 use App\Domain\Media\Exceptions\MediaCatalogUnavailableException;
 use App\Infrastructure\Images\ImageMetadataStripper;
+use App\Infrastructure\Images\UploadedImageCleaner;
 use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
@@ -24,7 +25,8 @@ use Throwable;
  * (core#962), the way every new upload is cleaned. Without --apply it only reports and writes
  * nothing down; with it, after a confirmation naming the cloud and the prefix, each file that had
  * something to remove is uploaded again at the same public id (same URLs), cut without encoding it
- * again unless it was stored turned.
+ * again unless it was stored turned or something in it is not understood (core#1096). A file that cannot be
+ * cleaned is counted as failed and left as it is.
  *
  * Nothing is uploaded unless the download is the original (its size is the one the listing gave
  * and it is an image this command cleans), the file still exists unchanged right before the upload
@@ -41,7 +43,7 @@ final class MediaStripMetadataCommand extends Command
     private const array RETRY_DELAYS = [2, 10];
 
     /** Bump to check every file again when the rules of what is removed change */
-    private const string CHECKED_KEY = 'media:strip-metadata:v2:';
+    private const string CHECKED_KEY = 'media:strip-metadata:v3:';
 
     protected $signature = 'media:strip-metadata
         {--apply : Upload the cleaned files (without it, only report)}
@@ -78,6 +80,7 @@ final class MediaStripMetadataCommand extends Command
         MediaFileIdResolverInterface $resolver,
         ImpersonationContextInterface $impersonation,
         ImageMetadataStripper $metadata,
+        UploadedImageCleaner $cleaner,
         CacheRepository $cache,
     ): int {
         // The console keeps one instance of the command: every run starts from zero
@@ -147,7 +150,7 @@ final class MediaStripMetadataCommand extends Command
             }
 
             $this->checked++;
-            $this->process($asset, $apply ? $key : null, $catalog, $originals, $metadata, $cache);
+            $this->process($asset, $apply ? $key : null, $catalog, $originals, $metadata, $cleaner, $cache);
 
             if ($pause > 0) {
                 Sleep::for($pause)->milliseconds();
@@ -168,6 +171,7 @@ final class MediaStripMetadataCommand extends Command
         MediaCatalogInterface $catalog,
         MediaOriginalsInterface $originals,
         ImageMetadataStripper $metadata,
+        UploadedImageCleaner $cleaner,
         CacheRepository $cache,
     ): void {
         try {
@@ -179,7 +183,7 @@ final class MediaStripMetadataCommand extends Command
                 throw new RuntimeException('The download is not the stored original');
             }
 
-            $cleaned = $metadata->clean($contents);
+            $cleaned = $cleaner->clean($contents);
         } catch (Throwable $e) {
             $this->recordFailure($asset, 'read', $e);
 

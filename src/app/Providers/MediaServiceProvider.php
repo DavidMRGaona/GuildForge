@@ -13,6 +13,7 @@ use App\Application\Media\Services\MediaIndexerInterface;
 use App\Application\Media\Services\MediaOriginalsInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Application\Media\Services\MediaUrlExtractorInterface;
+use App\Application\Media\Services\UploadedImageCheckInterface;
 use App\Application\PrivateFiles\Services\PrivateFileStoreInterface;
 use App\Domain\Knowledge\Enums\GuideSource;
 use App\Domain\Modules\Events\ModuleDisabled;
@@ -31,6 +32,7 @@ use App\Filament\Media\Sources\MailContentMediaSource;
 use App\Filament\Media\Sources\ProposalImageMediaSource;
 use App\Filament\Media\Sources\RichTextMediaSource;
 use App\Filament\Media\Sources\SiteSettingsMediaSource;
+use App\Infrastructure\Images\UploadedImageCleaner;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
 use App\Infrastructure\Media\Cloudinary\CloudinaryMediaCatalog;
 use App\Infrastructure\Media\Cloudinary\CloudinaryMediaOriginals;
@@ -77,6 +79,8 @@ final class MediaServiceProvider extends ServiceProvider
                 is_string($prefix = config('filesystems.disks.images.prefix')) ? $prefix : null,
             ),
         );
+        // What the image fields ask before saving (core#1096); not a singleton: it reads the optimization setting
+        $this->app->bind(UploadedImageCheckInterface::class, static fn (): UploadedImageCheckInterface => new UploadedImageCleaner);
         // The files a stored text names, for every source that reads rich text (core and modules)
         $this->app->bind(MediaUrlExtractorInterface::class, MediaUrlExtractor::class);
         // The Cloudinary client is built on first use: without valid settings it throws, and that must only
