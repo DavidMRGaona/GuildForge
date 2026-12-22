@@ -9,6 +9,7 @@ use App\Application\Payments\DTOs\PaymentDescriptionDTO;
 use App\Application\Payments\DTOs\PaymentDTO;
 use App\Application\Payments\Services\PaymentReaderInterface;
 use App\Application\Payments\Services\PaymentSourceRegistryInterface;
+use App\Domain\Payments\PaymentNotice;
 use App\Domain\Payments\ValueObjects\PaymentSourceType;
 use App\Domain\SiteBlocks\LinkTargetRule;
 use DateTimeImmutable;
@@ -34,6 +35,16 @@ use Throwable;
  *             return $this->paidFeeOf($this->member)->id;
  *         }
  *
+ *         protected function createRecordThatIsNoPayment(): string
+ *         {
+ *             return $this->unpaidFeeOf($this->member)->id;
+ *         }
+ *
+ *         protected function annulPayment(string $paymentId): void
+ *         {
+ *             $this->app->make(MembershipFeeServiceInterface::class)->delete($paymentId);
+ *         }
+ *
  *         protected function payerName(string $paymentId): string
  *         {
  *             return $this->member->name;
@@ -55,6 +66,8 @@ use Throwable;
  */
 trait PaymentSourceContractTests
 {
+    use FakesPaymentEvents;
+
     /** The source under test, built from the container as the core builds it */
     abstract protected function paymentSource(): PaymentSourceInterface;
 
@@ -63,6 +76,15 @@ trait PaymentSourceContractTests
 
     /** Creates a payment the source offers and returns its id */
     abstract protected function createPayment(): string;
+
+    /**
+     * Creates a record of the same kind the source must not offer, because nothing was paid (an unpaid
+     * fee, one of 0 €), and returns its id; null only when the module keeps nothing but payments
+     */
+    abstract protected function createRecordThatIsNoPayment(): ?string;
+
+    /** Annuls a payment through the module's own code, which has to announce it as withdrawn */
+    abstract protected function annulPayment(string $paymentId): void;
 
     /** The name describe() gives of who paid it, to somebody who may see it */
     abstract protected function payerName(string $paymentId): string;
@@ -112,6 +134,33 @@ trait PaymentSourceContractTests
         $this->assertNull($this->paymentSource()->payment($this->unknownPaymentId()));
     }
 
+    /** Offering it would enter in a book money nobody received */
+    public function test_payment_source_leaves_out_what_was_not_paid(): void
+    {
+        $id = $this->createRecordThatIsNoPayment();
+
+        if ($id === null) {
+            $this->addToAssertionCount(1);
+
+            return;
+        }
+
+        $this->assertNull($this->paymentSource()->payment($id), 'A record nobody paid is no payment.');
+        $this->assertArrayNotHasKey($id, $this->walkPaymentHistory('1970-01-01'), 'The history lists a record nobody paid.');
+    }
+
+    public function test_payment_annulled_is_announced_as_withdrawn_and_no_longer_offered(): void
+    {
+        $id = $this->createPayment();
+        $this->fakePaymentEvents();
+
+        $this->annulPayment($id);
+
+        $this->assertPaymentAnnounced($this->paymentSource()->type(), $id, PaymentNotice::Withdrawn);
+        $this->assertNull($this->paymentSource()->payment($id), 'A payment annulled is no payment.');
+        $this->assertArrayNotHasKey($id, $this->walkPaymentHistory('1970-01-01'), 'The history lists a payment annulled.');
+    }
+
     public function test_payment_keeps_the_contract_and_never_says_who_paid(): void
     {
         $id = $this->createPayment();
@@ -145,6 +194,23 @@ trait PaymentSourceContractTests
         foreach ($created as $id) {
             $this->assertArrayHasKey($id, $payments, "Payment '{$id}' exists but the history does not list it.");
         }
+    }
+
+    /** A cursor that is an offset would skip one: what is left moves up when a payment already read goes */
+    public function test_payment_history_skips_nothing_when_a_payment_already_read_goes(): void
+    {
+        $this->createPayment();
+        $this->createPayment();
+        $this->createPayment();
+        $expected = array_keys($this->walkPaymentHistory('1970-01-01'));
+
+        $first = $this->paymentSource()->history('1970-01-01', null, 1);
+        $this->assertCount(1, $first->payments, 'The first page of several payments holds one when one is asked for.');
+        $this->assertNotNull($first->nextCursor);
+        $this->annulPayment($first->payments[0]->id);
+
+        $rest = array_keys($this->walkPaymentHistory('1970-01-01', $first->nextCursor));
+        $this->assertSame(array_slice($expected, 1), $rest, 'The cursor must follow a payment, never be an offset.');
     }
 
     public function test_payment_history_starts_on_the_day_asked_for_included(): void
@@ -223,11 +289,10 @@ trait PaymentSourceContractTests
     /**
      * @return array<string, PaymentDTO> by payment id
      */
-    private function walkPaymentHistory(string $since): array
+    private function walkPaymentHistory(string $since, ?string $cursor = null): array
     {
         $source = $this->paymentSource();
         $payments = [];
-        $cursor = null;
         $pages = 0;
 
         do {

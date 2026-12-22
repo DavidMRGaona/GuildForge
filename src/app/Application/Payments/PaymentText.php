@@ -19,4 +19,9 @@ final class PaymentText
             ? rtrim(mb_substr($oneLine, 0, $maxLength - 1)).'…'
             : $oneLine;
     }
+
+    public static function holdsEmail(string $text): bool
+    {
+        return preg_match('/[^\s@]+@[^\s@]+\.[^\s@]+/u', $text) === 1;
+    }
 }

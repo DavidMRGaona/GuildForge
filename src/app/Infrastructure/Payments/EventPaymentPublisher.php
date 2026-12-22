@@ -28,9 +28,13 @@ use WeakMap;
  * behind another notice. Nothing while an impersonation lasts or inside its safety net: the change will
  * be rolled back, and nothing may leave the request.
  *
- * A listener's failure (a queue that cannot take the job) never reaches the module that published. It
- * is warned once a day for `recorded` and `changed`, which reading the history brings back, and logged
- * every time, with the payment's id, for `withdrawn`, which nothing brings back.
+ * A listener's failure (a queue that cannot take the job) never reaches the module that published. That
+ * and an invalid type or id are warned once a day for `recorded` and `changed`, which reading the history
+ * brings back, and logged as an error every time for `withdrawn`, which nothing brings back.
+ *
+ * Known limit: Laravel runs the commit callbacks of a transaction one after another and stops at the
+ * first that throws. One registered before this publisher's leaves its notices unannounced and unlogged,
+ * as a process killed right after the commit does.
  */
 final readonly class EventPaymentPublisher implements PaymentPublisherInterface
 {
@@ -82,11 +86,21 @@ final readonly class EventPaymentPublisher implements PaymentPublisherInterface
         $id = ActivityIdentifierRule::stableId($paymentId);
 
         if (! $type instanceof PaymentSourceType || $id === null) {
-            // The type only when it is one: the id may be anything a module passed
-            $this->warnings->warn('publisher|'.$sourceType, 'A payment was announced with an invalid type or id; it was dropped.', [
+            // Each one only when it is valid: otherwise it may be anything a module passed
+            $context = [
                 'type' => $type?->value,
-                'reason' => 'invalid_publication',
-            ]);
+                'payment_id' => $id,
+                'notice' => $notice->value,
+                'reason' => $type instanceof PaymentSourceType ? 'invalid_id' : 'invalid_type',
+            ];
+
+            if ($notice === PaymentNotice::Withdrawn) {
+                Log::error('A payment withdrawal was given with an invalid type or id and announced to nobody; whoever keeps the payment has to review it by hand.', $context);
+
+                return;
+            }
+
+            $this->warnings->warn('publisher|'.$sourceType, 'A payment was announced with an invalid type or id; it was dropped.', $context);
 
             return;
         }

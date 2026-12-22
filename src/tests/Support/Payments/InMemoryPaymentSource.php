@@ -31,7 +31,7 @@ final class InMemoryPaymentSource implements PaymentSourceInterface
 
     public const string NEUTRAL_TITLE = 'Cobro de prueba';
 
-    /** @var array<string, array{PaymentDTO, string}> payment id => payment and payer's name */
+    /** @var array<string, array{?PaymentDTO, string}> record id => payment (null: not paid) and payer's name */
     private static array $payments = [];
 
     private static bool $broken = false;
@@ -47,9 +47,17 @@ final class InMemoryPaymentSource implements PaymentSourceInterface
         $app->make(PaymentSourceRegistryInterface::class)->register(self::class);
     }
 
+    /** Whatever the payment is, so a consumer's test can also put one that breaks the contract */
     public static function put(PaymentDTO $payment, string $payer = 'Ana Pérez'): void
     {
         self::$payments[$payment->id] = [$payment, $payer];
+        ksort(self::$payments, SORT_STRING);
+    }
+
+    /** A record nobody paid: the source keeps it and never offers it */
+    public static function putUnpaid(string $recordId): void
+    {
+        self::$payments[$recordId] = [null, 'Ana Pérez'];
         ksort(self::$payments, SORT_STRING);
     }
 
@@ -108,7 +116,7 @@ final class InMemoryPaymentSource implements PaymentSourceInterface
 
         $payments = [];
         foreach (self::$payments as [$payment]) {
-            if ($payment->paidOn >= $since && ($after === null || strcmp($payment->id, $after) > 0)) {
+            if ($payment !== null && $payment->paidOn >= $since && ($after === null || strcmp($payment->id, $after) > 0)) {
                 $payments[] = $payment;
             }
         }
@@ -128,7 +136,7 @@ final class InMemoryPaymentSource implements PaymentSourceInterface
         $described = [];
 
         foreach ($paymentIds as $id) {
-            if (isset(self::$payments[$id])) {
+            if (isset(self::$payments[$id][0])) {
                 $described[$id] = $seesPayers
                     ? new PaymentDescriptionDTO($id, self::$payments[$id][1], '/admin/cobros/'.$id)
                     : new PaymentDescriptionDTO($id, self::NEUTRAL_TITLE);

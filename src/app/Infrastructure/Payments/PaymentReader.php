@@ -14,6 +14,7 @@ use App\Application\Payments\DTOs\PaymentResultDTO;
 use App\Application\Payments\DTOs\PaymentSourceRegistrationDTO;
 use App\Application\Payments\DTOs\PaymentSourceSummaryDTO;
 use App\Application\Payments\PaymentDay;
+use App\Application\Payments\PaymentText;
 use App\Application\Payments\Services\PaymentReaderInterface;
 use App\Application\Payments\Services\PaymentSourceRegistryInterface;
 use App\Domain\Activity\ActivityIdentifierRule;
@@ -119,6 +120,8 @@ final readonly class PaymentReader implements PaymentReaderInterface
 
             return PaymentResultDTO::failed();
         }
+
+        $this->warnContactInConcept($registration, $payment);
 
         return PaymentResultDTO::read($payment);
     }
@@ -246,6 +249,7 @@ final readonly class PaymentReader implements PaymentReaderInterface
             };
 
             if ($reason === null) {
+                $this->warnContactInConcept($registration, $payment);
                 $payments[] = $payment;
 
                 continue;
@@ -260,6 +264,17 @@ final readonly class PaymentReader implements PaymentReaderInterface
         }
 
         return PaymentHistoryResultDTO::read($payments, $page->nextCursor, array_values($rejectedIds), $rejectedCount);
+    }
+
+    /**
+     * An email in a concept breaks the contract, but the money was received: the payment is not refused,
+     * and the warning never carries the text.
+     */
+    private function warnContactInConcept(PaymentSourceRegistrationDTO $registration, PaymentDTO $payment): void
+    {
+        if (PaymentText::holdsEmail($payment->concept)) {
+            $this->warn($registration, 'contact_in_concept');
+        }
     }
 
     /**

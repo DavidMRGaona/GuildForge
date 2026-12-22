@@ -40,7 +40,7 @@ final readonly class PaymentDescriptionDTO
         return match (true) {
             ! ActivityIdentifierRule::isStableId($this->paymentId) => 'id',
             $this->title === '' => 'title',
-            preg_match('/[^\s@]+@[^\s@]+\.[^\s@]+/u', $this->title) === 1 => 'contact',
+            PaymentText::holdsEmail($this->title) => 'contact',
             default => null,
         };
     }

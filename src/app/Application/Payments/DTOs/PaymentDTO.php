@@ -33,7 +33,7 @@ final readonly class PaymentDTO
      * @param  int  $amountCents  euro cents, more than 0; never worked out with floats
      * @param  string  $paidOn  calendar day in the display zone, `YYYY-MM-DD`, not an instant
      * @param  string  $concept  what was paid («Cuota 2027»), never who paid it nor any personal data
-     * @param  string  $currency  only EUR is accepted; pass the record's own, so another one is refused
+     * @param  string  $currency  only EUR is accepted; a source does not offer a record in another one
      */
     public function __construct(
         string $id,

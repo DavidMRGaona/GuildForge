@@ -12,6 +12,9 @@ use App\Application\Payments\DTOs\PaymentSourceRegistrationDTO;
  * invalid type or one that does not start with its owner is left out for good; two with one type are
  * both left out; a class that throws while it is built or read is left out until it builds again (it is
  * tried again on the next lookup, never remembered). Each is warned once a day per class and reason.
+ *
+ * Known limit: the type of a class that cannot be built is unknown. If another class of its module has
+ * the same type, that one is offered until the first builds, and neither from then on.
  */
 interface PaymentSourceRegistryInterface
 {

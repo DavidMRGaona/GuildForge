@@ -233,6 +233,32 @@ final class EventPaymentPublisherTest extends TestCase
         $log->shouldHaveReceived('warning')->twice();
     }
 
+    /** An annulment that goes nowhere always leaves a trace, never the id when it is not one */
+    public function test_every_withdrawal_with_an_invalid_type_or_id_is_logged(): void
+    {
+        $log = Log::spy();
+        $publisher = $this->publisher();
+
+        $publisher->withdrawn('Not a type', '7');
+        $publisher->withdrawn('Not a type', '7');
+        $publisher->withdrawn(self::FEE, 'ana@example.test');
+
+        $this->assertSame([], $this->announced);
+        $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $context === [
+            'type' => null,
+            'payment_id' => '7',
+            'notice' => 'withdrawn',
+            'reason' => 'invalid_type',
+        ])->twice();
+        $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $context === [
+            'type' => self::FEE,
+            'payment_id' => null,
+            'notice' => 'withdrawn',
+            'reason' => 'invalid_id',
+        ])->once();
+        $log->shouldNotHaveReceived('warning');
+    }
+
     public function test_a_listener_that_throws_never_breaks_the_change_and_is_warned_once(): void
     {
         $log = Log::spy();

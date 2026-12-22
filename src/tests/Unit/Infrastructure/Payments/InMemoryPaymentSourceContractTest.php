@@ -7,10 +7,15 @@ namespace Tests\Unit\Infrastructure\Payments;
 use App\Application\Payments\Contracts\PaymentSourceInterface;
 use App\Application\Payments\DTOs\PaymentDTO;
 use App\Application\Payments\Enums\PaymentReadOutcome;
+use App\Application\Payments\Services\PaymentPublisherInterface;
 use App\Application\Payments\Services\PaymentReaderInterface;
+use App\Domain\Payments\Events\PaymentAnnounced;
 use App\Domain\Payments\PaymentMethod;
+use App\Domain\Payments\PaymentNotice;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\Support\Payments\InMemoryPaymentSource;
 use Tests\Support\Payments\PaymentSourceContractTests;
@@ -46,6 +51,33 @@ final class InMemoryPaymentSourceContractTest extends TestCase
         $this->assertNull($gone->payment);
     }
 
+    /** The publisher and the reader together, as a consumer meets them */
+    public function test_a_listener_of_a_withdrawal_reads_that_the_payment_is_gone_once_the_change_commits(): void
+    {
+        $kept = $this->createPayment();
+        $annulled = $this->createPayment();
+        $heard = [];
+        Event::listen(PaymentAnnounced::class, function (PaymentAnnounced $event) use (&$heard): void {
+            $result = $this->app->make(PaymentReaderInterface::class)->payment($event->sourceType, $event->paymentId);
+            $heard[] = [$event->paymentId, $event->notice, $result->outcome, $result->payment?->id];
+        });
+
+        DB::transaction(function () use ($kept, $annulled, &$heard): void {
+            $publisher = $this->app->make(PaymentPublisherInterface::class);
+            $publisher->changed(InMemoryPaymentSource::TYPE, $annulled);
+            $this->annulPayment($annulled);
+            // Annulled and recorded again: the source says it exists
+            $publisher->withdrawn(InMemoryPaymentSource::TYPE, $kept);
+            $publisher->recorded(InMemoryPaymentSource::TYPE, $kept);
+            $this->assertSame([], $heard);
+        });
+
+        $this->assertSame([
+            [$annulled, PaymentNotice::Withdrawn, PaymentReadOutcome::Read, null],
+            [$kept, PaymentNotice::Withdrawn, PaymentReadOutcome::Read, $kept],
+        ], $heard);
+    }
+
     protected function paymentSource(): PaymentSourceInterface
     {
         return $this->app->make(InMemoryPaymentSource::class);
@@ -62,6 +94,20 @@ final class InMemoryPaymentSourceContractTest extends TestCase
         InMemoryPaymentSource::put(new PaymentDTO($id, 3000, '2027-01-15', PaymentMethod::Cash, 'Cuota 2027'), 'Ana Pérez');
 
         return $id;
+    }
+
+    protected function createRecordThatIsNoPayment(): string
+    {
+        $id = (string) Str::uuid7();
+        InMemoryPaymentSource::putUnpaid($id);
+
+        return $id;
+    }
+
+    protected function annulPayment(string $paymentId): void
+    {
+        InMemoryPaymentSource::remove($paymentId);
+        $this->app->make(PaymentPublisherInterface::class)->withdrawn(InMemoryPaymentSource::TYPE, $paymentId);
     }
 
     protected function payerName(string $paymentId): string

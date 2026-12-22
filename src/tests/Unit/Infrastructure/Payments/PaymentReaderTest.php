@@ -237,6 +237,49 @@ final class PaymentReaderTest extends TestCase
         }
     }
 
+    /** The walk goes on: neither is the last page */
+    public function test_a_page_with_a_cursor_and_nothing_to_give_is_not_the_last_one(): void
+    {
+        Log::spy();
+        $this->register(history: fn (string $since, ?string $cursor): PaymentHistoryPageDTO => new PaymentHistoryPageDTO(
+            $cursor === null ? [] : [$this->payment('1', amountCents: 0), $this->payment('2', currency: 'USD')],
+            $cursor === null ? 'second' : 'third',
+        ));
+        $reader = $this->reader();
+
+        $empty = $reader->history(self::FEE, self::SINCE, null, 10);
+        $this->assertTrue($empty->isRead());
+        $this->assertSame([], $empty->payments);
+        $this->assertSame(0, $empty->rejectedCount);
+        $this->assertSame('second', $empty->nextCursor);
+        $this->assertFalse($empty->isLast());
+
+        $rejected = $reader->history(self::FEE, self::SINCE, 'second', 10);
+        $this->assertTrue($rejected->isRead());
+        $this->assertSame([], $rejected->payments);
+        $this->assertSame(['1', '2'], $rejected->rejectedIds);
+        $this->assertSame('third', $rejected->nextCursor);
+        $this->assertFalse($rejected->isLast());
+    }
+
+    /** The money was received: the payment stays, and the source is told to fix its concept */
+    public function test_a_concept_with_an_email_is_read_and_warned_without_its_text(): void
+    {
+        $log = Log::spy();
+        $payment = new PaymentDTO('1', 3000, '2027-01-15', PaymentMethod::Cash, 'Cuota de ana@example.test');
+        $this->register(payment: static fn (): PaymentDTO => $payment, history: static fn (): PaymentHistoryPageDTO => new PaymentHistoryPageDTO([$payment], null));
+        $reader = $this->reader();
+
+        $this->assertSame($payment, $reader->payment(self::FEE, '1')->payment);
+        $history = $reader->history(self::FEE, self::SINCE, null, 10);
+        $this->assertSame([$payment], $history->payments);
+        $this->assertSame(0, $history->rejectedCount);
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context['reason'] === 'contact_in_concept'
+                && ! str_contains(json_encode([$message, $context], JSON_THROW_ON_ERROR), 'example.test'),
+        );
+    }
+
     /** Which of the two is true cannot be known */
     public function test_a_payment_that_comes_twice_in_a_page_is_left_out(): void
     {
