@@ -74,7 +74,7 @@ final readonly class EloquentMailDigestItemRepository implements MailDigestItemR
                 return;
             }
 
-            $send(array_values($rows->map(fn (UserMailDigestItemModel $row): MailDigestItem => new MailDigestItem(
+            $kept = $send(array_values($rows->map(fn (UserMailDigestItemModel $row): MailDigestItem => new MailDigestItem(
                 id: $row->id,
                 userId: $row->user_id,
                 category: $row->category,
@@ -85,7 +85,7 @@ final readonly class EloquentMailDigestItemRepository implements MailDigestItemR
                 createdAt: DateTimeImmutable::createFromInterface($row->created_at),
             ))->all()));
 
-            UserMailDigestItemModel::query()->whereIn('id', $rows->modelKeys())->delete();
+            UserMailDigestItemModel::query()->whereIn('id', array_diff($rows->modelKeys(), $kept))->delete();
         });
     }
 

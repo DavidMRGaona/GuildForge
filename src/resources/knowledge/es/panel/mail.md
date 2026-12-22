@@ -46,7 +46,7 @@ En **Límites y cuotas** puedes fijar un **Límite diario** y un **Límite mensu
 2. La tabla muestra cada correo con su **Destinatario**, su **Asunto**, su **Estado** y su **Fecha**.
 3. Filtra por **Estado** para ver los **Fallido** o los **Rebotado**. La columna **Error** dice qué pasó.
 
-En la misma pantalla, **Bajas por categoría de correo** cuenta, para cada tipo de correo opcional, cuántas cuentas lo han desactivado y, en los que lo permiten, cuántas lo reciben en el resumen diario. Solo son números: nunca dice quién.
+En la misma pantalla, **Bajas por categoría de correo** cuenta, para cada tipo de correo opcional, cuántas cuentas lo han desactivado y, en los que lo permiten, cuántas lo reciben en el resumen diario. Los tipos con el correo apagado por defecto lo indican bajo su nombre, con las cuentas que lo han activado. Solo son números: nunca dice quién.
 
 El escritorio también puede mostrar el estado del correo y sus estadísticas.
 

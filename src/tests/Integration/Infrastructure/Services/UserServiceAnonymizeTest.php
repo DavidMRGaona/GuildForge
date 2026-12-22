@@ -13,6 +13,7 @@ use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Domain\Authorization\Enums\RoleAuditEvent;
+use App\Domain\Mail\Enums\MailDelivery;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
 use App\Domain\Mail\Repositories\MailPauseRepositoryInterface;
 use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
@@ -90,8 +91,8 @@ final class UserServiceAnonymizeTest extends TestCase
 
         $anonymize(app(UserServiceInterface::class), (string) $user->id);
 
-        $this->assertSame([], $preferences->disabledFor(UserId::fromString($user->id)));
-        $this->assertSame(['example.reminders'], $preferences->disabledFor(UserId::fromString($other->id)));
+        $this->assertSame([], $preferences->choicesFor(UserId::fromString($user->id)));
+        $this->assertSame(['example.reminders' => MailDelivery::None], $preferences->choicesFor(UserId::fromString($other->id)));
     }
 
     /**

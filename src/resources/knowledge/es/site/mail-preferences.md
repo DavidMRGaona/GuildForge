@@ -59,7 +59,9 @@ Te los mostramos para que veas todo lo que puede llegarte, aunque no puedas apag
 
 ## Lo que ya está activado
 
-Todo lo opcional empieza activado. Desactiva lo que no quieras y deja el resto. Si más adelante aparece un tipo de correo nuevo, empieza activado, y lo verás en esta pestaña.
+Casi todo lo opcional empieza activado. Desactiva lo que no quieras y deja el resto. Si más adelante aparece un tipo de correo nuevo, lo verás en esta pestaña.
+
+Algunos tipos poco urgentes empiezan con el correo apagado, normalmente porque ya te avisan en la campana. Solo te llegan por correo si los activas aquí.
 
 > [!TIP]
 > Si dejas de poder recibir un tipo de correo (por ejemplo, porque ya no tienes el permiso para moderar), deja de aparecer en la lista, pero tu elección se conserva por si vuelves a tenerlo.

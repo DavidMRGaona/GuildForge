@@ -16,11 +16,11 @@ final class EloquentMailPreferenceRepositoryTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
-    public function test_without_rows_nothing_is_disabled(): void
+    public function test_without_rows_there_is_no_choice(): void
     {
         $user = UserModel::factory()->create();
 
-        $this->assertSame([], $this->repository()->disabledFor(UserId::fromString($user->id)));
+        $this->assertSame([], $this->repository()->choicesFor(UserId::fromString($user->id)));
     }
 
     public function test_it_saves_and_updates_one_row_per_category(): void
@@ -31,7 +31,11 @@ final class EloquentMailPreferenceRepositoryTest extends TestCase
         $this->repository()->save($userId, ['example.first' => false, 'example.second' => false]);
         $this->repository()->save($userId, ['example.second' => true]);
 
-        $this->assertSame(['example.first'], $this->repository()->disabledFor($userId));
+        // Turned on again is a choice of its own, not the absence of one
+        $this->assertSame(
+            ['example.first' => MailDelivery::None, 'example.second' => MailDelivery::Immediate],
+            $this->repository()->choicesFor($userId),
+        );
         $this->assertSame(2, DB::table('user_mail_preferences')->where('user_id', $user->id)->count());
     }
 
@@ -42,7 +46,7 @@ final class EloquentMailPreferenceRepositoryTest extends TestCase
 
         $this->repository()->save(UserId::fromString($first->id), ['example.first' => false]);
 
-        $this->assertSame([], $this->repository()->disabledFor(UserId::fromString($second->id)));
+        $this->assertSame([], $this->repository()->choicesFor(UserId::fromString($second->id)));
     }
 
     public function test_it_deletes_the_rows_of_an_account(): void
@@ -55,7 +59,7 @@ final class EloquentMailPreferenceRepositoryTest extends TestCase
         $this->repository()->deleteForUser(UserId::fromString($first->id));
 
         $this->assertSame(0, DB::table('user_mail_preferences')->where('user_id', $first->id)->count());
-        $this->assertSame(['example.first'], $this->repository()->disabledFor(UserId::fromString($second->id)));
+        $this->assertSame(['example.first' => MailDelivery::None], $this->repository()->choicesFor(UserId::fromString($second->id)));
     }
 
     public function test_deleting_the_account_deletes_its_rows(): void
@@ -74,12 +78,16 @@ final class EloquentMailPreferenceRepositoryTest extends TestCase
         $userId = UserId::fromString($user->id);
 
         $this->repository()->save($userId, ['example.first' => MailDelivery::Digest, 'example.second' => MailDelivery::Digest]);
-        $this->assertSame(['example.first', 'example.second'], $this->repository()->digestFor($userId));
-        $this->assertSame([], $this->repository()->disabledFor($userId));
+        $this->assertSame(
+            ['example.first' => MailDelivery::Digest, 'example.second' => MailDelivery::Digest],
+            $this->repository()->choicesFor($userId),
+        );
 
         $this->repository()->save($userId, ['example.first' => MailDelivery::None, 'example.second' => MailDelivery::Immediate]);
-        $this->assertSame([], $this->repository()->digestFor($userId));
-        $this->assertSame(['example.first'], $this->repository()->disabledFor($userId));
+        $this->assertSame(
+            ['example.first' => MailDelivery::None, 'example.second' => MailDelivery::Immediate],
+            $this->repository()->choicesFor($userId),
+        );
         $this->assertSame(2, DB::table('user_mail_preferences')->where('user_id', $user->id)->count());
     }
 

@@ -50,12 +50,13 @@ final readonly class MailCategoryOptOutStatistics implements MailCategoryOptOutS
 
         $optedOut = $this->countByCategory(enabled: false);
         $inDigest = null;
+        $turnedOn = null;
         $active = null;
         $rows = [];
 
         foreach ($optional as $category) {
             if ($category->audience instanceof Closure) {
-                [$eligible, $count, $digests] = $this->audienceCounts($category);
+                [$eligible, $count, $digests, $optedIn] = $this->audienceCounts($category);
             } else {
                 $active ??= $this->activeAccounts()->count();
                 $eligible = $active;
@@ -65,6 +66,12 @@ final readonly class MailCategoryOptOutStatistics implements MailCategoryOptOutS
                 if ($category->digestible) {
                     $inDigest ??= $this->countByCategory(enabled: true, digest: true);
                     $digests = $inDigest[$category->key] ?? 0;
+                }
+                $optedIn = 0;
+                // And only those off by default for the count of who turned them on (core#1071)
+                if ($category->mailOffByDefault) {
+                    $turnedOn ??= $this->countByCategory(enabled: true);
+                    $optedIn = $turnedOn[$category->key] ?? 0;
                 }
             }
 
@@ -76,6 +83,7 @@ final readonly class MailCategoryOptOutStatistics implements MailCategoryOptOutS
                 eligible: $eligible,
                 percentage: $eligible === 0 ? 0.0 : round($count / $eligible * 100, 1),
                 inDigest: $category->digestible ? $digests : null,
+                optedIn: $category->mailOffByDefault ? $optedIn : null,
             );
         }
 
@@ -88,8 +96,8 @@ final readonly class MailCategoryOptOutStatistics implements MailCategoryOptOutS
     }
 
     /**
-     * @return array<string, int> category key => active accounts that turned it off, or (with
-     *                            $digest) that receive it as a daily digest
+     * @return array<string, int> category key => active accounts that turned it off (or on), or
+     *                            (with $digest) that receive it as a daily digest
      */
     private function countByCategory(bool $enabled, bool $digest = false): array
     {
@@ -124,15 +132,16 @@ final readonly class MailCategoryOptOutStatistics implements MailCategoryOptOutS
     }
 
     /**
-     * @return array{0: int, 1: int, 2: int} [accounts that see the category, those that turned it
-     *                                       off, those that receive it as a daily digest]
+     * @return array{0: int, 1: int, 2: int, 3: int} [accounts that see the category, those that turned it
+     *                                               off, those that receive it as a daily digest, those
+     *                                               that turned it on]
      */
     private function audienceCounts(MailCategoryDTO $category): array
     {
-        /** @var array{0: int, 1: int, 2: int} $counts */
+        /** @var array{0: int, 1: int, 2: int, 3: int} $counts */
         $counts = Cache::remember(
-            // v2: the digest count was added (core#333)
-            'mail_optout_stats.audience.v2.'.$category->key,
+            // v3: the count of who turned it on was added (core#1071)
+            'mail_optout_stats.audience.v3.'.$category->key,
             self::AUDIENCE_CACHE_SECONDS,
             fn (): array => $this->computeAudienceCounts($category),
         );
@@ -141,13 +150,13 @@ final readonly class MailCategoryOptOutStatistics implements MailCategoryOptOutS
     }
 
     /**
-     * @return array{0: int, 1: int, 2: int}
+     * @return array{0: int, 1: int, 2: int, 3: int}
      */
     private function computeAudienceCounts(MailCategoryDTO $category): array
     {
         $audience = $category->audience;
         if (! $audience instanceof Closure) {
-            return [0, 0, 0];
+            return [0, 0, 0, 0];
         }
 
         /** @var Collection<int, string> $turnedOff */
@@ -167,14 +176,24 @@ final readonly class MailCategoryOptOutStatistics implements MailCategoryOptOutS
             : collect();
         $digests = array_flip($digests->all());
 
+        /** @var Collection<int, string> $turnedOn */
+        $turnedOn = $category->mailOffByDefault
+            ? DB::table('user_mail_preferences')
+                ->where('category', $category->key)
+                ->where('enabled', true)
+                ->pluck('user_id')
+            : collect();
+        $turnedOn = array_flip($turnedOn->all());
+
         $eligible = 0;
         $optedOut = 0;
         $inDigest = 0;
+        $optedIn = 0;
         $failed = false;
 
         UserModel::query()
             ->whereNull('anonymized_at')
-            ->chunkById(self::CHUNK_SIZE, function (Collection $users) use ($audience, $turnedOff, $digests, &$eligible, &$optedOut, &$inDigest, &$failed): void {
+            ->chunkById(self::CHUNK_SIZE, function (Collection $users) use ($audience, $turnedOff, $digests, $turnedOn, &$eligible, &$optedOut, &$inDigest, &$optedIn, &$failed): void {
                 foreach ($users as $user) {
                     try {
                         if ($audience($user) !== true) {
@@ -194,6 +213,9 @@ final readonly class MailCategoryOptOutStatistics implements MailCategoryOptOutS
                     if (isset($digests[$user->id])) {
                         $inDigest++;
                     }
+                    if (isset($turnedOn[$user->id])) {
+                        $optedIn++;
+                    }
                 }
             });
 
@@ -203,7 +225,7 @@ final readonly class MailCategoryOptOutStatistics implements MailCategoryOptOutS
             ]);
         }
 
-        return [$eligible, $optedOut, $inDigest];
+        return [$eligible, $optedOut, $inDigest, $optedIn];
     }
 
     private function translate(string $key): string

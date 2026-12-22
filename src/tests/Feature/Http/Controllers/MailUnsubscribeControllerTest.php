@@ -8,6 +8,7 @@ use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\Mail\Services\MailUnsubscribeLinksInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Mail\Enums\MailDelivery;
 use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -271,7 +272,8 @@ final class MailUnsubscribeControllerTest extends TestCase
      */
     private function disabledFor(UserModel $user): array
     {
-        $disabled = $this->app->make(MailPreferenceRepositoryInterface::class)->disabledFor(UserId::fromString($user->id));
+        $choices = $this->app->make(MailPreferenceRepositoryInterface::class)->choicesFor(UserId::fromString($user->id));
+        $disabled = array_keys($choices, MailDelivery::None, true);
         sort($disabled);
 
         return $disabled;

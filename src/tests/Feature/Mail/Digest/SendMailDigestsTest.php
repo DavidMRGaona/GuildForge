@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Mail\Digest;
 
+use App\Application\Mail\Contracts\MailDeliveryRuleInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
@@ -14,7 +15,9 @@ use App\Application\Mail\Services\MailUnsubscribeLinksInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Mail\Enums\MailDelivery;
 use App\Domain\Mail\Enums\MailPauseDuration;
+use App\Infrastructure\Mail\Preferences\Rules\CategoryPreferenceRule;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Closure;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Notifications\Events\NotificationSending;
@@ -67,6 +70,15 @@ final class SendMailDigestsTest extends TestCase
                 label: 'Cambios en tus mesas',
                 description: 'Cuando algo cambia',
                 digestible: true,
+            ),
+            // Its mail only goes to whoever turned it on (core#1071)
+            MailCategoryDTO::optional(
+                key: 'example.documents',
+                section: 'Ejemplo',
+                label: 'Documentos publicados',
+                description: 'Cuando se publica un documento',
+                digestible: true,
+                mailOffByDefault: true,
             ),
         ], 'example');
 
@@ -228,6 +240,69 @@ final class SendMailDigestsTest extends TestCase
         $this->assertCount(1, $this->sent);
     }
 
+    public function test_a_category_off_by_default_goes_in_the_digest_of_whoever_turned_it_on(): void
+    {
+        $user = UserModel::factory()->create();
+        $other = UserModel::factory()->create();
+        $this->app->make(MailPreferenceServiceInterface::class)->update($user, ['example.documents' => MailDelivery::Digest]);
+        $this->keep($user, 'example.documents', 'Acta publicada', '2026-11-09 18:00:00');
+        // Kept by mistake or before the category was off by default: without a choice it is not wanted
+        $this->keep($other, 'example.documents', 'Acta publicada', '2026-11-09 18:00:00');
+        $this->travelTo('2026-11-10 07:05:00');
+
+        $this->artisanCommand('mail:send-digests')->assertSuccessful();
+
+        $this->assertCount(1, $this->sent);
+        $this->assertStringContainsString('Acta publicada', (string) $this->mailTo($user)->getHtmlBody());
+        $this->assertSame(0, DB::table('user_mail_digest_items')->count());
+    }
+
+    public function test_a_check_that_fails_keeps_the_notices_off_by_default_for_the_next_run(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->app->make(MailPreferenceServiceInterface::class)->update($user, ['example.documents' => MailDelivery::Digest]);
+        $this->keep($user, 'example.documents', 'Acta publicada', '2026-11-09 18:00:00');
+        $this->keep($user, 'example.sign-ups', 'Ana se ha apuntado', '2026-11-09 18:00:00');
+        $this->failingRule();
+        $this->failing = true;
+        Log::spy();
+        $this->travelTo('2026-11-10 07:05:00');
+
+        $this->artisanCommand('mail:send-digests')->assertSuccessful();
+
+        // The usual category goes out, as always; the other one is neither sent nor lost
+        $this->assertCount(1, $this->sent);
+        $this->assertStringContainsString('Ana se ha apuntado', (string) $this->sent[0]->getHtmlBody());
+        $this->assertStringNotContainsString('Acta publicada', (string) $this->sent[0]->getHtmlBody());
+        $this->assertSame(['Acta publicada'], DB::table('user_mail_digest_items')->pluck('line')->all());
+
+        $this->failing = false;
+        $this->travelTo('2026-11-10 08:05:00');
+        $this->artisanCommand('mail:send-digests')->assertSuccessful();
+
+        $sent = $this->sentMails();
+        $this->assertCount(2, $sent);
+        $this->assertStringContainsString('Acta publicada', (string) $sent[1]->getHtmlBody());
+        $this->assertSame(0, DB::table('user_mail_digest_items')->count());
+    }
+
+    public function test_a_clear_no_drops_the_notice_even_when_another_check_fails(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->app->make(MailPreferenceServiceInterface::class)->update($user, ['example.documents' => MailDelivery::Digest]);
+        $this->keep($user, 'example.documents', 'Acta publicada', '2026-11-09 18:00:00');
+        $this->failingRule(first: true);
+        $this->failing = true;
+        Log::spy();
+        $this->travelTo('2026-11-10 07:05:00');
+        $this->app->make(MailPauseServiceInterface::class)->pause($user, MailPauseDuration::Indefinite);
+
+        $this->artisanCommand('mail:send-digests')->assertSuccessful();
+
+        $this->assertCount(0, $this->sent);
+        $this->assertSame(0, DB::table('user_mail_digest_items')->count());
+    }
+
     public function test_an_anonymized_account_gets_nothing_and_its_notices_are_dropped(): void
     {
         $user = UserModel::factory()->create(['anonymized_at' => now()]);
@@ -307,6 +382,34 @@ final class SendMailDigestsTest extends TestCase
         $headers = $this->sent[0]->getHeaders();
         $this->assertSame('<'.$links->oneClickUrl($user->id, 'example.sign-ups').'>', $headers->get('List-Unsubscribe')?->getBodyAsString());
         $this->assertSame('List-Unsubscribe=One-Click', $headers->get('List-Unsubscribe-Post')?->getBodyAsString());
+    }
+
+    /**
+     * One more delivery rule, which throws while `$failing`; with $first it is asked before the core's.
+     */
+    private function failingRule(bool $first = false): void
+    {
+        $rule = new readonly class(fn (): bool => $this->failing) implements MailDeliveryRuleInterface
+        {
+            /**
+             * @param  Closure(): bool  $failing
+             */
+            public function __construct(private Closure $failing) {}
+
+            public function allows(object $user, MailCategoryDTO $category, ?MailSubjectDTO $subject = null): bool
+            {
+                return ($this->failing)() ? throw new RuntimeException('Unavailable') : true;
+            }
+        };
+        $this->app->instance('test.failing-rule', $rule);
+
+        if ($first) {
+            $this->app->instance(CategoryPreferenceRule::class, $rule);
+
+            return;
+        }
+
+        $this->app->tag(['test.failing-rule'], MailDeliveryRuleInterface::TAG);
     }
 
     /**

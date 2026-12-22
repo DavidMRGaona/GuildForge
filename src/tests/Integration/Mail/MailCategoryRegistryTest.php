@@ -203,6 +203,28 @@ final class MailCategoryRegistryTest extends TestCase
         ), 'example');
     }
 
+    public function test_mail_off_by_default_needs_mail(): void
+    {
+        $registry = new MailCategoryRegistry(rejectsInvalidCategories: true);
+
+        $this->expectException(InvalidMailCategoryException::class);
+        $registry->register(MailCategoryDTO::optional(
+            key: 'example.first',
+            section: 'example::mail.section',
+            label: 'Label',
+            description: 'Description',
+            site: true,
+            mail: false,
+            mailOffByDefault: true,
+        ), 'example');
+    }
+
+    public function test_mail_is_on_by_default_unless_the_category_says_otherwise(): void
+    {
+        $this->assertFalse(MailCategoryDTO::optional('example.first', 'S', 'L', 'D')->mailOffByDefault);
+        $this->assertFalse(MailCategoryDTO::mandatory('example.second', 'S', 'L', 'D', 'R')->mailOffByDefault);
+    }
+
     public function test_a_push_suggestion_needs_site_notices(): void
     {
         $registry = new MailCategoryRegistry(rejectsInvalidCategories: true);

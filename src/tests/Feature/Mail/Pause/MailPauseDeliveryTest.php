@@ -7,6 +7,7 @@ namespace Tests\Feature\Mail\Pause;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\Mail\Services\MailPauseServiceInterface;
+use App\Domain\Mail\Enums\MailDelivery;
 use App\Domain\Mail\Enums\MailPauseDuration;
 use App\Domain\Mail\Repositories\MailPauseRepositoryInterface;
 use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
@@ -96,7 +97,7 @@ final class MailPauseDeliveryTest extends TestCase
         $this->service()->pause($user, MailPauseDuration::Month);
         $this->service()->resume($user);
 
-        $this->assertSame(['example.reminders'], $preferences->disabledFor(UserId::fromString($user->id)));
+        $this->assertSame(['example.reminders' => MailDelivery::None], $preferences->choicesFor(UserId::fromString($user->id)));
     }
 
     public function test_resuming_lets_optional_mail_through_again(): void

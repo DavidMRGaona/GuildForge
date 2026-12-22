@@ -86,7 +86,7 @@ final class FilterMailByPreferencesTest extends TestCase
     {
         $user = UserModel::factory()->create();
         $repository = Mockery::mock(MailPreferenceRepositoryInterface::class);
-        $repository->shouldReceive('disabledFor')->andThrow(new RuntimeException('Database down'));
+        $repository->shouldReceive('choicesFor')->andThrow(new RuntimeException('Database down'));
         $this->app->instance(MailPreferenceRepositoryInterface::class, $repository);
 
         $user->notify(new CategorizedTestNotification('example.reminders'));

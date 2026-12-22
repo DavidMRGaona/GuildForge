@@ -114,6 +114,10 @@ final class MailCategoryRegistry implements MailCategoryRegistryInterface
             throw InvalidMailCategoryException::digestWithoutMail($category->key);
         }
 
+        if ($category->mailOffByDefault && ! $category->mail) {
+            throw InvalidMailCategoryException::offByDefaultWithoutMail($category->key);
+        }
+
         if ($category->pushSuggested && ! $category->site) {
             throw InvalidMailCategoryException::pushWithoutSite($category->key);
         }

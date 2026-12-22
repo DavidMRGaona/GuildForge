@@ -50,6 +50,7 @@ class MailOptOutWidget extends TableWidget
                 'eligible' => $row->eligible,
                 'percentage' => $row->percentage,
                 'in_digest' => $row->inDigest,
+                'opted_in' => $row->optedIn,
             ];
         }
 
@@ -62,6 +63,10 @@ class MailOptOutWidget extends TableWidget
             ->columns([
                 TextColumn::make('label')
                     ->label(__('filament.mail_opt_outs.columns.category'))
+                    // Few opt-outs mean nothing where nobody receives it until they turn it on (core#1071)
+                    ->description(static fn (array $record): ?string => $record['opted_in'] === null
+                        ? null
+                        : trans_choice('filament.mail_opt_outs.off_by_default', $record['opted_in'], ['count' => $record['opted_in']]))
                     ->wrap(),
                 TextColumn::make('section')
                     ->label(__('filament.mail_opt_outs.columns.section'))

@@ -38,10 +38,11 @@ interface MailDigestItemRepositoryInterface
 
     /**
      * Run $send inside one transaction with the person's notices kept before the instant,
-     * oldest first and locked, and delete them once it returns. If it throws, nothing is
-     * deleted and the exception goes on.
+     * oldest first and locked, and delete them once it returns, all but the ones whose ids it
+     * returns: those wait for the next run. If it throws, nothing is deleted and the exception
+     * goes on.
      *
-     * @param  Closure(list<MailDigestItem>): void  $send
+     * @param  Closure(list<MailDigestItem>): list<string>  $send
      */
     public function takeForUser(UserId $userId, DateTimeInterface $before, Closure $send): void;
 

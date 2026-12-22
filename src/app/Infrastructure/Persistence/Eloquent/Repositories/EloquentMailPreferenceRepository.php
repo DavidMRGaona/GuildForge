@@ -15,26 +15,23 @@ use Illuminate\Support\Facades\DB;
 
 final class EloquentMailPreferenceRepository implements MailPreferenceRepositoryInterface
 {
-    public function disabledFor(UserId $userId): array
+    public function choicesFor(UserId $userId): array
     {
-        /** @var list<string> */
-        return UserMailPreferenceModel::query()
+        $choices = [];
+        $rows = UserMailPreferenceModel::query()
             ->where('user_id', $userId->value())
-            ->where('enabled', false)
-            ->pluck('category')
-            ->all();
-    }
-
-    public function digestFor(UserId $userId): array
-    {
-        /** @var list<string> */
-        return UserMailPreferenceModel::query()
-            ->where('user_id', $userId->value())
-            ->where('enabled', true)
-            ->where('digest', true)
             ->orderBy('category')
-            ->pluck('category')
-            ->all();
+            ->get(['category', 'enabled', 'digest']);
+
+        foreach ($rows as $row) {
+            $choices[$row->category] = match (true) {
+                ! $row->enabled => MailDelivery::None,
+                $row->digest => MailDelivery::Digest,
+                default => MailDelivery::Immediate,
+            };
+        }
+
+        return $choices;
     }
 
     public function save(UserId $userId, array $preferences): void

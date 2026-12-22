@@ -214,7 +214,7 @@ final class MailPreferenceServiceTest extends TestCase
     {
         $log = Log::spy();
         $repository = Mockery::mock(MailPreferenceRepositoryInterface::class);
-        $repository->shouldReceive('disabledFor')->andThrow(new RuntimeException('Database down'));
+        $repository->shouldReceive('choicesFor')->andThrow(new RuntimeException('Database down'));
         $this->app->instance(MailPreferenceRepositoryInterface::class, $repository);
 
         $received = $this->service()->receives(UserModel::factory()->create(), $this->category('example.reminders'));

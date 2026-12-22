@@ -32,6 +32,8 @@ final readonly class MailCategoryDTO
      * @param  bool  $site  Whether it also appears in the site's notification centre, the bell (core#491).
      * @param  bool  $pushSuggested  Whether the profile suggests receiving it as a browser push notification (core#804).
      *                               Only with `site`; it never turns push on for anybody.
+     * @param  bool  $mailOffByDefault  Whether its mail only goes to whoever turned it on (core#1071). Only with `mail`,
+     *                                  never mandatory; the bell and push do not change.
      */
     private function __construct(
         public string $key,
@@ -45,10 +47,13 @@ final readonly class MailCategoryDTO
         public bool $mail = true,
         public bool $site = false,
         public bool $pushSuggested = false,
+        public bool $mailOffByDefault = false,
     ) {}
 
     /**
-     * A category the person may turn off. Without a preference it is sent.
+     * A category the person may turn off. Without a preference it is sent, unless
+     * `mailOffByDefault: true` says that its mail waits until the person turns it on (core#1071):
+     * for what the bell already tells everybody and few people want in their inbox too.
      *
      * A digestible one offers three choices instead of a switch: at once, a daily digest or not
      * at all. Mark as digestible the notices that come in bursts and can wait a day (someone
@@ -72,8 +77,9 @@ final readonly class MailCategoryDTO
         bool $site = false,
         bool $mail = true,
         bool $pushSuggested = false,
+        bool $mailOffByDefault = false,
     ): self {
-        return new self($key, $section, $label, $description, null, $audience, $icon, $digestible, $mail, $site, $pushSuggested);
+        return new self($key, $section, $label, $description, null, $audience, $icon, $digestible, $mail, $site, $pushSuggested, $mailOffByDefault);
     }
 
     /**

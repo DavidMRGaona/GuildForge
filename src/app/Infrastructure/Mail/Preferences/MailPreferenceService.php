@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Mail\Preferences;
 
-use App\Application\Mail\Contracts\MailDeliveryRuleInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\DTOs\MailPreferenceDTO;
 use App\Application\Mail\DTOs\MailPreferenceSectionDTO;
@@ -18,19 +17,15 @@ use App\Domain\SiteNotifications\Repositories\SiteNotificationPreferenceReposito
 use App\Domain\ValueObjects\UserId;
 use App\Domain\WebPush\Repositories\WebPushPreferenceRepositoryInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
-use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
-use Throwable;
 
 final readonly class MailPreferenceService implements MailPreferenceServiceInterface
 {
-    /**
-     * @param  iterable<MailDeliveryRuleInterface>  $rules  Resolved when a mail is checked, so a rule tagged later counts too
-     */
     public function __construct(
         private MailCategoryRegistryInterface $categories,
         private MailPreferenceRepositoryInterface $preferences,
-        private iterable $rules,
+        private EffectiveMailDelivery $deliveries,
+        private MailDeliveryCheck $check,
         private SiteNotificationPreferenceRepositoryInterface $sitePreferences,
         private WebPushPreferenceRepositoryInterface $pushPreferences,
     ) {}
@@ -42,8 +37,7 @@ final readonly class MailPreferenceService implements MailPreferenceServiceInter
         }
 
         $userId = UserId::fromString($user->id);
-        $disabled = $this->preferences->disabledFor($userId);
-        $digest = $this->preferences->digestFor($userId);
+        $choices = $this->deliveries->choicesOf($user);
         $siteDisabled = $this->sitePreferences->disabledFor($userId);
         $pushEnabled = $this->pushPreferences->enabledFor($userId);
 
@@ -60,7 +54,7 @@ final readonly class MailPreferenceService implements MailPreferenceServiceInter
                 $icons[$category->section] = $category->icon;
             }
 
-            $delivery = $this->deliveryOf($category, $disabled, $digest);
+            $delivery = $this->deliveries->decide($category, $choices);
 
             $sections[$category->section][] = new MailPreferenceDTO(
                 key: $category->key,
@@ -125,54 +119,7 @@ final readonly class MailPreferenceService implements MailPreferenceServiceInter
 
     public function receives(object $user, MailCategoryDTO $category, ?MailSubjectDTO $subject = null): bool
     {
-        // A category shown only on the site is never mailed (core#491)
-        if (! $category->mail) {
-            return false;
-        }
-
-        if ($category->isMandatory() || ! $user instanceof UserModel) {
-            return true;
-        }
-
-        foreach ($this->rules as $rule) {
-            try {
-                if (! $rule->allows($user, $category, $subject)) {
-                    return false;
-                }
-            } catch (Throwable $exception) {
-                // Missing a cancellation is worse than one reminder too many
-                Log::warning('A mail delivery rule failed; the mail is sent.', [
-                    'rule' => $rule::class,
-                    'category' => $category->key,
-                    'user_id' => $user->id,
-                    'exception' => $exception,
-                ]);
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * A digest choice stored for a category that is no longer digestible counts as «at once»,
-     * as the delivery itself does.
-     *
-     * @param  list<string>  $disabled
-     * @param  list<string>  $digest
-     */
-    private function deliveryOf(MailCategoryDTO $category, array $disabled, array $digest): MailDelivery
-    {
-        if ($category->isMandatory()) {
-            return MailDelivery::Immediate;
-        }
-
-        if (in_array($category->key, $disabled, true)) {
-            return MailDelivery::None;
-        }
-
-        return $this->offersDigest($category) && in_array($category->key, $digest, true)
-            ? MailDelivery::Digest
-            : MailDelivery::Immediate;
+        return $this->check->ask($user, $category, $subject) === MailDeliveryAnswer::Deliver;
     }
 
     private function offersDigest(MailCategoryDTO $category): bool
