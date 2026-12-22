@@ -57,7 +57,7 @@ final readonly class LegalMailNoticeService implements LegalMailNoticeServiceInt
         return new LegalEntityDTO(
             name: $this->setting('legal_entity_name') ?? $this->siteBranding->siteName(),
             email: $this->setting('legal_entity_email'),
-            dpoEmail: $this->setting('legal_entity_dpo_email'),
+            dpoEmail: $this->setting('legal_entity_dpo_email') ?? $this->setting('legal_entity_email'),
         );
     }
 

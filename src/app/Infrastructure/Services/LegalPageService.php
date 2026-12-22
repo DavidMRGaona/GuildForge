@@ -81,6 +81,13 @@ final readonly class LegalPageService implements LegalPageServiceInterface
         return $value === '1' || $value === 'true';
     }
 
+    private function dataProtectionEmail(): string
+    {
+        $dpo = trim((string) $this->settings->get('legal_entity_dpo_email', ''));
+
+        return $dpo !== '' ? $dpo : (string) $this->settings->get('legal_entity_email', '');
+    }
+
     private function replacePlaceholders(string $content): string
     {
         $placeholders = [
@@ -89,7 +96,8 @@ final readonly class LegalPageService implements LegalPageServiceInterface
             '{{direccion}}' => (string) $this->settings->get('legal_entity_address', ''),
             '{{email}}' => (string) $this->settings->get('legal_entity_email', ''),
             '{{telefono}}' => (string) $this->settings->get('legal_entity_phone', ''),
-            '{{email_dpo}}' => (string) $this->settings->get('legal_entity_dpo_email', ''),
+            // Without a data protection contact (a small association may have none) the general address answers
+            '{{email_dpo}}' => $this->dataProtectionEmail(),
             '{{registro}}' => (string) $this->settings->get('legal_entity_registry', ''),
             '{{dominio}}' => (string) $this->settings->get('legal_entity_domain', ''),
         ];

@@ -55,7 +55,7 @@ final class RetentionLabelsTest extends TestCase
         $this->assertStringContainsString('Se avisará a su titular 30 días antes de que se cumpla ese plazo', $text);
         $this->assertStringContainsString('si no vuelve a iniciar sesión', $text);
         $this->assertStringNotContainsString('si no responde', $text);
-        $this->assertStringContainsString('se anonimizará al terminar el plazo de gracia de la baja (14 días)', $text);
+        $this->assertStringContainsString('se anonimizará al terminar el plazo de gracia de esa baja (14 días)', $text);
         $this->assertStringContainsString('no se aplica a las personas que en ese momento sean socias', $text);
         $this->assertStringContainsString('algún rol o función', $text);
     }
@@ -67,7 +67,7 @@ final class RetentionLabelsTest extends TestCase
 
         $text = $this->resolve('{{plazo_inactividad}}');
 
-        $this->assertSame('mientras la cuenta esté activa y hasta que su titular solicite la baja', $text);
+        $this->assertSame('mientras la cuenta esté activa y hasta que su titular solicite la baja de la cuenta', $text);
         $this->assertDoesNotMatchRegularExpression('/\d/', $text);
     }
 

@@ -8,6 +8,7 @@ use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Search\Services\SearchIndexerInterface;
+use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\RetentionLabel;
 use App\Domain\Legal\Enums\TemplateDiffOutcome;
@@ -214,7 +215,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $added = implode("\n", array_column(array_filter($this->template->diffWithSavedText()->lines, static fn (array $line): bool => $line['type'] === 'added'), 'text'));
 
-        $this->assertStringContainsString('Plazo de conservación tras la baja: 6 años.', $added);
+        $this->assertStringContainsString('Plazo de conservación tras dejar de ser socio: 6 años.', $added);
         $this->assertStringContainsString('se conservan hasta que se solicite su supresión.', $added);
         $this->assertStringNotContainsString('{{plazo_', $added);
     }
@@ -256,5 +257,62 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $service = new PrivacyPolicyTemplateService($settings, $this->app->make(RetentionLabelsInterface::class));
 
         $this->assertFalse($service->newerTemplateAvailable());
+    }
+
+    #[Test]
+    public function the_template_carries_the_decided_texts(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('<h2>3. Contacto para protección de datos</h2>', $content);
+        $this->assertStringContainsString('Para cualquier cuestión sobre sus datos personales puede escribir a {{email_dpo}}.', $content);
+        $this->assertStringContainsString('Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo y notificaciones del navegador). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.', $content);
+        $this->assertStringContainsString('Tratamos sus datos solo cuando hay una base legal del artículo 6 del RGPD, que indicamos para cada uso. Si la base es su consentimiento, se lo pediremos antes y podrá retirarlo cuando quiera.', $content);
+        $this->assertStringContainsString('Esto cierra su cuenta en la web. No es la baja como socio: para eso, escriba a la asociación.', $content);
+        $this->assertStringContainsString('Proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD:', $content);
+        $this->assertStringNotContainsString('DNI/NIE', $content);
+        $this->assertStringNotContainsString('No se realizan transferencias internacionales', $content);
+        $this->assertStringNotContainsString('siempre requeriremos su consentimiento', $content);
+    }
+
+    #[Test]
+    public function every_use_names_its_legal_basis_whether_giving_the_data_is_required_and_how_long_it_is_kept(): void
+    {
+        $blocks = array_slice(explode('<h3>', $this->template->content()), 1);
+
+        $this->assertNotEmpty($blocks);
+        foreach ($blocks as $block) {
+            $title = strstr($block, '</h3>', true);
+            $this->assertStringContainsString('<strong>Base legal:</strong>', $block, "Use without a legal basis: {$title}");
+            $this->assertStringContainsString('<strong>Obligatorio:</strong>', $block, "Use without saying if it is required: {$title}");
+            $this->assertStringContainsString('<strong>Conservación:</strong>', $block, "Use without a retention: {$title}");
+            $this->assertMatchesRegularExpression('/art\. 6\.1\.[a-f]/', $block, "Use without an article: {$title}");
+        }
+    }
+
+    #[Test]
+    public function the_template_has_no_semicolons_or_angle_quotes_in_what_people_read(): void
+    {
+        $text = strip_tags($this->template->content());
+        $text = (string) preg_replace('/&[a-z]+;/', '', $text);
+
+        $this->assertStringNotContainsString(';', $text);
+        $this->assertStringNotContainsString('«', $text);
+        $this->assertStringNotContainsString('»', $text);
+    }
+
+    #[Test]
+    public function without_a_data_protection_email_the_general_one_answers(): void
+    {
+        $this->settings->set('legal_privacy_published', '1');
+        $this->settings->set('legal_privacy_content', '<p>Escriba a {{email_dpo}}.</p>');
+        $this->settings->set('legal_entity_email', 'general@example.test');
+        $this->settings->set('legal_entity_dpo_email', '  ');
+        $pages = $this->app->make(LegalPageServiceInterface::class);
+
+        $this->assertStringContainsString('general@example.test', $pages->getPublishedPage('politica-de-privacidad')->content);
+
+        $this->settings->set('legal_entity_dpo_email', 'dpd@example.test');
+        $this->assertStringContainsString('dpd@example.test', $pages->getPublishedPage('politica-de-privacidad')->content);
     }
 }

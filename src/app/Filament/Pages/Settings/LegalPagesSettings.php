@@ -260,6 +260,7 @@ final class LegalPagesSettings extends Page implements HasForms
                                     ->maxLength(20),
                                 TextInput::make('legal_entity_dpo_email')
                                     ->label(__('filament.pages.legal.fields.entity_dpo_email'))
+                                    ->helperText(__('filament.pages.legal.fields.entity_dpo_email_help'))
                                     ->email()
                                     ->maxLength(255),
                                 TextInput::make('legal_entity_registry')

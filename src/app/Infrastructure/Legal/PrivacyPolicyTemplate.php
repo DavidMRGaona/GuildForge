@@ -39,69 +39,144 @@ Correo electrónico: {{email}}<br>
 Teléfono: {{telefono}}<br>
 Datos registrales: {{registro}}</p>
 
-<h2>3. Delegado de protección de datos</h2>
-<p>Puede contactar con el delegado de protección de datos o responsable de privacidad en la siguiente dirección de correo electrónico: {{email_dpo}}</p>
+<h2>3. Contacto para protección de datos</h2>
+<p>Para cualquier cuestión sobre sus datos personales puede escribir a {{email_dpo}}.</p>
 
 <h2>4. Principios aplicados al tratamiento de datos</h2>
 <p>En el tratamiento de sus datos personales, aplicamos los siguientes principios conforme al artículo 5 del RGPD:</p>
 <ul>
-<li><strong>Licitud, lealtad y transparencia:</strong> siempre requeriremos su consentimiento para el tratamiento de sus datos personales para uno o varios fines específicos, de los que le informaremos previamente.</li>
+<li><strong>Licitud, lealtad y transparencia:</strong> Tratamos sus datos solo cuando hay una base legal del artículo 6 del RGPD, que indicamos para cada uso. Si la base es su consentimiento, se lo pediremos antes y podrá retirarlo cuando quiera.</li>
 <li><strong>Minimización de datos:</strong> solo solicitaremos los datos estrictamente necesarios para los fines para los que los requerimos.</li>
 <li><strong>Limitación del plazo de conservación:</strong> los datos se mantendrán durante el tiempo estrictamente necesario para los fines del tratamiento.</li>
 <li><strong>Integridad y confidencialidad:</strong> sus datos serán tratados de forma que se garantice una seguridad adecuada, incluida la protección contra el tratamiento no autorizado o ilícito y contra su pérdida, destrucción o daño accidental.</li>
 <li><strong>Exactitud:</strong> los datos serán exactos y, si fuera necesario, actualizados.</li>
 </ul>
 
-<h2>5. Finalidades del tratamiento</h2>
-<p>Tratamos sus datos personales para las siguientes finalidades:</p>
+<h2>5. Para qué usamos sus datos</h2>
+<p>Para cada uso indicamos qué datos tratamos y para qué, la base legal, si está obligado a darlos y qué ocurre si no lo hace, y cuánto tiempo los guardamos. Los plazos se detallan en el apartado 7.</p>
+
+<h3>Su cuenta en la web</h3>
 <ul>
-<li><strong>Gestión de socios y miembros:</strong> administración de altas, bajas y datos de los miembros de la asociación.</li>
-<li><strong>Organización de eventos y actividades:</strong> gestión de inscripciones, comunicaciones relacionadas con eventos, torneos y actividades organizadas.</li>
-<li><strong>Gestión del sitio web:</strong> administración de cuentas de usuario, publicación de contenidos y mantenimiento del sitio web {{dominio}}.</li>
-<li><strong>Comunicaciones:</strong> envío de boletines informativos, notificaciones sobre actividades y novedades de la asociación.</li>
-<li><strong>Galería fotográfica:</strong> publicación de fotografías de eventos y actividades para difusión de las actividades de la asociación.</li>
-<li><strong>Cumplimiento de obligaciones legales:</strong> atención a las obligaciones legales que correspondan.</li>
+<li><strong>Datos y finalidad:</strong> su nombre, su nombre público, su correo electrónico y su contraseña (que guardamos cifrada), para que pueda crear la cuenta, entrar en {{dominio}} y usar sus servicios. Si quiere, también su foto, su biografía y su perfil público.</li>
+<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD). La foto, la biografía y el perfil público son opcionales y los publica usted con su consentimiento (art. 6.1.a).</li>
+<li><strong>Obligatorio:</strong> el nombre, el correo y la contraseña, sí. Sin ellos no podemos crear la cuenta.</li>
+<li><strong>Conservación:</strong> mientras la cuenta esté activa, con los plazos del apartado 7.</li>
 </ul>
 
-<h2>6. Base legal del tratamiento</h2>
-<p>La base legal para el tratamiento de sus datos es la siguiente:</p>
+<h3>Inscripciones y reservas</h3>
 <ul>
-<li><strong>Consentimiento del interesado</strong> (art. 6.1.a RGPD): para el envío de comunicaciones comerciales, publicación de imágenes y tratamientos que requieran consentimiento expreso.</li>
-<li><strong>Ejecución de un contrato o relación asociativa</strong> (art. 6.1.b RGPD): para la gestión de la relación como socio o miembro de la asociación.</li>
-<li><strong>Interés legítimo</strong> (art. 6.1.f RGPD): para la difusión de las actividades de la asociación y la mejora de nuestros servicios.</li>
-<li><strong>Cumplimiento de obligaciones legales</strong> (art. 6.1.c RGPD): cuando el tratamiento sea necesario para cumplir con una obligación legal.</li>
+<li><strong>Datos y finalidad:</strong> los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar su plaza en eventos, mesas, torneos y reservas, y comunicarnos con usted sobre ellos. Puede hacerlo con o sin cuenta.</li>
+<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD).</li>
+<li><strong>Obligatorio:</strong> sí, los datos que marcamos como necesarios. Sin ellos no podemos tramitar su inscripción o su reserva.</li>
+<li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
 </ul>
 
-<h2>7. Categorías de datos personales</h2>
+<h3>Socios</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> su ficha de socio (número de socio, nombre, apellidos, correo, teléfono, dirección, fecha de nacimiento, tipo de socio, fechas de alta y baja y cuotas), para gestionar su pertenencia a la asociación.</li>
+<li><strong>Base legal:</strong> ejecución de la relación asociativa (art. 6.1.b RGPD) y cumplimiento de obligaciones legales, como llevar la relación de socios (art. 6.1.c RGPD y art. 14 de la Ley Orgánica 1/2002).</li>
+<li><strong>Obligatorio:</strong> sí. Sin estos datos no podemos darle de alta como socio.</li>
+<li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
+</ul>
+
+<h3>Boletín</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> su correo electrónico, para enviarle el boletín con las novedades de la asociación.</li>
+<li><strong>Base legal:</strong> su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera.</li>
+<li><strong>Obligatorio:</strong> no. Si no nos lo da, no recibirá el boletín.</li>
+<li><strong>Conservación:</strong> hasta que se dé de baja del boletín o retire su consentimiento.</li>
+</ul>
+
+<h3>Encuestas</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> sus respuestas, para conocer su opinión y mejorar las actividades de la asociación.</li>
+<li><strong>Base legal:</strong> su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera.</li>
+<li><strong>Obligatorio:</strong> no. Si no responde, no pasa nada.</li>
+<li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
+</ul>
+
+<h3>Mensajes de contacto</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> su nombre, su correo y su mensaje, para poder responderle.</li>
+<li><strong>Base legal:</strong> interés legítimo en atender a quien nos escribe (art. 6.1.f RGPD).</li>
+<li><strong>Obligatorio:</strong> los datos del formulario, sí. Sin ellos no podemos responderle.</li>
+<li><strong>Conservación:</strong> el tiempo necesario para atender su consulta.</li>
+</ul>
+
+<h3>Foro y mensajes privados</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> lo que usted escribe y publica, para que pueda participar y hablar con otras personas del sitio.</li>
+<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD).</li>
+<li><strong>Obligatorio:</strong> no. Si no participa, no tratamos estos datos.</li>
+<li><strong>Conservación:</strong> mientras la cuenta esté activa. Al anonimizar una cuenta, sus mensajes privados pierden el texto.</li>
+</ul>
+
+<h3>Fotografías</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> las fotografías de eventos y actividades en las que usted aparece, para difundir la actividad de la asociación en este sitio.</li>
+<li><strong>Base legal:</strong> su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera.</li>
+<li><strong>Obligatorio:</strong> no. Si no lo autoriza, no publicamos fotografías en las que se le identifique.</li>
+<li><strong>Conservación:</strong> mientras no solicite su retirada.</li>
+</ul>
+
+<h3>Avisos y notificaciones</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> su cuenta y sus preferencias, para avisarle de lo que le afecta (en la web, por correo y, si lo activa, en su navegador).</li>
+<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD) en los avisos necesarios. Las notificaciones del navegador las activa usted con su consentimiento (art. 6.1.a).</li>
+<li><strong>Obligatorio:</strong> los avisos de seguridad de la cuenta, sí. El resto es opcional y puede elegirlo en sus ajustes.</li>
+<li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
+</ul>
+
+<h3>Seguridad y registros</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> su dirección IP, el tipo de navegador y su sesión, para mantener abierta su sesión, proteger el sitio de accesos indebidos y detectar fallos.</li>
+<li><strong>Base legal:</strong> interés legítimo en la seguridad del sitio (art. 6.1.f RGPD).</li>
+<li><strong>Obligatorio:</strong> sí. Sin ellos el sitio no puede funcionar con seguridad.</li>
+<li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
+</ul>
+
+<h3>Cookies y medición de uso</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> su elección sobre las cookies, que guardamos junto con un identificador de visitante, el tipo de navegador y una huella irreversible de su dirección IP, para poder demostrar que la dio. Si la asociación mide el uso del sitio, también las páginas que visita, sin su nombre ni su correo.</li>
+<li><strong>Base legal:</strong> cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 RGPD). La medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f).</li>
+<li><strong>Obligatorio:</strong> no. Puede rechazar las cookies que no sean necesarias.</li>
+<li><strong>Conservación:</strong> la indicada en el apartado 7. Véase nuestra política de cookies.</li>
+</ul>
+
+<h2>6. Categorías de datos personales</h2>
 <p>Las categorías de datos que tratamos son:</p>
 <ul>
-<li><strong>Datos identificativos:</strong> nombre, apellidos, DNI/NIE, nombre de usuario.</li>
-<li><strong>Datos de contacto:</strong> dirección postal, correo electrónico, teléfono.</li>
-<li><strong>Datos de imagen:</strong> fotografías tomadas durante eventos y actividades.</li>
-<li><strong>Datos de navegación:</strong> dirección IP, tipo de navegador, páginas visitadas (véase nuestra política de cookies).</li>
+<li><strong>Datos identificativos:</strong> nombre, apellidos, nombre público y número de socio.</li>
+<li><strong>Datos de contacto:</strong> correo electrónico, teléfono y dirección postal.</li>
+<li><strong>Datos de socios:</strong> fecha de nacimiento, tipo de socio, fechas de alta y baja, y cuotas.</li>
+<li><strong>Lo que usted escribe:</strong> mensajes, publicaciones y respuestas a encuestas.</li>
+<li><strong>Datos de imagen:</strong> fotografías de eventos y actividades, y su foto de perfil.</li>
+<li><strong>Datos de navegación:</strong> dirección IP, tipo de navegador y sesiones (véase nuestra política de cookies).</li>
 </ul>
 
-<h2>8. Plazo de conservación</h2>
+<h2>7. Plazo de conservación</h2>
 <p>Los datos personales se conservarán mientras se mantenga la relación asociativa o de usuario, y una vez finalizada, durante los plazos legalmente establecidos. En concreto:</p>
 <ul>
-<li><strong>Datos de socios:</strong> durante la vigencia de la relación asociativa. Al causar baja, la ficha se bloquea (art. 32 LOPDGDD): se identifica y se reserva, sin que pueda verse ni usarse, y solo se pone a disposición de jueces y tribunales, del Ministerio Fiscal o de las administraciones públicas competentes para exigir posibles responsabilidades derivadas del tratamiento. Plazo de conservación tras la baja: {{plazo_socios}}. Al terminar ese plazo, la ficha se anonimiza y solo se conservan los periodos de pertenencia y las cuotas, sin datos que identifiquen a la persona.</li>
+<li><strong>Datos de socios:</strong> durante la vigencia de la relación asociativa. Al dejar de ser socio, la ficha se bloquea (art. 32 LOPDGDD): se identifica y se reserva, sin que pueda verse ni usarse, y solo se pone a disposición de jueces y tribunales, del Ministerio Fiscal o de las administraciones públicas competentes para exigir posibles responsabilidades derivadas del tratamiento. Plazo de conservación tras dejar de ser socio: {{plazo_socios}}. Al terminar ese plazo, la ficha se anonimiza y solo se conservan los periodos de pertenencia y las cuotas, sin datos que identifiquen a la persona.</li>
 <li><strong>Datos de usuarios web:</strong> {{plazo_inactividad}}.</li>
 <li><strong>Datos de personas invitadas</strong> (quienes se inscriben en una actividad sin tener cuenta): {{plazo_invitados}}.</li>
 <li>Datos fiscales y contables: 6 años conforme al Código de Comercio.</li>
 <li>Imágenes y fotografías: mientras no se solicite su retirada y exista base legal para su publicación.</li>
+<li>Avisos en la web: se borran a los 90 días si están leídos y a los 180 si no lo están. La suscripción a las notificaciones del navegador se borra si no se usa durante 90 días.</li>
+<li>Sesiones: caducan tras un periodo de inactividad. El registro de su elección sobre las cookies y el de los correos que le enviamos se conservan mientras sean necesarios para demostrarlos.</li>
 </ul>
 
-<h2>9. Destinatarios de los datos</h2>
+<h2>8. Destinatarios de los datos</h2>
 <p>No se cederán datos personales a terceros, salvo obligación legal. No se realizarán cesiones de datos salvo en los siguientes supuestos:</p>
 <ul>
 <li>Administraciones públicas cuando así lo exija la normativa vigente.</li>
-<li>Proveedores de servicios que actúen como encargados del tratamiento, con los que se ha suscrito el correspondiente contrato de encargo de tratamiento conforme al artículo 28 del RGPD.</li>
+<li>Proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD: alojamiento y servidores, envío de correo y almacenamiento de imágenes.</li>
 </ul>
 
-<h2>10. Transferencias internacionales</h2>
-<p>No se realizan transferencias internacionales de datos a países fuera del Espacio Económico Europeo. En caso de que fuera necesario en el futuro, se garantizará el cumplimiento de las garantías adecuadas conforme al capítulo V del RGPD.</p>
+<h2>9. Transferencias internacionales</h2>
+<p>Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo y notificaciones del navegador). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.</p>
 
-<h2>11. Derechos del interesado</h2>
+<h2>10. Derechos del interesado</h2>
 <p>Como titular de sus datos personales, tiene derecho a:</p>
 <ul>
 <li><strong>Derecho de acceso:</strong> conocer si estamos tratando sus datos y, en tal caso, obtener una copia de los mismos.</li>
@@ -114,13 +189,13 @@ Datos registrales: {{registro}}</p>
 <li><strong>Derecho a retirar el consentimiento:</strong> retirar el consentimiento prestado en cualquier momento, sin que ello afecte a la licitud del tratamiento basado en el consentimiento previo a su retirada.</li>
 </ul>
 <p>Para ejercer cualquiera de estos derechos, puede dirigirse a {{email_dpo}} indicando el derecho que desea ejercer. Si tenemos dudas razonables sobre su identidad, podremos pedirle información adicional para confirmarla.</p>
-<p>Si tiene una cuenta en este sitio web, puede ejercer algunos de estos derechos directamente desde los "Ajustes de la cuenta" (<em>/perfil</em>): con "Descargar mis datos" obtiene una copia de los datos que tenemos sobre usted (derechos de acceso y portabilidad) y con "Darme de baja" solicita la supresión de su cuenta. Al darse de baja, su cuenta se desactiva al momento y se anonimiza cuando termina un plazo de gracia ({{plazo_baja}}). Hasta entonces puede cancelar la baja desde el correo que le enviaremos. Los datos que debamos conservar por ley se bloquean y no se anonimizan hasta que termine su plazo legal.</p>
+<p>Si tiene una cuenta en este sitio web, puede ejercer algunos de estos derechos directamente desde los "Ajustes de la cuenta" (<em>/perfil</em>): con "Descargar mis datos" obtiene una copia de los datos que tenemos sobre usted (derechos de acceso y portabilidad) y con "Darme de baja" solicita la supresión de su cuenta. Esto cierra su cuenta en la web. No es la baja como socio: para eso, escriba a la asociación. Al darse de baja, su cuenta se desactiva al momento y se anonimiza cuando termina un plazo de gracia ({{plazo_baja}}). Hasta entonces puede cancelar la baja desde el correo que le enviaremos. Los datos que debamos conservar por ley se bloquean y no se anonimizan hasta que termine su plazo legal.</p>
 <p>Asimismo, le informamos de su derecho a presentar una reclamación ante la Agencia Española de Protección de Datos (AEPD), con sede en C/ Jorge Juan, 6, 28001 Madrid, si considera que el tratamiento de sus datos no se ajusta a la normativa vigente. Sitio web: <em>www.aepd.es</em></p>
 
-<h2>12. Protección de menores</h2>
+<h2>11. Protección de menores</h2>
 <p>Conforme al artículo 7 de la LOPDGDD, el tratamiento de datos personales de menores de 14 años requerirá el consentimiento de sus padres o tutores legales. La asociación no recopilará intencionadamente datos de menores de 14 años sin el consentimiento verificable de sus padres o tutores.</p>
 
-<h2>13. Medidas de seguridad</h2>
+<h2>12. Medidas de seguridad</h2>
 <p>Hemos adoptado las medidas técnicas y organizativas apropiadas para garantizar un nivel de seguridad adecuado al riesgo, conforme al artículo 32 del RGPD, incluyendo entre otras:</p>
 <ul>
 <li>Cifrado de las comunicaciones mediante protocolo SSL/TLS.</li>
@@ -129,8 +204,8 @@ Datos registrales: {{registro}}</p>
 <li>Revisiones periódicas de los sistemas de información.</li>
 </ul>
 
-<h2>14. Modificaciones de la política de privacidad</h2>
-<p>Nos reservamos el derecho de modificar la presente política de privacidad para adaptarla a novedades legislativas o jurisprudenciales. En tales supuestos, se anunciarán en esta página los cambios introducidos. Los plazos de conservación del apartado 8 se actualizan en esta página en el momento en que cambian.</p>
+<h2>13. Modificaciones de la política de privacidad</h2>
+<p>Nos reservamos el derecho de modificar la presente política de privacidad para adaptarla a novedades legislativas o jurisprudenciales. En tales supuestos, se anunciarán en esta página los cambios introducidos. Los plazos de conservación del apartado 7 se actualizan en esta página en el momento en que cambian.</p>
 HTML;
     }
 }
