@@ -62,6 +62,21 @@ public function handle(RetentionPolicyInterface $retention): void
 
 Say in the module's help guides that the period is chosen in «Privacidad», never a fixed number of days.
 
+## The privacy policy follows the periods (core#1061)
+
+The default privacy policy does not carry numbers: it holds labels that the public page fills in when it is shown, so the text follows what «Privacidad» says without anybody editing it.
+
+| Label | Shows |
+|---|---|
+| `{{plazo_socios}}` | the former members' period as an amount («6 años») |
+| `{{plazo_baja}}` | the grace period of «Darme de baja» as an amount («14 días») |
+| `{{plazo_inactividad}}` | a whole clause about accounts without activity: the period, the warning beforehand and who is left out (current members and accounts with any role besides `member`); when the period is switched off it only says the data is kept while the account is active and until its owner asks to leave |
+| `{{plazo_invitados}}` | a whole clause about guests' data; when switched off, «se conservan hasta que se solicite su supresión» |
+
+- `LegalPageServiceInterface::getPublishedPage()` fills them in (through `RetentionLabelsInterface`) before the placeholders like `{{nombre}}` and before the HTML is cleaned; the value is escaped. The search index reads the page through the same service, and the privacy document is refreshed when the periods are saved. Code that shows `legal_*_content` any other way must call `RetentionLabelsInterface::resolve()`.
+- The policy is read only when the text holds a label. If it cannot be read (`RetentionPolicyUnavailableException`, or any other failure) each label becomes a sentence with no number («el que la asociación tiene establecido»…); the page keeps working and never shows the label as written.
+- The text a site saved is its own and never changes by itself. The template lives in `App\Infrastructure\Legal\PrivacyPolicyTemplate` (`VERSION`, `content()`): raise `VERSION` when a change should be read again by every site. The legal pages settings then offer the newer template (the saved text stores the version it is based on in `legal_privacy_template_version`, none before there were versions; «Mantener mi texto» stores `legal_privacy_template_dismissed`), with a text-only comparison of the saved text against the template. Both settings are written by the server from the code's version, never from the form. Applying the template only fills the form; nothing is stored until «Guardar».
+
 ## Tests
 
 `Tests\Support\Privacy\FakeRetentionPolicy` starts with every period at its default. `with($key, $amount)` changes one (bounds are not checked, so a test can use 1), `disabled($key)` switches off one of the two that may be, and `failing()` makes every read throw (a `RetentionPolicyUnavailableException` unless another failure is given). Bind it over the interface:

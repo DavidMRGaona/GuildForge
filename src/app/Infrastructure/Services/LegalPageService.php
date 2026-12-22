@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Services;
 
 use App\Application\DTOs\Response\LegalPageResponseDTO;
+use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Infrastructure\Support\SanitizesHtml;
@@ -25,6 +26,7 @@ final readonly class LegalPageService implements LegalPageServiceInterface
 
     public function __construct(
         private SettingsServiceInterface $settings,
+        private RetentionLabelsInterface $retentionLabels,
     ) {}
 
     public function getPublishedPage(string $slug): ?LegalPageResponseDTO
@@ -43,6 +45,9 @@ final readonly class LegalPageService implements LegalPageServiceInterface
         }
 
         $content = (string) $this->settings->get($prefix.'content', '');
+        // The retention labels first: their text is escaped and holds no placeholder, and an
+        // entity value that happens to look like a label is never filled in by the policy
+        $content = $this->retentionLabels->resolve($content);
         $content = $this->replacePlaceholders($content);
         $content = $this->sanitizeHtml($content);
 

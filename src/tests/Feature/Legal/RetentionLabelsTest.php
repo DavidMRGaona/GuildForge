@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Legal;
+
+use App\Application\Legal\Services\RetentionLabelsInterface;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Application\Services\LegalPageServiceInterface;
+use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\Privacy\FakeRetentionPolicy;
+use Tests\TestCase;
+
+final class RetentionLabelsTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    private function resolve(string $html): string
+    {
+        return $this->app->make(RetentionLabelsInterface::class)->resolve($html);
+    }
+
+    #[Test]
+    public function the_amounts_follow_the_periods_in_force(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()
+            ->with(RetentionPeriodKey::FormerMembers, 8)
+            ->with(RetentionPeriodKey::DeletionGrace, 21));
+
+        $this->assertSame('8 años y 21 días', $this->resolve('{{plazo_socios}} y {{plazo_baja}}'));
+    }
+
+    #[Test]
+    public function one_year_and_one_day_are_singular(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()
+            ->with(RetentionPeriodKey::FormerMembers, 1)
+            ->with(RetentionPeriodKey::DeletionGrace, 1));
+
+        $this->assertSame('1 año y 1 día', $this->resolve('{{plazo_socios}} y {{plazo_baja}}'));
+    }
+
+    #[Test]
+    public function the_inactivity_clause_names_the_period_the_warning_and_who_is_left_out(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+
+        $text = $this->resolve('{{plazo_inactividad}}');
+
+        $this->assertStringContainsString('hasta 2 años después de su última actividad', $text);
+        $this->assertStringContainsString('con 30 días de antelación', $text);
+        $this->assertStringContainsString('no se aplica a las personas que en ese momento sean socias', $text);
+        $this->assertStringContainsString('algún rol o función', $text);
+    }
+
+    #[Test]
+    public function a_switched_off_inactivity_period_promises_no_deletion(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountInactivity));
+
+        $text = $this->resolve('{{plazo_inactividad}}');
+
+        $this->assertSame('mientras la cuenta esté activa y hasta que su titular solicite la baja', $text);
+        $this->assertDoesNotMatchRegularExpression('/\d/', $text);
+    }
+
+    #[Test]
+    public function the_guest_clause_follows_the_period_and_when_it_is_off_keeps_until_asked(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::GuestAnonymization, 120));
+        $this->assertStringContainsString('se anonimizan 120 días después de que acabe la actividad', $this->resolve('{{plazo_invitados}}'));
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::GuestAnonymization));
+        $off = $this->resolve('{{plazo_invitados}}');
+
+        $this->assertSame('se conservan hasta que se solicite su supresión', $off);
+        $this->assertStringNotContainsString('necesarios', $off);
+    }
+
+    #[Test]
+    public function unreadable_periods_never_show_a_number_or_the_label(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing(RetentionPolicyUnavailableException::malformed()));
+
+        $text = $this->resolve('{{plazo_socios}}|{{plazo_baja}}|{{plazo_inactividad}}|{{plazo_invitados}}');
+
+        $this->assertDoesNotMatchRegularExpression('/\d/', $text);
+        $this->assertStringNotContainsString('{{', $text);
+        $this->assertStringContainsString('que la asociación tiene establecido', $text);
+    }
+
+    #[Test]
+    public function any_other_failure_is_treated_the_same(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing(new \RuntimeException('boom')));
+
+        $text = $this->resolve('{{plazo_socios}}');
+
+        $this->assertStringNotContainsString('{{', $text);
+        $this->assertDoesNotMatchRegularExpression('/\d/', $text);
+    }
+
+    #[Test]
+    public function a_text_without_labels_never_reads_the_periods(): void
+    {
+        $policy = FakeRetentionPolicy::defaults();
+        $this->app->instance(RetentionPolicyInterface::class, $policy);
+
+        $this->assertSame('<p>Hola {{nombre}}</p>', $this->resolve('<p>Hola {{nombre}}</p>'));
+        $this->assertSame(0, $policy->calls);
+    }
+
+    #[Test]
+    public function the_public_page_resolves_the_labels_and_still_sanitizes(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('legal_privacy_published', '1');
+        $settings->set('legal_privacy_content', '<p>Socios: {{plazo_socios}}</p><script>alert(1)</script>');
+
+        $page = $this->app->make(LegalPageServiceInterface::class)->getPublishedPage('politica-de-privacidad');
+
+        $this->assertNotNull($page);
+        $this->assertStringContainsString('Socios: 6 años', $page->content);
+        $this->assertStringNotContainsString('<script', $page->content);
+    }
+
+    #[Test]
+    public function a_label_value_is_escaped(): void
+    {
+        $this->app->setLocale('es');
+        app('translator')->addLines(['legal.retention.years' => '{1} :count <b>año</b>|[2,*] :count <b>años</b>'], 'es');
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+
+        $this->assertSame('6 &lt;b&gt;años&lt;/b&gt;', $this->resolve('{{plazo_socios}}'));
+    }
+
+    #[Test]
+    public function the_public_page_with_unreadable_periods_still_answers(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing());
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('legal_privacy_published', '1');
+        $settings->set('legal_privacy_content', '<p>Baja: {{plazo_baja}}</p>');
+
+        $this->get('/politica-de-privacidad')->assertOk()->assertDontSee('{{plazo_baja}}', false);
+    }
+}

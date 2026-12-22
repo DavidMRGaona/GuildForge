@@ -32,6 +32,8 @@ use App\Application\Footer\Services\FooterLayoutServiceInterface;
 use App\Application\Footer\Services\FooterRendererInterface;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalMailNoticeServiceInterface;
+use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
+use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Mail\Services\EmailQuotaServiceInterface;
 use App\Application\Mail\Services\MailBrandingServiceInterface;
 use App\Application\Mail\Services\MailConfigurationServiceInterface;
@@ -161,6 +163,8 @@ use App\Infrastructure\Footer\SettingsFooterLayoutService;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
 use App\Infrastructure\Legal\LegalMailNoticeRegistry;
 use App\Infrastructure\Legal\LegalMailNoticeService;
+use App\Infrastructure\Legal\PrivacyPolicyTemplateService;
+use App\Infrastructure\Legal\RetentionLabels;
 use App\Infrastructure\Mail\Listeners\CheckQuotaBeforeSending;
 use App\Infrastructure\Mail\Listeners\LogSentEmail;
 use App\Infrastructure\Mail\Services\EmailQuotaService;
@@ -362,6 +366,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(UserModelQueryServiceInterface::class, UserModelQueryService::class);
         $this->app->singleton(UserServiceInterface::class, UserService::class);
         $this->app->singleton(LegalPageServiceInterface::class, LegalPageService::class);
+        $this->app->singleton(RetentionLabelsInterface::class, RetentionLabels::class);
+        $this->app->singleton(PrivacyPolicyTemplateInterface::class, PrivacyPolicyTemplateService::class);
         $this->app->singleton(ContactServiceInterface::class, ContactService::class);
 
         // Mail system bindings

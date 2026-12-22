@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Legal;
+
+use App\Application\Legal\Services\RetentionLabelsInterface;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Domain\Legal\Enums\RetentionLabel;
+use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
+use App\Domain\Privacy\ValueObjects\RetentionPeriod;
+use Throwable;
+
+/**
+ * The policy is resolved on each call (it is scoped, and a period may change at any moment) and
+ * only when the text holds a label, so a page without them never depends on «Privacidad».
+ */
+final readonly class RetentionLabels implements RetentionLabelsInterface
+{
+    public function resolve(string $html): string
+    {
+        $present = array_values(array_filter(
+            RetentionLabel::cases(),
+            static fn (RetentionLabel $label): bool => str_contains($html, $label->token()),
+        ));
+
+        if ($present === []) {
+            return $html;
+        }
+
+        $replacements = [];
+        foreach ($present as $label) {
+            $replacements[$label->token()] = e($this->text($label));
+        }
+
+        return strtr($html, $replacements);
+    }
+
+    private function text(RetentionLabel $label): string
+    {
+        try {
+            $policy = resolve(RetentionPolicyInterface::class);
+
+            return match ($label) {
+                RetentionLabel::FormerMembers => $this->amount($policy->formerMembers()),
+                RetentionLabel::DeletionGrace => $this->amount($policy->deletionGrace()),
+                RetentionLabel::AccountInactivity => $this->inactivity($policy),
+                RetentionLabel::GuestAnonymization => $this->guests($policy),
+            };
+        } catch (RetentionPolicyUnavailableException) {
+            return $this->unavailable($label);
+        } catch (Throwable) {
+            // Whatever fails, the page keeps working and says nothing it cannot back
+            return $this->unavailable($label);
+        }
+    }
+
+    private function inactivity(RetentionPolicyInterface $policy): string
+    {
+        $period = $policy->accountInactivity();
+
+        if (! $period instanceof RetentionPeriod) {
+            return (string) __('legal.retention.inactivity_off');
+        }
+
+        return (string) __('legal.retention.inactivity_on', [
+            'period' => $this->amount($period),
+            'notice' => $this->amount($policy->inactivityNotice()),
+        ]);
+    }
+
+    private function guests(RetentionPolicyInterface $policy): string
+    {
+        $period = $policy->guestAnonymization();
+
+        if (! $period instanceof RetentionPeriod) {
+            return (string) __('legal.retention.guests_off');
+        }
+
+        return (string) __('legal.retention.guests_on', ['period' => $this->amount($period)]);
+    }
+
+    /**
+     * «1 año», «2 años», «1 día», «14 días»
+     */
+    private function amount(RetentionPeriod $period): string
+    {
+        return trans_choice('legal.retention.'.$period->unit->value, $period->amount, ['count' => $period->amount]);
+    }
+
+    private function unavailable(RetentionLabel $label): string
+    {
+        return (string) __('legal.retention.unavailable.'.$label->value);
+    }
+}

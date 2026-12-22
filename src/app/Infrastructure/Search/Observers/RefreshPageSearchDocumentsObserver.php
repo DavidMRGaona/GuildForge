@@ -6,6 +6,7 @@ namespace App\Infrastructure\Search\Observers;
 
 use App\Application\Search\Services\SearchIndexerInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
+use App\Infrastructure\Privacy\RetentionSettingsStore;
 use App\Infrastructure\Search\Sources\PageSearchSource;
 use App\Infrastructure\Services\LegalPageService;
 
@@ -100,6 +101,11 @@ final class RefreshPageSearchDocumentsObserver
         // The placeholders ({{nombre}}, {{cif}}...) are filled in every legal page
         if (str_starts_with($key, 'legal_entity_')) {
             return array_keys(LegalPageService::LEGAL_PAGES);
+        }
+
+        // The privacy policy shows the retention periods (core#1061), so its document follows them
+        if ($key === RetentionSettingsStore::SETTING_KEY) {
+            return ['politica-de-privacidad'];
         }
 
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {

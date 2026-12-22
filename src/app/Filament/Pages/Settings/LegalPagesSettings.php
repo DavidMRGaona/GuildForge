@@ -6,14 +6,17 @@ namespace App\Filament\Pages\Settings;
 
 use App\Application\Legal\DTOs\LegalMailNoticeDTO;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
+use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\ManagesPageSettings;
 use App\Filament\Forms\RichEditor\EditorImages;
+use App\Filament\Impersonation\ReadOnlyActions;
 use App\Filament\Support\PanelNavigationGroup;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -29,6 +32,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 
 /**
@@ -62,6 +66,16 @@ final class LegalPagesSettings extends Page implements HasForms
      */
     #[Locked]
     public array $mailNoticePreviews = [];
+
+    /**
+     * The template was put in the form and not saved yet: saving records that the text is based on
+     * the current version. Only the server sets it (never a form field).
+     */
+    #[Locked]
+    public bool $templateApplied = false;
+
+    /** The section holding the template notice's actions (core#1061) */
+    public const string TEMPLATE_NOTICE_KEY = 'privacyTemplateNotice';
 
     public static function getNavigationLabel(): string
     {
@@ -250,11 +264,14 @@ final class LegalPagesSettings extends Page implements HasForms
 
                         Tab::make(__('filament.pages.legal.tabs.privacy'))
                             ->schema([
+                                $this->templateNotice(),
                                 Toggle::make('legal_privacy_published')
                                     ->label(__('filament.pages.legal.fields.published')),
                                 EditorImages::configure(RichEditor::make('legal_privacy_content')
                                     ->label(__('filament.pages.legal.fields.content'))
-                                    ->helperText(__('filament.pages.legal.fields.content_help'))
+                                    ->helperText(new HtmlString(
+                                        e(__('filament.pages.legal.fields.content_help')).'<br>'.e(__('filament.pages.legal.privacy_labels.help'))
+                                    ))
                                     ->columnSpanFull(), EditorImageOrigin::Legal),
                             ]),
 
@@ -299,6 +316,7 @@ final class LegalPagesSettings extends Page implements HasForms
     {
         $formData = $this->form->getState();
         $this->saveSettings($settingsService, $formData);
+        $this->recordTemplateVersion((string) ($formData['legal_privacy_content'] ?? ''));
 
         foreach ($this->mailNotices() as $notice) {
             $settingsService->set(
@@ -310,6 +328,119 @@ final class LegalPagesSettings extends Page implements HasForms
         Notification::make()
             ->title(__('filament.pages.legal.saved'))
             ->success()
+            ->send();
+    }
+
+    /**
+     * Whether the page offers the newer privacy policy template (core#1061). Worked out on each draw: it
+     * reads the saved text and the two stored versions, never the form.
+     */
+    public function newerTemplateAvailable(): bool
+    {
+        return app(PrivacyPolicyTemplateInterface::class)->newerTemplateAvailable();
+    }
+
+    /**
+     * The saved text is based on the current template when it was put in the form (and then saved), or
+     * when what is saved says the same as the template (a site that saves the text the form offered).
+     * The version always comes from the code. Nothing else ever writes it.
+     */
+    private function recordTemplateVersion(string $savedContent): void
+    {
+        $template = app(PrivacyPolicyTemplateInterface::class);
+
+        if ($this->templateApplied || ($savedContent !== '' && $template->sameWordsAsTemplate($savedContent))) {
+            $template->markCurrentVersionApplied();
+        }
+
+        $this->templateApplied = false;
+    }
+
+    private function templateNotice(): Section
+    {
+        return Section::make(fn (): string => $this->templateApplied
+            ? __('filament.pages.legal.template_notice.applied_title')
+            : __('filament.pages.legal.template_notice.title'))
+            ->key(self::TEMPLATE_NOTICE_KEY)
+            ->icon('heroicon-o-information-circle')
+            ->description(fn (): string => $this->templateApplied
+                ? __('filament.pages.legal.template_notice.applied_unsaved')
+                : __('filament.pages.legal.template_notice.description'))
+            ->visible(fn (): bool => $this->templateApplied || $this->newerTemplateAvailable())
+            ->footerActions([
+                ReadOnlyActions::allow(Action::make('viewTemplateDifferences')
+                    ->label(__('filament.pages.legal.template_notice.differences'))
+                    ->icon('heroicon-o-eye')
+                    ->color('gray')
+                    ->modalHeading(__('filament.pages.legal.template_notice.differences_title'))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel(__('common.close'))
+                    ->modalWidth('5xl')
+                    ->slideOver()
+                    ->modalContent(fn (): View => view('filament.pages.settings.privacy-template-differences', [
+                        'diff' => app(PrivacyPolicyTemplateInterface::class)->diffWithSavedText(),
+                    ]))),
+                Action::make('keepMyPrivacyText')
+                    ->label(__('filament.pages.legal.template_notice.keep'))
+                    ->icon('heroicon-o-check')
+                    ->color('gray')
+                    ->visible(fn (): bool => ! $this->templateApplied)
+                    ->action(fn () => $this->keepMyPrivacyText()),
+                Action::make('applyPrivacyTemplate')
+                    ->label(__('filament.pages.legal.template_notice.apply'))
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('warning')
+                    ->visible(fn (): bool => ! $this->templateApplied)
+                    ->modalHeading(__('filament.pages.legal.template_notice.apply_heading'))
+                    ->modalDescription(__('filament.pages.legal.template_notice.apply_description'))
+                    ->modalSubmitActionLabel(__('filament.pages.legal.template_notice.apply_confirm'))
+                    ->schema([
+                        Checkbox::make('confirmation')
+                            ->label(__('filament.pages.legal.template_notice.apply_checkbox'))
+                            ->accepted()
+                            ->validationMessages(['accepted' => __('filament.pages.legal.template_notice.apply_checkbox_required')]),
+                    ])
+                    ->action(function (array $data): void {
+                        $this->applyPrivacyTemplate((bool) ($data['confirmation'] ?? false));
+                    }),
+            ]);
+    }
+
+    /**
+     * «Mantener mi texto»: the notice of this version is not offered again. The text is not touched.
+     */
+    private function keepMyPrivacyText(): void
+    {
+        if (! self::userCan('pages.manage')) {
+            abort(403);
+        }
+
+        app(PrivacyPolicyTemplateInterface::class)->dismissCurrentVersion();
+
+        Notification::make()
+            ->title(__('filament.pages.legal.template_notice.kept'))
+            ->success()
+            ->send();
+    }
+
+    /**
+     * Puts the template in the form. Nothing is stored until «Guardar»: the saved text stays as it was
+     * until then, and the person is told so.
+     */
+    private function applyPrivacyTemplate(bool $confirmed): void
+    {
+        if (! self::userCan('pages.manage') || ! $confirmed) {
+            abort(403);
+        }
+
+        $this->form->fill(array_merge($this->data ?? [], ['legal_privacy_content' => app(PrivacyPolicyTemplateInterface::class)->content()]));
+        $this->templateApplied = true;
+
+        Notification::make()
+            ->title(__('filament.pages.legal.template_notice.applied_title'))
+            ->body(__('filament.pages.legal.template_notice.applied_body'))
+            ->warning()
+            ->persistent()
             ->send();
     }
 
@@ -385,7 +516,7 @@ final class LegalPagesSettings extends Page implements HasForms
             'legal_entity_registry' => 'Inscrita en el Registro de Asociaciones con el número 000000',
             'legal_entity_domain' => 'www.guildforge.es',
             'legal_privacy_published' => '',
-            'legal_privacy_content' => $this->getDefaultPrivacyContent(),
+            'legal_privacy_content' => app(PrivacyPolicyTemplateInterface::class)->content(),
             'legal_notice_published' => '',
             'legal_notice_content' => $this->getDefaultNoticeContent(),
             'legal_cookies_published' => '',
@@ -393,118 +524,6 @@ final class LegalPagesSettings extends Page implements HasForms
             'legal_terms_published' => '',
             'legal_terms_content' => $this->getDefaultTermsContent(),
         ];
-    }
-
-    private function getDefaultPrivacyContent(): string
-    {
-        return <<<'HTML'
-<h2>1. Normativa aplicable</h2>
-<p>La presente política de privacidad se rige por la siguiente normativa:</p>
-<ul>
-<li>Reglamento (UE) 2016/679 del Parlamento Europeo y del Consejo, de 27 de abril de 2016 (RGPD).</li>
-<li>Ley Orgánica 3/2018, de 5 de diciembre, de protección de datos personales y garantía de los derechos digitales (LOPDGDD).</li>
-<li>Ley 34/2002, de 11 de julio, de servicios de la sociedad de la información y de comercio electrónico (LSSI-CE).</li>
-</ul>
-
-<h2>2. Responsable del tratamiento</h2>
-<p><strong>{{nombre}}</strong><br>
-CIF/NIF: {{cif}}<br>
-Domicilio social: {{direccion}}<br>
-Correo electrónico: {{email}}<br>
-Teléfono: {{telefono}}<br>
-Datos registrales: {{registro}}</p>
-
-<h2>3. Delegado de protección de datos</h2>
-<p>Puede contactar con el delegado de protección de datos o responsable de privacidad en la siguiente dirección de correo electrónico: {{email_dpo}}</p>
-
-<h2>4. Principios aplicados al tratamiento de datos</h2>
-<p>En el tratamiento de sus datos personales, aplicamos los siguientes principios conforme al artículo 5 del RGPD:</p>
-<ul>
-<li><strong>Licitud, lealtad y transparencia:</strong> siempre requeriremos su consentimiento para el tratamiento de sus datos personales para uno o varios fines específicos, de los que le informaremos previamente.</li>
-<li><strong>Minimización de datos:</strong> solo solicitaremos los datos estrictamente necesarios para los fines para los que los requerimos.</li>
-<li><strong>Limitación del plazo de conservación:</strong> los datos se mantendrán durante el tiempo estrictamente necesario para los fines del tratamiento.</li>
-<li><strong>Integridad y confidencialidad:</strong> sus datos serán tratados de forma que se garantice una seguridad adecuada, incluida la protección contra el tratamiento no autorizado o ilícito y contra su pérdida, destrucción o daño accidental.</li>
-<li><strong>Exactitud:</strong> los datos serán exactos y, si fuera necesario, actualizados.</li>
-</ul>
-
-<h2>5. Finalidades del tratamiento</h2>
-<p>Tratamos sus datos personales para las siguientes finalidades:</p>
-<ul>
-<li><strong>Gestión de socios y miembros:</strong> administración de altas, bajas y datos de los miembros de la asociación.</li>
-<li><strong>Organización de eventos y actividades:</strong> gestión de inscripciones, comunicaciones relacionadas con eventos, torneos y actividades organizadas.</li>
-<li><strong>Gestión del sitio web:</strong> administración de cuentas de usuario, publicación de contenidos y mantenimiento del sitio web {{dominio}}.</li>
-<li><strong>Comunicaciones:</strong> envío de boletines informativos, notificaciones sobre actividades y novedades de la asociación.</li>
-<li><strong>Galería fotográfica:</strong> publicación de fotografías de eventos y actividades para difusión de las actividades de la asociación.</li>
-<li><strong>Cumplimiento de obligaciones legales:</strong> atención a las obligaciones legales que correspondan.</li>
-</ul>
-
-<h2>6. Base legal del tratamiento</h2>
-<p>La base legal para el tratamiento de sus datos es la siguiente:</p>
-<ul>
-<li><strong>Consentimiento del interesado</strong> (art. 6.1.a RGPD): para el envío de comunicaciones comerciales, publicación de imágenes y tratamientos que requieran consentimiento expreso.</li>
-<li><strong>Ejecución de un contrato o relación asociativa</strong> (art. 6.1.b RGPD): para la gestión de la relación como socio o miembro de la asociación.</li>
-<li><strong>Interés legítimo</strong> (art. 6.1.f RGPD): para la difusión de las actividades de la asociación y la mejora de nuestros servicios.</li>
-<li><strong>Cumplimiento de obligaciones legales</strong> (art. 6.1.c RGPD): cuando el tratamiento sea necesario para cumplir con una obligación legal.</li>
-</ul>
-
-<h2>7. Categorías de datos personales</h2>
-<p>Las categorías de datos que tratamos son:</p>
-<ul>
-<li><strong>Datos identificativos:</strong> nombre, apellidos, DNI/NIE, nombre de usuario.</li>
-<li><strong>Datos de contacto:</strong> dirección postal, correo electrónico, teléfono.</li>
-<li><strong>Datos de imagen:</strong> fotografías tomadas durante eventos y actividades.</li>
-<li><strong>Datos de navegación:</strong> dirección IP, tipo de navegador, páginas visitadas (véase nuestra política de cookies).</li>
-</ul>
-
-<h2>8. Plazo de conservación</h2>
-<p>Los datos personales se conservarán mientras se mantenga la relación asociativa o de usuario, y una vez finalizada, durante los plazos legalmente establecidos. En concreto:</p>
-<ul>
-<li>Datos de socios: durante la vigencia de la relación asociativa y 5 años tras la baja.</li>
-<li>Datos de usuarios web: mientras la cuenta esté activa y 2 años tras la última actividad.</li>
-<li>Datos fiscales y contables: 6 años conforme al Código de Comercio.</li>
-<li>Imágenes y fotografías: mientras no se solicite su retirada y exista base legal para su publicación.</li>
-</ul>
-
-<h2>9. Destinatarios de los datos</h2>
-<p>No se cederán datos personales a terceros, salvo obligación legal. No se realizarán cesiones de datos salvo en los siguientes supuestos:</p>
-<ul>
-<li>Administraciones públicas cuando así lo exija la normativa vigente.</li>
-<li>Proveedores de servicios que actúen como encargados del tratamiento, con los que se ha suscrito el correspondiente contrato de encargo de tratamiento conforme al artículo 28 del RGPD.</li>
-</ul>
-
-<h2>10. Transferencias internacionales</h2>
-<p>No se realizan transferencias internacionales de datos a países fuera del Espacio Económico Europeo. En caso de que fuera necesario en el futuro, se garantizará el cumplimiento de las garantías adecuadas conforme al capítulo V del RGPD.</p>
-
-<h2>11. Derechos del interesado</h2>
-<p>Como titular de sus datos personales, tiene derecho a:</p>
-<ul>
-<li><strong>Derecho de acceso:</strong> conocer si estamos tratando sus datos y, en tal caso, obtener una copia de los mismos.</li>
-<li><strong>Derecho de rectificación:</strong> solicitar la corrección de datos inexactos o completar los que sean incompletos.</li>
-<li><strong>Derecho de supresión:</strong> solicitar la eliminación de sus datos cuando, entre otros motivos, ya no sean necesarios para los fines para los que fueron recogidos.</li>
-<li><strong>Derecho a la portabilidad:</strong> recibir los datos que nos haya proporcionado en un formato estructurado y de uso común.</li>
-<li><strong>Derecho de limitación del tratamiento:</strong> solicitar la limitación del tratamiento de sus datos en determinadas circunstancias.</li>
-<li><strong>Derecho de oposición:</strong> oponerse al tratamiento de sus datos por motivos relacionados con su situación particular.</li>
-<li><strong>Derecho a no ser objeto de decisiones automatizadas:</strong> no ser objeto de decisiones basadas únicamente en el tratamiento automatizado, incluida la elaboración de perfiles.</li>
-<li><strong>Derecho a retirar el consentimiento:</strong> retirar el consentimiento prestado en cualquier momento, sin que ello afecte a la licitud del tratamiento basado en el consentimiento previo a su retirada.</li>
-</ul>
-<p>Para ejercer cualquiera de estos derechos, puede dirigirse a {{email_dpo}} indicando el derecho que desea ejercer y acompañando copia de su DNI o documento identificativo equivalente.</p>
-<p>Asimismo, le informamos de su derecho a presentar una reclamación ante la Agencia Española de Protección de Datos (AEPD), con sede en C/ Jorge Juan, 6, 28001 Madrid, si considera que el tratamiento de sus datos no se ajusta a la normativa vigente. Sitio web: <em>www.aepd.es</em></p>
-
-<h2>12. Protección de menores</h2>
-<p>Conforme al artículo 7 de la LOPDGDD, el tratamiento de datos personales de menores de 14 años requerirá el consentimiento de sus padres o tutores legales. La asociación no recopilará intencionadamente datos de menores de 14 años sin el consentimiento verificable de sus padres o tutores.</p>
-
-<h2>13. Medidas de seguridad</h2>
-<p>Hemos adoptado las medidas técnicas y organizativas apropiadas para garantizar un nivel de seguridad adecuado al riesgo, conforme al artículo 32 del RGPD, incluyendo entre otras:</p>
-<ul>
-<li>Cifrado de las comunicaciones mediante protocolo SSL/TLS.</li>
-<li>Control de acceso a los datos mediante credenciales seguras.</li>
-<li>Copias de seguridad periódicas.</li>
-<li>Revisiones periódicas de los sistemas de información.</li>
-</ul>
-
-<h2>14. Modificaciones de la política de privacidad</h2>
-<p>Nos reservamos el derecho de modificar la presente política de privacidad para adaptarla a novedades legislativas o jurisprudenciales. En tales supuestos, se anunciará en esta página los cambios introducidos con razonable antelación a su puesta en práctica.</p>
-HTML;
     }
 
     private function getDefaultNoticeContent(): string
