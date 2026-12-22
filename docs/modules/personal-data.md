@@ -158,7 +158,7 @@ So a module's CI must run the contract tests before a release: a broken source b
 
 **Installed modules that are not running on purpose.** A module that is installed but disabled, or enabled but refused as incompatible with this core, does not register its source, yet its tables still hold personal data. It never blocks anything: every answer over all sources (`describe()`, `exportFor()`, `eraseFor()`) names those modules in `inactiveModules` (module names only, from `InactiveModulesInterface`), so no answer looks complete without saying what was left out. If the modules cannot be read, every call fails (`failedSources` holds `modules`). Consumers show the list **before** anything irreversible: an export says it does not include those modules; an erasure is announced with the advice to turn them on first, since anonymizing an account cannot be repeated (its address is gone and the panel no longer offers it). The panel does so in the confirmation dialog of both anonymize actions, which also says when the list could not be read, and repeats the names once done.
 
-**Running modules that did not say what they keep.** A module that offers no source may simply not implement the contract yet, so its silence is never taken for «nothing». Every answer over all sources names it in `undeclaredModules` (apart from `inactiveModules`), and it blocks nothing. The panel names it in the confirmation dialog and once done; every other consumer shows the list too. A module that really keeps nothing about people (no names, addresses, phones or free text about a person, nor accounts' ids next to what they did) says so in its provider:
+**Running modules that did not say what they keep.** A module that offers no source may simply not implement the contract yet, so its silence is never taken for «nothing». Every answer over all sources names it in `undeclaredModules` (apart from `inactiveModules`), and it blocks nothing. The panel names it in the confirmation dialog and once done; every other consumer shows the list too. A module that really keeps nothing about people (no names, addresses, phones or free text about a person, nor accounts' ids next to what they did, here or in an external service it sends them to) says so in its provider:
 
 ```php
 public function keepsNoPersonalData(): bool
@@ -167,7 +167,7 @@ public function keepsNoPersonalData(): bool
 }
 ```
 
-Offering sources and returning `true` is a contradiction, and a `keepsNoPersonalData()` that throws tells nothing: both count as a broken source, and every call fails with the module's name.
+Offering sources and returning `true` is a contradiction, a `keepsNoPersonalData()` that throws tells nothing, and a source class somebody else registered already would be in no answer: all count as a broken source, and every call fails with the module's name.
 
 **Known limit: uninstalled modules.** A module uninstalled without deleting its data leaves tables the core no longer knows about. They are neither exported nor erased, and **no answer names them**. Delete the data when uninstalling a module that will not come back.
 
@@ -224,13 +224,26 @@ Use the trait `Tests\Support\PersonalData\AssertsNoPersonalData` in a `ModuleTes
 
 ```php
 $this->assertModuleKeepsNoPersonalData('my-module', [
-    'mymodule_links.name' => 'The text of a link, never a person',
+    'mymodule_links.label' => 'The text of a link, written by the site',
 ]);
 ```
 
-It checks that the module says so, offers no source and is not named by the reader, and it looks at every table the module's migrations create: a foreign key to `users`, or a column whose name points at a person (`user_id`, `*_by`, `actor_id`, email, phone, `name`, notes…), fails unless it is listed with the written reason why it holds nothing about anybody. A table the module only extends, or one it created and no longer has, is listed by its name. An exception that matches nothing fails too. Migrations must name their tables with literal strings.
+It checks that the module says so, offers no source and is not named by the reader, and it reads the tables its migrations create. It **fails closed**: every column needs a written reason why it holds nothing about anybody, whatever it is called. Only these need none:
 
-**What it cannot see: settings, JSON columns, files and other services.** A module setting may keep accounts' ids or somebody's email (who receives a notice, for instance). That is personal data although no table of the module shows it: such a module does not return `true` from `keepsNoPersonalData()` and offers a source that reads and erases that setting. Review `getSettingsSchema()`, the settings pages and every JSON column by hand.
+- dates, flags and numbers, unless their name ends in `id`, `ids` or `by`, or sounds like a birth date, a phone, an IP or a document;
+- the table's own `id`;
+- foreign keys to another table of the module, or to a thing of the core (events, articles, galleries, photos, tags, hero slides, menu items, media files, modules, roles, permissions).
+
+What it cannot read needs a reason too, under the name the failure gives: a migration with raw SQL, a rename or a table without a literal name (its file name), a table that is not there or belongs to somebody else (the table), and a module with no migrations at all (`migrations`). A reason that matches nothing any more fails.
+
+**What it does not see**, to be reviewed by hand before returning `true`:
+
+- the module's **settings** (`getSettingsSchema()`, its settings pages): accounts' ids or somebody's email, such as who receives a notice;
+- **data sent to an external service**: it counts as keeping it, even when the module has no table at all (a mailing provider, a chat, a spreadsheet);
+- what it writes into the core's tables, the cache, files or logs;
+- whether a reason is true.
+
+Any of these with personal data means the module offers a source for it instead.
 
 ## The core's own sources
 

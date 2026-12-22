@@ -143,53 +143,103 @@ final class ModuleLoaderPersonalDataSourcesTest extends TestCase
 
         $this->assertTrue($result->isRead());
         $this->assertSame([], $result->undeclaredModules);
-        $this->assertModuleKeepsNoPersonalData('personal-data-boot');
     }
 
-    public function test_saying_nothing_is_kept_is_checked_against_the_tables(): void
+    public function test_a_module_that_breaks_while_booting_is_not_said_to_be_running(): void
+    {
+        $this->bootAsOnASite(break: 'register');
+
+        $this->assertSame([], $this->app->make(PersonalDataSourceRegistryInterface::class)->undeclaredModules());
+    }
+
+    /**
+     * Fails closed by type: what a column is called decides nothing in its favour.
+     */
+    public function test_saying_nothing_is_kept_is_checked_against_every_column(): void
     {
         $this->bootAsOnASite(break: 'nothing');
-        $this->writeMigration("Schema::create('pdb_things', function (Blueprint \$table): void {});");
+        $this->writeMigration("Schema::create('pdb_boxes', function (Blueprint \$table): void {}); Schema::create('pdb_things', function (Blueprint \$table): void {});");
+        Schema::create('pdb_boxes', static function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+        });
         Schema::create('pdb_things', static function (Blueprint $table): void {
             $table->id();
-            $table->string('title');
+            // Nothing about anybody: another thing of the module or of the core, dates, flags, amounts
+            $table->foreignUuid('box_id')->constrained('pdb_boxes');
+            $table->foreignUuid('event_id')->constrained('events');
+            $table->boolean('is_open');
+            $table->integer('position');
+            $table->decimal('price');
+            $table->timestamps();
+            // Anything else needs its reason
             $table->foreignUuid('keeper')->constrained('users');
-            $table->uuid('closed_by');
-            $table->string('contact_email');
-            $table->string('name');
+            $table->uuid('giver_id');
+            $table->unsignedBigInteger('booker_id');
+            $table->nullableMorphs('subject');
+            $table->string('ip_hash');
+            $table->string('iban');
+            $table->text('body');
+            $table->json('layout');
+            $table->date('birth_date');
+            $table->bigInteger('phone');
         });
+        $needed = ['keeper', 'giver_id', 'booker_id', 'subject_type', 'subject_id', 'ip_hash', 'iban', 'body', 'layout', 'birth_date', 'phone'];
 
         $message = $this->refusal([]);
-        foreach (['keeper', 'closed_by', 'contact_email', 'name'] as $column) {
+        foreach ($needed as $column) {
             $this->assertStringContainsString('pdb_things.'.$column, $message);
         }
-        $this->assertStringNotContainsString('pdb_things.title', $message);
+        foreach (['pdb_things.id', 'pdb_boxes.id', 'box_id', 'event_id', 'is_open', 'position', 'price', 'created_at'] as $column) {
+            $this->assertStringNotContainsString($column, $message);
+        }
 
-        $reasons = [
-            'pdb_things.keeper' => 'Always the bot',
-            'pdb_things.closed_by' => 'Holds a rule, never an account',
-            'pdb_things.contact_email' => 'The association\'s own address',
-        ];
-        $this->assertStringContainsString('pdb_things.name', $this->refusal($reasons));
-        $this->assertStringContainsString('reason', $this->refusal([...$reasons, 'pdb_things.name' => ' ']));
-        $this->assertStringContainsString('pdb_things.gone', $this->refusal([...$reasons, 'pdb_things.name' => 'Name of a thing', 'pdb_things.gone' => 'Old']));
-
-        $this->assertModuleKeepsNoPersonalData('personal-data-boot', [...$reasons, 'pdb_things.name' => 'Name of a thing']);
+        $reasons = array_fill_keys(array_map(static fn (string $column): string => 'pdb_things.'.$column, $needed), 'Written by the site, about nobody');
+        $this->assertModuleKeepsNoPersonalData('personal-data-boot', $reasons);
+        $this->assertStringContainsString('reason', $this->refusal([...$reasons, 'pdb_things.body' => ' ']));
+        $this->assertStringContainsString('pdb_things.gone', $this->refusal([...$reasons, 'pdb_things.gone' => 'Old']));
     }
 
-    public function test_tables_that_cannot_be_checked_are_refused(): void
+    public function test_an_account_as_the_primary_key_needs_its_reason(): void
+    {
+        $this->bootAsOnASite(break: 'nothing');
+        $this->writeMigration("Schema::create('pdb_marks', function (Blueprint \$table): void {});");
+        Schema::create('pdb_marks', static function (Blueprint $table): void {
+            $table->uuid('holder')->primary();
+        });
+
+        $this->assertStringContainsString('pdb_marks.holder', $this->refusal([]));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function migrationsThatCannotBeChecked(): iterable
+    {
+        yield 'a table without a literal name' => ['Schema::create(self::TABLE, function (Blueprint $table): void {});', '2026_01_01_000001_things'];
+        yield 'a table that is not there' => ["Schema::create('pdb_never_migrated', function (Blueprint \$table): void {});", 'pdb_never_migrated'];
+        yield 'a table of somebody else' => ["Schema::table('events', function (Blueprint \$table): void {});", 'events'];
+        yield 'raw SQL' => ["DB::statement('CREATE TABLE pdb_raw (id int)');", '2026_01_01_000001_things'];
+        yield 'raw SQL in a variable' => ['DB::unprepared($sql);', '2026_01_01_000001_things'];
+        yield 'a renamed table' => ["Schema::rename('pdb_old', 'pdb_new');", '2026_01_01_000001_things'];
+        yield 'a renamed table on its blueprint' => ["Schema::table('events', function (Blueprint \$table): void { \$table->rename('pdb_new'); });", '2026_01_01_000001_things'];
+        yield 'something else altogether' => ['(new SomewhereElse)->up();', '2026_01_01_000001_things'];
+    }
+
+    #[DataProvider('migrationsThatCannotBeChecked')]
+    public function test_what_cannot_be_checked_needs_its_reason(string $statement, string $named): void
+    {
+        $this->bootAsOnASite(break: 'nothing');
+        $this->writeMigration($statement);
+
+        $this->assertStringContainsString($named, $this->refusal([]));
+    }
+
+    public function test_a_module_without_migrations_says_so(): void
     {
         $this->bootAsOnASite(break: 'nothing');
 
-        $this->writeMigration('Schema::create(self::TABLE, function (Blueprint $table): void {});');
-        $this->assertStringContainsString('literal', $this->refusal([]));
-
-        $this->writeMigration("Schema::create('pdb_never_migrated', function (Blueprint \$table): void {});");
-        $this->assertStringContainsString('pdb_never_migrated', $this->refusal([]));
-
-        $this->writeMigration("Schema::table('events', function (Blueprint \$table): void {});");
-        $this->assertStringContainsString('events', $this->refusal([]));
-        $this->assertModuleKeepsNoPersonalData('personal-data-boot', ['events' => 'Adds a colour']);
+        $this->assertStringContainsString('migrations', $this->refusal([]));
+        $this->assertModuleKeepsNoPersonalData('personal-data-boot', ['migrations' => 'It only draws a page']);
     }
 
     /**

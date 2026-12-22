@@ -19,6 +19,8 @@ use App\Application\PersonalData\DTOs\PersonalDataSourceSetDTO;
 interface PersonalDataSourceRegistryInterface
 {
     /**
+     * A class another owner registered already is refused, and the module is listed as unavailable.
+     *
      * @param  string  $class  class or container id of a PersonalDataSourceInterface
      * @param  string|null  $module  owner; null for the core
      */

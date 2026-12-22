@@ -67,12 +67,18 @@ final class PersonalDataSourceRegistry implements PersonalDataSourceRegistryInte
         // A second owner of the same class would take over the first one's key
         if (array_key_exists($class, $this->classes)) {
             if ($this->classes[$class] !== $module) {
-                $this->warnings->warn('registry|'.$class.'|owner_conflict', 'A personal data source class is already registered by another owner; the second registration is ignored.', [
+                $this->warnings->warn('registry|'.$class.'|owner_conflict', 'A personal data source class is already registered by another owner; the second owner counts as a broken source.', [
                     'class' => $class,
                     'module' => $module,
                     'owner' => $this->classes[$class],
                     'reason' => 'owner_conflict',
                 ]);
+
+                // Its data would be in no answer, and it is not a module without sources
+                if ($module !== null) {
+                    $this->unreadable[$module] = true;
+                    $this->offered = null;
+                }
             }
 
             return;

@@ -21,9 +21,13 @@ use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SiteNotificationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use ArrayObject;
 use Closure;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -38,6 +42,33 @@ use Tests\TestCase;
 final class UserServiceAnonymizeTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    /**
+     * Every other change to an account takes its row first: taking it later would deadlock.
+     *
+     * @param  Closure(UserServiceInterface, string): void  $anonymize
+     */
+    #[DataProvider('anonymizers')]
+    public function test_the_account_row_is_held_before_anything_else_of_the_transaction(Closure $anonymize): void
+    {
+        $user = UserModel::factory()->create();
+        $service = $this->app->make(UserServiceInterface::class);
+        /** @var ArrayObject<int, string> $inside */
+        $inside = new ArrayObject;
+        $state = new ArrayObject(['began' => false]);
+        Event::listen(TransactionBeginning::class, static function () use ($state): void {
+            $state['began'] = true;
+        });
+        DB::listen(static function (QueryExecuted $query) use ($state, $inside): void {
+            if ($state['began'] && ! str_starts_with(strtolower($query->sql), 'savepoint')) {
+                $inside[] = $query->sql;
+            }
+        });
+
+        $anonymize($service, (string) $user->id);
+
+        $this->assertStringStartsWith('select "id" from "users"', $inside[0] ?? '');
+    }
 
     /**
      * @param  Closure(UserServiceInterface, string): void  $anonymize
