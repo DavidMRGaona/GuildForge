@@ -299,6 +299,8 @@ return [
             'emailChangeRequestedBody' => 'The email changes when the person follows the link sent to the new address. Until then it keeps the current one.',
             'anonymizedNotSaved' => 'Nothing was saved',
             'anonymizedNotSavedBody' => 'This account is anonymized: its data was erased and it can no longer be edited.',
+            'pictureNotSaved' => 'The image was not saved',
+            'pictureNotSavedBody' => 'Choose it again before saving.',
         ],
         'actions' => [
             'cancelPendingEmail' => 'Withdraw the email change',

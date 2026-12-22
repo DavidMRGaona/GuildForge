@@ -13,8 +13,10 @@ use App\Filament\Actions\ResetPublicProfileAction;
 use App\Filament\Actions\ResetTwoFactorAction;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Resources\UserResource;
+use App\Filament\Resources\UserResource\Concerns\LetsGoOfUnsavedPictures;
 use App\Filament\Resources\UserResource\Concerns\SavesRolesThroughTheGrantRule;
 use App\Filament\Support\AnonymizationNotices;
+use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
 use App\Notifications\VerifyPendingEmailNotification;
@@ -27,6 +29,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -37,6 +40,7 @@ use Illuminate\Support\Facades\Log;
 class EditUser extends EditRecord
 {
     use HasKnowledgeGuideAction;
+    use LetsGoOfUnsavedPictures;
     use SavesRolesThroughTheGrantRule;
 
     protected static string $resource = UserResource::class;
@@ -82,6 +86,12 @@ class EditUser extends EditRecord
         return $this->isAnonymized() ? [$this->getCancelFormAction()] : parent::getFormActions();
     }
 
+    #[Exposed]
+    public function save(bool $shouldRedirect = true, bool $shouldSendSavedNotification = true): void
+    {
+        $this->withoutLeavingPictures(fn () => parent::save($shouldRedirect, $shouldSendSavedNotification));
+    }
+
     /**
      * A form opened before the account was anonymized (core#1099): refused before a chosen picture
      * is stored. handleRecordUpdate() asks again with the row held.
@@ -108,11 +118,20 @@ class EditUser extends EditRecord
             // wrote, or it is already done and nothing of the person may be written back (core#1099)
             AccountRowLock::hold((string) $record->getKey());
 
-            if (UserModel::withTrashed()->whereKey($record->getKey())->whereNotNull('anonymized_at')->exists()) {
+            $current = UserModel::withTrashed()->whereKey($record->getKey())->first(['id', 'anonymized_at', 'avatar_public_id']);
+
+            if ($current?->anonymized_at !== null) {
                 $this->refuseAnonymized();
             }
 
+            $knownPicture = $record->avatar_public_id;
             $record->update($data);
+
+            // The model lets go of the picture it knew: one saved since this request began, while this one
+            // was uploading its own, is replaced as well (core#1095)
+            if ($record->wasChanged('avatar_public_id') && $current?->avatar_public_id !== $knownPicture) {
+                app(ProfilePictureReleaser::class)->release((string) $current?->avatar_public_id);
+            }
 
             // The same event as when the person edits their own profile, once and after the
             // commit; saving only roles, a password or nothing leaves it out

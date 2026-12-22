@@ -125,6 +125,7 @@ use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSelects;
 use App\Filament\Support\PlainLabel;
 use App\Filament\Support\SentenceCase;
+use App\Filament\Support\UploadedProfilePictures;
 use App\Filament\View\ReadableButtonComponent;
 use App\Infrastructure\Association\Fees\FeeScheduleReader;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
@@ -386,6 +387,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(MailConfigurationServiceInterface::class, MailConfigurationService::class);
         $this->app->singleton(MailTestServiceInterface::class, MailTestService::class);
         $this->app->scoped(MailBrandingServiceInterface::class, MailBrandingService::class);
+        // One request's uploads only
+        $this->app->scoped(UploadedProfilePictures::class);
         // bind: CloudinaryImageUrlBuilder reads the config when built
         $this->app->bind(MailLogoServiceInterface::class, MailLogoService::class);
         $this->app->bind(EmailLogRepositoryInterface::class, EloquentEmailLogRepository::class);
