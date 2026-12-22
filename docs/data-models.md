@@ -1260,7 +1260,7 @@ Module enums live in `Modules\<Name>\Domain\Enums`.
 | Trait | Purpose | Used by |
 |-------|---------|---------|
 | `HasUuids` (Laravel) | UUID primary keys | Every core and module model with an `id` column (not the per-event config models) |
-| `DeletesCloudinaryImages` (`App\Infrastructure\Persistence\Eloquent\Concerns`) | Deletes the old Cloudinary image when a field listed in `$cloudinaryImageFields` changes (`updating`) or the model is deleted (`deleting`) | UserModel, EventModel, ArticleModel, PhotoModel, HeroSlideModel; GameTableModel, CampaignModel (game-tables); TournamentModel (tournaments) |
+| `DeletesCloudinaryImages` (`App\Infrastructure\Persistence\Eloquent\Concerns`) | Lets go of the old Cloudinary image when a field listed in `$cloudinaryImageFields` changes (`updated`) or the model is deleted for good (`deleted`, never a soft delete), once committed | UserModel, EventModel, ArticleModel, PhotoModel, HeroSlideModel; GameTableModel, CampaignModel (game-tables); TournamentModel (tournaments) |
 | `HasSlug` (same namespace) | Generates unique slugs and records a `slug_redirects` row when a slug changes | EventModel; GameTableModel, CampaignModel (game-tables); TournamentModel, GameProfileModel (tournaments); BookableResourceModel (venue-bookings) |
 | `SoftDeletes` (Laravel) | Soft delete with `deleted_at` | UserModel; MemberModel (memberships) |
 | `HasFactory` (Laravel) | Model factories for tests | Core models except PermissionModel, RoleModel, SettingModel, SlugRedirectModel, SesUsageRecordModel and the update history models |

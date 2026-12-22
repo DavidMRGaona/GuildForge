@@ -1157,8 +1157,9 @@ The `HasSlug` trait manages URL slugs. Only `EventModel` uses it; articles and g
 
 The `DeletesCloudinaryImages` trait automates image management:
 
-- **On model deletion**: Deletes all associated images from Cloudinary
-- **On image field update**: Deletes the previous image before saving the new one
+- **On model deletion**: Lets go of all associated images once the deletion is committed. A soft delete keeps them, since the record can be restored; deleting it for good lets go of them
+- **On image field update**: Lets go of the previous image once the new value is committed
+- **Shared images**: Released through `MediaFileReleaserInterface`, which deletes a file only if nobody uses it. Avatars are never shared and are deleted directly
 - **Configuration**: The model defines `$cloudinaryImageFields` with the image fields
 
 ### Event-driven patterns (domain events)

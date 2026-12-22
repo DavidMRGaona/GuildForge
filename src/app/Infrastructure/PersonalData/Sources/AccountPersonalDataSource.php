@@ -97,9 +97,9 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
     }
 
     /**
-     * The picture is taken away without the model's events, which would delete the file at once,
-     * and deleted only once the erasure commits: a later failure rolls back with the file still
-     * there. The reader runs this source last all the same.
+     * The picture is taken away without the model's events and deleted here, only once the erasure
+     * commits: a later failure rolls back with the file still there. The reader runs this source
+     * last all the same.
      */
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO
     {

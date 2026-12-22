@@ -81,6 +81,28 @@ final class UserServiceAnonymizeTest extends TestCase
      * @param  Closure(UserServiceInterface, string): void  $anonymize
      */
     #[DataProvider('anonymizers')]
+    public function test_the_avatar_of_a_deactivated_account_goes_when_it_is_anonymized(Closure $anonymize): void
+    {
+        Storage::fake('images');
+        Storage::disk('images')->put('avatars/jane.jpg', 'image');
+        $user = UserModel::factory()->create(['avatar_public_id' => 'avatars/jane.jpg']);
+
+        $user->delete();
+        Storage::disk('images')->assertExists('avatars/jane.jpg');
+
+        DB::transaction(static function () use ($anonymize, $user): void {
+            $anonymize(app(UserServiceInterface::class), (string) $user->id);
+            Storage::disk('images')->assertExists('avatars/jane.jpg');
+        });
+
+        Storage::disk('images')->assertMissing('avatars/jane.jpg');
+        $this->assertNull($user->refresh()->avatar_public_id);
+    }
+
+    /**
+     * @param  Closure(UserServiceInterface, string): void  $anonymize
+     */
+    #[DataProvider('anonymizers')]
     public function test_anonymizing_deletes_the_mail_preferences(Closure $anonymize): void
     {
         $user = UserModel::factory()->create();

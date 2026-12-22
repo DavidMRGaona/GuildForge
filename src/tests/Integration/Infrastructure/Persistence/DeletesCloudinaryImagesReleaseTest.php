@@ -7,6 +7,7 @@ namespace Tests\Integration\Infrastructure\Persistence;
 use App\Application\Media\Services\MediaCatalogInterface;
 use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
+use App\Application\Services\AuthServiceInterface;
 use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Infrastructure\Media\Persistence\Eloquent\Models\MediaDeletionModel;
 use App\Infrastructure\Media\Services\CloudinaryMediaFileIdResolver;
@@ -14,13 +15,16 @@ use App\Infrastructure\Persistence\Eloquent\Concerns\DeletesCloudinaryImages;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Media\FakeMediaSource;
 use Tests\Support\Media\InMemoryMediaCatalog;
@@ -157,7 +161,80 @@ final class DeletesCloudinaryImagesReleaseTest extends TestCase
         $this->assertArrayHasKey('events/2026/11/shared', $this->catalog->assets);
     }
 
-    public function test_avatar_is_still_deleted_right_away(): void
+    public function test_a_deactivated_account_keeps_its_avatar_until_it_is_deleted_for_good(): void
+    {
+        Storage::fake('images');
+        Storage::disk('images')->put('avatars/a.jpg', 'x');
+        $user = UserModel::factory()->create(['avatar_public_id' => 'avatars/a.jpg']);
+
+        $user->delete();
+        Storage::disk('images')->assertExists('avatars/a.jpg');
+
+        $user->restore();
+        $this->assertSame('avatars/a.jpg', $user->refresh()->avatar_public_id);
+        Storage::disk('images')->assertExists('avatars/a.jpg');
+
+        $user->delete();
+        $user->forceDelete();
+        Storage::disk('images')->assertMissing('avatars/a.jpg');
+    }
+
+    /**
+     * @param  Closure(UserModel): mixed  $change
+     */
+    #[DataProvider('changesLettingGoOfTheAvatar')]
+    public function test_an_avatar_goes_only_once_the_change_is_committed(Closure $change): void
+    {
+        Storage::fake('images');
+        Storage::disk('images')->put('avatars/a.jpg', 'x');
+        $user = UserModel::factory()->create(['avatar_public_id' => 'avatars/a.jpg']);
+
+        try {
+            DB::transaction(static function () use ($change, $user): void {
+                $change($user);
+
+                throw new RuntimeException('undone');
+            });
+        } catch (RuntimeException) {
+            // Expected
+        }
+        Storage::disk('images')->assertExists('avatars/a.jpg');
+
+        DB::transaction(static function () use ($change, $user): void {
+            $change(UserModel::query()->findOrFail($user->id));
+            Storage::disk('images')->assertExists('avatars/a.jpg');
+        });
+        Storage::disk('images')->assertMissing('avatars/a.jpg');
+    }
+
+    /**
+     * @return iterable<string, array{Closure(UserModel): mixed}>
+     */
+    public static function changesLettingGoOfTheAvatar(): iterable
+    {
+        yield 'deleted for good' => [static fn (UserModel $user): mixed => $user->forceDelete()];
+        yield 'replaced' => [static fn (UserModel $user): bool => $user->update(['avatar_public_id' => 'avatars/b.jpg'])];
+        yield 'replaced from the profile' => [static fn (UserModel $user): mixed => app(AuthServiceInterface::class)->updateAvatar((string) $user->id, 'avatars/b.jpg')];
+    }
+
+    public function test_a_soft_deleted_record_keeps_a_shared_image_until_it_is_deleted_for_good(): void
+    {
+        Schema::create('soft_deleted_image_records', static function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->string('image')->nullable();
+            $table->softDeletes();
+        });
+        $this->catalog->add('events/2026/11/a');
+        $record = SoftDeletedImageRecord::query()->create(['image' => 'events/2026/11/a.jpg']);
+
+        $record->delete();
+        $this->assertArrayHasKey('events/2026/11/a', $this->catalog->assets);
+
+        $record->forceDelete();
+        $this->assertArrayNotHasKey('events/2026/11/a', $this->catalog->assets);
+    }
+
+    public function test_an_avatar_is_deleted_without_waiting_for_the_library(): void
     {
         Storage::fake('images');
         Storage::disk('images')->put('avatars/a.jpg', 'x');
@@ -193,4 +270,23 @@ final class TwoImageRecord extends Model
 
     /** @var list<string> */
     protected array $cloudinaryImageFields = ['first_image', 'second_image'];
+}
+
+/**
+ * A record that can be restored after deleting it.
+ */
+final class SoftDeletedImageRecord extends Model
+{
+    use DeletesCloudinaryImages;
+    use HasUuids;
+    use SoftDeletes;
+
+    public $timestamps = false;
+
+    protected $table = 'soft_deleted_image_records';
+
+    protected $guarded = [];
+
+    /** @var list<string> */
+    protected array $cloudinaryImageFields = ['image'];
 }

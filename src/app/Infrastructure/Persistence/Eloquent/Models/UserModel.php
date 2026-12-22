@@ -96,8 +96,8 @@ class UserModel extends Authenticatable implements FilamentUser, HasAvatar, Must
     protected array $cloudinaryImageFields = ['avatar_public_id'];
 
     /**
-     * Avatars are never chosen from the media library, so never shared: they go at once, which anonymizing
-     * an account relies on.
+     * Avatars are never chosen from the media library, so never shared: they go without asking it, once the
+     * change is committed.
      */
     protected function sharesCloudinaryImages(): bool
     {
@@ -105,7 +105,7 @@ class UserModel extends Authenticatable implements FilamentUser, HasAvatar, Must
     }
 
     /**
-     * Only a file in the avatar folders goes at once; any other path (never an upload of this field) may be
+     * Only a file in the avatar folders goes that way; any other path (never an upload of this field) may be
      * shared, so it is released and kept while anyone uses it.
      */
     protected function deleteFromCloudinary(string $publicId): void
