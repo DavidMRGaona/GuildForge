@@ -122,8 +122,10 @@ final class WebpMetadata implements ImageMetadataContainer
      * Size of the picture of a simple WebP, from its VP8 or VP8L bitstream.
      *
      * @return array{int, int, bool}
+     *
+     * @throws UnreadableImageException
      */
-    private function canvas(string $chunk): array
+    public function canvas(string $chunk): array
     {
         $fourCc = substr($chunk, 0, 4);
         $payload = substr($chunk, 8);

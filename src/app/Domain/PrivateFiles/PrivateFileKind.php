@@ -44,7 +44,7 @@ enum PrivateFileKind: string
         return $this === self::Pdf || $this->isImage();
     }
 
-    /** Cleaned of its metadata and set upright before it is stored */
+    /** Stored without its metadata and, unless it is animated, upright */
     public function isImage(): bool
     {
         return in_array($this, [self::Jpeg, self::Png, self::Webp], true);

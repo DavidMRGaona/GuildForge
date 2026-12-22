@@ -16,7 +16,7 @@ final class PrivateFileRefusedException extends RuntimeException
 {
     /**
      * @param  list<PrivateFileKind>  $accepted  the kinds the module takes, for kind_not_accepted
-     * @param  int|null  $maxBytes  the module's maximum, for too_large
+     * @param  int|null  $maxBytes  the module's maximum, for too_large and too_large_once_upright
      */
     public function __construct(
         public readonly PrivateFileRefusal $reason,
@@ -33,6 +33,7 @@ final class PrivateFileRefusedException extends RuntimeException
     {
         return match ($this->reason) {
             PrivateFileRefusal::TooLarge => __('validation.private_file_size', ['size' => self::megabytes($this->maxBytes ?? 0)]),
+            PrivateFileRefusal::TooLargeOnceUpright => __('validation.private_file_size_upright', ['size' => self::megabytes($this->maxBytes ?? 0)]),
             PrivateFileRefusal::KindNotAccepted => __('validation.private_file_kind', ['kinds' => implode(', ', PrivateFileKind::labels($this->accepted))]),
             PrivateFileRefusal::Unreadable => __('validation.private_file_unreadable'),
             PrivateFileRefusal::TooManyPixels => __('validation.private_file_pixels', ['megapixels' => intdiv(PrivateFileRules::MAX_TURNED_PIXELS, 1_000_000)]),

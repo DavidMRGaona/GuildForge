@@ -8,7 +8,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 
 - A file is stored as a `raw` resource with the `private` delivery type, under `<prefix>/<folder><uuid>`. The id is random and the original name is not kept. Images are `raw` too: Cloudinary opens the transformed versions of a private `image` to anybody by default, and a raw file has none. An address without Cloudinary's signature answers 401.
 - The site reads a file on the server through Cloudinary's download API, with an address signed for five minutes (`PrivateFileRules::READ_URL_SECONDS`), and streams it to the browser. Cloudinary's block on delivering PDF and ZIP files («Allow delivery of PDF and ZIP files», off on free accounts) does not affect that address, so no setting needs changing.
-- The kind is read from the file's bytes, never from its name or the type the browser claims: PDF, `.xlsx` (never a macro-enabled workbook nor one carrying a macro project), `.ods` (without Basic or script folders) CSV (text in UTF-8 or Windows-1252) and JPEG, PNG and WebP images ([Images](#images)). Each module says which kinds it takes: one that lists only documents never gets an image.
+- The kind is read from the file's bytes, never from its name or the type the browser claims: PDF, `.xlsx` (never a macro-enabled workbook nor one carrying a macro project), `.ods` (without Basic or script folders), CSV (text in UTF-8 or Windows-1252) and JPEG, PNG and WebP images ([Images](#images)). Each module says which kinds it takes: one that lists only documents never gets an image.
 - A module sets its own maximum per call, at most 10 MB (`PrivateFileRules::MAX_BYTES`, the upload limit of Cloudinary's free plan). The size is checked before anything is sent.
 - Every file goes under a folder a visible media source of the module claims, like any other upload ([Media sources](./media-sources.md)). The media library lists and keeps private files, names them «Documento privado» and never shows a preview, «Abrir original» or «Copiar URL» for them, whatever the source declares. They are deleted like any other file: only when no source uses them.
 - **Never forward or keep an address Cloudinary gives for a private file.** The answer to an upload carries one (`secure_url`) signed for ever: whoever holds it reads the file without the site. The store never hands it out, the media catalog drops it, and a module never stores, logs, shows or sends any Cloudinary address of a private file, nor builds one. Keep only the path and the kind from `StoredPrivateFileDTO`.
@@ -48,8 +48,9 @@ Keep the path and the kind with the record: the path opens or releases the file,
 |--------------------------------|------|
 | `TooLarge` | The file is larger than your maximum (`maxBytes` on the exception) |
 | `KindNotAccepted` | The bytes are none of your kinds (`accepted` on the exception) |
-| `Unreadable` | The file is empty or cannot be read, or is an image whose metadata cannot be removed |
+| `Unreadable` | The file is empty or cannot be read, or is an image that is damaged or whose metadata cannot be removed |
 | `TooManyPixels` | A photo stored turned with more than 25 megapixels (`PrivateFileRules::MAX_TURNED_PIXELS`) |
+| `TooLargeOnceUpright` | A photo within your maximum that goes over it once it is set upright (`maxBytes` on the exception) |
 | `FolderNotClaimed` | The folder is malformed (lower-case segments, trailing slash), no media source claims it or the one that does is hidden; any doubt refuses it |
 | `InvalidPath` | `open()` or `release()` got a path the store never gives |
 | `EmptyPrefix` | The site has no storage prefix |
@@ -72,9 +73,9 @@ FileUpload::make('file')
 
 Photos of receipts and the like (core#1025): add `PrivateFileKind::Jpeg`, `PrivateFileKind::Png` and `PrivateFileKind::Webp` to the kinds you take. HEIC, HEIF, AVIF, TIFF, BMP, GIF and SVG are never taken.
 
-- **Cleaned before they are stored.** Every image goes through the cleaning of any other upload ([Image metadata](./media-sources.md#image-metadata)): no EXIF (GPS position included), IPTC, XMP, comments nor embedded thumbnails; the colour profile stays. Unlike a public upload, an image that cannot be read or cleaned is refused (`Unreadable`), never stored as it came. The file you hand over is left untouched.
-- **Set upright.** A phone held upright stores the picture lying down with an EXIF orientation; the store turns it and encodes it again (quality 92). Any other photo keeps its picture byte for byte. Images are never resized, so small print stays readable.
-- **Limits.** Turning a photo means decoding it whole, so one stored turned with more than 25 megapixels is refused (`TooManyPixels`); photos already upright have no such limit. Your maximum counts for the uploaded file and for the clean one, which may weigh a little more once turned. `StoredPrivateFileDTO::$bytes` is the size stored.
+- **Cleaned before they are stored.** Every image goes through the cleaning of any other upload ([Image metadata](./media-sources.md#image-metadata)): no EXIF (GPS position included), IPTC, XMP, comments nor embedded thumbnails; the colour profile stays. Unlike a public upload, an image is refused (`Unreadable`) when it is damaged (no picture, cut short), when any part of its structure is not one the store knows, or when something but the picture and its colour profile would be left; it is never stored as it came. The compressed picture itself is not decoded to check it, so a photo damaged only inside it may still be stored. The file you hand over is left untouched, metadata included: delete it once stored (with `storeFiles(false)` it stays in Livewire's temporary folder until its own daily cleaning).
+- **Set upright.** A phone held upright stores the picture lying down with an EXIF orientation; the store turns it and encodes it again (quality 92). Any other photo keeps its picture byte for byte. An animated PNG or WebP keeps its frames and is never turned. Images are never resized, so small print stays readable.
+- **Limits.** Turning a photo means decoding it whole, so one stored turned with more than 25 megapixels is refused (`TooManyPixels`); photos already upright have no such limit. Your maximum counts for the uploaded file and for the stored one: a photo that goes over it only once turned is refused with a message of its own (`TooLargeOnceUpright`). `StoredPrivateFileDTO::$bytes` is the size stored.
 - **In the panel**, name the concrete types, never `image/*` nor `image/heic`: iOS then hands over a JPEG instead of its HEIC.
 
 ```php
@@ -87,7 +88,7 @@ FileUpload::make('file')
     ->storeFiles(false);
 ```
 
-The rule checks the kind and the size of the upload; a damaged image or one with too many pixels is refused by `store()`, so always catch `PrivateFileRefusedException` and show its `userMessage()`.
+The rule checks the kind and the size of the upload; an image that is damaged, has too many pixels or grows too much is refused by `store()`, so always catch `PrivateFileRefusedException` and show its `userMessage()`.
 
 ## Serving a file
 
