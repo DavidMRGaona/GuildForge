@@ -15,6 +15,7 @@ use App\Application\DTOs\Response\TagResponseDTO;
 use App\Application\DTOs\Response\UserResponseDTO;
 use App\Application\Factories\ResponseDTOFactoryInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\GalleryModel;
@@ -85,7 +86,7 @@ final readonly class EloquentResponseDTOFactory implements ResponseDTOFactoryInt
             publishedAt: $model->published_at !== null
                 ? DateTimeImmutable::createFromMutable($model->published_at)
                 : null,
-            author: $model->relationLoaded('author') && $model->author !== null // @phpstan-ignore-line notIdentical.alwaysTrue
+            author: $model->relationLoaded('author') && $model->author !== null
                 ? $this->createAuthorDTO($model->author)
                 : null,
             createdAt: $model->created_at !== null
@@ -104,13 +105,26 @@ final readonly class EloquentResponseDTOFactory implements ResponseDTOFactoryInt
             throw new InvalidArgumentException('Expected UserModel instance');
         }
 
-        $publicName = trim((string) $model->display_name);
-
         return new AuthorResponseDTO(
             id: (string) $model->id,
-            displayName: $publicName === '' ? null : $publicName,
+            displayName: $this->signatureOf($model),
             avatarPublicId: $model->avatar_public_id,
         );
+    }
+
+    /**
+     * The name an account signs with in public: its public name while it is active. An anonymized one
+     * keeps in `name` the stand-in chosen in the settings («Anónimo»), which names nobody.
+     */
+    private function signatureOf(UserModel $account): ?string
+    {
+        if ($account->anonymized_at !== null) {
+            return $account->name;
+        }
+
+        return $account->trashed() || PublicName::isMissing($account->display_name)
+            ? null
+            : trim((string) $account->display_name);
     }
 
     public function createGalleryDTO(object $model): GalleryResponseDTO

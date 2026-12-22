@@ -596,7 +596,7 @@ Built from `ArticleResponseDTO`.
 { displayName: string; avatarPublicId: string | null }
 ```
 
-Who signs the article: the author's public name and picture. Without a public name, or when the account is deactivated, the site's name and no picture. The account's name and id are never sent.
+Who signs the article: the author's public name and picture. Without a public name, or when the account is deactivated, the site's name and no picture. An anonymized account signs with the name chosen for them in the settings. The account's name and id are no fields of it, though the path of a picture uploaded from the profile holds the id.
 
 #### `GalleryResource`
 

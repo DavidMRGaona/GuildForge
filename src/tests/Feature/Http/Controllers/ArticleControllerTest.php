@@ -170,6 +170,7 @@ final class ArticleControllerTest extends TestCase
     {
         yield 'none' => [null];
         yield 'blank' => ['   '];
+        yield 'no-break space' => ["\u{00A0}"];
     }
 
     public function test_an_article_of_a_deactivated_account_is_signed_by_the_association(): void
@@ -187,6 +188,19 @@ final class ArticleControllerTest extends TestCase
                 ->where('article.author', ['displayName' => 'Example Guild', 'avatarPublicId' => null])
         );
         $response->assertDontSee('Account Holder');
+    }
+
+    public function test_an_article_of_an_anonymized_account_carries_the_name_set_for_them(): void
+    {
+        $author = UserModel::factory()->create(['name' => 'Editorial', 'display_name' => null, 'avatar_public_id' => null]);
+        $author->forceFill(['anonymized_at' => now()])->save();
+        ArticleModel::factory()->published()->withAuthor($author)->create(['slug' => 'test-article']);
+        $author->delete();
+
+        $this->get('/articulos/test-article')->assertOk()->assertInertia(
+            fn (Assert $page) => $page
+                ->where('article.author', ['displayName' => 'Editorial', 'avatarPublicId' => null])
+        );
     }
 
     /**

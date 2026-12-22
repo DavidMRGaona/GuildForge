@@ -1039,7 +1039,7 @@ return [
             'description' => 'Quien propone no ve estos campos.',
         ],
         'slug_hint' => 'Se genera con el título.',
-        'author_hint' => 'Es quien firma el artículo en la web, con su nombre público. Si no tiene, firma la asociación.',
+        'author_hint' => 'Es quien firma el artículo en la web, con su nombre público. Si no tiene, o si se desactiva su cuenta, firma la asociación.',
         'status' => [
             'draft' => 'Devuelta',
             'pending_review' => 'En revisión',
