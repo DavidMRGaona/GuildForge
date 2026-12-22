@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\SiteNotifications\DTOs;
 
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use Closure;
 use InvalidArgumentException;
 
@@ -50,6 +51,9 @@ final readonly class SiteNotificationDTO
      *                                                                          holds more than one notice.
      * @param  bool  $private  A private notice (a private message, core#904): left out of the bell, the
      *                         notices page, the counters and push while somebody is impersonating.
+     * @param  list<PersonReference>  $namedPeople  Everybody the texts name besides the actor (core#1152), guests
+     *                                              included, so erasing them forgets the notice. An invalid one is
+     *                                              left out with a warning when the notice is stored.
      *
      * @throws InvalidArgumentException When something could not be stored or would leave the site.
      */
@@ -62,6 +66,7 @@ final readonly class SiteNotificationDTO
         public ?string $actorId = null,
         public ?Closure $groupedTitle = null,
         public bool $private = false,
+        public array $namedPeople = [],
     ) {
         $normalizedTitle = $this->oneLine($title, self::TITLE_MAX_LENGTH);
 

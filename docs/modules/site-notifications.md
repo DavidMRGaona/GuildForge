@@ -113,6 +113,7 @@ final class ReplyPostedNotification extends Notification implements HasMailCateg
 | `icon` | Optional Lucide name in kebab case. The bell draws a closed list, `App\Application\SiteNotifications\SiteNotificationIcons::NAMES` (the [mail section icons](./mail-categories.md#declaring-them) plus `at-sign`, `ban`, `chart-bar`, `circle-check`, `clipboard-check`, `file-text`, `flag`, `images`, `message-circle`, `message-square`, `quote`, `thumbs-up`, `user-plus` and `vote`; the same names as `siteNotificationIconMap` in `resources/js/utils/icons.ts`, kept equal by a core test). Any other name is stored and shown with the bell's default icon, and the channel logs a warning once per class and icon (core#667). Needs core ≥ the release with #667 for the six icons after `at-sign`; on an older core they show a bell. |
 | `groupKey` | Optional. Unread notices of the person with the same key become one row (see below). `[A-Za-z0-9._:-]{1,191}`; start it with the module name. |
 | `actorId` | Optional. The account that caused the notice. A notice to that same account is never stored, and groups count distinct actors with it. |
+| `namedPeople` | Optional list of `PersonReference`: everybody else the texts name, guests without an account included (core#1152). See [Notices that name people](#notices-that-name-people). |
 | `groupedTitle` | Optional closure `fn (SiteNotificationGroupDTO $group): string`, the title of a group row. Called only while the group holds more than one notice. |
 
 Every text is put on one line, cut (title 160 characters, body 300, ending in «…») and escaped by Vue wherever it is shown, so pass names written by people as they are. Write the texts when the notice is built, in the locale of that moment, as for the mail.
@@ -127,6 +128,61 @@ A topic with ten replies in an afternoon should not fill the list. When a notice
 
 Once the person opens the row (or marks everything read), the next notice starts a new one. Use one key per thing the notices are about (`my-module.topic:<id>`), never one per person or per kind.
 
+## Notices that name people
+
+The texts are stored already written, so when somebody's data is erased the core cannot find their name in what other people were told. The notice says whom it names, with internal references (core ≥ the release with #1152):
+
+```php
+use App\Domain\PersonalData\ValueObjects\PersonReference;
+
+return new SiteNotificationDTO(
+    title: __('my-module::notifications.disputed', ['name' => $this->rivalName]),
+    url: $path,
+    body: __('my-module::notifications.winner', ['name' => $this->winnerName]),
+    // Who caused it, named in the title
+    actorId: $this->rivalId,
+    // Everybody else named in the title, the grouped title or the body. The winner may be a guest:
+    // no account (null), but always a record
+    namedPeople: [
+        PersonReference::account($this->winnerUserId),
+        PersonReference::of('my-module.participant', $this->winnerParticipantId),
+    ],
+);
+```
+
+- `PersonReference::account($userId)` is an account, and `null` a guest who has none: it is left out without a warning. `PersonReference::of('<module>.<thing>', $id)` a record of the module that identifies the person. The id is the record's UUID and nothing else: **never an email, a name, a phone, nor a digest of them**.
+- Declare the record even when the person has an account too: a guest's record may become an account's later, and then only the record is found.
+- The type is not checked against anything: one misspelt is as valid as any other, is stored, and is never found. Keep it in one constant, used by the notice and by whoever forgets it.
+- `MailDigestLineDTO` takes the same `namedPeople` for its line (see [Mail categories](./mail-categories.md)).
+- An invalid reference never costs the notice or the mail: it is left out, with a warning a day that says the notification and what was wrong, never the value. Test yours (below), since that person will not be found.
+- A group adds up the people of every notice it takes, all of them, and goes whole when any of them is erased.
+- `actorId` needs no reference of its own: the core keeps one.
+
+**Forgetting.** The core forgets the account. The module forgets its own records, and only its own (never another module's type), when it **erases or anonymizes** them and also when it **deletes** them for any other reason, since afterwards nobody knows whose they were:
+
+```php
+app(NoticesNamingPeopleInterface::class)->forget(array_map(
+    static fn (string $id): PersonReference => PersonReference::of('my-module.participant', $id),
+    $participantIds,
+));
+```
+
+It deletes the notices of the bell (read or not, private too) and the lines waiting for the daily digest, of anybody, in the caller's transaction and only in the database, so it can be called from `eraseFor()`. It is idempotent. An invalid reference throws before anything is deleted, so an erasure never looks done while somebody is still named.
+
+**Notices still in the queue.** At delivery the core stores nothing, neither notice nor digest line, when the actor or an account in `namedPeople` is already anonymized, and waits for an erasure under way. It cannot tell that for a record of a module: read it again when it is delivered, and once it is erased:
+
+- `toSiteNotification()` returns `null` (no notice) or a text without the name;
+- `mailDigestLine()` returns a text without the name, **never `null`**: `null` there means «use the subject of the mail», which would be stored with the name in it and no reference to find it by. To send nothing at all, return `false` from `shouldSend()`, which stops the mail, its digest line and the notice.
+
+A text that no longer names anybody declares nobody: no reference and **no `actorId`** either. With the `actorId` of an account just anonymized the core drops the notice, even though its text no longer has the name (a reply whose author is now «Anónimo»).
+
+**What stays until its time is up:**
+
+- notices stored before the core release with #1152, or by a module that declares nobody: 90 days once read, 180 unread, a week for a digest line;
+- names people wrote in a title, a reason or an excerpt, unless the module knows whom they are and declares them, and the free text itself (the reason a reviewer gave) once its author is erased;
+- a record of a module erased in the very instant its notice is being stored;
+- mails already sent, and queued or failed jobs, which hold what the notification was built with.
+
 ## What the core does
 
 When a notification goes through the `site` channel to an account, the core, at delivery time (inside the queue worker for a queued notification):
@@ -137,7 +193,7 @@ When a notification goes through the `site` channel to an account, the core, at 
 4. Calls `toSiteNotification($notifiable)`. `null` stores nothing; an exception stores nothing and logs a warning.
 5. Stores nothing when `actorId` is the recipient.
 6. Logs a warning, once per class and icon, when `icon` is not one the bell draws (`SiteNotificationIcons::isKnown()`); the notice is still stored and shows the default icon.
-7. Stores the notice, or adds it to the unread row of its group.
+7. Stores the notice, or adds it to the unread row of its group. Nothing is stored when the actor or an account it names is anonymized by then (core#1152).
 8. Sends it as a push notification (core#803) to the person's browsers when the installation has push on and the person wants that category pushed: modules do nothing for it. The push message carries the row id only; the browser reads the title and body with the person's session (`GET /avisos/{id}/push`), so everything here about texts and access holds there too, and a grouped row shows its current title. Nothing is pushed while impersonating. Each person turns push on per category in the «Avisos» tab (core#804), off for every category until they do; a category can only suggest it (`pushSuggested: true`, see [Mail categories](./mail-categories.md)). Mandatory categories are never pushed. See [Push notifications](../web-push.md).
 
 For a category with `mail: false`, the mail channel sends nothing even if `via()` lists `mail`, and the profile has no mail control for it.
@@ -199,7 +255,7 @@ It marks read, for everybody, the unread notices of that category about that thi
 
 - Read notices are deleted 90 days after they were read, unread ones 180 days after their latest notice: `site-notifications:prune`, scheduled daily.
 - Anonymizing an account deletes its notices and its site choices; deleting it cascades.
-- **Notices about an anonymized account (core ≥ the release with #537).** The title and body are stored already written, with the name in them, and the core cannot tell where. So anonymizing also *forgets* every row, of anybody, that has the account among its `actorId`s (`SiteNotificationServiceInterface::forgetActor()`, in the same transaction as the anonymization): read or unread, single or grouped. A group goes whole even when it has other actors, because its title («Ana y 2 más») may name the account; the bell count is recalculated from the remaining rows, so it drops with them. Pass `actorId` in every notice that names a person, or it cannot be forgotten. The call is idempotent. Groups keep at most 100 actors: an account trimmed off a very big group is not found.
+- **Notices about an anonymized account (core ≥ the release with #537).** The title and body are stored already written, with the name in them, and the core cannot tell where. So anonymizing also *forgets* every row, of anybody, that has the account among its `actorId`s (`SiteNotificationServiceInterface::forgetActor()`, in the same transaction as the anonymization): read or unread, single or grouped. A group goes whole even when it has other actors, because its title («Ana y 2 más») may name the account; the bell count is recalculated from the remaining rows, so it drops with them. The call is idempotent. A group's `actorId`s are counted up to 100, but every one is found (core#1152; not in rows from before it). The same goes for the accounts and records in `namedPeople`: a notice that names somebody who is neither its actor nor there cannot be forgotten.
 - The notices live in `site_notifications` (one row per notice or group, `user_id` with cascade) and the choices in `user_site_notification_preferences` (only what the person changed; no row shows the notices). Never read or write them directly: use `SiteNotificationServiceInterface` (counts, lists, opening, marking read, forgetting) and `SiteNotificationPreferenceServiceInterface` (`receives()`, `update()`). The state of each category for the profile comes from `MailPreferenceServiceInterface::sectionsFor()`: `MailPreferenceDTO::$mail`, `$site` and `$siteEnabled`.
 
 ## The core's site news
@@ -243,3 +299,17 @@ $notice = (new ReplyPostedNotification(/* … */))->toSiteNotification($user);
 
 $this->assertTrue(SiteNotificationIcons::isKnown((string) $notice?->icon));
 ```
+
+A module whose notices name people uses the trait `Tests\Support\SiteNotifications\AssertsNamedPeople` to check whom each one declares, and that erasing the record forgets them:
+
+```php
+$guest = PersonReference::of('my-module.participant', $participant->id);
+
+$this->assertNoticeNames([$guest], $notification->toSiteNotification($owner));
+
+$this->keepNoticesNaming($guest);
+// …erase the person's data
+$this->assertNoNoticeNames($guest);
+```
+
+For an account it looks among the actors too.

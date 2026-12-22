@@ -20,6 +20,7 @@ use App\Domain\SiteNotifications\ValueObjects\SiteNotice;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Mail\Preferences\NotificationMailSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\NamedPeople;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -99,7 +100,12 @@ final class SiteNotificationChannel
 
         $this->warnOnUnknownIcon($notification, $notice);
 
-        $noticeId = $this->notices->deliver(UserId::fromString($notifiable->id), $this->toNotice($category, $notice, $subject));
+        $noticeId = $this->notices->deliver(UserId::fromString($notifiable->id), $this->toNotice($notification, $category, $notice, $subject));
+
+        // It names an account anonymized while it waited (core#1152)
+        if ($noticeId === null) {
+            return;
+        }
 
         // With real time on, the bell hears of it at once and asks for its counter (core#493)
         $this->realtime->publish(SiteNotificationsRealtimeChannel::for((string) $notifiable->id), SiteNotificationsRealtimeChannel::DELIVERED);
@@ -117,7 +123,7 @@ final class SiteNotificationChannel
         }
     }
 
-    private function toNotice(MailCategoryDTO $category, SiteNotificationDTO $notice, ?MailSubjectDTO $subject): SiteNotice
+    private function toNotice(Notification $notification, MailCategoryDTO $category, SiteNotificationDTO $notice, ?MailSubjectDTO $subject): SiteNotice
     {
         return new SiteNotice(
             category: $category->key,
@@ -133,6 +139,7 @@ final class SiteNotificationChannel
                 new SiteNotificationGroupDTO(count: $count, otherActors: $otherActors),
             ),
             private: $notice->private,
+            namedPeople: NamedPeople::valid($notice->namedPeople, $notification::class),
         );
     }
 

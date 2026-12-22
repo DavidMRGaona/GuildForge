@@ -8,8 +8,9 @@ use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
-use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
+use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationPreferenceRepositoryInterface;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationRepositoryInterface;
 use App\Domain\ValueObjects\UserId;
@@ -26,7 +27,7 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
 {
     public function __construct(
         private readonly SiteNotificationRepositoryInterface $notices,
-        private readonly SiteNotificationServiceInterface $noticeService,
+        private readonly NoticesNamingPeopleInterface $naming,
         private readonly SiteNotificationPreferenceRepositoryInterface $preferences,
         private readonly PersonalDataValues $values,
     ) {}
@@ -105,9 +106,10 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO
     {
         DB::transaction(function () use ($userId): void {
+            // What other people were told by or about this account names it too, digest lines included
+            // (core#537, core#1152)
+            $this->naming->forget([PersonReference::account($userId)]);
             $this->notices->deleteForUser(UserId::fromString($userId));
-            // What other people got because of this account names it too (core#537)
-            $this->noticeService->forgetActor($userId);
             $this->preferences->deleteForUser(UserId::fromString($userId));
             DB::table('user_site_notification_seen')->where('user_id', $userId)->delete();
         });
