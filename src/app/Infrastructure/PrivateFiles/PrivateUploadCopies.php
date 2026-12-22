@@ -8,7 +8,11 @@ namespace App\Infrastructure\PrivateFiles;
  * The temporary copies the private file store works on (core#1146), named at random without extension. A copy
  * of a private document must not outlive its upload, so there are three ways out of the folder (core#1148):
  * the store deletes it when it is done, a shutdown function does when a fatal error skipped that, and
- * `private-files:prune-copies` does when the process was killed and nothing ran at all.
+ * `private-files:prune-copies`, hourly, does when neither ran.
+ *
+ * The shutdown function is not a certainty: PHP runs them in the order they were registered, and Laravel's
+ * error handler comes first. If that one dies too (out of memory again while it renders the error), or the
+ * process is killed, the copy stays until the pruning takes it.
  */
 final class PrivateUploadCopies
 {

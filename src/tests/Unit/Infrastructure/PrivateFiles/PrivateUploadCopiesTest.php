@@ -6,6 +6,7 @@ namespace Tests\Unit\Infrastructure\PrivateFiles;
 
 use App\Infrastructure\PrivateFiles\PrivateUploadCopies;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionClass;
 use Symfony\Component\Process\Process;
 use Tests\Support\PrivateFiles\FaultyUpload;
 use Tests\Support\PrivateFiles\PrivateCopiesFolder;
@@ -45,6 +46,30 @@ final class PrivateUploadCopiesTest extends TestCase
         $copies->delete($copy);
 
         $this->assertSame([], $this->leftInPrivateCopiesFolder());
+    }
+
+    /**
+     * A queue worker makes copies for hours: each one must leave the list the shutdown goes through.
+     */
+    public function test_no_copy_stays_pending_once_it_is_gone(): void
+    {
+        $copies = $this->copies();
+        $made = [
+            (string) $copies->create($this->pdfFixture()),
+            (string) $copies->create($this->pdfFixture()),
+            (string) $copies->create($this->pdfFixture()),
+        ];
+        $this->assertSame($made, array_values(array_intersect($this->pending(), $made)));
+
+        foreach ($made as $copy) {
+            $copies->delete($copy);
+        }
+
+        $this->assertNull($copies->create(FaultyUpload::breaksOffMidway()));
+        $this->assertSame([], array_filter(
+            $this->pending(),
+            fn (string $copy): bool => str_starts_with($copy, $this->privateCopiesFolder()),
+        ));
     }
 
     #[DataProvider('faultyUploads')]
@@ -174,6 +199,17 @@ final class PrivateUploadCopiesTest extends TestCase
         } finally {
             $copies->delete($copy);
         }
+    }
+
+    /**
+     * @return list<string> the copies the process would delete on shutdown
+     */
+    private function pending(): array
+    {
+        $pending = (new ReflectionClass(PrivateUploadCopies::class))->getStaticPropertyValue('pending');
+        $this->assertIsArray($pending);
+
+        return array_map(strval(...), array_keys($pending));
     }
 
     private function copies(): PrivateUploadCopies

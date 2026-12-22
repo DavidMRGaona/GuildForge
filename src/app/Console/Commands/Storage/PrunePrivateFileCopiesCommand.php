@@ -9,9 +9,10 @@ use Illuminate\Console\Command;
 use Psr\Log\LoggerInterface;
 
 /**
- * Deletes the temporary copies the private file store left behind when its process was killed (core#1148):
- * they hold private documents and nothing else cleans them. Runs hourly, in the process that uploads them
- * (same container, same temporary folder).
+ * Deletes the temporary copies the private file store left behind, when its process was killed or could not
+ * clean up (core#1148): they hold private documents and nothing else removes them. The scheduler runs it
+ * hourly, a process of its own: it sees the copies where it shares the temporary folder with the processes
+ * that upload, as in the single production container, not where it has a container of its own.
  */
 final class PrunePrivateFileCopiesCommand extends Command
 {
