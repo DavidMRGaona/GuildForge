@@ -90,7 +90,13 @@ Today is always known. From then on:
 
 When one account is unknown at the close, the whole period is (`UntraceableAccounts`). When it is unknown some other day of the period, only the closing is known.
 
-Every past day is `approximate`, since some things leave no trace at all: an account deactivated and restored later, and whoever held the role before the history starts and lost it without an entry, who is told as not a member. Only today is exact. A role that requires two-factor authentication makes the reader throw, as in the count.
+Every past day is `approximate`, since some things leave no trace and cannot be told apart:
+
+- An account deactivated and restored later: told as a member all along.
+- Whoever held the role before the history starts and lost it without an entry: told as not a member. If the role is given again with an entry, they are not a member until that entry.
+- Whoever was given the role without an entry once the history had started, and lost it with one: that entry is the only one, so they are told as a member since the history starts, or since the account was created if later.
+
+Only today is exact. A role that requires two-factor authentication makes the reader throw, as in the count.
 
 ## Offering the history
 
