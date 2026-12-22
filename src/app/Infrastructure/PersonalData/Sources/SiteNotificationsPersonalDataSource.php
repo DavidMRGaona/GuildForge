@@ -8,8 +8,9 @@ use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
-use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
+use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationPreferenceRepositoryInterface;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationRepositoryInterface;
 use App\Domain\ValueObjects\UserId;
@@ -19,14 +20,14 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The notices of the bell (core#1055, core#491): the person's own, with what they read, and their
- * choices. Erasing also deletes the notices other people got because of this account (they name
- * it, core#537) and the mark of what the person last looked at.
+ * choices. Erasing also deletes the notices and digest lines of other people that this account caused or
+ * that name it (core#537, core#1152) and the mark of what the person last looked at.
  */
 final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDataSource
 {
     public function __construct(
         private readonly SiteNotificationRepositoryInterface $notices,
-        private readonly SiteNotificationServiceInterface $noticeService,
+        private readonly NoticesNamingPeopleInterface $naming,
         private readonly SiteNotificationPreferenceRepositoryInterface $preferences,
         private readonly PersonalDataValues $values,
     ) {}
@@ -106,8 +107,8 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
     {
         DB::transaction(function () use ($userId): void {
             $this->notices->deleteForUser(UserId::fromString($userId));
-            // What other people got because of this account names it too (core#537)
-            $this->noticeService->forgetActor($userId);
+            // What other people were told by or about this account names it too
+            $this->naming->forget([PersonReference::account($userId)]);
             $this->preferences->deleteForUser(UserId::fromString($userId));
             DB::table('user_site_notification_seen')->where('user_id', $userId)->delete();
         });

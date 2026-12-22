@@ -9,7 +9,9 @@ use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
+use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailDigestItemModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailPauseModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailPreferenceModel;
@@ -24,6 +26,7 @@ final class MailPreferencesPersonalDataSource extends AccountScopedPersonalDataS
     public function __construct(
         private readonly MailCategoryRegistryInterface $categories,
         private readonly PersonalDataValues $values,
+        private readonly MailDigestItemRepositoryInterface $digestItems,
     ) {}
 
     public function key(): string
@@ -91,12 +94,13 @@ final class MailPreferencesPersonalDataSource extends AccountScopedPersonalDataS
 
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO
     {
-        DB::transaction(static function () use ($userId): void {
+        DB::transaction(function () use ($userId): void {
             UserMailPreferenceModel::query()->where('user_id', $userId)->delete();
             UserMailPauseModel::query()->where('user_id', $userId)->delete();
             UserMailDigestItemModel::query()->where('user_id', $userId)->delete();
-            // Lines of other people's digests that name this account (core#537)
-            UserMailDigestItemModel::query()->where('actor_id', $userId)->delete();
+            // Lines of other people's digests that this account caused or that name it (core#537, core#1152)
+            $this->digestItems->deleteForActor($userId);
+            $this->digestItems->deleteNaming([PersonReference::account($userId)]);
         });
 
         return PersonalDataErasureDTO::erased();

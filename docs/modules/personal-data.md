@@ -124,6 +124,7 @@ Rules:
 - **Idempotent.** Calling it twice is harmless and gives the same kind of answer.
 - **Files** (pictures, uploads) are released through `MediaFileReleaserInterface` or `PrivateFileStoreInterface::release()`, which wait for the commit. Never let a model event delete a file inside `eraseFor()`: `core.account` lets go of the picture through a queued job that is tried again while the store fails (core#1092).
 - **Lock order**: the reader holds the account's `users` row before the first source runs (`FOR NO KEY UPDATE`, core#1057), so `users` always comes first. Among your own rows, take them in the order the rest of your code does. Never take the `users` row with `lockForUpdate()` inside `eraseFor()`: that stronger lock also stops whoever inserts a row with a foreign key to the account, and if they hold a row you need, both wait for ever (PostgreSQL cancels one of the two).
+- **What other people were told.** Notices of the bell and lines of the daily digest that name the person belong to somebody else. The core forgets those that name the account. The source forgets those that name its own records, guests above all, with `NoticesNamingPeopleInterface::forget()` (core#1152): see [Notices that name people](./site-notifications.md#notices-that-name-people), with what only its time limit covers.
 - A source never anonymizes the account itself: the core's `core.account` source does, and the reader runs it after every other source, so they all still find the account as it was.
 
 ## Reading sources
@@ -251,9 +252,9 @@ Any of these with personal data means the module offers a source for it instead.
 |---|---|---|
 | `core.account` | Name, public name, email, pending email, picture, roles | Anonymizes the `users` row (always last); the picture is deleted after the commit |
 | `core.public-profile` | Address, «Sobre mí», banner, visibility, past addresses | `UserProfileServiceInterface::forget()` |
-| `core.mail-preferences` | Mail choices, pause, lines waiting for the daily digest | Deleted, with digest lines of others that name the account |
+| `core.mail-preferences` | Mail choices, pause, lines waiting for the daily digest | Deleted, with digest lines of others that declare the account |
 | `core.mail-subject-mutes` | Muted subjects | Deleted |
-| `core.site-notifications` | Notices of the bell and their choices | Deleted, with notices others got because of the account |
+| `core.site-notifications` | Notices of the bell and their choices | Deleted, with notices others got because of the account or that declare it (core#1152) |
 | `core.web-push` | Browsers subscribed (never endpoint or keys) and push choices | Deleted |
 | `core.private-messages` | Private messages the person wrote, who may write to them, whom they blocked (public name) and their reports (reason and note, never the copy) | `MessagingErasureInterface::forget()` |
 | `core.proposals` | Proposed events and articles, notes for the review | Unpublished ones deleted, notes taken away (Anonymized) |

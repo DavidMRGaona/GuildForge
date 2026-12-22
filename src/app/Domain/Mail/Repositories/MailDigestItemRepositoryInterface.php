@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Mail\Repositories;
 
 use App\Domain\Mail\ValueObjects\MailDigestItem;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Domain\ValueObjects\UserId;
 use Closure;
 use DateTimeInterface;
@@ -15,12 +16,24 @@ use DateTimeInterface;
  */
 interface MailDigestItemRepositoryInterface
 {
-    public function add(UserId $userId, string $category, string $line, ?string $url, ?string $subjectType, ?string $subjectId, ?string $actorId = null): void;
+    /**
+     * Nothing is kept when the actor or an account the line names is anonymized by now (core#1152).
+     *
+     * @param  list<PersonReference>  $namedPeople  Everybody the line names besides the actor.
+     */
+    public function add(UserId $userId, string $category, string $line, ?string $url, ?string $subjectType, ?string $subjectId, ?string $actorId = null, array $namedPeople = []): void;
 
     /**
      * Delete the notices kept because of the account, whoever they belong to (core#537).
      */
     public function deleteForActor(string $actorId): void;
+
+    /**
+     * Delete the lines that name any of these people, whoever they belong to (core#1152).
+     *
+     * @param  list<PersonReference>  $people
+     */
+    public function deleteNaming(array $people): void;
 
     /**
      * Delete the lines kept for the daily digest about a thing, whoever they belong to: of one

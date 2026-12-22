@@ -16,6 +16,7 @@ use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Mail\Digest\Jobs\SendMailDigestJob;
 use App\Infrastructure\Mail\Preferences\EffectiveMailDelivery;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\NamedPeople;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -60,7 +61,18 @@ final readonly class MailDigestService implements MailDigestServiceInterface
             return false;
         }
 
-        $this->items->add(UserId::fromString($user->id), $category->key, $line->text, $line->url, $subject?->type, $subject?->id, $line->actorId);
+        // Held even when nothing is kept (an account it names is anonymized by now, core#1152):
+        // sending it at once would name that person all the same
+        $this->items->add(
+            UserId::fromString($user->id),
+            $category->key,
+            $line->text,
+            $line->url,
+            $subject?->type,
+            $subject?->id,
+            $line->actorId,
+            NamedPeople::valid($line->namedPeople, $notification::class),
+        );
 
         return true;
     }
