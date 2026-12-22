@@ -54,11 +54,14 @@ final class MailStatisticsPage extends Page implements HasTable
                 TextColumn::make('recipient')
                     ->label(__('filament.mail_statistics.table.recipient'))
                     ->searchable()
+                    // Emptied when the person's data was erased (core#1140)
+                    ->placeholder('—')
                     ->limit(30),
 
                 TextColumn::make('subject')
                     ->label(__('filament.mail_statistics.table.subject'))
                     ->searchable()
+                    ->placeholder('—')
                     ->limit(40),
 
                 TextColumn::make('status')

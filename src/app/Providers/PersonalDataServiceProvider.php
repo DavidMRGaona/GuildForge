@@ -12,6 +12,7 @@ use App\Infrastructure\Modules\Services\InactiveModules;
 use App\Infrastructure\PersonalData\PersonalDataReader;
 use App\Infrastructure\PersonalData\PersonalDataSourceRegistry;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
+use App\Infrastructure\PersonalData\Sources\EmailLogPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\ImpersonationsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\MailPreferencesPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\MailSubjectMutesPersonalDataSource;
@@ -42,6 +43,7 @@ final class PersonalDataServiceProvider extends ServiceProvider
         ProposalsPersonalDataSource::class,
         ImpersonationsPersonalDataSource::class,
         TwoFactorPersonalDataSource::class,
+        EmailLogPersonalDataSource::class,
     ];
 
     public function register(): void

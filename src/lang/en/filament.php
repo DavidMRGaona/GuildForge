@@ -638,6 +638,10 @@ return [
                 'label' => 'Former members kept',
                 'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept.',
             ],
+            'email_log' => [
+                'label' => 'Log of mails sent',
+                'description' => 'Who each mail of the site was sent to, with its subject and whether it arrived. After this time it is deleted. The mail limits and statistics do not change: they only count the current month.',
+            ],
         ],
         'fields' => [
             'enabled' => 'On',
@@ -662,15 +666,30 @@ return [
             'heading' => 'The stored periods could not be read',
             'description' => 'Meanwhile nothing is anonymized or deleted by period. If it keeps happening, tell whoever runs the server: the detail is in the log.',
         ],
-        'disable' => [
-            'heading' => 'Switch a retention period off',
-            'description' => 'You are switching off: :periods. That data will no longer be anonymized or deleted and will be kept without a limit.',
-            'confirmation' => 'I understand this data will be kept without a limit and I take responsibility for it',
-            'submit' => 'Switch off and save',
+        'risk' => [
+            'disable' => [
+                'heading' => 'Switch a retention period off',
+                'description' => 'You are switching off: :periods. That data will no longer be anonymized or deleted and will be kept without a limit.',
+                'confirmation' => 'I understand this data will be kept without a limit and I take responsibility for it',
+                'submit' => 'Switch off and save',
+            ],
+            'shorten' => [
+                'heading' => 'Shorten a retention period',
+                'change' => '":period", from :previous to :new',
+                'no_limit' => 'being kept without a limit',
+                'description' => 'You are shortening: :changes. Whatever falls outside will be deleted or anonymized from the next run on, which may be tonight, and cannot be recovered.',
+                'confirmation' => 'I understand that the data left outside will be lost and cannot be recovered',
+                'submit' => 'Shorten and save',
+            ],
+            'both' => [
+                'heading' => 'Change the retention periods',
+                'confirmation' => 'I understand that some data will be kept without a limit and some will be lost for good, and I take responsibility for it',
+                'submit' => 'Change and save',
+            ],
         ],
         'nothing_to_save' => 'There are no changes to save',
         'saved' => 'Periods saved',
-        'not_accepted' => 'No period was switched off: the responsibility must be accepted in the dialog.',
+        'not_accepted' => 'Nothing was saved: the consequences must be accepted in the dialog.',
         'changed_meanwhile' => '":period" changed while you had the page open and nothing was saved. Check its current value and save again.',
         'refused' => 'Nothing was saved: ":period" does not take that value.',
         'history' => [

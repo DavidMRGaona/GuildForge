@@ -26,6 +26,9 @@ enum RetentionPeriodKey: string
     /** How long a former member's record is kept after leaving */
     case FormerMembers = 'former_members';
 
+    /** How long the log of mails sent keeps each one (core#1140) */
+    case EmailLog = 'email_log';
+
     public function unit(): RetentionUnit
     {
         return match ($this) {
@@ -42,6 +45,7 @@ enum RetentionPeriodKey: string
             self::InactivityNotice => 30,
             self::DeletionGrace => 14,
             self::FormerMembers => 6,
+            self::EmailLog => 90,
         };
     }
 
@@ -51,13 +55,15 @@ enum RetentionPeriodKey: string
             self::GuestAnonymization => 30,
             self::AccountInactivity, self::FormerMembers => 1,
             self::InactivityNotice, self::DeletionGrace => 7,
+            // The quota and the statistics count the current month
+            self::EmailLog => 31,
         };
     }
 
     public function maximum(): int
     {
         return match ($this) {
-            self::GuestAnonymization => 730,
+            self::GuestAnonymization, self::EmailLog => 730,
             self::AccountInactivity => 10,
             self::InactivityNotice => 90,
             self::DeletionGrace => 30,
@@ -72,6 +78,16 @@ enum RetentionPeriodKey: string
     public function canBeDisabled(): bool
     {
         return $this === self::GuestAnonymization || $this === self::AccountInactivity;
+    }
+
+    /**
+     * Whether a shorter period erases, at the next run, data that is kept today, so whoever shortens it
+     * must accept losing it. Not the notice, which only says when somebody is told, nor the grace period:
+     * an account already leaving keeps the day it was given.
+     */
+    public function shorteningErases(): bool
+    {
+        return $this !== self::InactivityNotice && $this !== self::DeletionGrace;
     }
 
     public function allows(int $amount): bool

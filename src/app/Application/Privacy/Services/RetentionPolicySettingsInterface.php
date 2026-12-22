@@ -27,7 +27,9 @@ interface RetentionPolicySettingsInterface
     /**
      * Saves the periods given (the others stay as they are) and records each one whose value in
      * force changed, with who changed it. Bounds are checked here; only the guest and inactivity
-     * periods may be switched off, and switching one off needs `$disablingAccepted`. While a period
+     * periods may be switched off. Switching one off, or shortening one whose shorter value erases
+     * data already kept (RetentionPeriodKey::shorteningErases(), switching it back on included), needs
+     * `$riskAccepted`. While a period
      * stays off, an amount sent for it is ignored. Never saves over a stored value it cannot read.
      *
      * Give only the periods the person changed, and in `$expected` what the caller read of each of
@@ -41,5 +43,5 @@ interface RetentionPolicySettingsInterface
      * @throws InvalidRetentionSettingException
      * @throws RetentionPolicyUnavailableException
      */
-    public function save(array $settings, string $actorId, bool $disablingAccepted, array $expected): array;
+    public function save(array $settings, string $actorId, bool $riskAccepted, array $expected): array;
 }

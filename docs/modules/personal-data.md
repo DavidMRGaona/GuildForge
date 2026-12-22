@@ -259,3 +259,10 @@ Any of these with personal data means the module offers a source for it instead.
 | `core.proposals` | Proposed events and articles, notes for the review | Unpublished ones deleted, notes taken away (Anonymized) |
 | `core.impersonations` | When the account was impersonated: dates, mode, how it ended (never who, nor their address or browser); for an administrator, the impersonations they did with their address and browser (never whom) | Kept as the security log (Anonymized): it names the target by id only; the administrator's address and browser are emptied |
 | `core.two-factor` | Whether it is on, since when, recovery codes left (never the secret or the codes) | Deleted, `users` held first |
+| `core.email-log` | Mails the site sent to the address (core#1140): date, subject and status. Found by the address alone, so an account only by its verified one | Anonymized: address, subject, error and the provider's identifier emptied, status and dates kept for the quota and the statistics. The address is also taken from `sender` |
+
+**What the log of mails sent does not find.** It has no account ids, only addresses. These rows stay until the `email_log` period of the [retention policy](./retention-policy.md) ends (90 days by default):
+
+- mails to an address the account had before, or to one it never verified. The core keeps no list of past addresses. `forEmail()` with that address does find them;
+- a mail that leaves while the erasure runs, or later to a plain address (a guest's);
+- a subject that names the person in a mail to somebody else.

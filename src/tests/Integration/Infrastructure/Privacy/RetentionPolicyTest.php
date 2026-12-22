@@ -54,6 +54,23 @@ final class RetentionPolicyTest extends TestCase
         $this->assertEquals(new RetentionPeriod(6, RetentionUnit::Years), $policy->formerMembers());
     }
 
+    /** Sites that chose their periods before core#1140 have a row without it */
+    public function test_a_row_saved_before_the_mail_log_had_a_period_reads_its_default(): void
+    {
+        $this->store([
+            'guest_anonymization' => ['amount' => 120, 'enabled' => false],
+            'account_inactivity' => ['amount' => 3, 'enabled' => true],
+            'inactivity_notice' => ['amount' => 30, 'enabled' => true],
+            'deletion_grace' => ['amount' => 21, 'enabled' => true],
+            'former_members' => ['amount' => 6, 'enabled' => true],
+        ]);
+        $policy = app(RetentionPolicyInterface::class);
+
+        $this->assertEquals(new RetentionPeriod(90, RetentionUnit::Days), $policy->period(RetentionPeriodKey::EmailLog));
+        $this->assertNull($policy->guestAnonymization());
+        $this->assertSame(21, $policy->deletionGrace()->amount);
+    }
+
     public function test_a_row_without_a_value_means_nothing_was_chosen_yet(): void
     {
         SettingModel::query()->create(['key' => RetentionSettingsStore::SETTING_KEY, 'value' => null]);

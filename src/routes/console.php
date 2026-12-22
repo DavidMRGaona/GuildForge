@@ -87,6 +87,11 @@ Schedule::command('messages:prune')
     ->daily()
     ->withoutOverlapping();
 
+// Log of mails sent (core#1140): each one goes after the period set in the privacy settings
+Schedule::command('mail:prune-log')
+    ->daily()
+    ->withoutOverlapping();
+
 // Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them
 Schedule::command('proposals:purge-rejected')
     ->daily()

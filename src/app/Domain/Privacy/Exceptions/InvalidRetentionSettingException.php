@@ -41,6 +41,11 @@ final class InvalidRetentionSettingException extends DomainException
         return new self("Switching the retention period {$period->value} off was not accepted.", $period, 'not_accepted');
     }
 
+    public static function shorteningNotAccepted(RetentionPeriodKey $period): self
+    {
+        return new self("Shortening the retention period {$period->value} was not accepted.", $period, 'not_accepted');
+    }
+
     /** Changed by somebody else since the caller read it (or never read): nothing is saved over it */
     public static function changedMeanwhile(RetentionPeriodKey $period): self
     {

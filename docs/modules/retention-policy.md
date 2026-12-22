@@ -17,8 +17,9 @@ The reader lives in `App\Application\Privacy\Services`, the period keys and unit
 | `inactivity_notice` | `inactivityNotice(): RetentionPeriod` | 30 days | 7–90 days | No | The core (inactive accounts) |
 | `deletion_grace` | `deletionGrace(): RetentionPeriod` | 14 days | 7–30 days | No | The core (deleting one's own account) |
 | `former_members` | `formerMembers(): RetentionPeriod` | 6 years | 1–15 years | No | The members module: counted from the day the person left |
+| `email_log` | `period(RetentionPeriodKey::EmailLog)` | 90 days | 31–730 days | No | The core (`mail:prune-log`, core#1140): every mail in the log of mails sent, counted from the day it was written down. At least 31 days, since the mail quota and statistics count the current month |
 
-`period(RetentionPeriodKey $key): ?RetentionPeriod` answers any of them. Defaults and bounds are fixed in `RetentionPeriodKey` (the same on every site); each site only chooses a value inside them. Until a site chooses, the defaults apply: no migration writes a value.
+`period(RetentionPeriodKey $key): ?RetentionPeriod` answers any of them, and is the only way to read a key added later: a new method would break the modules' own test doubles. A site that saved its periods before a key existed reads that key's default. Defaults and bounds are fixed in `RetentionPeriodKey` (the same on every site); each site only chooses a value inside them. Until a site chooses, the defaults apply: no migration writes a value.
 
 Years are calendar years and never spill into the next month: two years from the 29th of February is the 28th, never the 1st of March. A `RetentionPeriod` counts from a moment and keeps its time zone:
 
@@ -36,12 +37,12 @@ $cutoff = $period->before(new DateTimeImmutable('now'));
 
 ## Two answers that must never be confused
 
-- **`null`**: the administration switched the period off, at its own risk. Keep the data; erase nothing for that reason. Only `guest_anonymization` and `account_inactivity` can be off: the typed methods of the other three never answer `null`.
+- **`null`**: the administration switched the period off, at its own risk. Keep the data; erase nothing for that reason. Only `guest_anonymization` and `account_inactivity` can be off: the typed methods of the others never answer `null`.
 - **`RetentionPolicyUnavailableException`**: the policy cannot be read now (the database failed, or the stored value cannot be trusted: another version, a wrong type, a value out of bounds). Stop that run and erase nothing; the next run tries again. **Never fall back to a default**: erasing is not undone. The exception never carries its cause; `reason` is `unreadable` or `malformed`. The core logs a warning once a day (`The retention policy could not be read`, with the reason and, for `unreadable`, the failing class), so the module need not log it again.
 
 ## Reading it
 
-Inject `RetentionPolicyInterface` and read it **when the decision is made** (in each run of the job), never once in a constructor or a singleton: an administrator may change it at any moment, and the reader reads the table on every call. A shorter period applies from the next run, to everything already past it.
+Inject `RetentionPolicyInterface` and read it **when the decision is made** (in each run of the job), never once in a constructor or a singleton: an administrator may change it at any moment, and the reader reads the table on every call. A shorter period applies from the next run, to everything already past it, and so does one switched back on. The page makes whoever does it accept the loss in a dialog, checked again on the server (`RetentionPeriodKey::shorteningErases()`), except for `inactivity_notice` and `deletion_grace`, which erase nothing already kept.
 
 ```php
 public function handle(RetentionPolicyInterface $retention): void
