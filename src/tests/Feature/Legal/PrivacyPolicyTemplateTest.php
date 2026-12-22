@@ -310,9 +310,13 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->settings->set('legal_entity_dpo_email', '  ');
         $pages = $this->app->make(LegalPageServiceInterface::class);
 
-        $this->assertStringContainsString('general@example.test', $pages->getPublishedPage('politica-de-privacidad')->content);
+        $page = $pages->getPublishedPage('politica-de-privacidad');
+        $this->assertNotNull($page);
+        $this->assertStringContainsString('general@example.test', $page->content);
 
         $this->settings->set('legal_entity_dpo_email', 'dpd@example.test');
-        $this->assertStringContainsString('dpd@example.test', $pages->getPublishedPage('politica-de-privacidad')->content);
+        $page = $pages->getPublishedPage('politica-de-privacidad');
+        $this->assertNotNull($page);
+        $this->assertStringContainsString('dpd@example.test', $page->content);
     }
 }
