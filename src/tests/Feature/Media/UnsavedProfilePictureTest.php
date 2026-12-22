@@ -209,7 +209,8 @@ final class UnsavedProfilePictureTest extends TestCase
         $page = Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
             ->fillForm(['avatar_public_id' => [$this->jpeg()]])
             ->call('save')
-            ->assertHasErrors('data.avatar_public_id');
+            ->assertHasErrors('data.avatar_public_id')
+            ->assertNotified(__('filament.users.notifications.pictureNotSaved'));
         $page->fillForm(['display_name' => 'Ana'])->call('save')->assertHasNoFormErrors();
 
         $this->assertSame(self::OLD, $user->refresh()->avatar_public_id);
