@@ -20,8 +20,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The notices of the bell (core#1055, core#491): the person's own, with what they read, and their
- * choices. Erasing also deletes the notices and digest lines of other people that this account caused or
- * that name it (core#537, core#1152) and the mark of what the person last looked at.
+ * choices. Erasing also deletes the notices other people got because of this account (they name
+ * it, core#537) and the mark of what the person last looked at.
  */
 final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDataSource
 {
@@ -107,7 +107,8 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
     {
         DB::transaction(function () use ($userId): void {
             $this->notices->deleteForUser(UserId::fromString($userId));
-            // What other people were told by or about this account names it too
+            // What other people were told by or about this account names it too, digest lines included
+            // (core#537, core#1152)
             $this->naming->forget([PersonReference::account($userId)]);
             $this->preferences->deleteForUser(UserId::fromString($userId));
             DB::table('user_site_notification_seen')->where('user_id', $userId)->delete();
