@@ -22,7 +22,7 @@ Las secciones se agrupan así:
 - **Actividades**: lo que se juega, como mesas, torneos o reservas del local.
 - **Comunicación**: anuncios y encuestas.
 - **Personas**: usuarios, roles y socios.
-- **Sitio web**: el carrusel de portada (**Hero slides**), el menú del sitio (**Navegación**), la página «Nosotros» y las páginas legales.
+- **Sitio web**: el carrusel de portada (**Hero slides**), el menú del sitio (**Navegación**), la página "Nosotros" y las páginas legales.
 - **Catálogos**: las listas que usan otras secciones, como las etiquetas.
 - **Sistema**: **Configuración** (del sitio, del correo, del escritorio y de cada módulo), los módulos y las actualizaciones.
 
@@ -30,7 +30,7 @@ Actividades, Comunicación y parte de los demás grupos dependen de los módulos
 
 Dentro de una sección pueden aparecer otras subordinadas (por ejemplo, las campañas bajo las mesas) cuando la abres.
 
-Si el menú se puede plegar, el botón de la barra superior, a la izquierda, lo pliega y lo despliega; tu navegador recuerda cómo lo dejas. Según la configuración del sitio se queda en iconos o se oculta del todo. En **Ayuda** se pliega solo para dejar sitio a las guías.
+Si el menú se puede plegar, el botón de la barra superior, a la izquierda, lo pliega y lo despliega. Tu navegador recuerda cómo lo dejas. Según la configuración del sitio se queda en iconos o se oculta del todo. En **Ayuda** se pliega solo para dejar sitio a las guías.
 
 ## El escritorio
 

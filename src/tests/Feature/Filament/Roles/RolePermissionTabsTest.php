@@ -347,7 +347,7 @@ final class RolePermissionTabsTest extends TestCase
             ->getContent();
 
         // Inside the permissions section, before its tabs
-        $section = strpos($html, (string) __('filament.roles.sections.permissionsDescription'));
+        $section = strpos($html, e(__('filament.roles.sections.permissionsDescription')));
         $search = strpos($html, 'data-permission-search');
         $tabs = strpos($html, 'data-permission-tabs="');
         $this->assertIsInt($section);

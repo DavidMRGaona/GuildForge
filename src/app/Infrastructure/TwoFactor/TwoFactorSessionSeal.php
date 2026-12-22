@@ -118,7 +118,7 @@ final readonly class TwoFactorSessionSeal implements TwoFactorSessionSealInterfa
 
         if ($id === null) {
             // Never the text as it came: it is no id, so it may be anything
-            Log::warning('Two-factor «remember me» cookie not issued: not an account id.', ['user_id' => null]);
+            Log::warning('Two-factor "remember me" cookie not issued: not an account id.', ['user_id' => null]);
 
             return;
         }
@@ -127,7 +127,7 @@ final readonly class TwoFactorSessionSeal implements TwoFactorSessionSealInterfa
 
         if ($value === null) {
             // Called before login($user, true) gave the account a remember token, or without a seal
-            Log::warning('Two-factor «remember me» cookie not issued: the account has no remember token or seal yet.', [
+            Log::warning('Two-factor "remember me" cookie not issued: the account has no remember token or seal yet.', [
                 'user_id' => $id,
             ]);
 
@@ -149,7 +149,7 @@ final readonly class TwoFactorSessionSeal implements TwoFactorSessionSealInterfa
         try {
             $expected = $this->rememberValue($id);
         } catch (Throwable $exception) {
-            Log::error('Two-factor «remember me» check failed; the cookie is refused.', [
+            Log::error('Two-factor "remember me" check failed; the cookie is refused.', [
                 'user_id' => $id,
                 'exception' => $exception::class,
             ]);

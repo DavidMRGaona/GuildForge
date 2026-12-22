@@ -274,7 +274,7 @@ final class MediaStripMetadataCommand extends Command
             $cloud = '?';
         }
 
-        return $this->confirm("Overwrite the files with metadata of cloud «{$cloud}», prefix «{$prefix}»?");
+        return $this->confirm("Overwrite the files with metadata of cloud \"{$cloud}\", prefix \"{$prefix}\"?");
     }
 
     /**

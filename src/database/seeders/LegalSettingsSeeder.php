@@ -260,7 +260,7 @@ HTML;
     {
         return <<<'HTML'
 <h2>1. Información general</h2>
-<p>Las presentes condiciones regulan el uso del sitio web {{dominio}}, titularidad de {{nombre}} (en adelante, «la asociación»), con CIF {{cif}} y domicilio social en {{direccion}}.</p>
+<p>Las presentes condiciones regulan el uso del sitio web {{dominio}}, titularidad de {{nombre}} (en adelante, "la asociación"), con CIF {{cif}} y domicilio social en {{direccion}}.</p>
 <p>Datos de contacto: {{email}} | {{telefono}}<br>
 Datos registrales: {{registro}}</p>
 

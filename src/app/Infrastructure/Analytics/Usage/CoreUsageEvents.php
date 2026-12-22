@@ -96,7 +96,7 @@ final class CoreUsageEvents
             ),
             new UsageEventDefinitionDTO(
                 'core.calendar.added',
-                'Elegido un destino de «Añadir al calendario»',
+                'Elegido un destino de "Añadir al calendario"',
                 ['target' => UsagePropertyDTO::choice(['google', 'outlook', 'ics'])],
                 UsageEventSource::Browser,
             ),

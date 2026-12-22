@@ -149,8 +149,8 @@ final class ProposalModuleRequestsTest extends TestCase
         $this->actingAs(UserModel::factory()->create())
             ->post('/propuestas/eventos', $this->eventForm($this->asked(['capacity' => '900', 'mode' => 'nobody'])))
             ->assertSessionHasErrors([
-                'requests.'.self::KEY.'.capacity' => '«Aforo» debe ser como máximo 500.',
-                'requests.'.self::KEY.'.mode' => 'Elige una de las opciones de «Quién se inscribe».',
+                'requests.'.self::KEY.'.capacity' => '"Aforo" debe ser como máximo 500.',
+                'requests.'.self::KEY.'.mode' => 'Elige una de las opciones de "Quién se inscribe".',
             ]);
 
         $this->assertSame(0, EventModel::query()->includingUnsubmittedProposals()->count());

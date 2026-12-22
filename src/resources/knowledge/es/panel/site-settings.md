@@ -18,12 +18,12 @@ En el menú lateral, abre **Sistema**, elige **Configuración** y después **Con
 
 ## General
 
-- **Nombre de la asociación**: es el nombre de la web. Sale en la cabecera, el pie, los títulos de las páginas, los correos y el panel. Ahora es «{{site_name}}».
+- **Nombre de la asociación**: es el nombre de la web. Sale en la cabecera, el pie, los títulos de las páginas, los correos y el panel. Ahora es "{{site_name}}".
 - **Descripción de la asociación**: un texto breve sobre la asociación.
 
 ## Logotipos
 
-Sube el logo para el tema claro, el del tema oscuro y el de los correos. Si no subes el de los correos, se usa el del tema claro. En **Favicons** pones el icono de la pestaña del navegador; si no subes ninguno, se usan los de por defecto.
+Sube el logo para el tema claro, el del tema oscuro y el de los correos. Si no subes el de los correos, se usa el del tema claro. En **Favicons** pones el icono de la pestaña del navegador. Si no subes ninguno, se usan los de por defecto.
 
 ## Colores, tipografía y apariencia
 

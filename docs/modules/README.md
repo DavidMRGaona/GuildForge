@@ -1671,6 +1671,8 @@ __('my-module::messages.created')
 {{ $t('myModule.messages.created') }}
 ```
 
+**Punctuation.** Texts people read (translations, help guides, mails) use straight quotes (`"`), never angle quotes, and no semicolons: write two sentences, a comma or a colon instead. In guides, names of buttons, tabs and fields go in bold, without quotes. This is a style rule, not a check: use one of those marks when the text really needs it.
+
 ### 3. Prefix database tables
 
 Name tables `my_module_*` (or `mymodule_*`): migrations that touch any other table are refused (see [Database](#database)).

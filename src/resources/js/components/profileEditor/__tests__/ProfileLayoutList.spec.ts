@@ -49,7 +49,7 @@ describe('ProfileLayoutList', () => {
         expect(items[0]?.get('[data-testid="move-up"]').attributes('disabled')).toBeDefined();
         expect(items[1]?.get('[data-testid="move-down"]').attributes('disabled')).toBeDefined();
         expect(items[0]?.get('[data-testid="move-down"]').attributes('aria-label')).toBe(
-            'Bajar «Sobre mí»'
+            'Bajar "Sobre mí"'
         );
         wrapper.unmount();
     });
@@ -78,7 +78,7 @@ describe('ProfileLayoutList', () => {
             'core.about',
         ]);
         expect(wrapper.get('[data-testid="layout-announcement"]').text()).toBe(
-            '«Sobre mí»: posición 2 de 2'
+            '"Sobre mí": posición 2 de 2'
         );
         // At the end its «down» button is disabled: the focus goes to «up» of the same item
         const moved = wrapper.findAll('[data-testid="layout-item"]')[1];

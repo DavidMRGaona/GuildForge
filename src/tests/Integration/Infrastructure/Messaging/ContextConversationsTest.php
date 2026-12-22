@@ -76,7 +76,7 @@ final class ContextConversationsTest extends TestCase
         $this->party->members['c1'] = [(string) $this->director->id, (string) $this->codirector->id];
         $this->party->labels['c1'] = 'La dirección de la campaña';
         $this->context->participants['r1'] = [ParticipantRef::account((string) $this->ana->id), ParticipantRef::party('example.direction', 'c1')];
-        $this->context->titles['r1'] = 'Solicitud a «La tumba»';
+        $this->context->titles['r1'] = 'Solicitud a "La tumba"';
     }
 
     public function test_the_first_message_opens_the_conversation_with_the_things_participants(): void
@@ -153,7 +153,7 @@ final class ContextConversationsTest extends TestCase
         $this->assertSame('La dirección de la campaña', $forLuis->party);
 
         $thread = $reader->thread($this->ana, $id);
-        $this->assertSame('Solicitud a «La tumba»', $thread->title);
+        $this->assertSame('Solicitud a "La tumba"', $thread->title);
         $this->assertSame('Solicitud de prueba', $thread->contextLabel);
         $this->assertSame('/solicitudes/r1', $thread->contextUrl);
         $this->assertSame(['La dirección de la campaña'], array_map(static fn ($person): string => $person->name, $thread->others));
@@ -262,7 +262,7 @@ final class ContextConversationsTest extends TestCase
         Notification::assertSentTo($this->ana, ConversationMessageNotification::class, function (ConversationMessageNotification $notice): bool {
             $site = $notice->toSiteNotification($this->ana);
 
-            return $site->actorId === null && $site->title === 'La dirección de la campaña te ha escrito: Solicitud a «La tumba»';
+            return $site->actorId === null && $site->title === 'La dirección de la campaña te ha escrito: Solicitud a "La tumba"';
         });
     }
 
@@ -295,7 +295,7 @@ final class ContextConversationsTest extends TestCase
         $this->assertTrue($reader->readsAny($this->codirector));
         $this->assertSame(1, $reader->unreadCount($this->codirector));
         $row = $reader->inbox($this->codirector, 1, false)->rows[0];
-        $this->assertSame('Solicitud a «La tumba»', $row->title);
+        $this->assertSame('Solicitud a "La tumba"', $row->title);
         $this->assertSame('Solicitud de prueba', $row->contextLabel);
         $this->assertSame(['Ana'], $row->people);
 
@@ -337,7 +337,7 @@ final class ContextConversationsTest extends TestCase
     {
         try {
             $action();
-            $this->fail("Expected the refusal «{$reason}».");
+            $this->fail("Expected the refusal \"{$reason}\".");
         } catch (ConversationRefusedException $e) {
             $this->assertSame($reason, $e->reason);
         }

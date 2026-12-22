@@ -37,14 +37,14 @@ Hasta que lo elijas, no puedes usar las páginas de tu cuenta, pero sí ver la w
 
 1. Pulsa el círculo de la foto, arriba del todo.
 2. Elige una imagen de tu dispositivo.
-3. Se sube sola. Verás el aviso «Avatar actualizado correctamente».
+3. Se sube sola. Verás el aviso "Avatar actualizado correctamente".
 
 > [!TIP]
 > La imagen puede pesar 2 MB como mucho y tiene que ser JPEG, PNG, WebP o GIF. Se muestra recortada en un círculo, así que centra la cara.
 
 Las fotos HEIC, AVIF, TIFF o BMP no se admiten, porque guardan datos como el lugar donde se hicieron. Desde un iPhone no notarás nada: el navegador las convierte a JPEG al subirlas. En otros móviles o en un ordenador, si la web no admite la foto, guárdala antes como JPEG o PNG.
 
-Si la web tiene más secciones, tus ajustes pueden tener más pestañas. En el móvil están arriba; en el ordenador, en la columna de la izquierda.
+Si la web tiene más secciones, tus ajustes pueden tener más pestañas. En el móvil están arriba y, en el ordenador, en la columna de la izquierda.
 
 > [!TIP]
 > La página que ven los demás es **Mi perfil**, en el mismo menú. Para verla desde aquí, pulsa **Ver mi perfil público**, arriba de esta página.

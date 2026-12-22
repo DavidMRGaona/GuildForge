@@ -157,17 +157,17 @@ final class MessageNoticesTest extends TestCase
         $mail = $notice->toMail($luis);
         $rendered = implode("\n", [$mail->subject, ...$mail->introLines, ...$mail->outroLines]);
         $this->assertStringNotContainsString('secreto', $rendered);
-        $this->assertSame('Ana *bold* ha escrito en «La [tumba]»', $mail->subject);
-        $this->assertStringContainsString('Ana \*bold\* ha escrito en «La \[tumba\]»', $rendered);
+        $this->assertSame('Ana *bold* ha escrito en "La [tumba]"', $mail->subject);
+        $this->assertStringContainsString('Ana \*bold\* ha escrito en "La \[tumba\]"', $rendered);
         $this->assertStringContainsString('Por privacidad, el mensaje no va en este correo.', $rendered);
         $this->assertSame(url('/mensajes/'.$id->value), $mail->actionUrl);
         // The plain text part shows the names as written, without backslashes (core#1014)
         $text = (string) $this->app->make(Markdown::class)->renderText((string) $mail->markdown, $mail->data());
-        $this->assertStringContainsString('Ana *bold* ha escrito en «La [tumba]»', $text);
+        $this->assertStringContainsString('Ana *bold* ha escrito en "La [tumba]"', $text);
         $this->assertStringNotContainsString('<em', (string) $mail->render());
 
         $site = $notice->toSiteNotification($luis);
-        $this->assertSame('Ana *bold* ha escrito en «La [tumba]»', $site->title);
+        $this->assertSame('Ana *bold* ha escrito en "La [tumba]"', $site->title);
         $this->assertNull($site->body);
         $this->assertTrue($site->private);
         $this->assertSame('/mensajes/'.$id->value, $site->url);
@@ -206,11 +206,11 @@ final class MessageNoticesTest extends TestCase
         $text = (string) $this->app->make(Markdown::class)->renderText((string) $mail->markdown, $mail->data());
         $html = (string) $mail->render();
 
-        $this->assertSame('Ana *bold* te ha añadido a «La [tumba] de _Sal_»', $mail->subject);
-        $this->assertStringContainsString('Ana *bold* te ha añadido a «La [tumba] de _Sal_»', $text);
+        $this->assertSame('Ana *bold* te ha añadido a "La [tumba] de _Sal_"', $mail->subject);
+        $this->assertStringContainsString('Ana *bold* te ha añadido a "La [tumba] de _Sal_"', $text);
         $this->assertStringNotContainsString('\\', $text);
         $this->assertDoesNotMatchRegularExpression('/<(em|strong)\b/', $html);
-        $this->assertStringContainsString('Ana *bold* te ha añadido a «La [tumba] de _Sal_»', html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
+        $this->assertStringContainsString('Ana *bold* te ha añadido a "La [tumba] de _Sal_"', html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
     }
 
     public function test_it_is_dropped_once_read_left_or_while_impersonating(): void

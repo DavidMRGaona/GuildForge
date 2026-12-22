@@ -94,7 +94,7 @@ final class SendMailDigestsTest extends TestCase
     {
         $user = UserModel::factory()->create();
         $other = UserModel::factory()->create();
-        $this->keep($user, 'example.sign-ups', 'Ana se ha apuntado a «La tumba»', '2026-11-09 18:00:00', 'https://example.test/mesas/1');
+        $this->keep($user, 'example.sign-ups', 'Ana se ha apuntado a "La tumba"', '2026-11-09 18:00:00', 'https://example.test/mesas/1');
         $this->keep($user, 'example.changes', 'La *mesa* cambia de hora', '2026-11-10 06:30:00');
         $this->keep($other, 'example.sign-ups', 'Luis se ha apuntado', '2026-11-10 06:59:00');
         $this->travelTo('2026-11-10 07:05:00');
@@ -107,7 +107,7 @@ final class SendMailDigestsTest extends TestCase
         $html = (string) $mail->getHtmlBody();
         $this->assertStringContainsString('Inscripciones en tus mesas', $html);
         $this->assertStringContainsString('Cambios en tus mesas', $html);
-        $this->assertStringContainsString('Ana se ha apuntado a «La tumba»', $html);
+        $this->assertStringContainsString('Ana se ha apuntado a "La tumba"', $html);
         $this->assertStringContainsString('https://example.test/mesas/1', $html);
         // Shown in the display zone, and the text of a module is never Markdown
         $this->assertStringContainsString('09/11 19:00', $html);

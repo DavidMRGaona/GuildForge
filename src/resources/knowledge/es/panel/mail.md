@@ -19,10 +19,10 @@ La web envía correos para verificar cuentas, recuperar contraseñas y avisar de
 2. En **General**:
    - Deja activado **Envío de correos activado**.
    - Elige el **Driver de correo**: el servicio que envía los correos. **La del servidor** es la que viene elegida si nunca se ha guardado otra: usa el servicio con el que se instaló la web, que sale entre paréntesis, y no hay que rellenar nada más. Puedes volver a ella cuando quieras.
-   - Escribe la **Dirección del remitente** y, si quieres, el **Nombre del remitente**. Si lo dejas vacío, se usa «{{site_name}}».
+   - Escribe la **Dirección del remitente** y, si quieres, el **Nombre del remitente**. Si lo dejas vacío, se usa "{{site_name}}".
    - Elige la **Hora del resumen diario**: a esa hora sale, cada día, el correo con los avisos que cada persona eligió recibir juntos. Por defecto son las 08:00.
 3. Abre la pestaña del servicio que elegiste (**SMTP**, **Amazon SES** o **Resend**) y rellena los datos que te da tu proveedor de correo.
-   - Con SMTP, el **Cifrado** sigue lo que diga tu proveedor: **SSL (TLS desde el principio)** suele ir con el puerto 465 y **TLS (STARTTLS)** con el 587; con este último, si el servidor no ofrece cifrado, el correo no sale. **Ninguno** no lo exige, pero la conexión se cifra igualmente si el servidor lo ofrece. Con el puerto 465 la conexión va siempre cifrada desde el principio, elijas lo que elijas.
+   - Con SMTP, el **Cifrado** sigue lo que diga tu proveedor: **SSL (TLS desde el principio)** suele ir con el puerto 465 y **TLS (STARTTLS)** con el 587. Con este último, si el servidor no ofrece cifrado, el correo no sale. **Ninguno** no lo exige, pero la conexión se cifra igualmente si el servidor lo ofrece. Con el puerto 465 la conexión va siempre cifrada desde el principio, elijas lo que elijas.
 4. Pulsa **Guardar**.
 
 > [!WARNING]
@@ -48,7 +48,7 @@ En **Límites y cuotas** puedes fijar un **Límite diario** y un **Límite mensu
 
 Un correo sale como **Fallido** cuando el servicio de correo no lo acepta o no responde a tiempo, o cuando Resend avisa de que lo aceptó y luego no pudo enviarlo. Los que se envían en segundo plano se intentan varias veces: solo cuentan, y una vez, cuando ya no se va a intentar más.
 
-Un correo pasa a **Rebotado** o a **Queja** cuando Resend o Amazon SES avisan a la web de que no se pudo entregar o de que alguien lo marcó como no deseado. Hace falta tener configurados esos avisos en el proveedor (con Resend, como se explica abajo); con SMTP de otro proveedor, el correo se queda como **Enviado**. Los rebotados cuentan para los límites, porque el proveedor los cobra igual, y bajan la tasa de entrega.
+Un correo pasa a **Rebotado** o a **Queja** cuando Resend o Amazon SES avisan a la web de que no se pudo entregar o de que alguien lo marcó como no deseado. Hace falta tener configurados esos avisos en el proveedor (con Resend, como se explica abajo). Con SMTP de otro proveedor, el correo se queda como **Enviado**. Los rebotados cuentan para los límites, porque el proveedor los cobra igual, y bajan la tasa de entrega.
 
 ### Activar los avisos de Resend
 

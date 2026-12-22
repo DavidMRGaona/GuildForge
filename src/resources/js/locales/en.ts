@@ -397,25 +397,25 @@ export default {
     },
     mailUnsubscribe: {
         title: 'Unsubscribe',
-        confirm: 'Do you want to stop receiving emails of «{category}»?',
+        confirm: 'Do you want to stop receiving emails of "{category}"?',
         confirmHint:
             'You will still receive the emails that are always sent, such as those about your account.',
         submit: 'Unsubscribe me',
         doneTitle: 'You have unsubscribed',
-        done: 'You will no longer receive emails of «{category}».',
+        done: 'You will no longer receive emails of "{category}".',
         undo: 'Undo',
         mandatoryTitle: 'This email is always sent',
-        mandatory: 'Emails of «{category}» are always sent.',
+        mandatory: 'Emails of "{category}" are always sent.',
         choose: 'Choose which emails you receive',
     },
     mailMuteSubject: {
         title: 'Stop notices',
-        confirm: 'Do you want to stop receiving notices about «{subject}»?',
+        confirm: 'Do you want to stop receiving notices about "{subject}"?',
         confirmHint:
             'You will still receive the emails that are always sent, such as confirmations or cancellations.',
         submit: 'Stop notices',
         doneTitle: 'Notices muted',
-        done: 'You will no longer receive notices about «{subject}».',
+        done: 'You will no longer receive notices about "{subject}".',
         undo: 'Undo',
         choose: 'Choose which emails you receive',
     },
@@ -489,7 +489,7 @@ export default {
         allCaughtUp: 'You are all caught up.',
         choose: 'Choose which notifications and mail you get',
         actions: {
-            menu: 'Options for «{title}»',
+            menu: 'Options for "{title}"',
             markRead: 'Mark as read',
             markUnread: 'Mark as unread',
             hide: 'Hide',
@@ -581,7 +581,7 @@ export default {
             block: 'Block {name}',
             blockTitle: 'Block {name}?',
             blockMessage:
-                'People you block cannot start conversations with you, add you to one or write to you in the ones you share. They are not told. You can undo it in your account settings, in the «Messages» tab.',
+                'People you block cannot start conversations with you, add you to one or write to you in the ones you share. They are not told. You can undo it in your account settings, in the "Messages" tab.',
             blockConfirm: 'Block',
             blocked: 'You blocked {name}',
         },
@@ -635,7 +635,7 @@ export default {
             delete: 'Delete message',
             deleteTitle: 'Delete the message?',
             deleteMessage:
-                'The text will disappear for everyone in the conversation and «Message deleted» will show instead. This cannot be undone.',
+                'The text will disappear for everyone in the conversation and "Message deleted" will show instead. This cannot be undone.',
             deleteConfirm: 'Delete',
             deleteFailed: 'The message could not be deleted.',
             deletedLive: 'Message deleted.',
@@ -850,7 +850,7 @@ export default {
                 unavailable: 'Not available',
                 malformed:
                     'Use {min} to {max} lowercase letters without accents, digits and single hyphens between them.',
-                failed: 'It could not be checked now; it will be checked when saving.',
+                failed: 'It could not be checked now. It will be checked when saving.',
             },
             bio: {
                 label: 'About me',
@@ -875,7 +875,7 @@ export default {
             },
             membership: {
                 label: 'Show that I am a member',
-                description: 'Adds the «Association member» badge next to your name.',
+                description: 'Adds the "Association member" badge next to your name.',
             },
             sections: {
                 legend: 'Sections',
@@ -885,9 +885,9 @@ export default {
                 legend: 'Counters',
                 help: 'Profile cards show the first four.',
             },
-            moveUp: 'Move «{label}» up',
-            moveDown: 'Move «{label}» down',
-            moved: '«{label}»: position {position} of {total}',
+            moveUp: 'Move "{label}" up',
+            moveDown: 'Move "{label}" down',
+            moved: '"{label}": position {position} of {total}',
         },
     },
     auth: {
@@ -966,7 +966,7 @@ export default {
         },
         choosePublicName: {
             title: 'Choose your public name',
-            why: 'This is the name other people will see you by on the site: on your profile, on the games you play or run, and in recognitions and achievements. Without it we cannot show you in those places; for example, nobody will be able to give you a recognition for a game.',
+            why: 'This is the name other people will see you by on the site: on your profile, on the games you play or run, and in recognitions and achievements. Without it we cannot show you in those places. For example, nobody will be able to give you a recognition for a game.',
             consent:
                 'We never show the name you signed up with publicly without your consent. You can use your name, just your first name or an alias: whatever you prefer. You can change it at any time in “Account settings”, but not leave it empty.',
             label: 'Public name',
@@ -1117,7 +1117,7 @@ export default {
                 copyError: 'It could not be copied. Select it and copy it by hand.',
                 codesFileName: 'recovery-codes.txt',
                 codesFile:
-                    'Recovery codes of {site}. Each code works once; keep them somewhere safe.',
+                    'Recovery codes of {site}. Each code works once. Keep them somewhere safe.',
                 error: 'The operation could not be completed. Please try again.',
                 tooMany: 'Too many attempts. Wait a minute and try again.',
             },
@@ -1190,18 +1190,18 @@ export default {
                 push: {
                     title: 'Notices on your devices',
                     description:
-                        'Get the notices you turn on below under «On your devices» as system notifications, even with the site closed. They apply to every device you turn on here.',
+                        'Get the notices you turn on below under "On your devices" as system notifications, even with the site closed. They apply to every device you turn on here.',
                     enable: 'Get notices on this device',
                     unsupported:
                         'This browser cannot receive notices. Try another browser or device.',
                     homeScreen:
-                        'On iPhone and iPad, first add the site to the home screen: tap «Share» and then «Add to Home Screen». Then open the site from that icon and come back here.',
+                        'On iPhone and iPad, first add the site to the home screen: tap "Share" and then "Add to Home Screen". Then open the site from that icon and come back here.',
                     denied: "You blocked notifications for this site. To get them, allow them in your browser's site settings (the icon next to the address) and reload the page.",
                     subscribed: 'This device gets your notices.',
                     enableError: 'Notices could not be turned on for this device. Try again.',
                     suggested: 'Turn on the suggested ones',
                     suggestedHint:
-                        'Turns on «On your devices» for the notices marked as suggested. Then save the changes.',
+                        'Turns on "On your devices" for the notices marked as suggested. Then save the changes.',
                     test: 'Send a test notice',
                     testSent: 'Test notice sent. It should arrive in a few seconds.',
                     testGone: 'This device no longer got notices. Turn them on again.',
@@ -1277,7 +1277,7 @@ export default {
                     empty: 'You have not muted anything. You can do it from the footer of an email about something specific.',
                     since: 'Since {date}',
                     unmute: 'Receive again',
-                    unmuteLabel: 'Receive notices about «{subject}» again',
+                    unmuteLabel: 'Receive notices about "{subject}" again',
                     error: 'It could not be undone. Try again.',
                 },
             },

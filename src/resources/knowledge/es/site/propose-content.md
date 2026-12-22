@@ -1,7 +1,7 @@
 ---
 id: core.content.propose
 title: Proponer un evento o un artículo
-summary: Envía tu propuesta a la administración y sigue su estado en «Mis propuestas».
+summary: Envía tu propuesta a la administración y sigue su estado en "Mis propuestas".
 category: community
 audience: site
 order: 30
@@ -12,7 +12,7 @@ Si la asociación lo permite, puedes proponer eventos y artículos desde la web.
 
 1. Abre **Eventos** o **Artículos** y pulsa **Proponer evento** o **Proponer artículo**. Si no ves el botón, todavía no tienes permiso para proponer.
 2. Rellena el formulario. En los eventos, las horas son las de la zona de la asociación.
-   Debajo pueden salir otras preguntas, como «¿Quieres inscripciones?». Marca las que quieras pedir y rellena sus datos. La administración las confirma o las ajusta al aprobar.
+   Debajo pueden salir otras preguntas, como "¿Quieres inscripciones?". Marca las que quieras pedir y rellena sus datos. La administración las confirma o las ajusta al aprobar.
 3. Pulsa **Guardar borrador** para seguir más tarde, o **Enviar a revisión**.
 
 ## Seguir tus propuestas

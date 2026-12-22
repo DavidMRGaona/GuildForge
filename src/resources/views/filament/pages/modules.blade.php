@@ -215,7 +215,7 @@
                                         wire:loading.attr="disabled"
                                         wire:target="enableModule('{{ $module->name()->value }}')"
                                         :disabled="$depCheck->hasErrors() || ! $compatibility['compatible']"
-                                        :tooltip="$compatibility['compatible'] ? null : __('modules.compatibility.enable_blocked', ['reasons' => implode('; ', $compatibility['reasons'])])"
+                                        :tooltip="$compatibility['compatible'] ? null : __('modules.compatibility.enable_blocked', ['reasons' => implode(' · ', $compatibility['reasons'])])"
                                         icon="heroicon-m-play"
                                     >
                                         <span wire:loading.remove wire:target="enableModule('{{ $module->name()->value }}')">

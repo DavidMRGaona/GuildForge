@@ -15,7 +15,7 @@ La ayuda reúne guías cortas. Cada una explica una tarea concreta.
 1. Pulsa tu nombre en la cabecera. En el móvil, abre antes el menú.
 2. Elige **Ayuda**.
 
-También puedes pulsar el «?» que aparece junto al título de algunas páginas. Abre directamente la guía de esa página.
+También puedes pulsar el "?" que aparece junto al título de algunas páginas. Abre directamente la guía de esa página.
 
 ## Buscar una guía
 
@@ -23,7 +23,7 @@ También puedes pulsar el «?» que aparece junto al título de algunas páginas
 2. A partir de dos letras verás sugerencias. Pulsa una para abrirla.
 3. Pulsa Intro para ver todos los resultados.
 
-Si no encuentras nada, prueba con otras palabras. Por ejemplo, «correo» en lugar de «email».
+Si no encuentras nada, prueba con otras palabras. Por ejemplo, "correo" en lugar de "email".
 
 ## Recorrer las categorías
 
