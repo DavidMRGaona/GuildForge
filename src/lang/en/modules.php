@@ -179,6 +179,7 @@ return [
             'migrations_run' => ':count migration(s) executed.',
             'migrations_run_first_install' => 'Migrations have been executed.',
             'data_deleted' => 'Module data has been deleted.',
+            'data_may_remain' => 'No table was deleted, so data of an earlier version may remain. The site will go on naming it when somebody\'s data is exported or erased. The help of this page explains how to solve it.',
             'incompatible' => 'Cannot enable :name: :reasons',
             'incompatible_package' => 'The package :name :version is not compatible: :reasons',
         ],

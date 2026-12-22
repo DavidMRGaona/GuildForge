@@ -9,7 +9,9 @@ use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Domain\Modules\Events\ModuleUninstalled;
 use App\Filament\Pages\ModulesPage;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UninstalledModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
@@ -250,6 +252,43 @@ final class ModuleUninstallTest extends TestCase
         Livewire::test(ModulesPage::class)
             ->call('confirmUninstall', 'link-page')
             ->assertSee(__('modules.filament.confirm.personal_data_warning'));
+    }
+
+    public function test_it_says_the_data_is_deleted_only_when_nothing_is_left_to_name(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $uninstalled = static fn (string $name): string => __('modules.filament.notifications.uninstalled', ['name' => $name]);
+
+        ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'display_name' => 'Encuestas', 'installed_at' => now(), 'path' => $this->emptyModule('surveys')]);
+        Livewire::test(ModulesPage::class)
+            ->set('confirmingUninstall', 'surveys')
+            ->set('confirmDeleteData', true)
+            ->call('uninstallModule')
+            ->assertNotified($uninstalled('Encuestas').' '.__('modules.filament.notifications.data_deleted'));
+
+        // Put back in a version without the old migrations: nothing is undone
+        ModuleModel::factory()->disabled()->create(['name' => 'game-tables', 'display_name' => 'Mesas de juego', 'installed_at' => null, 'path' => $this->emptyModule('game-tables')]);
+        UninstalledModuleModel::query()->create(['name' => 'game-tables', 'display_name' => 'Mesas de juego', 'uninstalled_at' => now()]);
+        Livewire::test(ModulesPage::class)
+            ->set('confirmingUninstall', 'game-tables')
+            ->set('confirmDeleteData', true)
+            ->call('uninstallModule')
+            ->assertNotified(Notification::make()
+                ->title($uninstalled('Mesas de juego'))
+                ->body(__('modules.filament.notifications.data_may_remain'))
+                ->warning()
+                ->persistent());
+
+        $this->assertDatabaseHas('uninstalled_modules', ['name' => 'game-tables']);
+    }
+
+    private function emptyModule(string $name): string
+    {
+        $path = $this->modulesPath.'/'.$name;
+        File::ensureDirectoryExists($path);
+        File::put($path.'/module.json', json_encode(['name' => $name], JSON_THROW_ON_ERROR));
+
+        return $path;
     }
 
     public function test_uninstall_without_confirming_module_is_noop(): void

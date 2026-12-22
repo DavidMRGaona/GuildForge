@@ -181,6 +181,7 @@ return [
             'migrations_run' => 'Se ejecutaron :count migración(es).',
             'migrations_run_first_install' => 'Las migraciones se han ejecutado.',
             'data_deleted' => 'Los datos del módulo han sido eliminados.',
+            'data_may_remain' => 'No se ha borrado ninguna tabla, así que puede conservar datos de una versión anterior. La web seguirá nombrándolo al exportar o borrar los datos de una persona. En la ayuda de esta página se explica cómo resolverlo.',
             'incompatible' => 'No se puede habilitar :name: :reasons',
             'incompatible_package' => 'El paquete :name :version no es compatible: :reasons',
         ],
