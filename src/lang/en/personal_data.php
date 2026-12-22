@@ -49,7 +49,7 @@ return [
                 'hidden' => 'Only you',
             ],
             'categories' => [
-                'profile' => 'Address, «About me», banner and visibility of the profile',
+                'profile' => 'Address, "About me", banner and visibility of the profile',
                 'profile_purpose' => 'Showing your profile to whoever you choose',
             ],
             'fields' => [

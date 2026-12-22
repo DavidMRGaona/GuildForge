@@ -413,7 +413,7 @@ final class PrivateMessagesTest extends TestCase
     {
         try {
             $action();
-            $this->fail("Expected the refusal «{$reason}».");
+            $this->fail("Expected the refusal \"{$reason}\".");
         } catch (ConversationRefusedException $e) {
             $this->assertSame($reason, $e->reason);
         }

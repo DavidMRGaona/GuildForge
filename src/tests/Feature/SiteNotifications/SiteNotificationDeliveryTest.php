@@ -74,7 +74,7 @@ final class SiteNotificationDeliveryTest extends TestCase
         $user = UserModel::factory()->create();
 
         $user->notify(new SiteTestNotification('example.replies', new SiteNotificationDTO(
-            title: 'Ana respondió en «La tumba»',
+            title: 'Ana respondió en "La tumba"',
             url: '/foro/temas/la-tumba#m42',
             body: 'Entro en la cripta.',
             icon: 'message-square',
@@ -83,7 +83,7 @@ final class SiteNotificationDeliveryTest extends TestCase
         $items = $this->service()->latest($user, 10);
 
         $this->assertCount(1, $items);
-        $this->assertSame('Ana respondió en «La tumba»', $items[0]->title);
+        $this->assertSame('Ana respondió en "La tumba"', $items[0]->title);
         $this->assertSame('/foro/temas/la-tumba#m42', $items[0]->url);
         $this->assertSame('Entro en la cripta.', $items[0]->body);
         $this->assertSame('message-square', $items[0]->icon);
@@ -315,7 +315,7 @@ final class SiteNotificationDeliveryTest extends TestCase
         $this->assertSame(3, $items[0]->count);
         // The newest notice leads: its link and its actor, with the distinct others counted
         $this->assertSame('/foro/t/1#m3', $items[0]->url);
-        $this->assertSame('Ana y 1 más respondieron en «Tema»', $items[0]->title);
+        $this->assertSame('Ana y 1 más respondieron en "Tema"', $items[0]->title);
     }
 
     public function test_a_read_group_starts_a_new_row(): void
@@ -329,7 +329,7 @@ final class SiteNotificationDeliveryTest extends TestCase
 
         $items = $this->service()->latest($user, 10);
         $this->assertCount(2, $items);
-        $this->assertSame('Luis respondió en «Tema»', $items[0]->title);
+        $this->assertSame('Luis respondió en "Tema"', $items[0]->title);
         $this->assertSame(1, $items[0]->count);
         $this->assertSame(1, $this->service()->unreadCount($user));
     }
@@ -376,11 +376,11 @@ final class SiteNotificationDeliveryTest extends TestCase
     private function reply(string $actor, string $actorId, string $url, string $group = 'forum.topic:1'): SiteNotificationDTO
     {
         return new SiteNotificationDTO(
-            title: $actor.' respondió en «Tema»',
+            title: $actor.' respondió en "Tema"',
             url: $url,
             groupKey: $group,
             actorId: $actorId,
-            groupedTitle: static fn (SiteNotificationGroupDTO $g): string => sprintf('%s y %d más respondieron en «Tema»', $actor, $g->otherActors),
+            groupedTitle: static fn (SiteNotificationGroupDTO $g): string => sprintf('%s y %d más respondieron en "Tema"', $actor, $g->otherActors),
         );
     }
 

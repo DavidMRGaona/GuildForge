@@ -13,9 +13,9 @@ final class MailDigestLineDTOTest extends TestCase
 {
     public function test_it_keeps_one_line_and_its_link(): void
     {
-        $line = new MailDigestLineDTO("  Ana se ha apuntado\n a «La tumba»  ", 'https://example.test/mesas/1');
+        $line = new MailDigestLineDTO("  Ana se ha apuntado\n a \"La tumba\"  ", 'https://example.test/mesas/1');
 
-        $this->assertSame('Ana se ha apuntado a «La tumba»', $line->text);
+        $this->assertSame('Ana se ha apuntado a "La tumba"', $line->text);
         $this->assertSame('https://example.test/mesas/1', $line->url);
     }
 

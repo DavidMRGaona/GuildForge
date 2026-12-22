@@ -21,7 +21,7 @@ El modo mantenimiento cierra la web pública. Los visitantes ven una página de 
 4. Si quieres, escribe un **Mensaje para los visitantes**. Si lo dejas vacío, sale un mensaje genérico.
 5. Pulsa **Guardar**.
 
-Mientras está activo, el panel muestra arriba el aviso «La web pública está en modo mantenimiento».
+Mientras está activo, el panel muestra arriba el aviso "La web pública está en modo mantenimiento".
 
 ## Desactivarlo
 

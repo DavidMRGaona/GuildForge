@@ -398,7 +398,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
      */
     private function labels(array $periods): string
     {
-        return implode(', ', array_map(static fn (string $period): string => '«'.self::label($period).'»', $periods));
+        return implode(', ', array_map(static fn (string $period): string => '"'.self::label($period).'"', $periods));
     }
 
     private static function change(PrivacyRetentionChangeModel $record): string

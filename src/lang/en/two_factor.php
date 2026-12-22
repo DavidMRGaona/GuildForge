@@ -15,7 +15,7 @@ return [
         ],
         'reset' => [
             'subject' => 'The administrators removed two-factor authentication from your :site account',
-            'body' => 'The administrators of :site removed two-factor authentication from your account on :when. Every open session of your account has been closed. Your password is enough to sign in; you can turn two-factor authentication on again from your account settings.',
+            'body' => 'The administrators of :site removed two-factor authentication from your account on :when. Every open session of your account has been closed. Your password is enough to sign in. You can turn two-factor authentication on again from your account settings.',
             'not_you' => 'If you did not ask for this, change your password as soon as possible and tell the site\'s administrators.',
         ],
         'repeated_code_failures' => [
@@ -35,7 +35,7 @@ return [
         ],
         'app_changed' => [
             'subject' => 'Two-factor authenticator app changed at :site',
-            'body' => 'The authenticator app of your :site account was changed on :when. From now on, codes come from the new app; the previous one no longer works. Your recovery codes still work: if you want others, generate them from your account settings. Your account\'s other open sessions have been closed.',
+            'body' => 'The authenticator app of your :site account was changed on :when. From now on, codes come from the new app and the previous one no longer works. Your recovery codes still work: if you want others, generate them from your account settings. Your account\'s other open sessions have been closed.',
         ],
         'not_you' => 'If it was not you, change your password as soon as possible and tell the site\'s administrators.',
         'action' => 'Go to your account settings',
@@ -63,7 +63,7 @@ return [
         // Asking for the factor in use: its app or a recovery code
         'invalid_code' => 'The code is wrong or was already used. Try the next one your app shows, or a recovery code.',
         // Confirming a new app (turning it on or changing it): only its first code counts
-        'invalid_new_code' => 'The code is wrong or was already used. Type the one your app shows now; if it just changed, wait for the next one.',
+        'invalid_new_code' => 'The code is wrong or was already used. Type the one your app shows now. If it just changed, wait for the next one.',
         'cannot_disable' => 'You cannot turn two-factor authentication off while you hold a role that requires it. You can change the app.',
         'refused' => [
             'unknown_account' => 'We could not find your account. Sign in again.',

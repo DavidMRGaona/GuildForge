@@ -13,7 +13,7 @@ conditions:
 ---
 Un rol es un conjunto de permisos. Cada persona tiene los permisos de todos sus roles activos.
 
-Los roles solo sirven para repartir permisos dentro de la web. No se muestran en ninguna página pública: solo se ven aquí, en la gestión de roles. Dar a alguien el rol «Presidencia» le da sus permisos, pero no le presenta como presidente ante nadie.
+Los roles solo sirven para repartir permisos dentro de la web. No se muestran en ninguna página pública: solo se ven aquí, en la gestión de roles. Dar a alguien el rol "Presidencia" le da sus permisos, pero no le presenta como presidente ante nadie.
 
 ## Un rol para cada tarea
 
@@ -36,13 +36,13 @@ Si alguien necesita hacer algo concreto, aunque sea por poco tiempo, crea o usa 
 > [!IMPORTANT]
 > Solo das lo que tienes. Si no tienes un permiso, no puedes añadirlo a un rol ni quitárselo. El rol de administración solo lo edita una persona administradora.
 
-«Sugerido para este rol» indica lo que el núcleo o un módulo proponen para ese rol. Nunca se concede solo: tienes que marcarlo.
+"Sugerido para este rol" indica lo que el núcleo o un módulo proponen para ese rol. Nunca se concede solo: tienes que marcarlo.
 
 ## Permisos solo para la administración
 
 Instalar y actualizar módulos y aplicar actualizaciones son permisos solo del rol de administración. Un módulo ejecuta código en el servidor: un error al instalarlo puede romper la web o borrar sus datos, y arreglarlo requiere a quien se encarga de la parte técnica.
 
-Por eso, en cualquier otro rol esos permisos aparecen como «Solo para la administración» y no se pueden marcar. Nadie, ni siquiera una persona administradora, puede ponerlos en otro rol. Así, quien puede crear roles nunca puede crear otro rol de administración.
+Por eso, en cualquier otro rol esos permisos aparecen como "Solo para la administración" y no se pueden marcar. Nadie, ni siquiera una persona administradora, puede ponerlos en otro rol. Así, quien puede crear roles nunca puede crear otro rol de administración.
 
 El rol de administración queda para el mantenimiento técnico, así que no conviene dárselo a nadie para el día a día. Para todo lo demás, incluido poner la web en modo mantenimiento, usa roles con los permisos justos.
 
@@ -59,10 +59,10 @@ Además de los requisitos de un cargo, un rol tiene la casilla **Requiere doble 
 
 - **Dónde no se permite.** No se permite en `member` ni en el rol de {{association_role}}. En `admin` sí. El selector del rol de socio tampoco ofrece roles con la casilla marcada.
 - **El freno.** No puedes marcar la casilla en un rol que tú mismo tienes si aún no tienes el doble factor activo: te dejarías a ti sin ese rol. Actívalo primero en tus ajustes de la cuenta. Al marcarla, el formulario te dice a cuántas personas dejará en pausa.
-- **Avisos.** Cuando un rol pasa a estar en pausa, la persona recibe un correo y un aviso en la campana con un enlace a **Seguridad**. Si entra al panel con un rol en pausa por esto, ve el mensaje «Tu rol exige doble factor. Actívalo en Ajustes de la cuenta» en lugar de un acceso denegado genérico.
-- **Dónde lo ves tú.** En el panel, el widget **Roles inactivos** indica el motivo («sin doble factor»), el filtro **Con roles inactivos** del listado de usuarios permite elegir ese motivo, y la ficha de la persona muestra la insignia **Sin doble factor**. El historial de roles guarda cada cambio de la casilla.
+- **Avisos.** Cuando un rol pasa a estar en pausa, la persona recibe un correo y un aviso en la campana con un enlace a **Seguridad**. Si entra al panel con un rol en pausa por esto, ve el mensaje "Tu rol exige doble factor. Actívalo en Ajustes de la cuenta" en lugar de un acceso denegado genérico.
+- **Dónde lo ves tú.** En el panel, el widget **Roles inactivos** indica el motivo ("sin doble factor"), el filtro **Con roles inactivos** del listado de usuarios permite elegir ese motivo, y la ficha de la persona muestra la insignia **Sin doble factor**. El historial de roles guarda cada cambio de la casilla.
 - **Con el sitio en mantenimiento.** Quien tiene el rol en pausa solo por el doble factor puede entrar igualmente a **Ajustes de la cuenta → Seguridad** para activarlo. Ninguna otra pestaña ni página de la web.
-- **Quien tiene un rol que lo exige no puede desactivarlo.** Su pestaña **Seguridad** no ofrece **Desactivar**; solo **Cambiar de app**.
+- **Quien tiene un rol que lo exige no puede desactivarlo.** Su pestaña **Seguridad** no ofrece **Desactivar**, solo **Cambiar de app**.
 - **Sitios que ya funcionan.** La casilla empieza desmarcada en todos los roles, así que al activar esta función nadie queda en pausa.
 
 > [!IMPORTANT]

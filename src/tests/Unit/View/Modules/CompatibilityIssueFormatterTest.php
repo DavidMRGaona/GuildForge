@@ -34,7 +34,7 @@ final class CompatibilityIssueFormatterTest extends TestCase
         ));
         $this->assertSame('requiere core ^3.0, instalado 2.6.0', $this->formatter->format($this->core));
         $this->assertSame('requiere la extensión PHP intl', $this->formatter->format($this->extension));
-        $this->assertSame('restricción de PHP no válida: «>=8.x»', $this->formatter->format(
+        $this->assertSame('restricción de PHP no válida: ">=8.x"', $this->formatter->format(
             new CompatibilityIssue(RequirementType::Php, '>=8.x', '8.4.26', CompatibilityIssue::INVALID_CONSTRAINT),
         ));
         $this->assertSame('no se encuentra module.json', $this->formatter->format(
@@ -53,10 +53,10 @@ final class CompatibilityIssueFormatterTest extends TestCase
         $this->assertSame('requiere la extensión PHP intl', $this->formatter->formatShort($this->extension));
     }
 
-    public function test_summary_joins_with_semicolons(): void
+    public function test_summary_joins_with_a_middle_dot(): void
     {
-        $this->assertSame('requiere core ^3.0, instalado 2.6.0; requiere la extensión PHP intl', $this->formatter->summary([$this->core, $this->extension]));
-        $this->assertSame('requiere core ^3.0; requiere la extensión PHP intl', $this->formatter->summary([$this->core, $this->extension], short: true));
+        $this->assertSame('requiere core ^3.0, instalado 2.6.0 · requiere la extensión PHP intl', $this->formatter->summary([$this->core, $this->extension]));
+        $this->assertSame('requiere core ^3.0 · requiere la extensión PHP intl', $this->formatter->summary([$this->core, $this->extension], short: true));
     }
 
     public function test_list_label(): void

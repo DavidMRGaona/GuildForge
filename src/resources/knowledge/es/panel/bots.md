@@ -15,16 +15,16 @@ Un bot es una cuenta que no es una persona. La crean los módulos para publicar 
 
 Los bots están en **Personas → Bots**, nunca en **Usuarios**. Además:
 
-- no inician sesión ni tienen contraseña que nadie conozca;
-- no tienen roles, ni perfil público, ni reciben correos o avisos;
-- no cuentan para logros ni estadísticas de personas;
-- en la web llevan la etiqueta **Bot** junto a su nombre y no abren ninguna ficha.
+- no inician sesión ni tienen contraseña que nadie conozca
+- no tienen roles, ni perfil público, ni reciben correos o avisos
+- no cuentan para logros ni estadísticas de personas
+- en la web llevan la etiqueta **Bot** junto a su nombre y no abren ninguna ficha
 
 ## Qué ves en la lista
 
 | Columna | Qué indica |
 |---------|------------|
-| Nombre | Cómo aparece el bot en la web. Debajo, qué es (por ejemplo, «Publicador del foro»). |
+| Nombre | Cómo aparece el bot en la web. Debajo, qué es (por ejemplo, "Publicador del foro"). |
 | Módulo | El módulo al que pertenece. |
 | Estado del módulo | **Activo**, **Desactivado** o **Desinstalado**. Con el módulo fuera, el bot deja de publicar, pero sus mensajes antiguos siguen firmados por él. |
 | Qué hace | La descripción que da el módulo. |

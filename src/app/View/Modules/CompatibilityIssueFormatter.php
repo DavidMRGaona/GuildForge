@@ -44,7 +44,7 @@ final class CompatibilityIssueFormatter
      */
     public function summary(array $issues, bool $short = false): string
     {
-        return implode('; ', array_map(
+        return implode(' · ', array_map(
             fn (CompatibilityIssue|array $issue): string => $short ? $this->formatShort($issue) : $this->format($issue),
             $issues,
         ));

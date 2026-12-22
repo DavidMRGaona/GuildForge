@@ -86,9 +86,9 @@ final class FooterMediaSourceTest extends TestCase
         ]));
 
         $this->assertSame([
-            ['events/2026/11/shared', 'layout', 'Logotipo del pie', 'Pie de página · logotipo «Club»'],
-            ['footer/logos/a', 'layout', 'Logotipo del pie', 'Pie de página · logotipo «Federación»'],
-            ['footer/logos/sin-texto', 'layout', 'Logotipo del pie', 'Pie de página · logotipo «footer/logos/sin-texto.png»'],
+            ['events/2026/11/shared', 'layout', 'Logotipo del pie', 'Pie de página · logotipo "Club"'],
+            ['footer/logos/a', 'layout', 'Logotipo del pie', 'Pie de página · logotipo "Federación"'],
+            ['footer/logos/sin-texto', 'layout', 'Logotipo del pie', 'Pie de página · logotipo "footer/logos/sin-texto.png"'],
         ], $this->usages());
         $this->assertTrue($this->source()->usesFile(new MediaFileId('events/2026/11/shared')));
         $this->assertFalse($this->source()->usesFile(new MediaFileId('events/2026/11/other')));

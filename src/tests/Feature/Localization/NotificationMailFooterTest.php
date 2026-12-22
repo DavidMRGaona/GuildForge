@@ -33,7 +33,7 @@ final class NotificationMailFooterTest extends TestCase
 
         $this->assertStringContainsString('¡Hola!', $html);
         $this->assertStringContainsString('Saludos,', $html);
-        $this->assertStringContainsString('Si no puedes pulsar el botón «Ver mesa», copia y pega esta dirección en tu navegador:', $html);
+        $this->assertStringContainsString('Si no puedes pulsar el botón "Ver mesa", copia y pega esta dirección en tu navegador:', $html);
         $this->assertStringContainsString('Todos los derechos reservados.', $html);
         $this->assertStringNotContainsString('Regards,', $html);
         $this->assertStringNotContainsString('Hello!', $html);
@@ -47,7 +47,7 @@ final class NotificationMailFooterTest extends TestCase
 
         $this->assertStringContainsString('¡Hola!', $text);
         $this->assertStringContainsString('Saludos,', $text);
-        $this->assertStringContainsString('Si no puedes pulsar el botón «Ver mesa», copia y pega esta dirección en tu navegador:', $text);
+        $this->assertStringContainsString('Si no puedes pulsar el botón "Ver mesa", copia y pega esta dirección en tu navegador:', $text);
         $this->assertStringNotContainsString('Regards,', $text);
         $this->assertStringNotContainsString('trouble clicking', $text);
     }

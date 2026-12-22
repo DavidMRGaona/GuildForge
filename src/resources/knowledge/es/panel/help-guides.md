@@ -18,8 +18,8 @@ La ayuda trae guías oficiales para cada parte de la web y del panel. Además, {
 En el menú lateral, abre **Contenido** y elige **Guías de ayuda**. La lista reúne todas:
 
 - **Origen**: **Oficial** o **Módulo …** para las que vienen con la aplicación, y **Del sitio** para las vuestras.
-- **Estado**: las vuestras están **Publicada** o en **Borrador**; las oficiales, **Visible** u **Oculta**.
-- **Útil** y **No útil**: los votos de «¿Te ha sido útil?» de los últimos 30 días.
+- **Estado**: las vuestras están **Publicada** o en **Borrador**, y las oficiales, **Visible** u **Oculta**.
+- **Útil** y **No útil**: los votos de "¿Te ha sido útil?" de los últimos 30 días.
 
 Debajo de la lista, **Búsquedas de ayuda sin resultados** enseña lo que la gente buscó sin encontrar nada. Es una buena pista de qué guía falta o de qué palabras de búsqueda añadir.
 
@@ -30,8 +30,8 @@ Debajo de la lista, **Búsquedas de ayuda sin resultados** enseña lo que la gen
 3. Elige el **Público**: **Web (personas con cuenta)** o **Panel de administración**. Después elige su **Categoría**.
 4. En **Palabras de búsqueda**, añade lo que la gente escribiría para encontrarla.
 5. Escribe el **Texto de la guía**. Con el panel lateral del editor puedes añadir:
-   - un **Botón a una página**, que lleva a una página de la web o del panel;
-   - un marcador, como **Nombre del sitio**, que se cambia solo si cambia el nombre.
+   - un **Botón a una página**, que lleva a una página de la web o del panel
+   - un marcador, como **Nombre del sitio**, que se cambia solo si cambia el nombre
 6. En **Quién la ve**, deja todo vacío para que la vea todo el público elegido, o limítala con permisos, comprobaciones o **Socios**.
 7. Deja marcada **Publicada** y pulsa **Crear**.
 

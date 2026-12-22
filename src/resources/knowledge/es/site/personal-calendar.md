@@ -18,7 +18,7 @@ Tu calendario personal reúne los eventos, partidas y torneos de {{site_name}} e
 2. Activa **Solo en lo que estoy inscrito**.
 3. Desactívalo para volver a verlo todo.
 
-Si estás inscrito en un evento y en una de sus partidas, la partida aparece dentro del evento, con su nombre y su hora; si estás en más de tres, salen las tres primeras y cuántas más tienes (por ejemplo, **+2 más**). Si solo estás en la partida, sale sola, con el nombre del evento debajo.
+Si estás inscrito en un evento y en una de sus partidas, la partida aparece dentro del evento, con su nombre y su hora. Si estás en más de tres, salen las tres primeras y cuántas más tienes (por ejemplo, **+2 más**). Si solo estás en la partida, sale sola, con el nombre del evento debajo.
 
 ## Suscribirte desde tu aplicación de calendario
 
@@ -37,13 +37,13 @@ Si prefieres hacerlo a mano, copia la dirección: la que empieza por `webcal://`
 
 Android no trae ninguna aplicación que se suscriba a una dirección, así que el botón **Apple Calendar (iPhone y Mac)** no hace nada hasta que instales una. Tienes dos caminos:
 
-- **Con Google Calendar**: suscríbete con el botón **Google Calendar**, o a mano desde calendar.google.com en un ordenador. El calendario aparece después en la app de Google Calendar del móvil; si no lo ves, entra en los ajustes de la app, toca el calendario y activa **Sincronizar**.
+- **Con Google Calendar**: suscríbete con el botón **Google Calendar**, o a mano desde calendar.google.com en un ordenador. El calendario aparece después en la app de Google Calendar del móvil. Si no lo ves, entra en los ajustes de la app, toca el calendario y activa **Sincronizar**.
 - **Con ICSx⁵** (Google Play o F-Droid): instálala, pulsa **+** y pega cualquiera de las dos direcciones. Con ICSx⁵ instalada, el botón **Apple Calendar (iPhone y Mac)** también te lleva a ella. El calendario se ve luego en cualquier app de calendario del móvil.
 
 Tu aplicación añade sola las nuevas inscripciones, los cambios de hora y las cancelaciones. El calendario suscrito abarca desde 30 días atrás hasta 12 meses vista.
 
 > [!WARNING]
-> La dirección es privada: quien la tenga verá en qué estás inscrito. No la compartas. Solo se muestra al crearla; si la pierdes, crea una nueva.
+> La dirección es privada: quien la tenga verá en qué estás inscrito. No la compartas. Solo se muestra al crearla. Si la pierdes, crea una nueva.
 
 ## Cada cuánto se actualiza
 
@@ -51,7 +51,7 @@ Tu aplicación añade sola las nuevas inscripciones, los cambios de hora y las c
 
 - **Calendar en Mac**: al suscribirte, en **Actualizar automáticamente** elige **Cada hora** (o **Cada 15 minutos**). Por defecto propone **Cada semana**.
 - **iPhone y iPad**: sigue el ajuste de **Ajustes → Apps → Calendario → Cuentas de calendario → Obtener datos**.
-- **Google Calendar**: actualiza por su cuenta, normalmente varias veces al día; no se puede cambiar.
+- **Google Calendar**: actualiza por su cuenta, normalmente varias veces al día, y no se puede cambiar.
 - **Outlook**: actualiza cada pocas horas.
 - **ICSx⁵**: elige el intervalo en sus ajustes.
 

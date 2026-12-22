@@ -32,7 +32,7 @@ return [
         'limit' => 'Esta conversación ha llegado al máximo de mensajes.',
         'nobody_to_read' => 'Ahora mismo nadie puede leer esta conversación.',
         'not_reportable' => 'No puedes denunciar este mensaje.',
-        'already_reported' => 'Ya has denunciado este mensaje; la moderación lo está revisando.',
+        'already_reported' => 'Ya has denunciado este mensaje. La moderación lo está revisando.',
     ],
     'invalid' => [
         'blank_body' => 'Escribe un mensaje.',
@@ -41,10 +41,10 @@ return [
     ],
     'notices' => [
         'wrote' => ':name te ha escrito',
-        'wrote_in' => ':name ha escrito en «:title»',
+        'wrote_in' => ':name ha escrito en ":title"',
         'wrote_context' => ':name te ha escrito: :title',
         'answered_context' => ':name ha contestado: :title',
-        'added' => ':name te ha añadido a «:title»',
+        'added' => ':name te ha añadido a ":title"',
         'added_untitled' => ':name te ha añadido a una conversación',
         'privacy' => 'Por privacidad, el mensaje no va en este correo.',
         'open' => 'Abrir la conversación',
@@ -59,7 +59,7 @@ return [
     ],
     'reports' => [
         'notice_title' => 'Hay un mensaje privado denunciado',
-        'notice_body' => 'Alguien ha denunciado un mensaje privado. Revísalo en el panel, en «Mensajes denunciados».',
+        'notice_body' => 'Alguien ha denunciado un mensaje privado. Revísalo en el panel, en "Mensajes denunciados".',
         'notice_action' => 'Revisar las denuncias',
         'subject_label' => 'Mensaje privado denunciado',
         'subject_type' => 'Denuncia',

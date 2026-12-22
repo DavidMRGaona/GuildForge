@@ -105,7 +105,7 @@ final class SiteNotificationRealtimeTest extends TestCase
     private function notification(): SiteTestNotification
     {
         return new SiteTestNotification('example.replies', new SiteNotificationDTO(
-            title: 'Ana respondió en «La tumba»',
+            title: 'Ana respondió en "La tumba"',
             url: '/foro/temas/la-tumba#m42',
         ));
     }

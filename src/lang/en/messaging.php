@@ -32,7 +32,7 @@ return [
         'limit' => 'This conversation has reached its maximum of messages.',
         'nobody_to_read' => 'Nobody can read this conversation right now.',
         'not_reportable' => 'You cannot report this message.',
-        'already_reported' => 'You already reported this message; the moderation is looking at it.',
+        'already_reported' => 'You already reported this message. The moderation is looking at it.',
     ],
     'invalid' => [
         'blank_body' => 'Write a message.',
@@ -59,7 +59,7 @@ return [
     ],
     'reports' => [
         'notice_title' => 'A private message was reported',
-        'notice_body' => 'Somebody reported a private message. Review it in the panel, in «Reported messages».',
+        'notice_body' => 'Somebody reported a private message. Review it in the panel, in "Reported messages".',
         'notice_action' => 'Review the reports',
         'subject_label' => 'Reported private message',
         'subject_type' => 'Report',

@@ -29,7 +29,7 @@ La analítica de uso cuenta qué páginas se visitan y qué partes de la web y d
 - Cada página que se visita, con su dirección sin la parte de detrás de `?` ni de `#`, la página de la web que es y el módulo al que pertenece.
 - Desde qué otra web llega la gente (solo el nombre de la web).
 - Si quien mira es un invitado, un miembro, un socio o alguien del equipo.
-- Qué filtros se usan en los listados (por ejemplo, qué etiqueta se elige) y cuántos resultados tienen las búsquedas. De un filtro solo salen los valores que la página ofrece; de uno libre, como un texto o una fecha, solo que se ha usado.
+- Qué filtros se usan en los listados (por ejemplo, qué etiqueta se elige) y cuántos resultados tienen las búsquedas. De un filtro solo salen los valores que la página ofrece y, de uno libre, como un texto o una fecha, solo que se ha usado.
 - Que se ha creado una cuenta, se ha iniciado sesión (con la contraseña o con el código), se ha guardado un perfil público (solo cuántas partes cambiaron, no cuáles), se ha enviado una propuesta (de evento o de artículo), se ha activado el aviso del navegador, se ha abierto un aviso (solo de qué tipo), se ha empezado una conversación privada (solo que ocurrió, nunca con quién ni de qué), se ha enviado el formulario de contacto, se ha leído una guía de ayuda (cuál) y a qué calendario se ha añadido un evento (Google, Outlook o archivo). Nunca quién, ni lo escrito.
 - Qué se busca en el buscador de la web, pero solo si lo escrito no parece un email, un teléfono, una dirección web ni un código o una clave, y siempre en minúsculas y cortado.
 
@@ -49,7 +49,7 @@ Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia ca
 De cada error solo salen:
 
 - El tipo (`TypeError`, `ChunkLoadError`…).
-- Una frase fija si el mensaje es de una forma conocida («Cannot read properties of undefined»); si no, nada más que el tipo. **Nunca el texto del mensaje**, que podría llevar un email, un código o algo que escribió alguien.
+- Una frase fija si el mensaje es de una forma conocida ("Cannot read properties of undefined"). Si no, nada más que el tipo. **Nunca el texto del mensaje**, que podría llevar un email, un código o algo que escribió alguien.
 - El archivo del propio sitio (en el panel, también los de Filament y Livewire), con línea y columna, sin nada de la dirección tras `?` ni `#`.
 - La página, el módulo y si quien miraba era invitado, miembro, socio o equipo.
 
