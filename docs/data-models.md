@@ -314,6 +314,7 @@ Same structure: `{resource}_id` uuid + `tag_id` uuid (composite PK, both FK CASC
 | created_at / updated_at | timestamp | nullable |
 
 - Index `(location, is_active, sort_order)`.
+- `location`, `target` and `visibility` read as `null` when the row holds a value this version does not know (`TolerantEnumCast`, core#1035); the stored value stays until another one is set.
 - Model: `App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel` (`parent()`, `children()`). Entity: `App\Domain\Navigation\Entities\MenuItem`.
 
 ### Modules and updates
@@ -1154,7 +1155,7 @@ All enums are string-backed; the values below are the stored values.
 | RequirementType | Modules\Enums | `core`, `php`, `laravel`, `filament`, `extension`, `manifest` |
 | LinkTarget | Navigation\Enums | `_self`, `_blank` |
 | MenuLocation | Navigation\Enums | `header`, `footer` |
-| MenuVisibility | Navigation\Enums | `public`, `authenticated`, `guests`, `members` (association members, core#1016), `permission`; a stored value outside these fails when the row is read (#1035) |
+| MenuVisibility | Navigation\Enums | `public`, `authenticated`, `guests`, `members` (association members, core#1016), `permission`; a stored value outside these reads as `null` and hides the link from everybody (core#1035) |
 | UpdateStatus | Updates\Enums | `pending`, `downloading`, `verifying`, `backing_up`, `applying`, `migrating`, `seeding`, `health_checking`, `completed`, `failed`, `rolled_back` |
 
 ### Modules

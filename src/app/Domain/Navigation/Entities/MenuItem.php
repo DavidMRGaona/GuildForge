@@ -13,21 +13,25 @@ use DateTimeImmutable;
 final readonly class MenuItem
 {
     /**
+     * Location, target and visibility are null only when the stored value is one this version does not
+     * know (core#1035): the link is then shown to nobody, except that an unknown target alone only means
+     * the default one. A new link always has the three.
+     *
      * @param  array<string, mixed>  $routeParams
      * @param  array<string>  $permissions
      * @param  array<MenuItem>  $children
      */
     public function __construct(
         private MenuItemId $id,
-        private MenuLocation $location,
+        private ?MenuLocation $location,
         private ?MenuItemId $parentId,
         private string $label,
         private ?string $url,
         private ?string $route,
         private array $routeParams,
         private ?string $icon,
-        private LinkTarget $target,
-        private MenuVisibility $visibility,
+        private ?LinkTarget $target,
+        private ?MenuVisibility $visibility,
         private array $permissions,
         private int $sortOrder,
         private bool $isActive,
@@ -42,7 +46,7 @@ final readonly class MenuItem
         return $this->id;
     }
 
-    public function location(): MenuLocation
+    public function location(): ?MenuLocation
     {
         return $this->location;
     }
@@ -80,12 +84,12 @@ final readonly class MenuItem
         return $this->icon;
     }
 
-    public function target(): LinkTarget
+    public function target(): ?LinkTarget
     {
         return $this->target;
     }
 
-    public function visibility(): MenuVisibility
+    public function visibility(): ?MenuVisibility
     {
         return $this->visibility;
     }
@@ -144,6 +148,20 @@ final readonly class MenuItem
     public function isChild(): bool
     {
         return $this->parentId instanceof MenuItemId;
+    }
+
+    /**
+     * The columns whose stored value this version does not know, in alphabetical order.
+     *
+     * @return list<'location'|'target'|'visibility'>
+     */
+    public function unknownValues(): array
+    {
+        return array_keys(array_filter([
+            'location' => ! $this->location instanceof MenuLocation,
+            'target' => ! $this->target instanceof LinkTarget,
+            'visibility' => ! $this->visibility instanceof MenuVisibility,
+        ]));
     }
 
     public function isFromModule(): bool

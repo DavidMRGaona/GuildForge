@@ -186,6 +186,23 @@ final class MenuServiceTest extends TestCase
         $this->assertTrue($service->userCanSeeItem($user, MenuVisibility::Permission->value, ['events.create']));
     }
 
+    public function test_an_unknown_stored_visibility_is_logged_once_per_request_when_the_cache_is_unreachable(): void
+    {
+        Cache::shouldReceive('add')->andThrow(new RuntimeException('cache down'));
+        $service = $this->service([
+            $this->item('Personal', null),
+            $this->item('Inicio', MenuVisibility::Public),
+            $this->item('Equipo', null),
+        ]);
+
+        $this->assertSame(['Inicio'], array_map(static fn ($item): string => $item->label, $service->getHeaderMenu(null)));
+        $this->assertSame(['Inicio'], array_map(static fn ($item): string => $item->label, $service->getHeaderMenu($this->user())));
+
+        $this->logger->shouldHaveReceived('warning')
+            ->withArgs(static fn (string $message, array $context): bool => array_column($context['links'], 'columns') === [['visibility'], ['visibility']])
+            ->once();
+    }
+
     /**
      * @return array<string>
      */
@@ -206,6 +223,7 @@ final class MenuServiceTest extends TestCase
     {
         $repository = Mockery::mock(MenuItemRepositoryInterface::class);
         $repository->allows('findActiveByLocationWithChildren')->with(MenuLocation::Header)->andReturn($items);
+        $repository->allows('allActive')->andReturn($items);
         $hrefResolver = Mockery::mock(MenuItemHrefResolverInterface::class);
         $hrefResolver->allows('resolve')->andReturn('/enlace');
 
@@ -227,7 +245,7 @@ final class MenuServiceTest extends TestCase
         return $user;
     }
 
-    private function item(string $label, MenuVisibility $visibility): MenuItem
+    private function item(string $label, ?MenuVisibility $visibility): MenuItem
     {
         return new MenuItem(
             id: MenuItemId::generate(),

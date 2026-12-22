@@ -776,6 +776,8 @@ return [
             'header' => 'Cabecera',
             'footer' => 'Pie de página',
             'footer_numbered' => 'Pie de página :number',
+            'unknown' => 'Ubicación desconocida',
+            'unknown_help' => 'Esta versión no reconoce la ubicación guardada, así que el enlace no sale en ningún menú. Elige una.',
         ],
         'targets' => [
             'self' => 'Misma pestaña',
@@ -787,6 +789,8 @@ return [
             'guests' => 'Solo invitados',
             'members' => 'Solo socios',
             'permission' => 'Por permiso',
+            'unknown' => 'Visibilidad desconocida',
+            'unknown_help' => 'Esta versión no reconoce la visibilidad guardada, así que nadie ve el enlace. Elige una.',
         ],
     ],
     'roles' => [
