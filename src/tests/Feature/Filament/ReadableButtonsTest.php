@@ -34,6 +34,8 @@ final class ReadableButtonsTest extends TestCase
     {
         $colours = [
             'a pale yellow' => ['#FDE047'],
+            'a mid green' => ['#32B165'],
+            'a pale blue' => ['#76AAED'],
             'a mid orange' => ['#EA580C'],
             'a mid grey' => ['#808080'],
             'almost black' => ['#111111'],
@@ -108,6 +110,9 @@ final class ReadableButtonsTest extends TestCase
             $this->assertGreaterThanOrEqual(4.5, $ratio, trim("{$colour} {$background}"));
         }
 
+        // The label never swaps between light and dark under the pointer
+        $this->assertSame($map['text'] <= 50, $map['hover:text'] <= 50, trim("{$colour} label"));
+        $this->assertSame($map['dark:text'] <= 50, $map['dark:hover:text'] <= 50, trim("{$colour} dark label"));
         $this->assertNotSame($map['bg'], $map['hover:bg'], trim("{$colour} hover"));
         $this->assertNotSame($map['dark:bg'], $map['dark:hover:bg'], trim("{$colour} dark hover"));
     }

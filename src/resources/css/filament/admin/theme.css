@@ -301,7 +301,7 @@
 
 /* Example texts and the dash of an empty cell (core#1100). Filament writes them in gray-400, and gray-500 in
    the dark scheme, which stay at 2.5:1 to 3.1:1; one shade closer to the text they reach WCAG AA. Icons and
-   disabled fields keep Filament's colour */
+   disabled inputs keep Filament's colour */
 .fi ::placeholder,
 .fi .fi-select-input-placeholder,
 .fi .fi-fo-modal-table-select-placeholder,
