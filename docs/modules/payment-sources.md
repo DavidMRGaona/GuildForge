@@ -170,7 +170,7 @@ Nothing that goes wrong here reaches the module:
 
 Laravel runs the commit callbacks of a transaction one after another and stops at the first that throws, so nothing in the core can promise that every notice goes out, nor that each one lost is logged. The core does not store them either.
 
-Reading the history brings back a `recorded` or a `changed`. Nothing brings back a `withdrawn`: that is why a consumer goes over its payments periodically (every night), and marks for review the ones the source no longer returns.
+So a consumer also goes over its sources periodically (every night, see [Reading sources](#reading-sources)). Walking the history brings back a `recorded` or a `changed`; nothing brings back a `withdrawn`, and a payment the source no longer returns is marked for somebody to review.
 
 ## Reading sources
 
@@ -178,40 +178,40 @@ A consumer listens to `PaymentAnnounced` (queued) and reads through `PaymentRead
 
 **Ask the source on every notice, also on `withdrawn`.** Queued listeners may run out of order, and a payment annulled and recorded again keeps its id: annulling it without asking would drop a payment that exists.
 
-**Write a withdrawal down before asking.** While the source is `Missing` or `Failed` the listener can do nothing, and a queued job that keeps retrying ends in `failed_jobs` once its attempts run out (three, usually): with nothing written down, the annulment would be lost there. So keep it first, and let the periodic pass finish what the listener could not:
+**Write every notice down before asking.** While the source is `Missing` or `Failed` nothing can be done with it, and a job that ends, well or in `failed_jobs`, leaves nothing behind: keep the notice, and let the nightly pass finish what the listener could not.
 
 ```php
 public function handle(PaymentAnnounced $event): void
 {
-    if ($event->notice === PaymentNotice::Withdrawn) {
-        $this->book->noteWithdrawal($event->sourceType, $event->paymentId); // stored, once per payment
-    }
-
-    $this->followSource($event->sourceType, $event->paymentId);
+    $this->pending->add($event->sourceType, $event->paymentId, $event->notice); // a row of its own per notice
+    $this->settle($event->sourceType, $event->paymentId);
 }
 
-/** Also called by the nightly pass, for every payment kept and every withdrawal noted */
-private function followSource(string $type, string $paymentId): void
+/** Also called by the nightly pass */
+private function settle(string $type, string $id): void
 {
-    $result = $this->payments->payment($type, $paymentId);
+    Cache::lock("treasury:payment:{$type}:{$id}", 60)->block(10, function () use ($type, $id): void {
+        $noted = $this->pending->of($type, $id); // before asking the source
+        $result = $this->payments->payment($type, $id);
 
-    if (! $result->isRead()) {
-        return; // Missing or failed: nothing is known. A withdrawal noted waits for the next pass
-    }
+        if (! $result->isRead()) {
+            return; // nothing is known: what is noted waits for the nightly pass
+        }
 
-    if ($result->payment !== null) {
-        $this->book->follow($type, $result->payment);     // whatever the notice was
-        $this->book->forgetWithdrawal($type, $paymentId); // it was recorded again since
-    } elseif ($this->book->hasWithdrawal($type, $paymentId)) {
-        $this->book->annul($type, $paymentId);
-        $this->book->forgetWithdrawal($type, $paymentId);
-    } else {
-        $this->book->markSourceUnavailable($type, $paymentId); // gone without a withdrawal: somebody reviews it
-    }
+        match (true) {
+            $result->payment !== null => $this->book->follow($type, $result->payment), // whatever the notices say
+            $noted->holds(PaymentNotice::Withdrawn) => $this->book->annul($type, $id),
+            default => $this->book->markSourceUnavailable($type, $id),
+        };
+
+        $this->pending->forget($noted); // only the rows read above
+    });
 }
 ```
 
-If noting the withdrawal is what fails (the database is down), the job does need its retries: give it a `retryUntil()` long enough and a `failed()` that says which payment was left.
+- The lock covers asking and writing, so nobody writes what they read before somebody else annulled it. A notice that arrives meanwhile is a new row: it is not forgotten, and has its own turn. When the lock cannot be had, the notice is already written down.
+- `annul()` and `markSourceUnavailable()` do nothing when the entry does not exist or is already annulled: a late `changed` may arrive after the annulment.
+- **The nightly pass** calls `settle()` for every payment with something noted, for each one `history()` returns that is new or different from what is kept, and for each one kept that it does not return. It never writes the copy `history()` gave, which may be old by then.
 
 | Method | Returns |
 |---|---|
@@ -257,7 +257,7 @@ Warnings are logged once a day per type and reason (a withdrawal that could not 
 
 ## Testing
 
-Extend `Tests\Support\Payments\PaymentSourceTestCase`, set `$moduleName` and say how to build the source, a payment, a record that is not one, how a payment is annulled, its payer's data and somebody who may see it. The test case enables the module before each test, so its provider registers the source as on a site:
+Extend `Tests\Support\Payments\PaymentSourceTestCase`, set `$moduleName` and say how to build the source, a payment, the records that are not one, how a payment is annulled, its payer's data and somebody who may see it. The test case enables the module before each test, so its provider registers the source as on a site:
 
 ```php
 final class FeePaymentSourceTest extends PaymentSourceTestCase
@@ -274,10 +274,14 @@ final class FeePaymentSourceTest extends PaymentSourceTestCase
         return $this->paidFeeOf($this->member)->id;
     }
 
-    // Null only when the module keeps nothing but payments
-    protected function createRecordThatIsNoPayment(): ?string
+    // Empty only when the module keeps nothing but payments
+    protected function createRecordsThatAreNoPayment(): array
     {
-        return $this->unpaidFeeOf($this->member)->id;
+        return [
+            $this->unpaidFeeOf($this->member)->id,
+            $this->paidFeeOf($this->member, amountCents: 0)->id,
+            $this->paidFeeOf($this->member, currency: 'USD')->id,
+        ];
     }
 
     // Through the module's own code, which has to announce it as withdrawn
@@ -305,7 +309,7 @@ final class FeePaymentSourceTest extends PaymentSourceTestCase
 
 A test with another base class can use the trait `PaymentSourceContractTests` directly: it implements `paymentSourceOwner()` and boots the module first. Override `unknownPaymentId()` when the source's ids are not UUIDs.
 
-It checks that the source is registered and read by the core, an unknown id is `null`, a payment keeps the contract and its concept names nobody, a record nobody paid is not offered, a payment annulled is announced as `withdrawn` and no longer offered, `payment()` and `history()` answer the same whoever is signed in, the history walks to the end, agrees with `payment()`, starts on the day asked for, throws on a cursor it cannot read and skips nothing when a payment already read is annulled (a cursor that is an offset does), and `describe()` gives the name only to who may see it and contact details to nobody.
+It checks that the source is registered and read by the core, an unknown id is `null`, a payment keeps the contract and its concept names nobody, the records that are no payment are not offered, a payment annulled is announced as `withdrawn` and no longer offered, `payment()` and `history()` answer the same whoever is signed in, the history walks to the end, agrees with `payment()`, starts on the day asked for, throws on a cursor it cannot read and skips nothing when a payment already read is annulled (a cursor that is an offset does), and `describe()` gives the name only to who may see it and contact details to nobody.
 
 Test the notices yourself, one test per path that records, changes or annuls a payment (deleted, marked as not paid, changed to 0 € or to another currency), with the trait `Tests\Support\Payments\FakesPaymentEvents`:
 

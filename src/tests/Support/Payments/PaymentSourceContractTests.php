@@ -35,9 +35,13 @@ use Throwable;
  *             return $this->paidFeeOf($this->member)->id;
  *         }
  *
- *         protected function createRecordThatIsNoPayment(): string
+ *         protected function createRecordsThatAreNoPayment(): array
  *         {
- *             return $this->unpaidFeeOf($this->member)->id;
+ *             return [
+ *                 $this->unpaidFeeOf($this->member)->id,
+ *                 $this->paidFeeOf($this->member, amountCents: 0)->id,
+ *                 $this->paidFeeOf($this->member, currency: 'USD')->id,
+ *             ];
  *         }
  *
  *         protected function annulPayment(string $paymentId): void
@@ -78,10 +82,12 @@ trait PaymentSourceContractTests
     abstract protected function createPayment(): string;
 
     /**
-     * Creates a record of the same kind the source must not offer, because nothing was paid (an unpaid
-     * fee, one of 0 €), and returns its id; null only when the module keeps nothing but payments
+     * Creates one record of each kind the module can keep and the source must not offer (not paid, of
+     * 0 €, in another currency) and returns their ids; empty only when it keeps nothing but payments
+     *
+     * @return list<string>
      */
-    abstract protected function createRecordThatIsNoPayment(): ?string;
+    abstract protected function createRecordsThatAreNoPayment(): array;
 
     /** Annuls a payment through the module's own code, which has to announce it as withdrawn */
     abstract protected function annulPayment(string $paymentId): void;
@@ -134,19 +140,18 @@ trait PaymentSourceContractTests
         $this->assertNull($this->paymentSource()->payment($this->unknownPaymentId()));
     }
 
-    /** Offering it would enter in a book money nobody received */
-    public function test_payment_source_leaves_out_what_was_not_paid(): void
+    /** Offering one would enter in a book money nobody received, or refuse it for ever as a broken payment */
+    public function test_payment_source_leaves_out_what_is_no_payment(): void
     {
-        $id = $this->createRecordThatIsNoPayment();
+        $ids = $this->createRecordsThatAreNoPayment();
+        $history = $this->walkPaymentHistory('1970-01-01');
 
-        if ($id === null) {
-            $this->addToAssertionCount(1);
-
-            return;
+        foreach ($ids as $id) {
+            $this->assertNull($this->paymentSource()->payment($id), "The record '{$id}' is no payment.");
+            $this->assertArrayNotHasKey($id, $history, "The history lists the record '{$id}', which is no payment.");
         }
 
-        $this->assertNull($this->paymentSource()->payment($id), 'A record nobody paid is no payment.');
-        $this->assertArrayNotHasKey($id, $this->walkPaymentHistory('1970-01-01'), 'The history lists a record nobody paid.');
+        $this->addToAssertionCount(1);
     }
 
     public function test_payment_annulled_is_announced_as_withdrawn_and_no_longer_offered(): void

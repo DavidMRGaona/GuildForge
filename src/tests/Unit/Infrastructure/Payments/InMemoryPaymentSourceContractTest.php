@@ -96,12 +96,12 @@ final class InMemoryPaymentSourceContractTest extends TestCase
         return $id;
     }
 
-    protected function createRecordThatIsNoPayment(): string
+    protected function createRecordsThatAreNoPayment(): array
     {
-        $id = (string) Str::uuid7();
-        InMemoryPaymentSource::putUnpaid($id);
+        $ids = [(string) Str::uuid7(), (string) Str::uuid7()];
+        array_walk($ids, static fn (string $id) => InMemoryPaymentSource::putUnpaid($id));
 
-        return $id;
+        return $ids;
     }
 
     protected function annulPayment(string $paymentId): void
