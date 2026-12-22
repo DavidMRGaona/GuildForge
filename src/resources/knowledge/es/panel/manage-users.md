@@ -78,6 +78,8 @@ Están en el mismo menú **⋯** de la fila del usuario:
 > [!WARNING]
 > Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos.
 
+El diálogo también nombra los módulos que se desinstalaron sin borrar sus datos, porque pueden conservar los de esa persona. Vuelve a instalarlos y habilítalos antes de anonimizar.
+
 La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya no se puede editar. Si la tenías abierta de antes y pulsas **Guardar cambios**, no se guarda nada y te lo avisa.
 
 ## Restablecer un perfil público

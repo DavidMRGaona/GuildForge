@@ -7,6 +7,7 @@ namespace App\Filament\Pages;
 use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleInstallerInterface;
 use App\Application\Modules\Services\ModuleManagerServiceInterface;
+use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Modules\Entities\Module;
@@ -38,6 +39,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Throwable;
 
 /**
  * @property Schema $form
@@ -360,6 +362,21 @@ final class ModulesPage extends Page implements HasForms
         $this->dispatch('close-modal', id: 'confirm-uninstall');
     }
 
+    /**
+     * For the uninstall dialog: whether keeping the data may keep something about people, out of reach
+     * of exports and erasures from then on (core#1070). Said too when it cannot be told.
+     */
+    public function mayLeavePersonalData(?Module $module): bool
+    {
+        try {
+            return $module instanceof Module && app(UninstalledModulesInterface::class)->mayLeavePersonalData($module);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return true;
+        }
+    }
+
     public function uninstallModule(ModuleManagerServiceInterface $moduleManager): void
     {
         abort_unless($this->canManageModules(), 403);
@@ -379,17 +396,18 @@ final class ModulesPage extends Page implements HasForms
 
             // Build notification message
             $message = __('modules.filament.notifications.uninstalled', ['name' => $displayName]);
-            if ($this->confirmDeleteData) {
-                $message .= ' '.__('modules.filament.notifications.data_deleted');
+            $notification = Notification::make()->title($message)->success();
+
+            if ($this->confirmDeleteData && $this->isStillNoted($name)) {
+                $notification->body(__('modules.filament.notifications.data_may_remain'))->warning()->persistent();
+            } elseif ($this->confirmDeleteData) {
+                $notification->title($message.' '.__('modules.filament.notifications.data_deleted'));
             }
 
             $this->confirmingUninstall = null;
             $this->confirmDeleteData = false;
 
-            Notification::make()
-                ->title($message)
-                ->success()
-                ->send();
+            $notification->send();
 
             $this->dispatch('close-modal', id: 'confirm-uninstall');
         } catch (ModuleNotFoundException|ModuleCannotUninstallException $e) {
@@ -397,6 +415,22 @@ final class ModulesPage extends Page implements HasForms
                 ->title(__('modules.filament.notifications.cannot_uninstall', ['error' => $e->getMessage()]))
                 ->danger()
                 ->send();
+        }
+    }
+
+    /**
+     * Whether a module uninstalled deleting its data is still named to exports and erasures: no table
+     * was deleted, so an earlier version's may still be there (core#1070). Said too when it cannot be
+     * read, never that the data is gone.
+     */
+    private function isStillNoted(string $name): bool
+    {
+        try {
+            return array_key_exists($name, app(UninstalledModulesInterface::class)->labels());
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return true;
         }
     }
 

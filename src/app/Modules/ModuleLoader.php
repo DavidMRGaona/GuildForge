@@ -27,6 +27,7 @@ use App\Application\Messaging\Services\ConversationPartyRegistryInterface;
 use App\Application\Modules\DTOs\PagePrefixDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
+use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleNavigationRegistryInterface;
 use App\Application\Modules\Services\ModulePageRegistryInterface;
 use App\Application\Modules\Services\ModulePanelScriptsInterface;
@@ -100,7 +101,6 @@ final class ModuleLoader
             return;
         }
 
-        $providerClass = $module->namespace().'\\'.$module->provider();
         try {
             $modulePath = $this->paths->resolve($module);
         } catch (ModuleNotFoundException) {
@@ -109,16 +109,11 @@ final class ModuleLoader
             return;
         }
 
-        // Register autoloader for module namespace
-        ModuleAutoloader::register($module->namespace(), $modulePath.'/src');
+        $provider = $this->buildProvider($module, $modulePath);
 
-        if (! class_exists($providerClass)) {
+        if (! $provider instanceof ModuleServiceProvider) {
             return;
         }
-
-        // ServiceProviders require the $app parameter - use direct instantiation
-        /** @var ModuleServiceProvider $provider */
-        $provider = new $providerClass($this->app);
 
         // Before anything else of the module runs (core#1018): if booting it fails further on,
         // the contracts it offers stay registered, so their readers see a broken provider and
@@ -915,6 +910,48 @@ final class ModuleLoader
     public function getProvider(string $moduleName): ?ModuleServiceProvider
     {
         return $this->loadedProviders[$moduleName] ?? null;
+    }
+
+    /**
+     * The module's provider, to ask what it declares: the loaded one or, for a disabled module, one
+     * built only for that, neither registered nor booted (core#1070). Null when there is none to ask:
+     * its files or its class are missing, or it is not compatible, and then none of its code runs.
+     */
+    public function providerOf(Module $module): ?ModuleServiceProvider
+    {
+        $loaded = $this->getProvider($module->name()->value);
+
+        if ($loaded instanceof ModuleServiceProvider) {
+            return $loaded;
+        }
+
+        if (! $this->app->make(ModuleCompatibilityServiceInterface::class)->checkInstalled($module->name())->isCompatible()) {
+            return null;
+        }
+
+        try {
+            return $this->buildProvider($module, $this->paths->resolve($module));
+        } catch (ModuleNotFoundException) {
+            return null;
+        }
+    }
+
+    private function buildProvider(Module $module, string $modulePath): ?ModuleServiceProvider
+    {
+        $providerClass = $module->namespace().'\\'.$module->provider();
+
+        // Register autoloader for module namespace
+        ModuleAutoloader::register($module->namespace(), $modulePath.'/src');
+
+        if (! class_exists($providerClass)) {
+            return null;
+        }
+
+        // ServiceProviders require the $app parameter - use direct instantiation
+        /** @var ModuleServiceProvider $provider */
+        $provider = new $providerClass($this->app);
+
+        return $provider;
     }
 
     /**
