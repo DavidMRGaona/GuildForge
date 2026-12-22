@@ -29,10 +29,13 @@ enum RetentionPeriodKey: string
     /** How long the log of mails sent keeps each one (core#1140) */
     case EmailLog = 'email_log';
 
+    /** How long a cookie choice is kept once it expired, not since it was made (core#1141) */
+    case CookieConsentLog = 'cookie_consent_log';
+
     public function unit(): RetentionUnit
     {
         return match ($this) {
-            self::AccountInactivity, self::FormerMembers => RetentionUnit::Years,
+            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog => RetentionUnit::Years,
             default => RetentionUnit::Days,
         };
     }
@@ -46,6 +49,7 @@ enum RetentionPeriodKey: string
             self::DeletionGrace => 14,
             self::FormerMembers => 6,
             self::EmailLog => 90,
+            self::CookieConsentLog => 3,
         };
     }
 
@@ -53,7 +57,7 @@ enum RetentionPeriodKey: string
     {
         return match ($this) {
             self::GuestAnonymization => 30,
-            self::AccountInactivity, self::FormerMembers => 1,
+            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog => 1,
             self::InactivityNotice, self::DeletionGrace => 7,
             // The quota and the statistics count the current month
             self::EmailLog => 31,
@@ -68,6 +72,7 @@ enum RetentionPeriodKey: string
             self::InactivityNotice => 90,
             self::DeletionGrace => 30,
             self::FormerMembers => 15,
+            self::CookieConsentLog => 6,
         };
     }
 

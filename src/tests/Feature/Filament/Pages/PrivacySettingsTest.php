@@ -81,6 +81,7 @@ final class PrivacySettingsTest extends TestCase
             'deletion_grace_amount' => 14,
             'former_members_amount' => 6,
             'email_log_amount' => 90,
+            'cookie_consent_log_amount' => 3,
         ]);
     }
 
@@ -111,13 +112,30 @@ final class PrivacySettingsTest extends TestCase
         $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
     }
 
+    public function test_the_cookie_log_says_when_its_period_starts(): void
+    {
+        $this->page()->assertSee('Se cuenta desde que caduca la elección');
+    }
+
+    public function test_shortening_the_cookie_log_needs_the_box(): void
+    {
+        $this->page()
+            ->fillForm(['cookie_consent_log_amount' => 1])
+            ->mountAction('save')
+            ->assertMountedActionModalSee('"Registro de cookies", de 3 años a 1 año')
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+
+        $this->assertSame(3, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::CookieConsentLog)?->amount);
+    }
+
     public function test_only_guests_and_inactivity_offer_a_switch(): void
     {
         $page = $this->page()
             ->assertFormFieldExists('guest_anonymization_enabled')
             ->assertFormFieldExists('account_inactivity_enabled');
 
-        foreach (['inactivity_notice', 'deletion_grace', 'former_members', 'email_log'] as $key) {
+        foreach (['inactivity_notice', 'deletion_grace', 'former_members', 'email_log', 'cookie_consent_log'] as $key) {
             $page->assertFormFieldDoesNotExist($key.'_enabled');
         }
     }

@@ -642,6 +642,10 @@ return [
                 'label' => 'Log of mails sent',
                 'description' => 'Who each mail of the site was sent to, with its subject and whether it arrived. After this time it is deleted. The mail limits and statistics do not change: they only count the current month.',
             ],
+            'cookie_consent_log' => [
+                'label' => 'Log of cookie choices',
+                'description' => 'What each visitor chose in the cookie banner, to be able to prove it: date, browser, an identifier and an encrypted fingerprint of the IP address. It counts from the day the choice expires, not from the day it was made. It only applies if the site uses the cookie banner.',
+            ],
         ],
         'fields' => [
             'enabled' => 'On',

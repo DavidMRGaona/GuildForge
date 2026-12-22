@@ -27,6 +27,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'deletion grace' => [RetentionPeriodKey::DeletionGrace, RetentionUnit::Days, 14, 7, 30, false],
             'former members' => [RetentionPeriodKey::FormerMembers, RetentionUnit::Years, 6, 1, 15, false],
             'log of mails sent' => [RetentionPeriodKey::EmailLog, RetentionUnit::Days, 90, 31, 730, false],
+            'log of cookie choices' => [RetentionPeriodKey::CookieConsentLog, RetentionUnit::Years, 3, 1, 6, false],
         ];
     }
 
@@ -66,6 +67,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'deletion grace' => ['deletion_grace', RetentionPeriodKey::DeletionGrace],
             'former members' => ['former_members', RetentionPeriodKey::FormerMembers],
             'log of mails sent' => ['email_log', RetentionPeriodKey::EmailLog],
+            'log of cookie choices' => ['cookie_consent_log', RetentionPeriodKey::CookieConsentLog],
         ];
     }
 
@@ -89,6 +91,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'deletion grace' => [RetentionPeriodKey::DeletionGrace, false],
             'former members' => [RetentionPeriodKey::FormerMembers, true],
             'log of mails sent' => [RetentionPeriodKey::EmailLog, true],
+            'log of cookie choices' => [RetentionPeriodKey::CookieConsentLog, true],
         ];
     }
 
