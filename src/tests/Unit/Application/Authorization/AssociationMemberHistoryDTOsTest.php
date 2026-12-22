@@ -141,7 +141,6 @@ final class AssociationMemberHistoryDTOsTest extends TestCase
     #[DataProvider('memberships')]
     public function test_what_a_register_answers_about_accounts_is_checked(array $statuses, ?string $rule): void
     {
-        // @phpstan-ignore argument.type (what a provider breaking the contract could answer)
         $this->assertSame($rule, (new ProvidedAccountMembershipsDTO($statuses))->brokenRule([self::ANA]));
     }
 
