@@ -26,7 +26,7 @@ La web envía correos para verificar cuentas, recuperar contraseñas y avisar de
 4. Pulsa **Guardar**.
 
 > [!WARNING]
-> Si desactivas **Envío de correos activado**, no sale ningún correo: tampoco los de verificación ni los de recuperar la contraseña.
+> Si desactivas **Envío de correos activado**, no sale ningún correo: tampoco los de verificación ni los de recuperar la contraseña. Los que se paran así no se envían después, salvo el resumen diario, que espera hasta una semana a que lo actives. Tampoco salen los correos de prueba.
 
 ## Comprobar que funciona
 

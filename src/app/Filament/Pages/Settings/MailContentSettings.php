@@ -10,6 +10,7 @@ use App\Application\Mail\Content\MailContentFingerprint;
 use App\Application\Mail\Content\MailContentRules;
 use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
 use App\Application\Mail\Content\Services\MailContentStoreInterface;
+use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Media\Services\MediaIndexerInterface;
 use App\Application\Modules\Services\ModuleManagerServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
@@ -568,6 +569,14 @@ final class MailContentSettings extends Page implements HasForms
         $mail = $this->editable();
         $user = auth()->user();
         abort_unless($mail instanceof EditableMailInterface && $user !== null, 404);
+
+        $stopped = app(MailTestServiceInterface::class)->whyMailWouldNotLeave();
+
+        if ($stopped !== null) {
+            Notification::make()->title(__('filament.mail_content.actions.send_failed'))->body($stopped)->danger()->send();
+
+            return;
+        }
 
         [$document] = $this->documentFrom($mail, $this->rawState());
         $variants = array_keys($mail->variants());

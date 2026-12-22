@@ -167,6 +167,7 @@ use App\Infrastructure\Mail\Failures\FailureNotingMailManager;
 use App\Infrastructure\Mail\Listeners\CheckQuotaBeforeSending;
 use App\Infrastructure\Mail\Listeners\LogSentEmail;
 use App\Infrastructure\Mail\Listeners\RecordResendNotice;
+use App\Infrastructure\Mail\Listeners\StopMailWhenTurnedOff;
 use App\Infrastructure\Mail\Services\EmailQuotaService;
 use App\Infrastructure\Mail\Services\MailBrandingService;
 use App\Infrastructure\Mail\Services\MailConfigurationService;
@@ -814,6 +815,9 @@ class AppServiceProvider extends ServiceProvider
             ModuleUninstalled::class,
             DeleteMenuItemsOnModuleUninstalled::class,
         );
+
+        // Before the quota, whose answer is the last one Laravel asks for
+        Event::listen(MessageSending::class, StopMailWhenTurnedOff::class);
 
         // Email quota enforcement: check quota before sending
         Event::listen(MessageSending::class, CheckQuotaBeforeSending::class);

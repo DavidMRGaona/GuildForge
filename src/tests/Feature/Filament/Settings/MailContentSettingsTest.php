@@ -8,6 +8,7 @@ use App\Application\Mail\Content\Contracts\EditableMailInterface;
 use App\Application\Mail\Content\MailContentFingerprint;
 use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
 use App\Application\Mail\Content\Services\MailContentStoreInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Mail\Content\MailButton;
 use App\Domain\Mail\Content\MailContentDocument;
 use App\Filament\Clusters\SettingsCluster;
@@ -213,6 +214,17 @@ final class MailContentSettingsTest extends TestCase
 
         Mail::assertSent(MailContentTestMail::class, fn (MailContentTestMail $mail): bool => $mail->hasTo($this->manager->email)
             && str_contains((string) $mail->subject, 'Probando'));
+    }
+
+    public function test_the_test_mail_is_not_said_to_be_sent_when_mail_is_turned_off(): void
+    {
+        $this->app->make(SettingsServiceInterface::class)->set('mail_enabled', '0');
+        Mail::fake();
+
+        $this->page()->fillForm(['subject' => 'Probando'])->callAction('sendTest')
+            ->assertNotified(__('filament.mail_content.actions.send_failed'));
+
+        Mail::assertNothingSent();
     }
 
     public function test_reset_needs_confirmation_and_removes_document(): void
