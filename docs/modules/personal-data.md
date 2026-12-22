@@ -178,11 +178,11 @@ Since core#1058 a person downloads a copy of their own data from their account s
 
 | Piece | Where | What it does |
 |---|---|---|
-| `PersonalDataArchiveBuilderInterface` | `App\Application\PersonalData\Services` | `build(PersonalDataSubject, $destination)` writes the ZIP, for an account or an address alike, and answers a `PersonalDataArchiveDTO` (`written`, `bytes`, `failedSources`, `inactiveModules`) |
+| `PersonalDataArchiveBuilderInterface` | `App\Application\PersonalData\Services` | `build(PersonalDataSubject, $destination)` writes the ZIP, for an account or an address alike, and answers a `PersonalDataArchiveDTO` (`written`, `bytes`, `failedSources`, `inactiveModules`, `undeclaredModules`) |
 | `DataExportsInterface` | `App\Application\PersonalData\Services` | The person's requests: one a day, the queued work, the file, who gets it, when it goes |
 | `SecondFactorProof` | `App\Application\TwoFactor\Services` | `isRequired()` and `accepts()`: a code of the app or a recovery code, asked after the password |
 
-**The ZIP** holds `index.html` (what is kept, why and on what legal basis, then each record as text) and `datos/<source key>.json` per source, empty ones included. Your source's `label()`, `describe()` and `records` are what the person reads; `data` goes to the JSON file as it is. The page stands alone: no scripts, nothing loaded from anywhere, every value escaped. A source whose `exportFor()` throws leaves no file at all.
+**The ZIP** holds `index.html` (what is kept, why and on what legal basis, then each record as text) and `datos/<source key>.json` per source, empty ones included. Your source's `label()`, `describe()` and `records` are what the person reads; `data` goes to the JSON file as it is. The page stands alone: no scripts, nothing loaded from anywhere, every value escaped. The modules left out and the ones that did not say what they keep are named apart, before asking for a copy, in the mail, next to the download and at the top of the page, so a module that keeps nothing says so (`keepsNoPersonalData()`). A source whose `exportFor()` throws leaves no file at all.
 
 **Memory.** Sources are read one by one, written to disk and let go, so what counts is the largest one. A source that may hold many thousands of rows reads them in chunks and hands over plain values, never models.
 
@@ -191,7 +191,7 @@ Since core#1058 a person downloads a copy of their own data from their account s
 **The person's own copies** (`DataExportsInterface`):
 
 - Asked for with the password and, with two-factor authentication on, a code, on the limiter `two-factor-manage` that every route taking a code shares.
-- One every 24 hours per account, decided under a lock on its `users` row. A failed one, or one whose file the server lost, does not count.
+- One every 24 hours per account, decided holding its `users` row (`AccountRowLock`). A failed one, or one whose file the server lost, does not count.
 - The mail that a copy was asked for is queued before the work, so it is read before there is anything to download; when the work cannot be queued, a second mail says there will be no copy.
 - Kept 7 days on the disk `personal_data_exports` (`storage/app/personal-data-exports`), under a random name. That folder must be the same for the web and the queue workers and survive restarts; when a file is gone the page says so and another copy can be asked for at once.
 - Handed over only with a signed address **and** the session of the account that asked. Anybody else, an administrator impersonating it included, gets the 404 of a copy that does not exist.
@@ -246,7 +246,7 @@ Account subjects come with an account of the person (name, public name and verif
 
 Columns cast as `encrypted` hold ciphertext, so the scan never finds anything in them: a module that keeps personal data in one checks in its own test that `eraseFor()` empties it.
 
-A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. For whoever consumes the sources, `Tests\Support\PersonalData\OffersPersonalDataSources` chooses which ones the core offers (`offerPersonalData()`) and which modules are not running (`withInactiveModules()`). Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
+A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. For whoever consumes the sources, `Tests\Support\PersonalData\OffersPersonalDataSources` chooses which ones the core offers (`offerPersonalData()`) which modules are not running (`withInactiveModules()`) and which did not say what they keep (`withUndeclaredModules()`). Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
 
 ### A module that keeps no personal data
 

@@ -16,6 +16,7 @@ use App\Domain\PersonalData\Exports\DataExportRules;
 use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountRowLock;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -26,7 +27,7 @@ use Throwable;
 
 /**
  * The requests, their rows in `personal_data_exports` and their files (core#1058). Whoever changes them
- * locks the `users` row first: two requests at once, or a copy finishing while the account is being
+ * holds the `users` row first (AccountRowLock): two requests at once, or a copy finishing while the account is being
  * deactivated, wait for each other. Files are deleted after the commit, and whatever the disk refuses
  * waits for the hourly cleaning. Logs carry ids only.
  */
@@ -46,7 +47,8 @@ final readonly class DataExports implements DataExportsInterface
         }
 
         $exportId = DB::transaction(function () use ($userId): string {
-            $user = UserModel::query()->lockForUpdate()->find($userId);
+            AccountRowLock::hold($userId);
+            $user = UserModel::query()->find($userId);
 
             if (! $user instanceof UserModel || $user->anonymized_at !== null) {
                 throw DataExportRefusedException::because(DataExportRefusal::Unavailable);
@@ -135,6 +137,7 @@ final readonly class DataExports implements DataExportsInterface
                 $copy->ready_at->toDateTimeImmutable(),
                 $copy->expires_at->toDateTimeImmutable(),
                 $copy->inactive_modules ?? [],
+                $copy->undeclared_modules ?? [],
             ) : null,
         );
     }
@@ -168,7 +171,8 @@ final readonly class DataExports implements DataExportsInterface
     {
         DB::transaction(function () use ($userId): void {
             // The account first, like every other change (delete())
-            $user = UserModel::query()->withTrashed()->lockForUpdate()->find($userId);
+            AccountRowLock::hold($userId);
+            $user = UserModel::query()->withTrashed()->find($userId);
             $exports = PersonalDataExportModel::query()
                 ->where('user_id', $userId)
                 ->whereIn('status', [DataExportStatus::Pending, DataExportStatus::Ready])
@@ -310,7 +314,7 @@ final readonly class DataExports implements DataExportsInterface
     private function delete(string $userId, ?array $exportIds = null): int
     {
         return DB::transaction(function () use ($userId, $exportIds): int {
-            UserModel::query()->withTrashed()->lockForUpdate()->find($userId);
+            AccountRowLock::hold($userId);
 
             $exports = PersonalDataExportModel::query()
                 ->where('user_id', $userId)

@@ -1137,6 +1137,8 @@ export default {
                 until: 'You can download it until {date}. After that it is deleted.',
                 leavesOut:
                     'It does not include the data of these parts of the site, which were switched off: {modules}. If you want it, ask the site administration for it.',
+                mayLack:
+                    'These parts of the site did not say what personal data they keep: {modules}. If they have any of yours, it is not in the copy. If you want to know, ask the site administration.',
                 download: 'Download the copy (ZIP)',
                 availableAt: 'You can ask for another copy from {date}.',
                 dialog: {
@@ -1146,6 +1148,8 @@ export default {
                         'Confirm it is you with your password and a code. We will prepare the copy and write to you when it is ready. You can only ask for one every 24 hours.',
                     missing:
                         'The copy will not include the data of these parts of the site, which are switched off right now: {modules}.',
+                    undeclared:
+                        'These parts of the site do not say what personal data they keep: {modules}. If they have any of yours, it will not be in the copy.',
                     submit: 'Ask for my copy',
                 },
             },

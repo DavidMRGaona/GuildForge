@@ -26,6 +26,7 @@ return new class extends Migration
             // Which password it was asked for with, as a keyed fingerprint: with another one it is worth nothing
             $table->string('password_mark', 64)->nullable();
             $table->json('inactive_modules')->nullable();
+            $table->json('undeclared_modules')->nullable();
             $table->json('failed_sources')->nullable();
             $table->timestamps();
 

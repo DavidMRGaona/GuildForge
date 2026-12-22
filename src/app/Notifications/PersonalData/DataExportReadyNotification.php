@@ -18,12 +18,14 @@ final class DataExportReadyNotification extends DataExportNotification
     /**
      * @param  string  $expiresAt  ISO 8601 instant
      * @param  list<string>  $inactiveModules  names of the modules the copy leaves out
+     * @param  list<string>  $undeclaredModules  names of the ones that did not say what they keep
      */
     public function __construct(
         string $siteName,
         private readonly string $exportId,
         private readonly string $expiresAt,
         private readonly array $inactiveModules,
+        private readonly array $undeclaredModules,
     ) {
         parent::__construct($siteName);
     }
@@ -37,8 +39,10 @@ final class DataExportReadyNotification extends DataExportNotification
     {
         $lines = [$this->text('until', ['until' => app(TimezoneServiceInterface::class)->format($this->expiry())])];
 
-        if ($this->inactiveModules !== []) {
-            $lines[] = $this->text('missing', ['modules' => implode(', ', app(ModuleLabels::class)->of($this->inactiveModules))]);
+        foreach (['missing' => $this->inactiveModules, 'undeclared' => $this->undeclaredModules] as $line => $modules) {
+            if ($modules !== []) {
+                $lines[] = $this->text($line, ['modules' => implode(', ', app(ModuleLabels::class)->of($modules))]);
+            }
         }
 
         return $lines;

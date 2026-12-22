@@ -144,6 +144,13 @@ function onRequested(): void {
                         })
                     }}
                 </p>
+                <p v-if="copy.undeclaredModules.length > 0" class="text-sm text-base-secondary">
+                    {{
+                        t('auth.profile.dataExport.mayLack', {
+                            modules: list(copy.undeclaredModules),
+                        })
+                    }}
+                </p>
                 <!-- A file, never an Inertia visit -->
                 <a
                     :href="copy.url"
@@ -193,6 +200,7 @@ function onRequested(): void {
             v-model:open="dialogOpen"
             :asks-for-code="asksForCode"
             :missing-modules="dataExport.missingModules"
+            :undeclared-modules="dataExport.undeclaredModules"
             @requested="onRequested"
         />
     </BaseCard>

@@ -27,12 +27,18 @@ function answer(status: number, body: unknown = null): Response {
 }
 
 async function openDialog(
-    props: { asksForCode?: boolean; missingModules?: string[] } = {}
+    props: { asksForCode?: boolean; missingModules?: string[]; undeclaredModules?: string[] } = {}
 ): Promise<ReturnType<typeof mount>> {
     page.props = { auth: { user: { id: '1', mustVerifyEmail: false } } };
     const i18n = createI18n({ legacy: false, locale: 'es', messages: { es, en } });
     const wrapper = mount(DataExportDialog, {
-        props: { open: false, asksForCode: false, missingModules: [], ...props },
+        props: {
+            open: false,
+            asksForCode: false,
+            missingModules: [],
+            undeclaredModules: [],
+            ...props,
+        },
         global: { plugins: [i18n], stubs: { Teleport: true } },
     });
     await wrapper.setProps({ open: true });
@@ -127,6 +133,15 @@ describe('DataExportDialog', () => {
         const wrapper = await openDialog({ missingModules: ['Encuestas'] });
 
         expect(wrapper.get('[data-testid="data-export-missing"]').text()).toContain('Encuestas');
+    });
+
+    it('tells before asking which modules did not say what they keep', async () => {
+        const wrapper = await openDialog({ undeclaredModules: ['Torneos'] });
+
+        expect(wrapper.find('[data-testid="data-export-missing"]').exists()).toBe(false);
+        const text = wrapper.get('[data-testid="data-export-undeclared"]').text();
+        expect(text).toContain('no indican qué datos personales guardan');
+        expect(text).toContain('Torneos');
     });
 
     it('forgets what was typed once closed', async () => {

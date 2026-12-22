@@ -49,6 +49,8 @@ Los datos guardados con tu email, por ejemplo una inscripción que hiciste antes
 
 Si alguna parte de la web está desactivada, sus datos no entran en la copia. La web te dice cuáles son antes de pedirla, en el correo y al principio de **index.html**. Si quieres esos datos, pídeselos a la administración.
 
+También puede haber partes de la web que no indiquen qué datos personales guardan. La web las nombra aparte, en los mismos sitios: si tienen algún dato tuyo, no está en la copia. Pregunta a la administración si quieres saberlo.
+
 ## Si algo falla
 
 Si no se puede preparar la copia entera, no te damos una a medias: te llega un correo y puedes volver a pedirla en ese momento, sin esperar 24 horas. Puede ser un fallo pasajero o que tu cuenta tenga demasiados datos para prepararlos de una vez. Si falla otra vez, avisa a la administración.

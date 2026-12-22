@@ -33,10 +33,11 @@ final readonly class DataExportNotices
 
     /**
      * @param  list<string>  $inactiveModules  names of the modules left out
+     * @param  list<string>  $undeclaredModules  names of the ones that did not say what they keep
      */
-    public function ready(string $userId, string $exportId, DateTimeInterface $expiresAt, array $inactiveModules): void
+    public function ready(string $userId, string $exportId, DateTimeInterface $expiresAt, array $inactiveModules, array $undeclaredModules): void
     {
-        $this->send($userId, static fn (string $site): Notification => new DataExportReadyNotification($site, $exportId, $expiresAt->format(DATE_ATOM), $inactiveModules));
+        $this->send($userId, static fn (string $site): Notification => new DataExportReadyNotification($site, $exportId, $expiresAt->format(DATE_ATOM), $inactiveModules, $undeclaredModules));
     }
 
     public function failed(string $userId): void

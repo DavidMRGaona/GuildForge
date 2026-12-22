@@ -30,6 +30,9 @@ return [
         'missing' => 'What this copy leaves out',
         'missing_intro' => 'These parts of the site were switched off when the copy was prepared and may keep data of yours that is not here:',
         'missing_help' => 'If you want that data, ask the site administration for it.',
+        'undeclared' => 'What this copy may leave out',
+        'undeclared_intro' => 'These parts of the site were running but did not say what personal data they keep. If they have any of yours, it is not here:',
+        'undeclared_help' => 'If you want to know, ask the site administration.',
     ],
     'exports' => [
         'download_name' => 'my-data',
@@ -49,6 +52,7 @@ return [
                 'body' => 'The copy of the personal data of your account at :site is ready. It is a ZIP file with a page to read and the same data in JSON format.',
                 'until' => 'You can download it until :until, signing in to your account. After that it is deleted and you will have to ask for another one.',
                 'missing' => 'It does not include the data of these parts of the site, which are switched off right now: :modules. If you want it, ask the site administration for it.',
+                'undeclared' => 'These parts of the site do not say what personal data they keep: :modules. If they have any of yours, it is not in the copy. If you want to know, ask the site administration.',
                 'action' => 'Download my data',
             ],
             'failed' => [

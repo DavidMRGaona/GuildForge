@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\PersonalData\Exports;
 
+use App\Application\PersonalData\DTOs\PersonalDataArchiveDTO;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataArchiveException;
 use App\Domain\PersonalData\Exports\DataExportRules;
@@ -11,6 +12,7 @@ use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountPersonalDataSubject;
+use App\Infrastructure\PersonalData\AccountRowLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -83,7 +85,7 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
                 throw PersonalDataArchiveException::forSources($result->failedSources);
             }
 
-            $expiresAt = $this->handOver($export, $name, $result->inactiveModules, $files, $password);
+            $expiresAt = $this->handOver($export, $name, $result, $files, $password);
         } catch (Throwable $exception) {
             $files->delete($name);
 
@@ -98,7 +100,7 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
         }
 
         Log::info('Data export ready.', ['user_id' => $export->user_id, 'export_id' => $export->id]);
-        $notices->ready($export->user_id, $export->id, $expiresAt, $result->inactiveModules);
+        $notices->ready($export->user_id, $export->id, $expiresAt, $result->inactiveModules, $result->undeclaredModules);
     }
 
     public function failed(?Throwable $exception): void
@@ -130,13 +132,13 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
 
     /**
      * Null when nobody is waiting for it any more. Earlier copies of the account go: one is enough.
-     *
-     * @param  list<string>  $inactiveModules
      */
-    private function handOver(PersonalDataExportModel $export, string $name, array $inactiveModules, DataExportFiles $files, AccountPasswordMark $password): ?CarbonImmutable
+    private function handOver(PersonalDataExportModel $export, string $name, PersonalDataArchiveDTO $archive, DataExportFiles $files, AccountPasswordMark $password): ?CarbonImmutable
     {
-        return DB::transaction(static function () use ($export, $name, $inactiveModules, $files, $password): ?CarbonImmutable {
-            $user = UserModel::query()->whereNull('anonymized_at')->lockForUpdate()->find($export->user_id);
+        return DB::transaction(static function () use ($export, $name, $archive, $files, $password): ?CarbonImmutable {
+            AccountRowLock::hold($export->user_id);
+            // Read again once held: it may have left, or changed its password, meanwhile
+            $user = UserModel::query()->whereNull('anonymized_at')->find($export->user_id);
             $current = PersonalDataExportModel::query()->lockForUpdate()->find($export->id);
 
             if (! $user instanceof UserModel || ! $current instanceof PersonalDataExportModel || $current->status !== DataExportStatus::Pending || ! $password->stillHolds($current, $user)) {
@@ -150,7 +152,8 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
                 'ready_at' => $readyAt,
                 'expires_at' => $expiresAt,
                 'file' => $name,
-                'inactive_modules' => $inactiveModules,
+                'inactive_modules' => $archive->inactiveModules,
+                'undeclared_modules' => $archive->undeclaredModules,
             ]);
 
             $earlier = PersonalDataExportModel::query()->where('user_id', $user->id)->whereKeyNot($current->id)->get();

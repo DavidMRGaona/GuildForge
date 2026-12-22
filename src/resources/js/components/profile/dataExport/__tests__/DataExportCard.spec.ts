@@ -23,12 +23,14 @@ const NEVER: DataExportProps = {
     availableAt: null,
     copy: null,
     missingModules: [],
+    undeclaredModules: [],
 };
 const COPY = {
     url: 'https://example.com/perfil/mis-datos/1?signature=abc',
     readyAt: '2027-01-10T10:00:00+00:00',
     expiresAt: '2027-01-17T10:00:00+00:00',
     missingModules: [],
+    undeclaredModules: [],
 };
 
 function mountCard(
@@ -98,6 +100,22 @@ describe('DataExportCard', () => {
         const text = wrapper.get('[data-testid="data-export-copy"]').text();
         expect(text).toContain('17 de enero de 2027');
         expect(text).toContain('Encuestas y Mesas');
+    });
+
+    it('tells apart the modules that did not say what they keep', () => {
+        const wrapper = mountCard({
+            status: 'ready',
+            copy: { ...COPY, undeclaredModules: ['Torneos'] },
+            undeclaredModules: ['Torneos'],
+        });
+
+        const text = wrapper.get('[data-testid="data-export-copy"]').text();
+        expect(text).toContain('no indicaban qué datos personales guardan');
+        expect(text).toContain('Torneos');
+        expect(text).not.toContain('desactivadas');
+        expect(wrapper.getComponent(DataExportDialog).props('undeclaredModules')).toEqual([
+            'Torneos',
+        ]);
     });
 
     it('says plainly that a copy failed or its file is gone, and lets the person ask again', () => {

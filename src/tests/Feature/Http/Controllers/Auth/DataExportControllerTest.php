@@ -260,13 +260,15 @@ final class DataExportControllerTest extends TestCase
             ->where('dataExport.status', null)
             ->where('dataExport.copy', null)
             ->where('dataExport.availableAt', null)
-            ->where('dataExport.missingModules', []));
+            ->where('dataExport.missingModules', [])
+            ->where('dataExport.undeclaredModules', []));
     }
 
     public function test_the_page_knows_how_it_went_and_links_the_copy(): void
     {
         $user = UserModel::factory()->create();
         $this->withInactiveModules(['surveys']);
+        $this->withUndeclaredModules('tournaments', 'surveys');
         $export = $this->readyExport($user);
 
         $page = $this->actingAs($user)->get(route('profile.show'));
@@ -275,7 +277,9 @@ final class DataExportControllerTest extends TestCase
             ->where('dataExport.fileGone', false)
             ->where('dataExport.copy.url', $this->link($export))
             ->where('dataExport.copy.missingModules', ['surveys'])
-            ->where('dataExport.missingModules', ['surveys']));
+            ->where('dataExport.copy.undeclaredModules', ['tournaments'])
+            ->where('dataExport.missingModules', ['surveys'])
+            ->where('dataExport.undeclaredModules', ['tournaments']));
         $this->assertStringNotContainsString((string) $export->file, (string) $page->getContent());
     }
 

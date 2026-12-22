@@ -26,8 +26,9 @@ final readonly class PersonalDataArchivePage
     /**
      * @param  list<PersonalDataSourceDescriptionDTO>  $sources
      * @param  list<string>  $inactiveModules
+     * @param  list<string>  $undeclaredModules
      */
-    public function opening(array $sources, array $inactiveModules): string
+    public function opening(array $sources, array $inactiveModules, array $undeclaredModules): string
     {
         return $this->render('personal-data.archive.opening', [
             'site' => $this->branding->siteName(),
@@ -37,6 +38,7 @@ final readonly class PersonalDataArchivePage
                 'label' => $source->label,
             ], $sources),
             'missing' => $this->modules->of($inactiveModules),
+            'undeclared' => $this->modules->of($undeclaredModules),
         ]);
     }
 

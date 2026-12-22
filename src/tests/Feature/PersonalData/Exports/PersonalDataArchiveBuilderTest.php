@@ -121,6 +121,7 @@ final class PersonalDataArchiveBuilderTest extends TestCase
             label: self::HOSTILE,
         ));
         $this->withInactiveModules([self::HOSTILE]);
+        $this->withUndeclaredModules('<img src=x onerror=alert(2)>');
 
         $this->build();
 
@@ -176,6 +177,25 @@ final class PersonalDataArchiveBuilderTest extends TestCase
         $this->assertStringContainsString('surveys', $page);
     }
 
+    /** Not the same as left out: nobody knows whether they keep anything of the person */
+    public function test_it_names_apart_the_running_modules_that_did_not_say_what_they_keep(): void
+    {
+        $this->offerPersonalData(new FakePersonalDataSource('core.account'));
+        $this->withInactiveModules(['surveys']);
+        $this->withUndeclaredModules('tournaments', 'surveys');
+
+        $result = $this->build();
+
+        $this->assertSame(['surveys'], $result->inactiveModules);
+        $this->assertSame(['tournaments'], $result->undeclaredModules);
+        $notes = $this->nodes($this->xpath(), '//div[@class="note"]');
+        $this->assertCount(2, $notes);
+        $this->assertStringContainsString('surveys', (string) $notes[0]->textContent);
+        $this->assertStringNotContainsString('tournaments', (string) $notes[0]->textContent);
+        $this->assertStringContainsString('Lo que puede faltar en esta copia', (string) $notes[1]->textContent);
+        $this->assertStringContainsString('tournaments', (string) $notes[1]->textContent);
+    }
+
     public function test_nothing_is_said_of_modules_when_none_is_left_out(): void
     {
         $this->offerPersonalData(new FakePersonalDataSource('core.account'));
@@ -183,6 +203,7 @@ final class PersonalDataArchiveBuilderTest extends TestCase
         $this->build();
 
         $this->assertStringNotContainsString('Lo que falta', $this->entry('index.html'));
+        $this->assertStringNotContainsString('Lo que puede faltar', $this->entry('index.html'));
     }
 
     public function test_any_failing_source_leaves_no_file_at_all_and_is_named(): void

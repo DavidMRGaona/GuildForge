@@ -9,6 +9,9 @@ use App\Domain\PersonalData\Exceptions\DataExportRefusedException;
 use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountRowLock;
+use App\Infrastructure\PersonalData\Exports\AccountPasswordMark;
+use App\Infrastructure\PersonalData\Exports\BuildDataExportJob;
 use App\Infrastructure\PersonalData\Exports\DataExportFiles;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,6 +20,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -124,7 +128,7 @@ final class DataExportRaceTest extends TestCase
 
         // As the job does when it hands a copy over
         DB::connection($default)->beginTransaction();
-        UserModel::query()->lockForUpdate()->find($userId);
+        AccountRowLock::hold($userId);
 
         DB::setDefaultConnection(self::SECOND);
         DB::connection(self::SECOND)->statement("SET lock_timeout = '300ms'");
@@ -143,6 +147,63 @@ final class DataExportRaceTest extends TestCase
         $this->exports()->forget($userId);
         Storage::disk(DataExportFiles::DISK)->assertMissing($file);
         $this->assertSame(0, PersonalDataExportModel::query()->where('user_id', $userId)->count());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function changes(): iterable
+    {
+        yield 'asking for one' => ['request'];
+        yield 'handing it over' => ['hand over'];
+        yield 'a new password' => ['withdraw'];
+        yield 'the account leaves' => ['forget'];
+    }
+
+    /**
+     * Somebody saving their profile holds it and then inserts a row that names the account: made to wait
+     * for the copies, it would end in a deadlock with whoever waits for that profile (AccountRowLock).
+     */
+    #[DataProvider('changes')]
+    public function test_a_row_that_names_the_account_never_waits_for_its_copies(string $change): void
+    {
+        Storage::fake(DataExportFiles::DISK);
+        $default = (string) config('database.default');
+        $user = UserModel::query()->findOrFail($this->user?->id);
+        $userId = (string) $user->id;
+        $export = $change === 'request' ? null : PersonalDataExportModel::query()->create([
+            'user_id' => $userId,
+            'status' => DataExportStatus::Pending,
+            'requested_at' => now(),
+            'password_mark' => $change === 'withdraw' ? null : $this->app->make(AccountPasswordMark::class)->of($user),
+        ]);
+
+        DB::connection($default)->beginTransaction();
+        match ($change) {
+            'request' => $this->exports()->request($userId),
+            'hand over' => $this->app->call([new BuildDataExportJob((string) $export?->id), 'handle']),
+            'withdraw' => $this->exports()->withdraw($userId),
+            default => $this->exports()->forget($userId),
+        };
+
+        try {
+            $second = DB::connection(self::SECOND);
+            $second->statement("SET lock_timeout = '300ms'");
+            // What PostgreSQL takes for the foreign key
+            $this->assertCount(1, $second->select('SELECT id FROM users WHERE id = ? FOR KEY SHARE', [$userId]));
+        } finally {
+            DB::connection($default)->commit();
+        }
+
+        $this->assertSame(
+            match ($change) {
+                'request' => [DataExportStatus::Pending],
+                'hand over' => [DataExportStatus::Ready],
+                'withdraw' => [DataExportStatus::Withdrawn],
+                default => [],
+            },
+            PersonalDataExportModel::query()->where('user_id', $userId)->pluck('status')->all(),
+        );
     }
 
     private function exports(): DataExportsInterface

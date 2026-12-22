@@ -30,6 +30,9 @@ return [
         'missing' => 'Lo que falta en esta copia',
         'missing_intro' => 'Estas partes de la web estaban desactivadas al preparar la copia y pueden guardar datos tuyos que no están aquí:',
         'missing_help' => 'Si quieres esos datos, pídeselos a la administración del sitio.',
+        'undeclared' => 'Lo que puede faltar en esta copia',
+        'undeclared_intro' => 'Estas partes de la web estaban en marcha, pero no indicaban qué datos personales guardan. Si tienen alguno tuyo, no está aquí:',
+        'undeclared_help' => 'Si quieres saberlo, pregunta a la administración del sitio.',
     ],
     'exports' => [
         'download_name' => 'mis-datos',
@@ -49,6 +52,7 @@ return [
                 'body' => 'La copia de los datos personales de tu cuenta de :site está lista. Es un archivo ZIP con una página para leer y los mismos datos en formato JSON.',
                 'until' => 'Puedes descargarla hasta el :until, iniciando sesión en tu cuenta. Después se borra y tendrás que pedir otra.',
                 'missing' => 'No incluye los datos de estas partes de la web, que están desactivadas ahora mismo: :modules. Si los quieres, pídeselos a la administración del sitio.',
+                'undeclared' => 'Estas partes de la web no indican qué datos personales guardan: :modules. Si tienen alguno tuyo, no está en la copia. Si quieres saberlo, pregunta a la administración del sitio.',
                 'action' => 'Descargar mis datos',
             ],
             'failed' => [

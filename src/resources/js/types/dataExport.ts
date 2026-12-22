@@ -6,6 +6,8 @@ export interface DataExportCopy {
     expiresAt: string | null;
     /** Names of the modules the copy leaves out. */
     missingModules: string[];
+    /** Names of the modules that did not say what they keep: something may be missing. */
+    undeclaredModules: string[];
 }
 
 /** Page prop `dataExport` of «Ajustes de la cuenta» (core#1058); null hides the card. */
@@ -21,4 +23,6 @@ export interface DataExportProps {
     copy: DataExportCopy | null;
     /** Names of the modules a copy asked for now would leave out. */
     missingModules: string[];
+    /** Names of the modules that do not say now what they keep. */
+    undeclaredModules: string[];
 }

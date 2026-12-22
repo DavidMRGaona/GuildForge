@@ -10,6 +10,8 @@ interface Props {
     asksForCode: boolean;
     /** Told before asking: what the copy will leave out. */
     missingModules: string[];
+    /** And which modules do not say what they keep. */
+    undeclaredModules: string[];
 }
 
 const props = defineProps<Props>();
@@ -38,11 +40,10 @@ const processing = ref(false);
 const codeAsked = ref(false);
 
 const showsCode = computed(() => props.asksForCode || codeAsked.value);
-const missing = computed(() =>
-    new Intl.ListFormat(locale.value, { style: 'long', type: 'conjunction' }).format(
-        props.missingModules
-    )
-);
+
+function list(names: string[]): string {
+    return new Intl.ListFormat(locale.value, { style: 'long', type: 'conjunction' }).format(names);
+}
 
 function reset(): void {
     password.value = '';
@@ -164,7 +165,23 @@ const inputClasses =
                     class="rounded-md bg-warning-light p-3 text-sm text-base-primary"
                     data-testid="data-export-missing"
                 >
-                    {{ t('auth.profile.dataExport.dialog.missing', { modules: missing }) }}
+                    {{
+                        t('auth.profile.dataExport.dialog.missing', {
+                            modules: list(missingModules),
+                        })
+                    }}
+                </p>
+
+                <p
+                    v-if="undeclaredModules.length > 0"
+                    class="rounded-md bg-muted p-3 text-sm text-base-primary"
+                    data-testid="data-export-undeclared"
+                >
+                    {{
+                        t('auth.profile.dataExport.dialog.undeclared', {
+                            modules: list(undeclaredModules),
+                        })
+                    }}
                 </p>
 
                 <div>

@@ -41,7 +41,7 @@ final class DataExportMailsTest extends TestCase
     public static function mails(): iterable
     {
         yield 'requested' => [new DataExportRequestedNotification('Sitio [x](https://evil.example)', '2027-01-10T10:00:00+00:00')];
-        yield 'ready' => [new DataExportReadyNotification('Sitio [x](https://evil.example)', self::ID, '2027-01-17T10:00:00+00:00', [])];
+        yield 'ready' => [new DataExportReadyNotification('Sitio [x](https://evil.example)', self::ID, '2027-01-17T10:00:00+00:00', [], [])];
         yield 'failed' => [new DataExportFailedNotification('Sitio [x](https://evil.example)')];
     }
 
@@ -71,19 +71,30 @@ final class DataExportMailsTest extends TestCase
 
     public function test_the_ready_one_links_the_signed_address_and_says_until_when(): void
     {
-        $mail = (new DataExportReadyNotification('Ejemplo', self::ID, '2027-01-17T10:00:00+00:00', []))->toMail(new UserModel);
+        $mail = (new DataExportReadyNotification('Ejemplo', self::ID, '2027-01-17T10:00:00+00:00', [], []))->toMail(new UserModel);
 
         $this->assertSame(DataExportLinks::download(self::ID, new CarbonImmutable('2027-01-17T10:00:00+00:00')), $mail->actionUrl);
         $lines = implode(' ', array_map(strval(...), $mail->introLines));
         $this->assertStringContainsString('17/01/2027 11:00', $lines);
         $this->assertStringNotContainsString('desactivadas', $lines);
+        $this->assertStringNotContainsString('no indican', $lines);
     }
 
     public function test_the_ready_one_names_the_modules_left_out(): void
     {
-        $mail = (new DataExportReadyNotification('Ejemplo', self::ID, '2027-01-17T10:00:00+00:00', ['game-tables', 'surveys']))->toMail(new UserModel);
+        $mail = (new DataExportReadyNotification('Ejemplo', self::ID, '2027-01-17T10:00:00+00:00', ['game-tables', 'surveys'], []))->toMail(new UserModel);
 
         $this->assertStringContainsString('desactivadas ahora mismo: game-tables, surveys.', html_entity_decode((string) $mail->render()));
+    }
+
+    public function test_the_ready_one_names_the_modules_that_did_not_say_what_they_keep(): void
+    {
+        $mail = (new DataExportReadyNotification('Ejemplo', self::ID, '2027-01-17T10:00:00+00:00', [], ['tournaments']))->toMail(new UserModel);
+
+        $text = html_entity_decode((string) $mail->render());
+        $this->assertStringContainsString('no indican qué datos personales guardan', $text);
+        $this->assertStringContainsString('tournaments', $text);
+        $this->assertStringNotContainsString('desactivadas', $text);
     }
 
     public function test_english_has_every_text(): void

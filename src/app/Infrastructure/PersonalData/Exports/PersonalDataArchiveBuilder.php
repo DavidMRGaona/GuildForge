@@ -76,7 +76,7 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
             'file' => self::DATA_FOLDER.$this->fileName($source->key),
         ], $descriptions->sources);
         $page = $this->create($work.'/index.html');
-        $this->append($page, $this->page->opening($descriptions->sources, $descriptions->inactiveModules));
+        $this->append($page, $this->page->opening($descriptions->sources, $descriptions->inactiveModules, $descriptions->undeclaredModules));
 
         $failed = [];
         foreach ($sources as $index => ['source' => $source, 'file' => $file]) {
@@ -106,7 +106,7 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
             throw PersonalDataArchiveException::notWritten('move');
         }
 
-        return PersonalDataArchiveDTO::written((int) filesize($destination), $descriptions->inactiveModules);
+        return PersonalDataArchiveDTO::written((int) filesize($destination), $descriptions->inactiveModules, $descriptions->undeclaredModules);
     }
 
     /**

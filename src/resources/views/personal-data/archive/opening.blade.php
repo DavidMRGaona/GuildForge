@@ -22,7 +22,7 @@ p { margin: .5rem 0; }
 a { color: var(--link); }
 a:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
 .soft { color: var(--soft); }
-.note { padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--note); }
+.note { margin: .75rem 0; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--note); }
 nav ul { margin: .5rem 0 0; padding-left: 1.25rem; }
 nav li { overflow-wrap: anywhere; }
 section { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--card); }
@@ -51,6 +51,18 @@ dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @endforeach
 </ul>
 <p>{{ __('personal_data.archive.missing_help') }}</p>
+</div>
+@endif
+@if ($undeclared !== [])
+<div class="note">
+<h2>{{ __('personal_data.archive.undeclared') }}</h2>
+<p>{{ __('personal_data.archive.undeclared_intro') }}</p>
+<ul>
+@foreach ($undeclared as $module)
+<li>{{ $module }}</li>
+@endforeach
+</ul>
+<p>{{ __('personal_data.archive.undeclared_help') }}</p>
 </div>
 @endif
 </header>

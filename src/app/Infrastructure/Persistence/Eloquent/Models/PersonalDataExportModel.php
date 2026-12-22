@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $file
  * @property string|null $password_mark
  * @property list<string>|null $inactive_modules
+ * @property list<string>|null $undeclared_modules
  * @property list<string>|null $failed_sources
  */
 final class PersonalDataExportModel extends Model
@@ -42,6 +43,7 @@ final class PersonalDataExportModel extends Model
         'file',
         'password_mark',
         'inactive_modules',
+        'undeclared_modules',
         'failed_sources',
     ];
 
@@ -59,6 +61,7 @@ final class PersonalDataExportModel extends Model
             'ready_at' => 'datetime',
             'expires_at' => 'datetime',
             'inactive_modules' => 'array',
+            'undeclared_modules' => 'array',
             'failed_sources' => 'array',
         ];
     }
