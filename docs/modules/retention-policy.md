@@ -18,6 +18,7 @@ The reader lives in `App\Application\Privacy\Services`, the period keys and unit
 | `deletion_grace` | `deletionGrace(): RetentionPeriod` | 14 days | 7–30 days | No | The core (deleting one's own account) |
 | `former_members` | `formerMembers(): RetentionPeriod` | 6 years | 1–15 years | No | The members module: counted from the day the person left |
 | `email_log` | `period(RetentionPeriodKey::EmailLog)` | 90 days | 31–730 days | No | The core (`mail:prune-log`, core#1140): every mail in the log of mails sent, counted from the day it was written down. At least 31 days, since the mail quota and statistics count the current month |
+| `cookie_consent_log` | `period(RetentionPeriodKey::CookieConsentLog)` | 3 years | 1–6 years | No | The cookies module (core#1141): every choice made in the cookie banner, counted from the moment it **expires** (`expires_at`), never from the moment it was made |
 
 `period(RetentionPeriodKey $key): ?RetentionPeriod` answers any of them, and is the only way to read a key added later: a new method would break the modules' own test doubles. A site that saved its periods before a key existed reads that key's default. Defaults and bounds are fixed in `RetentionPeriodKey` (the same on every site); each site only chooses a value inside them. Until a site chooses, the defaults apply: no migration writes a value.
 

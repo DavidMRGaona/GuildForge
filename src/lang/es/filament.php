@@ -1578,6 +1578,10 @@ return [
                 'label' => 'Registro de correos enviados',
                 'description' => 'A quién se ha enviado cada correo de la web, con su asunto y si llegó. Pasado este tiempo se borra. Los límites y las estadísticas de correo no cambian: solo cuentan el mes en curso.',
             ],
+            'cookie_consent_log' => [
+                'label' => 'Registro de cookies',
+                'description' => 'Lo que cada visitante eligió en el banner de cookies, para poder demostrarlo: fecha, navegador, un identificador y una huella cifrada de la IP. Se cuenta desde que caduca la elección, no desde que se da. Solo se aplica si el sitio usa el banner de cookies.',
+            ],
         ],
         'fields' => [
             'enabled' => 'Activo',

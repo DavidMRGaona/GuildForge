@@ -1,11 +1,11 @@
 ---
 id: core.panel.privacy
 title: Plazos de conservación de los datos personales
-summary: Elige cuánto tiempo se guardan los datos de invitados, cuentas inactivas, bajas, exsocios y correos enviados, desactiva los plazos que se pueden desactivar y mira quién los ha cambiado.
+summary: Elige cuánto tiempo se guardan los datos de invitados, cuentas inactivas, bajas, exsocios, correos enviados y elecciones de cookies, desactiva los plazos que se pueden desactivar y mira quién los ha cambiado.
 category: site-settings
 audience: panel
 order: 45
-keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, desactivar plazo]
+keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, cookies, registro de cookies, consentimiento, desactivar plazo]
 related: [core.panel.legal-pages, core.panel.manage-users, core.panel.roles-and-permissions]
 conditions:
   permissions:
@@ -27,6 +27,7 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 | Plazo de gracia de la baja | 14 días | 7 días | 30 días | No |
 | Conservación de exsocios | 6 años | 1 año | 15 años | No |
 | Registro de correos enviados | 90 días | 31 días | 730 días | No |
+| Registro de cookies | 3 años | 1 año | 6 años | No |
 
 - **Anonimizar a los invitados tras la actividad**: los datos de quien se apunta sin cuenta (nombre, email, teléfono) se anonimizan este tiempo después de que la actividad acabe o se cancele. Las plazas y las respuestas se quedan, a nombre de "Invitado/a".
 - **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo recibe un aviso y, si no responde, se da de baja. Nunca las de los socios actuales ni las que tienen algún rol además del básico.
@@ -34,6 +35,7 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 - **Plazo de gracia de la baja**: quien se da de baja deja de poder entrar al momento, pero sus datos esperan este tiempo antes de anonimizarse. Hasta entonces puede cancelar la baja desde el correo.
 - **Conservación de exsocios**: la ficha de quien deja de ser socio se bloquea y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.
 - **Registro de correos enviados**: la web apunta a quién envía cada correo, con su asunto y si llegó. Cada noche borra los que superan este tiempo. Los límites y las estadísticas de correo solo cuentan el mes en curso, así que no cambian.
+- **Registro de cookies**: si el sitio usa el banner de cookies, guarda lo que eligió cada visitante para poder demostrarlo. Este tiempo empieza cuando la elección caduca, no cuando se da. Una elección que vale un año se guarda ese año y tres más.
 
 Los plazos de años cuentan años de calendario: dos años después del 10 de marzo es el 10 de marzo, y dos años después de un 29 de febrero es el 28 de febrero.
 
@@ -52,7 +54,7 @@ Hay dos plazos que se acortan sin diálogo, porque no borran nada de lo que ya h
 
 ## Desactivar un plazo
 
-Solo se pueden desactivar **Anonimizar a los invitados tras la actividad** e **Inactividad de una cuenta**. Los demás siempre están en marcha: unos protegen a la persona (el aviso y el plazo para arrepentirse), otros los pide la ley, y el de los correos evita guardar direcciones sin necesidad.
+Solo se pueden desactivar **Anonimizar a los invitados tras la actividad** e **Inactividad de una cuenta**. Los demás siempre están en marcha: unos protegen a la persona (el aviso y el plazo para arrepentirse), otros los pide la ley, y los de los correos y las cookies evitan guardar datos más tiempo del necesario.
 
 1. Apaga **Activo** en el plazo.
 2. Pulsa **Guardar**.

@@ -54,8 +54,8 @@ final class RetentionPolicyTest extends TestCase
         $this->assertEquals(new RetentionPeriod(6, RetentionUnit::Years), $policy->formerMembers());
     }
 
-    /** Sites that chose their periods before core#1140 have a row without it */
-    public function test_a_row_saved_before_the_mail_log_had_a_period_reads_its_default(): void
+    /** Sites that chose their periods before core#1140 and core#1141 have a row without them */
+    public function test_a_row_saved_before_the_logs_had_a_period_reads_their_defaults(): void
     {
         $this->store([
             'guest_anonymization' => ['amount' => 120, 'enabled' => false],
@@ -67,6 +67,7 @@ final class RetentionPolicyTest extends TestCase
         $policy = app(RetentionPolicyInterface::class);
 
         $this->assertEquals(new RetentionPeriod(90, RetentionUnit::Days), $policy->period(RetentionPeriodKey::EmailLog));
+        $this->assertEquals(new RetentionPeriod(3, RetentionUnit::Years), $policy->period(RetentionPeriodKey::CookieConsentLog));
         $this->assertNull($policy->guestAnonymization());
         $this->assertSame(21, $policy->deletionGrace()->amount);
     }
