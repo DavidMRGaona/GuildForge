@@ -2,15 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { reactive, ref } from 'vue';
-import type { ShallowRef } from 'vue';
+import { nextTick, reactive, ref, watch } from 'vue';
+import type { ShallowRef, WatchSource } from 'vue';
 import TheHeader from '../TheHeader.vue';
+import { clearMenuBadge, setMenuBadge } from '@/composables/useMenuBadges';
 import en from '@/locales/en';
 import es from '@/locales/es';
 
 const fits = ref(true);
 /** Parts of the row the header asked the composable to observe besides the row itself */
 let observedParts: ReadonlyArray<Readonly<ShallowRef<HTMLElement | null>>> = [];
+/** What makes the header check the row again besides a change of size */
+let recheckSource: WatchSource = () => null;
 
 vi.mock('@inertiajs/vue3', () => ({
     usePage: (): { url: string; props: Record<string, unknown> } =>
@@ -21,10 +24,11 @@ vi.mock('@inertiajs/vue3', () => ({
 vi.mock('@/composables/useFitsWithoutOverflow', () => ({
     useFitsWithoutOverflow: (
         _target: unknown,
-        _recheckOn: unknown,
+        recheckOn: WatchSource,
         parts: ReadonlyArray<Readonly<ShallowRef<HTMLElement | null>>> = []
     ): typeof fits => {
         observedParts = parts;
+        recheckSource = recheckOn;
         return fits;
     },
 }));
@@ -76,6 +80,22 @@ describe('TheHeader', () => {
         const brand = wrapper.get('a[href="/"]').element;
 
         expect(observedParts.map((part) => part.value)).toEqual([brand.parentElement]);
+    });
+
+    it('checks the bar again when a module marks a menu link or takes the mark off', async () => {
+        mountHeader();
+        const recheck = vi.fn();
+        const stop = watch(recheckSource, recheck);
+
+        setMenuBadge('forum:forum.index', '3 temas sin leer');
+        await nextTick();
+        expect(recheck).toHaveBeenCalledTimes(1);
+
+        clearMenuBadge('forum:forum.index');
+        await nextTick();
+        expect(recheck).toHaveBeenCalledTimes(2);
+
+        stop();
     });
 
     it('shows the full bar from md up while it fits', () => {
