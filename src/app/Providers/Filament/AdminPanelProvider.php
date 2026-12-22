@@ -26,6 +26,7 @@ use App\Filament\Support\PanelCreateMenu;
 use App\Filament\Support\PanelGlobalSearchProvider;
 use App\Filament\Support\PanelNavigationGroups;
 use App\Filament\Support\PanelSidebarMode;
+use App\Filament\View\PrimaryFill;
 use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\AuthenticatePanel;
 use App\Http\Middleware\EnsureSessionPassedTwoFactor;
@@ -155,6 +156,11 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): string => $this->usageAnalyticsScript(),
+            )
+            // The main button's colours, for what the theme fills with the primary colour (core#1108)
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                static fn (): string => PrimaryFill::style(),
             )
             // Module scripts, each only on the pages that ask for it (core#946)
             ->renderHook(
