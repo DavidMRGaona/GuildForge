@@ -1590,7 +1590,7 @@ return [
             ],
             'account_inactivity' => [
                 'label' => 'Inactividad de una cuenta',
-                'description' => 'Una cuenta sin actividad durante este tiempo recibe un aviso y, si no responde, se da de baja. Nunca las de los socios actuales ni las cuentas con algún rol además del básico.',
+                'description' => 'Una cuenta sin actividad durante este tiempo recibe un aviso. Si no vuelve a iniciar sesión, se da de baja y se anonimiza al acabar el plazo de gracia. Nunca las de los socios actuales ni las cuentas con algún rol además del básico.',
             ],
             'inactivity_notice' => [
                 'label' => 'Antelación del aviso por inactividad',
