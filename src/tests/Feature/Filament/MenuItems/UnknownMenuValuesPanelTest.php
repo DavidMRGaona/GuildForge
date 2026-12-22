@@ -86,11 +86,12 @@ final class UnknownMenuValuesPanelTest extends TestCase
 
     public function test_reordering_keeps_the_unknown_visibility(): void
     {
-        $link = $this->link(['visibility' => 'staff']);
-        $other = MenuItemModel::factory()->create(['label' => 'Inicio']);
+        $link = $this->link(['visibility' => 'staff', 'sort_order' => 1]);
+        $other = MenuItemModel::factory()->create(['label' => 'Inicio', 'sort_order' => 2]);
 
         Livewire::test(ListMenuItems::class)->call('reorderTable', [$other->id, $link->id]);
 
+        $this->assertSame([$other->id, $link->id], MenuItemModel::query()->orderBy('sort_order')->pluck('id')->all());
         $this->assertSame(['staff', 'Personal'], $this->stored($link));
     }
 
@@ -133,7 +134,7 @@ final class UnknownMenuValuesPanelTest extends TestCase
     }
 
     /**
-     * @param  array<string, string>  $stored  Values written straight to the table
+     * @param  array<string, int|string>  $stored  Values written straight to the table
      */
     private function link(array $stored): MenuItemModel
     {

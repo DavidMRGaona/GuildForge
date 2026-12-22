@@ -168,9 +168,24 @@ final class UnknownMenuValuesTest extends TestCase
         $this->assertSame([$column], $item->unknownValues());
         $this->assertCount(1, $repository->all());
 
-        $repository->save($item);
+        $repository->save(new MenuItem(
+            id: $item->id(),
+            location: $item->location(),
+            parentId: $item->parentId(),
+            label: 'Equipo',
+            url: $item->url(),
+            route: $item->route(),
+            routeParams: $item->routeParams(),
+            icon: $item->icon(),
+            target: $item->target(),
+            visibility: $item->visibility(),
+            permissions: $item->permissions(),
+            sortOrder: 9,
+            isActive: $item->isActive(),
+            module: $item->module(),
+        ));
 
-        $this->assertSame([$value, 'Personal', 1], $this->stored($id, $column));
+        $this->assertSame([$value, 'Equipo', 9], $this->stored($id, $column));
     }
 
     /**
