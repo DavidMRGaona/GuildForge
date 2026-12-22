@@ -132,7 +132,7 @@
                         x-bind:hidden="count === 0"
                         x-text="badge()"
                         aria-hidden="true"
-                        class="absolute -end-0.5 -top-0.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary-600 px-1 text-[0.6875rem] font-semibold leading-none text-white dark:bg-primary-500"
+                        class="absolute -end-0.5 -top-0.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center panel-fill rounded-full px-1 text-[0.6875rem] font-semibold leading-none"
                     >{{ $notifications['badge'] }}</span>
                 </a>
                 <span class="sr-only" role="status" aria-live="polite" data-panel-notifications-live x-text="announcement"></span>
