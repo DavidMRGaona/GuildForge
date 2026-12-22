@@ -69,6 +69,7 @@ return [
         'numeric' => 'El campo :attribute debe ser mayor o igual que :value.',
         'string' => 'El campo :attribute debe tener :value caracteres o más.',
     ],
+    'hex_colour' => 'Escribe el color en hexadecimal, con # y 3 o 6 cifras, por ejemplo #D97706.',
     'hex_color' => 'El campo :attribute debe ser un color hexadecimal válido.',
     'image' => 'El campo :attribute debe ser una imagen.',
     'image_format' => 'Este formato de imagen no se admite. Formatos admitidos: :formats.',

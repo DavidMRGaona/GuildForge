@@ -18,6 +18,7 @@ use App\Filament\Concerns\ManagesPageSettings;
 use App\Filament\Forms\Components\MediaLibraryPicker;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSidebarMode;
+use App\Http\Rules\HexColourFormat;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
 use App\Infrastructure\Authorization\Services\RoleChangeAnnouncer;
 use App\Infrastructure\Knowledge\Jobs\SyncKnowledgeCatalogJob;
@@ -428,12 +429,14 @@ final class SiteSettings extends Page implements HasForms
                                                     ->label(__('filament.settings.colors.primary_base'))
                                                     ->helperText(__('filament.settings.colors.primary_base_help'))
                                                     ->default('#D97706')
+                                                    ->rule(new HexColourFormat)
                                                     ->live(),
 
                                                 ColorPicker::make('theme_accent_base_color')
                                                     ->label(__('filament.settings.colors.accent_base'))
                                                     ->helperText(__('filament.settings.colors.accent_base_help'))
                                                     ->default('#0EA5E9')
+                                                    ->rule(new HexColourFormat)
                                                     ->live(),
                                             ]),
                                     ]),

@@ -12,6 +12,7 @@ use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\TestCase;
 
@@ -173,5 +174,47 @@ final class SiteSettingsTest extends TestCase
 
         Livewire::test(SiteSettings::class)
             ->assertFormFieldExists('theme_button_style', 'form', static fn (Select $field): bool => array_keys($field->getOptions()) === ThemeSettingsDTO::BUTTON_STYLES);
+    }
+
+    #[DataProvider('textsThatAreNoColour')]
+    public function test_a_base_colour_that_is_no_colour_is_refused(string $field, string $value): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(SiteSettings::class)
+            ->set("data.{$field}", $value)
+            ->call('save')
+            ->assertHasFormErrors([$field])
+            ->assertSee(__('validation.hex_colour'));
+
+        $this->assertNotSame($value, app(SettingsServiceInterface::class)->get($field));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function textsThatAreNoColour(): iterable
+    {
+        yield 'a name, primary' => ['theme_primary_base_color', 'teal'];
+        yield 'a name, accent' => ['theme_accent_base_color', 'teal'];
+        // Laravel's own rule takes these, but no palette can be made from them
+        yield 'with transparency' => ['theme_primary_base_color', '#0F766E80'];
+        yield 'without the hash' => ['theme_primary_base_color', '0F766E'];
+        yield 'with a line after it' => ['theme_accent_base_color', "#0F766E\n"];
+    }
+
+    public function test_long_and_short_hexadecimal_colours_are_saved(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(SiteSettings::class)
+            ->set('data.theme_primary_base_color', '#0f766e')
+            ->set('data.theme_accent_base_color', '#F60')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $settings = app(SettingsServiceInterface::class);
+        $this->assertSame('#0f766e', $settings->get('theme_primary_base_color'));
+        $this->assertSame('#F60', $settings->get('theme_accent_base_color'));
     }
 }

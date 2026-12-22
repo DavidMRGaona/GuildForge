@@ -31,11 +31,11 @@ final class PanelPrimaryColourTest extends TestCase
         $this->assertSame(Color::generateV3Palette('#D97706'), $this->primaryColour());
     }
 
-    public function test_a_colour_it_cannot_read_never_breaks_the_panel(): void
+    public function test_a_colour_it_cannot_read_falls_back_to_the_default_one_as_on_the_site(): void
     {
         $this->settings()->set('theme_primary_base_color', 'not a colour');
 
-        $this->assertSame(Color::Amber, $this->primaryColour());
+        $this->assertSame(Color::generateV3Palette('#D97706'), $this->primaryColour());
     }
 
     private function primaryColour(): mixed

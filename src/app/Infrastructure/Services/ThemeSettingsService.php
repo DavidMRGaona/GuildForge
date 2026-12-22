@@ -279,16 +279,21 @@ final readonly class ThemeSettingsService implements ThemeSettingsServiceInterfa
 
     private function getPrimaryBaseColor(): HexColor
     {
-        $color = $this->settingsService->get('theme_primary_base_color', self::DEFAULT_PRIMARY_COLOR);
-
-        return new HexColor((string) $color ?: self::DEFAULT_PRIMARY_COLOR);
+        return $this->storedColor('theme_primary_base_color', self::DEFAULT_PRIMARY_COLOR);
     }
 
     private function getAccentBaseColor(): HexColor
     {
-        $color = $this->settingsService->get('theme_accent_base_color', self::DEFAULT_ACCENT_COLOR);
+        return $this->storedColor('theme_accent_base_color', self::DEFAULT_ACCENT_COLOR);
+    }
 
-        return new HexColor((string) $color ?: self::DEFAULT_ACCENT_COLOR);
+    /**
+     * The colour kept under the key, or its default when there is none or nobody can read it: one bad
+     * colour must not leave the site without its whole theme (core#1119).
+     */
+    private function storedColor(string $key, string $default): HexColor
+    {
+        return HexColor::tryFrom((string) $this->settingsService->get($key, $default)) ?? new HexColor($default);
     }
 
     private function shade(ColorPalette $palette, int $shade): HexColor
