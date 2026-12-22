@@ -76,6 +76,8 @@ final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInt
 
         EmailLogModel::query()
             ->whereKey($logs->modelKeys())
+            // Erased since it was read: nothing more is told about it
+            ->where('message_id', $messageId)
             ->when($status !== EmailStatus::Complained, static fn (Builder $query): Builder => $query->where('status', '!=', EmailStatus::Complained))
             ->when($status === EmailStatus::Failed, static fn (Builder $query): Builder => $query->where('status', '!=', EmailStatus::Bounced))
             ->update(['status' => $status->value, ...($errorMessage === null ? [] : ['error_message' => $errorMessage])]);

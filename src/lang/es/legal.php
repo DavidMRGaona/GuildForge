@@ -23,6 +23,8 @@ return [
         'unavailable' => [
             'plazo_socios' => 'el que la asociación tiene establecido',
             'plazo_baja' => 'el que la asociación tiene establecido',
+            'plazo_correos' => 'el que la asociación tiene establecido',
+            'plazo_cookies' => 'el que la asociación tiene establecido',
             'plazo_inactividad' => 'mientras la cuenta esté activa y durante el plazo de inactividad que la asociación tenga establecido',
             'plazo_invitados' => 'durante el plazo que la asociación tenga establecido para ellos',
         ],

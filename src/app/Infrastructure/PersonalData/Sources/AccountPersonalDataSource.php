@@ -10,10 +10,9 @@ use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -29,6 +28,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
     public function __construct(
         private readonly SettingsServiceInterface $settings,
         private readonly PersonalDataValues $values,
+        private readonly ProfilePictureReleaser $pictures,
     ) {}
 
     public function key(): string
@@ -97,7 +97,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
     }
 
     /**
-     * The picture is taken away without the model's events and deleted here, only once the erasure
+     * The picture is taken away without the model's events and let go of here, only once the erasure
      * commits: a later failure rolls back with the file still there. The reader runs this source
      * last all the same.
      */
@@ -124,10 +124,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
 
             if (is_string($avatar) && $avatar !== '') {
                 UserModel::query()->withTrashed()->whereKey($user->id)->update(['avatar_public_id' => null]);
-                // Avatars are never shared (core#482): nothing else can use the file
-                DB::afterCommit(static function () use ($avatar): void {
-                    Storage::disk('images')->delete($avatar);
-                });
+                $this->pictures->release($avatar);
             }
         }
 

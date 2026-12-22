@@ -37,4 +37,13 @@ final readonly class RetentionSetting
     {
         return $this->enabled ? $this->amount : null;
     }
+
+    /**
+     * Whether data kept under the other setting is past this one: a shorter period, or any at all after
+     * having none.
+     */
+    public function isShorterThan(self $other): bool
+    {
+        return $this->enabled && (! $other->enabled || $this->amount < $other->amount);
+    }
 }

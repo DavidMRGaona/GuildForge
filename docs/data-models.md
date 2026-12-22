@@ -422,7 +422,7 @@ Same structure: `{resource}_id` uuid + `tag_id` uuid (composite PK, both FK CASC
 | Column | Type | Constraints |
 |--------|------|-------------|
 | id | uuid | PK |
-| recipient | string | index |
+| recipient | string | index; empty once the person's data was erased (core#1140) |
 | sender | string | nullable |
 | subject | string | nullable |
 | mailer | string | nullable |
@@ -431,7 +431,7 @@ Same structure: `{resource}_id` uuid + `tag_id` uuid (composite PK, both FK CASC
 | message_id | string | nullable, index (not unique: one row per recipient); the identifier the provider gave when taking the mail |
 | metadata | json | nullable |
 | sent_at | timestamp | nullable |
-| created_at / updated_at | timestamp | `created_at` indexed |
+| created_at / updated_at | timestamp | `created_at` indexed; `mail:prune-log` deletes the row once older than the `email_log` retention period (90 days by default) |
 
 - Index `(status, created_at)`. Model: `EmailLogModel`. Entity: `App\Domain\Mail\Entities\EmailLog`.
 

@@ -122,7 +122,7 @@ Rules:
 - **Everything `exportFor()` hands over is erased or anonymized**, unless retained by law.
 - **Database only, in the caller's transaction.** The reader runs every source in one transaction; the anonymizers run it inside theirs. Anything outside the database (a mailing provider, a file store) waits for the commit: `DB::afterCommit()` or a queued job with `afterCommit`. Never call an external service from `eraseFor()`: a later source may fail and roll everything back.
 - **Idempotent.** Calling it twice is harmless and gives the same kind of answer.
-- **Files** (pictures, uploads) are released through `MediaFileReleaserInterface` or `PrivateFileStoreInterface::release()`, which wait for the commit. Never let a model event delete a file inside `eraseFor()`: `core.account` deletes the avatar with `DB::afterCommit()`.
+- **Files** (pictures, uploads) are released through `MediaFileReleaserInterface` or `PrivateFileStoreInterface::release()`, which wait for the commit. Never let a model event delete a file inside `eraseFor()`: `core.account` lets go of the picture through a queued job that is tried again while the store fails (core#1092).
 - **Lock order**: the reader holds the account's `users` row before the first source runs (`FOR NO KEY UPDATE`, core#1057), so `users` always comes first. Among your own rows, take them in the order the rest of your code does. Never take the `users` row with `lockForUpdate()` inside `eraseFor()`: that stronger lock also stops whoever inserts a row with a foreign key to the account, and if they hold a row you need, both wait for ever (PostgreSQL cancels one of the two).
 - A source never anonymizes the account itself: the core's `core.account` source does, and the reader runs it after every other source, so they all still find the account as it was.
 
@@ -259,3 +259,10 @@ Any of these with personal data means the module offers a source for it instead.
 | `core.proposals` | Proposed events and articles, notes for the review | Unpublished ones deleted, notes taken away (Anonymized) |
 | `core.impersonations` | When the account was impersonated: dates, mode, how it ended (never who, nor their address or browser); for an administrator, the impersonations they did with their address and browser (never whom) | Kept as the security log (Anonymized): it names the target by id only; the administrator's address and browser are emptied |
 | `core.two-factor` | Whether it is on, since when, recovery codes left (never the secret or the codes) | Deleted, `users` held first |
+| `core.email-log` | Mails the site sent to the address (core#1140): date, subject and status. Found by the address alone, so an account only by its verified one | Anonymized: address, subject, error and the provider's identifier emptied, status and dates kept for the quota and the statistics. The address is also taken from `sender` |
+
+**What the log of mails sent does not find.** It has no account ids, only addresses. These rows stay until the `email_log` period of the [retention policy](./retention-policy.md) ends (90 days by default):
+
+- mails to an address the account had before, or to one it never verified. The core keeps no list of past addresses. `forEmail()` with that address does find them;
+- a mail that leaves while the erasure runs, or later to a plain address (a guest's);
+- a subject that names the person in a mail to somebody else.

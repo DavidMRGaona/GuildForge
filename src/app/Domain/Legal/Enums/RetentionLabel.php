@@ -23,6 +23,12 @@ enum RetentionLabel: string
     /** A whole clause: what happens to the personal data of guests (changes when the period is off) */
     case GuestAnonymization = 'plazo_invitados';
 
+    /** How long the log of mails sent to people is kept, as an amount («90 días») */
+    case EmailLog = 'plazo_correos';
+
+    /** How long the record of a cookie choice is kept once the choice expired, as an amount («3 años») */
+    case CookieConsentLog = 'plazo_cookies';
+
     public function token(): string
     {
         return '{{'.$this->value.'}}';

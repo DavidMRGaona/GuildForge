@@ -13,8 +13,10 @@ use App\Filament\Actions\ResetPublicProfileAction;
 use App\Filament\Actions\ResetTwoFactorAction;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Resources\UserResource;
+use App\Filament\Resources\UserResource\Concerns\LetsGoOfUnsavedPictures;
 use App\Filament\Resources\UserResource\Concerns\SavesRolesThroughTheGrantRule;
 use App\Filament\Support\AnonymizationNotices;
+use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
 use App\Notifications\VerifyPendingEmailNotification;
@@ -27,16 +29,19 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Livewire\Attributes\Locked;
 
 class EditUser extends EditRecord
 {
     use HasKnowledgeGuideAction;
+    use LetsGoOfUnsavedPictures;
     use SavesRolesThroughTheGrantRule;
 
     protected static string $resource = UserResource::class;
@@ -47,6 +52,13 @@ class EditUser extends EditRecord
      * @var list<string>
      */
     private const array PROFILE_FIELDS = ['name', 'display_name', 'avatar_public_id'];
+
+    /**
+     * The picture the form showed when it was filled, null for none or one that was not found. The browser
+     * cannot change it.
+     */
+    #[Locked]
+    public ?string $shownPicture = null;
 
     /** Whether the save being handled asked for a new address: the field then shows the current one again */
     private bool $emailChangeRequested = false;
@@ -66,6 +78,27 @@ class EditUser extends EditRecord
         return $data;
     }
 
+    protected function afterFill(): void
+    {
+        $this->shownPicture = $this->pictureInForm();
+    }
+
+    /**
+     * The form sends the picture it was filled with, touched or not. Untouched, it is no change: the account
+     * may have got another one since, and writing it back would delete that one (core#1139).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        if (($data['avatar_public_id'] ?? null) === $this->shownPicture) {
+            unset($data['avatar_public_id']);
+        }
+
+        return $data;
+    }
+
     /**
      * The page of an anonymized account opens for its history, but there is nothing left to edit.
      */
@@ -80,6 +113,12 @@ class EditUser extends EditRecord
     protected function getFormActions(): array
     {
         return $this->isAnonymized() ? [$this->getCancelFormAction()] : parent::getFormActions();
+    }
+
+    #[Exposed]
+    public function save(bool $shouldRedirect = true, bool $shouldSendSavedNotification = true): void
+    {
+        $this->withoutLeavingPictures(fn () => parent::save($shouldRedirect, $shouldSendSavedNotification));
     }
 
     /**
@@ -108,11 +147,20 @@ class EditUser extends EditRecord
             // wrote, or it is already done and nothing of the person may be written back (core#1099)
             AccountRowLock::hold((string) $record->getKey());
 
-            if (UserModel::withTrashed()->whereKey($record->getKey())->whereNotNull('anonymized_at')->exists()) {
+            $current = UserModel::withTrashed()->whereKey($record->getKey())->first(['id', 'anonymized_at', 'avatar_public_id']);
+
+            if ($current?->anonymized_at !== null) {
                 $this->refuseAnonymized();
             }
 
+            $knownPicture = $record->avatar_public_id;
             $record->update($data);
+
+            // The model lets go of the picture it knew: one saved since this request began, while this one
+            // was uploading its own, is replaced as well (core#1095)
+            if ($record->wasChanged('avatar_public_id') && $current?->avatar_public_id !== $knownPicture) {
+                app(ProfilePictureReleaser::class)->release((string) $current?->avatar_public_id);
+            }
 
             // The same event as when the person edits their own profile, once and after the
             // commit; saving only roles, a password or nothing leaves it out
@@ -184,6 +232,8 @@ class EditUser extends EditRecord
         if ($this->emailChangeRequested) {
             $this->refreshFormData(['email']);
         }
+
+        $this->showSavedPicture();
     }
 
     /**

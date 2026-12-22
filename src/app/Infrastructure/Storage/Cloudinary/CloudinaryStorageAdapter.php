@@ -153,23 +153,34 @@ final readonly class CloudinaryStorageAdapter implements ChecksumProvider, Files
         [$publicId, $type] = $this->paths->toResource($path);
 
         try {
-            $result = $this->cloudinary->uploadApi()->destroy($publicId, ['resource_type' => $type]);
+            $result = $this->cloudinary->uploadApi()->destroy($publicId, [
+                'resource_type' => $type,
+                // Or addresses already handed out go on being served from the delivery network's cache
+                'invalidate' => true,
+            ]);
         } catch (NotFound) {
             return;
         } catch (Throwable $e) {
+            // The disk swallows the exception, so the reason is kept here; never its message, which can
+            // carry the request URL
+            Log::warning('Cloudinary did not delete a file', ['path' => $path, 'exception' => $e::class]);
+
             throw UnableToDeleteFile::atLocation($path, $e->getMessage(), $e);
         }
 
         $status = $result['result'] ?? null;
 
         if ($status !== 'ok' && $status !== 'not found') {
-            throw UnableToDeleteFile::atLocation($path, is_string($status) ? $status : 'unknown result');
+            $reason = is_string($status) ? $status : 'unknown result';
+            Log::warning('Cloudinary did not delete a file', ['path' => $path, 'result' => $reason]);
+
+            throw UnableToDeleteFile::atLocation($path, $reason);
         }
     }
 
     public function deleteDirectory(string $path): void
     {
-        $this->cloudinary->adminApi()->deleteAssetsByPrefix($this->paths->prefixed($path));
+        $this->cloudinary->adminApi()->deleteAssetsByPrefix($this->paths->prefixed($path), ['invalidate' => true]);
     }
 
     public function createDirectory(string $path, Config $config): void

@@ -88,7 +88,7 @@ return [
                 'content_help' => 'Puedes usar los placeholders: {{nombre}}, {{cif}}, {{direccion}}, {{email}}, {{telefono}}, {{email_dpo}}, {{registro}}, {{dominio}}',
             ],
             'privacy_labels' => [
-                'help' => 'En la política de privacidad, además, los plazos de "Privacidad" se rellenan al mostrar la página, así que siguen lo que allí se configure: {{plazo_socios}} (años que se conserva la ficha de un socio tras la baja), {{plazo_baja}} (días de espera de "Darme de baja"), {{plazo_inactividad}} (frase sobre las cuentas inactivas, con el aviso previo y a quién no se aplica. Si el plazo está desactivado, no promete ningún borrado) y {{plazo_invitados}} (frase sobre los datos de invitados. Si el plazo está desactivado, dice que se conservan hasta que se pida su supresión). Si los plazos no se pueden leer, se muestra una frase sin números.',
+                'help' => 'En la política de privacidad, además, los plazos de "Privacidad" se rellenan al mostrar la página, así que siguen lo que allí se configure: {{plazo_socios}} (años que se conserva la ficha de un socio tras la baja), {{plazo_baja}} (días de espera de "Darme de baja"), {{plazo_inactividad}} (frase sobre las cuentas inactivas, con el aviso previo y a quién no se aplica. Si el plazo está desactivado, no promete ningún borrado) {{plazo_invitados}} (frase sobre los datos de invitados. Si el plazo está desactivado, dice que se conservan hasta que se pida su supresión), {{plazo_correos}} (días que se guarda el registro de correos enviados) y {{plazo_cookies}} (años que se guarda la elección sobre las cookies una vez caducada). Si los plazos no se pueden leer, se muestra una frase sin números.',
             ],
             'template_notice' => [
                 'title' => 'Hay una plantilla de política de privacidad más nueva',
@@ -590,6 +590,8 @@ return [
             'emailChangeRequestedBody' => 'El correo cambia cuando la persona pulse el enlace enviado a la nueva dirección. Hasta entonces conserva el actual.',
             'anonymizedNotSaved' => 'No se ha guardado nada',
             'anonymizedNotSavedBody' => 'Esta cuenta está anonimizada: sus datos se borraron y ya no se puede editar.',
+            'pictureNotSaved' => 'La imagen no se ha guardado',
+            'pictureNotSavedBody' => 'Vuelve a elegirla antes de guardar.',
         ],
         'sections' => [
             'roles' => 'Roles y permisos',
@@ -1605,6 +1607,14 @@ return [
                 'label' => 'Conservación de exsocios',
                 'description' => 'La ficha de quien deja de ser socio queda bloqueada y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.',
             ],
+            'email_log' => [
+                'label' => 'Registro de correos enviados',
+                'description' => 'A quién se ha enviado cada correo de la web, con su asunto y si llegó. Pasado este tiempo se borra. Los límites y las estadísticas de correo no cambian: solo cuentan el mes en curso.',
+            ],
+            'cookie_consent_log' => [
+                'label' => 'Registro de cookies',
+                'description' => 'Lo que cada visitante eligió en el banner de cookies, para poder demostrarlo: fecha, navegador, un identificador y una huella cifrada de la IP. Se cuenta desde que caduca la elección, no desde que se da. Solo se aplica si el sitio usa el banner de cookies.',
+            ],
         ],
         'fields' => [
             'enabled' => 'Activo',
@@ -1629,16 +1639,31 @@ return [
             'heading' => 'No se han podido leer los plazos guardados',
             'description' => 'Mientras tanto no se anonimiza ni se borra nada por plazo. Si sigue pasando, avisa a quien administra el servidor: el detalle está en el registro.',
         ],
-        'disable' => [
-            'heading' => 'Desactivar un plazo de conservación',
-            'description' => 'Vas a desactivar: :periods. Esos datos dejarán de anonimizarse o borrarse y se guardarán sin plazo.',
-            'confirmation' => 'Entiendo que estos datos se guardarán sin plazo y asumo la responsabilidad',
-            'submit' => 'Desactivar y guardar',
+        'risk' => [
+            'disable' => [
+                'heading' => 'Desactivar un plazo de conservación',
+                'description' => 'Vas a desactivar: :periods. Esos datos dejarán de anonimizarse o borrarse y se guardarán sin plazo.',
+                'confirmation' => 'Entiendo que estos datos se guardarán sin plazo y asumo la responsabilidad',
+                'submit' => 'Desactivar y guardar',
+            ],
+            'shorten' => [
+                'heading' => 'Acortar un plazo de conservación',
+                'change' => '":period", de :previous a :new',
+                'no_limit' => 'guardarse sin plazo',
+                'description' => 'Vas a acortar: :changes. Lo que quede fuera se borrará o se anonimizará a partir de la siguiente revisión, que puede ser esta misma noche, y no se podrá recuperar.',
+                'confirmation' => 'Entiendo que los datos que queden fuera se perderán y no se podrán recuperar',
+                'submit' => 'Acortar y guardar',
+            ],
+            'both' => [
+                'heading' => 'Cambiar los plazos de conservación',
+                'confirmation' => 'Entiendo que unos datos se guardarán sin plazo y otros se perderán sin poder recuperarse, y asumo la responsabilidad',
+                'submit' => 'Cambiar y guardar',
+            ],
         ],
         'nothing_to_save' => 'No hay cambios que guardar',
         'saved' => 'Plazos guardados',
         'saved_body' => 'Lo que dice ahora la política de privacidad publicada cambia al momento, sin aviso previo a las personas. Si hace falta avisar, hazlo tú.',
-        'not_accepted' => 'No se ha desactivado ningún plazo: hay que aceptar la responsabilidad en el diálogo.',
+        'not_accepted' => 'No se ha guardado nada: hay que aceptar las consecuencias en el diálogo.',
         'changed_meanwhile' => '":period" ha cambiado mientras tenías la página abierta y no se ha guardado nada. Revisa el valor actual y vuelve a guardar.',
         'refused' => 'No se ha guardado nada: ":period" no admite ese valor.',
         'history' => [

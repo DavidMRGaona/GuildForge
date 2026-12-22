@@ -49,7 +49,7 @@ return [
                 'mail_notices' => 'Email notices',
             ],
             'privacy_labels' => [
-                'help' => 'In the privacy policy the periods set on "Privacidad" are filled in when the page is shown: {{plazo_socios}}, {{plazo_baja}}, {{plazo_inactividad}} and {{plazo_invitados}}. A switched-off period changes its sentence so it promises nothing. If the periods cannot be read, a sentence with no numbers is shown.',
+                'help' => 'In the privacy policy the periods set on "Privacidad" are filled in when the page is shown: {{plazo_socios}}, {{plazo_baja}}, {{plazo_inactividad}}, {{plazo_invitados}}, {{plazo_correos}} and {{plazo_cookies}}. A switched-off period changes its sentence so it promises nothing. If the periods cannot be read, a sentence with no numbers is shown.',
             ],
             'template_notice' => [
                 'title' => 'A newer privacy policy template is available',
@@ -319,6 +319,8 @@ return [
             'emailChangeRequestedBody' => 'The email changes when the person follows the link sent to the new address. Until then it keeps the current one.',
             'anonymizedNotSaved' => 'Nothing was saved',
             'anonymizedNotSavedBody' => 'This account is anonymized: its data was erased and it can no longer be edited.',
+            'pictureNotSaved' => 'The image was not saved',
+            'pictureNotSavedBody' => 'Choose it again before saving.',
         ],
         'actions' => [
             'cancelPendingEmail' => 'Withdraw the email change',
@@ -656,6 +658,14 @@ return [
                 'label' => 'Former members kept',
                 'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept.',
             ],
+            'email_log' => [
+                'label' => 'Log of mails sent',
+                'description' => 'Who each mail of the site was sent to, with its subject and whether it arrived. After this time it is deleted. The mail limits and statistics do not change: they only count the current month.',
+            ],
+            'cookie_consent_log' => [
+                'label' => 'Log of cookie choices',
+                'description' => 'What each visitor chose in the cookie banner, to be able to prove it: date, browser, an identifier and an encrypted fingerprint of the IP address. It counts from the day the choice expires, not from the day it was made. It only applies if the site uses the cookie banner.',
+            ],
         ],
         'fields' => [
             'enabled' => 'On',
@@ -680,16 +690,31 @@ return [
             'heading' => 'The stored periods could not be read',
             'description' => 'Meanwhile nothing is anonymized or deleted by period. If it keeps happening, tell whoever runs the server: the detail is in the log.',
         ],
-        'disable' => [
-            'heading' => 'Switch a retention period off',
-            'description' => 'You are switching off: :periods. That data will no longer be anonymized or deleted and will be kept without a limit.',
-            'confirmation' => 'I understand this data will be kept without a limit and I take responsibility for it',
-            'submit' => 'Switch off and save',
+        'risk' => [
+            'disable' => [
+                'heading' => 'Switch a retention period off',
+                'description' => 'You are switching off: :periods. That data will no longer be anonymized or deleted and will be kept without a limit.',
+                'confirmation' => 'I understand this data will be kept without a limit and I take responsibility for it',
+                'submit' => 'Switch off and save',
+            ],
+            'shorten' => [
+                'heading' => 'Shorten a retention period',
+                'change' => '":period", from :previous to :new',
+                'no_limit' => 'being kept without a limit',
+                'description' => 'You are shortening: :changes. Whatever falls outside will be deleted or anonymized from the next run on, which may be tonight, and cannot be recovered.',
+                'confirmation' => 'I understand that the data left outside will be lost and cannot be recovered',
+                'submit' => 'Shorten and save',
+            ],
+            'both' => [
+                'heading' => 'Change the retention periods',
+                'confirmation' => 'I understand that some data will be kept without a limit and some will be lost for good, and I take responsibility for it',
+                'submit' => 'Change and save',
+            ],
         ],
         'nothing_to_save' => 'There are no changes to save',
         'saved' => 'Periods saved',
         'saved_body' => 'What the published privacy policy says changes at once, with no notice to people beforehand. If people need to be told, do it yourself.',
-        'not_accepted' => 'No period was switched off: the responsibility must be accepted in the dialog.',
+        'not_accepted' => 'Nothing was saved: the consequences must be accepted in the dialog.',
         'changed_meanwhile' => '":period" changed while you had the page open and nothing was saved. Check its current value and save again.',
         'refused' => 'Nothing was saved: ":period" does not take that value.',
         'history' => [

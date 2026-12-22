@@ -26,6 +26,8 @@ final class RetentionPeriodKeyTest extends TestCase
             'inactivity notice' => [RetentionPeriodKey::InactivityNotice, RetentionUnit::Days, 30, 7, 90, false],
             'deletion grace' => [RetentionPeriodKey::DeletionGrace, RetentionUnit::Days, 14, 7, 30, false],
             'former members' => [RetentionPeriodKey::FormerMembers, RetentionUnit::Years, 6, 1, 15, false],
+            'log of mails sent' => [RetentionPeriodKey::EmailLog, RetentionUnit::Days, 90, 31, 730, false],
+            'log of cookie choices' => [RetentionPeriodKey::CookieConsentLog, RetentionUnit::Years, 3, 1, 6, false],
         ];
     }
 
@@ -64,6 +66,8 @@ final class RetentionPeriodKeyTest extends TestCase
             'inactivity notice' => ['inactivity_notice', RetentionPeriodKey::InactivityNotice],
             'deletion grace' => ['deletion_grace', RetentionPeriodKey::DeletionGrace],
             'former members' => ['former_members', RetentionPeriodKey::FormerMembers],
+            'log of mails sent' => ['email_log', RetentionPeriodKey::EmailLog],
+            'log of cookie choices' => ['cookie_consent_log', RetentionPeriodKey::CookieConsentLog],
         ];
     }
 
@@ -71,5 +75,29 @@ final class RetentionPeriodKeyTest extends TestCase
     public function test_each_period_keeps_its_stored_key(string $stored, RetentionPeriodKey $key): void
     {
         $this->assertSame($key, RetentionPeriodKey::from($stored));
+    }
+
+    /**
+     * @return array<string, array{RetentionPeriodKey, bool}>
+     */
+    public static function shortening(): array
+    {
+        return [
+            'guests' => [RetentionPeriodKey::GuestAnonymization, true],
+            'inactivity' => [RetentionPeriodKey::AccountInactivity, true],
+            // Only when somebody is told
+            'inactivity notice' => [RetentionPeriodKey::InactivityNotice, false],
+            // Each account keeps the day it was given when it asked to leave
+            'deletion grace' => [RetentionPeriodKey::DeletionGrace, false],
+            'former members' => [RetentionPeriodKey::FormerMembers, true],
+            'log of mails sent' => [RetentionPeriodKey::EmailLog, true],
+            'log of cookie choices' => [RetentionPeriodKey::CookieConsentLog, true],
+        ];
+    }
+
+    #[DataProvider('shortening')]
+    public function test_it_tells_whether_shortening_it_erases_what_is_already_kept(RetentionPeriodKey $key, bool $erases): void
+    {
+        $this->assertSame($erases, $key->shorteningErases());
     }
 }

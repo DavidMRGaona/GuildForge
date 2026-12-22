@@ -93,7 +93,7 @@ final class CloudinaryStorageAdapterTest extends TestCase
     {
         $upload = $this->createMock(UploadApi::class);
         $upload->expects($this->once())->method('destroy')
-            ->with('guildforge/events/a', ['resource_type' => 'image'])
+            ->with('guildforge/events/a', ['resource_type' => 'image', 'invalidate' => true])
             ->willReturn(new ApiResponse(['result' => 'ok'], []));
 
         $this->adapter(upload: $upload)->delete('events/a.jpg');
@@ -125,14 +125,44 @@ final class CloudinaryStorageAdapterTest extends TestCase
         $this->adapter(upload: $upload)->delete('events/a.jpg');
     }
 
+    public function test_a_failed_delete_leaves_its_reason_in_the_log_without_the_message(): void
+    {
+        $log = Log::spy();
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('destroy')->willThrowException(new ApiError('https://key:secret@api.cloudinary.com/v1_1/test-cloud failed'));
+
+        try {
+            $this->adapter(upload: $upload)->delete('events/a.jpg');
+            $this->fail('Expected a delete error.');
+        } catch (UnableToDeleteFile $exception) {
+            $this->assertInstanceOf(ApiError::class, $exception->getPrevious());
+        }
+
+        $log->shouldHaveReceived('warning')->with('Cloudinary did not delete a file', ['path' => 'events/a.jpg', 'exception' => ApiError::class])->once();
+    }
+
+    public function test_deleting_a_folder_clears_the_delivery_cache_too(): void
+    {
+        $admin = $this->createMock(AdminApi::class);
+        $admin->expects($this->once())->method('deleteAssetsByPrefix')->with('guildforge/events', ['invalidate' => true]);
+
+        $this->adapter(admin: $admin)->deleteDirectory('events');
+    }
+
     public function test_delete_reports_an_unexpected_result(): void
     {
         $upload = $this->createStub(UploadApi::class);
         $upload->method('destroy')->willReturn(new ApiResponse(['result' => 'error'], []));
+        $log = Log::spy();
 
-        $this->expectException(UnableToDeleteFile::class);
+        try {
+            $this->adapter(upload: $upload)->delete('events/a.jpg');
+            $this->fail('Expected a delete error.');
+        } catch (UnableToDeleteFile $exception) {
+            $this->assertSame('events/a.jpg', $exception->location());
+        }
 
-        $this->adapter(upload: $upload)->delete('events/a.jpg');
+        $log->shouldHaveReceived('warning')->with('Cloudinary did not delete a file', ['path' => 'events/a.jpg', 'result' => 'error'])->once();
     }
 
     public function test_file_exists_asks_the_admin_api_for_the_prefixed_public_id(): void

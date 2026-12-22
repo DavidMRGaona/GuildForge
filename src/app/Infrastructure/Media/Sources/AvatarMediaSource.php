@@ -62,6 +62,17 @@ final class AvatarMediaSource extends EloquentColumnMediaSource
     }
 
     /**
+     * An anonymized account has no picture: a path it was given back (a form opened before, say) is no
+     * use of the file, or it would stay published for ever (core#1092).
+     *
+     * @return Builder<Model>
+     */
+    protected function query(): Builder
+    {
+        return parent::query()->whereNull('anonymized_at');
+    }
+
+    /**
      * People only: the bots source names the avatars of bots (core#875). usesFile() keeps the base query,
      * so a bot's avatar under these folders still counts as used.
      *

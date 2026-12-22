@@ -80,6 +80,19 @@ return [
                 'created_at' => 'Date',
             ],
         ],
+        'email_log' => [
+            'label' => 'Mails sent',
+            'record' => 'Mail sent',
+            'categories' => [
+                'mails' => 'Address, subject, date and status of the mails the site has sent you',
+                'mails_purpose' => 'Knowing whether mails arrive and fixing failures',
+            ],
+            'fields' => [
+                'sent_at' => 'Date',
+                'subject' => 'Subject',
+                'status' => 'Status',
+            ],
+        ],
         'mail_subject_mutes' => [
             'label' => 'Muted subjects',
             'record' => 'Muted subject',

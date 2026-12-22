@@ -34,6 +34,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Images\MetadataImageFixtures;
 use Tests\Support\Media\FakeMediaSource;
+use Tests\Support\PrivateFiles\CloudinaryRawUploads;
 use Tests\Support\PrivateFiles\PrivateFileFixtures;
 use Tests\TestCase;
 
@@ -54,38 +55,129 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
 
     public function test_a_file_is_uploaded_as_a_private_raw_resource_with_a_random_id_under_the_prefix(): void
     {
-        $upload = $this->createMock(UploadApi::class);
-        $sent = null;
-        $upload->expects($this->once())->method('upload')->willReturnCallback(
-            static function (string $file, array $options) use (&$sent): ApiResponse {
-                $sent = [$file, $options];
-
-                return new ApiResponse([
-                    'public_id' => $options['public_id'],
-                    'resource_type' => 'raw',
-                    'type' => 'private',
-                    'bytes' => 120,
-                    // Signed for ever: never kept nor handed out
-                    'secure_url' => 'https://res.cloudinary.com/test-cloud/raw/private/s--abc--/v1/x',
-                ], []);
-            },
-        );
+        $cloudinary = new CloudinaryRawUploads;
         $path = $this->pdfFixture();
 
-        $stored = $this->store(upload: $upload)->store($path, self::FOLDER, [PrivateFileKind::Pdf], 1024 * 1024);
+        $stored = $this->store(upload: $cloudinary)->store($path, self::FOLDER, [PrivateFileKind::Pdf], 1024 * 1024);
 
-        $this->assertIsArray($sent);
         $this->assertMatchesRegularExpression('#\Atransparency/documents/[0-9a-f-]{36}\z#', $stored->path);
         $this->assertTrue(PrivateFileRules::isPath($stored->path));
         $this->assertSame(PrivateFileKind::Pdf, $stored->kind);
         $this->assertSame(filesize($path), $stored->bytes);
-        $this->assertSame($path, $sent[0]);
-        $this->assertSame('guildforge/'.$stored->path, $sent[1]['public_id']);
-        $this->assertSame('raw', $sent[1]['resource_type']);
-        $this->assertSame('private', $sent[1]['type']);
-        $this->assertFalse($sent[1]['overwrite']);
-        $this->assertSame('guildforge/transparency/documents', $sent[1]['asset_folder']);
-        $this->assertArrayNotHasKey('filename_override', $sent[1]);
+        $this->assertCount(1, $cloudinary->uploads);
+        ['fields' => $fields, 'contents' => $contents] = $cloudinary->uploads[0];
+        $this->assertStringEqualsFile($path, $contents);
+        $this->assertSame('guildforge/'.$stored->path, $fields['public_id']);
+        $this->assertSame('private', $fields['type']);
+        $this->assertSame('0', $fields['overwrite']);
+        $this->assertSame('guildforge/transparency/documents', $fields['asset_folder']);
+        $this->assertArrayNotHasKey('filename_override', $fields);
+        $this->assertSame([], $cloudinary->destroyed);
+    }
+
+    /**
+     * Cloudinary refuses a raw file named `.bin` and adds any other extension to the id asked for (core#1146).
+     *
+     * @param  Closure(self): string  $file
+     */
+    #[DataProvider('namedFiles')]
+    public function test_cloudinary_never_gets_a_name_with_an_extension(Closure $file, string $name, PrivateFileKind $kind): void
+    {
+        $cloudinary = new CloudinaryRawUploads;
+        $path = $this->named($file($this), $name);
+
+        $stored = $this->store(upload: $cloudinary)->store($path, self::FOLDER, [$kind], 1024 * 1024);
+
+        $this->assertCount(1, $cloudinary->uploads);
+        $sent = $cloudinary->uploads[0];
+        $this->assertStringNotContainsString('.', (string) $sent['filename']);
+        // Livewire's name carries the original one
+        $this->assertStringNotContainsString('meta', (string) $sent['filename']);
+        $this->assertSame('guildforge/'.$stored->path, $sent['fields']['public_id']);
+        $this->assertStringEqualsFile($path, $sent['contents']);
+        $this->assertSame($kind, $stored->kind);
+        $this->assertSame([], $cloudinary->destroyed);
+        // The uploaded file stays the caller's; the copy goes
+        $this->assertCopyIsGone($cloudinary, $path);
+    }
+
+    /**
+     * @return array<string, array{Closure(self): string, string, PrivateFileKind}>
+     */
+    public static function namedFiles(): array
+    {
+        $livewire = 'k3Jh8sLq0ZxV1bN5mT7rYw2cD4fG6a-meta'.base64_encode('Acta de la asamblea.pdf').'-.bin';
+
+        return [
+            'PDF as .bin' => [static fn (self $test): string => $test->pdfFixture(), 'upload.bin', PrivateFileKind::Pdf],
+            'PDF as .pdf' => [static fn (self $test): string => $test->pdfFixture(), 'acta.pdf', PrivateFileKind::Pdf],
+            'PDF named by Livewire' => [static fn (self $test): string => $test->pdfFixture(), $livewire, PrivateFileKind::Pdf],
+            'workbook as .bin' => [static fn (self $test): string => $test->xlsxFixture(), 'upload.bin', PrivateFileKind::Xlsx],
+            'OpenDocument as .ods' => [static fn (self $test): string => $test->odsFixture(), 'cuentas.2026.ods', PrivateFileKind::Ods],
+            'CSV as .bin' => [static fn (self $test): string => $test->fixture("fecha,importe\n2026-01-01,10\n"), 'upload.bin', PrivateFileKind::Csv],
+            'image without metadata as .png' => [static fn (self $test): string => $test->pngFixture(metadata: false), 'ticket.png', PrivateFileKind::Png],
+        ];
+    }
+
+    public function test_the_copy_sent_is_readable_by_the_site_alone_and_goes_when_the_upload_fails(): void
+    {
+        $cloudinary = new CloudinaryRawUploads(unreachable: true);
+        $path = $this->named($this->pdfFixture(), 'acta.pdf');
+
+        try {
+            $this->store(upload: $cloudinary)->store($path, self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('A failed upload must throw');
+        } catch (PrivateFileUnavailableException) {
+            $this->assertCopyIsGone($cloudinary, $path);
+            $this->assertSame([0600], $cloudinary->localPermissions);
+        }
+    }
+
+    public function test_the_copy_goes_when_the_answer_is_not_the_file_asked_for(): void
+    {
+        $cloudinary = new CloudinaryRawUploads(['type' => 'upload']);
+        $path = $this->named($this->pdfFixture(), 'acta.pdf');
+
+        try {
+            $this->store(upload: $cloudinary)->store($path, self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('An answer for another delivery type must throw');
+        } catch (PrivateFileUnavailableException) {
+            $this->assertCopyIsGone($cloudinary, $path);
+            $this->assertSame([$cloudinary->uploads[0]['fields']['public_id']], $cloudinary->destroyed);
+        }
+    }
+
+    public function test_neither_the_log_nor_the_exception_names_the_file_when_the_upload_fails(): void
+    {
+        $log = Log::spy();
+        $path = $this->named($this->pdfFixture(), 'expediente-reservado.pdf');
+
+        try {
+            $this->store(upload: new CloudinaryRawUploads(unreachable: true))->store($path, self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('A failed upload must throw');
+        } catch (PrivateFileUnavailableException $e) {
+            $this->assertStringNotContainsString('expediente', $e->getMessage());
+            $this->assertNull($e->getPrevious());
+        }
+
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => ! str_contains($message.json_encode($context, JSON_THROW_ON_ERROR), 'expediente'),
+        );
+    }
+
+    public function test_what_is_sent_is_what_was_checked_even_if_the_file_changes_meanwhile(): void
+    {
+        $path = $this->named($this->pdfFixture(), 'acta.pdf');
+        $checked = (string) file_get_contents($path);
+        $cloudinary = new CloudinaryRawUploads;
+
+        // The client is built between the check and the upload
+        $stored = $this->store(upload: $cloudinary, beforeUpload: static function () use ($path): void {
+            file_put_contents($path, '<html><script>alert(1)</script></html>');
+        })->store($path, self::FOLDER, [PrivateFileKind::Pdf], 1024);
+
+        $this->assertSame($checked, $cloudinary->uploads[0]['contents']);
+        $this->assertSame(strlen($checked), $stored->bytes);
     }
 
     /**
@@ -273,7 +365,7 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
 
     public function test_two_uploads_get_different_ids(): void
     {
-        $store = $this->store(upload: $this->acceptingUpload());
+        $store = $this->store(upload: new CloudinaryRawUploads);
         $first = $store->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
         $second = $store->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
 
@@ -578,17 +670,27 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
         $this->fail('The store should have refused');
     }
 
-    private function acceptingUpload(): UploadApi
+    /**
+     * The fixture under another name, as an upload may come.
+     */
+    private function named(string $fixture, string $name): string
     {
-        $upload = $this->createStub(UploadApi::class);
-        $upload->method('upload')->willReturnCallback(static fn (string $file, array $options): ApiResponse => new ApiResponse([
-            'public_id' => $options['public_id'],
-            'resource_type' => 'raw',
-            'type' => 'private',
-            'bytes' => 10,
-        ], []));
+        $directory = sys_get_temp_dir().'/private-file-'.bin2hex(random_bytes(6));
+        mkdir($directory);
+        $path = $directory.'/'.$name;
+        rename($fixture, $path);
+        $this->privateFileFixturePaths[] = $path;
+        $this->privateFileFixturePaths[] = $directory;
 
-        return $upload;
+        return $path;
+    }
+
+    private function assertCopyIsGone(CloudinaryRawUploads $cloudinary, string $original): void
+    {
+        $this->assertCount(1, $cloudinary->localFiles);
+        $this->assertNotSame($original, $cloudinary->localFiles[0]);
+        $this->assertFileDoesNotExist($cloudinary->localFiles[0]);
+        $this->assertFileExists($original);
     }
 
     /**
@@ -618,9 +720,10 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
         bool $impersonating = false,
         string $prefix = 'guildforge',
         ?MediaSourceRegistryInterface $registry = null,
+        ?Closure $beforeUpload = null,
     ): CloudinaryPrivateFileStore {
         $cloudinary = $this->createStub(Cloudinary::class);
-        $cloudinary->method('uploadApi')->willReturn($upload ?? $this->acceptingUpload());
+        $cloudinary->method('uploadApi')->willReturn($upload ?? new CloudinaryRawUploads);
 
         $impersonation = $this->createStub(ImpersonationContextInterface::class);
         $impersonation->method('isActive')->willReturn($impersonating);
@@ -634,7 +737,13 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
         }
 
         return new CloudinaryPrivateFileStore(
-            static fn (): Cloudinary => $cloudinary,
+            static function () use ($cloudinary, $beforeUpload): Cloudinary {
+                if ($beforeUpload instanceof Closure) {
+                    $beforeUpload();
+                }
+
+                return $cloudinary;
+            },
             new CloudinaryMediaFileIdResolver($prefix),
             $registry,
             $impersonation,

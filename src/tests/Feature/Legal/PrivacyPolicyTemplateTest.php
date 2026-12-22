@@ -269,7 +269,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo, envío del boletín y notificaciones del navegador). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.', $content);
         $this->assertStringContainsString('Tratamos sus datos solo cuando hay una base legal del artículo 6 del RGPD, que indicamos para cada uso. Si la base es su consentimiento, se lo pediremos antes y podrá retirarlo cuando quiera.', $content);
         $this->assertStringContainsString('Esto cierra su cuenta en la web. No es la baja como socio: para eso, escriba a la asociación.', $content);
-        $this->assertStringContainsString('Proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD:', $content);
+        $this->assertStringContainsString('Los proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD:', $content);
         $this->assertStringNotContainsString('DNI/NIE', $content);
         $this->assertStringNotContainsString('No se realizan transferencias internacionales', $content);
         $this->assertStringNotContainsString('siempre requeriremos su consentimiento', $content);
@@ -357,11 +357,11 @@ final class PrivacyPolicyTemplateTest extends TestCase
     {
         $content = $this->template->content();
 
-        $this->assertStringContainsString('<li>Si activa las notificaciones del navegador, el servicio de notificaciones que elige su navegador recibe un identificador del aviso, nunca su contenido.</li>', $content);
+        $this->assertStringContainsString('<li>El servicio de notificaciones que elige su navegador, si activa las notificaciones del navegador. Solo recibe un identificador del aviso, nunca su contenido.</li>', $content);
         $this->assertStringContainsString('almacenamiento de imágenes y, si está suscrito, envío del boletín.</li>', $content);
         $this->assertStringNotContainsString('almacenamiento de imágenes y notificaciones del navegador', $content);
         $this->assertStringNotContainsString('No se cederán datos personales a terceros', $content);
-        $this->assertStringContainsString('<p>No se realizarán cesiones de datos salvo en los siguientes supuestos:</p>', $content);
+        $this->assertStringContainsString('<p>Sus datos solo los reciben:</p>', $content);
     }
 
     #[Test]
@@ -375,5 +375,15 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('las anotaciones internas que la asociación pueda hacer sobre su inscripción o su reserva', $content);
         $this->assertStringContainsString('y las notas internas de la asociación sobre su ficha', $content);
         $this->assertStringContainsString('Si lo activa, la configuración del doble factor.', $content);
+    }
+
+    #[Test]
+    public function the_mail_and_cookie_logs_are_two_sentences_with_their_own_labels(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): {{plazo_correos}}. Si se anonimiza su cuenta, su dirección se quita de ese registro antes.', $content);
+        $this->assertStringContainsString('Registro de su elección sobre las cookies: mientras su elección valga y, después, {{plazo_cookies}}.', $content);
+        $this->assertStringNotContainsString('mientras sean necesarios para demostrarlos', $content);
     }
 }

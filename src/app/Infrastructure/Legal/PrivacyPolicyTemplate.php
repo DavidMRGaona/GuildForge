@@ -167,15 +167,17 @@ Datos registrales: {{registro}}</p>
 <li>Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.</li>
 <li>Imágenes y fotografías: hasta que la persona retire su consentimiento, se oponga o pida que se retire la fotografía.</li>
 <li>Avisos en la web: se borran a los 90 días si están leídos y a los 180 si no lo están. La suscripción a las notificaciones del navegador se borra si no se usa durante 90 días.</li>
-<li>Sesiones: caducan tras un periodo de inactividad. El registro de su elección sobre las cookies y el de los correos que le enviamos se conservan mientras sean necesarios para demostrarlos.</li>
+<li>Sesiones: caducan tras un periodo de inactividad.</li>
+<li>Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): {{plazo_correos}}. Si se anonimiza su cuenta, su dirección se quita de ese registro antes.</li>
+<li>Registro de su elección sobre las cookies: mientras su elección valga y, después, {{plazo_cookies}}.</li>
 </ul>
 
 <h2>8. Destinatarios de los datos</h2>
-<p>No se realizarán cesiones de datos salvo en los siguientes supuestos:</p>
+<p>Sus datos solo los reciben:</p>
 <ul>
-<li>Administraciones públicas cuando así lo exija la normativa vigente.</li>
-<li>Proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD: alojamiento y servidores, envío de correo, almacenamiento de imágenes y, si está suscrito, envío del boletín.</li>
-<li>Si activa las notificaciones del navegador, el servicio de notificaciones que elige su navegador recibe un identificador del aviso, nunca su contenido.</li>
+<li>Las administraciones públicas, cuando así lo exija la normativa vigente.</li>
+<li>Los proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD: alojamiento y servidores, envío de correo, almacenamiento de imágenes y, si está suscrito, envío del boletín.</li>
+<li>El servicio de notificaciones que elige su navegador, si activa las notificaciones del navegador. Solo recibe un identificador del aviso, nunca su contenido.</li>
 </ul>
 
 <h2>9. Transferencias internacionales</h2>

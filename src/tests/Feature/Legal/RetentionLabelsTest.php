@@ -181,4 +181,24 @@ final class RetentionLabelsTest extends TestCase
 
         $this->assertSame(1, $policy->calls);
     }
+
+    #[Test]
+    public function the_mail_and_cookie_logs_follow_their_periods(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()
+            ->with(RetentionPeriodKey::EmailLog, 45)
+            ->with(RetentionPeriodKey::CookieConsentLog, 1));
+
+        $this->assertSame('45 días y 1 año', $this->resolve('{{plazo_correos}} y {{plazo_cookies}}'));
+    }
+
+    #[Test]
+    public function the_mail_and_cookie_logs_have_a_sentence_without_numbers_when_unreadable(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing());
+
+        $text = $this->resolve('{{plazo_correos}}|{{plazo_cookies}}');
+
+        $this->assertSame('el que la asociación tiene establecido|el que la asociación tiene establecido', $text);
+    }
 }

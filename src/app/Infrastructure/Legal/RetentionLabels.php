@@ -7,6 +7,7 @@ namespace App\Infrastructure\Legal;
 use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\Legal\Enums\RetentionLabel;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Domain\Privacy\ValueObjects\RetentionPeriod;
 use Throwable;
@@ -46,6 +47,8 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
             return match ($label) {
                 RetentionLabel::FormerMembers => $this->amount($policy->formerMembers()),
                 RetentionLabel::DeletionGrace => $this->amount($policy->deletionGrace()),
+                RetentionLabel::EmailLog => $this->amount($this->required($policy, RetentionPeriodKey::EmailLog)),
+                RetentionLabel::CookieConsentLog => $this->amount($this->required($policy, RetentionPeriodKey::CookieConsentLog)),
                 RetentionLabel::AccountInactivity => $this->inactivity($policy),
                 RetentionLabel::GuestAnonymization => $this->guests($policy),
             };
@@ -55,6 +58,14 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
             // Whatever fails, the page keeps working and says nothing it cannot back
             return $this->unavailable($label);
         }
+    }
+
+    /**
+     * These periods cannot be switched off: a missing one is a policy that cannot be trusted.
+     */
+    private function required(RetentionPolicyInterface $policy, RetentionPeriodKey $key): RetentionPeriod
+    {
+        return $policy->period($key) ?? throw RetentionPolicyUnavailableException::malformed();
     }
 
     private function inactivity(RetentionPolicyInterface $policy): string
