@@ -114,9 +114,9 @@ Datos registrales: {{registro}}</p>
 <h3>Fotografías</h3>
 <ul>
 <li><strong>Datos y finalidad:</strong> las fotografías de eventos y actividades en las que usted aparece, para difundir la actividad de la asociación en este sitio.</li>
-<li><strong>Base legal:</strong> su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera.</li>
-<li><strong>Obligatorio:</strong> no. Si no lo autoriza, no publicamos fotografías en las que se le identifique.</li>
-<li><strong>Conservación:</strong> mientras no solicite su retirada.</li>
+<li><strong>Base legal:</strong> su consentimiento (art. 6.1.a RGPD) para las fotografías en las que usted es protagonista y, siempre, para las de menores. Las vistas generales de una actividad, en las que aparece de forma accesoria, se publican por el interés legítimo de la asociación en difundir lo que hace (art. 6.1.f RGPD). Puede retirar su consentimiento u oponerse cuando quiera, y retiraremos la fotografía.</li>
+<li><strong>Obligatorio:</strong> no. Si no lo autoriza, no publicamos fotografías en las que usted sea protagonista.</li>
+<li><strong>Conservación:</strong> hasta que retire su consentimiento, se oponga o pida que se retire la fotografía.</li>
 </ul>
 
 <h3>Avisos y notificaciones</h3>
@@ -162,7 +162,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos de personas invitadas</strong> (quienes se inscriben en una actividad sin tener cuenta): {{plazo_invitados}}.</li>
 <li>Datos fiscales y contables: 6 años conforme al Código de Comercio.</li>
 <li>Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.</li>
-<li>Imágenes y fotografías: mientras no se solicite su retirada y exista base legal para su publicación.</li>
+<li>Imágenes y fotografías: hasta que la persona retire su consentimiento, se oponga o pida que se retire la fotografía.</li>
 <li>Avisos en la web: se borran a los 90 días si están leídos y a los 180 si no lo están. La suscripción a las notificaciones del navegador se borra si no se usa durante 90 días.</li>
 <li>Sesiones: caducan tras un periodo de inactividad. El registro de su elección sobre las cookies y el de los correos que le enviamos se conservan mientras sean necesarios para demostrarlos.</li>
 </ul>
@@ -194,7 +194,7 @@ Datos registrales: {{registro}}</p>
 <p>Asimismo, le informamos de su derecho a presentar una reclamación ante la Agencia Española de Protección de Datos (AEPD), con sede en C/ Jorge Juan, 6, 28001 Madrid, si considera que el tratamiento de sus datos no se ajusta a la normativa vigente. Sitio web: <em>www.aepd.es</em></p>
 
 <h2>11. Protección de menores</h2>
-<p>Conforme al artículo 7 de la LOPDGDD, el tratamiento de datos personales de menores de 14 años requerirá el consentimiento de sus padres o tutores legales. La asociación no recopilará intencionadamente datos de menores de 14 años sin el consentimiento verificable de sus padres o tutores.</p>
+<p>Conforme al artículo 7 de la LOPDGDD, el tratamiento de datos personales de menores de 14 años requerirá el consentimiento de sus padres o tutores legales. La asociación no recopilará intencionadamente datos de menores de 14 años sin el consentimiento verificable de sus padres o tutores. A partir de los 14 años, el propio menor puede dar su consentimiento.</p>
 
 <h2>12. Medidas de seguridad</h2>
 <p>Hemos adoptado las medidas técnicas y organizativas apropiadas para garantizar un nivel de seguridad adecuado al riesgo, conforme al artículo 32 del RGPD, incluyendo entre otras:</p>

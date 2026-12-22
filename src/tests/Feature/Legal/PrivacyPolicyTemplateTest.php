@@ -337,4 +337,18 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('no medimos nada', $content);
         $this->assertStringNotContainsString('Umami', $content);
     }
+
+    #[Test]
+    public function photographs_distinguish_consent_from_legitimate_interest_and_say_how_long_they_stay(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('su consentimiento (art. 6.1.a RGPD) para las fotografías en las que usted es protagonista y, siempre, para las de menores.', $content);
+        $this->assertStringContainsString('se publican por el interés legítimo de la asociación en difundir lo que hace (art. 6.1.f RGPD)', $content);
+        $this->assertStringContainsString('no publicamos fotografías en las que usted sea protagonista.', $content);
+        $this->assertStringNotContainsString('se le identifique', $content);
+        $this->assertStringContainsString('hasta que retire su consentimiento, se oponga o pida que se retire la fotografía.', $content);
+        $this->assertStringContainsString('hasta que la persona retire su consentimiento, se oponga o pida que se retire la fotografía.', $content);
+        $this->assertStringContainsString('A partir de los 14 años, el propio menor puede dar su consentimiento.', $content);
+    }
 }

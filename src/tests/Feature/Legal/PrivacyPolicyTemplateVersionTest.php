@@ -23,7 +23,7 @@ final class PrivacyPolicyTemplateVersionTest extends TestCase
      * @var array<int, string>
      */
     private const array FINGERPRINTS = [
-        1 => 'ca8a6719476b61e11f550f0df3b0c2adbb36c6f2b0d0bacb097bce65f53bf9db',
+        1 => '49d0bca5101a40a45d653bd7ffb612da8b06b34185e1a58665bb2c6920d136ac',
     ];
 
     #[Test]
