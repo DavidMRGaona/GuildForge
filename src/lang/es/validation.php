@@ -74,6 +74,8 @@ return [
     'image' => 'El campo :attribute debe ser una imagen.',
     'image_format' => 'Este formato de imagen no se admite. Formatos admitidos: :formats.',
     'image_format_none' => 'Este campo no admite ningún formato de imagen.',
+    'image_pixels' => 'Esta imagen tiene demasiada resolución (el máximo es de :megapixels megapíxeles). Redúcela y vuelve a subirla.',
+    'image_unreadable' => 'No se ha podido leer esta imagen. Ábrela, guárdala de nuevo y vuelve a subirla.',
     'private_file_kind' => 'Este tipo de fichero no se admite. Tipos admitidos: :kinds.',
     'private_file_size' => 'El fichero no puede pasar de :size.',
     'private_file_size_upright' => 'Al poner derecha esta foto, el fichero pasa de :size. Redúcela y vuelve a subirla.',

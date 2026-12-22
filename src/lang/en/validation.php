@@ -74,6 +74,8 @@ return [
     'image' => 'The :attribute field must be an image.',
     'image_format' => 'This image format is not accepted. Accepted formats: :formats.',
     'image_format_none' => 'This field takes no image format.',
+    'image_pixels' => 'This image has too many pixels (at most :megapixels megapixels). Make it smaller and upload it again.',
+    'image_unreadable' => 'This image could not be read. Open it, save it again and upload it once more.',
     'private_file_kind' => 'This file type is not accepted. Accepted types: :kinds.',
     'private_file_size' => 'The file may not be larger than :size.',
     'private_file_size_upright' => 'Once this photo is set upright the file is larger than :size. Make it smaller and upload it again.',

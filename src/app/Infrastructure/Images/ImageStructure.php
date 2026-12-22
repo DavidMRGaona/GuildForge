@@ -2,23 +2,23 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\PrivateFiles;
+namespace App\Infrastructure\Images;
 
-use App\Domain\PrivateFiles\PrivateFileKind;
 use App\Infrastructure\Images\Metadata\UnreadableImageException;
 use App\Infrastructure\Images\Metadata\WebpMetadata;
 
 /**
- * Reads an image the way the private file store needs (core#1025): every part must be one it knows, of the
- * length it must have, and there must be a whole picture. Decoders are lenient, each in its own way, so
- * bytes one of them skips may hold a position, or a second size the others would take. Here anything
- * doubtful is refused instead. Metadata is told apart from the picture by a list of what the picture needs.
+ * Reads a JPEG, PNG or WebP strictly (core#1025, core#1096): every part must be one it knows, of the length
+ * it must have, and there must be a whole picture. Decoders are lenient, each in its own way, so bytes one
+ * of them skips may hold a position, or a second size the others would take. Here anything doubtful is not
+ * an image. Metadata is told apart from the picture by a list of what the picture needs.
  *
  * Nothing is decoded: what is inside the compressed picture is not looked at.
  *
- * Public uploads do not go through it: ImageMetadataStripper keeps its own tolerance there.
+ * The private file store refuses what this does not understand; a public upload is encoded again first
+ * (UploadedImageCleaner).
  */
-final readonly class PrivateImageStructure
+final readonly class ImageStructure
 {
     /** More parts than any real image has: a file made of tiny ones would cost memory for each */
     private const int MAX_PARTS = 50_000;
@@ -50,13 +50,13 @@ final readonly class PrivateImageStructure
 
     /**
      * Width and height of an uploaded image, which may still carry metadata; null when it is not a whole
-     * image of that kind or something in it is not understood.
+     * image of that type or something in it is not understood.
      *
      * @return array{int, int}|null
      */
-    public function sizeOf(string $contents, PrivateFileKind $kind): ?array
+    public function sizeOf(string $contents, string $mimeType): ?array
     {
-        return $this->read($contents, $kind, onlyPicture: false);
+        return $this->read($contents, $mimeType, onlyPicture: false);
     }
 
     /**
@@ -65,18 +65,18 @@ final readonly class PrivateImageStructure
      *
      * @return array{int, int}|null
      */
-    public function sizeOfPicture(string $contents, PrivateFileKind $kind): ?array
+    public function sizeOfPicture(string $contents, string $mimeType): ?array
     {
-        return $this->read($contents, $kind, onlyPicture: true);
+        return $this->read($contents, $mimeType, onlyPicture: true);
     }
 
     /**
      * A JPEG whose Adobe segments keep only what tells how its colours were transformed: some programs write
      * them longer, with bytes no decoder reads. Any other image is handed back as it is.
      */
-    public function withShortAdobeSegments(string $contents, PrivateFileKind $kind): string
+    public function withShortAdobeSegments(string $contents, string $mimeType): string
     {
-        if ($kind !== PrivateFileKind::Jpeg) {
+        if ($mimeType !== 'image/jpeg') {
             return $contents;
         }
 
@@ -107,12 +107,12 @@ final readonly class PrivateImageStructure
     /**
      * @return array{int, int}|null
      */
-    private function read(string $contents, PrivateFileKind $kind, bool $onlyPicture): ?array
+    private function read(string $contents, string $mimeType, bool $onlyPicture): ?array
     {
-        $size = match ($kind) {
-            PrivateFileKind::Jpeg => $this->jpeg($contents, $onlyPicture),
-            PrivateFileKind::Png => $this->png($contents, $onlyPicture),
-            PrivateFileKind::Webp => $this->webp($contents, $onlyPicture),
+        $size = match ($mimeType) {
+            'image/jpeg' => $this->jpeg($contents, $onlyPicture),
+            'image/png' => $this->png($contents, $onlyPicture),
+            'image/webp' => $this->webp($contents, $onlyPicture),
             default => null,
         };
 
@@ -122,7 +122,7 @@ final readonly class PrivateImageStructure
 
         $declared = @getimagesizefromstring($contents);
 
-        return $declared !== false && $declared['mime'] === $kind->mimeType() && [$declared[0], $declared[1]] === $size ? $size : null;
+        return $declared !== false && $declared['mime'] === $mimeType && [$declared[0], $declared[1]] === $size ? $size : null;
     }
 
     /**

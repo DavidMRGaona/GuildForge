@@ -6,8 +6,11 @@ namespace App\Infrastructure\Services;
 
 use App\Application\DTOs\ImageOptimizationSettingsDTO;
 use App\Application\Services\ImageOptimizationServiceInterface;
+use App\Domain\Media\Exceptions\UploadedImageRefusedException;
 use App\Infrastructure\Images\AnimatedImageDetector;
 use App\Infrastructure\Images\ImageMetadataStripper;
+use App\Infrastructure\Images\ReducedImageDecoder;
+use App\Infrastructure\Images\UploadedImageCleaner;
 use finfo;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
@@ -16,9 +19,9 @@ use Intervention\Image\Encoders\GifEncoder;
 use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\Encoders\PngEncoder;
 use Intervention\Image\Encoders\WebpEncoder;
-use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\DriverInterface;
 use Intervention\Image\Interfaces\EncoderInterface;
+use Intervention\Image\Interfaces\ImageInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -34,8 +37,10 @@ use Throwable;
  * - Removes EXIF (GPS included), IPTC and XMP from every JPEG, PNG and WebP, also when the
  *   optimization is off or skipped, keeping the colour profile and setting the picture upright
  *   first (core#962, ImageMetadataStripper)
- * - Graceful fallback on any error: an image that cannot be optimized is stored without its
- *   metadata, and one whose metadata cannot be removed is stored as uploaded, with a warning
+ * - An image that cannot be optimized is stored without its metadata; one that cannot be read, whose
+ *   metadata cannot be removed for sure or with too many pixels is refused, never stored as uploaded
+ *   (core#1096, UploadedImageCleaner)
+ * - Decodes a large JPEG already reduced (ReducedImageDecoder), so its pixels do not decide the memory
  * - Prefers Imagick driver, falls back to GD
  */
 final readonly class ImageOptimizationService implements ImageOptimizationServiceInterface
@@ -48,9 +53,11 @@ final readonly class ImageOptimizationService implements ImageOptimizationServic
         'image/gif',
     ];
 
-    private ImageManager $imageManager;
+    private ReducedImageDecoder $decoder;
 
     private ImageMetadataStripper $metadata;
+
+    private UploadedImageCleaner $cleaner;
 
     public function __construct(
         private LoggerInterface $logger,
@@ -59,9 +66,9 @@ final readonly class ImageOptimizationService implements ImageOptimizationServic
         ?ImageMetadataStripper $metadata = null,
     ) {
         $driver ??= $this->defaultDriver();
-        // The EXIF orientation is applied by the metadata stripper, the same way with every driver
-        $this->imageManager = new ImageManager($driver, autoOrientation: false);
+        $this->decoder = new ReducedImageDecoder($driver);
         $this->metadata = $metadata ?? new ImageMetadataStripper($driver, $animation);
+        $this->cleaner = new UploadedImageCleaner($driver, $this->metadata, $animation);
     }
 
     public function optimize(string $contents, ?string $mimeType = null, ?ImageOptimizationSettingsDTO $settings = null): string
@@ -71,20 +78,19 @@ final readonly class ImageOptimizationService implements ImageOptimizationServic
         // Auto-detect MIME type if not provided
         $mimeType ??= $this->detectMimeType($contents);
 
-        if ($mimeType !== null && $this->shouldOptimize($contents, $mimeType, $settings)) {
-            try {
-                return $this->metadata->cleanEncoded($this->processImage($contents, $mimeType, $settings), $contents);
-            } catch (Throwable $e) {
-                // The message only: the exception's arguments are never logged
-                $this->logger->warning('Image optimization failed, storing the image without optimizing it', [
-                    'error' => $e->getMessage(),
-                    'mime_type' => $mimeType,
-                    'size' => strlen($contents),
-                ]);
-            }
-        }
+        try {
+            return $this->stored($contents, $mimeType, $settings);
+        } catch (UploadedImageRefusedException $e) {
+            // Only the type, the size and classes: never its contents or a position
+            $this->logger->warning('An uploaded image was refused', [
+                'reason' => $e->reason->value,
+                'exception' => $e->cause,
+                'mime_type' => $mimeType,
+                'size' => strlen($contents),
+            ]);
 
-        return $this->withoutMetadata($contents, $mimeType);
+            throw $e;
+        }
     }
 
     public function isEnabled(): bool
@@ -111,21 +117,46 @@ final readonly class ImageOptimizationService implements ImageOptimizationServic
     }
 
     /**
-     * The image without EXIF, IPTC and XMP, or as uploaded when they cannot be removed. Only the
-     * type, the size and the exception class are logged: never its contents or a position.
+     * The image optimized, or only without its metadata when it is not optimized or that fails.
+     *
+     * @throws UploadedImageRefusedException
      */
-    private function withoutMetadata(string $contents, ?string $mimeType): string
+    private function stored(string $contents, ?string $mimeType, ImageOptimizationSettingsDTO $settings): string
+    {
+        $optimize = $mimeType !== null && $this->shouldOptimize($contents, $mimeType, $settings);
+        $this->cleaner->assertWithinLimits($contents, anyType: $optimize);
+
+        if ($optimize) {
+            try {
+                $optimized = $this->cleaner->onlyPicture($this->metadata->cleanEncoded($this->processImage($contents, $mimeType, $settings), $contents));
+
+                if ($optimized !== null) {
+                    return $optimized;
+                }
+            } catch (UploadedImageRefusedException $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                // The message only: the exception's arguments are never logged
+                $this->logger->warning('Image optimization failed, storing the image without optimizing it', [
+                    'error' => $e->getMessage(),
+                    'mime_type' => $mimeType,
+                    'size' => strlen($contents),
+                ]);
+            }
+        }
+
+        return $this->cleaner->clean($contents);
+    }
+
+    /**
+     * The decoded image. One of a type the site cleans that cannot be decoded holds no picture.
+     */
+    private function decoded(string $contents, ImageOptimizationSettingsDTO $settings): ImageInterface
     {
         try {
-            return $this->metadata->clean($contents);
+            return $this->decoder->decode($contents, max($settings->maxWidth, $settings->maxHeight));
         } catch (Throwable $e) {
-            $this->logger->warning('Image metadata could not be removed, storing the image as uploaded', [
-                'exception' => $e::class,
-                'mime_type' => $mimeType,
-                'size' => strlen($contents),
-            ]);
-
-            return $contents;
+            throw $this->cleaner->recognises($contents) ? UploadedImageRefusedException::unreadable($e::class) : $e;
         }
     }
 
@@ -134,7 +165,7 @@ final readonly class ImageOptimizationService implements ImageOptimizationServic
      */
     private function processImage(string $contents, string $mimeType, ImageOptimizationSettingsDTO $settings): string
     {
-        $image = $this->metadata->upright($this->imageManager->decodeBinary($contents), $contents);
+        $image = $this->metadata->upright($this->decoded($contents, $settings), $contents);
 
         // Get original dimensions
         $originalWidth = $image->width();

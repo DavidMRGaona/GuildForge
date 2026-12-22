@@ -44,6 +44,8 @@ Hasta que lo elijas, no puedes usar las páginas de tu cuenta, pero sí ver la w
 
 Las fotos HEIC, AVIF, TIFF o BMP no se admiten, porque guardan datos como el lugar donde se hicieron. Desde un iPhone no notarás nada: el navegador las convierte a JPEG al subirlas. En otros móviles o en un ordenador, si la web no admite la foto, guárdala antes como JPEG o PNG.
 
+Si la web dice que no ha podido leer la imagen, ábrela en tu dispositivo, guárdala de nuevo y vuelve a subirla. Si dice que tiene demasiada resolución, redúcela antes de subirla.
+
 Si la web tiene más secciones, tus ajustes pueden tener más pestañas. En el móvil están arriba y, en el ordenador, en la columna de la izquierda.
 
 > [!TIP]

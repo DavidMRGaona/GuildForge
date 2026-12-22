@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Integration\Infrastructure\Services;
 
 use App\Application\DTOs\ImageOptimizationSettingsDTO;
+use App\Domain\Media\Exceptions\UploadedImageRefusedException;
+use App\Domain\Media\UploadedImageRefusal;
 use App\Infrastructure\Services\ImageOptimizationService;
 use Closure;
 use GdImage;
@@ -181,12 +183,12 @@ final class ImageOptimizationMetadataTest extends TestCase
         }
     }
 
-    public function test_when_the_metadata_cannot_be_removed_the_original_is_stored_with_a_warning(): void
+    public function test_a_photo_whose_metadata_cannot_be_removed_is_refused_with_a_warning(): void
     {
         // The EXIF segment says it runs past the end of the file
         $broken = substr(MetadataImageFixtures::jpeg(), 0, 200);
 
-        $this->assertSame($broken, $this->service()->optimize($broken, 'image/jpeg'));
+        $this->assertRefused(UploadedImageRefusal::Unreadable, $broken);
 
         $this->assertCount(1, $this->logger->records);
         $this->assertSame('warning', $this->logger->records[0]['level']);
@@ -195,18 +197,67 @@ final class ImageOptimizationMetadataTest extends TestCase
         $this->assertStringNotContainsString(MetadataImageFixtures::CAMERA_MAKE, $logged);
     }
 
-    public function test_when_the_optimization_fails_the_photo_is_still_stored_without_metadata(): void
+    public function test_a_file_whose_picture_cannot_be_decoded_is_refused(): void
     {
-        // Readable for the metadata, not for the decoder: the picture data is garbage
-        $jpeg = MetadataImageFixtures::jpeg();
-        $scan = strpos($jpeg, "\xFF\xDA");
-        $this->assertIsInt($scan);
-        $garbled = substr($jpeg, 0, $scan)."\xFF\xDA\x00\x02".str_repeat("\x11", 60000)."\xFF\xD9";
+        // Every part is where it should be, but the picture inside is garbage
+        $png = MetadataImageFixtures::png(metadata: false);
+        $data = (int) strpos($png, 'IDAT') - 4;
+        $garbled = substr($png, 0, $data).MetadataImageFixtures::pngChunk('IDAT', str_repeat("\x11", 60000)).MetadataImageFixtures::pngChunk('IEND', '');
 
-        $result = $this->service()->optimize($garbled, 'image/jpeg', new ImageOptimizationSettingsDTO(minSizeBytes: 0));
+        $this->assertRefused(UploadedImageRefusal::Unreadable, $garbled, 'image/png');
+    }
 
+    public function test_a_turned_photo_decoded_smaller_is_upright_although_its_structure_cannot_be_followed(): void
+    {
+        // A segment of an impossible length: decoders skip it, the metadata reader stops there
+        $photo = MetadataImageFixtures::jpeg(orientation: 6, extra: "\xFF\xE5\x00\x01");
+
+        // Imagick only: GD has no way to tell the orientation of such a file
+        $result = $this->service(static fn (): DriverInterface => new ImagickDriver)->optimize($photo, 'image/jpeg', new ImageOptimizationSettingsDTO(maxWidth: 40, maxHeight: 40, minSizeBytes: 0));
+
+        $size = getimagesizefromstring($result);
+        $this->assertIsArray($size);
+        $this->assertSame([20, 40], [$size[0], $size[1]]);
         $this->assertNoMetadata($result);
+    }
+
+    public function test_an_image_with_too_many_pixels_is_refused_before_it_is_decoded(): void
+    {
+        $this->assertRefused(UploadedImageRefusal::TooManyPixels, MetadataImageFixtures::jpegClaiming(10000, 6500));
+    }
+
+    public function test_the_limit_holds_for_a_format_decoded_only_because_of_its_name(): void
+    {
+        // A BMP header claiming 26 megapixels, in a file named .jpg
+        $bmp = substr_replace(ImageFixtures::bmp(), pack('VV', 5200, 5000), 18, 8);
+
+        $this->assertRefused(UploadedImageRefusal::TooManyPixels, $bmp);
+    }
+
+    public function test_when_only_the_optimization_fails_the_photo_is_stored_without_metadata(): void
+    {
+        $result = $this->service()->optimize(
+            MetadataImageFixtures::jpeg(),
+            'image/jpeg',
+            // Nothing can be scaled to no size at all
+            new ImageOptimizationSettingsDTO(maxWidth: 0, maxHeight: 0, minSizeBytes: 0),
+        );
+
+        $this->assertSame(MetadataImageFixtures::jpeg(metadata: false), $result);
         $this->assertSame('Image optimization failed, storing the image without optimizing it', $this->logger->records[0]['message'] ?? null);
+    }
+
+    private function assertRefused(UploadedImageRefusal $reason, string $contents, string $mimeType = 'image/jpeg'): void
+    {
+        try {
+            $this->service()->optimize($contents, $mimeType, new ImageOptimizationSettingsDTO(minSizeBytes: 0));
+        } catch (UploadedImageRefusedException $e) {
+            $this->assertSame($reason, $e->reason);
+
+            return;
+        }
+
+        $this->fail('The image should have been refused.');
     }
 
     /**
