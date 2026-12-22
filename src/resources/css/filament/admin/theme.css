@@ -230,6 +230,10 @@
     outline-offset: 2px;
 }
 
+.dark .kb-prose a.kb-action:focus-visible {
+    outline-color: var(--primary-500);
+}
+
 @media (max-width: 639px) {
     .kb-prose a.kb-action {
         display: block;

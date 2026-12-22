@@ -20,8 +20,8 @@ final class PrimaryFillTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
-    private const string DEFAULT_COLOUR = '<style>:root{--panel-fill-bg:var(--primary-400);--panel-fill-text:var(--primary-950);--panel-fill-hover-bg:var(--primary-300);--panel-fill-hover-text:var(--primary-800);}'
-        .':root.dark{--panel-fill-bg:var(--primary-700);--panel-fill-text:#fff;--panel-fill-hover-bg:var(--primary-800);--panel-fill-hover-text:#fff;}</style>';
+    private const string DEFAULT_COLOUR = '<style>:root{--panel-fill-bg:oklch(0.757 0.125 67.951);--panel-fill-text:oklch(0.292 0.063 64.784);--panel-fill-hover-bg:oklch(0.859 0.075 71.188);--panel-fill-hover-text:oklch(0.46 0.106 59.789);}'
+        .':root.dark{--panel-fill-bg:oklch(0.54 0.126 58.888);--panel-fill-text:#fff;--panel-fill-hover-bg:oklch(0.46 0.106 59.789);--panel-fill-hover-text:#fff;}</style>';
 
     public function test_it_writes_the_shades_of_the_main_button_for_each_scheme(): void
     {
