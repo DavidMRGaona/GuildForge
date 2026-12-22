@@ -12,6 +12,9 @@ Puedes borrar tu cuenta cuando quieras, sin pedírselo a nadie. Primero se desac
 
 Si lo que quieres es recibir menos correos, no hace falta que te des de baja: elige cuáles recibes en **Ajustes de la cuenta → Avisos**.
 
+> [!IMPORTANT]
+> Esto cierra tu cuenta en la web. No es la baja de la asociación: si eres {{association_role}} y quieres dejar de serlo, escribe a la asociación.
+
 ## Darte de baja
 
 1. Pulsa tu nombre en la cabecera y elige **Ajustes de la cuenta**.

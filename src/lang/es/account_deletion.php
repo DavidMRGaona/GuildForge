@@ -16,6 +16,7 @@ return [
     'mail' => [
         'until' => 'Si cambias de idea, puedes cancelar la baja hasta el :when. Después borraremos tus datos y ya no podrás recuperar la cuenta.',
         'action' => 'Cancelar la baja',
+        'member' => 'Esto cierra tu cuenta en la web. No es la baja como socio: para eso, escribe a la asociación.',
         'self' => [
             'subject' => 'Has pedido la baja de tu cuenta en :site',
             'body' => 'Hemos desactivado tu cuenta de :site, como has pedido, y hemos cerrado todas tus sesiones.',

@@ -270,6 +270,14 @@ const inputClasses =
                 </div>
 
                 <template v-if="step === 'form' && preview">
+                    <p
+                        v-if="preview.associationMember"
+                        class="rounded-md bg-info-light p-3 text-sm text-base-primary"
+                        data-testid="account-deletion-member"
+                    >
+                        {{ t('auth.profile.deletion.dialog.member') }}
+                    </p>
+
                     <p class="text-sm text-base-secondary">
                         {{ t('auth.profile.deletion.dialog.published') }}
                     </p>

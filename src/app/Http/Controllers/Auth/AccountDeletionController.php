@@ -107,7 +107,7 @@ final class AccountDeletionController extends Controller
     }
 
     /**
-     * @return array{dueAt: string|null, retained: list<array{label: string, until: string|null, reason: string|null}>, inactiveModules: list<string>, undeclaredModules: list<string>}
+     * @return array{dueAt: string|null, retained: list<array{label: string, until: string|null, reason: string|null}>, inactiveModules: list<string>, undeclaredModules: list<string>, associationMember: bool}
      */
     private function describe(AccountDeletionPreviewDTO $preview): array
     {
@@ -121,6 +121,7 @@ final class AccountDeletionController extends Controller
             ], $preview->retainedByLaw),
             'inactiveModules' => $this->moduleLabels->of($preview->inactiveModules),
             'undeclaredModules' => $this->moduleLabels->of($preview->undeclaredModules),
+            'associationMember' => $preview->associationMember,
         ];
     }
 

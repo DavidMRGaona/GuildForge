@@ -20,6 +20,7 @@ const PREVIEW = {
     retained: [{ label: 'Libro de socios', until: '2033-01-15', reason: 'Lo pide la ley' }],
     inactiveModules: ['Encuestas'],
     undeclaredModules: ['Inventario'],
+    associationMember: true,
 };
 
 function answer(body: unknown, status = 200): Response {
@@ -82,6 +83,9 @@ describe('AccountDeletionDialog', () => {
         expect(wrapper.get('[data-testid="account-deletion-modules"]').text()).toContain(
             'Encuestas'
         );
+        expect(wrapper.get('[data-testid="account-deletion-member"]').text()).toBe(
+            'Esto cierra tu cuenta en la web. No es la baja como socio: para eso, escribe a la asociación.'
+        );
         const undeclared = wrapper
             .get('[data-testid="account-deletion-undeclared-modules"]')
             .text();
@@ -92,12 +96,19 @@ describe('AccountDeletionDialog', () => {
 
     it('leaves out what does not apply', async () => {
         fetchMock.mockResolvedValueOnce(
-            answer({ ...PREVIEW, retained: [], inactiveModules: [], undeclaredModules: [] })
+            answer({
+                ...PREVIEW,
+                retained: [],
+                inactiveModules: [],
+                undeclaredModules: [],
+                associationMember: false,
+            })
         );
 
         const wrapper = await openDialog();
 
         expect(wrapper.find('[data-testid="account-deletion-retained"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="account-deletion-member"]').exists()).toBe(false);
         expect(wrapper.find('[data-testid="account-deletion-modules"]').exists()).toBe(false);
         expect(wrapper.find('[data-testid="account-deletion-undeclared-modules"]').exists()).toBe(
             false

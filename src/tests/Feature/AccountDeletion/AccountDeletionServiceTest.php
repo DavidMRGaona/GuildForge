@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\AccountDeletion;
 
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
+use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
@@ -22,6 +23,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
 use App\Notifications\AccountDeletion\DeletionsBlockedNotification;
 use App\Notifications\AccountDeletion\ModulesToBeLeftOutNotification;
+use Closure;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +35,7 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
@@ -332,6 +335,51 @@ final class AccountDeletionServiceTest extends TestCase
         $this->expectExceptionObject(AccountDeletionRefusedException::because(AccountDeletionRefusal::LastAdministrator));
 
         $this->service()->request((string) $admin->id, AccountDeletionReason::Inactivity);
+    }
+
+    /**
+     * @param  Closure(self): UserModel  $account
+     */
+    #[DataProvider('accountsAndMembership')]
+    public function test_only_who_may_be_a_member_is_told_it_does_not_end_the_membership(Closure $account, bool $told): void
+    {
+        app()->setLocale('es');
+        Notification::fake();
+        $user = $account($this);
+
+        $this->assertSame($told, $this->service()->preview((string) $user->id)->associationMember);
+        $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+
+        $line = 'Esto cierra tu cuenta en la web. No es la baja como socio: para eso, escribe a la asociación.';
+        Notification::assertSentTo($user, AccountDeletionRequestedNotification::class, static fn (AccountDeletionRequestedNotification $mail): bool => in_array($line, array_map(strval(...), $mail->toMail($user)->introLines), true) === $told);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(self): UserModel, bool}>
+     */
+    public static function accountsAndMembership(): iterable
+    {
+        $member = static function (): UserModel {
+            $user = UserModel::factory()->create();
+            $user->roles()->attach(RoleModel::query()->firstOrCreate(['name' => 'socio'], ['display_name' => 'Socio'])->id);
+
+            return $user;
+        };
+
+        yield 'a member' => [$member, true];
+        yield 'not a member' => [static fn (): UserModel => UserModel::factory()->create(), false];
+        yield 'a check that fails' => [static function (self $test): UserModel {
+            $membership = Mockery::mock(AssociationMembershipServiceInterface::class);
+            $membership->shouldReceive('roleName')->andThrow(new RuntimeException('settings down'));
+            $test->app->instance(AssociationMembershipServiceInterface::class, $membership);
+
+            return UserModel::factory()->create();
+        }, true];
+        yield 'no usable role in the settings' => [static function (self $test): UserModel {
+            $test->app->make(SettingsServiceInterface::class)->set('association_member_role', 'admin');
+
+            return UserModel::factory()->create();
+        }, true];
     }
 
     public function test_the_preview_says_what_stays_and_changes_nothing(): void

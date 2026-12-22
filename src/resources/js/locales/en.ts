@@ -1158,6 +1158,7 @@ export default {
                         doneWithoutMail:
                             'We could not send you the mail with the link to keep your account. If you change your mind, write to the administration before {date}. That day we will erase your data.',
                     },
+                    member: 'This closes your account on the site. It does not end your membership of the association: for that, write to the association.',
                     published:
                         'What you published for everybody, such as articles, may stay on the site without your name.',
                     retained: 'We must keep this by law',

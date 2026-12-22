@@ -15,6 +15,8 @@ export interface AccountDeletionPreview {
     inactiveModules: string[];
     /** Running modules that do not say what they keep: some of their data may stay. */
     undeclaredModules: string[];
+    /** A member of the association, or it could not be told: this does not end the membership. */
+    associationMember: boolean;
 }
 
 export interface AccountDeletionResult {

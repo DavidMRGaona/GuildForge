@@ -21,5 +21,7 @@ final readonly class AccountDeletionPreviewDTO
         public array $retainedByLaw,
         public array $inactiveModules,
         public array $undeclaredModules,
+        /** A member of the association, or it could not be told: deleting the account does not end the membership */
+        public bool $associationMember,
     ) {}
 }

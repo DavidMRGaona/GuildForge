@@ -83,6 +83,7 @@ final class AccountDeletionControllerTest extends TestCase
             'retained' => [['label' => 'Libro de socios', 'until' => '2033-01-15', 'reason' => 'Lo pide la ley']],
             'inactiveModules' => ['Encuestas'],
             'undeclaredModules' => ['inventory'],
+            'associationMember' => false,
         ]);
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->assertNotSoftDeleted($user);

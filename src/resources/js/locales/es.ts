@@ -1159,6 +1159,7 @@ export default {
                         doneWithoutMail:
                             'No hemos podido enviarte el correo con el enlace para cancelar la baja. Si cambias de idea, escribe a la administración antes del {date}. Ese día borraremos tus datos.',
                     },
+                    member: 'Esto cierra tu cuenta en la web. No es la baja como socio: para eso, escribe a la asociación.',
                     published:
                         'Lo que hayas publicado para todo el mundo, como los artículos, puede seguir en la web sin tu nombre.',
                     retained: 'Esto lo tenemos que conservar por ley',

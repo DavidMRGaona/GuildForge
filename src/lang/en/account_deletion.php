@@ -16,6 +16,7 @@ return [
     'mail' => [
         'until' => 'If you change your mind, you can keep your account until :when. After that we will erase your data and the account cannot be recovered.',
         'action' => 'Keep my account',
+        'member' => 'This closes your account on the site. It does not end your membership of the association: for that, write to the association.',
         'self' => [
             'subject' => 'You asked to delete your account at :site',
             'body' => 'We have deactivated your account at :site, as you asked, and closed all your sessions.',

@@ -9,6 +9,7 @@ use App\Application\AccountDeletion\DTOs\AccountDeletionPreviewDTO;
 use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\AccountDeletion\DTOs\RequestedAccountDeletionDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
+use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
@@ -52,6 +53,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         private TimezoneServiceInterface $timezone,
         private ImpersonationContextInterface $impersonation,
         private MailTestServiceInterface $mail,
+        private AssociationMembershipServiceInterface $membership,
     ) {}
 
     public function preview(string $userId): AccountDeletionPreviewDTO
@@ -88,7 +90,13 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
             throw AccountDeletionRefusedException::because(AccountDeletionRefusal::PersonalDataUnavailable);
         }
 
-        return new AccountDeletionPreviewDTO($dueAt, $erasure->retainedByLaw(), $erasure->inactiveModules, $erasure->undeclaredModules);
+        return new AccountDeletionPreviewDTO(
+            $dueAt,
+            $erasure->retainedByLaw(),
+            $erasure->inactiveModules,
+            $erasure->undeclaredModules,
+            $this->mayBeAssociationMember($user),
+        );
     }
 
     public function request(string $userId, AccountDeletionReason $reason): RequestedAccountDeletionDTO
@@ -107,7 +115,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
                 // order, and one that fails would leave its owner without the link to come back
                 DB::afterCommit(function () use ($user, $preview, &$deletion, &$mailed): void {
                     if ($deletion instanceof AccountDeletionDTO) {
-                        $mailed = $this->announce($user, $deletion, new ModulesLeftOutDTO($preview->inactiveModules, $preview->undeclaredModules));
+                        $mailed = $this->announce($user, $deletion, $preview);
                     }
                 });
 
@@ -208,6 +216,25 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
     }
 
     /**
+     * Whether to say that deleting the account does not end the membership of the association. True when it
+     * cannot be told: said to somebody who is no member it is only too much, and left out it misleads one.
+     */
+    private function mayBeAssociationMember(UserModel $user): bool
+    {
+        try {
+            // Without a usable role in the settings nobody can be told to be one, nor not to be
+            return $this->membership->roleName() === null || $this->membership->isAssociationMember($user);
+        } catch (Throwable $exception) {
+            Log::warning('Whether an account being deleted is of an association member could not be checked.', [
+                'user_id' => (string) $user->id,
+                'exception' => $exception::class,
+            ]);
+
+            return true;
+        }
+    }
+
+    /**
      * Checked again under the locks: two clicks, or the panel, may have got here first.
      *
      * @throws AccountDeletionRefusedException
@@ -233,7 +260,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
      * The account is already deactivated: whatever fails here is logged and undoes nothing. Whether
      * its owner was mailed.
      */
-    private function announce(UserModel $user, AccountDeletionDTO $deletion, ModulesLeftOutDTO $modules): bool
+    private function announce(UserModel $user, AccountDeletionDTO $deletion, AccountDeletionPreviewDTO $preview): bool
     {
         Log::info('Account deletion requested', ['user_id' => $deletion->userId, 'reason' => $deletion->reason->value]);
         $mailed = true;
@@ -244,6 +271,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
                 $deletion->id,
                 $deletion->reason,
                 (string) $this->timezone->iso($deletion->dueAt),
+                $preview->associationMember,
             ));
 
             // Queued, but what the mail settings stop is dropped later without an error
@@ -262,6 +290,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         }
 
         // Accounts leaving for lack of use come in batches: the daily run tells of them together
+        $modules = new ModulesLeftOutDTO($preview->inactiveModules, $preview->undeclaredModules);
         if ($deletion->reason === AccountDeletionReason::OwnRequest && ! $modules->isEmpty()) {
             $this->tellOfModulesLeftOut($deletion, $modules);
         }
