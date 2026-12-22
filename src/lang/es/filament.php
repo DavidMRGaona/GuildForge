@@ -401,6 +401,8 @@ return [
             'test_email_sent' => 'Email de prueba enviado',
             'test_email_sent_body' => 'Email enviado en :time ms',
             'test_email_failed' => 'Error al enviar email de prueba',
+            'sending_disabled' => 'El envío de correos está desactivado. Actívalo en la pestaña General y guarda.',
+            'limit_reached' => 'Se ha alcanzado el límite de envío. Revísalo en la pestaña Límites y cuotas.',
         ],
         'smtp_presets' => [
             'custom' => 'Personalizado',

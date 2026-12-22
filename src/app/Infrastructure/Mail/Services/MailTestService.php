@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Infrastructure\Mail\Services;
 
 use App\Application\Mail\DTOs\Response\ConnectionTestResultDTO;
+use App\Application\Mail\Services\EmailQuotaServiceInterface;
+use App\Application\Mail\Services\MailConfigurationServiceInterface;
 use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Mail\TestMail;
@@ -62,6 +64,12 @@ final readonly class MailTestService implements MailTestServiceInterface
         $startTime = hrtime(true);
 
         try {
+            $stopped = $this->whyItWouldNotLeave();
+
+            if ($stopped !== null) {
+                return new ConnectionTestResultDTO(success: false, errorMessage: $stopped);
+            }
+
             $driver = (string) Config::get('mail.default', 'smtp');
             $timestamp = ($this->timezone ?? app(TimezoneServiceInterface::class))->format(now(), 'd/m/Y H:i:s');
 
@@ -78,6 +86,22 @@ final readonly class MailTestService implements MailTestServiceInterface
                 errorMessage: $e->getMessage(),
             );
         }
+    }
+
+    /**
+     * A mail the settings stop is dropped without an error, and the test would say it was sent.
+     */
+    private function whyItWouldNotLeave(): ?string
+    {
+        if (! app(MailConfigurationServiceInterface::class)->isMailEnabled()) {
+            return (string) __('filament.mail.notifications.sending_disabled');
+        }
+
+        if (! app(EmailQuotaServiceInterface::class)->canSendEmail()) {
+            return (string) __('filament.mail.notifications.limit_reached');
+        }
+
+        return null;
     }
 
     private function elapsedMs(int $startNs): int
