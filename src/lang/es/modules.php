@@ -190,6 +190,7 @@ return [
             'uninstall_cancel' => 'Cancelar',
             'delete_data_label' => 'Eliminar también los datos del módulo',
             'delete_data_help' => 'Si marcas esta opción, se eliminarán las tablas y datos creados por el módulo. Si no lo marcas, los datos se conservarán por si decides reinstalarlo en el futuro.',
+            'personal_data_warning' => 'Este módulo puede guardar datos personales. Si los conservas, quedarán fuera de las exportaciones y de los borrados de datos personales hasta que vuelvas a instalar y habilitar el módulo.',
         ],
         'empty' => [
             'title' => 'No hay módulos',

@@ -211,6 +211,52 @@ final class ModuleLoaderPersonalDataSourcesTest extends TestCase
     }
 
     /**
+     * Numbers and dates that are somebody's, and the ones that only look like it (core#1070).
+     */
+    public function test_numbers_and_dates_about_a_person_need_their_reason(): void
+    {
+        $this->bootAsOnASite(break: 'nothing');
+        $this->writeMigration("Schema::create('pdb_numbers', function (Blueprint \$table): void {});");
+        $needed = ['member_number', 'owner', 'owner_number', 'assigned_to', 'tel', 'home_tel', 'postal_code', 'postalcode', 'age', 'player_age', 'latitude', 'home_longitude', 'passport', 'passport_number'];
+        $harmless = ['page', 'pages', 'image_count', 'language', 'storage', 'percentage', 'average', 'min_age', 'max_age', 'minimum_age', 'age_limit', 'hotel', 'telemetry', 'number', 'member_count', 'reborn', 'downer', 'assigned_total'];
+        Schema::create('pdb_numbers', static function (Blueprint $table) use ($needed, $harmless): void {
+            $table->id();
+            $table->date('born_on');
+            foreach ([...$needed, ...$harmless] as $column) {
+                $table->integer($column);
+            }
+        });
+
+        $named = explode(', ', rtrim(trim(explode('reason: ', explode("\n", $this->refusal([]))[0])[1]), '.'));
+
+        $this->assertEqualsCanonicalizing(array_map(static fn (string $column): string => 'pdb_numbers.'.$column, ['born_on', ...$needed]), $named);
+    }
+
+    public function test_an_own_id_that_is_somebody_elses_needs_its_reason(): void
+    {
+        $this->bootAsOnASite(break: 'nothing');
+        $this->writeMigration("Schema::create('pdb_extras', function (Blueprint \$table): void {}); Schema::create('pdb_copies', function (Blueprint \$table): void {}); Schema::create('pdb_plain', function (Blueprint \$table): void {});");
+        // One row per account, with the account's id as its own
+        Schema::create('pdb_extras', static function (Blueprint $table): void {
+            $table->foreignUuid('id')->primary()->constrained('users');
+        });
+        // An `id` that does not identify the row is somebody's
+        Schema::create('pdb_copies', static function (Blueprint $table): void {
+            $table->uuid('id');
+            $table->unsignedInteger('position')->primary();
+        });
+        Schema::create('pdb_plain', static function (Blueprint $table): void {
+            $table->id();
+        });
+
+        $message = $this->refusal([]);
+
+        $this->assertStringContainsString('pdb_extras.id', $message);
+        $this->assertStringContainsString('pdb_copies.id', $message);
+        $this->assertStringNotContainsString('pdb_plain', $message);
+    }
+
+    /**
      * @return iterable<string, array{string, string}>
      */
     public static function migrationsThatCannotBeChecked(): iterable

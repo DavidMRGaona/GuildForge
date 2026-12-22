@@ -7,6 +7,7 @@ namespace App\Filament\Pages;
 use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleInstallerInterface;
 use App\Application\Modules\Services\ModuleManagerServiceInterface;
+use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Modules\Entities\Module;
@@ -38,6 +39,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Throwable;
 
 /**
  * @property Schema $form
@@ -358,6 +360,21 @@ final class ModulesPage extends Page implements HasForms
         $this->confirmingUninstall = null;
         $this->confirmDeleteData = false;
         $this->dispatch('close-modal', id: 'confirm-uninstall');
+    }
+
+    /**
+     * For the uninstall dialog: whether keeping the data may keep something about people, out of reach
+     * of exports and erasures from then on (core#1070). Said too when it cannot be told.
+     */
+    public function mayLeavePersonalData(?Module $module): bool
+    {
+        try {
+            return $module instanceof Module && app(UninstalledModulesInterface::class)->mayLeavePersonalData($module);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return true;
+        }
     }
 
     public function uninstallModule(ModuleManagerServiceInterface $moduleManager): void

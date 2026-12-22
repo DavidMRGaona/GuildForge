@@ -8,12 +8,14 @@ use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\DTOs\RejectedModuleDTO;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\InactiveModulesInterface;
+use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
 use App\Modules\ModuleLoader;
 
 /**
  * Installed modules (they ran their migrations) that are disabled or refused as incompatible
- * (core#1055). A module only discovered, never installed, has no tables and is left out.
+ * (core#1055), and the ones uninstalled that left data behind (core#1070). A module only discovered,
+ * never installed, has no tables and is left out, unless an earlier installation left some.
  */
 final readonly class InactiveModules implements InactiveModulesInterface
 {
@@ -21,6 +23,7 @@ final readonly class InactiveModules implements InactiveModulesInterface
         private ModuleRepositoryInterface $modules,
         private EnabledModulesResolverInterface $enabled,
         private ModuleLoader $loader,
+        private UninstalledModulesInterface $uninstalled,
     ) {}
 
     public function names(): array
@@ -34,8 +37,17 @@ final readonly class InactiveModules implements InactiveModulesInterface
         $inactive = [];
         $broken = [];
 
-        foreach ($this->modules->all()->all() as $module) {
+        // The modules first: one uninstalled in between is then in both lists, never in neither
+        $modules = $this->modules->all()->all();
+        $uninstalled = $this->uninstalled->labels();
+
+        foreach ($modules as $module) {
             $name = $module->name()->value;
+
+            // Installed again: its row says how it is, and it is never named twice
+            if ($module->isEnabled() || $module->installedAt() !== null) {
+                unset($uninstalled[$name]);
+            }
 
             if ($module->isEnabled() && ! in_array($name, $rejected, true)) {
                 if (! $this->loader->isLoaded($name)) {
@@ -46,9 +58,12 @@ final readonly class InactiveModules implements InactiveModulesInterface
             }
         }
 
+        $uninstalled = array_values($uninstalled);
+        $inactive = [...$inactive, ...$uninstalled];
         sort($inactive, SORT_STRING);
         sort($broken, SORT_STRING);
+        sort($uninstalled, SORT_STRING);
 
-        return new ModulesNotRunningDTO($inactive, $broken);
+        return new ModulesNotRunningDTO($inactive, $broken, $uninstalled);
     }
 }

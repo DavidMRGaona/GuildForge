@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament\Pages;
 
 use App\Application\Modules\Services\ModuleManagerServiceInterface;
+use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Domain\Modules\Events\ModuleUninstalled;
 use App\Filament\Pages\ModulesPage;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
@@ -13,6 +14,8 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
+use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 final class ModuleUninstallTest extends TestCase
@@ -218,6 +221,35 @@ final class ModuleUninstallTest extends TestCase
 
         Event::assertDispatched(ModuleUninstalled::class, fn ($event) => $event->moduleName === 'event-module'
             && $event->moduleVersion === '2.0.0');
+    }
+
+    public function test_the_dialog_says_what_keeping_the_data_means_for_personal_data(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        ModuleModel::factory()->disabled()->create(['name' => 'game-tables', 'installed_at' => now()]);
+        // Discovered, never turned on: it has nothing to leave behind
+        ModuleModel::factory()->disabled()->create(['name' => 'link-page', 'installed_at' => null]);
+        $warning = __('modules.filament.confirm.personal_data_warning');
+
+        Livewire::test(ModulesPage::class)
+            ->assertDontSee($warning)
+            ->call('confirmUninstall', 'game-tables')
+            ->assertSee($warning)
+            ->call('confirmUninstall', 'link-page')
+            ->assertDontSee($warning);
+    }
+
+    public function test_the_dialog_warns_when_it_cannot_tell(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        ModuleModel::factory()->disabled()->create(['name' => 'link-page', 'installed_at' => null]);
+        $unreadable = Mockery::mock(UninstalledModulesInterface::class);
+        $unreadable->shouldReceive('mayLeavePersonalData')->andThrow(new RuntimeException('unreadable'));
+        $this->app->instance(UninstalledModulesInterface::class, $unreadable);
+
+        Livewire::test(ModulesPage::class)
+            ->call('confirmUninstall', 'link-page')
+            ->assertSee(__('modules.filament.confirm.personal_data_warning'));
     }
 
     public function test_uninstall_without_confirming_module_is_noop(): void

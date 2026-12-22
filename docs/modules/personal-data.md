@@ -169,7 +169,13 @@ public function keepsNoPersonalData(): bool
 
 Offering sources and returning `true` is a contradiction, a `keepsNoPersonalData()` that throws tells nothing, and a source class somebody else registered already would be in no answer: all count as a broken source, and every call fails with the module's name.
 
-**Known limit: uninstalled modules.** A module uninstalled without deleting its data leaves tables the core no longer knows about. They are neither exported nor erased, and **no answer names them**. Delete the data when uninstalling a module that will not come back.
+**Uninstalled modules that left their data** (core#1070). A module uninstalled without deleting its data leaves tables nothing can read: they are neither exported nor erased until the module is installed and turned on again. They block nothing, and every answer names the module in `inactiveModules`, next to the ones that are not running, by the **name people read** (its `displayName`), kept in `uninstalled_modules` because the module is no longer there to be looked up. A consumer that turns module names into labels leaves a name it does not find as it comes; one that has to tell them apart asks `InactiveModulesInterface::read()`, whose `uninstalled` lists only these.
+
+- The note is written in the same transaction that deletes the module's row, and goes when the module is turned on again or is uninstalled deleting its data (also when it is put back only for that, without turning it on). A module on the site again but never turned on is still named: its old tables are nobody's yet.
+- No note is left when it is certain that nothing about people stays: the module was never installed, it says so with `keepsNoPersonalData()`, or it has no migrations, no settings saved in the panel and no source. The module is asked while its files are there, without registering or booting it. Whatever cannot be told (no provider, an incompatible module, a hook that throws, a contradiction) leaves the note.
+- The uninstall dialog says it before confirming. Delete the data when uninstalling a module that will not come back.
+
+**Known limit.** Modules uninstalled before core#1070, and those taken away by hand (their folder and their row deleted without the panel), left no note, so **no answer names them**.
 
 ## Testing
 
@@ -230,14 +236,15 @@ $this->assertModuleKeepsNoPersonalData('my-module', [
 
 It checks that the module says so, offers no source and is not named by the reader, and it reads the tables its migrations create. It **fails closed**: every column needs a written reason why it holds nothing about anybody, whatever it is called. Only these need none:
 
-- dates, flags and numbers, unless their name ends in `id`, `ids` or `by`, or sounds like a birth date, a phone, an IP or a document;
-- the table's own `id`;
+- dates, flags and numbers, unless their name ends in `id`, `ids` or `by`, or sounds like a birth date, an age (not the limits of an activity: `min_age`, `age_limit`), a phone, an IP, a document, a member number, an owner, somebody a thing is assigned to, a postal code or coordinates;
+- the table's own `id`, when it is its primary key and no foreign key to an account or somebody else's table;
 - foreign keys to another table of the module, or to a thing of the core (events, articles, galleries, photos, tags, hero slides, menu items, media files, modules, roles, permissions).
 
-What it cannot read needs a reason too, under the name the failure gives: a migration with raw SQL, a rename or a table without a literal name (its file name), a table that is not there or belongs to somebody else (the table), and a module with no migrations at all (`migrations`). A reason that matches nothing any more fails.
+What it cannot read needs a reason too, under the name the failure gives: a migration with raw SQL, a rename or a table without a literal name (its file name), a table that is not there or belongs to somebody else (the table), and a module with no migrations at all (`migrations`). The reason given for a whole migration has to cover everything in it, the tables it creates or renames included: their columns may not be checked one by one. A reason that matches nothing any more fails.
 
 **What it does not see**, to be reviewed by hand before returning `true`:
 
+- an own `id` the module fills with an account's, when no foreign key says so (one row per account);
 - the module's **settings** (`getSettingsSchema()`, its settings pages): accounts' ids or somebody's email, such as who receives a notice;
 - **data sent to an external service**: it counts as keeping it, even when the module has no table at all (a mailing provider, a chat, a spreadsheet);
 - what it writes into the core's tables, the cache, files or logs;
