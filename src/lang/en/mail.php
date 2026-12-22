@@ -89,4 +89,7 @@ return [
         'open' => 'View',
         'more' => '{1} And 1 more notice, the oldest, that does not fit in this digest.|[2,*] And :count more notices, the oldest, that do not fit in this digest.',
     ],
+    'failures' => [
+        'timed_out' => 'The mail service did not answer in time.',
+    ],
 ];

@@ -65,7 +65,7 @@ final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInt
             ->map(fn (EmailLogModel $model): EmailLog => $this->toDomain($model));
     }
 
-    public function updateStatusByMessageId(string $messageId, EmailStatus $status, array $recipients): void
+    public function updateStatusByMessageId(string $messageId, EmailStatus $status, array $recipients, ?string $errorMessage = null): void
     {
         $logs = EmailLogModel::query()->where('message_id', $messageId)->get(['id', 'recipient']);
         $named = array_map(mb_strtolower(...), $recipients);
@@ -76,8 +76,9 @@ final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInt
 
         EmailLogModel::query()
             ->whereKey($logs->modelKeys())
-            ->when($status === EmailStatus::Bounced, static fn (Builder $query): Builder => $query->where('status', '!=', EmailStatus::Complained))
-            ->update(['status' => $status->value]);
+            ->when($status !== EmailStatus::Complained, static fn (Builder $query): Builder => $query->where('status', '!=', EmailStatus::Complained))
+            ->when($status === EmailStatus::Failed, static fn (Builder $query): Builder => $query->where('status', '!=', EmailStatus::Bounced))
+            ->update(['status' => $status->value, ...($errorMessage === null ? [] : ['error_message' => $errorMessage])]);
     }
 
     private function toDomain(EmailLogModel $model): EmailLog

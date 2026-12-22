@@ -312,6 +312,7 @@ use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobTimedOut;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -325,6 +326,7 @@ use League\Flysystem\Filesystem;
 use Psr\Log\LoggerInterface;
 use Resend\Laravel\Events\EmailBounced;
 use Resend\Laravel\Events\EmailComplained;
+use Resend\Laravel\Events\EmailFailed;
 use Resend\Laravel\Events\EmailSuppressed;
 
 class AppServiceProvider extends ServiceProvider
@@ -821,10 +823,11 @@ class AppServiceProvider extends ServiceProvider
 
         // Those that could not be sent, once their job will not try again (core#1130)
         Event::listen(JobProcessing::class, fn (JobProcessing $event) => $this->app->make(FailedMails::class)->jobStarted($event->connectionName, $event->job));
-        Event::listen(JobAttempted::class, fn (JobAttempted $event) => $this->app->make(FailedMails::class)->jobEnded($event->job, $event->exception));
+        Event::listen(JobAttempted::class, fn (JobAttempted $event) => $this->app->make(FailedMails::class)->jobEnded($event->job));
+        Event::listen(JobTimedOut::class, fn (JobTimedOut $event) => $this->app->make(FailedMails::class)->jobTimedOut($event->job));
 
         // What Resend tells about a mail later, in the same log (core#1127)
-        Event::listen([EmailBounced::class, EmailComplained::class, EmailSuppressed::class], RecordResendNotice::class);
+        Event::listen([EmailBounced::class, EmailComplained::class, EmailFailed::class, EmailSuppressed::class], RecordResendNotice::class);
 
         // Email theme: site name, logo, colors and fonts for every mail view
         View::composer(['mail::*', 'emails.*'], static function (ViewContract $view): void {

@@ -232,7 +232,7 @@ Errors: `400 {"error": "Invalid payload"}` when the body has no `Type`; `403 {"e
 | Method | URL | Source | Purpose |
 |--------|-----|--------|---------|
 | `GET` | `/up` | Laravel health route (`bootstrap/app.php`, `health: '/up'`) | Health check for the deployment platform; outside the `web` group, so maintenance mode never answers it with 503 |
-| `POST` | `/resend/webhook` | `resend/resend-laravel` package (`resend.webhook`) | Resend notices: `email.bounced` and `email.suppressed` mark the `email_logs` rows with that `email_id` as `bounced`, `email.complained` as `complained`; any other answers `200` and changes nothing. `AcceptSignedResendNotices` takes only what is signed with the setting `mail_resend_webhook_secret`: `404` without a usable one, `403` with a wrong signature |
+| `POST` | `/resend/webhook` | `resend/resend-laravel` package (`resend.webhook`) | Resend notices: `email.bounced` and `email.suppressed` mark the `email_logs` rows with that `email_id` as `bounced`, `email.complained` as `complained`, `email.failed` as `failed` with its reason; any other answers `200` and changes nothing. `AcceptSignedResendNotices` takes only what is signed with the setting `mail_resend_webhook_secret`: `404` without a usable one, `403` with a wrong signature |
 | `GET`, `PUT` | `/storage/{path}` | Laravel local disk serving (`storage.local`, `storage.local.upload`) | Serves and receives files of the local disk |
 | `GET` | `/_inertia/devtools/entries`, `/_inertia/devtools/entries/{id}` | `inertiajs/inertia-laravel` devtools | Development tooling; registered when `INERTIA_DEVTOOLS_ENABLED` is on or, when unset, in the `local` environment |
 | various | `/admin/*` | Filament panel | Admin panel (pages, resources, module pages) |

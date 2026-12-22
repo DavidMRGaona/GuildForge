@@ -46,14 +46,14 @@ En **Límites y cuotas** puedes fijar un **Límite diario** y un **Límite mensu
 2. La tabla muestra cada correo con su **Destinatario**, su **Asunto**, su **Estado** y su **Fecha**.
 3. Filtra por **Estado** para ver los **Fallido** o los **Rebotado**. La columna **Error** dice qué pasó, si se sabe.
 
-Un correo sale como **Fallido** cuando el servicio de correo no lo acepta. Los que se envían en segundo plano se intentan varias veces: solo cuentan, y una vez, cuando ya no se va a intentar más.
+Un correo sale como **Fallido** cuando el servicio de correo no lo acepta, o cuando Resend avisa de que lo aceptó y luego no pudo enviarlo. Los que se envían en segundo plano se intentan varias veces: solo cuentan, y una vez, cuando ya no se va a intentar más.
 
 Un correo pasa a **Rebotado** o a **Queja** cuando Resend o Amazon SES avisan a la web de que no se pudo entregar o de que alguien lo marcó como no deseado. Hace falta tener configurados esos avisos en el proveedor (con Resend, como se explica abajo); con SMTP de otro proveedor, el correo se queda como **Enviado**. Los rebotados cuentan para los límites, porque el proveedor los cobra igual, y bajan la tasa de entrega.
 
 ### Activar los avisos de Resend
 
 1. En **Correo electrónico**, abre la pestaña **Resend**. Sale si es el driver elegido o el que usa el servidor. Debajo de **Clave de firma de los avisos** está la dirección que tienes que dar a Resend.
-2. En la página de webhooks de Resend, añade uno con esa dirección y elige los eventos `email.bounced`, `email.complained` y `email.suppressed`.
+2. En la página de webhooks de Resend, añade uno con esa dirección y elige los eventos `email.bounced`, `email.complained`, `email.suppressed` y `email.failed`.
 3. Copia la clave de firma que te da Resend (empieza por `whsec_`), pégala en **Clave de firma de los avisos** y pulsa **Guardar**.
 
 Solo cambian los correos enviados a partir de la versión de la web que lo permite: los anteriores se quedan como estaban.

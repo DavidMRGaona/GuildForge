@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Mail;
+
+use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Message;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use RuntimeException;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Tests\TestCase;
+
+/**
+ * Writing down a failed mail when the transactions it was sent in are undone (core#1130), with real ones:
+ * the transaction that usually wraps a test would hide what happens when the outermost one ends.
+ */
+final class FailedMailsAfterRollbackTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const string RECIPIENT = 'undone@example.com';
+
+    /** @var list<string|null> */
+    protected array $connectionsToTransact = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['mail.default' => 'down', 'mail.mailers.down' => ['transport' => 'down']]);
+        Mail::extend('down', static fn (): AbstractTransport => new class extends AbstractTransport
+        {
+            protected function doSend(SentMessage $message): void
+            {
+                throw new TransportException('Busy');
+            }
+
+            public function __toString(): string
+            {
+                return 'down';
+            }
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        EmailLogModel::query()->where('recipient', self::RECIPIENT)->delete();
+
+        parent::tearDown();
+    }
+
+    public function test_what_waited_for_the_undone_transaction_never_runs(): void
+    {
+        $ran = false;
+
+        $this->undone(function () use (&$ran): void {
+            DB::afterCommit(static function () use (&$ran): void {
+                $ran = true;
+            });
+            $this->send();
+        });
+
+        $this->assertFalse($ran);
+        $this->assertSame(1, $this->written());
+    }
+
+    public function test_it_is_kept_when_every_nested_transaction_is_undone(): void
+    {
+        $this->undone(fn () => DB::transaction($this->send(...)));
+
+        $this->assertSame(1, $this->written());
+    }
+
+    public function test_it_is_kept_when_only_the_inner_transaction_is_undone(): void
+    {
+        DB::transaction(function (): void {
+            $this->undone($this->send(...));
+        });
+
+        $this->assertSame(1, $this->written());
+    }
+
+    public function test_it_is_kept_when_the_inner_one_ends_well_and_the_outer_one_is_undone(): void
+    {
+        $this->undone(function (): never {
+            DB::transaction(fn () => rescue($this->send(...), report: false));
+
+            throw new RuntimeException('Something else');
+        });
+
+        $this->assertSame(1, $this->written());
+    }
+
+    private function undone(callable $work): void
+    {
+        try {
+            DB::transaction(static fn () => $work());
+            $this->fail('The failure was swallowed.');
+        } catch (TransportException|RuntimeException) {
+            // It goes on to whoever opened the transaction
+        }
+    }
+
+    private function send(): void
+    {
+        Mail::raw('Text', static fn (Message $message): Message => $message->to(self::RECIPIENT)->subject('Subject'));
+    }
+
+    private function written(): int
+    {
+        return EmailLogModel::query()->where('recipient', self::RECIPIENT)->count();
+    }
+}

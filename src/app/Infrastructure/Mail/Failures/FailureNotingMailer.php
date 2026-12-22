@@ -29,12 +29,16 @@ final class FailureNotingMailer extends Mailer
      */
     protected function sendSymfonyMessage(Email $message)
     {
+        $this->failures?->leaving($message, $this->name);
+
         try {
             return parent::sendSymfonyMessage($message);
         } catch (Throwable $exception) {
-            $this->failures?->note($message, $this->name, $exception);
+            $this->failures?->failed($exception);
 
             throw $exception;
+        } finally {
+            $this->failures?->left();
         }
     }
 }

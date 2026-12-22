@@ -7,13 +7,17 @@ namespace Tests\Feature\Mail;
 use App\Application\Mail\Services\MailStatisticsServiceInterface;
 use App\Domain\Mail\Enums\EmailStatus;
 use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
+use App\Infrastructure\Mail\Failures\FailedMails;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use Closure;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Mail\Message;
+use Illuminate\Queue\Worker;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
@@ -31,13 +35,22 @@ final class FailedMailsAreLoggedTest extends TestCase
 
     private ?Throwable $failure = null;
 
+    private bool $hangs = false;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         config(['mail.default' => 'flaky', 'mail.mailers.flaky' => ['transport' => 'flaky']]);
-        Mail::extend('flaky', fn (): AbstractTransport => new class(fn (): ?Throwable => $this->failure) extends AbstractTransport
+        Mail::extend('flaky', fn (): AbstractTransport => new class(function (): ?Throwable {
+            if ($this->hangs) {
+                sleep(5);
+            }
+
+            return $this->failure;
+        }) extends AbstractTransport
         {
+
             /**
              * @param  Closure(): ?Throwable  $failure
              */
@@ -127,6 +140,46 @@ final class FailedMailsAreLoggedTest extends TestCase
         $this->assertSame(1, DB::table('failed_jobs')->count());
     }
 
+    #[RequiresPhpExtension('pcntl')]
+    public function test_a_mail_the_service_never_answers_counts_when_its_job_runs_out_of_time(): void
+    {
+        $this->hangs = true;
+        $this->queueMail();
+
+        $this->workUntilOutOfTime();
+        $this->assertSame(0, EmailLogModel::query()->count());
+
+        $this->workUntilOutOfTime();
+
+        $log = EmailLogModel::query()->sole();
+        $this->assertSame(EmailStatus::Failed, $log->status);
+        $this->assertSame(__('mail.failures.timed_out'), $log->error_message);
+        $this->assertSame(1, DB::table('failed_jobs')->count());
+    }
+
+    public function test_a_job_whose_end_is_never_told_does_not_silence_the_next_ones(): void
+    {
+        $this->app->make(FailedMails::class)->jobStarted('database', $this->createStub(Job::class));
+        $this->queueMail();
+        $this->failure = new TransportException('Busy');
+
+        $this->work();
+        $this->work();
+        $this->work();
+
+        $this->assertSame(1, EmailLogModel::query()->count());
+    }
+
+    public function test_a_job_that_deletes_itself_and_then_fails_counts(): void
+    {
+        $this->failure = new TransportException('Busy');
+        SendsAfterDeletingItself::dispatch()->onConnection('database');
+
+        $this->work();
+
+        $this->assertSame(1, EmailLogModel::query()->count());
+    }
+
     public function test_a_failure_the_job_goes_on_after_counts_when_it_ends(): void
     {
         $this->failure = new TransportException('Busy');
@@ -194,6 +247,23 @@ final class FailedMailsAreLoggedTest extends TestCase
     private function work(): void
     {
         Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--tries' => 3, '--backoff' => 0, '--sleep' => 0]);
+    }
+
+    /**
+     * The worker that watches the clock is the one that stays; here it does not end the process.
+     */
+    private function workUntilOutOfTime(): void
+    {
+        $signals = [SIGTERM, SIGQUIT, SIGUSR2, SIGCONT, SIGALRM];
+        $before = array_map(pcntl_signal_get_handler(...), $signals);
+        Worker::$killOnTimeout = false;
+
+        try {
+            Artisan::call('queue:work', ['connection' => 'database', '--max-jobs' => 1, '--stop-when-empty' => true, '--timeout' => 1, '--tries' => 2, '--backoff' => 0, '--sleep' => 0]);
+        } finally {
+            Worker::$killOnTimeout = true;
+            array_map(pcntl_signal(...), $signals, $before);
+        }
     }
 
     private function sendFails(string ...$addresses): bool
