@@ -170,6 +170,10 @@ class EditUser extends EditRecord
             ->persistent()
             ->send();
 
+        // The erased data stays neither on the screen nor in the form
+        $this->getRecord()->refresh();
+        $this->fillForm();
+
         throw (new Halt)->rollBackDatabaseTransaction();
     }
 

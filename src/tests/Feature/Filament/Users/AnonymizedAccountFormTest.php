@@ -43,8 +43,12 @@ final class AnonymizedAccountFormTest extends TestCase
 
         $page->fillForm(['name' => 'Ana García', 'display_name' => 'Ana', 'email' => 'other@example.com'])
             ->call('save')
-            ->assertNotified(__('filament.users.notifications.anonymizedNotSaved'));
+            ->assertNotified(__('filament.users.notifications.anonymizedNotSaved'))
+            ->assertDontSee('Ana García')
+            ->assertDontSee('other@example.com');
 
+        $this->assertNotSame('Ana García', $page->get('data.name'));
+        $this->assertNotSame('other@example.com', $page->get('data.email'));
         $this->assertEquals($row, $this->row($user));
         Notification::assertNothingSent();
         Event::assertNotDispatched(UserProfileUpdated::class);
