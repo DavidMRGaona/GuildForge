@@ -201,17 +201,31 @@ trait PersonalDataSourceContractTests
         $this->assertErasesEverything($subject, $person);
     }
 
+    /**
+     * The second call, on another day, neither fails nor changes anything stored: a date it moves (until
+     * when something is kept, when it was erased) would start the wait again each time. Only `updated_at`
+     * may move, since a row may be saved again with what it already held. Its answer may be another one
+     * (core#1121): a source that keeps something without noting whose it was no longer finds it, and
+     * says erased(). It never starts keeping what the first call did not.
+     */
     public function test_personal_data_erasure_can_run_twice(): void
     {
         $person = PersonalDataPerson::make();
         $subject = $this->personalDataAccountSubject($person);
         $this->seedPersonalData($subject, $person);
-
         $first = $this->erasePersonalData($subject);
-        $second = $this->erasePersonalData($subject);
+        $this->assertErasureIsValid($first);
+        $once = $this->rowsOf($this->personalDataTables(), ['updated_at']);
 
-        $this->assertSame($first->outcome === PersonalDataErasureOutcome::RetainedByLaw, $second->outcome === PersonalDataErasureOutcome::RetainedByLaw);
+        $this->travel(1)->days();
+        $second = $this->erasePersonalData($subject);
         $this->assertErasureIsValid($second);
+
+        $this->assertSame($once, $this->rowsOf($this->personalDataTables(), ['updated_at']), 'A second eraseFor() must leave every row as the first one left it, dates included (only updated_at may move).');
+
+        if ($first->outcome !== PersonalDataErasureOutcome::RetainedByLaw) {
+            $this->assertNotSame(PersonalDataErasureOutcome::RetainedByLaw, $second->outcome, 'A second eraseFor() must not say it keeps what the first one did not.');
+        }
     }
 
     /**
@@ -305,7 +319,7 @@ trait PersonalDataSourceContractTests
 
         $this->assertNotNull($erasure->retainedUntil, 'RetainedByLaw needs the date until which it is kept.');
         $this->assertTrue($erasure->retainedUntil->isFuture(), 'RetainedByLaw is kept until a day still to come.');
-        $this->assertNotSame('', trim((string) $erasure->retentionReason), 'RetainedByLaw needs the reason the law gives.');
+        $this->assertNotSame('', trim((string) $erasure->retentionReason), 'RetainedByLaw needs the reason the person is told.');
     }
 
     /** As the core runs it: inside a transaction */
@@ -355,16 +369,17 @@ trait PersonalDataSourceContractTests
 
     /**
      * @param  list<string>  $tables
+     * @param  list<string>  $exceptColumns
      * @return array<string, list<string>>
      */
-    private function rowsOf(array $tables): array
+    private function rowsOf(array $tables, array $exceptColumns = []): array
     {
         $rows = [];
 
         foreach ($tables as $table) {
             $rows[$table] = array_map(static fn (object $row): string => serialize(array_map(
                 static fn (mixed $value): mixed => is_resource($value) ? stream_get_contents($value) : $value,
-                (array) $row,
+                array_diff_key((array) $row, array_flip($exceptColumns)),
             )), array_values(DB::table($table)->get()->all()));
             sort($rows[$table]);
         }

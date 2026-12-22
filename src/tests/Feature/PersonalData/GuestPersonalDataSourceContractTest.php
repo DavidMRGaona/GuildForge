@@ -9,13 +9,16 @@ use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
+use App\Domain\PersonalData\PersonalDataErasureOutcome;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceContractTests;
@@ -32,6 +35,9 @@ final class GuestPersonalDataSourceContractTest extends TestCase
 
     private bool $normalises = false;
 
+    /** @var (Closure(Builder): PersonalDataErasureDTO)|null what the source does instead of deleting the rows */
+    private ?Closure $erase = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -41,6 +47,9 @@ final class GuestPersonalDataSourceContractTest extends TestCase
             $table->string('user_id')->nullable();
             $table->string('name')->nullable();
             $table->string('email')->nullable();
+            $table->date('kept_until')->nullable();
+            $table->timestamp('anonymized_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
         });
 
         $this->app->bind('guests-personal-data-source', fn (): PersonalDataSourceInterface => $this->personalDataSource());
@@ -73,6 +82,95 @@ final class GuestPersonalDataSourceContractTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    /**
+     * core#1121: what is retained loses its link to the person, so the second time nothing is found.
+     */
+    public function test_a_second_erasure_may_answer_erased_for_what_it_no_longer_recognises(): void
+    {
+        $answers = [];
+        $this->erase = static function (Builder $rows) use (&$answers): PersonalDataErasureDTO {
+            $erasure = $rows->update(['user_id' => null, 'email' => null]) > 0
+                ? PersonalDataErasureDTO::retainedByLaw(now()->addYear(), 'Consta en el acta de la junta.')
+                : PersonalDataErasureDTO::erased();
+            $answers[] = $erasure->outcome;
+
+            return $erasure;
+        };
+
+        $this->test_personal_data_erasure_can_run_twice();
+
+        $this->assertSame([PersonalDataErasureOutcome::RetainedByLaw, PersonalDataErasureOutcome::Erased], $answers);
+        $this->assertSame(1, DB::table('personal_data_guests')->count(), 'What is retained stays.');
+    }
+
+    public function test_saving_again_what_a_row_already_held_is_no_change(): void
+    {
+        $this->erase = static function (Builder $rows): PersonalDataErasureDTO {
+            $rows->update(['name' => 'Anónimo', 'updated_at' => now()]);
+
+            return PersonalDataErasureDTO::anonymized();
+        };
+
+        $this->test_personal_data_erasure_can_run_twice();
+    }
+
+    public function test_a_second_erasure_never_starts_keeping_what_the_first_did_not(): void
+    {
+        $calls = 0;
+        $this->erase = static function () use (&$calls): PersonalDataErasureDTO {
+            return ++$calls === 1 ? PersonalDataErasureDTO::anonymized() : PersonalDataErasureDTO::retainedByLaw(now()->addYear(), 'Consta en el acta de la junta.');
+        };
+
+        try {
+            $this->test_personal_data_erasure_can_run_twice();
+        } catch (AssertionFailedError $failure) {
+            $this->assertStringContainsString('must not say it keeps', $failure->getMessage());
+
+            return;
+        }
+
+        $this->fail('A second answer that keeps more than the first must not pass.');
+    }
+
+    /**
+     * @return iterable<string, array{Closure(Builder): mixed}>
+     */
+    public static function whatASecondErasureMustNotDo(): iterable
+    {
+        yield 'writing another value' => [static fn (Builder $rows): int => $rows->update(['name' => bin2hex(random_bytes(8))])];
+        yield 'deleting what the first one kept' => [static function (Builder $rows): void {
+            if ($rows->clone()->where('name', 'Anónimo')->delete() === 0) {
+                $rows->update(['name' => 'Anónimo']);
+            }
+        }];
+        yield 'starting the wait again' => [static fn (Builder $rows): int => $rows->update(['kept_until' => now()->addYears(6)])];
+        yield 'noting again when it was erased' => [static fn (Builder $rows): int => $rows->update(['name' => 'Anónimo', 'anonymized_at' => now()])];
+        yield 'adding a row each time' => [static fn (): bool => DB::table('personal_data_guests')->insert(['name' => 'Borrado'])];
+    }
+
+    /**
+     * @param  Closure(Builder): mixed  $write
+     */
+    #[DataProvider('whatASecondErasureMustNotDo')]
+    public function test_a_second_erasure_that_changes_something_is_refused(Closure $write): void
+    {
+        $this->erase = static function (Builder $rows) use ($write): PersonalDataErasureDTO {
+            $write($rows);
+
+            return PersonalDataErasureDTO::anonymized();
+        };
+
+        try {
+            $this->test_personal_data_erasure_can_run_twice();
+        } catch (AssertionFailedError $failure) {
+            $this->assertStringContainsString('second eraseFor()', $failure->getMessage());
+
+            return;
+        }
+
+        $this->fail('A second erasure that writes something must not pass.');
+    }
+
     protected function normalisesStoredEmails(): bool
     {
         return $this->normalises;
@@ -93,7 +191,11 @@ final class GuestPersonalDataSourceContractTest extends TestCase
 
                 return $names === [] ? PersonalDataExportDTO::nothing() : new PersonalDataExportDTO(['names' => $names], [new PersonalDataRecordDTO('Invitado', ['Nombre' => implode(', ', $names)])]);
             },
-            erase: static function (PersonalDataSubject $subject) use ($rows): PersonalDataErasureDTO {
+            erase: function (PersonalDataSubject $subject) use ($rows): PersonalDataErasureDTO {
+                if ($this->erase instanceof Closure) {
+                    return ($this->erase)($rows($subject));
+                }
+
                 $rows($subject)->delete();
 
                 return PersonalDataErasureDTO::erased();
