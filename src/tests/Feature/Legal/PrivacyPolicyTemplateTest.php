@@ -266,7 +266,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $this->assertStringContainsString('<h2>3. Contacto para protección de datos</h2>', $content);
         $this->assertStringContainsString('Para cualquier cuestión sobre sus datos personales puede escribir a {{email_dpo}}.', $content);
-        $this->assertStringContainsString('Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo y notificaciones del navegador). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.', $content);
+        $this->assertStringContainsString('Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo, envío del boletín y notificaciones del navegador). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.', $content);
         $this->assertStringContainsString('Tratamos sus datos solo cuando hay una base legal del artículo 6 del RGPD, que indicamos para cada uso. Si la base es su consentimiento, se lo pediremos antes y podrá retirarlo cuando quiera.', $content);
         $this->assertStringContainsString('Esto cierra su cuenta en la web. No es la baja como socio: para eso, escriba a la asociación.', $content);
         $this->assertStringContainsString('Proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD:', $content);
@@ -350,5 +350,30 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('hasta que retire su consentimiento, se oponga o pida que se retire la fotografía.', $content);
         $this->assertStringContainsString('hasta que la persona retire su consentimiento, se oponga o pida que se retire la fotografía.', $content);
         $this->assertStringContainsString('A partir de los 14 años, el propio menor puede dar su consentimiento.', $content);
+    }
+
+    #[Test]
+    public function recipients_name_the_browser_notification_service_apart_from_the_processors(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('<li>Si activa las notificaciones del navegador, el servicio de notificaciones que elige su navegador recibe un identificador del aviso, nunca su contenido.</li>', $content);
+        $this->assertStringContainsString('almacenamiento de imágenes y, si está suscrito, envío del boletín.</li>', $content);
+        $this->assertStringNotContainsString('almacenamiento de imágenes y notificaciones del navegador', $content);
+        $this->assertStringNotContainsString('No se cederán datos personales a terceros', $content);
+        $this->assertStringContainsString('<p>No se realizarán cesiones de datos salvo en los siguientes supuestos:</p>', $content);
+    }
+
+    #[Test]
+    public function the_missing_categories_and_their_mentions_in_the_uses_are_there(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('<li><strong>Datos de participación:</strong> inscripciones, mesas, torneos y reservas.</li>', $content);
+        $this->assertStringContainsString('<li><strong>Datos de acceso:</strong> contraseña (guardada cifrada) y, si lo activa, la configuración del doble factor.</li>', $content);
+        $this->assertStringContainsString('<li><strong>Anotaciones de la asociación:</strong> notas internas sobre su ficha de socio, sus inscripciones o sus reservas.</li>', $content);
+        $this->assertStringContainsString('las anotaciones internas que la asociación pueda hacer sobre su inscripción o su reserva', $content);
+        $this->assertStringContainsString('y las notas internas de la asociación sobre su ficha', $content);
+        $this->assertStringContainsString('Si lo activa, la configuración del doble factor.', $content);
     }
 }

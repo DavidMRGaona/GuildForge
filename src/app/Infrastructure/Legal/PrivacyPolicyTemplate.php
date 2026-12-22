@@ -57,7 +57,7 @@ Datos registrales: {{registro}}</p>
 
 <h3>Su cuenta en la web</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> su nombre, su nombre público, su correo electrónico y su contraseña (que guardamos cifrada), para que pueda crear la cuenta, entrar en {{dominio}} y usar sus servicios. Si quiere, también su foto, su biografía y su perfil público.</li>
+<li><strong>Datos y finalidad:</strong> su nombre, su nombre público, su correo electrónico y su contraseña (que guardamos cifrada), para que pueda crear la cuenta, entrar en {{dominio}} y usar sus servicios. Si lo activa, la configuración del doble factor. Si quiere, también su foto, su biografía y su perfil público.</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD). La foto, la biografía y el perfil público son opcionales y los publica usted con su consentimiento (art. 6.1.a).</li>
 <li><strong>Obligatorio:</strong> el nombre, el correo y la contraseña, sí. Sin ellos no podemos crear la cuenta.</li>
 <li><strong>Conservación:</strong> mientras la cuenta esté activa, con los plazos del apartado 7.</li>
@@ -65,7 +65,7 @@ Datos registrales: {{registro}}</p>
 
 <h3>Inscripciones y reservas</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar su plaza en eventos, mesas, torneos y reservas, y comunicarnos con usted sobre ellos. En algunas actividades puede hacerlo sin cuenta.</li>
+<li><strong>Datos y finalidad:</strong> los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar su plaza en eventos, mesas, torneos y reservas, y comunicarnos con usted sobre ellos, además de las anotaciones internas que la asociación pueda hacer sobre su inscripción o su reserva. En algunas actividades puede hacerlo sin cuenta.</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD).</li>
 <li><strong>Obligatorio:</strong> sí, los datos que marcamos como necesarios. Sin ellos no podemos tramitar su inscripción o su reserva.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
@@ -73,7 +73,7 @@ Datos registrales: {{registro}}</p>
 
 <h3>Socios</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> su ficha de socio (número de socio, nombre, apellidos, correo, teléfono, dirección, fecha de nacimiento, tipo de socio, fechas de alta y baja y cuotas), para gestionar su pertenencia a la asociación.</li>
+<li><strong>Datos y finalidad:</strong> su ficha de socio (número de socio, nombre, apellidos, correo, teléfono, dirección, fecha de nacimiento, tipo de socio, fechas de alta y baja y cuotas) y las notas internas de la asociación sobre su ficha, para gestionar su pertenencia a la asociación.</li>
 <li><strong>Base legal:</strong> ejecución de la relación asociativa (art. 6.1.b RGPD) y cumplimiento de obligaciones legales, como llevar la relación de socios (art. 6.1.c RGPD y art. 14 de la Ley Orgánica 1/2002).</li>
 <li><strong>Obligatorio:</strong> sí. Sin estos datos no podemos darle de alta como socio.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
@@ -152,6 +152,9 @@ Datos registrales: {{registro}}</p>
 <li><strong>Lo que usted escribe:</strong> mensajes, publicaciones y respuestas a encuestas.</li>
 <li><strong>Datos de imagen:</strong> fotografías de eventos y actividades, y su foto de perfil.</li>
 <li><strong>Datos de navegación:</strong> dirección IP, tipo de navegador y sesiones (véase nuestra política de cookies).</li>
+<li><strong>Datos de participación:</strong> inscripciones, mesas, torneos y reservas.</li>
+<li><strong>Datos de acceso:</strong> contraseña (guardada cifrada) y, si lo activa, la configuración del doble factor.</li>
+<li><strong>Anotaciones de la asociación:</strong> notas internas sobre su ficha de socio, sus inscripciones o sus reservas.</li>
 </ul>
 
 <h2>7. Plazo de conservación</h2>
@@ -168,14 +171,15 @@ Datos registrales: {{registro}}</p>
 </ul>
 
 <h2>8. Destinatarios de los datos</h2>
-<p>No se cederán datos personales a terceros, salvo obligación legal. No se realizarán cesiones de datos salvo en los siguientes supuestos:</p>
+<p>No se realizarán cesiones de datos salvo en los siguientes supuestos:</p>
 <ul>
 <li>Administraciones públicas cuando así lo exija la normativa vigente.</li>
-<li>Proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD: alojamiento y servidores, envío de correo y almacenamiento de imágenes.</li>
+<li>Proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD: alojamiento y servidores, envío de correo, almacenamiento de imágenes y, si está suscrito, envío del boletín.</li>
+<li>Si activa las notificaciones del navegador, el servicio de notificaciones que elige su navegador recibe un identificador del aviso, nunca su contenido.</li>
 </ul>
 
 <h2>9. Transferencias internacionales</h2>
-<p>Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo y notificaciones del navegador). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.</p>
+<p>Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo, envío del boletín y notificaciones del navegador). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.</p>
 
 <h2>10. Derechos del interesado</h2>
 <p>Como titular de sus datos personales, tiene derecho a:</p>
