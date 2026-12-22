@@ -298,3 +298,26 @@
 .fi-select-input .fi-dropdown-panel {
     z-index: 31;
 }
+
+/* Example texts and the dash of an empty cell (core#1100). Filament writes them in gray-400, and gray-500 in
+   the dark scheme, which stay at 2.5:1 to 3.1:1; one shade closer to the text they reach WCAG AA. Icons and
+   disabled fields keep Filament's colour */
+.fi ::placeholder,
+.fi .fi-select-input-placeholder,
+.fi .fi-fo-modal-table-select-placeholder,
+.fi .fi-fo-markdown-editor-placeholder,
+.fi .tiptap p.is-editor-empty:first-child::before,
+.fi .fi-ta-placeholder,
+.fi .fi-in-placeholder {
+    color: var(--gray-500);
+}
+
+.fi.dark ::placeholder,
+.fi.dark .fi-select-input-placeholder,
+.fi.dark .fi-fo-modal-table-select-placeholder,
+.fi.dark .fi-fo-markdown-editor-placeholder,
+.fi.dark .tiptap p.is-editor-empty:first-child::before,
+.fi.dark .fi-ta-placeholder,
+.fi.dark .fi-in-placeholder {
+    color: var(--gray-400);
+}

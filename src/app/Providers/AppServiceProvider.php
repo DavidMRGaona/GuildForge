@@ -125,6 +125,7 @@ use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSelects;
 use App\Filament\Support\PlainLabel;
 use App\Filament\Support\SentenceCase;
+use App\Filament\View\ReadableButtonComponent;
 use App\Infrastructure\Association\Fees\FeeScheduleReader;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
 use App\Infrastructure\Calendar\Export\AddToCalendarLinksFactory;
@@ -293,6 +294,7 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Facades\FilamentTimezone;
+use Filament\Support\View\Components\ButtonComponent;
 use Filament\Tables\Columns\ColorColumn;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
@@ -325,6 +327,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // Image fields name the formats the site can clean, never any image/* (core#968)
         $this->app->bind(FileUpload::class, CleanImageFileUpload::class);
+        // Filled buttons whose label reads whatever the site's colour (core#1100)
+        $this->app->bind(ButtonComponent::class, ReadableButtonComponent::class);
 
         // Domain Repository bindings
         $this->app->bind(ArticleRepositoryInterface::class, EloquentArticleRepository::class);
