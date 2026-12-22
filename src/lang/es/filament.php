@@ -346,7 +346,7 @@ return [
             'enabled' => 'Envío de correos activado',
             'enabled_help' => 'Si está desactivado, no se enviarán correos electrónicos desde la plataforma.',
             'driver' => 'Driver de correo',
-            'driver_help' => 'El servicio que envía los correos. «La del servidor» usa la configuración de la instalación, sin nada de esta pantalla.',
+            'driver_help' => 'El servicio que envía los correos. «La del servidor» usa el servicio y el remitente con los que se instaló la web.',
             'driver_server' => 'La del servidor (:driver)',
             'from_address' => 'Dirección del remitente',
             'from_address_help' => 'Dirección de correo que aparecerá como remitente. Vacía, se usan la dirección y el nombre del servidor.',

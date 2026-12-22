@@ -105,13 +105,15 @@ final readonly class MailConfigurationService implements MailConfigurationServic
 
     public function applyToRuntime(): void
     {
+        $server = $this->serverConfiguration();
+        // Read first: when it cannot be, what is in use stays as it is
+        $driver = (string) $this->settingsService->get('mail_driver');
+
         // Always over the server's: caching the configuration keeps it with the panel's choices applied,
         // and without this one taken back would go on until the next deployment (core#1129)
-        foreach ($this->serverConfiguration() as $key => $value) {
+        foreach ($server as $key => $value) {
             Config::set($key, $value);
         }
-
-        $driver = (string) $this->settingsService->get('mail_driver');
 
         if ($driver === '') {
             return;

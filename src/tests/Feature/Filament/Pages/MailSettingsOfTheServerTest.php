@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Filament\Pages;
 
+use App\Application\Mail\Services\MailConfigurationServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Filament\Pages\Settings\MailSettings;
 use App\Infrastructure\Mail\Providers\DynamicMailServiceProvider;
@@ -12,6 +13,7 @@ use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -122,6 +124,19 @@ final class MailSettingsOfTheServerTest extends TestCase
 
             return $offered !== [] && array_diff($offered, array_keys(config('mail.mailers'))) === [];
         });
+    }
+
+    public function test_settings_that_cannot_be_read_leave_what_is_in_use(): void
+    {
+        $this->page()->fillForm(['mail_driver' => 'smtp', 'mail_smtp_host' => 'smtp.example.com'])->call('save')->assertHasNoFormErrors();
+        $this->startRequest();
+        $this->mock(SettingsServiceInterface::class)->shouldReceive('get')->andThrow(new RuntimeException('Unavailable'));
+        $this->app->forgetInstance(MailConfigurationServiceInterface::class);
+
+        (new DynamicMailServiceProvider($this->app))->boot();
+
+        $this->assertSame('smtp', config('mail.default'));
+        $this->assertSame('smtp.example.com', config('mail.mailers.smtp.host'));
     }
 
     public function test_smtp_needs_its_server(): void

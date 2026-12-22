@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages\Settings;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Mail\Services\MailConfigurationServiceInterface;
 use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
@@ -115,7 +116,10 @@ final class MailSettings extends Page implements HasForms
         $this->saveSettings($settingsService, $formData);
 
         // Apply changes to runtime config immediately
-        $this->mail()->applyToRuntime();
+        // Never while impersonating, when no mail may leave: it would bring the server's mailer back
+        if (! app(ImpersonationContextInterface::class)->isActive()) {
+            $this->mail()->applyToRuntime();
+        }
 
         Notification::make()
             ->title(__('filament.mail.saved'))
