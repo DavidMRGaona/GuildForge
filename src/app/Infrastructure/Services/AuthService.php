@@ -29,9 +29,12 @@ use App\Domain\Profiles\PublicName;
 use App\Domain\Repositories\UserRepositoryInterface;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Images\AvatarPath;
+use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountRowLock;
 use App\Notifications\VerifyPendingEmailNotification;
 use App\Notifications\WelcomeNotification;
+use Closure;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -55,6 +58,7 @@ final readonly class AuthService implements AuthServiceInterface
         private TwoFactorStatusReaderInterface $twoFactor,
         private UsagePublisherInterface $usage,
         private VerificationLinkLimiterInterface $verificationLinks,
+        private ProfilePictureReleaser $pictures,
         private AvatarPath $avatarPaths = new AvatarPath,
     ) {}
 
@@ -202,18 +206,20 @@ final readonly class AuthService implements AuthServiceInterface
 
     public function updateProfile(string $userId, UpdateUserDTO $dto): UserResponseDTO
     {
-        $userModel = $this->getUserModelOrFail($userId);
+        $requestsNewEmail = false;
 
-        // The current email cancels a pending change; the pending one keeps it without a new link
-        $requestsNewEmail = $dto->email !== $userModel->email && $dto->email !== $userModel->pending_email;
-        $pendingEmail = $dto->email === $userModel->email ? null : $dto->email;
+        $userModel = $this->savingPicture($userId, $dto->avatarPublicId, static function (UserModel $userModel) use ($dto, &$requestsNewEmail): void {
+            // The current email cancels a pending change; the pending one keeps it without a new link
+            $requestsNewEmail = $dto->email !== $userModel->email && $dto->email !== $userModel->pending_email;
+            $pendingEmail = $dto->email === $userModel->email ? null : $dto->email;
 
-        $userModel->update([
-            'name' => $dto->name,
-            'display_name' => $dto->displayName,
-            'pending_email' => $pendingEmail,
-            'avatar_public_id' => $dto->avatarPublicId ?? $userModel->avatar_public_id,
-        ]);
+            $userModel->update([
+                'name' => $dto->name,
+                'display_name' => $dto->displayName,
+                'pending_email' => $pendingEmail,
+                'avatar_public_id' => $dto->avatarPublicId ?? $userModel->avatar_public_id,
+            ]);
+        });
 
         if ($requestsNewEmail) {
             $userModel->notify(new VerifyPendingEmailNotification($dto->email));
@@ -256,10 +262,10 @@ final readonly class AuthService implements AuthServiceInterface
 
     public function updateAvatar(string $userId, string $avatarPublicId): UserResponseDTO
     {
-        $userModel = $this->getUserModelOrFail($userId);
-
-        // The model lets go of the replaced picture once it is saved (DeletesCloudinaryImages)
-        $userModel->update(['avatar_public_id' => $avatarPublicId]);
+        $userModel = $this->savingPicture($userId, $avatarPublicId, static function (UserModel $userModel) use ($avatarPublicId): void {
+            // The model lets go of the replaced picture once it is saved (DeletesCloudinaryImages)
+            $userModel->update(['avatar_public_id' => $avatarPublicId]);
+        });
 
         Event::dispatch(new UserProfileUpdated((string) $userModel->id));
 
@@ -346,6 +352,35 @@ final readonly class AuthService implements AuthServiceInterface
         $userModel = $this->userModelQuery->findModelById(UserId::fromString($userId));
 
         return $userModel instanceof UserModel && $userModel->hasVerifiedEmail();
+    }
+
+    /**
+     * Saves an account whose new picture, if any, is already stored (core#1095). Its row is held before it is
+     * read: of two uploads at once, the second one replaces the picture of the first, and an account
+     * anonymized meanwhile counts as gone and gets nothing back. Not saved, the new picture goes.
+     *
+     * @param  Closure(UserModel): void  $save
+     */
+    private function savingPicture(string $userId, ?string $newPicture, Closure $save): UserModel
+    {
+        try {
+            return DB::transaction(function () use ($userId, $save): UserModel {
+                AccountRowLock::hold($userId);
+                $userModel = $this->getUserModelOrFail($userId);
+
+                if ($userModel->anonymized_at !== null) {
+                    throw UserNotFoundException::withId($userId);
+                }
+
+                $save($userModel);
+
+                return $userModel;
+            });
+        } catch (Throwable $exception) {
+            $this->pictures->release((string) $newPicture);
+
+            throw $exception;
+        }
     }
 
     private function recordVerificationLink(string $userId): void

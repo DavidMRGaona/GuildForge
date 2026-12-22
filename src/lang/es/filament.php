@@ -557,6 +557,8 @@ return [
             'emailChangeRequestedBody' => 'El correo cambia cuando la persona pulse el enlace enviado a la nueva dirección. Hasta entonces conserva el actual.',
             'anonymizedNotSaved' => 'No se ha guardado nada',
             'anonymizedNotSavedBody' => 'Esta cuenta está anonimizada: sus datos se borraron y ya no se puede editar.',
+            'pictureNotSaved' => 'La imagen no se ha guardado',
+            'pictureNotSavedBody' => 'Vuelve a elegirla antes de guardar.',
         ],
         'sections' => [
             'roles' => 'Roles y permisos',

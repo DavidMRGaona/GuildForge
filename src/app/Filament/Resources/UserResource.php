@@ -25,6 +25,7 @@ use App\Filament\Resources\UserResource\RelationManagers\ImpersonationsAsTargetR
 use App\Filament\Resources\UserResource\RelationManagers\RoleAuditRelationManager;
 use App\Filament\Support\AnonymizationNotices;
 use App\Filament\Support\PanelNavigationGroup;
+use App\Filament\Support\UploadedProfilePictures;
 use App\Http\Rules\PublicNameIsFilled;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
 use App\Infrastructure\Authorization\Services\RoleHolderLimitGuard;
@@ -175,6 +176,7 @@ class UserResource extends BaseResource
                         // Named after the stored bytes; animated avatars are marked for animated delivery
                         $path = app(AvatarPath::class)->forUpload('avatars/'.now()->format('Y/m'), $optimizedContents);
 
+                        app(UploadedProfilePictures::class)->add($path);
                         Storage::disk('images')->put($path, $optimizedContents);
 
                         return $path;
