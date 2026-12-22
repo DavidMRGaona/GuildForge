@@ -21,16 +21,17 @@ final class AnonymizationNotices
 {
     /**
      * For the top of the confirmation dialog: the modules that would keep their data, or that they
-     * could not be read, and those that did not say what they keep (core#1083). Empty when
-     * every installed module runs and has said it.
+     * could not be read, the uninstalled ones that left data behind (core#1070) and those that did not
+     * say what they keep (core#1083). Empty when every installed module runs and has said it.
      *
      * @return list<Callout>
      */
     public static function beforeConfirming(): array
     {
         try {
-            $inactive = resolve(InactiveModulesInterface::class)->names();
-            $undeclared = array_values(array_diff(resolve(PersonalDataSourceRegistryInterface::class)->undeclaredModules(), $inactive));
+            $modules = resolve(InactiveModulesInterface::class)->read();
+            $inactive = array_values(array_diff($modules->inactive, $modules->uninstalled));
+            $undeclared = array_values(array_diff(resolve(PersonalDataSourceRegistryInterface::class)->undeclaredModules(), $modules->inactive));
         } catch (Throwable $exception) {
             report($exception);
 
@@ -46,6 +47,12 @@ final class AnonymizationNotices
         if ($inactive !== []) {
             $callouts[] = Callout::make(__('filament.users.actions.anonymizeModal.inactiveModules', ['modules' => implode(', ', $inactive)]))
                 ->description(__('filament.users.actions.anonymizeModal.inactiveModulesHelp'))
+                ->warning();
+        }
+
+        if ($modules->uninstalled !== []) {
+            $callouts[] = Callout::make(__('filament.users.actions.anonymizeModal.uninstalledModules', ['modules' => implode(', ', $modules->uninstalled)]))
+                ->description(__('filament.users.actions.anonymizeModal.uninstalledModulesHelp'))
                 ->warning();
         }
 

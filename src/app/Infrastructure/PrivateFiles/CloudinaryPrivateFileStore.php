@@ -41,7 +41,9 @@ use Throwable;
  *
  * What is checked is what is sent, always from a temporary copy named without extension (core#1146):
  * Cloudinary's client sends the local file's name, and for a raw file Cloudinary adds its extension to the
- * id, or refuses the file (`.bin`, as Livewire names its uploads).
+ * id, or refuses the file (`.bin`, as Livewire names its uploads). Its library also logs on its own the local
+ * path it cannot open and what Cloudinary answers, so the copy's random name is all it can write.
+ * PrivateUploadCopies sees that the copy never outlives the upload (core#1148).
  *
  * The client is built on first use, like the media catalog's: without valid settings only these calls fail.
  */
@@ -69,6 +71,7 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
         private readonly HttpFactory $http,
         private readonly PrivateFileKindDetector $detector,
         private readonly PrivateImageCleaner $images,
+        private readonly PrivateUploadCopies $copies = new PrivateUploadCopies,
     ) {}
 
     public function store(string $localPath, string $folder, array $accepted, int $maxBytes): StoredPrivateFileDTO
@@ -85,7 +88,7 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
         $this->prefix(); // refused before the file is read
         $path = $this->newPath($folder);
         $this->checkedSize($localPath, $maxBytes); // refused before it is copied
-        $copy = $this->temporaryCopy($localPath);
+        $copy = $this->copies->create($localPath) ?? throw $this->unavailable('the temporary copy could not be written');
 
         try {
             $bytes = $this->checkedSize($copy, $maxBytes);
@@ -106,7 +109,7 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
 
             return $this->upload($copy, $path, $kind, $bytes);
         } finally {
-            @unlink($copy);
+            $this->copies->delete($copy);
         }
     }
 
@@ -237,27 +240,6 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
         }
 
         return $bytes;
-    }
-
-    /**
-     * The file in one of the store's own, readable by the site alone and named at random without extension.
-     * The caller deletes it.
-     */
-    private function temporaryCopy(string $localPath): string
-    {
-        $copy = @tempnam(sys_get_temp_dir(), 'private-upload-');
-
-        if ($copy === false) {
-            throw $this->unavailable('the temporary copy could not be written');
-        }
-
-        if (! @copy($localPath, $copy)) {
-            @unlink($copy);
-
-            throw $this->unavailable('the temporary copy could not be written');
-        }
-
-        return $copy;
     }
 
     /**

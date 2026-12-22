@@ -11,7 +11,7 @@ namespace App\Application\PersonalData\DTOs;
 final readonly class AnonymizationResultDTO
 {
     /**
-     * @param  list<string>  $inactiveModules  installed modules not running, which keep their data
+     * @param  list<string>  $inactiveModules  modules not running or uninstalled, which keep their data
      * @param  bool  $addressUnreadable  the stored verified address could not be read: what was kept
      *                                   under it, and not under the account's id, was not looked for
      * @param  list<string>  $undeclaredModules  running modules that did not say what they keep (core#1083)

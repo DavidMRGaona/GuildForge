@@ -22,7 +22,8 @@ final class FakePeriodActivitiesTest extends TestCase
             ->read('core.event', 'Eventos', [$this->event('1', '2026-05-16'), $this->event('2', '2027-01-01')])
             ->failed('game-tables.table', 'Partidas')
             ->unavailable('tournaments')
-            ->inactive('venue-bookings');
+            ->inactive('venue-bookings')
+            ->uninstalled('Torneos');
         $period = new ActivityPeriod(new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2027-01-01'));
 
         $result = $fake->activities($period);
@@ -33,6 +34,7 @@ final class FakePeriodActivitiesTest extends TestCase
         $this->assertSame(PeriodActivitiesOutcome::Failed, $result->outcomeOf('tournaments.tournament'));
         $this->assertSame(PeriodActivitiesOutcome::Missing, $result->outcomeOf('venue-bookings.workshop'));
         $this->assertSame(['venue-bookings'], $result->inactiveModules);
+        $this->assertSame(['Torneos'], $result->uninstalledModules);
         $this->assertFalse($result->isComplete());
     }
 
