@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,10 @@ final class FailedMailsAfterRollbackTest extends TestCase
         }
 
         parent::setUp();
+        // The one of the tests takes the first level for its own wrapping transaction, and there is none here
+        $transactions = new DatabaseTransactionsManager;
+        $this->app->instance('db.transactions', $transactions);
+        DB::connection()->setTransactionManager($transactions);
 
         config(['mail.default' => 'down', 'mail.mailers.down' => ['transport' => 'down']]);
         Mail::extend('down', static fn (): AbstractTransport => new class extends AbstractTransport
