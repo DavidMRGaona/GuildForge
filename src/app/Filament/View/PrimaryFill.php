@@ -28,20 +28,24 @@ final class PrimaryFill
         $palette = FilamentColor::getColor('primary') ?? Color::Amber;
         $map = ButtonComponent::make()->getColorMap($palette);
 
-        return '<style>:root{'.self::declarations($map, '').'}:root.dark{'.self::declarations($map, 'dark:').'}</style>';
+        return '<style>:root{'.self::declarations($palette, $map, '').'}:root.dark{'.self::declarations($palette, $map, 'dark:').'}</style>';
     }
 
     /**
+     * Written as colours, not as references to the shades: some of those move so that text reads with them
+     * (ReadablePrimaryShades), and these pairs were chosen with the palette as it is.
+     *
+     * @param  array<int, string>  $palette
      * @param  array<string, int>  $map
      */
-    private static function declarations(array $map, string $scheme): string
+    private static function declarations(array $palette, array $map, string $scheme): string
     {
         $css = '';
 
         foreach (self::VARIABLES as $key => $variable) {
             $shade = $map[$scheme.$key];
             // 0 is Filament's code for white
-            $css .= $variable.':'.($shade === 0 ? '#fff' : "var(--primary-{$shade})").';';
+            $css .= $variable.':'.($shade === 0 ? '#fff' : $palette[$shade]).';';
         }
 
         return $css;

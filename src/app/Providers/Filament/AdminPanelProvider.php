@@ -28,6 +28,7 @@ use App\Filament\Support\PanelGlobalSearchProvider;
 use App\Filament\Support\PanelNavigationGroups;
 use App\Filament\Support\PanelSidebarMode;
 use App\Filament\View\PrimaryFill;
+use App\Filament\View\ReadablePrimaryShades;
 use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\AuthenticatePanel;
 use App\Http\Middleware\EnsureSessionPassedTwoFactor;
@@ -163,6 +164,11 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::HEAD_END,
                 static fn (): string => PrimaryFill::style(),
             )
+            // The shades text and focus rings are written with, readable whatever the site's colour (core#1118)
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                static fn (): string => ReadablePrimaryShades::style(),
+            )
             // Module scripts, each only on the pages that ask for it (core#946)
             ->renderHook(
                 PanelsRenderHook::SCRIPTS_AFTER,
@@ -178,6 +184,9 @@ class AdminPanelProvider extends PanelProvider
                         /* Time picker input wrapper - focus ring with Filament primary color */
                         .time-picker-input-wrapper:focus-within {
                             box-shadow: 0 0 0 2px var(--primary-600);
+                        }
+                        .dark .time-picker-input-wrapper:focus-within {
+                            box-shadow: 0 0 0 2px var(--primary-500);
                         }
 
                         /* Time wheel picker - iOS style with infinite scroll */
