@@ -51,6 +51,7 @@ export default {
     events: {
         title: 'Eventos',
         subtitle: 'Jornadas, quedadas y actividades de la asociación',
+        dayRange: '{first}-{last} de {month}',
         views: {
             switch: 'Cambiar de vista',
             list: 'Ver en lista',

@@ -79,3 +79,18 @@ describe('useEvents().formatEventPrice', () => {
         expect(formatEventPriceIn('es', 5, null)).toBe('Precio socios: 5,00 €');
     });
 });
+
+describe('useEvents().formatDateRange', () => {
+    const range = (locale: Locale): string =>
+        formattedIn(locale, (events) =>
+            events.formatDateRange('2027-01-08T12:00:00Z', '2027-01-11T12:00:00Z')
+        );
+
+    it('joins several days of a month as Spanish does', () => {
+        expect(range('es')).toBe('8-11 de enero de 2027');
+    });
+
+    it('leaves the Spanish preposition out in English', () => {
+        expect(range('en')).toBe('8-11 January 2027');
+    });
+});
