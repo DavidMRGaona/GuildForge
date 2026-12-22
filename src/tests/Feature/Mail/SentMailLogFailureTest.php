@@ -29,13 +29,13 @@ final class SentMailLogFailureTest extends TestCase
     public function test_a_mail_that_cannot_be_written_down_counts_as_sent(): void
     {
         $this->failWith(static fn (): never => throw new RuntimeException('Unavailable'));
-        Log::spy();
+        $log = Log::spy();
 
         $this->send('person@example.com');
 
         $this->assertSame(1, $this->deliveries());
         // The address is personal data: it stays out of the log
-        Log::shouldHaveReceived('warning')->once()->withArgs(
+        $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context === ['exception' => RuntimeException::class] && ! str_contains($message, '@'),
         );
     }
