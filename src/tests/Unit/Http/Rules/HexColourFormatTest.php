@@ -13,7 +13,7 @@ use Tests\TestCase;
 final class HexColourFormatTest extends TestCase
 {
     #[DataProvider('values')]
-    public function test_it_takes_only_hash_and_three_or_six_digits(mixed $value, bool $valid): void
+    public function test_it_takes_only_colours_the_theme_can_read(mixed $value, bool $valid): void
     {
         $this->assertSame($valid, Validator::make(['colour' => $value], ['colour' => new HexColourFormat])->passes());
 
@@ -32,7 +32,7 @@ final class HexColourFormatTest extends TestCase
         yield 'lower case' => ['#d97706', true];
         yield 'three digits' => ['#F60', true];
         yield 'a name' => ['teal', false];
-        yield 'no hash' => ['D97706', false];
+        yield 'no hash' => ['D97706', true];
         yield 'four digits' => ['#F608', false];
         yield 'eight digits' => ['#D9770680', false];
         yield 'not hexadecimal' => ['#GGGGGG', false];

@@ -31,15 +31,25 @@ final class TagColourTest extends TestCase
         $this->assertSame(0, TagModel::query()->count());
     }
 
-    public function test_a_hexadecimal_colour_is_saved(): void
+    public function test_a_tag_needs_a_colour(): void
     {
         $this->actingAs(UserModel::factory()->admin()->create());
 
         Livewire::test(CreateTag::class)
-            ->fillForm(['name' => 'Rol', 'slug' => 'rol', 'color' => '#0F766E'])
+            ->fillForm(['name' => 'Rol', 'slug' => 'rol', 'color' => null])
+            ->call('create')
+            ->assertHasFormErrors(['color' => 'required']);
+    }
+
+    public function test_a_short_colour_is_saved_whole(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(CreateTag::class)
+            ->fillForm(['name' => 'Rol', 'slug' => 'rol', 'color' => '#f60'])
             ->call('create')
             ->assertHasNoFormErrors();
 
-        $this->assertSame('#0F766E', TagModel::query()->sole()->color);
+        $this->assertSame('#FF6600', TagModel::query()->sole()->color);
     }
 }
