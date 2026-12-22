@@ -104,15 +104,12 @@ final class MailSettings extends Page implements HasForms
 
     public function save(SettingsServiceInterface $settingsService): void
     {
-        $formData = $this->form->getState();
+        // The fields of the services not chosen are hidden and do not come: they keep what they had, or their
+        // default, so choosing one later never finds its encryption, its key or its secret gone
+        $formData = $this->form->getState() + $this->loadSettings($settingsService);
 
         if ($formData['mail_driver'] === self::SERVER_DRIVER) {
             $formData['mail_driver'] = '';
-        }
-
-        // Hidden with another driver, but Resend still tells about the mails already sent with it
-        if (! array_key_exists(ResendWebhookSecret::SETTING, $formData)) {
-            $formData[ResendWebhookSecret::SETTING] = $settingsService->getEncrypted(ResendWebhookSecret::SETTING, '');
         }
 
         $this->saveSettings($settingsService, $formData);

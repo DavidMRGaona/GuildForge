@@ -98,6 +98,23 @@ final class MailSettingsOfTheServerTest extends TestCase
         $this->assertNotSame('smtp.example.com', config('mail.mailers.smtp.host'));
     }
 
+    public function test_the_fields_of_the_services_not_chosen_keep_what_they_had(): void
+    {
+        // Never set up: still encrypted by default when it is chosen later
+        $this->page()->call('save')->assertHasNoFormErrors();
+        $this->page()->fillForm(['mail_driver' => 'smtp'])->assertFormSet(['mail_smtp_encryption' => 'tls', 'mail_smtp_port' => '587']);
+
+        $this->page()
+            ->fillForm(['mail_driver' => 'smtp', 'mail_smtp_host' => 'smtp.example.com', 'mail_smtp_password' => 'secret', 'mail_smtp_encryption' => 'ssl'])
+            ->call('save')->assertHasNoFormErrors();
+        $this->page()->fillForm(['mail_driver' => MailSettings::SERVER_DRIVER])->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame('ssl', $this->settings()->get('mail_smtp_encryption'));
+        $this->assertSame('secret', $this->settings()->getEncrypted('mail_smtp_password'));
+        $this->startRequest();
+        $this->assertSame('resend', config('mail.default'));
+    }
+
     public function test_every_service_offered_can_send(): void
     {
         $this->page()->assertFormFieldExists('mail_driver', static function (Select $field): bool {
