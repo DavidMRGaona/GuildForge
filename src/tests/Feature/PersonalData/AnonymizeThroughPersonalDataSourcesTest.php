@@ -174,6 +174,24 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         $this->assertNotNull($user->refresh()->anonymized_at);
     }
 
+    public function test_the_panel_names_before_and_after_the_modules_that_declared_nothing(): void
+    {
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('tournaments');
+        $user = $this->deactivatedAccountInThePanel();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->mountAction('anonymize')
+            ->assertMountedActionModalSee(__('filament.users.actions.anonymizeModal.undeclaredModules', ['modules' => 'tournaments']))
+            ->callMountedAction()
+            ->assertNotified(Notification::make()
+                ->title(__('filament.users.actions.anonymized'))
+                ->body(__('filament.users.actions.anonymizedWithUndeclaredModules', ['modules' => 'tournaments']))
+                ->warning()
+                ->persistent());
+
+        $this->assertNotNull($user->refresh()->anonymized_at);
+    }
+
     private function deactivatedAccountInThePanel(): UserModel
     {
         Filament::setCurrentPanel('admin');

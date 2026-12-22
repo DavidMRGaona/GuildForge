@@ -12,6 +12,8 @@ use App\Domain\PersonalData\PersonalDataErasureOutcome;
  * erased: otherwise nothing was kept in the database (all or nothing), and `$failedSources` names what
  * failed. `$inactiveModules` names the installed modules not running now: they still keep whatever
  * they had, until they run again and the erasure is repeated.
+ * `$undeclaredModules` names the running modules that offer no source and do not say they keep
+ * nothing about people (core#1083): they may keep data this answer does not cover.
  */
 final readonly class PersonalDataErasuresResultDTO
 {
@@ -19,21 +21,24 @@ final readonly class PersonalDataErasuresResultDTO
      * @param  list<PersonalDataSourceErasureDTO>  $erasures
      * @param  list<string>  $failedSources  source keys, or classes when no key could be read; `modules` when the installed modules could not be read
      * @param  list<string>  $inactiveModules  installed modules not running now, whose data was left out
+     * @param  list<string>  $undeclaredModules  running modules that did not say what they keep
      */
     private function __construct(
         public PersonalDataReadOutcome $outcome,
         public array $erasures,
         public array $failedSources,
         public array $inactiveModules,
+        public array $undeclaredModules,
     ) {}
 
     /**
      * @param  list<PersonalDataSourceErasureDTO>  $erasures
      * @param  list<string>  $inactiveModules  installed modules not running now: their data is not in the answer
+     * @param  list<string>  $undeclaredModules  running modules that did not say what they keep
      */
-    public static function read(array $erasures, array $inactiveModules = []): self
+    public static function read(array $erasures, array $inactiveModules = [], array $undeclaredModules = []): self
     {
-        return new self(PersonalDataReadOutcome::Read, $erasures, [], $inactiveModules);
+        return new self(PersonalDataReadOutcome::Read, $erasures, [], $inactiveModules, $undeclaredModules);
     }
 
     /**
@@ -41,7 +46,7 @@ final readonly class PersonalDataErasuresResultDTO
      */
     public static function failed(array $failedSources): self
     {
-        return new self(PersonalDataReadOutcome::Failed, [], array_values(array_unique($failedSources)), []);
+        return new self(PersonalDataReadOutcome::Failed, [], array_values(array_unique($failedSources)), [], []);
     }
 
     /**

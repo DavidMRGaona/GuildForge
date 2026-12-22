@@ -606,7 +606,15 @@ final class ModuleLoader
         $registry = $this->app->make(PersonalDataSourceRegistryInterface::class);
 
         try {
-            $registry->registerMany($provider->registerPersonalDataSources(), $moduleName);
+            $sources = $provider->registerPersonalDataSources();
+            $registry->registerMany($sources, $moduleName);
+            $keepsNone = $provider->keepsNoPersonalData();
+
+            if ($sources !== [] && $keepsNone) {
+                $registry->markUnreadable($moduleName, 'contradiction');
+            } elseif ($sources === [] && ! $keepsNone) {
+                $registry->markUndeclared($moduleName);
+            }
         } catch (Throwable) {
             // Warned by the registry; the module goes on, and every export and erasure fails
             $registry->markUnreadable($moduleName);

@@ -14,15 +14,20 @@ use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Modules\ModuleLoader;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Mockery;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\PersonalData\AssertsNoPersonalData;
 use Tests\TestCase;
 
 /** Booting a module registers its personal data sources under its name (core#1055) */
 final class ModuleLoaderPersonalDataSourcesTest extends TestCase
 {
+    use AssertsNoPersonalData;
     use LazilyRefreshDatabase;
 
     private string $modulesPath;
@@ -76,6 +81,8 @@ final class ModuleLoaderPersonalDataSourcesTest extends TestCase
         yield 'its provider throws while it registers' => ['register'];
         yield 'its personal data hook throws' => ['hook'];
         yield 'its provider class is missing' => ['missing'];
+        yield 'it offers sources and says it keeps nothing' => ['contradiction'];
+        yield 'it cannot say whether it keeps nothing' => ['declaration'];
     }
 
     #[DataProvider('waysToBreak')]
@@ -118,6 +125,131 @@ final class ModuleLoaderPersonalDataSourcesTest extends TestCase
         $this->assertSame([], $result->inactiveModules);
     }
 
+    public function test_a_running_module_without_sources_is_undeclared_until_it_says_it_keeps_nothing(): void
+    {
+        $reader = $this->bootAsOnASite(break: null);
+        $subject = PersonalDataSubject::forEmail('guest@example.org');
+
+        foreach ([$reader->describe(), $reader->exportFor($subject), $reader->eraseFor($subject)] as $result) {
+            $this->assertTrue($result->isRead(), 'Named, never blocking.');
+            $this->assertSame(['personal-data-boot'], $result->undeclaredModules);
+            $this->assertSame([], $result->inactiveModules);
+        }
+    }
+
+    public function test_a_module_that_says_it_keeps_nothing_is_not_named(): void
+    {
+        $result = $this->bootAsOnASite(break: 'nothing')->describe();
+
+        $this->assertTrue($result->isRead());
+        $this->assertSame([], $result->undeclaredModules);
+        $this->assertModuleKeepsNoPersonalData('personal-data-boot');
+    }
+
+    public function test_saying_nothing_is_kept_is_checked_against_the_tables(): void
+    {
+        $this->bootAsOnASite(break: 'nothing');
+        $this->writeMigration("Schema::create('pdb_things', function (Blueprint \$table): void {});");
+        Schema::create('pdb_things', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('title');
+            $table->foreignUuid('keeper')->constrained('users');
+            $table->uuid('closed_by');
+            $table->string('contact_email');
+            $table->string('name');
+        });
+
+        $message = $this->refusal([]);
+        foreach (['keeper', 'closed_by', 'contact_email', 'name'] as $column) {
+            $this->assertStringContainsString('pdb_things.'.$column, $message);
+        }
+        $this->assertStringNotContainsString('pdb_things.title', $message);
+
+        $reasons = [
+            'pdb_things.keeper' => 'Always the bot',
+            'pdb_things.closed_by' => 'Holds a rule, never an account',
+            'pdb_things.contact_email' => 'The association\'s own address',
+        ];
+        $this->assertStringContainsString('pdb_things.name', $this->refusal($reasons));
+        $this->assertStringContainsString('reason', $this->refusal([...$reasons, 'pdb_things.name' => ' ']));
+        $this->assertStringContainsString('pdb_things.gone', $this->refusal([...$reasons, 'pdb_things.name' => 'Name of a thing', 'pdb_things.gone' => 'Old']));
+
+        $this->assertModuleKeepsNoPersonalData('personal-data-boot', [...$reasons, 'pdb_things.name' => 'Name of a thing']);
+    }
+
+    public function test_tables_that_cannot_be_checked_are_refused(): void
+    {
+        $this->bootAsOnASite(break: 'nothing');
+
+        $this->writeMigration('Schema::create(self::TABLE, function (Blueprint $table): void {});');
+        $this->assertStringContainsString('literal', $this->refusal([]));
+
+        $this->writeMigration("Schema::create('pdb_never_migrated', function (Blueprint \$table): void {});");
+        $this->assertStringContainsString('pdb_never_migrated', $this->refusal([]));
+
+        $this->writeMigration("Schema::table('events', function (Blueprint \$table): void {});");
+        $this->assertStringContainsString('events', $this->refusal([]));
+        $this->assertModuleKeepsNoPersonalData('personal-data-boot', ['events' => 'Adds a colour']);
+    }
+
+    /**
+     * @param  array<string, string>  $exceptions
+     */
+    private function refusal(array $exceptions): string
+    {
+        try {
+            $this->assertModuleKeepsNoPersonalData('personal-data-boot', $exceptions);
+        } catch (AssertionFailedError $failure) {
+            return $failure->getMessage();
+        }
+
+        $this->fail('The assertion was expected to refuse the module.');
+    }
+
+    private function writeMigration(string $statement): void
+    {
+        $folder = $this->modulesPath.'/personal-data-boot/database/migrations';
+        File::ensureDirectoryExists($folder);
+        File::put($folder.'/2026_01_01_000001_things.php', "<?php\n\n".$statement."\n");
+    }
+
+    public function test_a_module_disabled_while_this_process_still_runs_it_is_named_once(): void
+    {
+        $reader = $this->bootAsOnASite(break: null);
+        ModuleModel::query()->where('name', 'personal-data-boot')->update(['status' => 'disabled']);
+
+        $result = $reader->describe();
+
+        $this->assertSame(['personal-data-boot'], $result->inactiveModules);
+        $this->assertSame([], $result->undeclaredModules);
+    }
+
+    private function bootAsOnASite(?string $break): PersonalDataReaderInterface
+    {
+        $this->writeModule(withSources: false, break: $break);
+        $resolver = Mockery::mock(EnabledModulesResolverInterface::class);
+        $resolver->shouldReceive('modules')->andReturn([$this->module()]);
+        $resolver->shouldReceive('rejected')->andReturn([]);
+        $this->app->instance(EnabledModulesResolverInterface::class, $resolver);
+        $this->app->forgetInstance(ModuleLoader::class);
+        $this->app->forgetScopedInstances();
+        $this->app->make(ModuleLoader::class)->boot();
+
+        return $this->app->make(PersonalDataReaderInterface::class);
+    }
+
+    private function declaration(string $body): string
+    {
+        return <<<PHP
+
+
+    public function keepsNoPersonalData(): bool
+    {
+        {$body}
+    }
+PHP;
+    }
+
     private function module(): Module
     {
         $module = $this->app->make(ModuleRepositoryInterface::class)->findByName(ModuleName::fromString('personal-data-boot'));
@@ -148,6 +280,9 @@ PHP : '';
     }
 PHP,
             'hook' => str_replace('return [ParticipantsPersonalDataSource::class];', "throw new \\RuntimeException('No sources today.');", $hook),
+            'contradiction' => $hook.$this->declaration('return true;'),
+            'nothing' => $this->declaration('return true;'),
+            'declaration' => $this->declaration("throw new \\RuntimeException('No answer today.');"),
             default => $hook,
         };
 

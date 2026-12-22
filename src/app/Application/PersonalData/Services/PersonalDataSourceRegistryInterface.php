@@ -30,10 +30,21 @@ interface PersonalDataSourceRegistryInterface
     public function registerMany(array $classes, ?string $module = null): void;
 
     /**
-     * The module could not say which sources it has (its hook threw): it is listed by name as
+     * What the module says about its personal data cannot be trusted: a hook threw (`hook`), or it
+     * offers sources and says it keeps nothing (`contradiction`). It is listed by name as
      * unavailable, never taken for a module without personal data.
      */
-    public function markUnreadable(string $module): void;
+    public function markUnreadable(string $module, string $reason = 'hook'): void;
+
+    /** The module runs, offers no source and does not say it keeps nothing about people (core#1083) */
+    public function markUndeclared(string $module): void;
+
+    /**
+     * Running modules that may keep personal data nobody can hand over or erase (core#1083).
+     *
+     * @return list<string> module names, sorted
+     */
+    public function undeclaredModules(): array;
 
     public function unregisterModule(string $module): void;
 

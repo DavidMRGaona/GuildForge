@@ -37,7 +37,8 @@ use Throwable;
  * say what to fix. Installed modules that are not running (disabled, or refused as incompatible) do
  * not block anything: every answer names them in `inactiveModules`, so none looks complete without
  * saying what was left out; if they cannot be read, every call fails. An enabled, compatible module
- * that did not load is broken, not inactive: every call fails and names it. Each source is built from the
+ * that did not load is broken, not inactive: every call fails and names it. A running module that
+ * offers no source and does not say it keeps nothing is named in `undeclaredModules`. Each source is built from the
  * container per call, so it never carries one request's state into another. Warnings name the source
  * and the reason, an exception only by its class, never the person. Bound scoped.
  */
@@ -109,7 +110,7 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
             $sources[] = new PersonalDataSourceDescriptionDTO($registration->key, $label, $registration->module, $categories);
         }
 
-        return $failed === [] ? PersonalDataDescriptionsResultDTO::read($sources, $modules->inactive) : PersonalDataDescriptionsResultDTO::failed($failed);
+        return $failed === [] ? PersonalDataDescriptionsResultDTO::read($sources, $modules->inactive, $this->undeclared($modules)) : PersonalDataDescriptionsResultDTO::failed($failed);
     }
 
     public function exportFor(PersonalDataSubject $subject): PersonalDataExportsResultDTO
@@ -138,7 +139,7 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
             }
         }
 
-        return $failed === [] ? PersonalDataExportsResultDTO::read($exports, $modules->inactive) : PersonalDataExportsResultDTO::failed($failed);
+        return $failed === [] ? PersonalDataExportsResultDTO::read($exports, $modules->inactive, $this->undeclared($modules)) : PersonalDataExportsResultDTO::failed($failed);
     }
 
     public function exportFrom(string $key, PersonalDataSubject $subject): PersonalDataSourceExportResultDTO
@@ -223,7 +224,7 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
 
         ksort($erasures, SORT_STRING);
 
-        return PersonalDataErasuresResultDTO::read(array_values($erasures), $modules->inactive);
+        return PersonalDataErasuresResultDTO::read(array_values($erasures), $modules->inactive, $this->undeclared($modules));
     }
 
     /**
@@ -238,6 +239,17 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
             ...$set->unavailable,
             ...($modules instanceof ModulesNotRunningDTO ? $modules->broken : [self::MODULES]),
         ]));
+    }
+
+    /**
+     * Running modules that did not say what they keep (core#1083). One turned off while this process
+     * still runs it is already named as inactive.
+     *
+     * @return list<string>
+     */
+    private function undeclared(ModulesNotRunningDTO $modules): array
+    {
+        return array_values(array_diff($this->registry->undeclaredModules(), $modules->inactive));
     }
 
     /**
