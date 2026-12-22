@@ -201,17 +201,25 @@ trait PersonalDataSourceContractTests
         $this->assertErasesEverything($subject, $person);
     }
 
+    /**
+     * The second call neither fails nor changes anything stored. Its answer may be another one
+     * (core#1121): a source that keeps something without noting whose it was no longer finds it, and
+     * says erased().
+     */
     public function test_personal_data_erasure_can_run_twice(): void
     {
         $person = PersonalDataPerson::make();
         $subject = $this->personalDataAccountSubject($person);
         $this->seedPersonalData($subject, $person);
 
-        $first = $this->erasePersonalData($subject);
-        $second = $this->erasePersonalData($subject);
+        // Both at the same moment: a row saved again with what it already held only moves its
+        // updated_at, which is no change, and must not depend on when the second goes by
+        $this->freezeTime();
+        $this->assertErasureIsValid($this->erasePersonalData($subject));
+        $once = $this->rowsOf($this->personalDataTables());
+        $this->assertErasureIsValid($this->erasePersonalData($subject));
 
-        $this->assertSame($first->outcome === PersonalDataErasureOutcome::RetainedByLaw, $second->outcome === PersonalDataErasureOutcome::RetainedByLaw);
-        $this->assertErasureIsValid($second);
+        $this->assertSame($once, $this->rowsOf($this->personalDataTables()), 'A second eraseFor() must leave every row as the first one left it.');
     }
 
     /**
@@ -305,7 +313,7 @@ trait PersonalDataSourceContractTests
 
         $this->assertNotNull($erasure->retainedUntil, 'RetainedByLaw needs the date until which it is kept.');
         $this->assertTrue($erasure->retainedUntil->isFuture(), 'RetainedByLaw is kept until a day still to come.');
-        $this->assertNotSame('', trim((string) $erasure->retentionReason), 'RetainedByLaw needs the reason the law gives.');
+        $this->assertNotSame('', trim((string) $erasure->retentionReason), 'RetainedByLaw needs the reason the person is told.');
     }
 
     /** As the core runs it: inside a transaction */
