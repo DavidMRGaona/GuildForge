@@ -162,6 +162,8 @@ use App\Infrastructure\Footer\SettingsFooterLayoutService;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
 use App\Infrastructure\Legal\LegalMailNoticeRegistry;
 use App\Infrastructure\Legal\LegalMailNoticeService;
+use App\Infrastructure\Mail\Failures\FailedMails;
+use App\Infrastructure\Mail\Failures\FailureNotingMailManager;
 use App\Infrastructure\Mail\Listeners\CheckQuotaBeforeSending;
 use App\Infrastructure\Mail\Listeners\LogSentEmail;
 use App\Infrastructure\Mail\Listeners\RecordResendNotice;
@@ -307,6 +309,9 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Mail\MailManager;
+use Illuminate\Queue\Events\JobAttempted;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -379,6 +384,11 @@ class AppServiceProvider extends ServiceProvider
         // bind: CloudinaryImageUrlBuilder reads the config when built
         $this->app->bind(MailLogoServiceInterface::class, MailLogoService::class);
         $this->app->bind(EmailLogRepositoryInterface::class, EloquentEmailLogRepository::class);
+        $this->app->singleton(FailedMails::class, fn (): FailedMails => new FailedMails(
+            fn (): EmailLogRepositoryInterface => $this->app->make(EmailLogRepositoryInterface::class),
+        ));
+        // Laravel says when a mail leaves, not when it cannot (core#1130)
+        $this->app->extend('mail.manager', fn (): MailManager => new FailureNotingMailManager($this->app));
         $this->app->singleton(EmailQuotaServiceInterface::class, EmailQuotaService::class);
         $this->app->singleton(MailStatisticsServiceInterface::class, MailStatisticsService::class);
         $this->app->singleton(SnsMessageValidatorInterface::class, SnsMessageValidator::class);
@@ -808,6 +818,10 @@ class AppServiceProvider extends ServiceProvider
 
         // Email logging: log every sent email to the database
         Event::listen(MessageSent::class, LogSentEmail::class);
+
+        // Those that could not be sent, once their job will not try again (core#1130)
+        Event::listen(JobProcessing::class, fn (JobProcessing $event) => $this->app->make(FailedMails::class)->jobStarted($event->connectionName, $event->job));
+        Event::listen(JobAttempted::class, fn (JobAttempted $event) => $this->app->make(FailedMails::class)->jobEnded($event->job, $event->exception));
 
         // What Resend tells about a mail later, in the same log (core#1127)
         Event::listen([EmailBounced::class, EmailComplained::class, EmailSuppressed::class], RecordResendNotice::class);
