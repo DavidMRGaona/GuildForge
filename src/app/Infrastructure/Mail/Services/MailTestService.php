@@ -64,7 +64,7 @@ final readonly class MailTestService implements MailTestServiceInterface
         $startTime = hrtime(true);
 
         try {
-            $stopped = $this->whyItWouldNotLeave();
+            $stopped = $this->whyMailWouldNotLeave();
 
             if ($stopped !== null) {
                 return new ConnectionTestResultDTO(success: false, errorMessage: $stopped);
@@ -88,10 +88,7 @@ final readonly class MailTestService implements MailTestServiceInterface
         }
     }
 
-    /**
-     * A mail the settings stop is dropped without an error, and the test would say it was sent.
-     */
-    private function whyItWouldNotLeave(): ?string
+    public function whyMailWouldNotLeave(): ?string
     {
         if (! app(MailConfigurationServiceInterface::class)->isMailEnabled()) {
             return (string) __('filament.mail.notifications.sending_disabled');
