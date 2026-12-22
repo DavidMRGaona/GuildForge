@@ -164,6 +164,20 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
 
     public function eraseFor(PersonalDataSubject $subject): PersonalDataErasuresResultDTO
     {
+        return $this->eraseInTransaction($subject, keep: true);
+    }
+
+    public function previewErasure(PersonalDataSubject $subject): PersonalDataErasuresResultDTO
+    {
+        return $this->eraseInTransaction($subject, keep: false);
+    }
+
+    /**
+     * The same erasure for both, so a preview never says something the erasure would not: only how
+     * its transaction ends differs. Rolling back drops what the sources left for the commit too.
+     */
+    private function eraseInTransaction(PersonalDataSubject $subject, bool $keep): PersonalDataErasuresResultDTO
+    {
         $set = $this->registry->resolve();
 
         $modules = $this->modulesNotRunning();
@@ -179,11 +193,22 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
         $erasures = [];
 
         try {
-            DB::transaction(function () use ($registrations, $subject, &$erasures): void {
+            DB::transaction(function () use ($registrations, $subject, $keep, &$erasures): void {
+                $userId = $subject->userId();
+                if ($userId !== null) {
+                    AccountRowLock::hold($userId);
+                }
+
                 foreach ($this->inErasureOrder($registrations) as $registration) {
                     $erasures[$registration->key] = $this->erase($registration, $subject);
                 }
+
+                if (! $keep) {
+                    throw new PersonalDataErasurePreviewed;
+                }
             });
+        } catch (PersonalDataErasurePreviewed) {
+            // Every source answered and nothing was kept
         } catch (PersonalDataSourceFailed $failure) {
             return PersonalDataErasuresResultDTO::failed([$failure->key]);
         } catch (Throwable $exception) {

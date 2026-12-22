@@ -20,6 +20,7 @@ use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountRowLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -64,7 +65,11 @@ final readonly class UserService implements UserServiceInterface
         $subject = $this->subjectOf($userModel, $userId);
         $addressUnreadable = $this->hasVerifiedAddress($userModel) && $subject->email() === null;
 
-        $inactiveModules = DB::transaction(fn (): array => $this->forgetAccount($userModel, $userId, $subject));
+        $inactiveModules = DB::transaction(function () use ($userModel, $userId, $subject): array {
+            AccountRowLock::hold($userId);
+
+            return $this->forgetAccount($userModel, $userId, $subject);
+        });
 
         $this->authService->invalidateCacheFor($userModel);
         $this->announceAnonymized((string) $userModel->id);
@@ -102,6 +107,8 @@ final readonly class UserService implements UserServiceInterface
         $addressUnreadable = $this->hasVerifiedAddress($userModel) && $subject->email() === null;
 
         $inactiveModules = DB::transaction(function () use ($dto, $userModel, $subject): array {
+            AccountRowLock::hold($dto->userId);
+
             // Before any transfer, which would hand them to somebody else: unpublished proposals
             // go, what was published stays (core#570)
             $this->proposals->deleteUnpublishedOf($dto->userId);
