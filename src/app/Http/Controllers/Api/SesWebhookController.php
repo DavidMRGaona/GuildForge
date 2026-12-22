@@ -56,7 +56,14 @@ final class SesWebhookController extends Controller
             return response()->json(['error' => 'Invalid payload'], 400);
         }
 
-        Http::timeout(5)->withoutRedirecting()->get($subscribeUrl);
+        $answer = Http::timeout(5)->withoutRedirecting()->get($subscribeUrl);
+
+        if (! $answer->successful()) {
+            Log::warning('SES SNS subscription could not be confirmed', ['topic' => $payload['TopicArn'] ?? 'unknown', 'status' => $answer->status()]);
+
+            return response()->json(['error' => 'Subscription not confirmed'], 502);
+        }
+
         Log::info('SES SNS subscription confirmed', ['topic' => $payload['TopicArn'] ?? 'unknown']);
 
         return response()->json(['status' => 'confirmed']);

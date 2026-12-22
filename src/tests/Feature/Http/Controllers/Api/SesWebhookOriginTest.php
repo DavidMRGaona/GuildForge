@@ -95,6 +95,57 @@ final class SesWebhookOriginTest extends TestCase
         Http::assertNotSent(static fn (Request $request): bool => str_contains($request->url(), 'example.org'));
     }
 
+    public function test_a_site_that_names_its_topic_takes_no_other(): void
+    {
+        Http::fake(['*' => Http::response($this->publicKey)]);
+        $log = EmailLogModel::factory()->create(['message_id' => 'ses-id']);
+        config(['services.ses.sns_topic_arn' => 'arn:aws:sns:eu-west-1:999999999999:ours']);
+
+        $this->bounce(self::CERTIFICATE)->assertForbidden();
+        $this->confirm(self::CONFIRMATION)->assertForbidden();
+
+        $this->assertSame(EmailStatus::Sent, $log->refresh()->status);
+        Http::assertNothingSent();
+
+        config(['services.ses.sns_topic_arn' => 'arn:aws:sns:eu-west-1:123456789012:mail']);
+        $this->bounce(self::CERTIFICATE)->assertOk();
+
+        $this->assertSame(EmailStatus::Bounced, $log->refresh()->status);
+    }
+
+    #[DataProvider('signedFields')]
+    public function test_a_signed_field_that_is_no_text_is_refused(string $field): void
+    {
+        Http::fake(['*' => Http::response($this->publicKey)]);
+
+        $this->postJson('/api/webhooks/ses', [
+            'Type' => 'Notification',
+            'SignatureVersion' => '1',
+            'Signature' => base64_encode('signature'),
+            'SigningCertURL' => self::CERTIFICATE,
+            $field => ['a list'],
+        ])->assertForbidden();
+
+        Http::assertNothingSent();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function signedFields(): iterable
+    {
+        foreach (['Message', 'MessageId', 'Subject', 'Timestamp', 'TopicArn'] as $field) {
+            yield $field => [$field];
+        }
+    }
+
+    public function test_a_certificate_the_service_cannot_give_now_is_asked_for_again_later(): void
+    {
+        Http::fake(['*' => Http::response('', 503)]);
+
+        $this->bounce(self::CERTIFICATE)->assertServerError();
+    }
+
     public function test_a_subscription_is_confirmed_at_the_service(): void
     {
         Http::fake(['*' => Http::response($this->publicKey)]);
@@ -135,7 +186,7 @@ final class SesWebhookOriginTest extends TestCase
             '*' => Http::response(''),
         ]);
 
-        $this->confirm(self::CONFIRMATION);
+        $this->confirm(self::CONFIRMATION)->assertStatus(502);
 
         Http::assertNotSent(static fn (Request $request): bool => str_contains($request->url(), '127.0.0.1'));
     }

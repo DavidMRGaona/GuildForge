@@ -27,6 +27,10 @@ final readonly class SnsMessageValidator implements SnsMessageValidatorInterface
             return false;
         }
 
+        if (! $this->comesFromExpectedTopic($message) || ! $this->hasOnlyTextToSign($message)) {
+            return false;
+        }
+
         if (! SnsAddress::isCertificate($message['SigningCertURL'])) {
             return false;
         }
@@ -40,6 +44,29 @@ final readonly class SnsMessageValidator implements SnsMessageValidatorInterface
     private function hasRequiredFields(array $message): bool
     {
         return array_all(self::REQUIRED_FIELDS, fn ($field) => isset($message[$field]) && is_string($message[$field]));
+    }
+
+    /**
+     * The service signs the notices of every account alike, so a site that names its topic takes no other.
+     *
+     * @param  array<string, mixed>  $message
+     */
+    private function comesFromExpectedTopic(array $message): bool
+    {
+        $expected = config('services.ses.sns_topic_arn');
+
+        return ! is_string($expected) || $expected === '' || ($message['TopicArn'] ?? null) === $expected;
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     */
+    private function hasOnlyTextToSign(array $message): bool
+    {
+        return array_all(
+            [...self::NOTIFICATION_SIGNING_FIELDS, ...self::SUBSCRIPTION_SIGNING_FIELDS],
+            static fn (string $field): bool => ! isset($message[$field]) || is_string($message[$field]),
+        );
     }
 
     /**
@@ -71,7 +98,9 @@ final readonly class SnsMessageValidator implements SnsMessageValidatorInterface
 
     private function fetchCertificate(string $url): ?string
     {
-        $response = Http::timeout(5)->withoutRedirecting()->get($url);
+        $response = Http::timeout(5)->withoutRedirecting()->get($url)
+            // The service tries again after an error of ours, but not after a refusal
+            ->throwIfServerError();
 
         if (! $response->successful()) {
             return null;
