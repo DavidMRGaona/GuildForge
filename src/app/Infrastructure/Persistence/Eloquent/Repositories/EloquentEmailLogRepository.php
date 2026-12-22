@@ -10,6 +10,7 @@ use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Domain\Mail\ValueObjects\EmailLogId;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInterface
@@ -73,7 +74,10 @@ final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInt
             $logs = $logs->filter(static fn (EmailLogModel $log): bool => in_array(mb_strtolower($log->recipient), $named, true));
         }
 
-        EmailLogModel::query()->whereKey($logs->modelKeys())->update(['status' => $status->value]);
+        EmailLogModel::query()
+            ->whereKey($logs->modelKeys())
+            ->when($status === EmailStatus::Bounced, static fn (Builder $query): Builder => $query->where('status', '!=', EmailStatus::Complained))
+            ->update(['status' => $status->value]);
     }
 
     private function toDomain(EmailLogModel $model): EmailLog

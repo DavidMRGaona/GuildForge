@@ -44,7 +44,7 @@ En **Límites y cuotas** puedes fijar un **Límite diario** y un **Límite mensu
 
 1. Abre **Sistema → Configuración** y elige **Estadísticas de correo**.
 2. La tabla muestra cada correo con su **Destinatario**, su **Asunto**, su **Estado** y su **Fecha**.
-3. Filtra por **Estado** para ver los **Fallido** o los **Rebotado**. La columna **Error** dice qué pasó.
+3. Filtra por **Estado** para ver los **Fallido** o los **Rebotado**. La columna **Error** dice qué pasó, si se sabe.
 
 Un correo pasa a **Rebotado** o a **Queja** cuando Amazon SES avisa a la web de que no se pudo entregar o de que alguien lo marcó como no deseado. Hace falta tener configurados esos avisos en Amazon SES; con otros proveedores, el correo se queda como **Enviado**. Los rebotados cuentan para los límites, porque el proveedor los cobra igual, y bajan la tasa de entrega.
 

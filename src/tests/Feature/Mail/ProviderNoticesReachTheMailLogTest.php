@@ -50,6 +50,33 @@ final class ProviderNoticesReachTheMailLogTest extends TestCase
         $this->assertSame(EmailStatus::Complained, $this->statusOf('ana@example.com'));
     }
 
+    public function test_an_automatic_reply_is_no_bounce(): void
+    {
+        EmailLogModel::factory()->create(['recipient' => 'ana@example.com', 'message_id' => 'ses-id-5']);
+
+        $this->notify('Bounce', 'ses-id-5', ['ana@example.com'], ['bounceType' => 'Transient', 'bounceSubType' => 'AutoReply']);
+
+        $this->assertSame(EmailStatus::Sent, $this->statusOf('ana@example.com'));
+    }
+
+    public function test_a_bounce_told_later_never_undoes_a_complaint(): void
+    {
+        EmailLogModel::factory()->complained()->create(['recipient' => 'ana@example.com', 'message_id' => 'ses-id-6']);
+
+        $this->notify('Bounce', 'ses-id-6', ['ana@example.com']);
+
+        $this->assertSame(EmailStatus::Complained, $this->statusOf('ana@example.com'));
+    }
+
+    public function test_a_notice_whose_recipients_are_no_list_breaks_nothing(): void
+    {
+        EmailLogModel::factory()->count(2)->create(['message_id' => 'ses-id-7']);
+
+        $this->notify('Bounce', 'ses-id-7', [], ['bouncedRecipients' => 'ana@example.com']);
+
+        $this->assertSame(0, EmailLogModel::query()->where('status', EmailStatus::Bounced)->count());
+    }
+
     public function test_the_identifier_an_smtp_server_gives_is_kept_too(): void
     {
         // Symfony's SMTP transport reads it from the server's answer and leaves it in the sent message
@@ -146,8 +173,9 @@ final class ProviderNoticesReachTheMailLogTest extends TestCase
 
     /**
      * @param  list<string>  $addresses
+     * @param  array<string, string>  $details
      */
-    private function notify(string $type, string $messageId, array $addresses): void
+    private function notify(string $type, string $messageId, array $addresses, array $details = []): void
     {
         $this->mock(SnsMessageValidatorInterface::class)->shouldReceive('isValid')->andReturnTrue();
         $recipients = array_map(static fn (string $address): array => ['emailAddress' => $address], $addresses);
@@ -157,7 +185,7 @@ final class ProviderNoticesReachTheMailLogTest extends TestCase
             'Message' => json_encode([
                 'notificationType' => $type,
                 ...($type === 'Bounce'
-                    ? ['bounce' => ['bounceType' => 'Permanent', 'bouncedRecipients' => $recipients]]
+                    ? ['bounce' => ['bounceType' => 'Permanent', 'bouncedRecipients' => $recipients, ...$details]]
                     : ['complaint' => ['complainedRecipients' => $recipients]]),
                 'mail' => ['messageId' => $messageId],
             ], JSON_THROW_ON_ERROR),

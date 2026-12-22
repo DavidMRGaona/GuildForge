@@ -101,6 +101,11 @@ final class SesWebhookController extends Controller
             return;
         }
 
+        // Somebody's automatic reply comes as a bounce too, but the mail did arrive
+        if (($bounce['bounceSubType'] ?? null) === 'AutoReply') {
+            return;
+        }
+
         $recipients = $this->extractRecipients($bounce['bouncedRecipients'] ?? []);
         $bounceType = is_string($bounce['bounceType'] ?? null) ? $bounce['bounceType'] : 'Unknown';
 
@@ -132,11 +137,14 @@ final class SesWebhookController extends Controller
     }
 
     /**
-     * @param  array<int, array<string, mixed>>  $recipientList
      * @return list<string>
      */
-    private function extractRecipients(array $recipientList): array
+    private function extractRecipients(mixed $recipientList): array
     {
+        if (! is_array($recipientList)) {
+            return [];
+        }
+
         return array_values(array_filter(array_column($recipientList, 'emailAddress'), is_string(...)));
     }
 }

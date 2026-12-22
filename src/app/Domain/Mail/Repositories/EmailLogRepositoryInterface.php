@@ -32,7 +32,7 @@ interface EmailLogRepositoryInterface
     /**
      * Marks what the provider told about a mail it took under that identifier, only for the recipients
      * it names. A mail with a single recipient is marked whatever the address says: the provider may
-     * name the one it was forwarded to.
+     * name the one it was forwarded to. A complaint is never undone by a bounce told later.
      *
      * @param  list<string>  $recipients
      */
