@@ -16,6 +16,12 @@ use Illuminate\Support\Facades\Config;
 
 final readonly class MailConfigurationService implements MailConfigurationServiceInterface
 {
+    /** Everything the panel's choices are written over. */
+    private const array SERVER_KEYS = ['mail.default', 'mail.from', 'mail.mailers.smtp', 'services.ses', 'services.resend', 'resend.api_key'];
+
+    /** Where the server's own values are kept, cached with the rest of the configuration. */
+    private const string SERVER_CONFIGURATION = 'mail.server';
+
     public function __construct(
         private SettingsServiceInterface $settingsService,
         private SiteBrandingServiceInterface $siteBranding,
@@ -25,7 +31,7 @@ final readonly class MailConfigurationService implements MailConfigurationServic
     {
         return new MailConfigurationResponseDTO(
             enabled: $this->isMailEnabled(),
-            driver: (string) $this->settingsService->get('mail_driver', 'smtp'),
+            driver: (string) $this->settingsService->get('mail_driver', '') ?: $this->serverDriver(),
             fromAddress: (string) $this->settingsService->get('mail_from_address', ''),
             fromName: (string) $this->settingsService->get('mail_from_name', ''),
             smtpHost: $this->getStringOrNull('mail_smtp_host'),
@@ -99,6 +105,12 @@ final readonly class MailConfigurationService implements MailConfigurationServic
 
     public function applyToRuntime(): void
     {
+        // Always over the server's: caching the configuration keeps it with the panel's choices applied,
+        // and without this one taken back would go on until the next deployment (core#1129)
+        foreach ($this->serverConfiguration() as $key => $value) {
+            Config::set($key, $value);
+        }
+
         $driver = (string) $this->settingsService->get('mail_driver');
 
         if ($driver === '') {
@@ -142,9 +154,43 @@ final readonly class MailConfigurationService implements MailConfigurationServic
 
     public function getActiveDriver(): MailDriver
     {
-        $driver = (string) $this->settingsService->get('mail_driver', 'smtp');
+        $driver = (string) $this->settingsService->get('mail_driver', '');
 
-        return MailDriver::from($driver);
+        return MailDriver::from($driver !== '' ? $driver : $this->serverDriver());
+    }
+
+    public function serverDriver(): string
+    {
+        return (string) $this->serverConfiguration()['mail.default'];
+    }
+
+    public function serverHasResendKey(): bool
+    {
+        $server = $this->serverConfiguration();
+
+        return filled($server['resend.api_key'] ?? $server['services.resend']['key'] ?? null);
+    }
+
+    /**
+     * What the server is set up with, read before anything of the panel is written over it.
+     *
+     * @return array<string, mixed>
+     */
+    private function serverConfiguration(): array
+    {
+        $server = Config::get(self::SERVER_CONFIGURATION);
+
+        if (! is_array($server)) {
+            $server = [];
+
+            foreach (self::SERVER_KEYS as $key) {
+                $server[$key] = Config::get($key);
+            }
+
+            Config::set(self::SERVER_CONFIGURATION, $server);
+        }
+
+        return $server;
     }
 
     private function applySmtpConfig(): void
@@ -202,6 +248,8 @@ final readonly class MailConfigurationService implements MailConfigurationServic
         $apiKey = $this->settingsService->getEncrypted('mail_resend_api_key');
         if ($apiKey !== null && $apiKey !== '') {
             Config::set('services.resend.key', (string) $apiKey);
+            // The one the package of Resend reads first
+            Config::set('resend.api_key', (string) $apiKey);
         }
     }
 

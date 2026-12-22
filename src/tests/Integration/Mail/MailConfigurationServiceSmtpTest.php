@@ -90,6 +90,7 @@ final class MailConfigurationServiceSmtpTest extends TestCase
     public function test_without_a_port_of_its_own_the_configured_port_decides(): void
     {
         Config::set('mail.mailers.smtp.port', 465);
+        Config::set('mail.server');
 
         $this->applySmtp(['mail_smtp_encryption' => '']);
 
@@ -99,6 +100,7 @@ final class MailConfigurationServiceSmtpTest extends TestCase
     public function test_a_choice_never_saved_leaves_the_environment_alone(): void
     {
         Config::set('mail.mailers.smtp.scheme', 'smtps');
+        Config::set('mail.server');
 
         $this->applySmtp(['mail_smtp_port' => '587']);
 
