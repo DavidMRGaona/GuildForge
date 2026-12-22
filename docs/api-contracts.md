@@ -214,11 +214,11 @@ Public JSON endpoint for the header search panel (route `search.suggestions`, `w
 
 ### `POST /api/webhooks/ses`
 
-Amazon SES notifications delivered by SNS. Route name `api.webhooks.ses`, `api` middleware, no session or CSRF; the request is authenticated by the SNS signature (`SnsMessageValidatorInterface`).
+Amazon SES notifications delivered by SNS. Route name `api.webhooks.ses`, `api` middleware, no session or CSRF; the request is authenticated by the SNS signature (`SnsMessageValidatorInterface`) and, when `SES_SNS_TOPIC_ARN` is set, by its topic. Set it: the service signs the notices of every account alike.
 
 | SNS `Type` | Behavior | Response |
 |------------|----------|----------|
-| `SubscriptionConfirmation` | Calls `SubscribeURL` to confirm the subscription | `200 {"status": "confirmed"}` |
+| `SubscriptionConfirmation` | Calls `SubscribeURL` to confirm the subscription, only when it is the notification service's own confirmation address (otherwise `400`; `502` when it cannot be confirmed) | `200 {"status": "confirmed"}` |
 | `Notification` with `notificationType: Bounce` | Marks the `email_logs` rows with that `messageId` and a recipient named in the notice as `bounced` (a mail with a single recipient, whatever address it names), increments today's `bounces_count`, dispatches `SesBounceReceived`; an automatic reply (`bounceSubType: AutoReply`) is ignored, since the mail arrived | `200 {"status": "ok"}` |
 | `Notification` with `notificationType: Complaint` | The same, as `complained`, increments `complaints_count`, dispatches `SesComplaintReceived` | `200 {"status": "ok"}` |
 | Any other type or notification | Ignored | `200 {"status": "ok"}` |

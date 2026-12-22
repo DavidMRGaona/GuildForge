@@ -344,6 +344,7 @@ To add a target, add its secret and a line to `WEBHOOKS` in `deploy.yml`; it is 
 | `MODULES_PATH` | Module path relative to the application | `modules` |
 | `GITHUB_TOKEN` | GitHub token for update checks (`config/updates.php`; 60 requests/hour without it, 5000 with it) | `ghp_…` |
 | `RESEND_API_KEY` | Resend API key when `MAIL_MAILER=resend` | (secret) |
+| `SES_SNS_TOPIC_ARN` | SNS topic whose bounce and complaint notices the site takes; empty takes any signed one | `arn:aws:sns:eu-west-1:123456789012:mail` |
 | `SOURCE_COMMIT` | Deployed commit, injected by the deployment platform; do not set by hand (see `config/updates.php`) | - |
 | `CORE_GITHUB_BRANCH` | Branch the application deploys from, compared on the core updates page | `main` |
 
