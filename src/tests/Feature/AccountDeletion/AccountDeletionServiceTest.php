@@ -8,6 +8,7 @@ use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
@@ -148,6 +149,18 @@ final class AccountDeletionServiceTest extends TestCase
         $this->assertTrue($requested->mailFailed, 'Whoever asked has to be told how to come back.');
         $this->assertSoftDeleted($user);
         $this->assertDatabaseHas('account_deletions', ['user_id' => $user->id]);
+    }
+
+    public function test_a_mail_the_settings_would_stop_is_not_said_to_be_sent(): void
+    {
+        Notification::fake();
+        $this->app->make(SettingsServiceInterface::class)->set('mail_enabled', '0');
+        $user = UserModel::factory()->create();
+
+        $requested = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+
+        $this->assertTrue($requested->mailFailed);
+        $this->assertSoftDeleted($user);
     }
 
     public function test_a_listener_that_fails_neither_stops_the_mail_nor_says_it_failed(): void

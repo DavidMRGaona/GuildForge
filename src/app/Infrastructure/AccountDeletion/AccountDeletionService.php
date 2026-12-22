@@ -10,6 +10,7 @@ use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\AccountDeletion\DTOs\RequestedAccountDeletionDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
@@ -50,6 +51,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         private SiteBrandingServiceInterface $branding,
         private TimezoneServiceInterface $timezone,
         private ImpersonationContextInterface $impersonation,
+        private MailTestServiceInterface $mail,
     ) {}
 
     public function preview(string $userId): AccountDeletionPreviewDTO
@@ -243,6 +245,14 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
                 $deletion->reason,
                 (string) $this->timezone->iso($deletion->dueAt),
             ));
+
+            // Queued, but what the mail settings stop is dropped later without an error
+            if ($this->mail->whyMailWouldNotLeave() !== null) {
+                $mailed = false;
+                Log::warning('The mail settings stop the mail of an account deletion; the administration can still restore the account.', [
+                    'user_id' => $deletion->userId,
+                ]);
+            }
         } catch (Throwable $exception) {
             $mailed = false;
             Log::error('The mail of an account deletion could not be sent; the administration can still restore the account.', [

@@ -55,7 +55,7 @@ return [
         'blocked_period' => [
             'subject' => 'Nobody can delete their account now',
             'body' => 'Somebody tried to delete their account and could not, because the retention periods cannot be read.',
-            'what_to_do' => 'Open the «Privacy» page: until the periods can be read, nobody can delete their account by themselves. If it stays the same, we will tell you again tomorrow when somebody tries.',
+            'what_to_do' => 'Open the "Privacy" page: until the periods can be read, nobody can delete their account by themselves. If it stays the same, we will tell you again tomorrow when somebody tries.',
         ],
         'failed' => [
             'subject' => '{1} An account could not be erased|[2,*] :count accounts could not be erased',

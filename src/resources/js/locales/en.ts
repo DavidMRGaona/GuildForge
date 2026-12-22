@@ -975,7 +975,7 @@ export default {
                     'Your account is deactivated and we will erase its data on {date}. If you keep it, you get it back as it was.',
                 done: 'You have kept your account. You can sign in with your usual email and password.',
                 unavailable:
-                    'You already kept your account, or the time to do so is over. Try to sign in; if you cannot, write to the administration.',
+                    'You already kept your account, or the time to do so is over. Try to sign in. If you cannot, write to the administration.',
             },
             submit: 'Keep my account',
             signIn: 'Sign in',

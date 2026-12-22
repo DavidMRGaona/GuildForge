@@ -975,7 +975,7 @@ export default {
                     'Tu cuenta está desactivada y borraremos sus datos el {date}. Si cancelas la baja, la recuperas como estaba.',
                 done: 'Has cancelado la baja. Ya puedes iniciar sesión con tu correo y tu contraseña de siempre.',
                 unavailable:
-                    'La baja ya se canceló, o ha terminado el plazo para cancelarla. Prueba a iniciar sesión; si no puedes entrar, escribe a la administración.',
+                    'La baja ya se canceló, o ha terminado el plazo para cancelarla. Prueba a iniciar sesión. Si no puedes entrar, escribe a la administración.',
             },
             submit: 'Cancelar la baja',
             signIn: 'Iniciar sesión',

@@ -55,7 +55,7 @@ return [
         'blocked_period' => [
             'subject' => 'Ahora nadie puede darse de baja',
             'body' => 'Alguien ha intentado darse de baja y no ha podido, porque no se pueden leer los plazos de conservación.',
-            'what_to_do' => 'Abre la página «Privacidad»: hasta que los plazos se puedan leer, nadie podrá darse de baja por su cuenta. Si sigue igual, volveremos a avisarte mañana cuando alguien lo intente.',
+            'what_to_do' => 'Abre la página "Privacidad": hasta que los plazos se puedan leer, nadie podrá darse de baja por su cuenta. Si sigue igual, volveremos a avisarte mañana cuando alguien lo intente.',
         ],
         'failed' => [
             'subject' => '{1} No se ha podido completar una baja|[2,*] No se han podido completar :count bajas',
