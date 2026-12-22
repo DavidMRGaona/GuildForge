@@ -9,7 +9,7 @@ Some pages tell the association's members how many members there are: the transp
 
 The provider lives in `App\Application\Authorization\Contracts`, the reader in `App\Application\Authorization\Services`, the result in `App\Application\Authorization\DTOs\AssociationMemberCountDTO`, the source enum in `App\Domain\Authorization\Enums` and the exception in `App\Domain\Authorization\Exceptions`. A module never asks another module how many members there are: it asks the reader.
 
-These interfaces only count members today. The member history (who was a member on a date, joins and leaves in a period) will come in sibling interfaces (`…MemberHistory…`), so nothing here changes then.
+These interfaces only count members today. Who was a member on a day, and who joined and left in a period, is another contract with the same idea of a member: [Association member history](./association-member-history.md) (core#1022). The module that offers this count should offer that history too: without it the history is unknown, never the role's.
 
 ## Reading the count
 
