@@ -11,7 +11,10 @@ namespace App\Infrastructure\Legal;
  * VERSION; sites whose saved text is based on an older version (or on none, before there were
  * versions) get a notice on the legal pages settings, with the differences, and decide.
  *
- * The retention labels ({{plazo_socios}}…, see RetentionLabel) are filled in when the page is shown.
+ * The retention labels ({{plazo_socios}}…, see RetentionLabel) are filled in when the page is shown,
+ * with the clauses of `lang/es/legal.php` (`retention`). Those clauses are part of the published text
+ * as much as this HTML: PrivacyPolicyTemplateVersionTest ties both to VERSION and fails when either
+ * changes without raising it, so a wording fix never reaches a site without its notice.
  */
 final class PrivacyPolicyTemplate
 {
@@ -81,7 +84,7 @@ Datos registrales: {{registro}}</p>
 <h2>8. Plazo de conservación</h2>
 <p>Los datos personales se conservarán mientras se mantenga la relación asociativa o de usuario, y una vez finalizada, durante los plazos legalmente establecidos. En concreto:</p>
 <ul>
-<li><strong>Datos de socios:</strong> durante la vigencia de la relación asociativa. Al causar baja, la ficha se bloquea (art. 32 LOPDGDD): se conserva únicamente a disposición de las administraciones públicas, jueces y tribunales, y no se usa para ningún otro fin. Plazo de conservación tras la baja: {{plazo_socios}}. Al terminar ese plazo, la ficha se anonimiza y solo se conservan los periodos de pertenencia y las cuotas, sin datos que identifiquen a la persona.</li>
+<li><strong>Datos de socios:</strong> durante la vigencia de la relación asociativa. Al causar baja, la ficha se bloquea (art. 32 LOPDGDD): se identifica y se reserva, sin que pueda verse ni usarse, y solo se pone a disposición de jueces y tribunales, del Ministerio Fiscal o de las administraciones públicas competentes para exigir posibles responsabilidades derivadas del tratamiento. Plazo de conservación tras la baja: {{plazo_socios}}. Al terminar ese plazo, la ficha se anonimiza y solo se conservan los periodos de pertenencia y las cuotas, sin datos que identifiquen a la persona.</li>
 <li><strong>Datos de usuarios web:</strong> {{plazo_inactividad}}.</li>
 <li><strong>Datos de personas invitadas</strong> (quienes se inscriben en una actividad sin tener cuenta): {{plazo_invitados}}.</li>
 <li>Datos fiscales y contables: 6 años conforme al Código de Comercio.</li>
@@ -111,7 +114,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Derecho a retirar el consentimiento:</strong> retirar el consentimiento prestado en cualquier momento, sin que ello afecte a la licitud del tratamiento basado en el consentimiento previo a su retirada.</li>
 </ul>
 <p>Para ejercer cualquiera de estos derechos, puede dirigirse a {{email_dpo}} indicando el derecho que desea ejercer. Si tenemos dudas razonables sobre su identidad, podremos pedirle información adicional para confirmarla.</p>
-<p>Si tiene una cuenta en este sitio web, puede ejercer algunos de estos derechos usted mismo desde su perfil (<em>/perfil</em>): con «Descargar mis datos» obtiene una copia de los datos que tenemos sobre usted (derechos de acceso y portabilidad) y con «Darme de baja» solicita la supresión de su cuenta. Al darse de baja, su cuenta se desactiva al momento y se anonimiza al terminar un plazo de gracia (plazo de gracia: {{plazo_baja}}); hasta entonces puede cancelar la baja desde el correo que le enviaremos. Los datos que debamos conservar por ley se bloquean y no se anonimizan hasta que termine su plazo legal.</p>
+<p>Si tiene una cuenta en este sitio web, puede ejercer algunos de estos derechos directamente desde los «Ajustes de la cuenta» (<em>/perfil</em>): con «Descargar mis datos» obtiene una copia de los datos que tenemos sobre usted (derechos de acceso y portabilidad) y con «Darme de baja» solicita la supresión de su cuenta. Al darse de baja, su cuenta se desactiva al momento y se anonimiza cuando termina un plazo de gracia ({{plazo_baja}}); hasta entonces puede cancelar la baja desde el correo que le enviaremos. Los datos que debamos conservar por ley se bloquean y no se anonimizan hasta que termine su plazo legal.</p>
 <p>Asimismo, le informamos de su derecho a presentar una reclamación ante la Agencia Española de Protección de Datos (AEPD), con sede en C/ Jorge Juan, 6, 28001 Madrid, si considera que el tratamiento de sus datos no se ajusta a la normativa vigente. Sitio web: <em>www.aepd.es</em></p>
 
 <h2>12. Protección de menores</h2>
@@ -127,7 +130,7 @@ Datos registrales: {{registro}}</p>
 </ul>
 
 <h2>14. Modificaciones de la política de privacidad</h2>
-<p>Nos reservamos el derecho de modificar la presente política de privacidad para adaptarla a novedades legislativas o jurisprudenciales. En tales supuestos, se anunciará en esta página los cambios introducidos con razonable antelación a su puesta en práctica.</p>
+<p>Nos reservamos el derecho de modificar la presente política de privacidad para adaptarla a novedades legislativas o jurisprudenciales. En tales supuestos, se anunciarán en esta página los cambios introducidos. Los plazos de conservación del apartado 8 se actualizan en esta página en el momento en que cambian.</p>
 HTML;
     }
 }

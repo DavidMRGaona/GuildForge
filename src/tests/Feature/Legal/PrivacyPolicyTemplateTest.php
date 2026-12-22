@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace Tests\Feature\Legal;
 
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
+use App\Application\Legal\Services\RetentionLabelsInterface;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Search\Services\SearchIndexerInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\RetentionLabel;
 use App\Domain\Legal\Enums\TemplateDiffOutcome;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Infrastructure\Legal\PrivacyPolicyTemplate;
 use App\Infrastructure\Legal\PrivacyPolicyTemplateService;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Mockery;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
+use Tests\Support\Privacy\FakeRetentionPolicy;
 use Tests\TestCase;
 
 final class PrivacyPolicyTemplateTest extends TestCase
@@ -171,13 +177,84 @@ final class PrivacyPolicyTemplateTest extends TestCase
     }
 
     #[Test]
-    public function the_privacy_search_document_is_refreshed_when_the_periods_change(): void
+    public function every_legal_search_document_is_refreshed_when_the_periods_change(): void
     {
         $indexer = Mockery::spy(SearchIndexerInterface::class);
         $this->app->instance(SearchIndexerInterface::class, $indexer);
 
         $this->settings->set('privacy_retention', json_encode(['version' => 1, 'periods' => []], JSON_THROW_ON_ERROR));
 
-        $indexer->shouldHaveReceived('refresh')->with('pages', 'politica-de-privacidad')->once();
+        // The labels may sit in any legal text, so every one is refreshed
+        foreach (['politica-de-privacidad', 'aviso-legal', 'politica-de-cookies', 'terminos-y-condiciones'] as $slug) {
+            $indexer->shouldHaveReceived('refresh')->with('pages', $slug)->once();
+        }
+    }
+
+    #[Test]
+    public function a_dismissed_notice_comes_back_when_a_newer_version_arrives(): void
+    {
+        $this->settings->set('legal_privacy_content', '<p>Mi política</p>');
+        $this->template->dismissCurrentVersion();
+        $this->assertFalse($this->template->newerTemplateAvailable());
+
+        $next = new PrivacyPolicyTemplateService($this->settings, $this->app->make(RetentionLabelsInterface::class), PrivacyPolicyTemplate::VERSION + 1);
+
+        $this->assertTrue($next->newerTemplateAvailable());
+
+        $next->markCurrentVersionApplied();
+        $this->assertFalse($next->newerTemplateAvailable());
+        $this->assertSame((string) (PrivacyPolicyTemplate::VERSION + 1), $this->settings->getStored(PrivacyPolicyTemplateService::VERSION_KEY));
+    }
+
+    #[Test]
+    public function the_differences_show_the_clause_as_the_page_says_it_not_the_label(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::GuestAnonymization));
+        $this->settings->set('legal_privacy_content', '<p>Mi política</p>');
+
+        $added = implode("\n", array_column(array_filter($this->template->diffWithSavedText()->lines, static fn (array $line): bool => $line['type'] === 'added'), 'text'));
+
+        $this->assertStringContainsString('Plazo de conservación tras la baja: 6 años.', $added);
+        $this->assertStringContainsString('se conservan hasta que se solicite su supresión.', $added);
+        $this->assertStringNotContainsString('{{plazo_', $added);
+    }
+
+    #[Test]
+    public function two_texts_with_the_same_clauses_written_differently_have_no_differences_in_words(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $withLabels = str_replace('{{plazo_socios}}', '{{ Plazo_Socios }}', $this->template->content());
+        $this->settings->set('legal_privacy_content', $withLabels);
+
+        $this->assertContains($this->template->diffWithSavedText()->outcome, [TemplateDiffOutcome::FormattingOnly, TemplateDiffOutcome::Identical]);
+    }
+
+    #[Test]
+    public function the_stored_state_follows_the_text_and_the_version_but_not_a_dismissal(): void
+    {
+        $this->settings->set('legal_privacy_content', '<p>Uno</p>');
+        $before = $this->template->storedState();
+
+        $this->template->dismissCurrentVersion();
+        $this->assertSame($before, $this->template->storedState());
+
+        $this->template->markCurrentVersionApplied();
+        $withVersion = $this->template->storedState();
+        $this->assertNotSame($before, $withVersion);
+
+        $this->settings->set('legal_privacy_content', '<p>Dos</p>');
+        $this->assertNotSame($withVersion, $this->template->storedState());
+    }
+
+    #[Test]
+    public function a_notice_that_cannot_be_worked_out_is_not_shown_and_is_logged_without_the_text(): void
+    {
+        $settings = Mockery::mock(SettingsServiceInterface::class);
+        $settings->shouldReceive('getStored')->andThrow(new RuntimeException('secret text of the policy'));
+        Log::shouldReceive('warning')->once()->withArgs(static fn (string $message, array $context): bool => $context === ['exception' => RuntimeException::class] && ! str_contains($message, 'secret'));
+
+        $service = new PrivacyPolicyTemplateService($settings, $this->app->make(RetentionLabelsInterface::class));
+
+        $this->assertFalse($service->newerTemplateAvailable());
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament;
 
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
+use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Pages\Settings\LegalPagesSettings;
@@ -211,14 +212,150 @@ final class PrivacyTemplateNoticeTest extends TestCase
     public function the_actions_are_refused_while_impersonating_in_read_only_mode(): void
     {
         $this->saveOwnText();
-        $admin = UserModel::factory()->admin()->create();
-        $target = $this->editorWithPermissions(['pages.manage']);
-        $this->actingAs($target);
-        app(ImpersonationContext::class)->activate($admin, $target, ImpersonationMode::ReadOnly, 'log-id');
+        $this->impersonate(ImpersonationMode::ReadOnly);
 
         Livewire::test(LegalPagesSettings::class)
             ->callAction(TestAction::make('keepMyPrivacyText')->schemaComponent(LegalPagesSettings::TEMPLATE_NOTICE_KEY));
 
         $this->assertNull($this->settings->getStored(PrivacyPolicyTemplateService::DISMISSED_KEY));
+    }
+
+    #[Test]
+    public function a_page_opened_before_somebody_applied_the_template_cannot_bring_back_the_old_text(): void
+    {
+        $this->saveOwnText();
+        $stale = Livewire::test(LegalPagesSettings::class);
+
+        // Another page applies the template and saves it
+        Livewire::test(LegalPagesSettings::class)
+            ->callAction(TestAction::make('applyPrivacyTemplate')->schemaComponent(LegalPagesSettings::TEMPLATE_NOTICE_KEY), data: ['confirmation' => true])
+            ->call('save');
+        $saved = (string) $this->settings->getStored('legal_privacy_content');
+        $this->assertStringContainsString('dudas razonables', $saved);
+
+        // The old page saves something else: refused, nothing written
+        $stale->fillForm(['legal_entity_name' => 'Otro nombre'])
+            ->call('save')
+            ->assertNotified('No se ha guardado nada');
+
+        $this->assertSame($saved, $this->settings->getStored('legal_privacy_content'));
+        $this->assertNotSame('Otro nombre', $this->settings->getStored('legal_entity_name'));
+        $this->assertSame((string) PrivacyPolicyTemplate::VERSION, $this->settings->getStored(PrivacyPolicyTemplateService::VERSION_KEY));
+    }
+
+    #[Test]
+    public function a_page_opened_before_somebody_edited_the_text_cannot_overwrite_it(): void
+    {
+        $this->saveOwnText();
+        $stale = Livewire::test(LegalPagesSettings::class);
+
+        $this->settings->set('legal_privacy_content', '<p>Texto nuevo de otra persona</p>');
+
+        $stale->call('save')->assertNotified('No se ha guardado nada');
+
+        $this->assertSame('<p>Texto nuevo de otra persona</p>', $this->settings->getStored('legal_privacy_content'));
+    }
+
+    #[Test]
+    public function saving_twice_on_the_same_page_is_not_refused(): void
+    {
+        $this->saveOwnText();
+
+        Livewire::test(LegalPagesSettings::class)
+            ->fillForm(['legal_entity_name' => 'Primero'])
+            ->call('save')
+            ->fillForm(['legal_entity_name' => 'Segundo'])
+            ->call('save')
+            ->assertNotNotified('No se ha guardado nada');
+
+        $this->assertSame('Segundo', $this->settings->getStored('legal_entity_name'));
+    }
+
+    #[Test]
+    public function keeping_my_text_does_not_make_the_page_stale(): void
+    {
+        $this->saveOwnText();
+
+        Livewire::test(LegalPagesSettings::class)
+            ->callAction(TestAction::make('keepMyPrivacyText')->schemaComponent(LegalPagesSettings::TEMPLATE_NOTICE_KEY))
+            ->fillForm(['legal_entity_name' => 'Después'])
+            ->call('save')
+            ->assertNotNotified('No se ha guardado nada');
+
+        $this->assertSame('Después', $this->settings->getStored('legal_entity_name'));
+    }
+
+    #[Test]
+    public function changes_not_saved_in_other_tabs_survive_applying_the_template(): void
+    {
+        $this->saveOwnText();
+
+        $page = Livewire::test(LegalPagesSettings::class)
+            ->fillForm(['legal_entity_name' => 'Nombre sin guardar', 'legal_terms_content' => '<p>Términos sin guardar</p>'])
+            ->callAction(TestAction::make('applyPrivacyTemplate')->schemaComponent(LegalPagesSettings::TEMPLATE_NOTICE_KEY), data: ['confirmation' => true]);
+
+        $this->assertSame('Nombre sin guardar', $page->get('data.legal_entity_name'));
+        $this->assertStringContainsString('Términos sin guardar', json_encode($page->get('data.legal_terms_content'), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $this->assertTrue($page->get('templateApplied'));
+
+        $page->call('save');
+
+        $this->assertSame('Nombre sin guardar', $this->settings->getStored('legal_entity_name'));
+        $this->assertStringContainsString('Términos sin guardar', (string) $this->settings->getStored('legal_terms_content'));
+    }
+
+    #[Test]
+    public function the_notice_comes_back_when_a_newer_version_arrives_after_keeping_the_text(): void
+    {
+        $this->saveOwnText();
+        Livewire::test(LegalPagesSettings::class)
+            ->callAction(TestAction::make('keepMyPrivacyText')->schemaComponent(LegalPagesSettings::TEMPLATE_NOTICE_KEY));
+        Livewire::test(LegalPagesSettings::class)->assertDontSee('Hay una plantilla de política de privacidad más nueva');
+
+        $this->app->instance(PrivacyPolicyTemplateInterface::class, new PrivacyPolicyTemplateService(
+            $this->settings,
+            $this->app->make(RetentionLabelsInterface::class),
+            PrivacyPolicyTemplate::VERSION + 1,
+        ));
+
+        Livewire::test(LegalPagesSettings::class)->assertSee('Hay una plantilla de política de privacidad más nueva');
+    }
+
+    #[Test]
+    public function applying_and_saving_are_refused_when_only_looking_and_leave_nothing_behind(): void
+    {
+        $this->saveOwnText();
+        $this->impersonate(ImpersonationMode::ReadOnly);
+
+        $page = Livewire::test(LegalPagesSettings::class)
+            ->callAction(TestAction::make('applyPrivacyTemplate')->schemaComponent(LegalPagesSettings::TEMPLATE_NOTICE_KEY), data: ['confirmation' => true]);
+
+        $this->assertFalse($page->get('templateApplied'));
+
+        $page->call('save');
+
+        $this->assertSame(self::OWN_TEXT, $this->settings->getStored('legal_privacy_content'));
+        $this->assertNull($this->settings->getStored(PrivacyPolicyTemplateService::VERSION_KEY));
+    }
+
+    #[Test]
+    public function applying_and_saving_run_when_simulating(): void
+    {
+        $this->saveOwnText();
+        $this->impersonate(ImpersonationMode::Simulate);
+
+        // The safety net that undoes the request is the middleware's: here the page itself is not refused
+        $page = Livewire::test(LegalPagesSettings::class)
+            ->callAction(TestAction::make('applyPrivacyTemplate')->schemaComponent(LegalPagesSettings::TEMPLATE_NOTICE_KEY), data: ['confirmation' => true]);
+
+        $this->assertTrue($page->get('templateApplied'));
+    }
+
+    private function impersonate(ImpersonationMode $mode): void
+    {
+        $admin = UserModel::factory()->admin()->create();
+        $target = $this->editorWithPermissions(['pages.manage']);
+        $this->actingAs($target);
+        app(ImpersonationContext::class)->activate($admin, $target, $mode, 'log-id');
     }
 }

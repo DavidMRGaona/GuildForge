@@ -52,7 +52,10 @@ final class RetentionLabelsTest extends TestCase
         $text = $this->resolve('{{plazo_inactividad}}');
 
         $this->assertStringContainsString('hasta 2 años después de su última actividad', $text);
-        $this->assertStringContainsString('con 30 días de antelación', $text);
+        $this->assertStringContainsString('Se avisará a su titular 30 días antes de que se cumpla ese plazo', $text);
+        $this->assertStringContainsString('si no vuelve a iniciar sesión', $text);
+        $this->assertStringNotContainsString('si no responde', $text);
+        $this->assertStringContainsString('se anonimizará al terminar el plazo de gracia de la baja (14 días)', $text);
         $this->assertStringContainsString('no se aplica a las personas que en ese momento sean socias', $text);
         $this->assertStringContainsString('algún rol o función', $text);
     }
@@ -72,7 +75,9 @@ final class RetentionLabelsTest extends TestCase
     public function the_guest_clause_follows_the_period_and_when_it_is_off_keeps_until_asked(): void
     {
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::GuestAnonymization, 120));
-        $this->assertStringContainsString('se anonimizan 120 días después de que acabe la actividad', $this->resolve('{{plazo_invitados}}'));
+        $guests = $this->resolve('{{plazo_invitados}}');
+        $this->assertStringContainsString('se anonimizan 120 días después de que acabe la actividad o de que se cancele;', $guests);
+        $this->assertStringNotContainsString('inscripción se cancele', $guests);
 
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::GuestAnonymization));
         $off = $this->resolve('{{plazo_invitados}}');
@@ -148,5 +153,32 @@ final class RetentionLabelsTest extends TestCase
         $settings->set('legal_privacy_content', '<p>Baja: {{plazo_baja}}</p>');
 
         $this->get('/politica-de-privacidad')->assertOk()->assertDontSee('{{plazo_baja}}', false);
+    }
+
+    #[Test]
+    public function labels_written_with_spaces_capitals_or_editor_tags_are_filled_in(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+
+        $this->assertSame('6 años|6 años|6 años|6 años', $this->resolve('{{ plazo_socios }}|{{Plazo_Socios}}|{{&nbsp;plazo_socios&nbsp;}}|{{<strong>plazo_socios</strong>}}'));
+    }
+
+    #[Test]
+    public function a_label_split_by_a_tag_or_an_unknown_one_is_left_as_written(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+
+        $this->assertSame('{{plazo_<em>socios</em>}} {{plazo_otro}}', $this->resolve('{{plazo_<em>socios</em>}} {{plazo_otro}}'));
+    }
+
+    #[Test]
+    public function a_period_is_read_once_per_label_however_many_times_it_is_written(): void
+    {
+        $policy = FakeRetentionPolicy::defaults();
+        $this->app->instance(RetentionPolicyInterface::class, $policy);
+
+        $this->resolve('{{plazo_socios}} {{plazo_socios}} {{plazo_socios}}');
+
+        $this->assertSame(1, $policy->calls);
     }
 }

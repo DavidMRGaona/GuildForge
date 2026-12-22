@@ -48,7 +48,14 @@ interface PrivacyPolicyTemplateInterface
     public function sameWordsAsTemplate(string $html): bool;
 
     /**
-     * The saved text against the template. Never throws.
+     * A fingerprint of the saved text and the version it is based on, as stored now. A page keeps
+     * the one it read when it opened and refuses to save when it no longer matches.
+     */
+    public function storedState(): string;
+
+    /**
+     * The saved text against the template, both with the retention labels filled in (what the
+     * public page would say). Never throws.
      */
     public function diffWithSavedText(): TemplateDiffDTO;
 }

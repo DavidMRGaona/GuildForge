@@ -34,6 +34,19 @@ enum RetentionLabel: string
     }
 
     /**
+     * Every label in a text, as written: `{{plazo_socios}}`, but also `{{ plazo_socios }}` or
+     * `{{Plazo_Socios}}` (people type spaces and capitals), and with the editor's own tags or
+     * non-breaking spaces around the name inside the braces. A name split by a tag in the middle
+     * is not a label. The first group is the name.
+     */
+    public const string PATTERN = '/\{\{(?:\s|&nbsp;|<[^>]*>)*(plazo_[a-z_]+)(?:\s|&nbsp;|<[^>]*>)*\}\}/i';
+
+    public static function fromName(string $name): ?self
+    {
+        return self::tryFrom(strtolower($name));
+    }
+
+    /**
      * @return list<string>
      */
     public static function tokens(): array

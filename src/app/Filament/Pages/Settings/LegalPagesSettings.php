@@ -74,6 +74,14 @@ final class LegalPagesSettings extends Page implements HasForms
     #[Locked]
     public bool $templateApplied = false;
 
+    /**
+     * The saved privacy text and its template version as they were when the page opened (a
+     * fingerprint). Saving is refused when they are not the same any more: another page saved
+     * meanwhile, and writing this one's older text would undo it (and keep the newer version mark).
+     */
+    #[Locked]
+    public string $loadedPrivacyState = '';
+
     /** The section holding the template notice's actions (core#1061) */
     public const string TEMPLATE_NOTICE_KEY = 'privacyTemplateNotice';
 
@@ -107,6 +115,7 @@ final class LegalPagesSettings extends Page implements HasForms
             $data[self::noticeFieldName($notice->key)] = trim($saved) !== '' ? $saved : $notice->defaultContent;
         }
 
+        $this->loadedPrivacyState = app(PrivacyPolicyTemplateInterface::class)->storedState();
         $this->form->fill($data);
     }
 
@@ -314,9 +323,23 @@ final class LegalPagesSettings extends Page implements HasForms
 
     public function save(SettingsServiceInterface $settingsService): void
     {
+        $template = app(PrivacyPolicyTemplateInterface::class);
+
+        if ($template->storedState() !== $this->loadedPrivacyState) {
+            Notification::make()
+                ->title(__('filament.pages.legal.template_notice.stale_title'))
+                ->body(__('filament.pages.legal.template_notice.stale_body'))
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return;
+        }
+
         $formData = $this->form->getState();
         $this->saveSettings($settingsService, $formData);
         $this->recordTemplateVersion((string) ($formData['legal_privacy_content'] ?? ''));
+        $this->loadedPrivacyState = $template->storedState();
 
         foreach ($this->mailNotices() as $notice) {
             $settingsService->set(

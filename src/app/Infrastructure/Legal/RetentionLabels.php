@@ -19,21 +19,23 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
 {
     public function resolve(string $html): string
     {
-        $present = array_values(array_filter(
-            RetentionLabel::cases(),
-            static fn (RetentionLabel $label): bool => str_contains($html, $label->token()),
-        ));
-
-        if ($present === []) {
+        if (! str_contains(strtolower($html), 'plazo_')) {
             return $html;
         }
 
-        $replacements = [];
-        foreach ($present as $label) {
-            $replacements[$label->token()] = e($this->text($label));
-        }
+        $texts = [];
 
-        return strtr($html, $replacements);
+        // One pass: a value never holds a label that gets filled in again, and a period is worked out once per label
+        return preg_replace_callback(RetentionLabel::PATTERN, function (array $match) use (&$texts): string {
+            $label = RetentionLabel::fromName($match[1]);
+
+            // Not one of ours (a typo): left as it was written, so whoever reads the page sees it
+            if (! $label instanceof RetentionLabel) {
+                return $match[0];
+            }
+
+            return $texts[$label->value] ??= e($this->text($label));
+        }, $html) ?? $html;
     }
 
     private function text(RetentionLabel $label): string
@@ -66,6 +68,7 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
         return (string) __('legal.retention.inactivity_on', [
             'period' => $this->amount($period),
             'notice' => $this->amount($policy->inactivityNotice()),
+            'grace' => $this->amount($policy->deletionGrace()),
         ]);
     }
 

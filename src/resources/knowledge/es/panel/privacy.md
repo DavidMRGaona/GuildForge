@@ -39,7 +39,7 @@ Mientras nadie cambie nada, valen los valores por defecto. Cada sitio guarda los
 
 ## Cambiar un plazo
 
-Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo. Si acortas un plazo, los datos que ya lo hayan superado se anonimizarán o borrarán en esa revisión.
+Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. El cambio vale desde ese momento, también en la política de privacidad que trae la web (el plazo que muestra cambia al instante, sin aviso previo a las personas; si hace falta avisar, hazlo tú). Si tu sitio tiene un texto propio, revisa que diga lo mismo: la próxima vez que el sitio revise los datos, usará el plazo nuevo. Si acortas un plazo, los datos que ya lo hayan superado se anonimizarán o borrarán en esa revisión.
 
 ## Desactivar un plazo
 

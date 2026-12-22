@@ -95,7 +95,7 @@ return [
                 'applied_unsaved' => 'Has aplicado la plantilla, pero todavía no está guardada: tu texto anterior sigue publicado hasta que pulses «Guardar». Si no quieres el cambio, recarga la página.',
                 'differences' => 'Ver diferencias',
                 'differences_title' => 'Tu texto guardado frente a la plantilla',
-                'differences_intro' => 'Se compara el texto guardado (no lo que hay ahora en el formulario) con la plantilla. Solo se muestra el texto: los enlaces y el formato no se comparan, y las etiquetas como {{plazo_socios}} se ven tal como están escritas.',
+                'differences_intro' => 'Se compara el texto guardado (no lo que hay ahora en el formulario) con la plantilla. Solo se muestra el texto: los enlaces y el formato no se comparan. Los plazos aparecen ya rellenados con los de «Privacidad», como los verá quien lea la página.',
                 'differences_legend' => 'Rojo y «−»: solo está en tu texto. Verde y «+»: solo está en la plantilla.',
                 'line_same' => 'Sin cambios',
                 'line_removed' => 'Solo en tu texto',
@@ -113,6 +113,8 @@ return [
                 'apply_confirm' => 'Aplicar al formulario',
                 'apply_checkbox' => 'Entiendo que se sustituye el texto del formulario por la plantilla',
                 'apply_checkbox_required' => 'Tienes que marcar la casilla para aplicar la plantilla.',
+                'stale_title' => 'No se ha guardado nada',
+                'stale_body' => 'La política de privacidad ha cambiado desde que abriste esta página (otra persona la ha guardado o ha aplicado la plantilla). Recarga la página y vuelve a hacer tus cambios.',
                 'applied_title' => 'Plantilla aplicada, falta guardar',
                 'applied_body' => 'El texto de la política de privacidad todavía no está guardado: pulsa «Guardar» para publicarlo. Hasta entonces sigue publicado el anterior.',
             ],
@@ -1564,7 +1566,7 @@ return [
     'privacy_settings' => [
         'navigation' => 'Privacidad',
         'title' => 'Privacidad',
-        'intro' => 'Cuánto tiempo se guardan los datos personales antes de anonimizarlos o borrarlos. La política de privacidad sigue estos plazos.',
+        'intro' => 'Cuánto tiempo se guardan los datos personales antes de anonimizarlos o borrarlos. La política de privacidad que trae la web sigue estos plazos; si tu sitio tiene un texto propio, revísalo para que diga lo mismo.',
         'periods' => [
             'guest_anonymization' => [
                 'label' => 'Anonimizar a los invitados tras la actividad',
@@ -1618,6 +1620,7 @@ return [
         ],
         'nothing_to_save' => 'No hay cambios que guardar',
         'saved' => 'Plazos guardados',
+        'saved_body' => 'Lo que dice ahora la política de privacidad publicada cambia al momento, sin aviso previo a las personas. Si hace falta avisar, hazlo tú.',
         'not_accepted' => 'No se ha desactivado ningún plazo: hay que aceptar la responsabilidad en el diálogo.',
         'changed_meanwhile' => '«:period» ha cambiado mientras tenías la página abierta y no se ha guardado nada. Revisa el valor actual y vuelve a guardar.',
         'refused' => 'No se ha guardado nada: «:period» no admite ese valor.',

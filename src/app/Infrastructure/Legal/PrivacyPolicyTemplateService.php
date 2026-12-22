@@ -6,8 +6,10 @@ namespace App\Infrastructure\Legal;
 
 use App\Application\Legal\DTOs\TemplateDiffDTO;
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
+use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\TemplateDiffOutcome;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 final readonly class PrivacyPolicyTemplateService implements PrivacyPolicyTemplateInterface
@@ -25,11 +27,27 @@ final readonly class PrivacyPolicyTemplateService implements PrivacyPolicyTempla
 
     public const int MAX_LINES = 1_000;
 
-    public function __construct(private SettingsServiceInterface $settings) {}
+    /**
+     * @param  int  $version  the template's version; only a test gives another
+     */
+    public function __construct(
+        private SettingsServiceInterface $settings,
+        private RetentionLabelsInterface $labels,
+        private int $version = PrivacyPolicyTemplate::VERSION,
+    ) {}
 
     public function currentVersion(): int
     {
-        return PrivacyPolicyTemplate::VERSION;
+        return $this->version;
+    }
+
+    /**
+     * The saved text and the template's version as they are stored now: what a page opened earlier
+     * compares before saving, so it never writes over what somebody else saved meanwhile.
+     */
+    public function storedState(): string
+    {
+        return hash('sha256', ($this->settings->getStored(self::CONTENT_KEY)).'|'.$this->version(self::VERSION_KEY));
     }
 
     public function content(): string
@@ -50,7 +68,10 @@ final readonly class PrivacyPolicyTemplateService implements PrivacyPolicyTempla
             $seen = max($this->version(self::VERSION_KEY), $this->version(self::DISMISSED_KEY));
 
             return $seen < $this->currentVersion();
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            // A page that cannot decide shows no notice; it says so in the log (class only: nothing of the text)
+            Log::warning('The privacy policy template notice could not be worked out', ['exception' => $exception::class]);
+
             return false;
         }
     }
@@ -84,15 +105,16 @@ final readonly class PrivacyPolicyTemplateService implements PrivacyPolicyTempla
             return new TemplateDiffDTO(TemplateDiffOutcome::TooLong);
         }
 
-        $savedLines = PlainTextLines::from($saved);
-        $templateLines = PlainTextLines::from($template);
+        // Both with the retention labels filled in: what is compared is what the public page would say
+        $savedLines = PlainTextLines::from($this->labels->resolve($saved));
+        $templateLines = PlainTextLines::from($this->labels->resolve($template));
 
         if (count($savedLines) > self::MAX_LINES || count($templateLines) > self::MAX_LINES) {
             return new TemplateDiffDTO(TemplateDiffOutcome::TooLong);
         }
 
         if ($savedLines === $templateLines) {
-            return new TemplateDiffDTO($saved === $template ? TemplateDiffOutcome::Identical : TemplateDiffOutcome::FormattingOnly);
+            return new TemplateDiffDTO(trim($saved) === trim($template) ? TemplateDiffOutcome::Identical : TemplateDiffOutcome::FormattingOnly);
         }
 
         return new TemplateDiffDTO(TemplateDiffOutcome::Differences, LineDiff::compare($savedLines, $templateLines));

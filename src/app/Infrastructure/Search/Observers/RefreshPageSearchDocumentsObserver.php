@@ -103,9 +103,9 @@ final class RefreshPageSearchDocumentsObserver
             return array_keys(LegalPageService::LEGAL_PAGES);
         }
 
-        // The privacy policy shows the retention periods (core#1061), so its document follows them
+        // The retention labels may sit in any legal text (core#1061), so a change of period refreshes all of them
         if ($key === RetentionSettingsStore::SETTING_KEY) {
-            return ['politica-de-privacidad'];
+            return array_keys(LegalPageService::LEGAL_PAGES);
         }
 
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {

@@ -63,6 +63,8 @@ return [
                 'apply_description' => 'The template will replace the text now in the privacy policy form, including manual changes. Nothing is saved until you press «Save».',
                 'apply_confirm' => 'Apply to the form',
                 'apply_checkbox' => 'I understand the form text is replaced by the template',
+                'stale_title' => 'Nothing was saved',
+                'stale_body' => 'The privacy policy changed since you opened this page (somebody else saved it or applied the template). Reload the page and make your changes again.',
                 'applied_title' => 'Template applied, not saved yet',
                 'applied_body' => 'Press «Save» to publish it. Until then the previous text stays published.',
             ],
@@ -630,7 +632,7 @@ return [
     'privacy_settings' => [
         'navigation' => 'Privacy',
         'title' => 'Privacy',
-        'intro' => 'How long personal data is kept before it is anonymized or deleted. The privacy policy follows these periods.',
+        'intro' => 'How long personal data is kept before it is anonymized or deleted. The privacy policy that comes with the site follows these periods; if your site has a text of its own, review it so it says the same.',
         'periods' => [
             'guest_anonymization' => [
                 'label' => 'Anonymize guests after the activity',
@@ -684,6 +686,7 @@ return [
         ],
         'nothing_to_save' => 'There are no changes to save',
         'saved' => 'Periods saved',
+        'saved_body' => 'What the published privacy policy says changes at once, with no notice to people beforehand. If people need to be told, do it yourself.',
         'not_accepted' => 'No period was switched off: the responsibility must be accepted in the dialog.',
         'changed_meanwhile' => '«:period» changed while you had the page open and nothing was saved. Check its current value and save again.',
         'refused' => 'Nothing was saved: «:period» does not take that value.',

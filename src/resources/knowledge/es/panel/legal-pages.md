@@ -30,6 +30,29 @@ Cada texto tiene su pestaña: **Política de privacidad**, **Aviso legal**, **Po
 3. Activa **Publicada**.
 4. Pulsa **Guardar**.
 
+### Plazos en la política de privacidad
+
+La política de privacidad que trae la web no escribe los plazos de conservación: usa cuatro etiquetas que se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
+
+| Etiqueta | Qué muestra |
+|---|---|
+| `{{plazo_socios}}` | Los años que se guarda la ficha de un exsocio. |
+| `{{plazo_baja}}` | Los días de espera de «Darme de baja». |
+| `{{plazo_inactividad}}` | Una frase sobre las cuentas inactivas. Si ese plazo está desactivado, no promete ningún borrado. |
+| `{{plazo_invitados}}` | Una frase sobre los datos de invitados. Si ese plazo está desactivado, dice que se conservan hasta que se pida su supresión. |
+
+Puedes escribirlas con espacios o mayúsculas (`{{ plazo_socios }}`), pero no partidas con formato en medio del nombre. Si los plazos no se pueden leer, se muestra una frase sin números.
+
+### Plantilla de la política más nueva
+
+El texto que guardas es tuyo y no cambia solo. Cuando la web trae una versión más nueva de la plantilla de la política de privacidad, en su pestaña aparece un aviso (también si guardaste tu texto hace tiempo) con tres botones:
+
+- **Ver diferencias**: tu texto guardado frente a la plantilla, con los plazos ya rellenados. Si solo cambian el formato o los enlaces, te lo dice.
+- **Mantener mi texto**: no vuelve a avisar de esta versión.
+- **Aplicar la plantilla nueva**: te pide marcar una casilla y pone la plantilla en el formulario, sin guardarla. Hasta que pulses **Guardar**, sigue publicado tu texto anterior.
+
+Si otra persona guarda la política mientras tienes la página abierta, tu guardado se rechaza y no se pierde nada: recarga la página y repite tus cambios.
+
 > [!IMPORTANT]
 > Los textos que trae la web son un punto de partida. Revísalos antes de publicarlos: lo que dicen es responsabilidad de la asociación.
 
