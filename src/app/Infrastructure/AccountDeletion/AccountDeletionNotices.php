@@ -51,9 +51,14 @@ final readonly class AccountDeletionNotices
         ));
     }
 
-    public function modulesWereLeftOut(int $accounts, ModulesLeftOutDTO $modules): void
+    /**
+     * Said once, when it is already done: one that is not sent cannot be repeated later.
+     *
+     * @return bool whether somebody was told
+     */
+    public function modulesWereLeftOut(int $accounts, ModulesLeftOutDTO $modules): bool
     {
-        $this->tell(fn (): ModulesLeftOutNotification => new ModulesLeftOutNotification(
+        return $this->tell(fn (): ModulesLeftOutNotification => new ModulesLeftOutNotification(
             $accounts,
             $this->labels->of($modules->inactive),
             $this->labels->of($modules->undeclared),

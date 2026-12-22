@@ -172,11 +172,16 @@ async function submit(): Promise<void> {
     errors.value = {};
     failure.value = null;
     const userId = user.value?.id ?? null;
-    const result = await send<AccountDeletionResult>('POST', ENDPOINT, {
-        current_password: password.value,
-        confirmation: confirmed.value,
-        ...(props.twoFactorActive ? { code: code.value } : {}),
-    });
+    const result = await send<AccountDeletionResult>(
+        'POST',
+        ENDPOINT,
+        {
+            current_password: password.value,
+            confirmation: confirmed.value,
+            ...(props.twoFactorActive ? { code: code.value } : {}),
+        },
+        t('auth.profile.deletion.dialog.uncertain')
+    );
     processing.value = false;
 
     if (!result.ok) {

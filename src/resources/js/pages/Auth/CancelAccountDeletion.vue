@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link, router, setLayoutProps } from '@inertiajs/vue3';
+import { Link, router, setLayoutProps, usePage } from '@inertiajs/vue3';
 import { computed, ref, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AuthLayout from '@/layouts/AuthLayout.vue';
@@ -25,16 +25,22 @@ defineOptions({ layout: AuthLayout });
 const { t, locale } = useI18n();
 const { isAuthenticated } = useAuth();
 const routes = useRoutes();
+const page = usePage();
 const processing = ref(false);
 
-type State = 'done' | 'confirm' | 'unavailable';
+type State = 'done' | 'confirm' | 'impersonating' | 'unavailable';
 
 const state = computed<State>(() => {
     if (props.cancelled) {
         return 'done';
     }
 
-    return props.actionUrl === null ? 'unavailable' : 'confirm';
+    if (props.actionUrl === null) {
+        return 'unavailable';
+    }
+
+    // The server refuses it then, in either mode: say why instead of a button that does nothing
+    return (page.props.impersonation ?? null) === null ? 'confirm' : 'impersonating';
 });
 
 const deadline = computed(() =>

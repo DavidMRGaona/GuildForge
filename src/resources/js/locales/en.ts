@@ -967,12 +967,15 @@ export default {
         cancelDeletion: {
             title: {
                 confirm: 'Keep my account',
+                impersonating: 'Keep my account',
                 done: 'Your account is active again',
                 unavailable: 'This link no longer works',
             },
             text: {
                 confirm:
-                    'Your account is deactivated and we will erase its data on {date}. If you keep it, you get it back as it was.',
+                    'Your account is deactivated and we will erase its data on {date}. If you keep it, you get it back as it was, except for two things: the notices of your browser, which you will have to turn on again, and the roles that have reached their maximum number of people.',
+                impersonating:
+                    'An account cannot be kept while you view the site as somebody else. Go back to your account and open the link again.',
                 done: 'You have kept your account. You can sign in with your usual email and password.',
                 unavailable:
                     'You already kept your account, or the time to do so is over. Try to sign in. If you cannot, write to the administration.',
@@ -1169,6 +1172,8 @@ export default {
                         'We cannot be sure that your data is erased in these parts of the site: {modules}. We will ask the administration to check them.',
                     confirmation:
                         'I understand that my account is deactivated now and that, unless I keep it, my data will be erased and cannot be recovered.',
+                    uncertain:
+                        'We do not know whether your account was deleted. Before you try again, check your mail: if we have written to you, your account is already deactivated.',
                     submit: 'Delete my account',
                     close: {
                         loading: 'Cancel',

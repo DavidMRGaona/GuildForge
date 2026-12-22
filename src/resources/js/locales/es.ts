@@ -967,12 +967,15 @@ export default {
         cancelDeletion: {
             title: {
                 confirm: 'Cancelar la baja',
+                impersonating: 'Cancelar la baja',
                 done: 'Tu cuenta vuelve a estar activa',
                 unavailable: 'Este enlace ya no sirve',
             },
             text: {
                 confirm:
-                    'Tu cuenta está desactivada y borraremos sus datos el {date}. Si cancelas la baja, la recuperas como estaba.',
+                    'Tu cuenta está desactivada y borraremos sus datos el {date}. Si cancelas la baja, la recuperas como estaba, salvo dos cosas: los avisos del navegador, que tendrás que activar otra vez, y los roles que ya hayan llegado a su máximo de personas.',
+                impersonating:
+                    'No se puede cancelar una baja mientras ves la web como otra persona. Vuelve a tu cuenta y abre otra vez el enlace.',
                 done: 'Has cancelado la baja. Ya puedes iniciar sesión con tu correo y tu contraseña de siempre.',
                 unavailable:
                     'La baja ya se canceló, o ha terminado el plazo para cancelarla. Prueba a iniciar sesión. Si no puedes entrar, escribe a la administración.',
@@ -1170,6 +1173,8 @@ export default {
                         'No podemos asegurar que se borren tus datos en estas partes de la web: {modules}. Avisaremos a la administración para que lo revise.',
                     confirmation:
                         'Entiendo que mi cuenta se desactiva ahora y que, si no cancelo la baja, mis datos se borrarán y no se podrán recuperar.',
+                    uncertain:
+                        'No sabemos si la baja se ha hecho. Antes de repetirla, mira tu correo: si te hemos escrito, tu cuenta ya está desactivada.',
                     submit: 'Darme de baja',
                     close: {
                         loading: 'Cancelar',

@@ -19,10 +19,13 @@ use App\Infrastructure\TwoFactor\TwoFactorSessionSeal;
 use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PragmaRX\Google2FA\Google2FA;
@@ -241,6 +244,26 @@ final class AccountDeletionControllerTest extends TestCase
         Notification::assertSentTo($user, AccountDeletionRequestedNotification::class);
         $this->app->make('auth')->forgetGuards();
         $this->assertGuest();
+    }
+
+    public function test_a_session_store_that_fails_once_it_is_done_never_looks_like_a_failure(): void
+    {
+        Session::extend('undestroyable', static fn (): ArraySessionHandler => new class(120) extends ArraySessionHandler
+        {
+            public function destroy($sessionId): bool
+            {
+                throw new RuntimeException('store down');
+            }
+        });
+        config(['session.driver' => 'undestroyable']);
+        $log = Log::spy();
+        $user = UserModel::factory()->create();
+
+        $this->actingAs($user)->postJson(route('profile.deletion.store'), self::VALID)->assertOk()->assertJson(['mailed' => true]);
+
+        $this->assertSoftDeleted($user);
+        $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, 'after asking for an account deletion')
+            && $context === ['user_id' => (string) $user->id, 'exception' => RuntimeException::class])->atLeast()->once();
     }
 
     public function test_it_says_when_the_mail_could_not_be_sent(): void

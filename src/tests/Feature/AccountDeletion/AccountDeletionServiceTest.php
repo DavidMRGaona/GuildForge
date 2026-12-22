@@ -519,6 +519,19 @@ final class AccountDeletionServiceTest extends TestCase
         $this->assertDatabaseHas('account_deletions', ['id' => $deletion->id]);
     }
 
+    public function test_a_copy_read_before_the_request_does_not_take_it_back(): void
+    {
+        $user = UserModel::factory()->create();
+        // The panel had the account open, still active, when its owner asked for the deletion
+        $stale = UserModel::query()->findOrFail($user->id);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
+
+        $stale->delete();
+
+        $this->assertDatabaseHas('account_deletions', ['id' => $deletion->id]);
+        $this->assertTrue($this->service()->cancel($deletion->id), 'The link still works.');
+    }
+
     public function test_the_password_cannot_be_reset_while_it_waits(): void
     {
         $user = UserModel::factory()->create();

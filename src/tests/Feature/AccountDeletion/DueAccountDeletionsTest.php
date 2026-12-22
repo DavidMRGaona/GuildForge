@@ -223,6 +223,21 @@ final class DueAccountDeletionsTest extends TestCase
             && $notice->inactiveModules === ['surveys'] && $notice->undeclaredModules === ['inventory']);
     }
 
+    public function test_a_notice_that_cannot_be_repeated_leaves_a_record_when_it_was_not_sent(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->leave($user);
+        $this->withInactiveModules(['surveys']);
+        Carbon::setTestNow('2027-01-06');
+        $log = Log::spy();
+        Notification::shouldReceive('send')->andThrow(new RuntimeException('queue down'));
+
+        $this->assertSame(1, $this->due()->complete()->completed);
+
+        $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, 'nobody was told')
+            && $context === ['accounts' => 1, 'inactive_modules' => ['surveys'], 'undeclared_modules' => []])->once();
+    }
+
     private function leave(UserModel $user): AccountDeletionDTO
     {
         return $this->app->make(AccountDeletionInterface::class)->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;

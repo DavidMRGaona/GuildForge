@@ -25,6 +25,7 @@ use App\Infrastructure\Authorization\Services\RoleHolderLimitGuard;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountErasureSubject;
+use App\Infrastructure\PersonalData\AccountRowLock;
 use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -181,7 +182,8 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         }
 
         return DB::transaction(function () use ($deletion): bool {
-            $user = UserModel::query()->withTrashed()->lockForUpdate()->find($deletion->userId);
+            AccountRowLock::hold($deletion->userId);
+            $user = UserModel::query()->withTrashed()->find($deletion->userId);
 
             // Read again under the account's lock: cancelled, restored or anonymized meanwhile
             if (! $user instanceof UserModel || ! $this->cancellable($deletion->id) instanceof AccountDeletionDTO) {
@@ -247,7 +249,8 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
             throw AccountDeletionRefusedException::because(AccountDeletionRefusal::LastAdministrator);
         }
 
-        $user = UserModel::query()->whereNull('anonymized_at')->lockForUpdate()->find($userId);
+        AccountRowLock::hold($userId);
+        $user = UserModel::query()->whereNull('anonymized_at')->find($userId);
 
         if (! $user instanceof UserModel) {
             throw AccountDeletionRefusedException::because(AccountDeletionRefusal::UnknownAccount);

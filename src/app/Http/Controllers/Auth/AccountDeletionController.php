@@ -72,24 +72,38 @@ final class AccountDeletionController extends Controller
             return response()->json(['message' => __('two_factor.unavailable')], 503, self::NO_STORE);
         }
 
-        // The account is already out: nothing from here on may answer that it failed
-        try {
-            $this->auth->logout();
-        } catch (Throwable $exception) {
-            Log::error('Signing out after asking for an account deletion failed; its session is closed all the same.', [
-                'user_id' => $userId,
-                'exception' => $exception::class,
-            ]);
-        }
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-        // Pages kept encrypted in the browser's history (private messages) become unreadable
-        Inertia::clearHistory();
+        $this->leaveSession($request, $userId);
 
         return response()->json([
             'dueAt' => $this->timezone->iso($requested->deletion->dueAt),
             'mailed' => ! $requested->mailFailed,
         ], 200, self::NO_STORE);
+    }
+
+    /**
+     * The account is already out, and every session of it with it: whatever fails here is logged, stops
+     * nothing else and never answers that the deletion failed.
+     */
+    private function leaveSession(Request $request, string $userId): void
+    {
+        $steps = [
+            $this->auth->logout(...),
+            static fn () => $request->session()->invalidate(),
+            static fn () => $request->session()->regenerateToken(),
+            // Pages kept encrypted in the browser's history (private messages) become unreadable
+            static fn () => Inertia::clearHistory(),
+        ];
+
+        foreach ($steps as $step) {
+            try {
+                $step();
+            } catch (Throwable $exception) {
+                Log::error('Leaving the session after asking for an account deletion failed; the account is out all the same.', [
+                    'user_id' => $userId,
+                    'exception' => $exception::class,
+                ]);
+            }
+        }
     }
 
     /**

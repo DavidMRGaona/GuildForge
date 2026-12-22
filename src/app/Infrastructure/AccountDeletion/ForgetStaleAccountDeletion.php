@@ -6,6 +6,7 @@ namespace App\Infrastructure\AccountDeletion;
 
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Observes accounts (core#1057), in the same transaction as the change: one that comes back is no
@@ -18,19 +19,24 @@ final class ForgetStaleAccountDeletion
 {
     public function restored(UserModel $user): void
     {
-        $this->forget($user);
+        $this->requestsOf($user)->delete();
     }
 
     public function deleting(UserModel $user): void
     {
-        // Deactivated again while already on its way out: the request stands, and so does its day
-        if (! $user->trashed()) {
-            $this->forget($user);
-        }
+        // Only while the account is still active: deactivated again when already on its way out, the
+        // request stands, and so does its day. The deletion itself asks the database, never this copy,
+        // which may have been read before the owner asked for it
+        $this->requestsOf($user)
+            ->whereIn('user_id', UserModel::query()->withBots()->select('id')->whereKey($user->getKey()))
+            ->delete();
     }
 
-    private function forget(UserModel $user): void
+    /**
+     * @return Builder<AccountDeletionModel>
+     */
+    private function requestsOf(UserModel $user): Builder
     {
-        AccountDeletionModel::query()->where('user_id', (string) $user->getKey())->delete();
+        return AccountDeletionModel::query()->where('user_id', (string) $user->getKey());
     }
 }

@@ -97,8 +97,13 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
             $this->notices->failed($failed, $sources);
         }
 
-        if ($left > 0) {
-            $this->notices->modulesWereLeftOut($left, $modules);
+        if ($left > 0 && ! $this->notices->modulesWereLeftOut($left, $modules)) {
+            // Nothing is left to try again tomorrow: this is where it can still be found
+            Log::error('Modules kept data of accounts deleted, and nobody was told.', [
+                'accounts' => $left,
+                'inactive_modules' => $modules->inactive,
+                'undeclared_modules' => $modules->undeclared,
+            ]);
         }
 
         return new AccountDeletionSweepDTO($completed, $failed, $sources, $modules);

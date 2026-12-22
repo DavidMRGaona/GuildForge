@@ -188,6 +188,47 @@ describe('AccountDeletionDialog', () => {
         expect(text).not.toContain('Te hemos enviado');
     });
 
+    it.each([
+        ['the network fails', (): Promise<Response> => Promise.reject(new TypeError('offline'))],
+        [
+            'the server breaks',
+            (): Promise<Response> => Promise.resolve(answer({ message: 'Server Error' }, 500)),
+        ],
+        [
+            'the session is gone',
+            (): Promise<Response> => Promise.resolve(answer({ message: 'Unauthenticated.' }, 401)),
+        ],
+    ])('asks to look at the mail before repeating it when %s', async (_case, outcome) => {
+        fetchMock.mockResolvedValueOnce(answer(PREVIEW));
+        const wrapper = await openDialog();
+        await wrapper.get('input[type="checkbox"]').setValue(true);
+        fetchMock.mockImplementationOnce(outcome);
+
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.get('[role="alert"]').text()).toContain(
+            'Antes de repetirla, mira tu correo'
+        );
+    });
+
+    it('keeps the reason the server gives when it was not done', async () => {
+        fetchMock.mockResolvedValueOnce(answer(PREVIEW));
+        const wrapper = await openDialog();
+        await wrapper.get('input[type="checkbox"]').setValue(true);
+        fetchMock.mockResolvedValueOnce(
+            answer(
+                { message: 'No podemos tramitar la baja', reason: 'personal_data_unavailable' },
+                503
+            )
+        );
+
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.get('[role="alert"]').text()).toBe('No podemos tramitar la baja');
+    });
+
     it('takes a wrong code to its own field and announces it', async () => {
         fetchMock.mockResolvedValueOnce(answer(PREVIEW));
         const wrapper = await openDialog(true);

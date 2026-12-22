@@ -44,6 +44,7 @@ describe('CancelAccountDeletion', () => {
 
         expect(post).not.toHaveBeenCalled();
         expect(wrapper.text()).toContain('5 de enero de 2027');
+        expect(wrapper.text()).toContain('salvo dos cosas');
 
         await wrapper.get('button').trigger('click');
 
@@ -59,6 +60,18 @@ describe('CancelAccountDeletion', () => {
         expect(setLayoutProps).toHaveBeenLastCalledWith(
             expect.objectContaining({ title: 'Tu cuenta vuelve a estar activa' })
         );
+    });
+
+    it('says why it does nothing while impersonating, instead of offering the button', () => {
+        page.props = { auth: { user: { id: '1' } }, impersonation: { mode: 'simulate' } };
+        const wrapper = mountPage({
+            cancelled: false,
+            dueAt: '2027-01-05T10:00:00+01:00',
+            actionUrl: URL,
+        });
+
+        expect(wrapper.find('button').exists()).toBe(false);
+        expect(wrapper.text()).toContain('mientras ves la web como otra persona');
     });
 
     it('says a link that no longer works does not, and offers no button', () => {
