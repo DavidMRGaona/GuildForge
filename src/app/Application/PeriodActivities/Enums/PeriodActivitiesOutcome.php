@@ -16,6 +16,6 @@ enum PeriodActivitiesOutcome: string
     /** Nobody can tell what it had: never «nothing» */
     case Failed = 'failed';
 
-    /** No source of that type is registered: its module is not installed or not enabled */
+    /** No source of that type is registered: its module is not installed, is disabled or incompatible, or no longer offers it */
     case Missing = 'missing';
 }

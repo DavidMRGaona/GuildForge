@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\PeriodActivities;
 
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PeriodActivities\Contracts\PeriodActivitySourceInterface;
 use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivitiesResultDTO;
@@ -29,6 +30,9 @@ use Throwable;
  * same, so it moves to the unidentified people instead of leaving the figure; a bot (core#863) was
  * never a person, so it leaves it; a deactivated account keeps its id, since whether it was a member
  * then can still be told.
+ *
+ * A module that should be running and is not (core#1055: enabled and compatible, but not loaded) may
+ * have had sources that never registered, so it is unavailable too, never taken for one without them.
  */
 final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
 {
@@ -43,6 +47,7 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
         private PeriodActivitySourceRegistryInterface $registry,
         private Container $container,
         private DailyWarnings $warnings,
+        private InactiveModulesInterface $modules,
     ) {}
 
     public function activities(ActivityPeriod $period): PeriodActivitiesResultDTO
@@ -53,7 +58,13 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
         $byType = [];
 
         foreach ($this->registry->unreadableModules() as $module) {
-            $this->warnings->warn($module.'|unreadable_hook', self::WARNING_MESSAGE, ['module' => $module, 'reason' => 'unreadable_hook']);
+            $this->warnAboutModule($module, 'unreadable_hook');
+            $unavailable[$module] = true;
+        }
+
+        $broken = $this->brokenModules();
+        foreach ($broken ?? [] as $module) {
+            $this->warnAboutModule($module, 'module_not_loaded');
             $unavailable[$module] = true;
         }
 
@@ -78,7 +89,23 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
             $results[] = $this->resultOf($type, $sources, $period);
         }
 
-        return new PeriodActivitiesResultDTO($results, array_keys($unavailable));
+        return new PeriodActivitiesResultDTO($results, array_keys($unavailable), modulesUnreadable: $broken === null);
+    }
+
+    /**
+     * Modules that should be running and are not, or null (warned) when that cannot be known.
+     *
+     * @return list<string>|null
+     */
+    private function brokenModules(): ?array
+    {
+        try {
+            return $this->modules->read()->broken;
+        } catch (Throwable $exception) {
+            $this->warnings->warn('modules_unreadable', self::WARNING_MESSAGE, ['reason' => 'modules_unreadable', 'exception' => $exception::class]);
+
+            return null;
+        }
     }
 
     /**
@@ -294,6 +321,11 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
     private function owner(PeriodActivitySourceRegistrationDTO $registration): string
     {
         return $registration->module ?? PeriodActivitySourceType::CORE_OWNER;
+    }
+
+    private function warnAboutModule(string $module, string $reason): void
+    {
+        $this->warnings->warn($module.'|'.$reason, self::WARNING_MESSAGE, ['module' => $module, 'reason' => $reason]);
     }
 
     private function warn(PeriodActivitySourceRegistrationDTO $registration, string $reason, ?Throwable $exception = null): void

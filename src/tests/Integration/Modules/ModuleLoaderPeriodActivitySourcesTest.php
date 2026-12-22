@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Modules;
 
+use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\PeriodActivities\Enums\PeriodActivitiesOutcome;
 use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
 use App\Application\PeriodActivities\Services\PeriodActivitySourceRegistryInterface;
 use App\Domain\Modules\Entities\Module;
+use App\Domain\Modules\Enums\ModuleStatus;
 use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
 use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
@@ -16,6 +18,7 @@ use App\Modules\ModuleLoader;
 use DateTimeImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Mockery;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -87,8 +90,34 @@ final class ModuleLoaderPeriodActivitySourcesTest extends TestCase
             $this->app->make(ModuleLoader::class)->bootModule($this->module());
             $this->fail('The module breaks.');
         } catch (RuntimeException) {
-            $this->assertNotSame(PeriodActivitiesOutcome::Missing, $this->outcome());
+            $this->assertSame(PeriodActivitiesOutcome::Read, $this->outcome());
         }
+    }
+
+    /** A provider whose constructor throws never gets to its hook */
+    public function test_an_enabled_module_that_could_not_be_built_is_failed_not_missing(): void
+    {
+        $this->writeModule('return [SessionSource::class];', constructor: 'throw new \\RuntimeException("broken");');
+        // The module written here has no manifest; compatibility is checked elsewhere
+        $resolver = Mockery::mock(EnabledModulesResolverInterface::class);
+        $resolver->shouldReceive('rejected')->andReturn([]);
+        $this->app->instance(EnabledModulesResolverInterface::class, $resolver);
+        $loader = $this->app->make(ModuleLoader::class);
+
+        try {
+            $loader->bootModule($this->module());
+            $this->fail('The module breaks.');
+        } catch (RuntimeException) {
+            $this->assertSame(PeriodActivitiesOutcome::Failed, $this->outcome());
+        }
+    }
+
+    public function test_a_disabled_module_is_missing(): void
+    {
+        $this->writeModule('return [SessionSource::class];');
+        ModuleModel::query()->where('name', self::MODULE)->update(['status' => ModuleStatus::Disabled]);
+
+        $this->assertSame(PeriodActivitiesOutcome::Missing, $this->outcome());
     }
 
     private function outcome(): PeriodActivitiesOutcome
@@ -106,7 +135,7 @@ final class ModuleLoaderPeriodActivitySourcesTest extends TestCase
         return $module;
     }
 
-    private function writeModule(string $hook, string $register = ''): void
+    private function writeModule(string $hook, string $register = '', string $constructor = ''): void
     {
         $source = $this->modulesPath.'/'.self::MODULE.'/src';
         File::ensureDirectoryExists($source);
@@ -122,6 +151,12 @@ use App\\Modules\\ModuleServiceProvider;
 
 class PeriodBootServiceProvider extends ModuleServiceProvider
 {
+    public function __construct(\$app)
+    {
+        {$constructor}
+        parent::__construct(\$app);
+    }
+
     public function moduleName(): string
     {
         return '{$name}';

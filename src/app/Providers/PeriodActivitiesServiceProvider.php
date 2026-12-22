@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PeriodActivities\Contracts\PeriodActivitySourceInterface;
 use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
 use App\Application\PeriodActivities\Services\PeriodActivitySourceRegistryInterface;
@@ -39,6 +40,7 @@ final class PeriodActivitiesServiceProvider extends ServiceProvider
             $app->make(PeriodActivitySourceRegistryInterface::class),
             $app,
             new DailyWarnings(PeriodActivitiesReader::WARNING_PREFIX, static fn () => Cache::store()),
+            $app->make(InactiveModulesInterface::class),
         ));
     }
 }

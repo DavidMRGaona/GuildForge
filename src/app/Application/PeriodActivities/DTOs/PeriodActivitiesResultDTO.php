@@ -10,17 +10,20 @@ use App\Domain\PeriodActivities\ValueObjects\PeriodActivitySourceType;
 /**
  * What every registered source answered for a period (core#1021), one result per type, so one that
  * failed never costs the others. A source that cannot even be asked (it does not build, or its type
- * is not its owner's) has no type to answer under: its module is listed as unavailable instead.
+ * is not its owner's) has no type to answer under: its module is listed as unavailable instead, and so is
+ * a module that should be running and is not, whose sources never registered.
  */
 final readonly class PeriodActivitiesResultDTO
 {
     /**
      * @param  list<PeriodActivitySourceResultDTO>  $sources  each type once, sorted by type
-     * @param  list<string>  $unavailableModules  modules (`core` for the core) with a source that cannot be asked, sorted
+     * @param  list<string>  $unavailableModules  modules (`core` for the core) with a source that cannot be asked, or enabled and not loaded, sorted
+     * @param  bool  $modulesUnreadable  which modules should be running could not be read, so any of them may be broken
      */
     public function __construct(
         public array $sources,
         public array $unavailableModules = [],
+        public bool $modulesUnreadable = false,
     ) {}
 
     public function find(string $type): ?PeriodActivitySourceResultDTO
@@ -30,8 +33,8 @@ final readonly class PeriodActivitiesResultDTO
 
     /**
      * What became of a type, also of one kept from an earlier reading that no longer comes: Missing
-     * when nobody registers it, but Failed while its module has a source that cannot be asked,
-     * since it may be that one.
+     * when nobody registers it, but Failed while its module is unavailable, since it may be the
+     * source that cannot be asked, and while the modules themselves cannot be read.
      */
     public function outcomeOf(string $type): PeriodActivitiesOutcome
     {
@@ -40,15 +43,16 @@ final readonly class PeriodActivitiesResultDTO
             return $source->outcome;
         }
 
-        return in_array(PeriodActivitySourceType::tryFrom($type)?->owner(), $this->unavailableModules, true)
+        return $this->modulesUnreadable || in_array(PeriodActivitySourceType::tryFrom($type)?->owner(), $this->unavailableModules, true)
             ? PeriodActivitiesOutcome::Failed
             : PeriodActivitiesOutcome::Missing;
     }
 
-    /** Whether every registered source answered. True without any source: ask outcomeOf() for a type */
+    /** Whether every source that should have answered did. True without any source: ask outcomeOf() for a type */
     public function isComplete(): bool
     {
-        return $this->unavailableModules === []
+        return ! $this->modulesUnreadable
+            && $this->unavailableModules === []
             && array_all($this->sources, static fn (PeriodActivitySourceResultDTO $source): bool => $source->isRead());
     }
 }

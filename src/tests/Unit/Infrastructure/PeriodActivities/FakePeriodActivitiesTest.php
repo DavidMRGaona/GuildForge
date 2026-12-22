@@ -34,6 +34,16 @@ final class FakePeriodActivitiesTest extends TestCase
         $this->assertFalse($result->isComplete());
     }
 
+    public function test_it_can_stand_for_modules_that_cannot_be_read(): void
+    {
+        $period = new ActivityPeriod(new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2027-01-01'));
+
+        $result = (new FakePeriodActivities)->modulesUnreadable()->activities($period);
+
+        $this->assertFalse($result->isComplete());
+        $this->assertSame(PeriodActivitiesOutcome::Failed, $result->outcomeOf('game-tables.table'));
+    }
+
     private function event(string $id, string $day): PeriodActivityDTO
     {
         $startsAt = new DateTimeImmutable($day);

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Infrastructure\PeriodActivities;
 
+use App\Application\Modules\DTOs\ModulesNotRunningDTO;
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PeriodActivities\Contracts\PeriodActivitySourceInterface;
 use App\Application\PeriodActivities\DTOs\ActivityAttendanceDTO;
 use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
@@ -23,6 +25,7 @@ use App\Infrastructure\PeriodActivities\PeriodActivitiesReader;
 use App\Infrastructure\PeriodActivities\PeriodActivitySourceRegistry;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Support\DailyWarnings;
+use Closure;
 use DateTimeImmutable;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
@@ -45,6 +48,9 @@ final class PeriodActivitiesReaderTest extends TestCase
 
     private Repository $cache;
 
+    /** @var Closure(): ModulesNotRunningDTO What the installed modules answer when the reader asks about them */
+    private Closure $modulesNotRunning;
+
     private int $bindings = 0;
 
     /** Set by the tests that check what is logged */
@@ -56,6 +62,7 @@ final class PeriodActivitiesReaderTest extends TestCase
 
         $this->registry = new PeriodActivitySourceRegistry;
         $this->cache = new Repository(new ArrayStore);
+        $this->modulesNotRunning = static fn (): ModulesNotRunningDTO => new ModulesNotRunningDTO([], []);
     }
 
     public function test_the_reader_is_bound_once_per_request_or_job(): void
@@ -274,6 +281,52 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->assertWarned('unreadable_hook', ['module' => 'game-tables']);
     }
 
+    /** Enabled and compatible, but not loaded: its sources never registered, and nobody can tell which it had */
+    public function test_a_broken_module_is_unavailable_and_an_inactive_one_is_missing(): void
+    {
+        $this->log = Log::spy();
+        $this->modulesNotRunning = static fn (): ModulesNotRunningDTO => new ModulesNotRunningDTO(inactive: ['venue-bookings'], broken: ['game-tables']);
+        $this->register('tournaments', new FakePeriodActivitySource('tournaments.tournament'));
+
+        $result = $this->read();
+
+        $this->assertSame(['game-tables'], $result->unavailableModules);
+        $this->assertFalse($result->isComplete());
+        $this->assertSame(PeriodActivitiesOutcome::Failed, $result->outcomeOf('game-tables.table'));
+        $this->assertSame(PeriodActivitiesOutcome::Read, $result->outcomeOf('tournaments.tournament'));
+        $this->assertSame(PeriodActivitiesOutcome::Missing, $result->outcomeOf('venue-bookings.workshop'));
+        $this->assertWarned('module_not_loaded', ['module' => 'game-tables']);
+    }
+
+    /** Its hook is read before the module boots, so one that broke later may still answer */
+    public function test_a_source_a_broken_module_did_register_still_answers(): void
+    {
+        $this->modulesNotRunning = static fn (): ModulesNotRunningDTO => new ModulesNotRunningDTO([], ['game-tables']);
+        $this->register('game-tables', new FakePeriodActivitySource('game-tables.table', [$this->activity('1')]));
+
+        $result = $this->read();
+
+        $this->assertSame(PeriodActivitiesOutcome::Read, $result->outcomeOf('game-tables.table'));
+        $this->assertSame(PeriodActivitiesOutcome::Failed, $result->outcomeOf('game-tables.campaign_session'));
+        $this->assertFalse($result->isComplete());
+    }
+
+    public function test_while_the_modules_cannot_be_read_no_type_is_missing(): void
+    {
+        $this->log = Log::spy();
+        $this->modulesNotRunning = static fn () => throw new RuntimeException('ana@example.test');
+        $this->register('tournaments', new FakePeriodActivitySource('tournaments.tournament'));
+
+        $result = $this->read();
+
+        $this->assertTrue($result->modulesUnreadable);
+        $this->assertSame([], $result->unavailableModules);
+        $this->assertFalse($result->isComplete());
+        $this->assertSame(PeriodActivitiesOutcome::Read, $result->outcomeOf('tournaments.tournament'));
+        $this->assertSame(PeriodActivitiesOutcome::Failed, $result->outcomeOf('game-tables.table'));
+        $this->assertWarned('modules_unreadable', ['exception' => RuntimeException::class]);
+    }
+
     public function test_anonymized_and_deleted_accounts_become_unidentified_people_and_deactivated_ones_stay(): void
     {
         [$active, $anonymized, $deactivated] = $this->accounts(3);
@@ -402,6 +455,23 @@ final class PeriodActivitiesReaderTest extends TestCase
             $this->registry,
             $this->app,
             new DailyWarnings(PeriodActivitiesReader::WARNING_PREFIX, fn (): Repository => $this->cache),
+            new readonly class($this->modulesNotRunning) implements InactiveModulesInterface
+            {
+                /**
+                 * @param  Closure(): ModulesNotRunningDTO  $answer
+                 */
+                public function __construct(private Closure $answer) {}
+
+                public function read(): ModulesNotRunningDTO
+                {
+                    return ($this->answer)();
+                }
+
+                public function names(): array
+                {
+                    return $this->read()->inactive;
+                }
+            },
         );
     }
 

@@ -153,10 +153,11 @@ foreach ($result->sources as $source) {
 It never throws. `PeriodActivitiesResultDTO` has:
 
 - `sources`: one `PeriodActivitySourceResultDTO` per type, sorted by type, with its `type`, `label`, `outcome` (`Read` or `Failed`) and `activities`. One that fails never touches the others.
-- `unavailableModules`: modules (`core` for the core) with a registered source that cannot even be asked, because it does not build, has an invalid type or the module's hook threw. Their types are not known, so they are not in `sources`.
-- `outcomeOf($type)`: `Read`, `Failed` or `Missing`, also for a type kept from an earlier reading that no longer comes. `Missing` means that nobody registers it (the module is not installed or not enabled). While its module is among the unavailable ones it is `Failed`, since it may be that source.
+- `unavailableModules`: modules (`core` for the core) with a registered source that cannot even be asked, because it does not build, has an invalid type or the module's hook threw, and modules that are broken: enabled and compatible, but not loaded (`InactiveModulesInterface`), so whatever they offered never registered. Their types are not known, so they are not in `sources`; what a broken module did register before it broke is still asked and may be `Read`.
+- `modulesUnreadable`: which modules should be running could not be read, so any of them may be broken.
+- `outcomeOf($type)`: `Read`, `Failed` or `Missing`, also for a type kept from an earlier reading that no longer comes. `Missing` means that nobody registers it: the module is not installed, is disabled or refused as incompatible, or no longer offers it. While its module is among the unavailable ones, or while the modules cannot be read, it is `Failed`, since it may be that source.
 - `find($type)`: the result of one type, or `null`.
-- `isComplete()`: whether every registered source was read. It is true on a site without sources.
+- `isComplete()`: whether every source that should have answered was read (false with an unavailable module or `modulesUnreadable`). It is true on a site without sources.
 
 **Only `Read` is an answer.** Never take `Failed` as «there were none», nor withdraw what was kept from a source unless it was read.
 
@@ -188,14 +189,14 @@ The reader looks every account up again (in batches), so a figure is right and n
 
 ## Problems in the log
 
-Each problem is logged once a day per source and reason, with the source class, its module, the reason and the exception class only, never its message: `unbuildable`, `not_a_source`, `invalid_type`, `unreadable_hook`, `duplicate_type`, `no_label`, `threw`, `broke_contract`, `repeated_id`, `outside_period`, `accounts_unreadable`.
+Each problem is logged once a day per source and reason, with the source class, its module, the reason and the exception class only, never its message: `unbuildable`, `not_a_source`, `invalid_type`, `unreadable_hook`, `duplicate_type`, `no_label`, `threw`, `broke_contract`, `repeated_id`, `outside_period`, `accounts_unreadable`, `module_not_loaded` (the module, without a class) and `modules_unreadable`.
 
-The hook is read as soon as the module's provider is built, before the module boots, so a module that fails further on still counts as offering its sources. A module that is never built (disabled, refused as incompatible, or whose provider's constructor throws) registers nothing, and its types are `Missing`.
+The hook is read as soon as the module's provider is built, before the module boots, so a module that fails further on still counts as offering its sources. A module that is enabled and never gets there (its provider is missing, or its constructor throws) registers nothing, but it is unavailable, so its types are `Failed`. A worker started before a module was enabled does not have it loaded either, and answers the same until it restarts. Only a disabled or incompatible module leaves its types `Missing`.
 
 ## Testing
 
 The support is in `Tests\Support\PeriodActivities`:
 
 - **Modules that offer activities** extend `PeriodActivitySourceTestCase` (a `ModuleTestCase` that enables the module) with `$moduleName`, and say how to build the source, an activity that counts and one that does not (`periodActivitySource()`, `createPeriodActivity($startsAt)`, `createUncountedPeriodActivity($startsAt)`). The checks, in the trait `PeriodActivitySourceContractTests`, make sure the core reads the source, both ends of the period, the edges of the year people see, that nothing uncounted appears or comes twice, and that the answer is the same for nobody, a signed-in account and an administrator. Run them on PostgreSQL too. What they cannot check: that the people, price and access are right, and that no name is in a title.
-- **Consumers** bind `FakePeriodActivities` as `PeriodActivitiesInterface` and say what each source answers with `read($type, $label, $activities)`, `failed($type, $label)` and `unavailable($module)`. It gives only the activities that start in the period asked for, and keeps the periods in `$asked`.
+- **Consumers** bind `FakePeriodActivities` as `PeriodActivitiesInterface` and say what each source answers with `read($type, $label, $activities)`, `failed($type, $label)`, `unavailable($module)` and `modulesUnreadable()`. It gives only the activities that start in the period asked for, and keeps the periods in `$asked`.
 - `FakePeriodActivitySource` is a source that answers the activities it holds or throws the failure it was given; register it in `PeriodActivitySourceRegistryInterface` to stand for another module's source with the real reader.

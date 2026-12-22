@@ -32,6 +32,8 @@ final class FakePeriodActivities implements PeriodActivitiesInterface
     /** @var array<string, true> */
     private array $unavailable = [];
 
+    private bool $modulesUnreadable = false;
+
     /**
      * @param  list<PeriodActivityDTO>  $activities
      */
@@ -49,10 +51,18 @@ final class FakePeriodActivities implements PeriodActivitiesInterface
         return $this;
     }
 
-    /** A module (`core` for the core) with a source that cannot even be asked */
+    /** A module (`core` for the core) with a source that cannot even be asked, or enabled and not loaded */
     public function unavailable(string $module): self
     {
         $this->unavailable[$module] = true;
+
+        return $this;
+    }
+
+    /** Which modules should be running cannot be read: no type is missing */
+    public function modulesUnreadable(): self
+    {
+        $this->modulesUnreadable = true;
 
         return $this;
     }
@@ -73,6 +83,6 @@ final class FakePeriodActivities implements PeriodActivitiesInterface
                 )));
         }
 
-        return new PeriodActivitiesResultDTO($results, array_keys($this->unavailable));
+        return new PeriodActivitiesResultDTO($results, array_keys($this->unavailable), $this->modulesUnreadable);
     }
 }
