@@ -583,7 +583,7 @@ Built from `ArticleResponseDTO`.
   featuredImagePublicId: string | null;
   isPublished: boolean;
   publishedAt: string | null;
-  author: AuthorResource | null;
+  author: AuthorResource;
   createdAt: string | null;
   updatedAt: string | null;
   tags: TagResource[];
@@ -593,8 +593,10 @@ Built from `ArticleResponseDTO`.
 #### `AuthorResource`
 
 ```typescript
-{ id: string; name: string; displayName: string | null; avatarPublicId: string | null }
+{ displayName: string; avatarPublicId: string | null }
 ```
+
+Who signs the article: the author's public name and picture. Without a public name, or when the account is deactivated, the site's name and no picture. The account's name and id are never sent.
 
 #### `GalleryResource`
 
