@@ -414,7 +414,7 @@ docker exec -e XDEBUG_MODE=off guildforge_app vendor/bin/phpunit -c modules/game
 
 `tests/bootstrap.php` (which the module suites load too) stops the run when Xdebug is in `develop` mode, the container's default: in that mode a Filament action test can pass without running the action, depending on the tests that ran before. The `make test*` targets already pass `XDEBUG_MODE=off` (`test-coverage` passes `XDEBUG_MODE=coverage`); pass it yourself when calling PHPUnit directly, also on the host.
 
-Run suites in parallel with `php artisan test --parallel` (as `make test` and CI do), not with `vendor/bin/paratest`: Laravel then gives each process its own compiled views, cache prefix and database. Called directly, paratest isolates nothing by itself; `tests/bootstrap.php` gives each of its processes a compiled-views folder (`storage/framework/views/paratest_<n>`), so processes do not break each other's Blade views, but a module that boots `vendor/autoload.php` instead does not get it.
+Run suites in parallel with `php artisan test --parallel` (as `make test` and CI do), not with `vendor/bin/paratest`: Laravel then gives each process its own compiled views, cache prefix and database. Called directly, paratest isolates nothing by itself; `tests/bootstrap.php` gives each of its processes its own compiled views and package and service provider manifests (`storage/framework/testing/paratest_<n>`), so processes do not break each other's files, but a module that boots `vendor/autoload.php` instead does not get it.
 
 ### PHPUnit configuration
 
