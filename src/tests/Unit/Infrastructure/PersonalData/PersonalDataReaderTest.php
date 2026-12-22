@@ -17,16 +17,26 @@ use App\Domain\PersonalData\PersonalDataErasureOutcome;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\PersonalData\PersonalDataReader;
 use App\Infrastructure\PersonalData\PersonalDataSourceRegistry;
+use Closure;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Message;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 use Tests\Support\PersonalData\FakePersonalDataSource;
+use Tests\Support\PersonalData\HarmlessJob;
 use Tests\Support\PersonalData\OutsideEffects;
 use Tests\TestCase;
 
@@ -165,7 +175,7 @@ final class PersonalDataReaderTest extends TestCase
     public function test_it_erases_every_source_with_the_account_last(): void
     {
         $order = [];
-        $remember = static function (string $key) use (&$order): \Closure {
+        $remember = static function (string $key) use (&$order): Closure {
             return static function () use ($key, &$order): PersonalDataErasureDTO {
                 $order[] = $key;
 
@@ -280,12 +290,61 @@ final class PersonalDataReaderTest extends TestCase
         $this->assertSame(1, DB::transactionLevel(), 'Only the test\'s own transaction stays open.');
     }
 
-    public function test_the_contract_tests_would_catch_a_source_that_acts_at_once(): void
+    /**
+     * @param  Closure(): mixed  $act
+     */
+    #[DataProvider('actsAtOnce')]
+    public function test_the_contract_tests_would_catch_a_source_that_acts_at_once(Closure $act, string $noted): void
+    {
+        Http::fake();
+        $this->register(new FakePersonalDataSource('forum.posts', erase: static function () use ($act): PersonalDataErasureDTO {
+            $act();
+
+            return PersonalDataErasureDTO::erased();
+        }), 'forum');
+        $effects = new OutsideEffects($this->app);
+        $effects->watch();
+
+        $result = $this->reader->previewErasure(PersonalDataSubject::forAccount(self::USER_ID));
+
+        $this->assertTrue($result->isRead(), 'The source must act and answer, or nothing is proved.');
+        $this->assertNotSame(
+            [],
+            array_filter($effects->found(), static fn (string $effect): bool => str_starts_with($effect, $noted)),
+            'Not noted: '.$noted.'. Found: '.implode(', ', $effects->found()),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{Closure(): mixed, string}>
+     */
+    public static function actsAtOnce(): iterable
+    {
+        yield 'a file deleted' => [static fn (): bool => Storage::disk('images')->delete('forum/at-once.jpg'), 'file deleted: forum/at-once.jpg'];
+        yield 'a job' => [static fn (): mixed => dispatch(new HarmlessJob), 'job '];
+        yield 'a mail' => [static fn (): mixed => Mail::raw('Text', static fn (Message $mail): Message => $mail->to('person@example.com')->subject('Subject')), 'mail'];
+        yield 'a notification' => [static function (): void {
+            NotificationFacade::route('mail', 'person@example.com')->notify(new class extends Notification
+            {
+                /** @return list<string> */
+                public function via(): array
+                {
+                    return ['mail'];
+                }
+
+                public function toMail(): MailMessage
+                {
+                    return (new MailMessage)->line('Text');
+                }
+            });
+        }, 'notification: '];
+        yield 'an HTTP request' => [static fn (): mixed => Http::get('https://provider.example.com/forget'), 'http request'];
+    }
+
+    public function test_the_contract_tests_let_a_source_wait_for_the_commit(): void
     {
         $this->register(new FakePersonalDataSource('forum.posts', erase: static function (): PersonalDataErasureDTO {
             DB::afterCommit(static fn (): bool => Storage::disk('images')->delete('forum/waits.jpg'));
-            Storage::disk('images')->delete('forum/at-once.jpg');
-            dispatch(static fn (): null => null);
 
             return PersonalDataErasureDTO::erased();
         }), 'forum');
@@ -294,9 +353,33 @@ final class PersonalDataReaderTest extends TestCase
 
         $this->reader->previewErasure(PersonalDataSubject::forAccount(self::USER_ID));
 
-        $this->assertContains('file deleted: forum/at-once.jpg', $effects->found());
-        $this->assertNotContains('file deleted: forum/waits.jpg', $effects->found());
-        $this->assertNotSame([], array_filter($effects->found(), static fn (string $effect): bool => str_starts_with($effect, 'job ')));
+        $this->assertSame([], $effects->found());
+    }
+
+    public function test_the_account_row_is_held_before_any_source_runs(): void
+    {
+        /** @var \ArrayObject<int, string> $queries */
+        $queries = new \ArrayObject;
+        /** @var \ArrayObject<int, list<string>> $before */
+        $before = new \ArrayObject;
+        $this->register(new FakePersonalDataSource('forum.posts', erase: static function () use ($queries, $before): PersonalDataErasureDTO {
+            $before[] = array_values(array_filter($queries->getArrayCopy(), static fn (string $sql): bool => str_contains($sql, 'from "users"')));
+
+            return PersonalDataErasureDTO::erased();
+        }), 'forum');
+        DB::listen(static function (QueryExecuted $query) use ($queries): void {
+            $queries[] = $query->sql;
+        });
+
+        foreach (['eraseFor', 'previewErasure'] as $call) {
+            foreach ([PersonalDataSubject::forAccount(self::USER_ID), PersonalDataSubject::forEmail('person@example.com')] as $subject) {
+                $queries->exchangeArray([]);
+                $this->assertTrue($this->reader->{$call}($subject)->isRead());
+            }
+        }
+
+        // The account's row once each time; an address without an account has none to hold
+        $this->assertSame([1, 0, 1, 0], array_map(count(...), $before->getArrayCopy()));
     }
 
     public function test_a_preview_keeps_what_the_caller_wrote_and_announced(): void

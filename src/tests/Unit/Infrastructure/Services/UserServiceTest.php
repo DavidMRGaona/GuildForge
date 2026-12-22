@@ -22,12 +22,16 @@ use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Services\UserService;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
 final class UserServiceTest extends TestCase
 {
+    // The account row is held first (core#1057); everything else is a double
+    use LazilyRefreshDatabase;
+
     private UserServiceInterface $service;
 
     private UserModelQueryServiceInterface&MockInterface $userModelQuery;
@@ -53,7 +57,7 @@ final class UserServiceTest extends TestCase
         $this->proposals = Mockery::mock(ProposalServiceInterface::class);
         $this->proposals->shouldReceive('deleteUnpublishedOf')->byDefault()->andReturn(0);
         $this->personalData = Mockery::mock(PersonalDataReaderInterface::class);
-        // Listeners of UserAnonymized (core#803, core#804); this test has no database
+        // Listeners of UserAnonymized (core#803, core#804)
         $pushSubscriptions = Mockery::mock(WebPushSubscriptionServiceInterface::class);
         $pushSubscriptions->shouldReceive('forgetUser');
         $this->app->instance(WebPushSubscriptionServiceInterface::class, $pushSubscriptions);

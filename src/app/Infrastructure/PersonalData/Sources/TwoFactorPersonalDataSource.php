@@ -9,8 +9,8 @@ use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
-use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserTwoFactorModel;
+use App\Infrastructure\PersonalData\AccountRowLock;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -69,7 +69,7 @@ final class TwoFactorPersonalDataSource extends AccountScopedPersonalDataSource
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO
     {
         DB::transaction(static function () use ($userId): void {
-            UserModel::query()->withTrashed()->whereKey($userId)->lockForUpdate()->first();
+            AccountRowLock::hold($userId);
             UserTwoFactorModel::query()->where('user_id', $userId)->delete();
         });
 

@@ -194,6 +194,11 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
 
         try {
             DB::transaction(function () use ($registrations, $subject, $keep, &$erasures): void {
+                $userId = $subject->userId();
+                if ($userId !== null) {
+                    AccountRowLock::hold($userId);
+                }
+
                 foreach ($this->inErasureOrder($registrations) as $registration) {
                     $erasures[$registration->key] = $this->erase($registration, $subject);
                 }
