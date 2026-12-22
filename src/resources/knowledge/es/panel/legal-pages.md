@@ -32,16 +32,16 @@ Cada texto tiene su pestaña: **Política de privacidad**, **Aviso legal**, **Po
 
 ### Plazos en la política de privacidad
 
-La política de privacidad que trae la web no escribe los plazos de conservación: usa cuatro etiquetas que se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
+La política de privacidad que trae la web no escribe los plazos de conservación: usa cuatro etiquetas, que se escriben con el nombre entre dobles llaves, y se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
 
 | Etiqueta | Qué muestra |
 |---|---|
-| `{{plazo_socios}}` | Los años que se guarda la ficha de un exsocio. |
-| `{{plazo_baja}}` | Los días de espera de "Darme de baja". |
-| `{{plazo_inactividad}}` | Una frase sobre las cuentas inactivas. Si ese plazo está desactivado, no promete ningún borrado. |
-| `{{plazo_invitados}}` | Una frase sobre los datos de invitados. Si ese plazo está desactivado, dice que se conservan hasta que se pida su supresión. |
+| `plazo_socios` | Los años que se guarda la ficha de un exsocio. |
+| `plazo_baja` | Los días de espera de "Darme de baja". |
+| `plazo_inactividad` | Una frase sobre las cuentas inactivas. Si ese plazo está desactivado, no promete ningún borrado. |
+| `plazo_invitados` | Una frase sobre los datos de invitados. Si ese plazo está desactivado, dice que se conservan hasta que se pida su supresión. |
 
-Puedes escribirlas con espacios o mayúsculas (`{{ plazo_socios }}`), pero no partidas con formato en medio del nombre. Si los plazos no se pueden leer, se muestra una frase sin números.
+Puedes escribirlas con espacios o mayúsculas dentro de las llaves, pero no partidas con formato en medio del nombre. Si los plazos no se pueden leer, se muestra una frase sin números.
 
 ### Plantilla de la política más nueva
 
