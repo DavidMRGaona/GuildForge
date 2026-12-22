@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Eloquent\Models;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
-use App\Application\Media\Services\MediaFileReleaserInterface;
 use App\Domain\Enums\UserRole;
 use App\Domain\Events\UserDeactivated;
 use App\Domain\Events\UserRestored;
-use App\Infrastructure\Media\Sources\AvatarMediaSource;
+use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Concerns\DeletesCloudinaryImages;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use App\Infrastructure\Persistence\Eloquent\Scopes\WithoutBots;
@@ -33,7 +32,6 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * @property string $id
@@ -96,29 +94,11 @@ class UserModel extends Authenticatable implements FilamentUser, HasAvatar, Must
     protected array $cloudinaryImageFields = ['avatar_public_id'];
 
     /**
-     * Avatars are never chosen from the media library, so never shared: they go without asking it, once the
-     * change is committed.
+     * Profile pictures are never chosen from the media library, so never shared: they go without asking it.
      */
-    protected function sharesCloudinaryImages(): bool
+    protected function letGoOfCloudinaryImage(string $path): void
     {
-        return false;
-    }
-
-    /**
-     * Only a file in the avatar folders goes that way; any other path (never an upload of this field) may be
-     * shared, so it is released and kept while anyone uses it.
-     */
-    protected function deleteFromCloudinary(string $publicId): void
-    {
-        $path = ltrim(str_replace('\\', '/', $publicId), '/');
-
-        if (array_any(AvatarMediaSource::FOLDERS, static fn (string $folder): bool => str_starts_with($path, $folder) && ! str_contains($path, '..'))) {
-            Storage::disk('images')->delete($publicId);
-
-            return;
-        }
-
-        resolve(MediaFileReleaserInterface::class)->release($publicId);
+        resolve(ProfilePictureReleaser::class)->release($path);
     }
 
     /**

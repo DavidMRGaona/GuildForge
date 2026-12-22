@@ -315,7 +315,7 @@ Implementations of domain interfaces:
 In `Infrastructure/Persistence/Eloquent/Concerns/`:
 
 - **`HasSlug`** (used by `EventModel`) - Automatic slug generation with short UUID (`titulo-abc12345`). Supports mode with UUID (uniqueness guarantee) and without UUID (numeric suffix for collisions). Creates a redirect when the slug changes. Articles and galleries take their slug from the admin form (`Str::slug` of the title), with no UUID suffix and no redirect.
-- **`DeletesCloudinaryImages`** (used by `UserModel`, `EventModel`, `ArticleModel`, `PhotoModel`, `HeroSlideModel`) - Automatic Cloudinary image deletion when a model is deleted or an image field changes. Configured with `$cloudinaryImageFields`.
+- **`DeletesCloudinaryImages`** (used by `UserModel`, `EventModel`, `ArticleModel`, `PhotoModel`, `HeroSlideModel`) - Lets go of the Cloudinary images of a model when it is deleted for good (never with a soft delete) or an image field changes, once committed. Configured with `$cloudinaryImageFields`.
 
 #### External services
 
@@ -1095,7 +1095,7 @@ Cloud image storage and transformation service.
 - **Disk**: Configured as `images` in `filesystems.php`
 - **Optimization**: `ImageOptimizationService` resizes and compresses images before upload. Animated images (GIF, APNG, animated WebP: more than one frame, detected from the bytes by `App\Infrastructure\Images\AnimatedImageDetector`, whatever MIME type is claimed) are stored with their original bytes
 - **Avatars**: stored by `App\Infrastructure\Images\AvatarPath` (profile: `users/<user id>/`, panel: `avatars/<Y>/<m>/`) as `<uuid>.<ext>`, or `<uuid>-animated.<ext>` when animated, with the extension of the stored bytes. The marker is part of the public id and has no dot, which a delivery URL would read as a format. `buildAvatarUrl()` adds `fl_animated` only to marked avatars: `f_auto` alone serves a still JPEG XL to browsers that accept it, and with the flag `f_auto` may turn a still image into a video. Before 3.10.1 the profile stored `users/<id>/<uuid>.jpg` and the panel `avatars/<Y>/<m>/<uuid>.<extension sent by the browser>`, whatever the bytes; only the animated ones are renamed, by `users:mark-animated-avatars` (static ones keep their name, which points at the same public id)
-- **Cleanup**: `DeletesCloudinaryImages` trait automatically deletes images when models are deleted/updated
+- **Cleanup**: the `DeletesCloudinaryImages` trait lets go of the images of a model deleted for good or updated, once committed (see [below](#deletescloudinaryimages))
 - **URLs**: Direct URL generation without Cloudinary Admin API calls
 
 ### Resend/SES (email)
@@ -1159,7 +1159,7 @@ The `DeletesCloudinaryImages` trait automates image management:
 
 - **On model deletion**: Lets go of all associated images once the deletion is committed. A soft delete keeps them, since the record can be restored; deleting it for good lets go of them
 - **On image field update**: Lets go of the previous image once the new value is committed
-- **Shared images**: Released through `MediaFileReleaserInterface`, which deletes a file only if nobody uses it. Avatars are never shared and are deleted directly
+- **Shared images**: Released through `MediaFileReleaserInterface`, which deletes a file only if nobody uses it. Profile pictures are never shared: `ProfilePictureReleaser` queues `DeleteProfilePictureJob`, tried again for some hours while the store fails, and then left among the failed jobs and in the panel's «Errores»
 - **Configuration**: The model defines `$cloudinaryImageFields` with the image fields
 
 ### Event-driven patterns (domain events)

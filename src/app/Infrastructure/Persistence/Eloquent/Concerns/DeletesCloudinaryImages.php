@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Eloquent\Concerns;
 
 use App\Application\Media\Services\MediaFileReleaserInterface;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Lets go of the Cloudinary images of a model when it is deleted for good or an image is replaced or cleared.
@@ -16,9 +14,8 @@ use Illuminate\Support\Facades\Storage;
  * delete lets go of nothing (core#1087): the record can be restored, and its images with it.
  *
  * A file can be chosen from the media library, so it may be shared with other records: it is released through
- * MediaFileReleaserInterface, which deletes it only if nobody uses it. Models whose files are never shared
- * (avatars, which must go for certain when an account is anonymized) override sharesCloudinaryImages() to
- * delete them without asking the library.
+ * MediaFileReleaserInterface, which deletes it only if nobody uses it. A model whose files are never shared
+ * (profile pictures) overrides letGoOfCloudinaryImage().
  *
  * Models using this trait must define the `$cloudinaryImageFields` property:
  * protected array $cloudinaryImageFields = ['image_public_id'];
@@ -42,52 +39,34 @@ trait DeletesCloudinaryImages
         });
     }
 
-    /**
-     * Whether the images of this model may be shared with other records (chosen from the media library).
-     */
-    protected function sharesCloudinaryImages(): bool
-    {
-        return true;
-    }
-
     protected function letGoOfCloudinaryImages(): void
     {
         foreach ($this->getCloudinaryImageFields() as $field) {
-            $this->letGoOfCloudinaryImage($this->getAttribute($field));
+            $path = $this->getAttribute($field);
+
+            if (is_string($path) && $path !== '') {
+                $this->letGoOfCloudinaryImage($path);
+            }
         }
     }
 
     protected function letGoOfReplacedCloudinaryImages(): void
     {
         foreach ($this->getCloudinaryImageFields() as $field) {
-            if ($this->wasChanged($field)) {
-                $this->letGoOfCloudinaryImage($this->getOriginal($field));
+            $old = $this->getOriginal($field);
+
+            if ($this->wasChanged($field) && is_string($old) && $old !== '') {
+                $this->letGoOfCloudinaryImage($old);
             }
         }
     }
 
-    private function letGoOfCloudinaryImage(mixed $path): void
-    {
-        if (! is_string($path) || $path === '') {
-            return;
-        }
-
-        if ($this->sharesCloudinaryImages()) {
-            // It waits for the commit by itself
-            resolve(MediaFileReleaserInterface::class)->release($path);
-
-            return;
-        }
-
-        DB::afterCommit(fn () => $this->deleteFromCloudinary($path));
-    }
-
     /**
-     * Delete a file from Cloudinary (models that never share them).
+     * One image this model no longer uses. It waits for the commit by itself.
      */
-    protected function deleteFromCloudinary(string $publicId): void
+    protected function letGoOfCloudinaryImage(string $path): void
     {
-        Storage::disk('images')->delete($publicId);
+        resolve(MediaFileReleaserInterface::class)->release($path);
     }
 
     /**
