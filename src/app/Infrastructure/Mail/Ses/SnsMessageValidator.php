@@ -27,7 +27,7 @@ final readonly class SnsMessageValidator implements SnsMessageValidatorInterface
             return false;
         }
 
-        if (! $this->isValidCertUrl($message['SigningCertURL'])) {
+        if (! SnsAddress::isCertificate($message['SigningCertURL'])) {
             return false;
         }
 
@@ -40,21 +40,6 @@ final readonly class SnsMessageValidator implements SnsMessageValidatorInterface
     private function hasRequiredFields(array $message): bool
     {
         return array_all(self::REQUIRED_FIELDS, fn ($field) => isset($message[$field]) && is_string($message[$field]));
-    }
-
-    private function isValidCertUrl(string $url): bool
-    {
-        $parsed = parse_url($url);
-
-        if (! isset($parsed['scheme'], $parsed['host'])) {
-            return false;
-        }
-
-        if ($parsed['scheme'] !== 'https') {
-            return false;
-        }
-
-        return str_ends_with($parsed['host'], '.amazonaws.com');
     }
 
     /**
@@ -86,9 +71,9 @@ final readonly class SnsMessageValidator implements SnsMessageValidatorInterface
 
     private function fetchCertificate(string $url): ?string
     {
-        $response = Http::timeout(5)->get($url);
+        $response = Http::timeout(5)->withoutRedirecting()->get($url);
 
-        if ($response->failed()) {
+        if (! $response->successful()) {
             return null;
         }
 

@@ -10,6 +10,7 @@ use App\Domain\Mail\Events\SesComplaintReceived;
 use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Http\Controllers\Controller;
 use App\Infrastructure\Mail\Ses\SesUsageTracker;
+use App\Infrastructure\Mail\Ses\SnsAddress;
 use App\Infrastructure\Mail\Ses\SnsMessageValidatorInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,10 +52,12 @@ final class SesWebhookController extends Controller
     {
         $subscribeUrl = $payload['SubscribeURL'] ?? null;
 
-        if (is_string($subscribeUrl)) {
-            Http::get($subscribeUrl);
-            Log::info('SES SNS subscription confirmed', ['topic' => $payload['TopicArn'] ?? 'unknown']);
+        if (! is_string($subscribeUrl) || ! SnsAddress::isConfirmation($subscribeUrl)) {
+            return response()->json(['error' => 'Invalid payload'], 400);
         }
+
+        Http::timeout(5)->withoutRedirecting()->get($subscribeUrl);
+        Log::info('SES SNS subscription confirmed', ['topic' => $payload['TopicArn'] ?? 'unknown']);
 
         return response()->json(['status' => 'confirmed']);
     }
