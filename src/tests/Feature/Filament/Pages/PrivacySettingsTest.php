@@ -79,6 +79,7 @@ final class PrivacySettingsTest extends TestCase
             'inactivity_notice_amount' => 30,
             'deletion_grace_amount' => 14,
             'former_members_amount' => 6,
+            'email_log_amount' => 90,
         ]);
     }
 
@@ -115,7 +116,7 @@ final class PrivacySettingsTest extends TestCase
             ->assertFormFieldExists('guest_anonymization_enabled')
             ->assertFormFieldExists('account_inactivity_enabled');
 
-        foreach (['inactivity_notice', 'deletion_grace', 'former_members'] as $key) {
+        foreach (['inactivity_notice', 'deletion_grace', 'former_members', 'email_log'] as $key) {
             $page->assertFormFieldDoesNotExist($key.'_enabled');
         }
     }

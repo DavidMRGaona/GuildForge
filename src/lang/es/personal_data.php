@@ -80,6 +80,19 @@ return [
                 'created_at' => 'Fecha',
             ],
         ],
+        'email_log' => [
+            'label' => 'Correos enviados',
+            'record' => 'Correo enviado',
+            'categories' => [
+                'mails' => 'Dirección, asunto, fecha y estado de los correos que te ha enviado la web',
+                'mails_purpose' => 'Saber si los correos llegan y resolver los fallos',
+            ],
+            'fields' => [
+                'sent_at' => 'Fecha',
+                'subject' => 'Asunto',
+                'status' => 'Estado',
+            ],
+        ],
         'mail_subject_mutes' => [
             'label' => 'Temas silenciados',
             'record' => 'Tema silenciado',

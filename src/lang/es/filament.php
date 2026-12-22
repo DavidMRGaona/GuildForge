@@ -1574,6 +1574,10 @@ return [
                 'label' => 'Conservación de exsocios',
                 'description' => 'La ficha de quien deja de ser socio queda bloqueada y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.',
             ],
+            'email_log' => [
+                'label' => 'Registro de correos enviados',
+                'description' => 'A quién se ha enviado cada correo de la web, con su asunto y si llegó. Pasado este tiempo se borra. Los límites y las estadísticas de correo no cambian: solo cuentan el mes en curso.',
+            ],
         ],
         'fields' => [
             'enabled' => 'Activo',

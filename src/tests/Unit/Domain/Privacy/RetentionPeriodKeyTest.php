@@ -26,6 +26,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'inactivity notice' => [RetentionPeriodKey::InactivityNotice, RetentionUnit::Days, 30, 7, 90, false],
             'deletion grace' => [RetentionPeriodKey::DeletionGrace, RetentionUnit::Days, 14, 7, 30, false],
             'former members' => [RetentionPeriodKey::FormerMembers, RetentionUnit::Years, 6, 1, 15, false],
+            'log of mails sent' => [RetentionPeriodKey::EmailLog, RetentionUnit::Days, 90, 31, 730, false],
         ];
     }
 
@@ -64,6 +65,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'inactivity notice' => ['inactivity_notice', RetentionPeriodKey::InactivityNotice],
             'deletion grace' => ['deletion_grace', RetentionPeriodKey::DeletionGrace],
             'former members' => ['former_members', RetentionPeriodKey::FormerMembers],
+            'log of mails sent' => ['email_log', RetentionPeriodKey::EmailLog],
         ];
     }
 

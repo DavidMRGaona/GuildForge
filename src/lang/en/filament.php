@@ -638,6 +638,10 @@ return [
                 'label' => 'Former members kept',
                 'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept.',
             ],
+            'email_log' => [
+                'label' => 'Log of mails sent',
+                'description' => 'Who each mail of the site was sent to, with its subject and whether it arrived. After this time it is deleted. The mail limits and statistics do not change: they only count the current month.',
+            ],
         ],
         'fields' => [
             'enabled' => 'On',
