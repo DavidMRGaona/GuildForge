@@ -44,5 +44,8 @@ El pie de página configurable puede usar hasta cuatro menús de pie. Los que ya
 > [!TIP]
 > Si al editar un enlace ves «Página no disponible», su página ya no existe, por ejemplo porque se deshabilitó un módulo. Elige otra página o desactiva el enlace.
 
+> [!TIP]
+> Si un enlace pone «Visibilidad desconocida» o sale en la pestaña «Ubicación desconocida», la web no reconoce el valor guardado y no enseña ese enlace a nadie. Ábrelo, elige una opción de la lista y guarda.
+
 [[action:filament.admin.resources.menu-items.create|Añadir un enlace|if=menu_items.create]]
 [[action:filament.admin.resources.menu-items.index|Ver el menú]]

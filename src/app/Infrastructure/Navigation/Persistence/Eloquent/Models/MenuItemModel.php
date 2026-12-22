@@ -7,6 +7,7 @@ namespace App\Infrastructure\Navigation\Persistence\Eloquent\Models;
 use App\Domain\Navigation\Enums\LinkTarget;
 use App\Domain\Navigation\Enums\MenuLocation;
 use App\Domain\Navigation\Enums\MenuVisibility;
+use App\Infrastructure\Persistence\Eloquent\Casts\TolerantEnumCast;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use Database\Factories\MenuItemModelFactory;
 use Illuminate\Database\Eloquent\Collection;
@@ -18,16 +19,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
+ * `location`, `target` and `visibility` read as null when the row holds a value this version does not know
+ * (core#1035); the stored value stays until another one is set.
+ *
  * @property string $id
- * @property MenuLocation $location
+ * @property MenuLocation|null $location
  * @property string|null $parent_id
  * @property string $label
  * @property string|null $url
  * @property string|null $route
  * @property array<string, mixed> $route_params
  * @property string|null $icon
- * @property LinkTarget $target
- * @property MenuVisibility $visibility
+ * @property LinkTarget|null $target
+ * @property MenuVisibility|null $visibility
  * @property array<string> $permissions
  * @property int $sort_order
  * @property bool $is_active
@@ -80,9 +84,9 @@ final class MenuItemModel extends Model
     protected function casts(): array
     {
         return [
-            'location' => MenuLocation::class,
-            'target' => LinkTarget::class,
-            'visibility' => MenuVisibility::class,
+            'location' => TolerantEnumCast::class.':'.MenuLocation::class,
+            'target' => TolerantEnumCast::class.':'.LinkTarget::class,
+            'visibility' => TolerantEnumCast::class.':'.MenuVisibility::class,
             'route_params' => 'array',
             'permissions' => 'array',
             'sort_order' => 'integer',
