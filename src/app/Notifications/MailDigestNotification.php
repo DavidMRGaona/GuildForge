@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications;
 
 use App\Application\Mail\Contracts\IsMailDigest;
+use App\Infrastructure\Mail\Digest\MailDigestNotDeliveredException;
 use App\Notifications\Support\LiteralMailLine;
 use Closure;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -32,6 +33,18 @@ final class MailDigestNotification extends Notification implements IsMailDigest
     public function via(object $notifiable): array
     {
         return ['mail'];
+    }
+
+    /**
+     * Laravel calls it once the channel has answered: no answer means no mail left.
+     *
+     * @throws MailDigestNotDeliveredException so that the notices wait for the next run
+     */
+    public function afterSending(object $notifiable, string $channel, mixed $response): void
+    {
+        if ($response === null) {
+            throw MailDigestNotDeliveredException::stopped();
+        }
     }
 
     public function toMail(object $notifiable): MailMessage

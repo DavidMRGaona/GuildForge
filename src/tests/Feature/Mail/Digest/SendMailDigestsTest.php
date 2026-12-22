@@ -20,6 +20,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Mail\Message;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\DB;
@@ -303,6 +304,31 @@ final class SendMailDigestsTest extends TestCase
 
         // On PostgreSQL a failed query spoils the whole transaction, the one that deletes the notices included
         $this->assertSame(1, $this->deliveries());
+        $this->assertSame(0, DB::table('user_mail_digest_items')->count());
+    }
+
+    public function test_a_digest_stopped_by_the_mail_quota_keeps_its_notices(): void
+    {
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $user = UserModel::factory()->create();
+        $this->keep($user, 'example.sign-ups', 'Ana se ha apuntado', '2026-11-09 18:00:00');
+        $this->travelTo('2026-11-10 07:05:00');
+        $settings->set('mail_quota_daily_limit', '1');
+        Mail::raw('Test', static function (Message $message): void {
+            $message->to('person@example.com')->subject('Test');
+        });
+        $this->assertSame(1, $this->deliveries());
+
+        $this->artisanCommand('mail:send-digests')->assertSuccessful();
+
+        $this->assertSame(1, $this->deliveries());
+        $this->assertSame(['Ana se ha apuntado'], DB::table('user_mail_digest_items')->pluck('line')->all());
+
+        $settings->set('mail_quota_daily_limit', '0');
+        $this->travelTo('2026-11-10 08:05:00');
+        $this->artisanCommand('mail:send-digests')->assertSuccessful();
+
+        $this->assertSame(2, $this->deliveries());
         $this->assertSame(0, DB::table('user_mail_digest_items')->count());
     }
 
