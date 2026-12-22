@@ -39,10 +39,15 @@ final readonly class PrivateImageCleaner
     public function clean(string $path, PrivateFileKind $kind, int $maxBytes): string
     {
         $contents = @file_get_contents($path);
-        $size = is_string($contents) ? $this->structure->sizeOf($contents, $kind) : null;
 
-        if (! is_string($contents) || $size === null) {
+        if (! is_string($contents)) {
             throw new PrivateFileRefusedException(PrivateFileRefusal::Unreadable);
+        }
+
+        $size = $this->structure->sizeOf($contents, $kind);
+
+        if ($size === null) {
+            throw $this->unreadable('it is damaged or something in it is not understood', $contents, $kind);
         }
 
         if ($size[0] * $size[1] > PrivateFileRules::MAX_TURNED_PIXELS && $this->metadata->mustDecode($contents)) {
@@ -52,25 +57,13 @@ final readonly class PrivateImageCleaner
         try {
             $clean = $this->structure->withShortAdobeSegments($this->metadata->clean($contents), $kind);
         } catch (Throwable $e) {
-            // Only the class: a message might quote the file
-            Log::warning('[PrivateFiles] An image could not be cleaned and was refused.', [
-                'kind' => $kind->value,
-                'bytes' => strlen($contents),
-                'exception' => $e::class,
-            ]);
-
-            throw new PrivateFileRefusedException(PrivateFileRefusal::Unreadable);
+            throw $this->unreadable('it could not be cleaned', $contents, $kind, $e);
         }
 
         $cleanSize = $this->structure->sizeOfPicture($clean, $kind);
 
         if ($cleanSize !== $size && $cleanSize !== array_reverse($size)) {
-            Log::warning('[PrivateFiles] An image was refused: something but the picture was left after cleaning it.', [
-                'kind' => $kind->value,
-                'bytes' => strlen($contents),
-            ]);
-
-            throw new PrivateFileRefusedException(PrivateFileRefusal::Unreadable);
+            throw $this->unreadable('something but the picture was left after cleaning it', $contents, $kind);
         }
 
         // Taking metadata away only makes a file smaller: it grew because it was encoded again
@@ -79,5 +72,20 @@ final readonly class PrivateImageCleaner
         }
 
         return $clean;
+    }
+
+    /**
+     * The refusal of an image that cannot be stored safely, with a warning that says its kind and size, and
+     * an exception only by its class: a message might quote the file.
+     */
+    private function unreadable(string $reason, string $contents, PrivateFileKind $kind, ?Throwable $e = null): PrivateFileRefusedException
+    {
+        Log::warning('[PrivateFiles] An image was refused: '.$reason.'.', [
+            'kind' => $kind->value,
+            'bytes' => strlen($contents),
+            ...($e instanceof Throwable ? ['exception' => $e::class] : []),
+        ]);
+
+        return new PrivateFileRefusedException(PrivateFileRefusal::UnreadableImage);
     }
 }

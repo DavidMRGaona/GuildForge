@@ -163,7 +163,7 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
 
         $refusal = $this->refusal(fn () => $this->store(upload: $upload)->store($damaged, self::FOLDER, [PrivateFileKind::Jpeg], 1024));
 
-        $this->assertSame(PrivateFileRefusal::Unreadable, $refusal->reason);
+        $this->assertSame(PrivateFileRefusal::UnreadableImage, $refusal->reason);
     }
 
     public function test_a_photo_within_the_maximum_that_outgrows_it_once_upright_is_never_uploaded(): void

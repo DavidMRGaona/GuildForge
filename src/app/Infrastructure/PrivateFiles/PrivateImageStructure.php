@@ -277,6 +277,10 @@ final readonly class PrivateImageStructure
                 return null;
             }
 
+            if (in_array($type, ['fcTL', 'fdAT'], true) && ! isset($seen['acTL'])) {
+                return null;
+            }
+
             if ($critical && crc32(substr($contents, $offset + 4, 4 + $bytes)) !== $this->number('N', $contents, $offset + 8 + $bytes)) {
                 return null;
             }

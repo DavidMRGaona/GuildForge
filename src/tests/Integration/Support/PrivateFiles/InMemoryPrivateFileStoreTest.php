@@ -76,7 +76,7 @@ final class InMemoryPrivateFileStoreTest extends TestCase
     {
         $this->register(new FakeMediaSource('documents', ['documents/']));
 
-        $this->assertRefused(PrivateFileRefusal::Unreadable, fn () => (new InMemoryPrivateFileStore)->store($this->fixture("\xFF\xD8\xFF\x00damaged"), 'documents/', [PrivateFileKind::Jpeg], 1024));
+        $this->assertRefused(PrivateFileRefusal::UnreadableImage, fn () => (new InMemoryPrivateFileStore)->store($this->fixture("\xFF\xD8\xFF\x00damaged"), 'documents/', [PrivateFileKind::Jpeg], 1024));
     }
 
     public function test_a_folder_no_source_claims_is_refused(): void

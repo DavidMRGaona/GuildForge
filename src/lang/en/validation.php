@@ -78,6 +78,7 @@ return [
     'private_file_size_upright' => 'Once this photo is set upright the file is larger than :size. Make it smaller and upload it again.',
     'private_file_unreadable' => 'The file could not be read.',
     'private_file_pixels' => 'This photo has too high a resolution to be set upright (:megapixels megapixels at most). Make it smaller and upload it again.',
+    'private_file_unreadable_image' => 'This image could not be read. Open it, save it again and upload the new copy.',
     'private_file_unavailable' => 'The file could not be saved. Please try again later.',
     'in' => 'The selected :attribute is invalid.',
     'in_array' => 'The :attribute field must exist in :other.',

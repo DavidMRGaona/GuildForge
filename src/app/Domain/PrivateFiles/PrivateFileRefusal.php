@@ -13,8 +13,10 @@ enum PrivateFileRefusal: string
     case TooLarge = 'too_large';
     /** The bytes are none of the kinds the module takes (a macro-enabled workbook, say) */
     case KindNotAccepted = 'kind_not_accepted';
-    /** The file is empty or cannot be read, or is an image that is damaged or whose metadata cannot be removed */
+    /** The file is empty or cannot be read */
     case Unreadable = 'unreadable';
+    /** An image that is damaged, or whose metadata cannot be removed for sure (core#1025) */
+    case UnreadableImage = 'unreadable_image';
     /** A photo stored turned with more pixels than the site can set upright (core#1025) */
     case TooManyPixels = 'too_many_pixels';
     /** A photo within the module's maximum that goes over it once it is set upright (core#1025) */

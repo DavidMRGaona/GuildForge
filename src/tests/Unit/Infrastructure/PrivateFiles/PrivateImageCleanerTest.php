@@ -84,7 +84,7 @@ final class PrivateImageCleanerTest extends TestCase
     #[DataProvider('damaged')]
     public function test_a_file_that_is_no_picture_is_refused(string $contents, PrivateFileKind $kind): void
     {
-        $this->assertRefused(PrivateFileRefusal::Unreadable, $this->fixture($contents), $kind);
+        $this->assertRefused(PrivateFileRefusal::UnreadableImage, $this->fixture($contents), $kind);
     }
 
     /**
@@ -108,6 +108,19 @@ final class PrivateImageCleanerTest extends TestCase
         ];
     }
 
+    public function test_a_photo_without_an_end_says_what_to_do_and_leaves_a_warning_without_its_contents(): void
+    {
+        $log = Log::spy();
+        $photo = substr(MetadataImageFixtures::jpeg(), 0, -2);
+
+        $refusal = $this->assertRefused(PrivateFileRefusal::UnreadableImage, $this->fixture($photo), PrivateFileKind::Jpeg);
+
+        $this->assertSame('No se ha podido leer esta imagen. Ábrela, guárdala de nuevo y vuelve a subirla.', $refusal->userMessage());
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context === ['kind' => 'jpeg', 'bytes' => strlen($photo)],
+        );
+    }
+
     public function test_a_photo_whose_cleaning_fails_is_refused_and_logged_without_its_contents(): void
     {
         $log = Log::spy();
@@ -116,7 +129,7 @@ final class PrivateImageCleanerTest extends TestCase
         $format->method('strip')->willThrowException(new RuntimeException('LeakyPhone at 40.25N'));
 
         $this->assertRefused(
-            PrivateFileRefusal::Unreadable,
+            PrivateFileRefusal::UnreadableImage,
             $this->jpegFixture(),
             PrivateFileKind::Jpeg,
             new PrivateImageCleaner(new ImageMetadataStripper(formats: [$format])),
@@ -153,7 +166,7 @@ final class PrivateImageCleanerTest extends TestCase
         $this->assertIsArray($size);
         $this->assertSame([8, 8], [$size[0], $size[1]]);
 
-        $this->assertRefused(PrivateFileRefusal::Unreadable, $this->fixture($photo), PrivateFileKind::Jpeg);
+        $this->assertRefused(PrivateFileRefusal::UnreadableImage, $this->fixture($photo), PrivateFileKind::Jpeg);
     }
 
     public function test_a_photo_with_two_frame_headers_is_refused(): void
@@ -161,7 +174,7 @@ final class PrivateImageCleanerTest extends TestCase
         $photo = MetadataImageFixtures::jpeg();
         $frame = (int) strpos($photo, "\xFF\xC0");
 
-        $this->assertRefused(PrivateFileRefusal::Unreadable, $this->fixture(substr_replace($photo, substr($photo, $frame, 19), $frame, 0)), PrivateFileKind::Jpeg);
+        $this->assertRefused(PrivateFileRefusal::UnreadableImage, $this->fixture(substr_replace($photo, substr($photo, $frame, 19), $frame, 0)), PrivateFileKind::Jpeg);
     }
 
     public function test_an_upright_photo_has_no_limit_of_pixels(): void
@@ -183,7 +196,7 @@ final class PrivateImageCleanerTest extends TestCase
     #[DataProvider('unrecognised')]
     public function test_an_image_with_anything_that_is_not_the_picture_after_cleaning_is_refused(string $contents, PrivateFileKind $kind): void
     {
-        $this->assertRefused(PrivateFileRefusal::Unreadable, $this->fixture($contents), $kind);
+        $this->assertRefused(PrivateFileRefusal::UnreadableImage, $this->fixture($contents), $kind);
     }
 
     /**
@@ -209,6 +222,7 @@ final class PrivateImageCleanerTest extends TestCase
             'JPEG with data after a table' => [MetadataImageFixtures::jpeg(metadata: false, extra: MetadataImageFixtures::jpegSegment(0xDB, "\x00".str_repeat("\x01", 64).'LeakyPhone')), PrivateFileKind::Jpeg],
             'PNG with a named palette' => [$chunk('sPLT', "LeakyPhone\x00\x08".str_repeat("\x01", 6)), PrivateFileKind::Png],
             'PNG with an unknown critical chunk' => [$chunk('LEAK', 'LeakyPhone'), PrivateFileKind::Png],
+            'PNG with frames of no animation' => [$chunk('fdAT', 'LeakyPhone'), PrivateFileKind::Png],
             'PNG with a chunk longer than it can be' => [$chunk('pHYs', str_repeat("\x00", 9).'LeakyPhone'), PrivateFileKind::Png],
             'WebP with metadata inside a frame' => ['RIFF'.pack('V', 4 + strlen($animation)).'WEBP'.$animation, PrivateFileKind::Webp],
         ];
@@ -221,7 +235,7 @@ final class PrivateImageCleanerTest extends TestCase
         memory_reset_peak_usage();
         $before = memory_get_usage();
 
-        $this->assertRefused(PrivateFileRefusal::Unreadable, $file, PrivateFileKind::Jpeg);
+        $this->assertRefused(PrivateFileRefusal::UnreadableImage, $file, PrivateFileKind::Jpeg);
 
         $this->assertLessThan(48 * self::MEGABYTE, memory_get_peak_usage() - $before);
     }

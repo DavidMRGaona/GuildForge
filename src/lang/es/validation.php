@@ -78,6 +78,7 @@ return [
     'private_file_size_upright' => 'Al poner derecha esta foto, el fichero pasa de :size. Redúcela y vuelve a subirla.',
     'private_file_unreadable' => 'No se ha podido leer el fichero.',
     'private_file_pixels' => 'Esta foto tiene demasiada resolución para ponerla derecha (el máximo es de :megapixels megapíxeles). Redúcela y vuelve a subirla.',
+    'private_file_unreadable_image' => 'No se ha podido leer esta imagen. Ábrela, guárdala de nuevo y vuelve a subirla.',
     'private_file_unavailable' => 'No se ha podido guardar el fichero. Inténtalo de nuevo más tarde.',
     'in' => 'El valor seleccionado en el campo :attribute no es válido.',
     'in_array' => 'El campo :attribute debe existir en :other.',
