@@ -20,7 +20,7 @@ use Throwable;
  *
  * Asked inside a transaction, each rule runs in a savepoint (core#1085): on PostgreSQL a failed query
  * spoils the whole transaction, and the failure is swallowed here, so the caller would go on and lose
- * whatever it writes.
+ * whatever it writes. One that takes the transaction with it (a lost connection) is not swallowed.
  */
 final readonly class MailDeliveryCheck
 {
@@ -43,6 +43,7 @@ final readonly class MailDeliveryCheck
         }
 
         $answer = MailDeliveryAnswer::Deliver;
+        $level = DB::transactionLevel();
 
         foreach ($this->rules as $rule) {
             try {
@@ -50,6 +51,11 @@ final readonly class MailDeliveryCheck
                     return MailDeliveryAnswer::Unwanted;
                 }
             } catch (Throwable $exception) {
+                // The caller's transaction is gone: whatever it wrote next would be saved on its own
+                if (DB::transactionLevel() < $level) {
+                    throw $exception;
+                }
+
                 $message = $category->mailOffByDefault
                     ? 'A mail delivery rule failed; the mail, off by default, is not sent.'
                     : 'A mail delivery rule failed; the mail is sent.';

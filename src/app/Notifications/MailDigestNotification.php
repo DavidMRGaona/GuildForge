@@ -13,7 +13,7 @@ use Illuminate\Notifications\Notification;
 /**
  * One person's daily digest (core#333): the notices of the categories they chose to receive
  * once a day, grouped by category. Sent right away by MailDigestSender (never queued), so the
- * notices are only deleted once it went out.
+ * notices are deleted in the same step or kept for the next run.
  */
 final class MailDigestNotification extends Notification implements IsMailDigest
 {
