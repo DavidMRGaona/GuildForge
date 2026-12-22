@@ -19,28 +19,38 @@ final readonly class NoticesNamingPeople implements NoticesNamingPeopleInterface
 
     public function forget(array $people): void
     {
+        $accounts = [];
+        $records = [];
+
         foreach ($people as $person) {
+            if ($person->isAbsent()) {
+                continue;
+            }
+
             if (! $person->isValid()) {
                 throw new InvalidArgumentException(sprintf('A person whose notices are to be forgotten has an invalid %s; nothing was forgotten.', $person->problem));
             }
+
+            $accountId = $person->accountId();
+
+            if ($accountId === null) {
+                $records[] = $person;
+            } else {
+                $accounts[$accountId] = $accountId;
+            }
         }
 
-        if ($people === []) {
+        if ($records === [] && $accounts === []) {
             return;
         }
 
-        DB::transaction(function () use ($people): void {
-            $this->notices->deleteNaming($people);
-            $this->digestItems->deleteNaming($people);
-
-            foreach ($people as $person) {
-                $accountId = $person->accountId();
-
-                if ($accountId !== null) {
-                    $this->notices->deleteForActor($accountId);
-                    $this->digestItems->deleteForActor($accountId);
-                }
-            }
+        // Lines first and notices after, as the erasure of an account does, so two at once never
+        // wait for each other
+        DB::transaction(function () use ($records, $accounts): void {
+            $this->digestItems->deleteNaming($records);
+            array_walk($accounts, fn (string $accountId) => $this->digestItems->deleteForActor($accountId));
+            $this->notices->deleteNaming($records);
+            array_walk($accounts, fn (string $accountId) => $this->notices->deleteForActor($accountId));
         });
     }
 }

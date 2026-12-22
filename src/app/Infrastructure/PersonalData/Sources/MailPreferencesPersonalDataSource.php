@@ -11,7 +11,6 @@ use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
-use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailDigestItemModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailPauseModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailPreferenceModel;
@@ -100,7 +99,6 @@ final class MailPreferencesPersonalDataSource extends AccountScopedPersonalDataS
             UserMailDigestItemModel::query()->where('user_id', $userId)->delete();
             // Lines of other people's digests that this account caused or that name it (core#537, core#1152)
             $this->digestItems->deleteForActor($userId);
-            $this->digestItems->deleteNaming([PersonReference::account($userId)]);
         });
 
         return PersonalDataErasureDTO::erased();

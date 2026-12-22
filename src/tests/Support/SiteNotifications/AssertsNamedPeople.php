@@ -12,6 +12,7 @@ use App\Domain\SiteNotifications\Repositories\SiteNotificationRepositoryInterfac
 use App\Domain\SiteNotifications\ValueObjects\SiteNotice;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,6 +40,10 @@ trait AssertsNamedPeople
 
         $named = [];
         foreach ($notice->namedPeople as $person) {
+            if ($person->isAbsent()) {
+                continue;
+            }
+
             $this->assertTrue($person->isValid(), sprintf('The notice names somebody with an invalid %s: erasing them would not find it.', $person->problem));
             $named[] = $person->value();
         }
@@ -76,13 +81,23 @@ trait AssertsNamedPeople
     }
 
     /**
+     * An account is looked for among the actors too: what it caused names it as well.
+     *
      * @return array{int, int} Notices of the bell and lines of the digest.
      */
     private function noticesNaming(PersonReference $person): array
     {
+        $accountId = $person->accountId();
+
         return [
-            DB::table('site_notification_people')->where('reference', $person->value())->count(),
-            DB::table('user_mail_digest_item_people')->where('reference', $person->value())->count(),
+            DB::table('site_notifications')
+                ->whereIn('id', DB::table('site_notification_people')->where('reference', $person->value())->select('site_notification_id'))
+                ->when($accountId !== null, static fn (Builder $query) => $query->orWhereJsonContains('actor_ids', $accountId))
+                ->count(),
+            DB::table('user_mail_digest_items')
+                ->whereIn('id', DB::table('user_mail_digest_item_people')->where('reference', $person->value())->select('user_mail_digest_item_id'))
+                ->when($accountId !== null, static fn (Builder $query) => $query->orWhere('actor_id', $accountId))
+                ->count(),
         ];
     }
 }

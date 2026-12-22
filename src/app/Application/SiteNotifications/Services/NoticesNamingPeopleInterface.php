@@ -18,7 +18,11 @@ interface NoticesNamingPeopleInterface
     /**
      * Delete every notice and line that declared any of these people (`namedPeople`), and those an
      * account given here caused (`actorId`). A notice goes whole, a group too: its text cannot be
-     * rewritten. In the caller's transaction, only in the database, idempotent.
+     * rewritten. In the caller's transaction, only in the database, idempotent. An absent account
+     * (a guest's) is nobody.
+     *
+     * A module forgets its own records only, never those of another module. The type is not checked
+     * against anything: one misspelt, here or in the notice, is valid and simply never found.
      *
      * @param  list<PersonReference>  $people
      *

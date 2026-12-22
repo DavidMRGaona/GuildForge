@@ -21,7 +21,7 @@ final class NamedPeople
     private const int CHUNK = 500;
 
     /**
-     * The valid ones. The rest are left out with a warning a day per notification and reason, which
+     * The valid ones. An absent account (a guest's) is left out, and the rest too, with a warning a day per notification and reason, which
      * never says what they held: a mistake there costs neither the notice nor the mail.
      *
      * @param  array<array-key, mixed>  $people  As a module gave them.
@@ -35,6 +35,10 @@ final class NamedPeople
             if ($person instanceof PersonReference && $person->isValid()) {
                 $valid[] = $person;
 
+                continue;
+            }
+
+            if ($person instanceof PersonReference && $person->isAbsent()) {
                 continue;
             }
 

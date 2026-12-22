@@ -141,22 +141,24 @@ return new SiteNotificationDTO(
     body: __('my-module::notifications.winner', ['name' => $this->winnerName]),
     // Who caused it, named in the title
     actorId: $this->rivalId,
-    // Everybody else named in the title, the grouped title or the body
+    // Everybody else named in the title, the grouped title or the body. The winner may be a guest:
+    // no account (null), but always a record
     namedPeople: [
         PersonReference::account($this->winnerUserId),
-        PersonReference::of('my-module.participant', $this->winnerId),
+        PersonReference::of('my-module.participant', $this->winnerParticipantId),
     ],
 );
 ```
 
-- `PersonReference::account($userId)` is an account; `PersonReference::of('<module>.<thing>', $id)` a record of the module that identifies the person. The id is the record's UUID and nothing else: **never an email, a name, a phone, nor a digest of them**.
+- `PersonReference::account($userId)` is an account, and `null` a guest who has none: it is left out without a warning. `PersonReference::of('<module>.<thing>', $id)` a record of the module that identifies the person. The id is the record's UUID and nothing else: **never an email, a name, a phone, nor a digest of them**.
 - Declare the record even when the person has an account too: a guest's record may become an account's later, and then only the record is found.
+- The type is not checked against anything: one misspelt is as valid as any other, is stored, and is never found. Keep it in one constant, used by the notice and by whoever forgets it.
 - `MailDigestLineDTO` takes the same `namedPeople` for its line (see [Mail categories](./mail-categories.md)).
 - An invalid reference never costs the notice or the mail: it is left out, with a warning a day that says the notification and what was wrong, never the value. Test yours (below), since that person will not be found.
 - A group adds up the people of every notice it takes, all of them, and goes whole when any of them is erased.
 - `actorId` needs no reference of its own: the core keeps one.
 
-**Forgetting.** The core forgets the account. The module forgets its own records, when it **erases or anonymizes** them and also when it **deletes** them for any other reason, since afterwards nobody knows whose they were:
+**Forgetting.** The core forgets the account. The module forgets its own records, and only its own (never another module's type), when it **erases or anonymizes** them and also when it **deletes** them for any other reason, since afterwards nobody knows whose they were:
 
 ```php
 app(NoticesNamingPeopleInterface::class)->forget(array_map(
@@ -167,12 +169,17 @@ app(NoticesNamingPeopleInterface::class)->forget(array_map(
 
 It deletes the notices of the bell (read or not, private too) and the lines waiting for the daily digest, of anybody, in the caller's transaction and only in the database, so it can be called from `eraseFor()`. It is idempotent. An invalid reference throws before anything is deleted, so an erasure never looks done while somebody is still named.
 
-**Notices still in the queue.** At delivery the core stores nothing, neither notice nor digest line, when the actor or an account in `namedPeople` is already anonymized, and waits for an erasure under way. It cannot tell that for a record of a module: read it again in `toSiteNotification()` and `mailDigestLine()`, and return `null` or a text without the name once it is erased. Then declare no reference: it names nobody.
+**Notices still in the queue.** At delivery the core stores nothing, neither notice nor digest line, when the actor or an account in `namedPeople` is already anonymized, and waits for an erasure under way. It cannot tell that for a record of a module: read it again when it is delivered, and once it is erased:
+
+- `toSiteNotification()` returns `null` (no notice) or a text without the name;
+- `mailDigestLine()` returns a text without the name, **never `null`**: `null` there means «use the subject of the mail», which would be stored with the name in it and no reference to find it by. To send nothing at all, return `false` from `shouldSend()`, which stops the mail, its digest line and the notice.
+
+A text that no longer names anybody declares nobody: no reference and **no `actorId`** either. With the `actorId` of an account just anonymized the core drops the notice, even though its text no longer has the name (a reply whose author is now «Anónimo»).
 
 **What stays until its time is up:**
 
 - notices stored before the core release with #1152, or by a module that declares nobody: 90 days once read, 180 unread, a week for a digest line;
-- names people wrote in a title, a reason or an excerpt, unless the module knows whom they are and declares them;
+- names people wrote in a title, a reason or an excerpt, unless the module knows whom they are and declares them, and the free text itself (the reason a reviewer gave) once its author is erased;
 - a record of a module erased in the very instant its notice is being stored;
 - mails already sent, and queued or failed jobs, which hold what the notification was built with.
 
@@ -304,3 +311,5 @@ $this->keepNoticesNaming($guest);
 // …erase the person's data
 $this->assertNoNoticeNames($guest);
 ```
+
+For an account it looks among the actors too.

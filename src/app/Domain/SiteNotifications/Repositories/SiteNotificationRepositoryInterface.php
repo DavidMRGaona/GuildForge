@@ -85,7 +85,8 @@ interface SiteNotificationRepositoryInterface
     public function markReadForSubject(string $category, string $type, string $id): int;
 
     /**
-     * Delete every row, whoever it belongs to, that counts the account among its actors.
+     * Delete every row, whoever it belongs to, that counts the account among its actors or names
+     * it (core#1152).
      */
     public function deleteForActor(string $actorId): void;
 

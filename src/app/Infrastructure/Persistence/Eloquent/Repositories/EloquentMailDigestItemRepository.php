@@ -48,6 +48,7 @@ final readonly class EloquentMailDigestItemRepository implements MailDigestItemR
 
     public function deleteForActor(string $actorId): void
     {
+        $this->deleteNaming([PersonReference::account($actorId)]);
         UserMailDigestItemModel::query()->where('actor_id', $actorId)->delete();
     }
 

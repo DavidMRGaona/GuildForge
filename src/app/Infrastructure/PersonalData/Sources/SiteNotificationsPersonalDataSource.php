@@ -106,10 +106,10 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO
     {
         DB::transaction(function () use ($userId): void {
-            $this->notices->deleteForUser(UserId::fromString($userId));
             // What other people were told by or about this account names it too, digest lines included
             // (core#537, core#1152)
             $this->naming->forget([PersonReference::account($userId)]);
+            $this->notices->deleteForUser(UserId::fromString($userId));
             $this->preferences->deleteForUser(UserId::fromString($userId));
             DB::table('user_site_notification_seen')->where('user_id', $userId)->delete();
         });

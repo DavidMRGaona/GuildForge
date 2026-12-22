@@ -12,7 +12,7 @@ use App\Domain\SiteBlocks\ValueObjects\SiteBlockKey;
  * an account is told. Never by an email or a name, nor by a digest of them: only a UUID is taken.
  *
  * Making one never throws, since a notice must not be lost over it: an invalid one says so and keeps
- * nothing of what it was given.
+ * nothing of what it was given. A guest's missing account is no mistake: it names nobody.
  */
 final readonly class PersonReference
 {
@@ -25,7 +25,7 @@ final readonly class PersonReference
     private const string ID_PATTERN = '/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/D';
 
     /**
-     * @param  'type'|'id'|null  $problem  What was wrong with it, null when it is valid.
+     * @param  'type'|'id'|null  $problem  What was wrong with it, null when it is valid or absent.
      */
     private function __construct(
         private ?string $type,
@@ -33,9 +33,13 @@ final readonly class PersonReference
         public ?string $problem,
     ) {}
 
-    public static function account(string $userId): self
+    /**
+     * @param  string|null  $userId  Null for a guest, so a record's account goes in as it is: that
+     *                               reference is absent, left out without a warning.
+     */
+    public static function account(?string $userId): self
     {
-        return self::of(self::ACCOUNT, $userId);
+        return $userId === null ? new self(null, null, null) : self::of(self::ACCOUNT, $userId);
     }
 
     /**
@@ -55,10 +59,16 @@ final readonly class PersonReference
 
     public function isValid(): bool
     {
-        return $this->problem === null;
+        return $this->id !== null;
     }
 
-    /** As it is stored, «<type>:<id>»; null when it is not valid. */
+    /** The account of somebody who has none: neither valid nor a mistake. */
+    public function isAbsent(): bool
+    {
+        return $this->id === null && $this->problem === null;
+    }
+
+    /** As it is stored, «<type>:<id>»; null when it is not valid or absent. */
     public function value(): ?string
     {
         return $this->isValid() ? $this->type.':'.$this->id : null;

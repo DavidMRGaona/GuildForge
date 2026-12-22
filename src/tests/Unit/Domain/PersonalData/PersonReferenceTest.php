@@ -25,6 +25,19 @@ final class PersonReferenceTest extends TestCase
         $this->assertTrue($participant->isValid());
     }
 
+    public function test_a_guest_has_no_account_which_is_no_mistake(): void
+    {
+        $absent = PersonReference::account(null);
+
+        $this->assertTrue($absent->isAbsent());
+        $this->assertFalse($absent->isValid());
+        $this->assertNull($absent->problem);
+        $this->assertNull($absent->value());
+        $this->assertNull($absent->accountId());
+        $this->assertFalse(PersonReference::account(self::ID)->isAbsent());
+        $this->assertFalse(PersonReference::account('')->isAbsent());
+    }
+
     public function test_the_longest_reference_fits_its_column(): void
     {
         $value = PersonReference::of('a.'.str_repeat('b', 98), self::ID)->value();

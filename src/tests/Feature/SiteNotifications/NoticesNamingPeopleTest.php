@@ -202,6 +202,60 @@ final class NoticesNamingPeopleTest extends TestCase
         })->once();
     }
 
+    public function test_a_guest_who_wins_costs_neither_the_notice_nor_a_warning(): void
+    {
+        $log = Log::spy();
+        $this->chooseDigest();
+        $guest = $this->participant();
+
+        // As a module writes it: the record's account, null for a guest, and the record
+        $this->notice('/gana-un-invitado', [PersonReference::account(null), $guest]);
+        $this->line('Gana un invitado', [PersonReference::account(null), $guest]);
+
+        $this->assertSame(['/gana-un-invitado'], $this->urls());
+        $this->assertSame(['Gana un invitado'], $this->lines());
+        $this->assertSame([$guest->value()], DB::table('site_notification_people')->pluck('reference')->all());
+        $log->shouldNotHaveReceived('warning');
+
+        $this->people()->forget([PersonReference::account(null)]);
+        $this->assertSame(['/gana-un-invitado'], $this->urls());
+        $this->people()->forget([PersonReference::account(null), $guest]);
+        $this->assertSame([], $this->urls());
+        $this->assertSame([], $this->lines());
+    }
+
+    public function test_a_bot_is_named_and_forgotten_as_an_account(): void
+    {
+        DB::table('users')->where('id', $this->ana->id)->update(['bot_key' => 'forum.publisher']);
+        $bot = PersonReference::account((string) $this->ana->id);
+
+        $this->notice('/la-nombra', [$bot]);
+        $this->notice('/es-el-actor', [], actorId: $bot->accountId());
+        $this->assertSame(['/es-el-actor', '/la-nombra'], $this->urls());
+
+        $this->people()->forget([$bot]);
+        $this->assertSame([], $this->urls());
+
+        // The scope that hides bots does not hide one that was anonymized
+        DB::table('users')->where('id', $this->ana->id)->update(['anonymized_at' => now()]);
+        $this->notice('/la-nombra', [$bot]);
+        $this->assertSame([], $this->urls());
+    }
+
+    public function test_the_check_for_modules_finds_what_an_account_only_caused(): void
+    {
+        $this->chooseDigest();
+        $ana = PersonReference::account((string) $this->ana->id);
+        $this->notice('/es-el-actor', [], actorId: (string) $this->ana->id);
+        // As stored before the references existed
+        DB::table('site_notification_people')->delete();
+        $this->owner->notify(new DigestLineTestNotification('example.replies', new MailDigestLineDTO('Ana se ha apuntado', null, (string) $this->ana->id)));
+
+        $this->assertSame([1, 1], $this->noticesNaming($ana));
+        $this->people()->forget([$ana]);
+        $this->assertNoNoticeNames($ana);
+    }
+
     public function test_forgetting_an_invalid_reference_fails_before_anything_goes(): void
     {
         $guest = $this->participant();

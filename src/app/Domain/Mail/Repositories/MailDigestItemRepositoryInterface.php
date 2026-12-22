@@ -24,7 +24,8 @@ interface MailDigestItemRepositoryInterface
     public function add(UserId $userId, string $category, string $line, ?string $url, ?string $subjectType, ?string $subjectId, ?string $actorId = null, array $namedPeople = []): void;
 
     /**
-     * Delete the notices kept because of the account, whoever they belong to (core#537).
+     * Delete the notices kept because of the account (core#537) or that name it (core#1152),
+     * whoever they belong to.
      */
     public function deleteForActor(string $actorId): void;
 
