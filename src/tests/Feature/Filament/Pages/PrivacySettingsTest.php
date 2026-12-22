@@ -389,9 +389,6 @@ final class PrivacySettingsTest extends TestCase
         $service->save($settings, (string) UserModel::factory()->admin()->create()->id, $riskAccepted, $service->current());
     }
 
-    /**
-     * @return Testable<PrivacySettings>
-     */
     public function test_saving_says_that_the_published_policy_changes_at_once_also_after_the_dialog(): void
     {
         $saved = Notification::make()
@@ -421,6 +418,9 @@ final class PrivacySettingsTest extends TestCase
         }
     }
 
+    /**
+     * @return Testable<PrivacySettings>
+     */
     private function page(): Testable
     {
         $this->actingAs($this->admin);
