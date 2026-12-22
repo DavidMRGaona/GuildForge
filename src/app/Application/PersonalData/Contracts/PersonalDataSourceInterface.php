@@ -60,7 +60,8 @@ interface PersonalDataSourceInterface
      * transaction and writes only to the database: anything outside it (a mailing provider, a file
      * store) waits for the commit (DB::afterCommit(), a queued job with afterCommit).
      *
-     * A second call never fails and changes nothing stored. It may answer erased() where the first
+     * A second call never fails and changes nothing stored, dates included (when it was anonymized,
+     * until when it is kept). It may answer erased() where the first
      * answered retainedByLaw(), when what is kept no longer says whose it was: never keep whom it
      * belonged to only to answer the same (core#1121).
      */

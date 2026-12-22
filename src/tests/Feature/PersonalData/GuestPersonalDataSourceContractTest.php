@@ -47,6 +47,9 @@ final class GuestPersonalDataSourceContractTest extends TestCase
             $table->string('user_id')->nullable();
             $table->string('name')->nullable();
             $table->string('email')->nullable();
+            $table->date('kept_until')->nullable();
+            $table->timestamp('anonymized_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
         });
 
         $this->app->bind('guests-personal-data-source', fn (): PersonalDataSourceInterface => $this->personalDataSource());
@@ -102,7 +105,6 @@ final class GuestPersonalDataSourceContractTest extends TestCase
 
     public function test_saving_again_what_a_row_already_held_is_no_change(): void
     {
-        Schema::table('personal_data_guests', static fn (Blueprint $table) => $table->timestamp('updated_at')->nullable());
         $this->erase = static function (Builder $rows): PersonalDataErasureDTO {
             $rows->update(['name' => 'Anónimo', 'updated_at' => now()]);
 
@@ -110,6 +112,24 @@ final class GuestPersonalDataSourceContractTest extends TestCase
         };
 
         $this->test_personal_data_erasure_can_run_twice();
+    }
+
+    public function test_a_second_erasure_never_starts_keeping_what_the_first_did_not(): void
+    {
+        $calls = 0;
+        $this->erase = static function () use (&$calls): PersonalDataErasureDTO {
+            return ++$calls === 1 ? PersonalDataErasureDTO::anonymized() : PersonalDataErasureDTO::retainedByLaw(now()->addYear(), 'Consta en el acta de la junta.');
+        };
+
+        try {
+            $this->test_personal_data_erasure_can_run_twice();
+        } catch (AssertionFailedError $failure) {
+            $this->assertStringContainsString('must not say it keeps', $failure->getMessage());
+
+            return;
+        }
+
+        $this->fail('A second answer that keeps more than the first must not pass.');
     }
 
     /**
@@ -123,6 +143,8 @@ final class GuestPersonalDataSourceContractTest extends TestCase
                 $rows->update(['name' => 'Anónimo']);
             }
         }];
+        yield 'starting the wait again' => [static fn (Builder $rows): int => $rows->update(['kept_until' => now()->addYears(6)])];
+        yield 'noting again when it was erased' => [static fn (Builder $rows): int => $rows->update(['name' => 'Anónimo', 'anonymized_at' => now()])];
         yield 'adding a row each time' => [static fn (): bool => DB::table('personal_data_guests')->insert(['name' => 'Borrado'])];
     }
 

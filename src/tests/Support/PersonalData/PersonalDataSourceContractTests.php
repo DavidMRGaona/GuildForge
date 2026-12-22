@@ -202,24 +202,30 @@ trait PersonalDataSourceContractTests
     }
 
     /**
-     * The second call neither fails nor changes anything stored. Its answer may be another one
+     * The second call, on another day, neither fails nor changes anything stored: a date it moves (until
+     * when something is kept, when it was erased) would start the wait again each time. Only `updated_at`
+     * may move, since a row may be saved again with what it already held. Its answer may be another one
      * (core#1121): a source that keeps something without noting whose it was no longer finds it, and
-     * says erased().
+     * says erased(). It never starts keeping what the first call did not.
      */
     public function test_personal_data_erasure_can_run_twice(): void
     {
         $person = PersonalDataPerson::make();
         $subject = $this->personalDataAccountSubject($person);
         $this->seedPersonalData($subject, $person);
+        $first = $this->erasePersonalData($subject);
+        $this->assertErasureIsValid($first);
+        $once = $this->rowsOf($this->personalDataTables(), ['updated_at']);
 
-        // Both at the same moment: a row saved again with what it already held only moves its
-        // updated_at, which is no change, and must not depend on when the second goes by
-        $this->freezeTime();
-        $this->assertErasureIsValid($this->erasePersonalData($subject));
-        $once = $this->rowsOf($this->personalDataTables());
-        $this->assertErasureIsValid($this->erasePersonalData($subject));
+        $this->travel(1)->days();
+        $second = $this->erasePersonalData($subject);
+        $this->assertErasureIsValid($second);
 
-        $this->assertSame($once, $this->rowsOf($this->personalDataTables()), 'A second eraseFor() must leave every row as the first one left it.');
+        $this->assertSame($once, $this->rowsOf($this->personalDataTables(), ['updated_at']), 'A second eraseFor() must leave every row as the first one left it, dates included (only updated_at may move).');
+
+        if ($first->outcome !== PersonalDataErasureOutcome::RetainedByLaw) {
+            $this->assertNotSame(PersonalDataErasureOutcome::RetainedByLaw, $second->outcome, 'A second eraseFor() must not say it keeps what the first one did not.');
+        }
     }
 
     /**
@@ -363,16 +369,17 @@ trait PersonalDataSourceContractTests
 
     /**
      * @param  list<string>  $tables
+     * @param  list<string>  $exceptColumns
      * @return array<string, list<string>>
      */
-    private function rowsOf(array $tables): array
+    private function rowsOf(array $tables, array $exceptColumns = []): array
     {
         $rows = [];
 
         foreach ($tables as $table) {
             $rows[$table] = array_map(static fn (object $row): string => serialize(array_map(
                 static fn (mixed $value): mixed => is_resource($value) ? stream_get_contents($value) : $value,
-                (array) $row,
+                array_diff_key((array) $row, array_flip($exceptColumns)),
             )), array_values(DB::table($table)->get()->all()));
             sort($rows[$table]);
         }
