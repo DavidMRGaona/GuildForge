@@ -13,6 +13,7 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\ValueObjects\HexColor;
 use App\Domain\ValueObjects\NeutralPalette;
 use App\Filament\Auth\PanelLogin;
 use App\Filament\Auth\TwoFactorAuthenticationProvider;
@@ -405,10 +406,10 @@ class AdminPanelProvider extends PanelProvider
     {
         try {
             $settingsService = app(SettingsServiceInterface::class);
-            /** @var string $hexColor */
-            $hexColor = $settingsService->get('theme_primary_color', '#D97706');
+            // The one the site settings write, for the site and its mails too (core#1110)
+            $color = new HexColor((string) $settingsService->get('theme_primary_base_color', '') ?: '#D97706');
 
-            return Color::generateV3Palette($hexColor);
+            return Color::generateV3Palette((string) $color);
         } catch (Throwable) {
             // Fallback to amber if settings are unavailable
             return Color::Amber;
