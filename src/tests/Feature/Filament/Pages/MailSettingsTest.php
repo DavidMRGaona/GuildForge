@@ -223,6 +223,11 @@ final class MailSettingsTest extends TestCase
         $this->assertNotSame('whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', $settings->get('mail_resend_webhook_secret'));
         $this->assertSame('whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', $settings->getEncrypted('mail_resend_webhook_secret'));
 
+        // The mails already sent may still bounce once another driver is chosen
+        $form->fillForm(['mail_driver' => 'smtp'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame('whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', $settings->getEncrypted('mail_resend_webhook_secret'));
+        $form->fillForm(['mail_driver' => 'resend']);
+
         // It is optional
         $form->fillForm(['mail_resend_webhook_secret' => ''])->call('save')->assertHasNoFormErrors();
         $this->assertSame('', $settings->get('mail_resend_webhook_secret'));

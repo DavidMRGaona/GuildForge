@@ -95,6 +95,11 @@ final class MailSettings extends Page implements HasForms
     public function save(SettingsServiceInterface $settingsService): void
     {
         $formData = $this->form->getState();
+        // Hidden with another driver, but Resend still tells about the mails already sent with it
+        if (! array_key_exists(ResendWebhookSecret::SETTING, $formData)) {
+            $formData[ResendWebhookSecret::SETTING] = $settingsService->getEncrypted(ResendWebhookSecret::SETTING, '');
+        }
+
         $this->saveSettings($settingsService, $formData);
 
         // Apply changes to runtime config immediately
@@ -369,7 +374,7 @@ final class MailSettings extends Page implements HasForms
 
                         TextInput::make(ResendWebhookSecret::SETTING)
                             ->label(__('filament.mail.fields.resend_webhook_secret'))
-                            ->helperText(__('filament.mail.fields.resend_webhook_secret_help', ['url' => route('resend.webhook')]))
+                            ->helperText(__('filament.mail.fields.resend_webhook_secret_help', ['url' => url(config('resend.path', 'resend').'/webhook')]))
                             ->password()
                             ->revealable()
                             ->trim()
