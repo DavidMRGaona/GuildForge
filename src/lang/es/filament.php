@@ -597,6 +597,7 @@ return [
             'deactivated' => 'Usuario desactivado',
             'restore' => 'Restaurar',
             'restoreConfirm' => '¿Estás seguro de que deseas restaurar este usuario?',
+            'restoreConfirmLeaving' => 'Esta cuenta está pendiente de borrar. Al restaurarla se cancela la baja y la persona puede volver a entrar. ¿Quieres restaurarla?',
             'restored' => 'Usuario restaurado',
             'restoredWithoutRoles' => 'Cuenta restaurada sin estos roles, que ya tienen el máximo de personas: :roles.',
             'anonymize' => 'Anonimizar (GDPR)',
@@ -630,7 +631,12 @@ return [
         'status' => [
             'active' => 'Activo',
             'deactivated' => 'Desactivado',
+            'leaving' => 'Baja pedida',
             'anonymized' => 'Anonimizado',
+        ],
+        'deletion' => [
+            'self' => 'La persona ha pedido la baja: sus datos se borrarán el :date, salvo que la cancele.',
+            'inactive' => 'Baja por falta de uso: sus datos se borrarán el :date, salvo que la persona la cancele.',
         ],
         'filters' => [
             'status' => 'Estado',

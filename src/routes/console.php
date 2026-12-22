@@ -87,6 +87,11 @@ Schedule::command('messages:prune')
     ->daily()
     ->withoutOverlapping();
 
+// Leaving the site (core#1057): accounts whose grace period ended are anonymized; one that fails waits for tomorrow
+Schedule::command('accounts:complete-deletions')
+    ->daily()
+    ->withoutOverlapping();
+
 // Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them
 Schedule::command('proposals:purge-rejected')
     ->daily()

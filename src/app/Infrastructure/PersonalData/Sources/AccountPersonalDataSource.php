@@ -11,6 +11,7 @@ use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -67,6 +68,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
 
         /** @var list<string> $roles */
         $roles = $user->roles()->orderBy('roles.name')->pluck('roles.name')->all();
+        $deletion = AccountDeletionModel::query()->where('user_id', (string) $user->id)->first();
         $field = static fn (string $name): string => __('personal_data.sources.account.fields.'.$name);
 
         return new PersonalDataExportDTO(
@@ -80,6 +82,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'avatar_public_id' => $user->avatar_public_id,
                 'created_at' => $this->values->iso($user->created_at),
                 'deactivated_at' => $this->values->iso($user->deleted_at),
+                'deletion_requested_at' => $this->values->iso($deletion?->requested_at),
+                'deletion_due_at' => $this->values->iso($deletion?->due_at),
                 'roles' => $roles,
             ],
             [new PersonalDataRecordDTO(__('personal_data.sources.account.record'), [
@@ -91,6 +95,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $field('avatar') => $this->values->yesNo($user->avatar_public_id !== null && $user->avatar_public_id !== ''),
                 $field('created_at') => $this->values->when($user->created_at),
                 $field('deactivated_at') => $this->values->when($user->deleted_at),
+                $field('deletion_due_at') => $this->values->when($deletion?->due_at),
                 $field('roles') => $this->values->text(implode(', ', $roles)),
             ])],
         );
@@ -127,6 +132,9 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $this->pictures->release($avatar);
             }
         }
+
+        // On its way out (core#1057): nothing is left to wait for, nor to cancel
+        AccountDeletionModel::query()->where('user_id', (string) $user->id)->delete();
 
         return PersonalDataErasureDTO::anonymized();
     }

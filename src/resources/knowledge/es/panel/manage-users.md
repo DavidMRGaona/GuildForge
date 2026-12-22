@@ -5,7 +5,7 @@ summary: Busca cuentas, crea usuarios, dales roles, desactívalas y, si hace fal
 category: users-and-roles
 audience: panel
 order: 10
-keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, bloquear, restaurar, anonimizar, borrar cuenta, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
+keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, bloquear, restaurar, anonimizar, borrar cuenta, baja, baja pedida, darse de baja, cancelar baja, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
 related: [core.panel.roles-and-permissions, core.panel.association-role, core.panel.bots]
 conditions:
   permissions:
@@ -19,7 +19,7 @@ Usa el buscador o los filtros de la lista:
 
 - **Roles**: las cuentas con un rol concreto.
 - **Con roles inactivos**: las que tienen roles en pausa.
-- **Estado**: activas, desactivadas o todas.
+- **Estado**: activas, desactivadas o todas. Las que tienen la baja pedida están entre las desactivadas.
 
 ## Crear una cuenta
 
@@ -76,7 +76,21 @@ Están en el mismo menú **⋯** de la fila del usuario:
 - **Anonimizar (GDPR)**: solo en cuentas desactivadas. Borra o anonimiza sus datos personales y conserva su contenido. No borra lo que la ley obligue a guardar, ni los datos de los módulos que no están en marcha o que no declaran qué guardan. El diálogo nombra esos módulos antes de confirmar: reactívalos o actualízalos primero, porque la anonimización no se puede repetir. Si tiene artículos, eliges entre **Transferir a otro usuario** o **Mantener como "Anónimo"**.
 
 > [!WARNING]
-> Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos.
+> Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos y no pueda darse de baja por su cuenta.
+
+### Cuentas con la baja pedida
+
+Cada persona puede darse de baja desde los ajustes de su cuenta. La cuenta se desactiva al momento y sus datos se borran cuando acaba el plazo de gracia que hay en **Privacidad**. Mientras tanto, en la lista sale como **Baja pedida**, y al abrirla se ve hasta cuándo puede cancelarla.
+
+No tienes que hacer nada: el sitio borra los datos solo cuando llega el día. Si alguien se arrepiente y no encuentra el correo para cancelarla, usa **Restaurar**: la baja se cancela y la cuenta vuelve a estar activa.
+
+Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, sin decir nunca de quién es la cuenta:
+
+- **Hay módulos desactivados**: conservarían los datos de esas cuentas. Actívalos antes de la fecha que dice el aviso. Una vez borrada una cuenta, no se puede repetir.
+- **Ahora nadie puede darse de baja**: alguien lo ha intentado, pero algo falla y el sitio no puede decirle qué pasaría con sus datos. El aviso dice qué revisar.
+- **No se ha podido completar una baja**: el aviso dice qué falla. La cuenta sigue desactivada y el sitio lo vuelve a intentar cada día.
+
+La única persona con el rol `admin` no puede darse de baja hasta que otra cuenta activa tenga ese rol.
 
 La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya no se puede editar. Si la tenías abierta de antes y pulsas **Guardar cambios**, no se guarda nada y te lo avisa.
 

@@ -177,6 +177,15 @@ class EditUser extends EditRecord
         throw (new Halt)->rollBackDatabaseTransaction();
     }
 
+    /** Why a deactivated account is waiting and until when, if it is on its way out (core#1057) */
+    public function getSubheading(): ?string
+    {
+        /** @var UserModel $user */
+        $user = $this->record;
+
+        return UserResource::pendingDeletionText(UserResource::pendingDeletionOf($user));
+    }
+
     protected function afterSave(): void
     {
         // The account keeps its address until the link is followed: the field says so again,
@@ -271,7 +280,7 @@ class EditUser extends EditRecord
                 ->label(__('filament.users.actions.restore'))
                 ->visible(fn (): bool => $record->trashed() && $record->anonymized_at === null)
                 ->modalHeading(__('filament.users.actions.restore'))
-                ->modalDescription(__('filament.users.actions.restoreConfirm'))
+                ->modalDescription(static fn (UserModel $record): string => UserResource::restoreConfirmation($record))
                 ->successNotificationTitle(__('filament.users.actions.restored'))
                 ->after(fn (UserModel $record) => UserResource::dropRolesOverLimitAfterRestore($record)),
             Action::make('anonymize')

@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'refused' => [
+        'impersonating' => 'No se puede dar de baja una cuenta mientras ves la web como otra persona.',
+        'unknown_account' => 'No hemos encontrado tu cuenta. Vuelve a iniciar sesión.',
+        'last_administrator' => 'Eres la única persona con el rol de administración. Antes de darte de baja, dale ese rol a otra persona: en el panel, abre Personas → Usuarios, entra en su cuenta, marca el rol de administración y guarda. Sin nadie con ese rol, el sitio se queda sin quien lo atienda.',
+        'grace_period_unavailable' => 'Ahora no podemos decirte cuándo se borrarían tus datos, así que no podemos tramitar la baja. No ha cambiado nada en tu cuenta: inténtalo más tarde o escribe a la administración.',
+        'personal_data_unavailable' => 'Ahora no podemos comprobar qué pasaría con tus datos, así que no podemos tramitar la baja. No ha cambiado nada en tu cuenta: inténtalo más tarde o escribe a la administración.',
+    ],
+    'validation' => [
+        'confirmation' => 'Marca la casilla para confirmar que quieres darte de baja.',
+    ],
+    'mail' => [
+        'until' => 'Si cambias de idea, puedes cancelar la baja hasta el :when. Después borraremos tus datos y ya no podrás recuperar la cuenta.',
+        'action' => 'Cancelar la baja',
+        'self' => [
+            'subject' => 'Has pedido la baja de tu cuenta en :site',
+            'body' => 'Hemos desactivado tu cuenta de :site, como has pedido, y hemos cerrado todas tus sesiones.',
+            'closing' => 'Si no has sido tú, cancela la baja y cambia tu contraseña cuanto antes: alguien la conoce.',
+        ],
+        'inactive' => [
+            'subject' => 'Hemos desactivado tu cuenta en :site por falta de uso',
+            'body' => 'Hace mucho que no usas tu cuenta de :site, así que la hemos desactivado.',
+            'closing' => 'Si ya no la necesitas, no tienes que hacer nada.',
+        ],
+    ],
+    'notices' => [
+        'action' => 'Ir a los módulos',
+        'privacy_action' => 'Ir a Privacidad',
+        'inactive_modules' => [
+            'subject' => '{1} Una baja pendiente dejaría datos en módulos desactivados|[2,*] :count bajas pendientes dejarían datos en módulos desactivados',
+            'body' => '{1} Hay una cuenta pendiente de borrar el :date. Estos módulos están instalados, pero no funcionan ahora, y conservarían sus datos: :modules.|[2,*] Hay :count cuentas pendientes de borrar, la primera el :date. Estos módulos están instalados, pero no funcionan ahora, y conservarían sus datos: :modules.',
+            'what_to_do' => 'Actívalos antes de esa fecha para que se borre todo. Una vez borrada una cuenta, no se puede repetir.',
+        ],
+        'modules_left_out' => [
+            'subject' => '{1} Se ha borrado una cuenta, pero quedan datos en módulos desactivados|[2,*] Se han borrado :count cuentas, pero quedan datos en módulos desactivados',
+            'body' => '{1} Ha terminado el plazo de una baja y se han borrado sus datos, salvo los de estos módulos, que no funcionan ahora: :modules.|[2,*] Ha terminado el plazo de :count bajas y se han borrado sus datos, salvo los de estos módulos, que no funcionan ahora: :modules.',
+            'what_to_do' => 'Si no vas a volver a usarlos, desinstálalos borrando sus datos.',
+        ],
+        'blocked_sources' => [
+            'subject' => 'Ahora nadie puede darse de baja',
+            'body' => 'Alguien ha intentado darse de baja y no ha podido, porque no se ha podido comprobar qué pasaría con sus datos. Esto falla: :sources.',
+            'what_to_do' => 'Revisa o actualiza el módulo que falla: hasta entonces nadie podrá darse de baja por su cuenta. Si sigue igual, volveremos a avisarte mañana cuando alguien lo intente.',
+        ],
+        'blocked_period' => [
+            'subject' => 'Ahora nadie puede darse de baja',
+            'body' => 'Alguien ha intentado darse de baja y no ha podido, porque no se pueden leer los plazos de conservación.',
+            'what_to_do' => 'Abre la página «Privacidad»: hasta que los plazos se puedan leer, nadie podrá darse de baja por su cuenta. Si sigue igual, volveremos a avisarte mañana cuando alguien lo intente.',
+        ],
+        'failed' => [
+            'subject' => '{1} No se ha podido completar una baja|[2,*] No se han podido completar :count bajas',
+            'body' => '{1} Ha terminado el plazo de una baja, pero no se han podido borrar sus datos. La cuenta sigue desactivada.|[2,*] Ha terminado el plazo de :count bajas, pero no se han podido borrar sus datos. Las cuentas siguen desactivadas.',
+            'what_to_do' => 'Se volverá a intentar mañana. El detalle está en el registro del servidor.',
+        ],
+        'failed_sources' => [
+            'subject' => '{1} No se ha podido completar una baja|[2,*] No se han podido completar :count bajas',
+            'body' => '{1} Ha terminado el plazo de una baja, pero no se han podido borrar sus datos porque esto falla: :sources. La cuenta sigue desactivada.|[2,*] Ha terminado el plazo de :count bajas, pero no se han podido borrar sus datos porque esto falla: :sources. Las cuentas siguen desactivadas.',
+            'what_to_do' => 'Se volverá a intentar mañana. Revisa o actualiza el módulo que falla.',
+        ],
+    ],
+];

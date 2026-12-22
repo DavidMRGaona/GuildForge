@@ -21,11 +21,10 @@ use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountErasureSubject;
 use App\Infrastructure\PersonalData\AccountRowLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Log;
-use InvalidArgumentException;
 
 /**
  * Accounts as the panel manages them. Anonymizing erases the person from every personal data source
@@ -63,8 +62,8 @@ final readonly class UserService implements UserServiceInterface
             throw UserNotFoundException::withId($userId);
         }
 
-        $subject = $this->subjectOf($userModel, $userId);
-        $addressUnreadable = $this->hasVerifiedAddress($userModel) && $subject->email() === null;
+        $subject = AccountErasureSubject::of($userModel);
+        $addressUnreadable = AccountErasureSubject::hasVerifiedAddress($userModel) && $subject->email() === null;
 
         $erasure = DB::transaction(function () use ($userModel, $userId, $subject): PersonalDataErasuresResultDTO {
             AccountRowLock::hold($userId);
@@ -104,8 +103,8 @@ final readonly class UserService implements UserServiceInterface
             throw UserNotFoundException::withId($dto->userId);
         }
 
-        $subject = $this->subjectOf($userModel, $dto->userId);
-        $addressUnreadable = $this->hasVerifiedAddress($userModel) && $subject->email() === null;
+        $subject = AccountErasureSubject::of($userModel);
+        $addressUnreadable = AccountErasureSubject::hasVerifiedAddress($userModel) && $subject->email() === null;
 
         $erasure = DB::transaction(function () use ($dto, $userModel, $subject): PersonalDataErasuresResultDTO {
             AccountRowLock::hold($dto->userId);
@@ -146,27 +145,6 @@ final readonly class UserService implements UserServiceInterface
         }
 
         return $result;
-    }
-
-    /**
-     * The account, with its address only once a link sent to it was followed: an address nobody
-     * confirmed may be somebody else's, whose data must not go with this account (core#1055).
-     */
-    private function subjectOf(UserModel $userModel, string $userId): PersonalDataSubject
-    {
-        try {
-            return PersonalDataSubject::forAccount($userId, $this->hasVerifiedAddress($userModel) ? $userModel->email : null);
-        } catch (InvalidArgumentException) {
-            // A stored address that cannot be read never stops an anonymization: the id alone
-            Log::warning('The address of an account being anonymized cannot be read; it is erased by its id alone.', ['user_id' => $userId]);
-
-            return PersonalDataSubject::forAccount($userId);
-        }
-    }
-
-    private function hasVerifiedAddress(UserModel $userModel): bool
-    {
-        return $userModel->email_verified_at !== null && $userModel->anonymized_at === null;
     }
 
     /**

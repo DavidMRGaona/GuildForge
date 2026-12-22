@@ -101,7 +101,11 @@ const hasModuleTabs = computed(() => hasSlotComponents('profile-sections'));
                 <ProfileAccountTab v-if="activeTabId === 'account'" :user="user" />
 
                 <!-- Password and two-factor authentication -->
-                <ProfileSecurityTab v-if="activeTabId === SECURITY_TAB" :security="security" />
+                <ProfileSecurityTab
+                    v-if="activeTabId === SECURITY_TAB"
+                    :security="security"
+                    :security-only="securityOnly"
+                />
 
                 <!-- Personal calendar subscription -->
                 <ProfileCalendarTab

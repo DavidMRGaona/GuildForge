@@ -1,0 +1,20 @@
+/** What the law makes the site keep once the account is deleted. */
+export interface RetainedData {
+    label: string;
+    /** Calendar day (`YYYY-MM-DD`), counted as if it were erased today. */
+    until: string | null;
+    reason: string | null;
+}
+
+/** What deleting the account would mean now (`POST /perfil/baja/previa`, core#1057). */
+export interface AccountDeletionPreview {
+    /** ISO instant its data would go; until then it can be cancelled from the mail. */
+    dueAt: string;
+    retained: RetainedData[];
+    /** Installed modules not running now: their data would stay. */
+    inactiveModules: string[];
+}
+
+export interface AccountDeletionResult {
+    dueAt: string;
+}

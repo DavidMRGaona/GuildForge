@@ -964,6 +964,23 @@ export default {
             changeEmail: 'Change it in your account settings',
             logout: 'Sign out',
         },
+        cancelDeletion: {
+            title: {
+                confirm: 'Keep my account',
+                done: 'Your account is active again',
+                unavailable: 'This link no longer works',
+            },
+            text: {
+                confirm:
+                    'Your account is deactivated and we will erase its data on {date}. If you keep it, you get it back as it was.',
+                done: 'You have kept your account. You can sign in with your usual email and password.',
+                unavailable:
+                    'You already kept your account, or the time to do so is over. Try to sign in; if you cannot, write to the administration.',
+            },
+            submit: 'Keep my account',
+            signIn: 'Sign in',
+            home: 'Go to the home page',
+        },
         choosePublicName: {
             title: 'Choose your public name',
             why: 'This is the name other people will see you by on the site: on your profile, on the games you play or run, and in recognitions and achievements. Without it we cannot show you in those places. For example, nobody will be able to give you a recognition for a game.',
@@ -1120,6 +1137,41 @@ export default {
                     'Recovery codes of {site}. Each code works once. Keep them somewhere safe.',
                 error: 'The operation could not be completed. Please try again.',
                 tooMany: 'Too many attempts. Wait a minute and try again.',
+            },
+            deletion: {
+                title: 'Delete my account',
+                intro: 'We deactivate your account at once and, after some days in case you change your mind, we erase your data.',
+                open: 'Delete my account',
+                impersonating:
+                    'An account cannot be deleted while you view the site as somebody else.',
+                dialog: {
+                    title: {
+                        loading: 'Delete my account',
+                        refused: 'You cannot delete your account now',
+                        form: 'Delete my account',
+                        done: 'Your account is deactivated',
+                    },
+                    text: {
+                        loading: 'Checking what would happen to your data…',
+                        form: 'We will deactivate your account right now and close all your sessions. We will send you a mail with a link to keep your account until {date}. After that we will erase your data and the account cannot be recovered.',
+                        done: 'We have sent you a mail with a link to keep your account until {date}. If you do not use it, we will erase your data that day.',
+                    },
+                    published:
+                        'What you published for everybody, such as articles, may stay on the site without your name.',
+                    retained: 'We must keep this by law',
+                    until: 'Until {date}, if it were erased today.',
+                    inactiveModules:
+                        'These parts of the site are off now, and their data would not be erased: {modules}. We will ask the administration to turn them on before the time is up.',
+                    confirmation:
+                        'I understand that my account is deactivated now and that, unless I keep it, my data will be erased and cannot be recovered.',
+                    submit: 'Delete my account',
+                    close: {
+                        loading: 'Cancel',
+                        refused: 'Close',
+                        form: 'Keep my account',
+                        done: 'Got it',
+                    },
+                },
             },
             calendarFeed: {
                 title: 'My calendar',

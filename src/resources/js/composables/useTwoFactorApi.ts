@@ -36,7 +36,7 @@ export function useTwoFactorApi(): {
     send: <T>(
         method: 'POST' | 'DELETE',
         url: string,
-        body?: Record<string, string>
+        body?: Record<string, string | boolean>
     ) => Promise<TwoFactorApiResult<T>>;
 } {
     const { t } = useI18n();
@@ -46,7 +46,7 @@ export function useTwoFactorApi(): {
     async function send<T>(
         method: 'POST' | 'DELETE',
         url: string,
-        body?: Record<string, string>
+        body?: Record<string, string | boolean>
     ): Promise<TwoFactorApiResult<T>> {
         try {
             const response = await fetch(url, {

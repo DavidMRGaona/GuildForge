@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\AccountDeletion;
+
+use App\Application\AccountDeletion\Services\AccountDeletionInterface;
+use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
+use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
+use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
+use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Closure;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Tests\TestCase;
+
+/**
+ * Two requests at once (core#1057), on two connections: the first keeps its locks in an open
+ * transaction while the second one tries, and must wait for it. Deletes every row it commits.
+ */
+final class AccountDeletionRaceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const string SECOND = 'account_deletion_race';
+
+    /** @var list<string> */
+    protected array $connectionsToTransact = [];
+
+    /** @var list<UserModel> */
+    private array $users = [];
+
+    private bool $adminRoleExisted = true;
+
+    /** @var list<string> */
+    private array $handlesBefore = [];
+
+    protected function setUp(): void
+    {
+        // Before the application boots: with no wrapping transaction, booting it on SQLite would
+        // leave the in-memory database marked as migrated for the next test classes
+        $connection = getenv('DB_CONNECTION') ?: ($_ENV['DB_CONNECTION'] ?? '');
+        if ($connection !== 'pgsql') {
+            $this->markTestSkipped('Row locks need PostgreSQL');
+        }
+
+        parent::setUp();
+
+        Notification::fake();
+        $this->handlesBefore = array_values(DB::table('user_profile_handles')->pluck('handle_hash')->map(static fn (mixed $hash): string => (string) $hash)->all());
+        $this->adminRoleExisted = RoleModel::query()->where('name', 'admin')->exists();
+        config(['database.connections.'.self::SECOND => config('database.connections.'.config('database.default'))]);
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->app === null) {
+            parent::tearDown();
+
+            return;
+        }
+
+        DB::setDefaultConnection((string) config('database.default'));
+        foreach ($this->users as $user) {
+            UserModel::query()->withTrashed()->find($user->id)?->forceDelete();
+        }
+        DB::table('user_profile_handles')->whereNotIn('handle_hash', $this->handlesBefore)->delete();
+        if (! $this->adminRoleExisted) {
+            RoleModel::query()->where('name', 'admin')->delete();
+        }
+        DB::purge(self::SECOND);
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    public function test_the_last_two_administrators_cannot_leave_at_once(): void
+    {
+        [$first, $second] = $this->users = [UserModel::factory()->admin()->create(), UserModel::factory()->admin()->create()];
+
+        $this->whileOpen(
+            fn () => $this->service()->request((string) $first->id, AccountDeletionReason::OwnRequest),
+            function () use ($second): void {
+                try {
+                    $this->service()->request((string) $second->id, AccountDeletionReason::OwnRequest);
+                    $this->fail('The second administrator did not wait for the first.');
+                } catch (QueryException $exception) {
+                    $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
+                }
+            },
+        );
+
+        $this->assertSoftDeleted($first);
+
+        try {
+            $this->service()->request((string) $second->id, AccountDeletionReason::OwnRequest);
+            $this->fail('Nobody would be left.');
+        } catch (AccountDeletionRefusedException $refused) {
+            $this->assertSame(AccountDeletionRefusal::LastAdministrator, $refused->reason);
+        }
+        $this->assertNotSoftDeleted($second);
+    }
+
+    public function test_an_account_cancelled_meanwhile_is_not_anonymized(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->users = [$user];
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+
+        $this->whileOpen(
+            fn () => $this->assertTrue($this->service()->cancel($deletion->id)),
+            function (): void {
+                // Its day comes while the cancellation is still being saved
+                Carbon::setTestNow(Carbon::now()->addDays(15));
+                $sweep = $this->app->make(DueAccountDeletionsInterface::class)->complete();
+                $this->assertSame([0, 1], [$sweep->completed, $sweep->failed], 'It waits, gives up and leaves it for the next run.');
+            },
+        );
+
+        $sweep = $this->app->make(DueAccountDeletionsInterface::class)->complete();
+
+        $this->assertSame([0, 0], [$sweep->completed, $sweep->failed]);
+        $this->assertNotSoftDeleted($user);
+        $this->assertNull($user->refresh()->anonymized_at);
+    }
+
+    /**
+     * Runs $second on another connection, which gives up soon on a lock, while $first is not
+     * committed yet.
+     *
+     * @param  Closure(): mixed  $first
+     * @param  Closure(): void  $second
+     */
+    private function whileOpen(Closure $first, Closure $second): void
+    {
+        $default = (string) config('database.default');
+        DB::connection($default)->beginTransaction();
+        $first();
+
+        DB::setDefaultConnection(self::SECOND);
+        DB::connection(self::SECOND)->statement("SET lock_timeout = '300ms'");
+
+        try {
+            $second();
+        } finally {
+            DB::setDefaultConnection($default);
+            DB::connection($default)->commit();
+        }
+    }
+
+    private function service(): AccountDeletionInterface
+    {
+        return $this->app->make(AccountDeletionInterface::class);
+    }
+}

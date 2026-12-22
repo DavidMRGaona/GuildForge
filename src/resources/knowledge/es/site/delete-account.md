@@ -1,0 +1,55 @@
+---
+id: core.site.delete-account
+title: Darte de baja
+summary: Cómo borrar tu cuenta y tus datos, qué pasa durante el plazo de gracia, cómo cancelar la baja y qué se conserva.
+category: account
+audience: site
+order: 60
+keywords: [baja, darme de baja, darse de baja, borrar cuenta, eliminar cuenta, cerrar cuenta, borrar mis datos, derecho de supresión, derecho al olvido, rgpd, cancelar la baja, recuperar cuenta, plazo de gracia, cuenta desactivada]
+related: [core.account.change-email, core.account.mail-preferences, core.site.two-factor]
+---
+Puedes borrar tu cuenta cuando quieras, sin pedírselo a nadie. Primero se desactiva y, pasado un plazo para que puedas arrepentirte, se borran tus datos.
+
+Si lo que quieres es recibir menos correos, no hace falta que te des de baja: elige cuáles recibes en **Ajustes de la cuenta → Avisos**.
+
+## Darte de baja
+
+1. Pulsa tu nombre en la cabecera y elige **Ajustes de la cuenta**.
+2. Abre la pestaña **Seguridad**.
+3. Al final, en **Darme de baja**, pulsa el botón **Darme de baja**.
+4. Lee qué va a pasar: hasta cuándo puedes cancelarla y si la ley obliga a conservar algo.
+5. Escribe tu contraseña y, si tienes el doble factor activado, un código de tu app o de recuperación.
+6. Marca la casilla y pulsa **Darme de baja**.
+
+Tu cuenta se desactiva en ese momento: se cierran todas tus sesiones, tu perfil deja de verse y no puedes iniciar sesión. Te llega un correo que lo confirma.
+
+> [!IMPORTANT]
+> Si la web te pide verificar tu email, no podrás darte de baja hasta hacerlo. Si no puedes verificarlo, escribe a la administración de {{site_name}}.
+
+## Cancelar la baja
+
+El correo de confirmación tiene un enlace, **Cancelar la baja**, que sirve hasta la fecha que indica.
+
+1. Abre el correo y pulsa **Cancelar la baja**.
+2. En la página que se abre, confirma con el botón **Cancelar la baja**.
+3. Inicia sesión con tu correo y tu contraseña de siempre.
+
+Tu cuenta vuelve como estaba. Si tenías un rol con un número máximo de personas y alguien ha ocupado tu puesto mientras tanto, vuelve sin ese rol.
+
+¿No encuentras el correo? Mira en la carpeta de spam o escribe a la administración, que también puede recuperar la cuenta mientras no acabe el plazo.
+
+> [!WARNING]
+> Si te llega este correo y no has pedido la baja, cancélala y cambia tu contraseña cuanto antes: alguien la conoce.
+
+## Qué se borra
+
+Cuando acaba el plazo se borran tus datos personales, y ya no se puede recuperar la cuenta. Lo que hayas publicado para todo el mundo, como los artículos, puede seguir en la web sin tu nombre.
+
+Hay datos que la ley obliga a conservar un tiempo, por ejemplo los de quienes forman parte de una asociación. Antes de confirmar ves cuáles son, hasta cuándo se guardan y por qué. Si no ves ninguno, no se conserva nada por ese motivo.
+
+## Si no puedes darte de baja
+
+- **Eres la única persona con el rol de administración**: dale ese rol a otra cuenta desde el panel y vuelve a intentarlo.
+- **La web dice que ahora no puede tramitar la baja**: no ha cambiado nada en tu cuenta. Inténtalo más tarde o escribe a la administración.
+
+[[action:profile.show?tab=seguridad|Ir a la pestaña Seguridad]]

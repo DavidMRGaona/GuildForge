@@ -749,6 +749,15 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perHour(60)->by('user-hour:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
             ]
         );
+        // What deleting the account would mean (core#1057), asked each time the dialog opens: it runs the
+        // whole erasure and rolls it back
+        RateLimiter::for(
+            'account-deletion-preview',
+            static fn (Request $request): array => [
+                Limit::perMinute(6)->by('user:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
+                Limit::perHour(30)->by('user-hour:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
+            ]
+        );
         RateLimiter::for(
             'profile-banner',
             static fn (Request $request): array => [

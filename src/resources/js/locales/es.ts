@@ -964,6 +964,23 @@ export default {
             changeEmail: 'Cámbialo en los ajustes de tu cuenta',
             logout: 'Cerrar sesión',
         },
+        cancelDeletion: {
+            title: {
+                confirm: 'Cancelar la baja',
+                done: 'Tu cuenta vuelve a estar activa',
+                unavailable: 'Este enlace ya no sirve',
+            },
+            text: {
+                confirm:
+                    'Tu cuenta está desactivada y borraremos sus datos el {date}. Si cancelas la baja, la recuperas como estaba.',
+                done: 'Has cancelado la baja. Ya puedes iniciar sesión con tu correo y tu contraseña de siempre.',
+                unavailable:
+                    'La baja ya se canceló, o ha terminado el plazo para cancelarla. Prueba a iniciar sesión; si no puedes entrar, escribe a la administración.',
+            },
+            submit: 'Cancelar la baja',
+            signIn: 'Iniciar sesión',
+            home: 'Ir al inicio',
+        },
         choosePublicName: {
             title: 'Elige tu nombre público',
             why: 'Es el nombre con el que te verán las demás personas en la web: en tu perfil, en las partidas en las que juegas o diriges y en los reconocimientos y logros. Sin él no podemos mostrarte en esos sitios. Por ejemplo, nadie podrá darte un reconocimiento por una partida.',
@@ -1121,6 +1138,41 @@ export default {
                     'Códigos de recuperación de {site}. Cada código sirve una sola vez. Guárdalos en un lugar seguro.',
                 error: 'No se ha podido completar la operación. Inténtalo de nuevo.',
                 tooMany: 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.',
+            },
+            deletion: {
+                title: 'Darme de baja',
+                intro: 'Desactivamos tu cuenta al momento y, pasado un plazo para que puedas arrepentirte, borramos tus datos.',
+                open: 'Darme de baja',
+                impersonating:
+                    'No se puede dar de baja una cuenta mientras ves la web como otra persona.',
+                dialog: {
+                    title: {
+                        loading: 'Darme de baja',
+                        refused: 'Ahora no puedes darte de baja',
+                        form: 'Darme de baja',
+                        done: 'Tu cuenta está desactivada',
+                    },
+                    text: {
+                        loading: 'Comprobando qué pasaría con tus datos…',
+                        form: 'Desactivaremos tu cuenta ahora mismo y cerraremos todas tus sesiones. Te escribiremos un correo con un enlace para cancelar la baja hasta el {date}. Después borraremos tus datos y ya no podrás recuperar la cuenta.',
+                        done: 'Te hemos enviado un correo con un enlace para cancelar la baja hasta el {date}. Si no lo haces, ese día borraremos tus datos.',
+                    },
+                    published:
+                        'Lo que hayas publicado para todo el mundo, como los artículos, puede seguir en la web sin tu nombre.',
+                    retained: 'Esto lo tenemos que conservar por ley',
+                    until: 'Hasta el {date}, si se borrara hoy.',
+                    inactiveModules:
+                        'Estas partes de la web están apagadas ahora, y sus datos no se borrarían: {modules}. Avisaremos a la administración para que las encienda antes de que acabe el plazo.',
+                    confirmation:
+                        'Entiendo que mi cuenta se desactiva ahora y que, si no cancelo la baja, mis datos se borrarán y no se podrán recuperar.',
+                    submit: 'Darme de baja',
+                    close: {
+                        loading: 'Cancelar',
+                        refused: 'Cerrar',
+                        form: 'Seguir con mi cuenta',
+                        done: 'Entendido',
+                    },
+                },
             },
             calendarFeed: {
                 title: 'Mi calendario',

@@ -5,6 +5,7 @@ import { Link, router, useForm } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import BaseCard from '@/components/ui/BaseCard.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
+import AccountDeletionCard from '@/components/profile/accountDeletion/AccountDeletionCard.vue';
 import HelpLink from '@/components/knowledge/HelpLink.vue';
 import TwoFactorDialog from '@/components/profile/twoFactor/TwoFactorDialog.vue';
 import { useNotifications } from '@/composables/useNotifications';
@@ -15,9 +16,11 @@ import type { SecurityProps, TwoFactorMode } from '@/types/twoFactor';
 
 interface Props {
     security: SecurityProps;
+    /** Let in during maintenance only to turn two-factor on: nothing else here works. */
+    securityOnly?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { securityOnly: false });
 
 /** From this many recovery codes down, the page suggests making new ones. */
 const FEW_CODES = 2;
@@ -383,6 +386,9 @@ function onDone(mode: TwoFactorMode): void {
                 </form>
             </BaseCard>
         </div>
+
+        <!-- Leaving the site for good: last, away from what is changed often -->
+        <AccountDeletionCard v-if="!securityOnly" :two-factor-active="twoFactor.active" />
 
         <TwoFactorDialog v-model:open="dialogOpen" :mode="dialogMode" @done="onDone" />
     </div>

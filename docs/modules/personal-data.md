@@ -16,6 +16,7 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 8. [Failing closed](#failing-closed)
 9. [Testing](#testing)
 10. [The core's own sources](#the-cores-own-sources)
+11. [Accounts on their way out](#accounts-on-their-way-out)
 
 ## Pieces
 
@@ -156,7 +157,7 @@ So a module's CI must run the contract tests before a release: a broken source b
 
 **An enabled module that did not load is a broken source.** The loader registers the sources of a module before anything else of it runs, so they stay registered when it breaks later. If its provider is missing or throws while it boots, if `registerPersonalDataSources()` throws, or if the process started before the module was enabled (a worker to restart), every call fails and `failedSources` holds the **module's name**.
 
-**Installed modules that are not running on purpose.** A module that is installed but disabled, or enabled but refused as incompatible with this core, does not register its source, yet its tables still hold personal data. It never blocks anything: every answer over all sources (`describe()`, `exportFor()`, `eraseFor()`) names those modules in `inactiveModules` (module names only, from `InactiveModulesInterface`), so no answer looks complete without saying what was left out. If the modules cannot be read, every call fails (`failedSources` holds `modules`). Consumers show the list **before** anything irreversible: an export says it does not include those modules; an erasure is announced with the advice to turn them on first, since anonymizing an account cannot be repeated (its address is gone and the panel no longer offers it). The panel does so in the confirmation dialog of both anonymize actions, which also says when the list could not be read, and repeats the names once done.
+**Installed modules that are not running on purpose.** A module that is installed but disabled, or enabled but refused as incompatible with this core, does not register its source, yet its tables still hold personal data. It never blocks anything: every answer over all sources (`describe()`, `exportFor()`, `eraseFor()`) names those modules in `inactiveModules` (module names only, from `InactiveModulesInterface`), so no answer looks complete without saying what was left out. If the modules cannot be read, every call fails (`failedSources` holds `modules`). Consumers show the list **before** anything irreversible: an export says it does not include those modules; an erasure is announced with the advice to turn them on first, since anonymizing an account cannot be repeated (its address is gone and the panel no longer offers it). The panel does so in the confirmation dialog of both anonymize actions, which also says when the list could not be read, and repeats the names once done. When it is the person who leaves (core#1057), the grace period is the time to turn the modules on: they read the names before confirming; whoever holds `privacy.manage` is told, in the bell and by mail, when the deletion is asked for (how many accounts wait, the first day and the modules) and again three days before that day if they are still off; and if the day comes with them off, the account is erased all the same and a last notice says which modules kept their data. None of them says whose account it is.
 
 **Running modules that did not say what they keep.** A module that offers no source may simply not implement the contract yet, so its silence is never taken for «nothing». Every answer over all sources names it in `undeclaredModules` (apart from `inactiveModules`), and it blocks nothing. The panel names it in the confirmation dialog and once done; every other consumer shows the list too. A module that really keeps nothing about people (no names, addresses, phones or free text about a person, nor accounts' ids next to what they did, here or in an external service it sends them to) says so in its provider:
 
@@ -249,7 +250,7 @@ Any of these with personal data means the module offers a source for it instead.
 
 | Key | What | Erasing |
 |---|---|---|
-| `core.account` | Name, public name, email, pending email, picture, roles | Anonymizes the `users` row (always last); the picture is deleted after the commit |
+| `core.account` | Name, public name, email, pending email, picture, roles, the day its deletion is due | Anonymizes the `users` row (always last); the picture is deleted after the commit |
 | `core.public-profile` | Address, «Sobre mí», banner, visibility, past addresses | `UserProfileServiceInterface::forget()` |
 | `core.mail-preferences` | Mail choices, pause, lines waiting for the daily digest | Deleted, with digest lines of others that name the account |
 | `core.mail-subject-mutes` | Muted subjects | Deleted |
@@ -259,3 +260,15 @@ Any of these with personal data means the module offers a source for it instead.
 | `core.proposals` | Proposed events and articles, notes for the review | Unpublished ones deleted, notes taken away (Anonymized) |
 | `core.impersonations` | When the account was impersonated: dates, mode, how it ended (never who, nor their address or browser); for an administrator, the impersonations they did with their address and browser (never whom) | Kept as the security log (Anonymized): it names the target by id only; the administrator's address and browser are emptied |
 | `core.two-factor` | Whether it is on, since when, recovery codes left (never the secret or the codes) | Deleted, `users` held first |
+
+## Accounts on their way out
+
+A person deletes their account from «Ajustes de la cuenta → Seguridad» (core#1057), and the site deletes unused ones (core#1060), through one service, `AccountDeletionInterface` (`App\Application\AccountDeletion\Services`):
+
+1. `request($userId, $reason)` (`AccountDeletionReason`: `self`, `inactive`) **deactivates** the account at once (`UserDeactivated`), closes every session and «remember me» of it, and writes a row in `account_deletions` with the day its data goes: the grace period of «Privacidad» counted from now. That day was promised in the mail, so a later change of the period does not move it.
+2. Its owner gets a mail (mandatory category `core.account-security`) with a signed link, valid until that day. Opening it only asks to confirm; confirming **restores** the account (`UserRestored`) and signs nobody in. It works once, and only for that request: an account restored or deactivated by the administration has no row, so no link brings it back.
+3. `accounts:complete-deletions`, daily, **anonymizes** the accounts whose day has come (`UserAnonymized`), each one checked again under a lock. One that fails stays deactivated, is tried again on the next run and is told to whoever holds `privacy.manage` (how many and which sources, never whose), category `core.account-deletions`.
+
+It is refused, changing nothing (`AccountDeletionRefusedException`), while impersonating, for the only active administrator, when the grace period cannot be read and while any personal data source fails. The last two keep everybody from leaving, so the administration is told what fails, once a day per cause, in the same category.
+
+For a module this is nothing new: `UserDeactivated`, then either `UserRestored` or `UserAnonymized` ([account events](./account-events.md)). During the grace period the account is deactivated and its data must stay: never erase anything on `UserDeactivated`. A module that is switched off when the day comes keeps its data for good, so the administration is warned in time ([Failing closed](#failing-closed)).

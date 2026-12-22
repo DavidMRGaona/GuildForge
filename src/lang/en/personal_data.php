@@ -35,6 +35,7 @@ return [
                 'avatar' => 'Profile picture',
                 'created_at' => 'Joined',
                 'deactivated_at' => 'Deactivated on',
+                'deletion_due_at' => 'End of the deletion grace period',
                 'roles' => 'Roles',
             ],
         ],

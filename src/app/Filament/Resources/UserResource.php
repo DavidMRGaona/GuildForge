@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Application\AccountDeletion\DTOs\AccountDeletionDTO;
+use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\BaseRoleRule;
@@ -11,6 +13,7 @@ use App\Application\Authorization\Services\RoleGrantPolicy;
 use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\DTOs\ImageOptimizationSettingsDTO;
 use App\Application\Services\ImageOptimizationServiceInterface;
+use App\Application\Services\TimezoneServiceInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Domain\Profiles\PublicName;
@@ -245,6 +248,18 @@ class UserResource extends BaseResource
             return isset($twoFactorOn[strtolower((string) $record->getKey())]);
         };
 
+        // The accounts on their way out (core#1057) among those the page lists: one query for all of them
+        $pendingDeletions = null;
+        $pendingDeletion = static function (UserModel $record, HasTable $livewire) use (&$pendingDeletions): ?AccountDeletionDTO {
+            if (! $record->trashed() || $record->anonymized_at !== null) {
+                return null;
+            }
+
+            $pendingDeletions ??= app(AccountDeletionInterface::class)->pendingAmong(self::pageUserIds($livewire));
+
+            return $pendingDeletions[(string) $record->getKey()] ?? null;
+        };
+
         // Read once per table render, on first use: every row asks for it
         $associationRole = false;
         $inactiveRoles = static function (UserModel $record, HasTable $livewire) use (&$associationRole, $hasTwoFactor): array {
@@ -313,9 +328,12 @@ class UserResource extends BaseResource
                 TextColumn::make('status')
                     ->label(__('filament.users.fields.status'))
                     ->badge()
-                    ->getStateUsing(function (UserModel $record): string {
+                    ->getStateUsing(function (UserModel $record, HasTable $livewire) use ($pendingDeletion): string {
                         if ($record->anonymized_at !== null) {
                             return __('filament.users.status.anonymized');
+                        }
+                        if ($pendingDeletion($record, $livewire) instanceof AccountDeletionDTO) {
+                            return __('filament.users.status.leaving');
                         }
                         if ($record->trashed()) {
                             return __('filament.users.status.deactivated');
@@ -327,7 +345,8 @@ class UserResource extends BaseResource
                         $record->anonymized_at !== null => 'gray',
                         $record->trashed() => 'warning',
                         default => 'success',
-                    }),
+                    })
+                    ->tooltip(static fn (UserModel $record, HasTable $livewire): ?string => self::pendingDeletionText($pendingDeletion($record, $livewire))),
                 TextColumn::make('created_at')
                     ->label(__('Fecha de creación'))
                     ->dateTime('d/m/Y H:i')
@@ -437,7 +456,7 @@ class UserResource extends BaseResource
                         ->label(__('filament.users.actions.restore'))
                         ->visible(fn (UserModel $record): bool => $record->trashed() && $record->anonymized_at === null)
                         ->modalHeading(__('filament.users.actions.restore'))
-                        ->modalDescription(__('filament.users.actions.restoreConfirm'))
+                        ->modalDescription(static fn (UserModel $record): string => self::restoreConfirmation($record))
                         ->successNotificationTitle(__('filament.users.actions.restored'))
                         ->after(fn (UserModel $record) => self::dropRolesOverLimitAfterRestore($record)),
                     Action::make('anonymize')
@@ -549,6 +568,35 @@ class UserResource extends BaseResource
             'create' => CreateUser::route('/create'),
             'edit' => EditUser::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * When the data of an account on its way out goes (core#1057); null for any other account.
+     */
+    public static function pendingDeletionText(?AccountDeletionDTO $deletion): ?string
+    {
+        return $deletion instanceof AccountDeletionDTO
+            ? (string) __('filament.users.deletion.'.$deletion->reason->value, ['date' => app(TimezoneServiceInterface::class)->format($deletion->dueAt)])
+            : null;
+    }
+
+    public static function pendingDeletionOf(UserModel $record): ?AccountDeletionDTO
+    {
+        $userId = (string) $record->getKey();
+
+        return $record->trashed() && $record->anonymized_at === null
+            ? app(AccountDeletionInterface::class)->pendingAmong([$userId])[$userId] ?? null
+            : null;
+    }
+
+    /**
+     * Restoring an account on its way out cancels that too: whoever restores it is told.
+     */
+    public static function restoreConfirmation(UserModel $record): string
+    {
+        return self::pendingDeletionOf($record) instanceof AccountDeletionDTO
+            ? __('filament.users.actions.restoreConfirmLeaving')
+            : __('filament.users.actions.restoreConfirm');
     }
 
     /**

@@ -35,6 +35,7 @@ return [
                 'avatar' => 'Foto de perfil',
                 'created_at' => 'Alta',
                 'deactivated_at' => 'Desactivada el',
+                'deletion_due_at' => 'Fin del plazo de la baja',
                 'roles' => 'Roles',
             ],
         ],
