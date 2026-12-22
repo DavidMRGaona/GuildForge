@@ -26,6 +26,7 @@ use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Mail\Preferences\EffectiveMailDelivery;
 use App\Infrastructure\Mail\Preferences\MailCategoryOptOutStatistics;
 use App\Infrastructure\Mail\Preferences\MailCategoryRegistry;
+use App\Infrastructure\Mail\Preferences\MailDeliveryCheck;
 use App\Infrastructure\Mail\Preferences\MailPauseService;
 use App\Infrastructure\Mail\Preferences\MailPreferenceService;
 use App\Infrastructure\Mail\Preferences\MailSubjectMuteService;
@@ -70,11 +71,14 @@ final class MailPreferencesServiceProvider extends ServiceProvider
         $this->app->bind(MailSubjectMuteRepositoryInterface::class, EloquentMailSubjectMuteRepository::class);
         $this->app->bind(MailSubjectMuteServiceInterface::class, MailSubjectMuteService::class);
         $this->app->tag([CategoryPreferenceRule::class, PausedMailRule::class, MutedSubjectRule::class], MailDeliveryRuleInterface::TAG);
+        $this->app->bind(MailDeliveryCheck::class, fn (Application $app): MailDeliveryCheck => new MailDeliveryCheck(
+            $app->tagged(MailDeliveryRuleInterface::TAG),
+        ));
         $this->app->bind(MailPreferenceServiceInterface::class, fn (Application $app): MailPreferenceService => new MailPreferenceService(
             $app->make(MailCategoryRegistryInterface::class),
             $app->make(MailPreferenceRepositoryInterface::class),
             $app->make(EffectiveMailDelivery::class),
-            $app->tagged(MailDeliveryRuleInterface::TAG),
+            $app->make(MailDeliveryCheck::class),
             $app->make(SiteNotificationPreferenceRepositoryInterface::class),
             $app->make(WebPushPreferenceRepositoryInterface::class),
         ));

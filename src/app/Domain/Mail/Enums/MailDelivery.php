@@ -10,7 +10,7 @@ namespace App\Domain\Mail\Enums;
  */
 enum MailDelivery: string
 {
-    /** Each mail when it happens (the default). */
+    /** Each mail when it happens (what a category does until the person chooses, unless its mail is off by default, core#1071). */
     case Immediate = 'immediate';
     /** Kept and sent together once a day. */
     case Digest = 'digest';

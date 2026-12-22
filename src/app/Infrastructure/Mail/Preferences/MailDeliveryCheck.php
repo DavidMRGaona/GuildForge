@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Mail\Preferences;
+
+use App\Application\Mail\Contracts\MailDeliveryRuleInterface;
+use App\Application\Mail\DTOs\MailCategoryDTO;
+use App\Application\Mail\DTOs\MailSubjectDTO;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Asks every delivery rule whether a mail reaches a person. A rule that fails lets the mail
+ * through, since missing a cancellation is worse than one reminder too many, except where mail
+ * only goes to whoever asked for it (core#1071): there the answer is Unknown, which is not sent
+ * and tells the daily digest to keep the notice. A clear no from another rule still wins.
+ */
+final readonly class MailDeliveryCheck
+{
+    /**
+     * @param  iterable<MailDeliveryRuleInterface>  $rules  Resolved when a mail is checked, so a rule tagged later counts too
+     */
+    public function __construct(
+        private iterable $rules,
+    ) {}
+
+    public function ask(object $user, MailCategoryDTO $category, ?MailSubjectDTO $subject = null): MailDeliveryAnswer
+    {
+        // A category shown only on the site is never mailed (core#491)
+        if (! $category->mail) {
+            return MailDeliveryAnswer::Unwanted;
+        }
+
+        if ($category->isMandatory() || ! $user instanceof UserModel) {
+            return MailDeliveryAnswer::Deliver;
+        }
+
+        $answer = MailDeliveryAnswer::Deliver;
+
+        foreach ($this->rules as $rule) {
+            try {
+                if (! $rule->allows($user, $category, $subject)) {
+                    return MailDeliveryAnswer::Unwanted;
+                }
+            } catch (Throwable $exception) {
+                $message = $category->mailOffByDefault
+                    ? 'A mail delivery rule failed; the mail, off by default, is not sent.'
+                    : 'A mail delivery rule failed; the mail is sent.';
+                Log::warning($message, [
+                    'rule' => $rule::class,
+                    'category' => $category->key,
+                    'user_id' => $user->id,
+                    'exception' => $exception,
+                ]);
+
+                if ($category->mailOffByDefault) {
+                    $answer = MailDeliveryAnswer::Unknown;
+                }
+            }
+        }
+
+        return $answer;
+    }
+}

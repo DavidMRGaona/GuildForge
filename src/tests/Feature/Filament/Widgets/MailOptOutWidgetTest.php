@@ -96,8 +96,8 @@ final class MailOptOutWidgetTest extends TestCase
         }
 
         Livewire::test(MailOptOutWidget::class)
-            ->assertTableColumnHasDescription('label', 'Apagada por defecto: la reciben 2 cuentas', 'test.documents')
-            ->assertTableColumnDoesNotHaveDescription('label', 'Apagada por defecto: no la recibe ninguna cuenta', 'test.news');
+            ->assertTableColumnHasDescription('label', 'Apagada por defecto: la han activado 2 cuentas', 'test.documents')
+            ->assertTableColumnDoesNotHaveDescription('label', 'Apagada por defecto: no la ha activado ninguna cuenta', 'test.news');
     }
 
     public function test_it_reads_the_report_once_per_render(): void

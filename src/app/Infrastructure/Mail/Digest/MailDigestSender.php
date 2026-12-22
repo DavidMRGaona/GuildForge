@@ -8,11 +8,12 @@ use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\DTOs\MailDigestLineDTO;
 use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
-use App\Application\Mail\Services\MailPreferenceServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
 use App\Domain\Mail\ValueObjects\MailDigestItem;
 use App\Domain\ValueObjects\UserId;
+use App\Infrastructure\Mail\Preferences\MailDeliveryAnswer;
+use App\Infrastructure\Mail\Preferences\MailDeliveryCheck;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\MailDigestNotification;
 use DateTimeInterface;
@@ -22,7 +23,8 @@ use InvalidArgumentException;
  * Builds and sends one person's digest inside the transaction that holds its notices, so they
  * are deleted only once the mail went out. Each notice is checked again: the person may have
  * turned its category off, paused their mail or muted its subject since it was kept. A notice
- * of a category that is no longer registered (a disabled module) is dropped.
+ * of a category that is no longer registered (a disabled module) is dropped. One that cannot be
+ * checked, of a category whose mail is off by default (core#1071), waits for the next run.
  */
 final readonly class MailDigestSender
 {
@@ -32,7 +34,7 @@ final readonly class MailDigestSender
     public function __construct(
         private MailDigestItemRepositoryInterface $items,
         private MailCategoryRegistryInterface $categories,
-        private MailPreferenceServiceInterface $preferences,
+        private MailDeliveryCheck $check,
         private TimezoneServiceInterface $timezone,
     ) {}
 
@@ -41,23 +43,33 @@ final readonly class MailDigestSender
         // A deactivated account is left out like an anonymized one: its notices go with the run
         $user = UserModel::query()->find($userId);
 
-        $this->items->takeForUser(UserId::fromString($userId), $cutoff, function (array $items) use ($user): void {
+        $this->items->takeForUser(UserId::fromString($userId), $cutoff, function (array $items) use ($user): array {
             if (! $user instanceof UserModel || $user->anonymized_at !== null) {
-                return;
+                return [];
             }
 
             $wanted = [];
+            $kept = [];
             foreach ($items as $item) {
                 $category = $this->categories->find($item->category);
 
-                if ($category instanceof MailCategoryDTO && $this->preferences->receives($user, $category, $this->subjectOf($item))) {
+                if (! $category instanceof MailCategoryDTO) {
+                    continue;
+                }
+
+                $answer = $this->check->ask($user, $category, $this->subjectOf($item));
+                if ($answer === MailDeliveryAnswer::Deliver) {
                     $wanted[] = [$item, $category];
+                } elseif ($answer === MailDeliveryAnswer::Unknown) {
+                    $kept[] = $item->id;
                 }
             }
 
             if ($wanted !== []) {
                 $user->notifyNow(new MailDigestNotification(...$this->contentOf($wanted)));
             }
+
+            return $kept;
         });
     }
 
