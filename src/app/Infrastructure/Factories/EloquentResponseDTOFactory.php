@@ -104,10 +104,11 @@ final readonly class EloquentResponseDTOFactory implements ResponseDTOFactoryInt
             throw new InvalidArgumentException('Expected UserModel instance');
         }
 
+        $publicName = trim((string) $model->display_name);
+
         return new AuthorResponseDTO(
             id: (string) $model->id,
-            name: $model->name,
-            displayName: $model->display_name ?? $model->name,
+            displayName: $publicName === '' ? null : $publicName,
             avatarPublicId: $model->avatar_public_id,
         );
     }

@@ -131,6 +131,12 @@ export interface Event {
     tags: Tag[];
 }
 
+/** Who signs an article: the author's public name, or the site's when there is none. */
+export interface ArticleAuthor {
+    displayName: string;
+    avatarPublicId: string | null;
+}
+
 export interface Article {
     id: string;
     title: string;
@@ -140,7 +146,7 @@ export interface Article {
     featuredImagePublicId: string | null;
     isPublished: boolean;
     publishedAt: string | null;
-    author: User;
+    author: ArticleAuthor;
     createdAt: string;
     updatedAt: string;
     tags: Tag[];
