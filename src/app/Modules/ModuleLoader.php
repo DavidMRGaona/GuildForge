@@ -10,6 +10,7 @@ use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
+use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Bots\Services\BotRegistryInterface;
@@ -407,6 +408,7 @@ final class ModuleLoader
         $hooks = [
             FeeScheduleProviderInterface::class => $provider->registerFeeScheduleProvider(...),
             AssociationMemberCountProviderInterface::class => $provider->registerAssociationMemberCountProvider(...),
+            AssociationMemberHistoryProviderInterface::class => $provider->registerAssociationMemberHistoryProvider(...),
         ];
 
         foreach ($hooks as $contract => $hook) {
