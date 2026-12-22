@@ -83,7 +83,7 @@ final class AssignMemberRoleCommandTest extends TestCase
         $this->member->delete();
 
         $this->artisanCommand('users:assign-member-role')
-            ->expectsOutputToContain('No existe el rol «member»')
+            ->expectsOutputToContain('No existe el rol "member"')
             ->assertFailed();
 
         $this->assertSame(['admin', 'socio'], $this->roleNames($this->adminAndSocio));

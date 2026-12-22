@@ -15,6 +15,7 @@ use App\Infrastructure\Mail\Preferences\NotificationMailSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Notifications\Channels\MailChannel;
 use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -58,6 +59,7 @@ final class FilterMailByPreferences
         }
 
         $category = null;
+        $level = DB::transactionLevel();
 
         try {
             $category = $this->categories->forNotification($event->notification);
@@ -74,6 +76,11 @@ final class FilterMailByPreferences
                 return false;
             }
         } catch (Throwable $exception) {
+            // As in MailDeliveryCheck: a caller whose transaction is gone must not go on (core#1085)
+            if (DB::transactionLevel() < $level) {
+                throw $exception;
+            }
+
             // Mail off by default only goes to whoever asked for it: without an answer, to nobody (core#1071)
             $heldBack = $category instanceof MailCategoryDTO && $category->mailOffByDefault;
 

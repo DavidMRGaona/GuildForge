@@ -34,6 +34,7 @@ use App\Application\Modules\Services\ModuleRouteRegistryInterface;
 use App\Application\Modules\Services\ModuleSlotRegistryInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Application\Payments\Services\PaymentSourceRegistryInterface;
+use App\Application\PeriodActivities\Services\PeriodActivitySourceRegistryInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileSectionRegistryInterface;
@@ -123,13 +124,20 @@ final class ModuleLoader
         // the contracts it offers stay registered, so their readers see a broken provider and
         // fail closed instead of taking the site for one without the module
         $this->registerProviderSingleProviders($provider, $module->name()->value);
+        // The same for the activities it held (core#1021): a report never takes them for none
+        $this->registerProviderPeriodActivitySources($provider, $module->name()->value);
         // The same for what it keeps about people (core#1055): never forgotten because it broke later
-        $this->registerProviderPersonalDataSources($provider, $module->name()->value);
+        $undeclared = $this->registerProviderPersonalDataSources($provider, $module->name()->value);
 
         $this->registerTranslationNamespace($provider->moduleName(), $modulePath.'/lang');
 
         $this->app->register($provider);
         $this->loadedProviders[$module->name()->value] = $provider;
+
+        // Only now: a module that broke above is broken, not running without saying what it keeps
+        if ($undeclared) {
+            $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared($module->name()->value);
+        }
 
         // Register slots from the provider
         $this->registerProviderSlots($provider);
@@ -365,6 +373,25 @@ final class ModuleLoader
     }
 
     /**
+     * Register period activity sources from a module provider (core#1021).
+     */
+    private function registerProviderPeriodActivitySources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        if (! $this->app->bound(PeriodActivitySourceRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(PeriodActivitySourceRegistryInterface::class);
+
+        try {
+            $registry->registerMany($provider->registerPeriodActivitySources(), $moduleName);
+        } catch (Throwable) {
+            // Warned by the reader, once a day; the module goes on without its sources
+            $registry->markUnreadable($moduleName);
+        }
+    }
+
+    /**
      * Register the contracts one module at most may offer (core#1018). Each hook returns a class
      * or null; a new contract of this kind adds its line here, with its interface and its hook.
      *
@@ -595,21 +622,32 @@ final class ModuleLoader
     }
 
     /**
-     * Register personal data sources from a module provider (core#1055).
+     * Register personal data sources from a module provider (core#1055). Answers whether it offers
+     * none and does not say it keeps nothing about people (core#1083).
      */
-    private function registerProviderPersonalDataSources(ModuleServiceProvider $provider, string $moduleName): void
+    private function registerProviderPersonalDataSources(ModuleServiceProvider $provider, string $moduleName): bool
     {
         if (! $this->app->bound(PersonalDataSourceRegistryInterface::class)) {
-            return;
+            return false;
         }
 
         $registry = $this->app->make(PersonalDataSourceRegistryInterface::class);
 
         try {
-            $registry->registerMany($provider->registerPersonalDataSources(), $moduleName);
+            $sources = $provider->registerPersonalDataSources();
+            $registry->registerMany($sources, $moduleName);
+            $keepsNone = $provider->keepsNoPersonalData();
+
+            if ($sources !== [] && $keepsNone) {
+                $registry->markUnreadable($moduleName, 'contradiction');
+            }
+
+            return $sources === [] && ! $keepsNone;
         } catch (Throwable) {
             // Warned by the registry; the module goes on, and every export and erasure fails
             $registry->markUnreadable($moduleName);
+
+            return false;
         }
     }
 

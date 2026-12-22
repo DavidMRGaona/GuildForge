@@ -435,6 +435,7 @@ class UserResource extends BaseResource
                         }),
                     RestoreAction::make()
                         ->label(__('filament.users.actions.restore'))
+                        ->visible(fn (UserModel $record): bool => $record->trashed() && $record->anonymized_at === null)
                         ->modalHeading(__('filament.users.actions.restore'))
                         ->modalDescription(__('filament.users.actions.restoreConfirm'))
                         ->successNotificationTitle(__('filament.users.actions.restored'))

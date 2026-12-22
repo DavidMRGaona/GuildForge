@@ -29,6 +29,7 @@ use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\Modules\DTOs\SlotRegistrationDTO;
 use App\Application\Modules\Services\ModuleSettingsConfigInterface;
 use App\Application\Payments\Contracts\PaymentSourceInterface;
+use App\Application\PeriodActivities\Contracts\PeriodActivitySourceInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\Profiles\Contracts\ProfileBadgeSourceInterface;
 use App\Application\Profiles\Contracts\ProfileSectionInterface;
@@ -327,6 +328,20 @@ abstract class ModuleServiceProvider extends ServiceProvider
     }
 
     /**
+     * Register the period activity sources this module offers (core#1021): the activities the
+     * association held through it (games, campaign sessions, tournaments), asked by date for the
+     * yearly activity report and any other summary, which read them through PeriodActivitiesInterface.
+     * Each type starts with the module name and a dot (`<module>.tournament`); nothing in draft or
+     * cancelled, never a person's name. See docs/modules/period-activities.md.
+     *
+     * @return array<class-string<PeriodActivitySourceInterface>>
+     */
+    public function registerPeriodActivitySources(): array
+    {
+        return [];
+    }
+
+    /**
      * The fee schedule provider this module offers, if any (core#1018): the fees in force, for the
      * transparency portal and any other consumer, which read them through FeeScheduleInterface.
      * One module at most may offer it: when two do, neither counts and the fees are unavailable.
@@ -536,6 +551,18 @@ abstract class ModuleServiceProvider extends ServiceProvider
     public function registerPersonalDataSources(): array
     {
         return [];
+    }
+
+    /**
+     * Whether this module keeps nothing about people (core#1083): no names, addresses, phones or
+     * free text about a person, nor accounts' ids next to what they did, whether in its tables, in its
+     * settings or in an external service it sends them to. Return true only then, and
+     * offer no source: both at once is a contradiction and fails every export and erasure. While a
+     * module without sources does not say so, every export and erasure names it as undeclared.
+     */
+    public function keepsNoPersonalData(): bool
+    {
+        return false;
     }
 
     /**

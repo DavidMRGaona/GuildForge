@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'two_factor_roles' => [
         'subject' => 'Your roles on :site are waiting for two-factor authentication',
-        'body' => 'These roles require two-factor authentication and do not work while it is off: :roles. Turn it on in your account settings, «Security» tab, and they will work again at once.',
+        'body' => 'These roles require two-factor authentication and do not work while it is off: :roles. Turn it on in your account settings, "Security" tab, and they will work again at once.',
         'action' => 'Turn on two-factor authentication',
         'site_title' => 'Your role requires two-factor authentication',
     ],
@@ -187,17 +187,17 @@ return [
             'manage' => 'Change the retention periods of the privacy policy and switch off those of guests and inactivity. Administration only.',
         ],
         'system_errors' => [
-            'view' => 'See the panel\'s «Errores» page (what fails, how often and in which module, never the error\'s text), mark errors as resolved or ignore them, and get the notice of each new error.',
+            'view' => 'See the panel\'s "Errores" page (what fails, how often and in which module, never the error\'s text), mark errors as resolved or ignore them, and get the notice of each new error.',
         ],
         'messages' => [
             'moderate' => 'See the copy of reported private messages, hide them and withdraw private messages from an account. It never gives access to the conversations.',
         ],
         'events' => [
-            'propose' => 'Only counts when access to event proposals is «With the permission».',
+            'propose' => 'Only counts when access to event proposals is "With the permission".',
             'publish_proposals_directly' => 'Submitting an event proposal publishes it without review.',
         ],
         'articles' => [
-            'propose' => 'Only counts when access to article proposals is «With the permission».',
+            'propose' => 'Only counts when access to article proposals is "With the permission".',
             'publish_proposals_directly' => 'Submitting an article proposal publishes it without review.',
         ],
         'knowledge' => [
@@ -249,7 +249,7 @@ return [
         'cannot_delete_base_role' => 'Cannot delete ":role": it is the base role of every account.',
         'cannot_restrict_role' => 'The ":role" role does not accept an association member requirement or a maximum number of people.',
         'cannot_require_two_factor' => 'The ":role" role cannot require two-factor authentication.',
-        'role_holder_limit' => '[0,1] The role «:role» is already held by :holders. Take it from them before giving it to someone else.|[2,*] The role «:role» is already held by :holders. Take it from one of them before giving it to someone else.',
+        'role_holder_limit' => '[0,1] The role ":role" is already held by :holders. Take it from them before giving it to someone else.|[2,*] The role ":role" is already held by :holders. Take it from one of them before giving it to someone else.',
         'admin_only_permissions' => 'The ":role" role cannot hold these permissions, which belong to the administrator role alone: :permissions.',
         'role_grant_denied' => 'You cannot give or take these roles: :roles.',
     ],

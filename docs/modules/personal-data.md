@@ -138,11 +138,11 @@ Consumers (the anonymizers, «Descargar mis datos», the panel's personal data p
 | `eraseFor($subject)` | `PersonalDataErasuresResultDTO`: what every source did, all or nothing in the database |
 | `previewErasure($subject)` | The same `PersonalDataErasuresResultDTO` that `eraseFor()` would answer now, erasing nothing |
 
-Each result has an `outcome` (`PersonalDataReadOutcome`: `Read`, `Missing`, `Failed`) and `isRead()`. A failed result carries nothing of the person and names the failing sources in `failedSources`. The results over every source also carry `inactiveModules`: installed modules not running now, whose data the answer does not cover (see [Failing closed](#failing-closed)).
+Each result has an `outcome` (`PersonalDataReadOutcome`: `Read`, `Missing`, `Failed`) and `isRead()`. A failed result carries nothing of the person and names the failing sources in `failedSources`. The results over every source also carry `inactiveModules`: installed modules not running now, whose data the answer does not cover, and `undeclaredModules`: running modules that did not say what they keep (see [Failing closed](#failing-closed)).
 
 **Previewing an erasure** (core#1057). Before somebody confirms an erasure they are told what the law would make the site keep, and only `eraseFor()` knows it. `previewErasure()` therefore runs every source's `eraseFor()` in a transaction that is always rolled back: the rows come back, and what waits for the commit (`DB::afterCommit()`, jobs with `afterCommit`) never happens. Modules implement nothing for it, but it makes the rule «database only» of [Erasing](#erasing) matter twice: a file deleted or a service called inside `eraseFor()` would happen for real when somebody merely opens the dialog. The contract tests check it, within limits: they do not see cache writes nor your own HTTP clients (Guzzle used directly, a provider's SDK), and a test that fakes the queue, mail, notifications or events hides the effect. It fails whenever `eraseFor()` would, `retainedByLaw()` on the result gives the sources that keep something, and their days are counted as if the data were erased now. Inside a caller's transaction it undoes only its own writes. It costs as much as an erasure, row locks included: one subject at a time, when somebody asks for it (never while a page loads, in a list or by GET), with a rate limit on the route, and never while impersonating. What was shown may change: whoever confirms runs it again on the server.
 
-`UserService::anonymize()` and `anonymizeWithContentTransfer()` call `eraseFor()` inside their transaction; when it fails they throw `PersonalDataErasureFailedException` and nothing is anonymized. They return an `AnonymizationResultDTO`: `inactiveModules` (they keep their data) and `addressUnreadable` (the stored verified address could not be read, so only what is tied to the account's id was erased); the panel tells both, never showing the address.
+`UserService::anonymize()` and `anonymizeWithContentTransfer()` call `eraseFor()` inside their transaction; when it fails they throw `PersonalDataErasureFailedException` and nothing is anonymized. They return an `AnonymizationResultDTO`: `inactiveModules` (they keep their data), `undeclaredModules` (they may keep some) and `addressUnreadable` (the stored verified address could not be read, so only what is tied to the account's id was erased); the panel tells all three, never showing the address.
 
 ## Failing closed
 
@@ -157,6 +157,17 @@ So a module's CI must run the contract tests before a release: a broken source b
 **An enabled module that did not load is a broken source.** The loader registers the sources of a module before anything else of it runs, so they stay registered when it breaks later. If its provider is missing or throws while it boots, if `registerPersonalDataSources()` throws, or if the process started before the module was enabled (a worker to restart), every call fails and `failedSources` holds the **module's name**.
 
 **Installed modules that are not running on purpose.** A module that is installed but disabled, or enabled but refused as incompatible with this core, does not register its source, yet its tables still hold personal data. It never blocks anything: every answer over all sources (`describe()`, `exportFor()`, `eraseFor()`) names those modules in `inactiveModules` (module names only, from `InactiveModulesInterface`), so no answer looks complete without saying what was left out. If the modules cannot be read, every call fails (`failedSources` holds `modules`). Consumers show the list **before** anything irreversible: an export says it does not include those modules; an erasure is announced with the advice to turn them on first, since anonymizing an account cannot be repeated (its address is gone and the panel no longer offers it). The panel does so in the confirmation dialog of both anonymize actions, which also says when the list could not be read, and repeats the names once done.
+
+**Running modules that did not say what they keep.** A module that offers no source may simply not implement the contract yet, so its silence is never taken for «nothing». Every answer over all sources names it in `undeclaredModules` (apart from `inactiveModules`), and it blocks nothing. The panel names it in the confirmation dialog and once done; every other consumer shows the list too. A module that really keeps nothing about people (no names, addresses, phones or free text about a person, nor accounts' ids next to what they did, here or in an external service it sends them to) says so in its provider:
+
+```php
+public function keepsNoPersonalData(): bool
+{
+    return true;
+}
+```
+
+Offering sources and returning `true` is a contradiction, a `keepsNoPersonalData()` that throws tells nothing, and a source class somebody else registered already would be in no answer: all count as a broken source, and every call fails with the module's name.
 
 **Known limit: uninstalled modules.** A module uninstalled without deleting its data leaves tables the core no longer knows about. They are neither exported nor erased, and **no answer names them**. Delete the data when uninstalling a module that will not come back.
 
@@ -206,6 +217,33 @@ Account subjects come with an account of the person (name, public name and verif
 Columns cast as `encrypted` hold ciphertext, so the scan never finds anything in them: a module that keeps personal data in one checks in its own test that `eraseFor()` empties it.
 
 A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
+
+### A module that keeps no personal data
+
+Use the trait `Tests\Support\PersonalData\AssertsNoPersonalData` in a `ModuleTestCase` with `$autoEnableModule = true`:
+
+```php
+$this->assertModuleKeepsNoPersonalData('my-module', [
+    'mymodule_links.label' => 'The text of a link, written by the site',
+]);
+```
+
+It checks that the module says so, offers no source and is not named by the reader, and it reads the tables its migrations create. It **fails closed**: every column needs a written reason why it holds nothing about anybody, whatever it is called. Only these need none:
+
+- dates, flags and numbers, unless their name ends in `id`, `ids` or `by`, or sounds like a birth date, a phone, an IP or a document;
+- the table's own `id`;
+- foreign keys to another table of the module, or to a thing of the core (events, articles, galleries, photos, tags, hero slides, menu items, media files, modules, roles, permissions).
+
+What it cannot read needs a reason too, under the name the failure gives: a migration with raw SQL, a rename or a table without a literal name (its file name), a table that is not there or belongs to somebody else (the table), and a module with no migrations at all (`migrations`). A reason that matches nothing any more fails.
+
+**What it does not see**, to be reviewed by hand before returning `true`:
+
+- the module's **settings** (`getSettingsSchema()`, its settings pages): accounts' ids or somebody's email, such as who receives a notice;
+- **data sent to an external service**: it counts as keeping it, even when the module has no table at all (a mailing provider, a chat, a spreadsheet);
+- what it writes into the core's tables, the cache, files or logs;
+- whether a reason is true.
+
+Any of these with personal data means the module offers a source for it instead.
 
 ## The core's own sources
 

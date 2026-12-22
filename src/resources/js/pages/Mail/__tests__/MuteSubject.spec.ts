@@ -47,7 +47,7 @@ describe('MuteSubject page', () => {
 
         expect(wrapper.text()).toContain('Campaña');
         expect(wrapper.text()).toContain(
-            '¿Quieres dejar de recibir los avisos de «La tumba <b>ya</b>»?'
+            '¿Quieres dejar de recibir los avisos de "La tumba <b>ya</b>"?'
         );
         expect(wrapper.find('b').exists()).toBe(false);
         expect(setLayoutProps).toHaveBeenLastCalledWith({

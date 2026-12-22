@@ -17,11 +17,11 @@ related: [core.account.change-email, core.account.complete-profile, core.account
 3. Activa o desactiva los interruptores de cada tipo de correo. Algunos tipos ofrecen tres opciones en lugar del interruptor (lo explicamos más abajo).
 4. Pulsa **Guardar cambios**.
 
-Los correos están agrupados en una tarjeta por sección (**Cuenta**, **Partidas**, **Torneos**…). Cada tarjeta te dice cuántos tienes activados, por ejemplo «2 de 3 activados». Si prefieres ir sección por sección, el conmutador **Pestañas** de la parte de arriba te enseña una sección cada vez, con cuántos tienes activados en cada una. Tu elección se recuerda en este navegador. Solo ves los tipos que te pueden llegar a ti: por ejemplo, los avisos de moderación solo aparecen si puedes moderar.
+Los correos están agrupados en una tarjeta por sección (**Cuenta**, **Partidas**, **Torneos**…). Cada tarjeta te dice cuántos tienes activados, por ejemplo "2 de 3 activados". Si prefieres ir sección por sección, el conmutador **Pestañas** de la parte de arriba te enseña una sección cada vez, con cuántos tienes activados en cada una. Tu elección se recuerda en este navegador. Solo ves los tipos que te pueden llegar a ti: por ejemplo, los avisos de moderación solo aparecen si puedes moderar.
 
 ## Recibir los avisos en un resumen diario
 
-Hay avisos que llegan muchos en poco tiempo, como «se ha apuntado alguien a tu mesa». En esos tipos, en lugar del interruptor verás tres opciones:
+Hay avisos que llegan muchos en poco tiempo, como "se ha apuntado alguien a tu mesa". En esos tipos, en lugar del interruptor verás tres opciones:
 
 - **Al momento**: cada aviso te llega en cuanto ocurre.
 - **Resumen diario**: los avisos se guardan y te llegan todos juntos en un solo correo al día, a la hora que se indica debajo.
@@ -45,15 +45,15 @@ Si te vas de vacaciones o pasas una temporada sin jugar, no hace falta ir tipo p
 
 ## Avisos en la web
 
-Algunos tipos también te avisan en la campana de la cabecera. Esos tipos tienen dos interruptores, **En la web** y **Por correo**, y puedes elegir cada uno por separado. Algunos, como los «me gusta» o las novedades del sitio (eventos, artículos y galerías nuevos), solo avisan en la web, y entonces solo verás **En la web**. La pausa de los correos no pausa los avisos de la web; silenciar algo concreto, sí. Más detalles en la guía de los avisos en la web.
+Algunos tipos también te avisan en la campana de la cabecera. Esos tipos tienen dos interruptores, **En la web** y **Por correo**, y puedes elegir cada uno por separado. Algunos, como los "me gusta" o las novedades del sitio (eventos, artículos y galerías nuevos), solo avisan en la web, y entonces solo verás **En la web**. La pausa de los correos no pausa los avisos de la web, pero silenciar algo concreto sí. Más detalles en la guía de los avisos en la web.
 
 ## Qué son los correos obligatorios
 
 Algunos tipos aparecen al final de su tarjeta, con un candado y sin interruptor, porque no se pueden desactivar. Junto a cada uno se explica el motivo. Son los correos que:
 
-- confirman algo que has hecho tú, como una inscripción o un cambio de contraseña;
-- te avisan de algo que cambia tus planes, como una cancelación;
-- te piden que hagas algo para seguir usando tu cuenta, como verificar tu email.
+- confirman algo que has hecho tú, como una inscripción o un cambio de contraseña
+- te avisan de algo que cambia tus planes, como una cancelación
+- te piden que hagas algo para seguir usando tu cuenta, como verificar tu email
 
 Te los mostramos para que veas todo lo que puede llegarte, aunque no puedas apagarlos.
 
@@ -72,11 +72,11 @@ Los correos opcionales traen al final un enlace para dejar de recibir ese tipo d
 
 ## Silenciar los avisos de algo concreto
 
-A veces lo que sobra no es un tipo de correo entero, sino los avisos de una partida, una campaña o un torneo en particular. Los correos opcionales que hablan de algo concreto traen al final el enlace **No recibir más avisos de «…»**.
+A veces lo que sobra no es un tipo de correo entero, sino los avisos de una partida, una campaña o un torneo en particular. Los correos opcionales que hablan de algo concreto traen al final el enlace **No recibir más avisos de "…"**.
 
 - Al abrirlo te pedimos que lo confirmes, y desde la misma página puedes deshacerlo.
 - Dejas de recibir los correos opcionales sobre eso, sean del tipo que sean. Los obligatorios, como una cancelación, te siguen llegando.
-- Lo que hayas silenciado aparece en la pestaña **Avisos**, en **Avisos silenciados**, con la fecha y el botón **Volver a recibir**. Se queda ahí con el nombre que tenía, aunque ya haya terminado; si se borra, desaparece de la lista.
+- Lo que hayas silenciado aparece en la pestaña **Avisos**, en **Avisos silenciados**, con la fecha y el botón **Volver a recibir**. Se queda ahí con el nombre que tenía, aunque ya haya terminado. Si se borra, desaparece de la lista.
 
 ## Si algo no sale bien
 

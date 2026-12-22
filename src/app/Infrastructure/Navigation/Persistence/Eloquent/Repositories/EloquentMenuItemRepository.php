@@ -11,6 +11,8 @@ use App\Domain\Navigation\ValueObjects\MenuItemId;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
+use InvalidArgumentException;
 
 final readonly class EloquentMenuItemRepository implements MenuItemRepositoryInterface
 {
@@ -92,9 +94,17 @@ final readonly class EloquentMenuItemRepository implements MenuItemRepositoryInt
 
     public function save(MenuItem $menuItem): void
     {
+        $unknown = $menuItem->unknownValues();
+
+        // Left out, a new row would take the column's default, and the visibility's is «public»
+        if ($unknown !== [] && ! MenuItemModel::query()->whereKey($menuItem->id()->value)->exists()) {
+            throw new InvalidArgumentException('A new menu item needs a known '.implode(', ', $unknown).'.');
+        }
+
+        // A stored value this version does not know is kept as it is
         MenuItemModel::query()->updateOrCreate(
             ['id' => $menuItem->id()->value],
-            $this->toArray($menuItem),
+            Arr::except($this->toArray($menuItem), $unknown),
         );
     }
 
@@ -203,15 +213,15 @@ final readonly class EloquentMenuItemRepository implements MenuItemRepositoryInt
     {
         return [
             'id' => $menuItem->id()->value,
-            'location' => $menuItem->location()->value,
+            'location' => $menuItem->location()?->value,
             'parent_id' => $menuItem->parentId()?->value,
             'label' => $menuItem->label(),
             'url' => $menuItem->url(),
             'route' => $menuItem->route(),
             'route_params' => $menuItem->routeParams(),
             'icon' => $menuItem->icon(),
-            'target' => $menuItem->target()->value,
-            'visibility' => $menuItem->visibility()->value,
+            'target' => $menuItem->target()?->value,
+            'visibility' => $menuItem->visibility()?->value,
             'permissions' => $menuItem->permissions(),
             'sort_order' => $menuItem->sortOrder(),
             'is_active' => $menuItem->isActive(),

@@ -22,11 +22,11 @@ Cualquier app de autenticación que genere códigos de seis cifras que cambian c
 2. Abre la pestaña **Seguridad**.
 3. En la tarjeta **Doble factor de autenticación**, pulsa **Activar doble factor**.
 4. Escribe tu contraseña y pulsa **Continuar**.
-5. Abre tu app de autenticación y escanea el código QR. Si no puedes escanearlo, escribe a mano la **Clave para escribir a mano**; el botón **Copiar clave** la copia. Pulsa **Ya la he añadido**.
+5. Abre tu app de autenticación y escanea el código QR. Si no puedes escanearlo, escribe a mano la **Clave para escribir a mano**. El botón **Copiar clave** la copia. Pulsa **Ya la he añadido**.
 6. Escribe el código de seis cifras que muestra la app y pulsa **Activar**.
 7. Se muestran tus **códigos de recuperación**. Guárdalos (siguiente sección), marca **He guardado los códigos** y pulsa **Terminar**.
 
-Verás el aviso «Doble factor activado» y la tarjeta pasará a decir **Activado**, con la fecha desde la que lo está.
+Verás el aviso "Doble factor activado" y la tarjeta pasará a decir **Activado**, con la fecha desde la que lo está.
 
 > [!IMPORTANT]
 > Al activarlo se cierran las demás sesiones abiertas de tu cuenta, por ejemplo en otros navegadores. Tendrás que iniciar sesión de nuevo en ellas, ya con el código. Te llega también un correo de aviso.
@@ -57,7 +57,7 @@ Si marcaste **Recordarme**, solo se aplica una vez que el código es correcto.
 Un código sirve una sola vez: si acabas de usarlo y te pide otro, espera a que la app muestre el siguiente. Para no quedarte atascado, la verificación tiene límites:
 
 - Tienes unos minutos desde que pones la contraseña. Si se pasa el tiempo, la web te pide volver a iniciar sesión.
-- Si escribes demasiados códigos seguidos, verás «Demasiados códigos seguidos» y tendrás que esperar unos segundos. El límite es de 5 por minuto y 30 por hora para tu cuenta, tanto en la web como en el panel.
+- Si escribes demasiados códigos seguidos, verás "Demasiados códigos seguidos" y tendrás que esperar unos segundos. El límite es de 5 por minuto y 30 por hora para tu cuenta, tanto en la web como en el panel.
 - Tras varios intentos seguidos con un código incorrecto, se descarta el inicio de sesión y hay que volver a escribir la contraseña. Además, te llega un aviso por correo.
 
 > [!WARNING]
@@ -118,11 +118,11 @@ Pide a la administración de {{site_name}} que restablezca el doble factor de tu
 La administración puede exigir el doble factor a ciertos roles, como los que ven datos personales o cuotas de la asociación. Si tienes uno de esos roles y aún no lo has activado:
 
 - **El rol queda en pausa**: no te da sus permisos, ni en la web ni en el panel, hasta que actives el doble factor. El resto de la web sigue funcionando.
-- **Te avisan** con un correo y un aviso en la campana, con un enlace a la pestaña **Seguridad**. Si entras al panel, ves el mensaje «Tu rol exige doble factor» con el enlace en lugar de un acceso denegado.
+- **Te avisan** con un correo y un aviso en la campana, con un enlace a la pestaña **Seguridad**. Si entras al panel, ves el mensaje "Tu rol exige doble factor" con el enlace en lugar de un acceso denegado.
 - **En Seguridad** verás un aviso con el nombre del rol mientras falte.
 
 Para recuperarlo, sigue los pasos de **Activar paso a paso**. En cuanto termines, el rol vuelve a funcionar al momento.
 
-Mientras tengas un rol que lo exige, no puedes desactivar el doble factor: solo cambiar de app. Si pierdes el móvil, la administración puede restablecerlo; el rol queda en pausa hasta que lo actives otra vez.
+Mientras tengas un rol que lo exige, no puedes desactivar el doble factor: solo cambiar de app. Si pierdes el móvil, la administración puede restablecerlo. El rol queda en pausa hasta que lo actives otra vez.
 
 [[action:profile.show?tab=seguridad|Ir a la pestaña Seguridad]]

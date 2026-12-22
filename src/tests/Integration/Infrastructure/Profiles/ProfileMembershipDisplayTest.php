@@ -164,7 +164,7 @@ final class ProfileMembershipDisplayTest extends TestCase
 
         try {
             $this->shows([$member->id]);
-            $this->fail('A failure to read must not look like «does not show it».');
+            $this->fail('A failure to read must not look like "does not show it".');
         } catch (ProfileMembershipDisplayUnavailableException $exception) {
             // Nothing a person can see travels in it, nor the cause
             $this->assertStringNotContainsString('secret@example.com', $exception->getMessage());

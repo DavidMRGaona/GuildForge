@@ -46,6 +46,9 @@ class MenuItemResource extends BaseResource
 
     protected static ?int $navigationSort = 20;
 
+    /** State and tab of the links holding a value this version does not know (core#1035); never stored. */
+    public const string UNKNOWN = 'unknown';
+
     public static function getNavigationGroup(): string
     {
         return PanelNavigationGroup::Site->getLabel();
@@ -77,9 +80,13 @@ class MenuItemResource extends BaseResource
             return [];
         }
 
-        $location = $record->location->value;
+        $location = $record->location?->value;
 
-        return [__('filament.menu_items.fields.location') => self::locationOptions()[$location] ?? $location];
+        return [
+            __('filament.menu_items.fields.location') => $location === null
+                ? __('filament.menu_items.locations.unknown')
+                : self::locationOptions()[$location] ?? $location,
+        ];
     }
 
     public static function form(Schema $schema): Schema
@@ -92,6 +99,12 @@ class MenuItemResource extends BaseResource
                             ->label(__('filament.menu_items.fields.location'))
                             ->options(fn (): array => self::locationOptions())
                             ->required()
+                            ->placeholder(fn (?MenuItemModel $record): string => (string) __(self::holdsUnknown($record, 'location')
+                                ? 'filament.menu_items.locations.unknown'
+                                : 'filament-forms::components.select.placeholder'))
+                            ->helperText(fn (?MenuItemModel $record): ?string => self::holdsUnknown($record, 'location')
+                                ? (string) __('filament.menu_items.locations.unknown_help')
+                                : null)
                             ->native(false)
                             ->live(),
 
@@ -160,6 +173,7 @@ class MenuItemResource extends BaseResource
                                 LinkTarget::Self->value => __('filament.menu_items.targets.self'),
                                 LinkTarget::Blank->value => __('filament.menu_items.targets.blank'),
                             ])
+                            ->required()
                             ->default(LinkTarget::Self->value)
                             ->native(false),
 
@@ -174,15 +188,15 @@ class MenuItemResource extends BaseResource
                     ->schema([
                         Select::make('visibility')
                             ->label(__('filament.menu_items.fields.visibility'))
-                            ->options([
-                                MenuVisibility::Public->value => __('filament.menu_items.visibility.public'),
-                                MenuVisibility::Authenticated->value => __('filament.menu_items.visibility.authenticated'),
-                                MenuVisibility::Guests->value => __('filament.menu_items.visibility.guests'),
-                                MenuVisibility::Members->value => __('filament.menu_items.visibility.members'),
-                                MenuVisibility::Permission->value => __('filament.menu_items.visibility.permission'),
-                            ])
+                            ->options(self::visibilityOptions())
                             ->required()
                             ->default(MenuVisibility::Public->value)
+                            ->placeholder(fn (?MenuItemModel $record): string => (string) __(self::holdsUnknown($record, 'visibility')
+                                ? 'filament.menu_items.visibility.unknown'
+                                : 'filament-forms::components.select.placeholder'))
+                            ->helperText(fn (?MenuItemModel $record): ?string => self::holdsUnknown($record, 'visibility')
+                                ? (string) __('filament.menu_items.visibility.unknown_help')
+                                : null)
                             ->native(false)
                             ->live(),
 
@@ -245,20 +259,18 @@ class MenuItemResource extends BaseResource
                 TextColumn::make('visibility')
                     ->label(__('filament.menu_items.fields.visibility'))
                     ->badge()
-                    ->color(fn (MenuVisibility $state): string => match ($state) {
+                    // Never blank: a value this version does not know has a label of its own (core#1035)
+                    ->state(fn (MenuItemModel $record): string => $record->visibility->value ?? self::UNKNOWN)
+                    ->color(fn (string $state): string => match (MenuVisibility::tryFrom($state)) {
                         MenuVisibility::Public => 'success',
                         MenuVisibility::Authenticated => 'warning',
                         MenuVisibility::Guests => 'info',
                         MenuVisibility::Members => 'primary',
                         MenuVisibility::Permission => 'danger',
+                        null => 'gray',
                     })
-                    ->formatStateUsing(fn (MenuVisibility $state): string => match ($state) {
-                        MenuVisibility::Public => __('filament.menu_items.visibility.public'),
-                        MenuVisibility::Authenticated => __('filament.menu_items.visibility.authenticated'),
-                        MenuVisibility::Guests => __('filament.menu_items.visibility.guests'),
-                        MenuVisibility::Members => __('filament.menu_items.visibility.members'),
-                        MenuVisibility::Permission => __('filament.menu_items.visibility.permission'),
-                    })
+                    ->formatStateUsing(fn (string $state): string => self::visibilityOptions()[$state]
+                        ?? __('filament.menu_items.visibility.unknown'))
                     ->visibleFrom('sm'),
 
                 IconColumn::make('is_active')
@@ -285,13 +297,7 @@ class MenuItemResource extends BaseResource
             ->filters([
                 SelectFilter::make('visibility')
                     ->label(__('filament.menu_items.fields.visibility'))
-                    ->options([
-                        MenuVisibility::Public->value => __('filament.menu_items.visibility.public'),
-                        MenuVisibility::Authenticated->value => __('filament.menu_items.visibility.authenticated'),
-                        MenuVisibility::Guests->value => __('filament.menu_items.visibility.guests'),
-                        MenuVisibility::Members->value => __('filament.menu_items.visibility.members'),
-                        MenuVisibility::Permission->value => __('filament.menu_items.visibility.permission'),
-                    ]),
+                    ->options(self::visibilityOptions()),
             ])
             // One menu: labelled row actions made the table overflow its container
             ->recordActions([
@@ -391,6 +397,30 @@ class MenuItemResource extends BaseResource
             MenuLocation::Header->value => __('filament.menu_items.locations.header'),
             ...resolve(FooterMenusInterface::class)->options(),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function visibilityOptions(): array
+    {
+        $options = [];
+
+        foreach (MenuVisibility::cases() as $visibility) {
+            $options[$visibility->value] = __('filament.menu_items.visibility.'.$visibility->value);
+        }
+
+        return $options;
+    }
+
+    /**
+     * Whether the stored link holds a value this version does not know, read as null (core#1035).
+     *
+     * @param  'location'|'visibility'  $column
+     */
+    private static function holdsUnknown(?MenuItemModel $record, string $column): bool
+    {
+        return $record instanceof MenuItemModel && $record->exists && $record->{$column} === null;
     }
 
     /**

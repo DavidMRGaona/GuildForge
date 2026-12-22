@@ -36,7 +36,7 @@ vi.mock('@inertiajs/vue3', () => ({
 function notice(overrides: Partial<SiteNotificationItem> = {}): SiteNotificationItem {
     return {
         id: '0193b2c4-7f1e-7a00-9c3d-5e6f7a8b9c0d',
-        title: 'Ana respondió en «La tumba»',
+        title: 'Ana respondió en "La tumba"',
         body: 'Entro en la cripta.',
         icon: 'message-square',
         count: 1,

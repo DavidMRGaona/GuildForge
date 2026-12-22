@@ -24,7 +24,7 @@ final class MailSubjectFooterTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
-    private const string MUTE_TEXT = 'No recibir más avisos de «La tumba»';
+    private const string MUTE_TEXT = 'No recibir más avisos de "La tumba"';
 
     /**
      * @var list<Email>
@@ -71,7 +71,7 @@ final class MailSubjectFooterTest extends TestCase
         $this->assertStringContainsString(self::MUTE_TEXT, $html);
         $this->assertStringContainsString('href="'.e($url).'"', $html);
         // The category unsubscribe stays next to it
-        $this->assertStringContainsString('Darte de baja de «Recordatorios»', $html);
+        $this->assertStringContainsString('Darte de baja de "Recordatorios"', $html);
 
         $text = (string) $mail->getTextBody();
         $this->assertStringContainsString(self::MUTE_TEXT.': '.$url, $text);
@@ -110,7 +110,7 @@ final class MailSubjectFooterTest extends TestCase
         foreach ($this->sent as $mail) {
             $this->assertStringNotContainsString('No recibir más avisos', (string) $mail->getHtmlBody());
             // The rest of the footer is still there
-            $this->assertStringContainsString('Darte de baja de «Recordatorios»', (string) $mail->getHtmlBody());
+            $this->assertStringContainsString('Darte de baja de "Recordatorios"', (string) $mail->getHtmlBody());
         }
     }
 

@@ -79,7 +79,7 @@ final class MutedMailSubjectsControllerTest extends TestCase
         $this->actingAs($user)
             ->delete(self::ENDPOINT, ['type' => 'example.campaign', 'id' => 'c-1'])
             ->assertRedirect()
-            ->assertSessionHas('success', 'Vuelves a recibir avisos de «La tumba».');
+            ->assertSessionHas('success', 'Vuelves a recibir avisos de "La tumba".');
 
         $this->assertSame(['c-2'], $this->mutedIds($user));
         $this->assertSame(['c-1'], $this->mutedIds($other));

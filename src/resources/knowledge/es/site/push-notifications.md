@@ -41,7 +41,7 @@ Hace falta iOS o iPadOS 16.4 o posterior.
 
 ## Probar que llegan
 
-Con este dispositivo activado, pulsa **Mandar un aviso de prueba**. En unos segundos te llegará una notificación «Aviso de prueba», aunque tengas la web abierta delante.
+Con este dispositivo activado, pulsa **Mandar un aviso de prueba**. En unos segundos te llegará una notificación "Aviso de prueba", aunque tengas la web abierta delante.
 
 Para probar otro de tus dispositivos sin cogerlo, pulsa **Probar** junto a él en **Dispositivos que reciben avisos**: el aviso de prueba le llega a ese dispositivo, por ejemplo al móvil mientras miras la web en el ordenador.
 
@@ -61,8 +61,8 @@ El servicio de notificaciones del navegador (Google, Mozilla, Apple o Microsoft)
 
 - **No veo el botón**: este sitio no tiene activadas las notificaciones, o tu navegador no puede recibirlas. Prueba con otro navegador.
 - **Dice que las he bloqueado**: las rechazaste al preguntar. Permítelas en los ajustes del sitio de tu navegador (el icono junto a la dirección) y recarga la página.
-- **El aviso de prueba no llega**: revisa que el sistema no tenga silenciadas las notificaciones del navegador, por ejemplo en el modo «No molestar». Si sigue sin llegar, pulsa **Quitar** en ese dispositivo y vuelve a activar los avisos en él.
+- **El aviso de prueba no llega**: revisa que el sistema no tenga silenciadas las notificaciones del navegador, por ejemplo en el modo "No molestar". Si sigue sin llegar, pulsa **Quitar** en ese dispositivo y vuelve a activar los avisos en él.
 - **Dice que has llegado al límite de pruebas**: se pueden mandar 3 avisos de prueba por minuto y 30 por hora, sumando todos tus dispositivos. La página te dice cuánto falta para poder volver a probar. Los avisos de verdad no tienen este límite.
-- **Me llega «Tienes un aviso nuevo» sin más**: el dispositivo no ha podido leer el aviso, por ejemplo porque se cerró tu sesión en él. Púlsalo para ver tus avisos.
+- **Me llega "Tienes un aviso nuevo" sin más**: el dispositivo no ha podido leer el aviso, por ejemplo porque se cerró tu sesión en él. Púlsalo para ver tus avisos.
 
 [[action:profile.show?tab=mail|Ir a la pestaña Avisos]]

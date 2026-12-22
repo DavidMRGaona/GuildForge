@@ -76,7 +76,7 @@ final class KnowledgeActionBlock extends ActionButtonBlock
             ?? __('filament.knowledge_guides.blocks.action.missing_page', ['target' => $target]);
 
         return sprintf(
-            '<span class="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white">%s</span> <span class="text-sm text-gray-500 dark:text-gray-400">→ %s</span>',
+            '<span class="inline-flex items-center gap-2 panel-fill rounded-lg px-3 py-1.5 text-sm font-semibold">%s</span> <span class="text-sm text-gray-500 dark:text-gray-400">→ %s</span>',
             e(self::label($config) ?? ''),
             e($page),
         );

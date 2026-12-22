@@ -241,7 +241,7 @@ final class WebPushDeliveryTest extends TestCase
     private function notification(?string $groupKey = null, ?MailSubjectDTO $subject = null, array $channels = [HasSiteNotification::CHANNEL]): SiteTestNotification
     {
         return new SiteTestNotification('example.replies', new SiteNotificationDTO(
-            title: 'Ana respondió en «La tumba»',
+            title: 'Ana respondió en "La tumba"',
             url: '/foro/temas/la-tumba#m42',
             groupKey: $groupKey,
         ), $subject, channels: $channels);

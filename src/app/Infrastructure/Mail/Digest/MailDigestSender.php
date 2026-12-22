@@ -17,14 +17,17 @@ use App\Infrastructure\Mail\Preferences\MailDeliveryCheck;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\MailDigestNotification;
 use DateTimeInterface;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 
 /**
- * Builds and sends one person's digest inside the transaction that holds its notices, so they
- * are deleted only once the mail went out. Each notice is checked again: the person may have
- * turned its category off, paused their mail or muted its subject since it was kept. A notice
- * of a category that is no longer registered (a disabled module) is dropped. One that cannot be
- * checked, of a category whose mail is off by default (core#1071), waits for the next run.
+ * Builds and sends one person's digest inside the transaction that deletes its notices, so a
+ * mail that fails keeps them, and notices that cannot be deleted are not sent (core#1085).
+ * Each notice is checked again: the person may have turned its category off, paused their mail
+ * or muted its subject since it was kept. A notice of a category that is no longer registered
+ * (a disabled module) is dropped. One that cannot be checked, of a category whose mail is off
+ * by default (core#1071), waits for the next run. So does a whole digest stopped by the mail
+ * quota (core#1112).
  */
 final readonly class MailDigestSender
 {
@@ -43,34 +46,43 @@ final readonly class MailDigestSender
         // A deactivated account is left out like an anonymized one: its notices go with the run
         $user = UserModel::query()->find($userId);
 
-        $this->items->takeForUser(UserId::fromString($userId), $cutoff, function (array $items) use ($user): array {
-            if (! $user instanceof UserModel || $user->anonymized_at !== null) {
-                return [];
-            }
+        $wanted = [];
 
-            $wanted = [];
-            $kept = [];
-            foreach ($items as $item) {
-                $category = $this->categories->find($item->category);
-
-                if (! $category instanceof MailCategoryDTO) {
-                    continue;
+        try {
+            $this->items->takeForUser(UserId::fromString($userId), $cutoff, function (array $items) use ($user, &$wanted): array {
+                if (! $user instanceof UserModel || $user->anonymized_at !== null) {
+                    return [];
                 }
 
-                $answer = $this->check->ask($user, $category, $this->subjectOf($item));
-                if ($answer === MailDeliveryAnswer::Deliver) {
-                    $wanted[] = [$item, $category];
-                } elseif ($answer === MailDeliveryAnswer::Unknown) {
-                    $kept[] = $item->id;
+                $kept = [];
+                foreach ($items as $item) {
+                    $category = $this->categories->find($item->category);
+
+                    if (! $category instanceof MailCategoryDTO) {
+                        continue;
+                    }
+
+                    $answer = $this->check->ask($user, $category, $this->subjectOf($item));
+                    if ($answer === MailDeliveryAnswer::Deliver) {
+                        $wanted[] = [$item, $category];
+                    } elseif ($answer === MailDeliveryAnswer::Unknown) {
+                        $kept[] = $item->id;
+                    }
                 }
-            }
 
-            if ($wanted !== []) {
-                $user->notifyNow(new MailDigestNotification(...$this->contentOf($wanted)));
-            }
-
-            return $kept;
-        });
+                return $kept;
+            }, function () use ($user, &$wanted): void {
+                /** @var list<array{MailDigestItem, MailCategoryDTO}> $wanted  What the first step chose. */
+                if ($wanted !== []) {
+                    $user?->notifyNow(new MailDigestNotification(...$this->contentOf($wanted)));
+                }
+            });
+        } catch (MailDigestNotDeliveredException) {
+            // Nothing was deleted: the notices wait for the next run, as when the mail fails
+            Log::info('A daily mail digest was stopped before it was sent; its notices wait for the next run.', [
+                'user_id' => $userId,
+            ]);
+        }
     }
 
     /**

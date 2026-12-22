@@ -66,27 +66,30 @@ return [
     ],
     'footer' => [
         'optional' => "Don't want to receive more emails like this?",
-        'unsubscribe' => 'Unsubscribe from «:category»',
+        'unsubscribe' => 'Unsubscribe from ":category"',
         'choose' => 'Choose which emails you receive',
         'mandatory' => 'This email is always sent. You can choose which others you receive :profile.',
         'without_category' => 'You can choose which emails you receive :profile.',
         'profile_link' => 'in your account settings',
-        'mute_subject' => 'Stop notices about «:subject»',
+        'mute_subject' => 'Stop notices about ":subject"',
         'digest' => 'You receive this digest because you chose to get the notices of these categories once a day.',
     ],
     'unsubscribe' => [
-        'done' => 'You will no longer receive emails of «:category».',
-        'resubscribed' => 'You will receive emails of «:category» again.',
-        'mandatory' => 'Emails of «:category» are always sent.',
+        'done' => 'You will no longer receive emails of ":category".',
+        'resubscribed' => 'You will receive emails of ":category" again.',
+        'mandatory' => 'Emails of ":category" are always sent.',
         'one_click_not_found' => 'This link can no longer be used to unsubscribe.',
     ],
     'mute_subject' => [
-        'unmuted' => 'You will receive notices about «:subject» again.',
+        'unmuted' => 'You will receive notices about ":subject" again.',
     ],
     'digest' => [
         'subject' => '{1} Your daily digest: 1 notice|[2,*] Your daily digest: :count notices',
         'intro' => 'These are the notices you chose to receive together, once a day.',
         'open' => 'View',
         'more' => '{1} And 1 more notice, the oldest, that does not fit in this digest.|[2,*] And :count more notices, the oldest, that do not fit in this digest.',
+    ],
+    'failures' => [
+        'timed_out' => 'The mail service did not answer in time.',
     ],
 ];

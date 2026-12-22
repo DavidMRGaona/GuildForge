@@ -48,7 +48,7 @@ describe('Unsubscribe page', () => {
     it('asks to confirm the unsubscription', () => {
         const wrapper = mountPage(false);
 
-        expect(wrapper.text()).toContain('¿Quieres dejar de recibir los correos de «Eventos»?');
+        expect(wrapper.text()).toContain('¿Quieres dejar de recibir los correos de "Eventos"?');
         expect(setLayoutProps).toHaveBeenLastCalledWith({
             title: 'Darte de baja',
             showBackLink: false,
@@ -105,7 +105,7 @@ describe('Unsubscribe page', () => {
     it('explains a mandatory category without offering to unsubscribe', () => {
         const wrapper = mountPage(false, true);
 
-        expect(wrapper.text()).toContain('Los correos de «Eventos» siempre se envían.');
+        expect(wrapper.text()).toContain('Los correos de "Eventos" siempre se envían.');
         expect(wrapper.text()).toContain('Son avisos de tu cuenta.');
         expect(wrapper.find('button').exists()).toBe(false);
         expect(setLayoutProps).toHaveBeenLastCalledWith({

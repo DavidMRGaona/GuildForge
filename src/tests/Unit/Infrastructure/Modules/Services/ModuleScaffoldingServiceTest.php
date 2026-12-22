@@ -827,6 +827,8 @@ final class ModuleScaffoldingServiceTest extends TestCase
         }
         $this->assertSame(['Unit' => './tests/Unit', 'Integration' => './tests/Integration', 'Feature' => './tests/Feature'], $suites);
         $this->assertStringContainsString('<env name="DB_CONNECTION" value="sqlite"/>', self::readFile($this->tempModulesPath.'/blog-posts/phpunit.xml'));
+        // Only mirrors Tests\TestCase, which is what guarantees it: PHPUnit never writes $_SERVER, where env() looks first (#1102)
+        $this->assertStringContainsString('<env name="SCOUT_DRIVER" value="null" force="true"/>', self::readFile($this->tempModulesPath.'/blog-posts/phpunit.xml'));
 
         $gitignore = self::readFile($this->tempModulesPath.'/blog-posts/.gitignore');
         foreach (['/vendor', '/node_modules', '/public/build', '/.phpunit.cache'] as $entry) {

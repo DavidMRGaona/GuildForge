@@ -159,6 +159,25 @@ final readonly class ImageMetadataStripper
     }
 
     /**
+     * Whether clean() decodes the whole image, which takes memory in proportion to its pixels: a still
+     * image stored turned or whose structure cannot be followed.
+     */
+    public function mustDecode(string $contents): bool
+    {
+        $format = $this->formatOf($contents);
+
+        if (! $format instanceof ImageMetadataContainer || $this->animation->isAnimated($contents)) {
+            return false;
+        }
+
+        try {
+            return $this->orientationOf($format, $contents) !== ExifOrientation::UPRIGHT;
+        } catch (UnreadableImageException) {
+            return true;
+        }
+    }
+
+    /**
      * Decoded, set upright, encoded in the same format and cleaned.
      */
     private function encodedAgain(ImageMetadataContainer $format, string $contents): string

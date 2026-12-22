@@ -11,6 +11,7 @@ use App\Application\Navigation\Services\MenuItemHrefResolverInterface;
 use App\Application\Navigation\Services\MenuServiceInterface;
 use App\Application\Services\EmailVerificationPolicyInterface;
 use App\Domain\Navigation\Entities\MenuItem;
+use App\Domain\Navigation\Enums\LinkTarget;
 use App\Domain\Navigation\Enums\MenuLocation;
 use App\Domain\Navigation\Enums\MenuVisibility;
 use App\Domain\Navigation\Repositories\MenuItemRepositoryInterface;
@@ -34,6 +35,9 @@ final class MenuService implements MenuServiceInterface
 
     /** @var array<string, bool> Person => whether they may use the pages for signed-in people, for this request */
     private array $mayUseAccountPages = [];
+
+    /** Whether links with unknown values were already looked at for this request */
+    private bool $unknownValuesReported = false;
 
     public function __construct(
         private readonly MenuItemRepositoryInterface $repository,
@@ -140,17 +144,58 @@ final class MenuService implements MenuServiceInterface
     }
 
     /**
+     * Links holding a value this version does not know: one warning an hour that names them all, whichever
+     * menu was asked for first. Without a cache, once per request.
+     */
+    private function reportUnknownValues(): void
+    {
+        if ($this->unknownValuesReported) {
+            return;
+        }
+
+        $this->unknownValuesReported = true;
+
+        if (! $this->isFirstInAnHour('menu:unknown-values')) {
+            return;
+        }
+
+        try {
+            $links = [];
+
+            foreach ($this->repository->allActive() as $item) {
+                if ($item->unknownValues() !== []) {
+                    $links[] = ['id' => $item->id()->value, 'module' => $item->module(), 'columns' => $item->unknownValues()];
+                }
+            }
+
+            $this->logger->warning('Menu links hold values this version does not know: hidden when it is their visibility or location', [
+                'links' => $links,
+            ]);
+        } catch (Throwable) {
+            // Reporting must never cost the menu
+        }
+    }
+
+    /**
+     * True too when the cache cannot answer: it may be what failed.
+     */
+    private function isFirstInAnHour(string $key): bool
+    {
+        try {
+            return Cache::add($key, true, now()->addHour());
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
+    /**
      * Once an hour per check, whoever is visiting: a broken check fails for everybody on every page.
      * Without a cache it still warns (the per-person memo keeps it to once per request).
      */
     private function reportCheckFailed(string $onceAnHourKey, string $message, Authenticatable $user, Throwable $e): void
     {
-        try {
-            if (! Cache::add($onceAnHourKey, true, now()->addHour())) {
-                return;
-            }
-        } catch (Throwable) {
-            // The cache may be what failed
+        if (! $this->isFirstInAnHour($onceAnHourKey)) {
+            return;
         }
 
         $this->logger->warning($message, [
@@ -181,7 +226,18 @@ final class MenuService implements MenuServiceInterface
         $result = [];
 
         foreach ($items as $item) {
-            if (! $this->userCanSeeItem($user, $item->visibility()->value, $item->permissions())) {
+            if ($item->unknownValues() !== []) {
+                $this->reportUnknownValues();
+            }
+
+            $visibility = $item->visibility();
+
+            // Written by a newer version, or by hand: who may see it is not known, so nobody does (core#1035)
+            if (! $visibility instanceof MenuVisibility || ! $item->location() instanceof MenuLocation) {
+                continue;
+            }
+
+            if (! $this->userCanSeeItem($user, $visibility->value, $item->permissions())) {
                 continue;
             }
 
@@ -205,7 +261,7 @@ final class MenuService implements MenuServiceInterface
                 id: $item->id()->value,
                 label: $item->label(),
                 href: $href,
-                target: $item->target()->value,
+                target: ($item->target() ?? LinkTarget::Self)->value,
                 icon: $item->icon(),
                 children: $children,
                 isActive: $item->isActive(),

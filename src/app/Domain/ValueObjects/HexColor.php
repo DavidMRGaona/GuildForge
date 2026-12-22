@@ -21,6 +21,18 @@ final readonly class HexColor implements Stringable
     }
 
     /**
+     * The colour written in the text, or null when it is none.
+     */
+    public static function tryFrom(string $value): ?self
+    {
+        try {
+            return new self($value);
+        } catch (InvalidHexColorException) {
+            return null;
+        }
+    }
+
+    /**
      * Create HexColor from OKLCH values.
      */
     public static function fromOklch(float $l, float $c, float $h): self

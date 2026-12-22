@@ -17,7 +17,7 @@ El pie de página configurable puede usar hasta cuatro menús de pie. Los que ya
 
 ## Añadir un enlace
 
-1. En el menú lateral, abre **Sitio web** y elige **Navegación**. La página se llama «Elementos de menú».
+1. En el menú lateral, abre **Sitio web** y elige **Navegación**. La página se llama "Elementos de menú".
 2. Pulsa **Crear elemento de menú**.
 3. Elige la **Ubicación**: la cabecera o uno de los menús del pie.
 4. Para un submenú, elige el **Elemento padre**. Déjalo vacío para un enlace de primer nivel.
@@ -39,10 +39,13 @@ El pie de página configurable puede usar hasta cuatro menús de pie. Los que ya
 - **Borrar**: ábrelo, pulsa **Borrar** y confirma.
 
 > [!IMPORTANT]
-> Los enlaces que trae la web de serie (en la columna **Módulo** pone «Core») no se pueden borrar. Si no los quieres, desactívalos.
+> Los enlaces que trae la web de serie (en la columna **Módulo** pone "Core") no se pueden borrar. Si no los quieres, desactívalos.
 
 > [!TIP]
-> Si al editar un enlace ves «Página no disponible», su página ya no existe, por ejemplo porque se deshabilitó un módulo. Elige otra página o desactiva el enlace.
+> Si al editar un enlace ves "Página no disponible", su página ya no existe, por ejemplo porque se deshabilitó un módulo. Elige otra página o desactiva el enlace.
+
+> [!TIP]
+> Si un enlace pone "Visibilidad desconocida" o sale en la pestaña "Ubicación desconocida", la web no reconoce el valor guardado y no enseña ese enlace a nadie. Ábrelo, elige una opción de la lista y guarda.
 
 [[action:filament.admin.resources.menu-items.create|Añadir un enlace|if=menu_items.create]]
 [[action:filament.admin.resources.menu-items.index|Ver el menú]]

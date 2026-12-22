@@ -89,7 +89,7 @@ final class MailDigestHoldTest extends TestCase
 
         $user->notify(new DigestLineTestNotification(
             'example.sign-ups',
-            new MailDigestLineDTO('Ana se ha apuntado a «La tumba»', 'https://example.test/mesas/1'),
+            new MailDigestLineDTO('Ana se ha apuntado a "La tumba"', 'https://example.test/mesas/1'),
             new MailSubjectDTO('example.table', 't-1', 'La tumba'),
         ));
 
@@ -97,7 +97,7 @@ final class MailDigestHoldTest extends TestCase
         $item = DB::table('user_mail_digest_items')->sole();
         $this->assertSame($user->id, $item->user_id);
         $this->assertSame('example.sign-ups', $item->category);
-        $this->assertSame('Ana se ha apuntado a «La tumba»', $item->line);
+        $this->assertSame('Ana se ha apuntado a "La tumba"', $item->line);
         $this->assertSame('https://example.test/mesas/1', $item->url);
         $this->assertSame('example.table', $item->subject_type);
         $this->assertSame('t-1', $item->subject_id);
@@ -200,7 +200,7 @@ final class MailDigestHoldTest extends TestCase
             public function toMail(object $notifiable): MailMessage
             {
                 return (new MailMessage)
-                    ->subject("Nueva inscripción\n en «La tumba»")
+                    ->subject("Nueva inscripción\n en \"La tumba\"")
                     ->line('Ana se ha apuntado.')
                     ->action('Ver la mesa', 'https://example.test/mesas/1');
             }
@@ -212,7 +212,7 @@ final class MailDigestHoldTest extends TestCase
         });
 
         $item = DB::table('user_mail_digest_items')->sole();
-        $this->assertSame('Nueva inscripción en «La tumba»', $item->line);
+        $this->assertSame('Nueva inscripción en "La tumba"', $item->line);
         $this->assertSame('https://example.test/mesas/1', $item->url);
     }
 

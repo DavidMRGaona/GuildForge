@@ -9,6 +9,7 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\TagResource\Pages\CreateTag;
 use App\Filament\Resources\TagResource\Pages\EditTag;
 use App\Filament\Resources\TagResource\Pages\ListTags;
+use App\Filament\Support\HexColours;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use Filament\Actions\ActionGroup;
@@ -127,7 +128,9 @@ class TagResource extends BaseResource
                             ->columns(3),
                         ColorPicker::make('color')
                             ->label(__('filament.tags.fields.color'))
-                            ->default('#6b7280'),
+                            ->default('#6b7280')
+                            ->required()
+                            ->tap(HexColours::only(...)),
                         TextInput::make('sort_order')
                             ->label(__('filament.tags.fields.sort_order'))
                             ->numeric()

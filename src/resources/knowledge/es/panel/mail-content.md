@@ -20,7 +20,7 @@ La lista agrupa los correos por módulo y marca cada uno como **Original**, **Pe
 Pulsa un correo para editarlo. Según el correo, puedes cambiar:
 
 - **Asunto**.
-- **Texto de la asociación**: sustituye las líneas generales del correo, como «ponte en contacto con la asociación». Admite negrita, listas, enlaces e imágenes. Si lo dejas vacío, esas líneas desaparecen.
+- **Texto de la asociación**: sustituye las líneas generales del correo, como "ponte en contacto con la asociación". Admite negrita, listas, enlaces e imágenes. Si lo dejas vacío, esas líneas desaparecen.
 - **Despedida**.
 - **Botón principal**: su texto y adónde lleva. No sale en los correos cuyo botón es lo que da sentido al correo, como el de responder una encuesta.
 - **Botones extra**: hasta dos más, por ejemplo uno al formulario de pago.
@@ -43,7 +43,7 @@ Si escribes un marcador que el correo no ofrece, no se puede guardar.
 ## Vista previa y prueba
 
 - **Vista previa** enseña el correo con datos de ejemplo y lo que hay en el formulario, aunque no lo hayas guardado. Si el correo tiene versiones (por ejemplo, para quien tiene cuenta y para quien solo dejó su email), salen todas.
-- **Enviarme una prueba** manda esa vista previa a tu dirección, con «[Prueba]» delante del asunto.
+- **Enviarme una prueba** manda esa vista previa a tu dirección, con "[Prueba]" delante del asunto.
 
 ## Cuando el módulo cambia su texto
 

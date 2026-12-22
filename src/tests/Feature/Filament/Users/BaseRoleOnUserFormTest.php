@@ -91,7 +91,7 @@ final class BaseRoleOnUserFormTest extends TestCase
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
             ->assertDontSee(__('filament.users.fields.rolesHelp'))
             ->call('save')
-            ->assertHasNoFormErrors();
+            ->assertNotified(__('filament.users.notifications.anonymizedNotSaved'));
 
         $this->assertSame([], $user->fresh()?->roles()->pluck('name')->all());
     }

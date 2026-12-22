@@ -37,14 +37,16 @@ interface MailDigestItemRepositoryInterface
     public function userIdsWithItemsBefore(DateTimeInterface $before): array;
 
     /**
-     * Run $send inside one transaction with the person's notices kept before the instant,
-     * oldest first and locked, and delete them once it returns, all but the ones whose ids it
-     * returns: those wait for the next run. If it throws, nothing is deleted and the exception
-     * goes on.
+     * Take the person's notices kept before the instant, in one transaction. $choose gets them
+     * oldest first and locked, and returns the ids of the ones that wait for the next run; the
+     * rest are deleted, and only then $send runs (core#1085): a transaction that can no longer
+     * delete them sends nothing either. If anything throws, nothing is deleted and the exception
+     * goes on. Neither runs when there are no notices.
      *
-     * @param  Closure(list<MailDigestItem>): list<string>  $send
+     * @param  Closure(list<MailDigestItem>): list<string>  $choose
+     * @param  Closure(): void  $send
      */
-    public function takeForUser(UserId $userId, DateTimeInterface $before, Closure $send): void;
+    public function takeForUser(UserId $userId, DateTimeInterface $before, Closure $choose, Closure $send): void;
 
     /**
      * Delete the notices kept before the instant, whoever they belong to.

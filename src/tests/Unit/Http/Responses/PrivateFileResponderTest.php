@@ -7,6 +7,7 @@ namespace Tests\Unit\Http\Responses;
 use App\Domain\PrivateFiles\Exceptions\PrivateFileUnavailableException;
 use App\Domain\PrivateFiles\PrivateFileKind;
 use App\Http\Responses\PrivateFileResponder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\Support\PrivateFiles\InMemoryPrivateFileStore;
 use Tests\TestCase;
@@ -23,6 +24,34 @@ final class PrivateFileResponderTest extends TestCase
         $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
         $this->assertSame('inline; filename="Acta de la asamblea 2026.pdf"', $response->headers->get('Content-Disposition'));
         $this->assertSame('%PDF-1.4 minutes', $this->body($response));
+    }
+
+    #[DataProvider('images')]
+    public function test_an_image_opens_in_the_browser_with_its_type_and_is_never_cached_or_sniffed(PrivateFileKind $kind, string $type, string $name): void
+    {
+        $store = new InMemoryPrivateFileStore;
+        $path = $store->put('treasury/vouchers/', 'picture', $kind)->path;
+
+        $response = (new PrivateFileResponder($store))->respond($path, $kind, 'Tique de la compra');
+
+        $this->assertSame($type, $response->headers->get('Content-Type'));
+        $this->assertSame('inline; filename="'.$name.'"', $response->headers->get('Content-Disposition'));
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $this->assertTrue($response->headers->hasCacheControlDirective('private'));
+        $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+        $this->assertSame('picture', $this->body($response));
+    }
+
+    /**
+     * @return array<string, array{PrivateFileKind, string, string}>
+     */
+    public static function images(): array
+    {
+        return [
+            'JPEG' => [PrivateFileKind::Jpeg, 'image/jpeg', 'Tique de la compra.jpg'],
+            'PNG' => [PrivateFileKind::Png, 'image/png', 'Tique de la compra.png'],
+            'WebP' => [PrivateFileKind::Webp, 'image/webp', 'Tique de la compra.webp'],
+        ];
     }
 
     public function test_a_spreadsheet_is_saved_as_an_attachment(): void

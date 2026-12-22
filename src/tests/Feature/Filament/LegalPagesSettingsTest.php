@@ -71,7 +71,7 @@ final class LegalPagesSettingsTest extends TestCase
         Livewire::test(LegalPagesSettings::class)
             ->assertSee('Avisos en correos')
             ->assertSee('Aviso de prueba')
-            ->assertSee('Huecos disponibles: :site, :days. «Restaurar texto por defecto» vuelve al texto del módulo.')
+            ->assertSee('Huecos disponibles: :site, :days. "Restaurar texto por defecto" vuelve al texto del módulo.')
             ->assertSee('Restaurar texto por defecto')
             ->assertFormSet([$field => 'Texto por defecto'])
             ->fillForm([$field => "Texto propio\n\nSegundo párrafo"])

@@ -9,6 +9,7 @@ use App\Application\Media\Services\MediaCatalogInterface;
 use App\Application\Media\Services\MediaOriginalsInterface;
 use App\Application\PrivateFiles\Services\PrivateFileStoreInterface;
 use App\Application\Search\Services\SearchSyncRunnerInterface;
+use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Testing\PendingCommand;
 use Illuminate\Testing\TestResponse;
@@ -25,6 +26,20 @@ use Tests\Support\Search\FakeSearchSyncRunner;
 
 abstract class TestCase extends BaseTestCase
 {
+    /**
+     * No search engine in tests unless one sets `scout.driver` itself. Set here and not in a
+     * phpunit.xml or bootstrap file because this class is all the modules share, and before the
+     * application boots because migrations and seeders can already index (#1102). A variable already
+     * set wins over the .env file.
+     */
+    public function createApplication(): Application
+    {
+        putenv('SCOUT_DRIVER=null');
+        $_ENV['SCOUT_DRIVER'] = $_SERVER['SCOUT_DRIVER'] = 'null';
+
+        return parent::createApplication();
+    }
+
     /**
      * artisan() for a test that inspects the command (output, questions, exit code). artisan()
      * itself returns the exit code instead when console output mocking is off, as the framework

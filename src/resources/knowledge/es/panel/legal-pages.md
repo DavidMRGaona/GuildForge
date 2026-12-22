@@ -1,7 +1,7 @@
 ---
 id: core.panel.legal-pages
-title: Páginas legales y «Sobre nosotros»
-summary: Rellena los datos de la asociación, publica la política de privacidad, el aviso legal y las cookies, y edita la página «Nosotros».
+title: Páginas legales y "Sobre nosotros"
+summary: Rellena los datos de la asociación, publica la política de privacidad, el aviso legal y las cookies, y edita la página "Nosotros".
 category: content
 audience: panel
 order: 70
@@ -60,11 +60,11 @@ Si otra persona guarda la política mientras tienes la página abierta, tu guard
 
 Si algún módulo añade avisos legales a sus correos, verás la pestaña **Avisos en correos**. Edita cada aviso, mira cómo queda con **Vista previa del correo** y vuelve al original con **Restaurar texto por defecto**.
 
-## La página «Nosotros»
+## La página "Nosotros"
 
 1. Abre **Sitio web** y elige **Nosotros**.
 2. Rellena sus pestañas: **Hero**, **Contenido**, **Cómo unirse**, **Ubicación**, **Contacto** y **Redes sociales**.
 3. Pulsa **Guardar**.
 
 [[action:filament.admin.pages.legal-pages-settings|Abrir las páginas legales]]
-[[action:filament.admin.pages.about-page-settings|Editar «Nosotros»]]
+[[action:filament.admin.pages.about-page-settings|Editar "Nosotros"]]

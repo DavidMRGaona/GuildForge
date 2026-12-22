@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 return [
-    'subject' => 'Ha cambiado «:title»',
+    'subject' => 'Ha cambiado ":title"',
     'intro' => 'Ha cambiado la fecha, la hora o el lugar de un evento al que vas.',
     'event' => 'Evento',
     'when' => 'Cuándo',

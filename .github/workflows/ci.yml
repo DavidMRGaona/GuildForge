@@ -328,7 +328,7 @@ jobs:
           --health-retries=5
 
       # The meilisearch group searches a real server; the version is the one docker-compose.yml
-      # runs. Scout stays on the null driver for every other test (phpunit.xml forces it)
+      # runs. Scout stays on the null driver for every other test (Tests\TestCase sets it)
       meilisearch:
         image: getmeili/meilisearch:v1.56.0
         env:

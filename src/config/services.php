@@ -28,6 +28,8 @@ return [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+        // The topic that tells about bounces and complaints. Empty: any topic whose notices are signed
+        'sns_topic_arn' => env('SES_SNS_TOPIC_ARN'),
     ],
 
     'slack' => [

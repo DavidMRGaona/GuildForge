@@ -12,6 +12,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -92,6 +93,28 @@ final class FilterMailByPreferencesTest extends TestCase
         $user->notify(new CategorizedTestNotification('example.reminders'));
 
         $this->assertSame([CategorizedTestNotification::class], $this->sent);
+    }
+
+    public function test_a_check_that_loses_the_transaction_stops_whoever_opened_it(): void
+    {
+        $user = UserModel::factory()->create();
+        $repository = Mockery::mock(MailPreferenceRepositoryInterface::class);
+        // What Laravel does when the connection drops: no transaction is left open
+        $repository->shouldReceive('choicesFor')->andReturnUsing(static function (): never {
+            DB::rollBack(0);
+
+            throw new RuntimeException('server closed the connection unexpectedly');
+        });
+        $this->app->instance(MailPreferenceRepositoryInterface::class, $repository);
+
+        try {
+            DB::transaction(static fn () => $user->notifyNow(new CategorizedTestNotification('example.reminders')));
+            $this->fail('The caller went on without its transaction');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('server closed the connection unexpectedly', $exception->getMessage());
+        }
+
+        $this->assertSame([], $this->sent);
     }
 
     public function test_an_address_that_is_not_an_account_is_not_filtered(): void

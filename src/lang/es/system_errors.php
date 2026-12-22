@@ -20,7 +20,7 @@ return [
         'many' => [
             'subject' => 'Muchos errores nuevos en el servidor',
             'body' => '{1} En la última hora ha aparecido al menos :count error nuevo más de los :limit que se avisan uno a uno.|[2,*] En la última hora han aparecido al menos :count errores nuevos más de los :limit que se avisan uno a uno. Puede que algo esté caído.',
-            'more' => 'Los que aparezcan durante el resto de la hora no avisarán uno a uno: mira la página «Errores». Todos ellos saldrán en el próximo resumen diario.',
+            'more' => 'Los que aparezcan durante el resto de la hora no avisarán uno a uno: mira la página "Errores". Todos ellos saldrán en el próximo resumen diario.',
             'site_title' => '{1} Al menos :count error nuevo más en la última hora|[2,*] Al menos :count errores nuevos más en la última hora',
         ],
         'summary' => [

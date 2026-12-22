@@ -33,6 +33,9 @@ use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionClass;
+use ReflectionMethod;
+use ReflectionParameter;
 use RuntimeException;
 use stdClass;
 use Tests\Support\PersonalData\FakePersonalDataSource;
@@ -526,6 +529,39 @@ final class PersonalDataReaderTest extends TestCase
         $this->register(new FakePersonalDataSource('forum.posts'), 'forum');
 
         $this->assertSame(['forum.posts', 'tournaments'], $this->reader->eraseFor(PersonalDataSubject::forAccount(self::USER_ID))->failedSources);
+    }
+
+    /**
+     * Walks the reader's own methods, so one added later cannot forget either list.
+     */
+    public function test_every_answer_over_all_sources_names_inactive_and_undeclared_modules(): void
+    {
+        $this->inactiveModules['names'] = ['surveys'];
+        $this->registry->markUndeclared('tournaments');
+        // Turned off while still running: named once, as inactive
+        $this->registry->markUndeclared('surveys');
+        $this->register(new FakePersonalDataSource('core.account'));
+        $checked = [];
+
+        foreach ((new ReflectionClass(PersonalDataReaderInterface::class))->getMethods() as $method) {
+            // One source, asked by its key: it says nothing about the others
+            if ($method->getName() === 'exportFrom') {
+                continue;
+            }
+
+            $arguments = array_map(static fn (ReflectionParameter $parameter): PersonalDataSubject => PersonalDataSubject::forAccount(self::USER_ID), $method->getParameters());
+            $result = (array) (new ReflectionMethod($this->reader, $method->getName()))->invoke($this->reader, ...$arguments);
+
+            $this->assertSame(PersonalDataReadOutcome::Read, $result['outcome'] ?? null, $method->getName());
+            $this->assertSame(['surveys'], $result['inactiveModules'] ?? null, $method->getName().'() must name the inactive modules.');
+            $this->assertSame(['tournaments'], $result['undeclaredModules'] ?? null, $method->getName().'() must name the undeclared modules.');
+            $checked[] = $method->getName();
+        }
+
+        $this->assertContains('describe', $checked);
+        $this->assertContains('exportFor', $checked);
+        $this->assertContains('eraseFor', $checked);
+        $this->assertContains('previewErasure', $checked);
     }
 
     public function test_without_the_list_of_modules_nothing_looks_complete(): void

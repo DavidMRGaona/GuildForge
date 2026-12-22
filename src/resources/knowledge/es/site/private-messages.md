@@ -40,12 +40,12 @@ Para evitar abusos, puedes abrir 5 conversaciones nuevas cada 24 horas, y enviar
 
 Los mensajes van del más antiguo al más reciente. Al abrir la conversación queda leída. Si había muchos mensajes, pulsa **Ver mensajes anteriores** para cargar los de antes.
 
-- **Borrar un mensaje tuyo**: pulsa el menú del mensaje y elige **Borrar mensaje**. El texto desaparece para todos y en su lugar se ve «Mensaje borrado». No se puede deshacer.
+- **Borrar un mensaje tuyo**: pulsa el menú del mensaje y elige **Borrar mensaje**. El texto desaparece para todos y en su lugar se ve "Mensaje borrado". No se puede deshacer.
 - **Denunciar el mensaje de otra persona**: pulsa el menú del mensaje y elige **Denunciar** (más abajo).
 - El menú **⋯** de la conversación tiene:
-  - **Añadir personas**, mientras quepan; una conversación es de 10 personas como máximo;
-  - **Silenciar**, para dejar de recibir avisos de esa conversación (más abajo);
-  - **Bloquear a…**, en una conversación entre dos;
+  - **Añadir personas**, mientras quepan. Una conversación es de 10 personas como máximo.
+  - **Silenciar**, para dejar de recibir avisos de esa conversación (más abajo).
+  - **Bloquear a…**, en una conversación entre dos.
   - **Salir de la conversación**: dejas de verla y de recibir sus mensajes, y los demás ven que has salido. Solo vuelves si alguien te añade.
 
 ## Avisos
@@ -72,8 +72,8 @@ En **Ajustes de la cuenta → Mensajes**, en **Personas bloqueadas**, ves a qui�
 
 En **Ajustes de la cuenta → Mensajes** eliges quién puede abrir una conversación contigo:
 
-- **Cualquier persona** que pueda escribir mensajes en el sitio;
-- solo quienes tienen el rol {{association_role}};
+- **Cualquier persona** que pueda escribir mensajes en el sitio.
+- Solo quienes tienen el rol {{association_role}}.
 - **Nadie**: solo te escribirán desde las actividades, como una solicitud a una campaña.
 
 Las conversaciones que ya tienes abiertas siguen igual.
@@ -90,9 +90,9 @@ La moderación del sitio ve una copia de ese mensaje y de hasta tres antes y tre
 
 La moderación puede:
 
-- **ocultar el mensaje**: en su lugar se ve «Mensaje ocultado por la moderación»; solo quien lo escribió ve el motivo;
-- **dejarlo como está**, si no hay nada que corregir;
-- **retirar los mensajes privados** durante unos días a quien lo escribió: sigue leyendo sus conversaciones, pero no puede escribir en ninguna ni abrir otras.
+- **Ocultar el mensaje**: en su lugar se ve "Mensaje ocultado por la moderación". Solo quien lo escribió ve el motivo.
+- **Dejarlo como está**, si no hay nada que corregir.
+- **Retirar los mensajes privados** durante unos días a quien lo escribió: sigue leyendo sus conversaciones, pero no puede escribir en ninguna ni abrir otras.
 
 Si alguien te molesta, también puedes **bloquearlo** (más arriba), con denuncia o sin ella.
 

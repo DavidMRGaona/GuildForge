@@ -30,6 +30,7 @@ final class EmailLog
         ?string $subject,
         string $mailer,
         DateTimeImmutable $sentAt,
+        ?string $messageId = null,
     ): self {
         return new self(
             id: $id,
@@ -38,7 +39,27 @@ final class EmailLog
             subject: $subject,
             mailer: $mailer,
             status: EmailStatus::Sent,
+            messageId: $messageId,
             sentAt: $sentAt,
+        );
+    }
+
+    public static function createFailed(
+        EmailLogId $id,
+        string $recipient,
+        ?string $sender,
+        ?string $subject,
+        string $mailer,
+        string $errorMessage,
+    ): self {
+        return new self(
+            id: $id,
+            recipient: $recipient,
+            sender: $sender,
+            subject: $subject,
+            mailer: $mailer,
+            status: EmailStatus::Failed,
+            errorMessage: $errorMessage,
         );
     }
 

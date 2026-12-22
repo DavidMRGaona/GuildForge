@@ -7,6 +7,7 @@ namespace App\Domain\Navigation\Repositories;
 use App\Domain\Navigation\Entities\MenuItem;
 use App\Domain\Navigation\Enums\MenuLocation;
 use App\Domain\Navigation\ValueObjects\MenuItemId;
+use InvalidArgumentException;
 
 interface MenuItemRepositoryInterface
 {
@@ -54,6 +55,11 @@ interface MenuItemRepositoryInterface
      */
     public function allActive(): array;
 
+    /**
+     * Keeps as they are the stored values this version does not know (MenuItem::unknownValues()).
+     *
+     * @throws InvalidArgumentException A new item without a known location, target and visibility
+     */
     public function save(MenuItem $menuItem): void;
 
     public function delete(MenuItem $menuItem): void;

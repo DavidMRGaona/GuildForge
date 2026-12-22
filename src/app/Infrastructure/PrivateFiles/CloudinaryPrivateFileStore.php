@@ -36,6 +36,9 @@ use Throwable;
  * free plans does not affect. Neither that address nor any exception that may name it (a failed download,
  * a refused upload) leaves this class: failures carry only their class and the HTTP status.
  *
+ * Images (core#1025) are `raw` too: Cloudinary opens the transformed versions of a private `image` to anybody
+ * by default, and a raw file has none. Only a copy without metadata is sent (PrivateImageCleaner).
+ *
  * The client is built on first use, like the media catalog's: without valid settings only these calls fail.
  */
 final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
@@ -61,6 +64,7 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
         private readonly ImpersonationContextInterface $impersonation,
         private readonly HttpFactory $http,
         private readonly PrivateFileKindDetector $detector,
+        private readonly PrivateImageCleaner $images,
     ) {}
 
     public function store(string $localPath, string $folder, array $accepted, int $maxBytes): StoredPrivateFileDTO
@@ -74,7 +78,7 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
         }
 
         $this->assertNotImpersonating();
-        $prefix = $this->prefix();
+        $this->prefix(); // refused before the file is read
         $path = $this->newPath($folder);
         $bytes = is_file($localPath) && is_readable($localPath) ? filesize($localPath) : false;
 
@@ -92,7 +96,26 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
             throw new PrivateFileRefusedException(PrivateFileRefusal::KindNotAccepted, accepted: $accepted);
         }
 
-        $publicId = $prefix.'/'.$path;
+        if (! $kind->isImage()) {
+            return $this->upload($localPath, $path, $kind, $bytes);
+        }
+
+        $clean = $this->images->clean($localPath, $kind, $maxBytes);
+        $copy = $this->temporaryCopy($clean);
+
+        try {
+            return $this->upload($copy, $path, $kind, strlen($clean));
+        } finally {
+            @unlink($copy);
+        }
+    }
+
+    /**
+     * Sends the file as a private raw resource under the site's prefix.
+     */
+    private function upload(string $localPath, string $path, PrivateFileKind $kind, int $bytes): StoredPrivateFileDTO
+    {
+        $publicId = $this->publicId($path);
 
         try {
             $answer = $this->client()->uploadApi()->upload($localPath, [
@@ -100,7 +123,7 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
                 'resource_type' => self::RESOURCE_TYPE,
                 'type' => MediaDeliveryType::Private->value,
                 'overwrite' => false,
-                'asset_folder' => rtrim($prefix.'/'.$folder, '/'),
+                'asset_folder' => dirname($publicId),
             ])->getArrayCopy();
         } catch (Throwable $e) {
             throw $this->unavailable('upload failed', $e);
@@ -193,6 +216,27 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
                 'exception' => $e::class,
             ]);
         }
+    }
+
+    /**
+     * The cleaned image in a file of its own, readable by the site alone and named at random, for the client
+     * to send as it sends any other file. The caller deletes it.
+     */
+    private function temporaryCopy(string $contents): string
+    {
+        $path = @tempnam(sys_get_temp_dir(), 'private-image-');
+
+        if ($path === false) {
+            throw $this->unavailable('the clean copy could not be written');
+        }
+
+        if (@file_put_contents($path, $contents) !== strlen($contents)) {
+            @unlink($path);
+
+            throw $this->unavailable('the clean copy could not be written');
+        }
+
+        return $path;
     }
 
     /**

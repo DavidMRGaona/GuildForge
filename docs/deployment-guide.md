@@ -344,6 +344,7 @@ To add a target, add its secret and a line to `WEBHOOKS` in `deploy.yml`; it is 
 | `MODULES_PATH` | Module path relative to the application | `modules` |
 | `GITHUB_TOKEN` | GitHub token for update checks (`config/updates.php`; 60 requests/hour without it, 5000 with it) | `ghp_…` |
 | `RESEND_API_KEY` | Resend API key when `MAIL_MAILER=resend` | (secret) |
+| `SES_SNS_TOPIC_ARN` | SNS topic whose bounce and complaint notices the site takes; empty takes any signed one | `arn:aws:sns:eu-west-1:123456789012:mail` |
 | `SOURCE_COMMIT` | Deployed commit, injected by the deployment platform; do not set by hand (see `config/updates.php`) | - |
 | `CORE_GITHUB_BRANCH` | Branch the application deploys from, compared on the core updates page | `main` |
 
@@ -428,7 +429,7 @@ Cloudinary handles image storage, transformation, and delivery.
 
 Uploaded JPEG, PNG and WebP images are stored without EXIF (GPS position included), IPTC, XMP and comments, whatever these settings say (core#962). Images stored by an earlier version keep theirs until `php artisan media:strip-metadata` cleans them: run it once without `--apply` to see how many there are, back up the Cloudinary folder of the site, then run it with `--apply`, which asks for confirmation naming the cloud and the prefix (`--folder=` and `--limit=` split the work; it resumes where it stopped). Details in [Media sources → Image metadata](./modules/media-sources.md#image-metadata).
 
-Modules that keep private files (minutes, accounts) store them in the same account as private `raw` resources and read them on the server through the download API with an address signed for a few minutes (core#1015, [Private files](./modules/private-files.md)). Cloudinary's «Allow delivery of PDF and ZIP files» setting (*Settings → Security*, off on free accounts) does not affect that download, so it can stay off. If a download fails, the log says `[PrivateFiles] The store refused to hand over a private file.` with the HTTP status and Cloudinary's reason.
+Modules that keep private files (minutes, accounts, photos of receipts) store them in the same account as private `raw` resources, images included and always without their metadata (core#1025), and read them on the server through the download API with an address signed for a few minutes (core#1015, [Private files](./modules/private-files.md)). Cloudinary's «Allow delivery of PDF and ZIP files» setting (*Settings → Security*, off on free accounts) does not affect that download, so it can stay off. If a download fails, the log says `[PrivateFiles] The store refused to hand over a private file.` with the HTTP status and Cloudinary's reason. Setting a turned photo upright takes some 30 bytes of memory per pixel, outside PHP's `memory_limit` with Imagick: about 700 MB at 24 megapixels, and the store refuses turned photos over 25.
 
 The `DeletesCloudinaryImages` trait automatically deletes old Cloudinary images when the fields configured in `$cloudinaryImageFields` are updated.
 

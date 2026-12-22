@@ -51,7 +51,7 @@ Putting a module's entries in the public calendar and in each person's personal 
 
 Drawing QR codes (SVG or PNG) for pages of the site is covered in [QR codes](./qr-codes.md).
 
-Keeping files only some people may read (minutes, accounts, receipts) in Cloudinary as private resources, checked by their bytes and handed over by the site itself, is covered in [Private files](./private-files.md): `PrivateFileStoreInterface` and `PrivateFileResponder`; never the Cloudinary SDK.
+Keeping files only some people may read (minutes, accounts, receipts) in Cloudinary as private resources, checked by their bytes and handed over by the site itself (images cleaned of their metadata and set upright first, core ≥ the release with #1025), is covered in [Private files](./private-files.md): `PrivateFileStoreInterface` and `PrivateFileResponder`; never the Cloudinary SDK.
 
 Reading uploaded `.csv` and `.xlsx` files into rows of text (for imports) and writing `.xlsx` templates to download is covered in [Spreadsheets](./spreadsheets.md): `SpreadsheetReaderInterface` with the module's limits, `SpreadsheetWriterInterface` for the template; never openspout or league/csv directly.
 
@@ -88,6 +88,8 @@ What the module keeps about people (accounts, guests by their email) is declared
 Offering the payments the module received (membership fees, paid registrations) to other modules, for the treasury module or any other consumer, is covered in [Payment sources](./payment-sources.md): implement `PaymentSourceInterface`, return it from `registerPaymentSources()`, never say who paid outside `describe()`, and announce every payment recorded, changed or withdrawn through `PaymentPublisherInterface`. Consumers read them through `PaymentReaderInterface`, which tells «no such payment» apart from a failure.
 
 Telling the core who took part in an event through the module (its registrations, the players and directors of the event's tables), for the event's surveys and any other consumer, is covered in [Event participants](./event-participants.md): implement `EventParticipantSourceInterface`, return it from `registerEventParticipantSources()`, and read everybody through `EventParticipantsInterface`, which fails closed.
+
+Telling which activities the association held through the module in a period (games, campaign sessions, tournaments), with their place, price, access and how many people attended, for the yearly activity report and any other summary, is covered in [Period activities](./period-activities.md): implement `PeriodActivitySourceInterface`, return it from `registerPeriodActivitySources()`, and read them all through `PeriodActivitiesInterface`, which fails closed per source. Only totals may be shown or stored from it, never account ids.
 
 Offering the association's fees in force (name, amount, period and member type) to other modules, for the transparency portal or any other consumer, is covered in [Fee schedule](./fee-schedule.md): implement `FeeScheduleProviderInterface`, return it from `registerFeeScheduleProvider()` (one module at most: with two, neither counts), and read the fees through `FeeScheduleInterface`, which fails closed (only `Read` is an answer).
 
@@ -515,7 +517,7 @@ final class MyModuleServiceProvider extends ModuleServiceProvider
 
 Register dynamic relationships on core models in `register()`, not `boot()` (see [Extending core functionality](#extending-core-functionality)).
 
-The other hooks are read by the core when the module loads: `registerPermissions()`, `registerSlots()`, `registerPagePrefixes()`, `registerRoutes()`, `registerCalendarSources()`, `registerCalendarAttendanceSources()`, `registerSearchSources()`, `registerSurveySubjectSources()`, `registerActivitySources()`, `registerPaymentSources()`, `registerConversationContexts()`, `registerConversationParties()`, `registerPublicationSources()`, `registerLinkableRecordSources()`, `registerKnowledgeCapabilities()`, `registerMailCategories()`, `registerEditableMails()` and `registerNavigation()`. The panel reads `registerFilamentPages()`, `registerFilamentWidgets()`, `getSettingsPage()` and `getSettingsSchema()`. The full list is in the [quick reference](#serviceprovider-methods).
+The other hooks are read by the core when the module loads: `registerPermissions()`, `registerSlots()`, `registerPagePrefixes()`, `registerRoutes()`, `registerCalendarSources()`, `registerCalendarAttendanceSources()`, `registerSearchSources()`, `registerSurveySubjectSources()`, `registerActivitySources()`, `registerPeriodActivitySources()`, `registerPaymentSources()`, `registerConversationContexts()`, `registerConversationParties()`, `registerPublicationSources()`, `registerLinkableRecordSources()`, `registerKnowledgeCapabilities()`, `registerMailCategories()`, `registerEditableMails()` and `registerNavigation()`. The panel reads `registerFilamentPages()`, `registerFilamentWidgets()`, `getSettingsPage()` and `getSettingsSchema()`. The full list is in the [quick reference](#serviceprovider-methods).
 
 `onEnable()` and `onDisable()` are declared on the base class, but the core never calls them: set up data in migrations and seeders, which run when the module is first enabled.
 
@@ -668,7 +670,7 @@ A module that wants a link in the menu from the start adds it from a seeder with
 | `members` | Association members (core ≥ the release with #1016): signed in, no pending email verification when the site requires it (`EmailVerificationPolicyInterface::mustVerify()`) and `AssociationMembershipServiceInterface::isAssociationMember()`. Accounts created before the site started requiring verification need not verify. Nobody while the association role setting is unusable (`admin`, `editor` or `member`, or a role that does not exist). A check that fails hides these links alone and logs a warning, at most once an hour, with the account id and the exception class |
 | `permission` | Signed-in accounts holding any of the item's `permissions` |
 
-- Seed only values the core you require knows: require the core release that brings a value before seeding it. A stored value the running core does not know fails when the menu is read (the model's enum cast), so the site loses the whole menu until it is fixed; reading the table tolerantly is pending (#1035). `MenuServiceInterface::userCanSeeItem()` called with a value it does not recognise answers `false` (core ≥ the release with #1016).
+- Seed only values the core you require knows: require the core release that brings a value before seeding it. A stored value the running core does not know hides that link alone from everybody, with a warning at most once an hour, and the menu editor shows it as *Visibilidad desconocida* until somebody chooses a valid one; the stored value is kept meanwhile (core ≥ the release with #1035; an older core loses the whole menu). A top-level link with an unknown location gives no warning by itself, since the site only reads the menus it knows: it shows only in the editor's *Ubicación desconocida* tab. `MenuItem::visibility()`, `location()` and `target()` are then `null`. `MenuServiceInterface::userCanSeeItem()` called with a value it does not recognise answers `false` (core ≥ the release with #1016).
 - Admins can change the visibility later in the menu editor, and the seeder never runs again, so the module must not rely on it.
 - The visibility only hides the way in: the page behind the link checks access again with its own rule.
 
@@ -874,7 +876,7 @@ The sidebar groups belong to the core (`App\Filament\Support\PanelNavigationGrou
 | Actividades | What people play or book: tables, tournaments, venue bookings |
 | Comunicación | Announcements, surveys, forum, reported private messages |
 | Personas | Users, roles, bots, contacts, achievements |
-| Asociación | The association's own records (Ley Orgánica 1/2002, art. 14): members, inventory of assets, transparency portal, treasury |
+| Asociación | The association's own records (Ley Orgánica 1/2002, art. 14): members, inventory of assets, transparency portal, activity reports, treasury |
 | Sitio web | Hero slides, public menu, footer, «Nosotros», legal pages, link page, cookies |
 | Catálogos (collapsed) | Lists other entries use: game systems, publishers, content warnings, genres, tournament profiles, tags |
 | Sistema (collapsed) | «Configuración» (every settings page), modules, updates, server errors |
@@ -900,7 +902,7 @@ Sort slots, so modules never depend on each other's numbers (core entries in bra
 | Actividades | game-tables Mesas 10 · tournaments Torneos 20 · venue-bookings Reservas 30 |
 | Comunicación | announcements Anuncios 10 · surveys Encuestas 20 · forum Foro 30, Moderación del foro 35 · [Mensajes denunciados 40] |
 | Personas | [Usuarios 10 · Roles 20 · Bots 25] · contacts Contactos 40 · achievements Logros 50 |
-| Asociación | memberships Socios 10 · inventory Inventario 20 · transparency Transparencia 30 · treasury Tesorería 50 |
+| Asociación | memberships Socios 10 · inventory Inventario 20 · transparency Transparencia 30 · activity-report Memorias de actividades 40 · treasury Tesorería 50 |
 | Sitio web | [Hero slides 10 · Navegación 20 · Pie de página 25 · Nosotros 30 · Páginas legales 40] · link-page Página de enlaces 50 · cookie-consent Cookies 60 |
 | Catálogos | game-tables Sistemas de juego 10, Editoriales 20, Avisos de contenido 30, Géneros 35 · tournaments Perfiles de torneo 40 · inventory Categorías de inventario 50, Ubicaciones de inventario 55 · treasury Cuentas de tesorería 60, Partidas de tesorería 65 · [Etiquetas 90] |
 | Sistema | [Configuración 10 · Módulos 20 · Actualizaciones de módulos 30 · Actualización del core 40 · Errores 50] |
@@ -926,7 +928,7 @@ protected static ?string $cluster = SettingsCluster::class;
 protected static ?int $navigationSort = 130;
 ```
 
-Core settings use 10–80 (Configuración del sitio 10 · Correo 20 · Contenido de los correos 25 · Estadísticas de correo 30 · Escritorio 40 · Propuestas 50 · Mensajes privados 60 · Analítica 70 · Privacidad 80). Module slots: Anuncios 105 · Banner de cookies 110 · Boletín 115 · Encuestas 120 · Foro 125 · Inscripciones 127 · Logros 128 · Mesas 130 · Notificaciones a canales 140 · Página de enlaces 150 · Reservas 160 · Socios 170 · Torneos 180 · Transparencia 185 · Tesorería 190. A module declares its page with `getSettingsPage()` too, so the «Configuración» button of *Módulos* opens it (see [Module settings](#module-settings)). A clustered page's path and route name gain the cluster prefix (`/admin/configuracion/<slug>`, `filament.admin.configuracion.pages.<slug>`). The core keeps a redirect under the old path and route name, query string included, so existing links and guides keep working; new guides use the new name.
+Core settings use 10–80 (Configuración del sitio 10 · Correo 20 · Contenido de los correos 25 · Estadísticas de correo 30 · Escritorio 40 · Propuestas 50 · Mensajes privados 60 · Analítica 70 · Privacidad 80). Module slots: Anuncios 105 · Banner de cookies 110 · Boletín 115 · Encuestas 120 · Foro 125 · Inscripciones 127 · Logros 128 · Memoria de actividades 129 · Mesas 130 · Notificaciones a canales 140 · Página de enlaces 150 · Reservas 160 · Socios 170 · Torneos 180 · Transparencia 185 · Tesorería 190. A module declares its page with `getSettingsPage()` too, so the «Configuración» button of *Módulos* opens it (see [Module settings](#module-settings)). A clustered page's path and route name gain the cluster prefix (`/admin/configuracion/<slug>`, `filament.admin.configuracion.pages.<slug>`). The core keeps a redirect under the old path and route name, query string included, so existing links and guides keep working; new guides use the new name.
 
 Modules declare no groups of their own: `registerNavigationGroups()` was removed from `ModuleServiceProvider` once every module had migrated (core#429).
 
@@ -1668,6 +1670,8 @@ __('my-module::messages.created')
 <!-- In Vue: the top-level key of resources/js/locales/es.ts -->
 {{ $t('myModule.messages.created') }}
 ```
+
+**Punctuation.** Texts people read (translations, help guides, mails) use straight quotes (`"`), never angle quotes, and no semicolons: write two sentences, a comma or a colon instead. In guides, names of buttons, tabs and fields go in bold, without quotes. This is a style rule, not a check: use one of those marks when the text really needs it.
 
 ### 3. Prefix database tables
 
@@ -2589,8 +2593,10 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `registerSurveySubjectSources()` | `class-string<SurveySubjectSourceInterface>[]` | Records the surveys module can survey (tables, tournaments…) |
 | `registerActivitySources()` | `class-string<ActivitySourceInterface>[]` | Who took part in the module's things and how, for the achievements module; types start with the module, only what any signed-in member can know exists, read by consumers through a reader that fails closed (see [Activity sources](./activity-sources.md)) |
 | `registerPersonalDataSources()` | `class-string<PersonalDataSourceInterface>[]` | What the module keeps about people, to hand it over and erase it; keys start with the module, read by consumers through a reader that fails closed as a whole (see [Personal data sources](./personal-data.md)) |
+| `keepsNoPersonalData()` | `bool` (`false`) | Return `true` only when the module keeps nothing about people and offers no personal data source; until then it is named as undeclared in every export and erasure (see [Personal data sources](./personal-data.md#failing-closed)) |
 | `registerPaymentSources()` | `class-string<PaymentSourceInterface>[]` | The payments the module received, for the treasury module; types start with the module, a payment never says who paid it, `withdrawn` is the only sign of an annulment, read by consumers through a reader that fails closed (see [Payment sources](./payment-sources.md)) |
 | `registerEventParticipantSources()` | `class-string<EventParticipantSourceInterface>[]` | Who takes part in an event through the module (registrations, players and directors of its tables), read by consumers through `EventParticipantsInterface`, which joins every source and fails closed (see [Event participants](./event-participants.md)) |
+| `registerPeriodActivitySources()` | `class-string<PeriodActivitySourceInterface>[]` | The activities the association held through the module in a period, asked by date for reports; types start with the module, nothing in draft or cancelled, read by consumers through `PeriodActivitiesInterface`, which fails closed per source; it hands over account ids to work out figures with, and only the figures may be shown or stored (see [Period activities](./period-activities.md)) |
 | `registerFeeScheduleProvider()` | `class-string<FeeScheduleProviderInterface>\|null` | The fees in force, for the transparency portal and other consumers; one module at most (with two, neither counts), read through `FeeScheduleInterface`, which fails closed (see [Fee schedule](./fee-schedule.md)) |
 | `registerAssociationMemberCountProvider()` | `class-string<AssociationMemberCountProviderInterface>\|null` | How many members the module's members register holds now, with or without an account; one module at most, read by consumers through `AssociationMemberCountInterface`, which counts the association member role's holders when no module offers it and fails closed when the provider does (see [Association member count](./association-member-count.md)) |
 | `registerBots()` | `class-string<BotInterface>[]` | Accounts that are not people and act for the site; keys start with the module, hidden from every account query, asked for with `BotsInterface::id()` (see [Bots](./bots.md)) |

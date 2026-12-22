@@ -20,7 +20,7 @@ return [
         'many' => [
             'subject' => 'Many new server errors',
             'body' => '{1} In the last hour at least :count new error appeared beyond the :limit told one by one.|[2,*] In the last hour at least :count new errors appeared beyond the :limit told one by one. Something may be down.',
-            'more' => 'Those appearing during the rest of the hour are not told one by one: see the «Errores» page. All of them show in the next daily summary.',
+            'more' => 'Those appearing during the rest of the hour are not told one by one: see the "Errores" page. All of them show in the next daily summary.',
             'site_title' => '{1} At least :count more new error in the last hour|[2,*] At least :count more new errors in the last hour',
         ],
         'summary' => [

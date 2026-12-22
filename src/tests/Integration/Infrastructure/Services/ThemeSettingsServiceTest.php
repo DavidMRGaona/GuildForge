@@ -64,6 +64,22 @@ final class ThemeSettingsServiceTest extends TestCase
         $this->assertStringContainsString('--color-neutral-500:', $css);
     }
 
+    public function test_a_stored_colour_nobody_can_read_only_loses_that_colour(): void
+    {
+        $this->settingsService->set('theme_primary_base_color', '#3B82F6');
+        $this->settingsService->set('theme_font_heading', 'Roboto');
+        $expected = $this->service->getCssVariables();
+
+        $this->settingsService->set('theme_accent_base_color', 'teal');
+
+        // The accent falls back to its default; the primary colour, the greys and the fonts stay
+        $this->assertSame($expected, $this->service->getCssVariables());
+
+        $this->settingsService->set('theme_primary_base_color', 'teal');
+
+        $this->assertSame('#D97706', $this->service->getPrimaryPalette()->baseColor()->value);
+    }
+
     public function test_get_css_variables_includes_palette_shades(): void
     {
         $this->settingsService->set('theme_primary_base_color', '#3B82F6');

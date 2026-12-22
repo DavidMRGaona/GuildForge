@@ -113,6 +113,47 @@ final class PrivateFileKindDetectorTest extends TestCase
         $this->assertNull($this->detect($this->zipFixture(['notes.txt' => 'hello'])));
     }
 
+    public function test_a_photo_is_read_from_its_bytes(): void
+    {
+        $this->assertSame(PrivateFileKind::Jpeg, $this->detect($this->jpegFixture()));
+        $this->assertSame(PrivateFileKind::Png, $this->detect($this->pngFixture()));
+        $this->assertSame(PrivateFileKind::Webp, $this->detect($this->webpFixture()));
+    }
+
+    public function test_a_photo_is_refused_where_only_documents_are_taken(): void
+    {
+        $documents = [PrivateFileKind::Pdf, PrivateFileKind::Xlsx, PrivateFileKind::Ods, PrivateFileKind::Csv];
+
+        foreach ([$this->jpegFixture(), $this->pngFixture(), $this->webpFixture()] as $photo) {
+            $this->assertNull((new PrivateFileKindDetector)->detect($photo, $documents));
+        }
+    }
+
+    #[DataProvider('otherImages')]
+    public function test_an_image_the_site_cannot_clean_is_refused(string $contents): void
+    {
+        $this->assertNull($this->detect($this->fixture($contents)));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function otherImages(): array
+    {
+        $isoBox = static fn (string $brand): string => pack('N', 24).'ftyp'.$brand.pack('N', 0).'mif1'.$brand.str_repeat("\x00", 32);
+
+        return [
+            'HEIC' => [$isoBox('heic')],
+            'HEIF' => [$isoBox('mif1')],
+            'AVIF' => [$isoBox('avif')],
+            'TIFF, little endian' => ["II*\x00\x08\x00\x00\x00".str_repeat("\x00", 32)],
+            'TIFF, big endian' => ["MM\x00*\x00\x00\x00\x08".str_repeat("\x00", 32)],
+            'BMP' => ['BM'.pack('VvvVVVVvv', 58, 0, 0, 54, 40, 1, 1, 1, 24).str_repeat("\x00", 28)],
+            'GIF' => ["GIF89a\x01\x00\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02L\x01\x00;"],
+            'ICO' => ["\x00\x00\x01\x00\x01\x00\x10\x10\x00\x00\x01\x00\x20\x00".str_repeat("\x00", 32)],
+        ];
+    }
+
     public function test_text_in_utf8_is_a_csv(): void
     {
         $this->assertSame(PrivateFileKind::Csv, $this->detect($this->fixture("\xEF\xBB\xBFconcepto;importe\r\nCuota año;25,00\r\n")));
@@ -126,7 +167,7 @@ final class PrivateFileKindDetectorTest extends TestCase
     #[DataProvider('notText')]
     public function test_binary_is_not_a_csv(string $contents): void
     {
-        $this->assertNull($this->detect($this->fixture($contents)));
+        $this->assertNull((new PrivateFileKindDetector)->detect($this->fixture($contents), [PrivateFileKind::Csv]));
     }
 
     /**

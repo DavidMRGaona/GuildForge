@@ -345,7 +345,7 @@ const handleEventDidMount = (info: MountInfo<EventDisplayInfo>): void => {
     }
 
     const time = eventTimeRange(info.event, locale.value);
-    const label = labels.join('; ');
+    const label = labels.join('. ');
 
     info.el.setAttribute('aria-label', time !== '' ? `${time}, ${label}` : label);
 };

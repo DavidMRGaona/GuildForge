@@ -241,7 +241,7 @@ final class RoleAssignmentFormTest extends TestCase
         Livewire::test(EditUser::class, ['record' => $target->getRouteKey()])
             ->set('data.roles', ['member', 'game-master'])
             ->call('save')
-            ->assertHasNoFormErrors();
+            ->assertNotified(__('filament.users.notifications.anonymizedNotSaved'));
 
         $this->assertSame([], $this->roleNamesInDatabase($target));
     }

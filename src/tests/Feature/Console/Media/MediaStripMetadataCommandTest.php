@@ -223,13 +223,13 @@ final class MediaStripMetadataCommandTest extends TestCase
         $this->seedSite();
 
         $this->artisanCommand('media:strip-metadata', ['--apply' => true])
-            ->expectsConfirmation('Overwrite the files with metadata of cloud «memory-cloud», prefix «guildforge»?', 'no')
+            ->expectsConfirmation('Overwrite the files with metadata of cloud "memory-cloud", prefix "guildforge"?', 'no')
             ->expectsOutputToContain('Nothing was changed.')
             ->assertSuccessful();
         $this->assertSame([], $this->originals->reads);
 
         $this->artisanCommand('media:strip-metadata', ['--apply' => true])
-            ->expectsConfirmation('Overwrite the files with metadata of cloud «memory-cloud», prefix «guildforge»?', 'yes')
+            ->expectsConfirmation('Overwrite the files with metadata of cloud "memory-cloud", prefix "guildforge"?', 'yes')
             ->expectsOutputToContain('Cleaned: 3')
             ->assertSuccessful();
     }
