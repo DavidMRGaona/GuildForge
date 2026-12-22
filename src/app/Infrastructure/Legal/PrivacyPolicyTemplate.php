@@ -169,6 +169,7 @@ Datos registrales: {{registro}}</p>
 <li>Avisos en la web: se borran a los 90 días si están leídos y a los 180 si no lo están. La suscripción a las notificaciones del navegador se borra si no se usa durante 90 días.</li>
 <li>Sesiones: caducan tras un periodo de inactividad.</li>
 <li>Registros técnicos del servidor (dirección IP, navegador y errores): el tiempo necesario para la seguridad y el diagnóstico.</li>
+<li>Medición de uso, incluidas las reproducciones de visitas: 25 meses.</li>
 <li>Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): {{plazo_correos}}. Si se anonimiza su cuenta, su dirección verificada actual se quita del registro enseguida y las anteriores desaparecen al cumplirse ese plazo.</li>
 <li>Registro de su elección sobre las cookies: mientras su elección valga y, después, {{plazo_cookies}}.</li>
 </ul>

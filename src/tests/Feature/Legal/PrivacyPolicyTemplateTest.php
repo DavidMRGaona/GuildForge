@@ -394,6 +394,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $this->assertStringContainsString('medición de uso (si la asociación la tiene activada)', $content);
         $this->assertStringContainsString('una reproducción de la visita', $content);
+        $this->assertStringContainsString('<li>Medición de uso, incluidas las reproducciones de visitas: 25 meses.</li>', $content);
         $this->assertStringContainsString('Si vuelve a hacerse socio, se recupera.', $content);
         $this->assertStringContainsString('el tiempo necesario para la seguridad y el diagnóstico', $content);
         $this->assertStringNotContainsString('nunca va junto a ningún dato de su cuenta', $content);

@@ -43,6 +43,8 @@ La política de privacidad que trae la web no escribe los plazos de conservació
 | `plazo_correos` | Los días que se guarda el registro de correos enviados. |
 | `plazo_cookies` | Los años que se guarda la elección sobre las cookies una vez caducada. |
 
+La medición de uso no lleva etiqueta: la plantilla dice que sus datos, reproducciones de visitas incluidas, se guardan 25 meses. La web no puede borrarlos en la herramienta de medición, así que si la usas, quien la administra debe configurar allí esa limpieza o debes cambiar ese plazo en tu texto.
+
 Puedes escribirlas con espacios o mayúsculas dentro de las llaves, pero no partidas con formato en medio del nombre. Si los plazos no se pueden leer, se muestra una frase sin números.
 
 ### Plantilla de la política más nueva
