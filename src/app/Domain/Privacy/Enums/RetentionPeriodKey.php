@@ -80,6 +80,16 @@ enum RetentionPeriodKey: string
         return $this === self::GuestAnonymization || $this === self::AccountInactivity;
     }
 
+    /**
+     * Whether a shorter period erases, at the next run, data that is kept today, so whoever shortens it
+     * must accept losing it. Not the notice, which only says when somebody is told, nor the grace period:
+     * an account already leaving keeps the day it was given.
+     */
+    public function shorteningErases(): bool
+    {
+        return $this !== self::InactivityNotice && $this !== self::DeletionGrace;
+    }
+
     public function allows(int $amount): bool
     {
         return $amount >= $this->minimum() && $amount <= $this->maximum();

@@ -14,6 +14,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Sources\EmailLogPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceContractTests;
 use Tests\TestCase;
@@ -138,6 +139,21 @@ final class EmailLogPersonalDataSourceTest extends TestCase
         $log->refresh();
         $this->assertSame(EmailStatus::Sent, $log->status);
         $this->assertNull($log->error_message);
+    }
+
+    /** Read by the notice just before, erased before it writes */
+    public function test_a_notice_under_way_when_the_mail_is_erased_writes_nothing(): void
+    {
+        $log = EmailLogModel::factory()->create(['recipient' => 'ana@example.org', 'message_id' => 'provider-1']);
+        EmailLogModel::retrieved(static function (EmailLogModel $read): void {
+            DB::table('email_logs')->where('id', $read->id)->update(['recipient' => '', 'message_id' => null]);
+        });
+
+        app(EmailLogRepositoryInterface::class)->updateStatusByMessageId('provider-1', EmailStatus::Failed, ['ana@example.org'], 'late');
+
+        $stored = DB::table('email_logs')->where('id', $log->id)->first();
+        $this->assertSame('sent', $stored?->status);
+        $this->assertNull($stored->error_message);
     }
 
     /** A single row left under an identifier is marked whatever the address says */

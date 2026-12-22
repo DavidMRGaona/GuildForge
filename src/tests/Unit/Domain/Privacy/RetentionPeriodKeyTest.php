@@ -74,4 +74,27 @@ final class RetentionPeriodKeyTest extends TestCase
     {
         $this->assertSame($key, RetentionPeriodKey::from($stored));
     }
+
+    /**
+     * @return array<string, array{RetentionPeriodKey, bool}>
+     */
+    public static function shortening(): array
+    {
+        return [
+            'guests' => [RetentionPeriodKey::GuestAnonymization, true],
+            'inactivity' => [RetentionPeriodKey::AccountInactivity, true],
+            // Only when somebody is told
+            'inactivity notice' => [RetentionPeriodKey::InactivityNotice, false],
+            // Each account keeps the day it was given when it asked to leave
+            'deletion grace' => [RetentionPeriodKey::DeletionGrace, false],
+            'former members' => [RetentionPeriodKey::FormerMembers, true],
+            'log of mails sent' => [RetentionPeriodKey::EmailLog, true],
+        ];
+    }
+
+    #[DataProvider('shortening')]
+    public function test_it_tells_whether_shortening_it_erases_what_is_already_kept(RetentionPeriodKey $key, bool $erases): void
+    {
+        $this->assertSame($erases, $key->shorteningErases());
+    }
 }

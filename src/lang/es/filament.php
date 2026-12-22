@@ -1602,15 +1602,30 @@ return [
             'heading' => 'No se han podido leer los plazos guardados',
             'description' => 'Mientras tanto no se anonimiza ni se borra nada por plazo. Si sigue pasando, avisa a quien administra el servidor: el detalle está en el registro.',
         ],
-        'disable' => [
-            'heading' => 'Desactivar un plazo de conservación',
-            'description' => 'Vas a desactivar: :periods. Esos datos dejarán de anonimizarse o borrarse y se guardarán sin plazo.',
-            'confirmation' => 'Entiendo que estos datos se guardarán sin plazo y asumo la responsabilidad',
-            'submit' => 'Desactivar y guardar',
+        'risk' => [
+            'disable' => [
+                'heading' => 'Desactivar un plazo de conservación',
+                'description' => 'Vas a desactivar: :periods. Esos datos dejarán de anonimizarse o borrarse y se guardarán sin plazo.',
+                'confirmation' => 'Entiendo que estos datos se guardarán sin plazo y asumo la responsabilidad',
+                'submit' => 'Desactivar y guardar',
+            ],
+            'shorten' => [
+                'heading' => 'Acortar un plazo de conservación',
+                'change' => '":period", de :previous a :new',
+                'no_limit' => 'guardarse sin plazo',
+                'description' => 'Vas a acortar: :changes. Lo que quede fuera se borrará o se anonimizará a partir de la siguiente revisión, que puede ser esta misma noche, y no se podrá recuperar.',
+                'confirmation' => 'Entiendo que los datos que queden fuera se perderán y no se podrán recuperar',
+                'submit' => 'Acortar y guardar',
+            ],
+            'both' => [
+                'heading' => 'Cambiar los plazos de conservación',
+                'confirmation' => 'Entiendo que unos datos se guardarán sin plazo y otros se perderán sin poder recuperarse, y asumo la responsabilidad',
+                'submit' => 'Cambiar y guardar',
+            ],
         ],
         'nothing_to_save' => 'No hay cambios que guardar',
         'saved' => 'Plazos guardados',
-        'not_accepted' => 'No se ha desactivado ningún plazo: hay que aceptar la responsabilidad en el diálogo.',
+        'not_accepted' => 'No se ha guardado nada: hay que aceptar las consecuencias en el diálogo.',
         'changed_meanwhile' => '":period" ha cambiado mientras tenías la página abierta y no se ha guardado nada. Revisa el valor actual y vuelve a guardar.',
         'refused' => 'No se ha guardado nada: ":period" no admite ese valor.',
         'history' => [

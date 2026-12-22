@@ -41,13 +41,18 @@ Mientras nadie cambie nada, valen los valores por defecto. Cada sitio guarda los
 
 ## Cambiar un plazo
 
-Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo. 
+Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo.
+
+Alargar un plazo se guarda sin preguntar. **Acortarlo**, o volver a activar uno que estaba desactivado, abre un diálogo que dice qué plazo cambia y de cuánto a cuánto. Marca **Entiendo que los datos que queden fuera se perderán y no se podrán recuperar** y pulsa **Acortar y guardar**.
+
 > [!WARNING]
-> Si acortas un plazo, todo lo que quede fuera se anonimiza o se borra de golpe en la siguiente revisión, que puede ser esa misma noche, y no se puede recuperar. Por ejemplo, si bajas el **Registro de correos enviados** de 90 a 31 días, esa noche se borran los correos de más de 31 días.
+> Lo que quede fuera se anonimiza o se borra de golpe a partir de la siguiente revisión, que puede ser esa misma noche, y no se puede recuperar. Por ejemplo, si bajas el **Registro de correos enviados** de 90 a 31 días, esa noche se borran los correos de más de 31 días.
+
+Hay dos plazos que se acortan sin diálogo, porque no borran nada de lo que ya hay guardado: la **Antelación del aviso por inactividad** y el **Plazo de gracia de la baja**. Quien ya ha pedido la baja conserva la fecha que se le dio.
 
 ## Desactivar un plazo
 
-Solo se pueden desactivar **Anonimizar a los invitados tras la actividad** e **Inactividad de una cuenta**. Los demás protegen a la persona (el aviso y el plazo para arrepentirse) o los pide la ley, o evitan guardar direcciones sin necesidad, y siempre están en marcha.
+Solo se pueden desactivar **Anonimizar a los invitados tras la actividad** e **Inactividad de una cuenta**. Los demás siempre están en marcha: unos protegen a la persona (el aviso y el plazo para arrepentirse), otros los pide la ley, y el de los correos evita guardar direcciones sin necesidad.
 
 1. Apaga **Activo** en el plazo.
 2. Pulsa **Guardar**.

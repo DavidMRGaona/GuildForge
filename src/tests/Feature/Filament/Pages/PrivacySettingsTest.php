@@ -9,6 +9,7 @@ use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\ValueObjects\RetentionSetting;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Clusters\SettingsCluster;
@@ -142,6 +143,72 @@ final class PrivacySettingsTest extends TestCase
             ->assertSee('90 días → Desactivado');
     }
 
+    public function test_shortening_a_period_needs_the_box_and_says_what_is_lost(): void
+    {
+        $page = $this->page()->fillForm(['email_log_amount' => 31])->mountAction('save');
+        $page->assertActionMounted('save')
+            ->assertMountedActionModalSee('"Registro de correos enviados", de 90 días a 31 días')
+            ->assertMountedActionModalSee('no se podrá recuperar')
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+        $this->assertSame(90, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::EmailLog)?->amount);
+
+        $this->page()
+            ->fillForm(['email_log_amount' => 31])
+            ->callAction('save', data: ['confirmation' => true])
+            ->assertHasNoActionErrors()
+            ->assertNotified(__('filament.privacy_settings.saved'));
+        $this->assertSame(31, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::EmailLog)->amount);
+    }
+
+    public function test_one_dialog_covers_shortening_and_switching_off_at_once(): void
+    {
+        $this->page()
+            ->fillForm(['guest_anonymization_enabled' => false, 'former_members_amount' => 4])
+            ->mountAction('save')
+            ->assertMountedActionModalSee('Vas a desactivar: "Anonimizar a los invitados tras la actividad"')
+            ->assertMountedActionModalSee('"Conservación de exsocios", de 6 años a 4 años')
+            ->setActionData(['confirmation' => true])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertNull(app(RetentionPolicyInterface::class)->guestAnonymization());
+        $this->assertSame(4, app(RetentionPolicyInterface::class)->formerMembers()->amount);
+    }
+
+    public function test_switching_a_period_back_on_needs_the_box_too(): void
+    {
+        $this->otherAdminSaves(['guest_anonymization' => new RetentionSetting(90, false)], riskAccepted: true);
+
+        $this->page()
+            ->fillForm(['guest_anonymization_enabled' => true])
+            ->mountAction('save')
+            ->assertMountedActionModalSee('de guardarse sin plazo a 90 días');
+
+        $this->assertNull(app(RetentionPolicyInterface::class)->guestAnonymization());
+    }
+
+    public function test_lengthening_and_what_erases_nothing_kept_save_at_once(): void
+    {
+        $this->page()
+            ->fillForm(['email_log_amount' => 120, 'inactivity_notice_amount' => 7, 'deletion_grace_amount' => 7])
+            ->callAction('save')
+            ->assertNotified(__('filament.privacy_settings.saved'));
+
+        $this->assertSame(120, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::EmailLog)?->amount);
+    }
+
+    /** The error first: nobody accepts losing data for a value that cannot be saved */
+    public function test_a_value_out_of_bounds_is_told_before_asking_anything(): void
+    {
+        $this->page()
+            ->fillForm(['email_log_amount' => 31, 'former_members_amount' => 0])
+            ->callAction('save')
+            ->assertHasFormErrors(['former_members_amount'], 'form');
+
+        $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
+    }
+
     public function test_the_browser_cannot_save_on_its_own_and_skip_the_box(): void
     {
         $page = $this->page()->fillForm(['account_inactivity_enabled' => false]);
@@ -229,7 +296,7 @@ final class PrivacySettingsTest extends TestCase
         $this->otherAdminSaves([
             'guest_anonymization' => new RetentionSetting(90, false),
             'inactivity_notice' => new RetentionSetting(45, true),
-        ], disablingAccepted: true);
+        ], riskAccepted: true);
 
         $page->fillForm(['deletion_grace_amount' => 21])
             ->callAction('save')
@@ -295,10 +362,10 @@ final class PrivacySettingsTest extends TestCase
     /**
      * @param  array<string, RetentionSetting>  $settings
      */
-    private function otherAdminSaves(array $settings, bool $disablingAccepted = false): void
+    private function otherAdminSaves(array $settings, bool $riskAccepted = false): void
     {
         $service = app(RetentionPolicySettingsInterface::class);
-        $service->save($settings, (string) UserModel::factory()->admin()->create()->id, $disablingAccepted, $service->current());
+        $service->save($settings, (string) UserModel::factory()->admin()->create()->id, $riskAccepted, $service->current());
     }
 
     /**

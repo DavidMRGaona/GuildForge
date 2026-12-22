@@ -42,7 +42,7 @@ $cutoff = $period->before(new DateTimeImmutable('now'));
 
 ## Reading it
 
-Inject `RetentionPolicyInterface` and read it **when the decision is made** (in each run of the job), never once in a constructor or a singleton: an administrator may change it at any moment, and the reader reads the table on every call. A shorter period applies from the next run, to everything already past it.
+Inject `RetentionPolicyInterface` and read it **when the decision is made** (in each run of the job), never once in a constructor or a singleton: an administrator may change it at any moment, and the reader reads the table on every call. A shorter period applies from the next run, to everything already past it, and so does one switched back on. The page makes whoever does it accept the loss in a dialog, checked again on the server (`RetentionPeriodKey::shorteningErases()`), except for `inactivity_notice` and `deletion_grace`, which erase nothing already kept.
 
 ```php
 public function handle(RetentionPolicyInterface $retention): void
