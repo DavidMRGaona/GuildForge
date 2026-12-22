@@ -44,6 +44,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Throwable;
 
 final readonly class AuthService implements AuthServiceInterface
@@ -68,7 +69,7 @@ final readonly class AuthService implements AuthServiceInterface
         $userModel = $this->userModelQuery->findModelById($user->id());
 
         if (! $userModel instanceof UserModel) {
-            throw new \RuntimeException('Failed to retrieve user after creation');
+            throw new RuntimeException('Failed to retrieve user after creation');
         }
 
         // Before the events: their listeners must see the account with its base role
@@ -315,7 +316,7 @@ final readonly class AuthService implements AuthServiceInterface
         return true;
     }
 
-    public function uploadAvatar(string $userId, string $contents, string $mimeType): ?string
+    public function uploadAvatar(string $userId, string $contents, string $mimeType): string
     {
         $avatarSettings = ImageOptimizationSettingsDTO::withOverrides([
             'maxWidth' => 512,
@@ -333,12 +334,21 @@ final readonly class AuthService implements AuthServiceInterface
         // Named after the stored bytes; animated avatars are marked for animated delivery
         $fullPath = $this->avatarPaths->forUpload('users/'.$userId, $optimizedContents);
 
-        $stored = Storage::disk('images')->put($fullPath, $optimizedContents);
+        try {
+            if (Storage::disk('images')->put($fullPath, $optimizedContents) === false) {
+                throw new RuntimeException('The profile picture could not be stored.');
+            }
+        } catch (Throwable $exception) {
+            // It may have kept the file all the same, and only its answer was lost (core#1095)
+            $this->pictures->release($fullPath);
 
-        return $stored !== false ? $fullPath : null;
+            throw $exception;
+        }
+
+        return $fullPath;
     }
 
-    public function uploadAvatarFromFile(string $userId, UploadedFile $file): ?string
+    public function uploadAvatarFromFile(string $userId, UploadedFile $file): string
     {
         return $this->uploadAvatar(
             $userId,
@@ -357,7 +367,8 @@ final readonly class AuthService implements AuthServiceInterface
     /**
      * Saves an account whose new picture, if any, is already stored (core#1095). Its row is held before it is
      * read: of two uploads at once, the second one replaces the picture of the first, and an account
-     * anonymized meanwhile counts as gone and gets nothing back. Not saved, the new picture goes.
+     * anonymized meanwhile counts as gone and gets nothing back. Not saved, the new picture goes,
+     * unless whoever calls this undoes a transaction of its own.
      *
      * @param  Closure(UserModel): void  $save
      */

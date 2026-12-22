@@ -21,7 +21,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
@@ -112,6 +114,34 @@ final class UnsavedProfilePictureTest extends TestCase
         yield 'with the account fields' => [['name' => 'Ana García', 'display_name' => 'Ana', 'email' => 'ana@example.com']];
     }
 
+    #[DataProvider('failingStores')]
+    public function test_a_store_that_keeps_the_file_and_says_it_failed_keeps_none(bool $throws): void
+    {
+        $user = $this->account();
+        $images = $this->images;
+        $disk = Mockery::mock($images)->makePartial();
+        $disk->shouldReceive('put')->andReturnUsing(static function (string $path, string $contents) use ($images, $throws): bool {
+            $images->put($path, $contents);
+
+            return $throws ? throw new RuntimeException('No answer') : false;
+        });
+        Storage::set('images', $disk);
+
+        $this->actingAs($user)->post(route('profile.update'), ['avatar' => $this->jpeg()])->assertServerError();
+
+        $this->assertSame(self::OLD, $user->refresh()->avatar_public_id);
+        $this->assertStored(self::OLD);
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function failingStores(): iterable
+    {
+        yield 'it throws' => [true];
+        yield 'it answers no' => [false];
+    }
+
     public function test_a_panel_form_refused_for_its_roles_goes_back_to_the_picture_it_had(): void
     {
         $this->signInAsEditor();
@@ -162,6 +192,27 @@ final class UnsavedProfilePictureTest extends TestCase
             $this->assertSame('Not saved', $exception->getMessage());
         }
 
+        $this->assertStored(self::OLD);
+    }
+
+    public function test_a_field_refused_once_the_picture_is_stored_goes_back_to_the_one_it_had(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $user = $this->account();
+        UserModel::updating(static function (UserModel $saving): void {
+            if ($saving->isDirty('avatar_public_id')) {
+                throw ValidationException::withMessages(['data.avatar_public_id' => 'Not this one']);
+            }
+        });
+
+        // The form stays open, as with any other error of a field
+        $page = Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->fillForm(['avatar_public_id' => [$this->jpeg()]])
+            ->call('save')
+            ->assertHasErrors('data.avatar_public_id');
+        $page->fillForm(['display_name' => 'Ana'])->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame(self::OLD, $user->refresh()->avatar_public_id);
         $this->assertStored(self::OLD);
     }
 

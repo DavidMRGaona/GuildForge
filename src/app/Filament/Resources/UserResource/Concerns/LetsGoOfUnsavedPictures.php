@@ -8,6 +8,7 @@ use App\Filament\Support\UploadedProfilePictures;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Filament\Notifications\Notification;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -26,7 +27,10 @@ trait LetsGoOfUnsavedPictures
         try {
             $save();
         } catch (Throwable $exception) {
-            $pictures->letGoOfUnsaved();
+            // The page of a refused field stays open; after any other error the browser keeps what it had
+            if ($pictures->letGoOfUnsaved() && $exception instanceof ValidationException) {
+                $this->showSavedPicture();
+            }
 
             throw $exception;
         }
