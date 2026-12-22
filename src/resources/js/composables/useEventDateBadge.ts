@@ -2,6 +2,7 @@ import { computed, unref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { MaybeRef } from 'vue';
 import { venueDayKey } from '@/utils/datetime';
+import { primaryLanguage } from '@/utils/siteLocale';
 
 export interface EventDateBadge {
     day: string;
@@ -30,7 +31,8 @@ export function useEventDateBadge(localeParam?: MaybeRef<string>): {
 
     // Reactive month abbreviations based on current locale
     const months = computed(() => {
-        const abbreviations = MONTH_ABBREVIATIONS[locale.value] ?? MONTH_ABBREVIATIONS_ES;
+        const abbreviations =
+            MONTH_ABBREVIATIONS[primaryLanguage(locale.value)] ?? MONTH_ABBREVIATIONS_ES;
         return abbreviations.split('|');
     });
 

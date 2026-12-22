@@ -310,7 +310,7 @@ To add a target, add its secret and a line to `WEBHOOKS` in `deploy.yml`; it is 
 | `APP_KEY` | Encryption key (generate with `php artisan key:generate`) | `base64:...` |
 | `APP_DEBUG` | Debug mode (always `false` in production) | `false` |
 | `APP_URL` | Public application URL | `https://guildforge.example.com` |
-| `APP_LOCALE` | Language of the site, server and browser alike: `es` or `en` (the browser shows any other in Spanish) | `es` |
+| `APP_LOCALE` | Language of the site: `es` or `en`, and the browser shows any other in Spanish. A region (`en_GB`) keeps its date formats in the browser, but the server has no texts of its own for it, so set `APP_FALLBACK_LOCALE` to its language (`en`) too | `es` |
 | `DB_CONNECTION` | Database driver | `pgsql` |
 | `DB_HOST` | PostgreSQL host | `db-prod` |
 | `DB_PORT` | PostgreSQL port | `5432` |
