@@ -7,6 +7,7 @@ import {
     addDays,
     addMonths,
     dateFieldPattern,
+    firstWeekdayOf,
     formatDateField,
     monthWeeks,
     parseDateField,
@@ -273,23 +274,6 @@ watch(isOpen, (value) => {
 });
 
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown));
-
-function firstWeekdayOf(tag: string): number {
-    try {
-        const info = new Intl.Locale(tag) as Intl.Locale & {
-            getWeekInfo?: () => { firstDay: number };
-            weekInfo?: { firstDay: number };
-        };
-        const firstDay = info.getWeekInfo?.().firstDay ?? info.weekInfo?.firstDay;
-        if (firstDay !== undefined) {
-            return firstDay % 7;
-        }
-    } catch {
-        // An unknown tag falls back to Monday below
-    }
-
-    return tag.toLowerCase() === 'en' || tag.toLowerCase().startsWith('en-us') ? 0 : 1;
-}
 
 function capitalize(value: string): string {
     return value.charAt(0).toLocaleUpperCase(locale.value) + value.slice(1);

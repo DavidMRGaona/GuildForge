@@ -51,6 +51,7 @@ export default {
     events: {
         title: 'Events',
         subtitle: 'Gatherings, meet-ups and activities of the association',
+        dayRange: '{first}-{last} {month}',
         views: {
             switch: 'Switch view',
             list: 'View as list',

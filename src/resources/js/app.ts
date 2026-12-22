@@ -4,10 +4,8 @@ import { createApp, h, type DefineComponent, type VNode } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { createHead } from '@unhead/vue/client';
 import { createPinia } from 'pinia';
-import { createI18n } from 'vue-i18n';
 
-import es from '@/locales/es';
-import en from '@/locales/en';
+import { createSiteI18n } from '@/utils/siteLocale';
 import { createPageResolver, setModulePageMapping } from '@/utils/resolveModulePage';
 import { resolveDefaultLayout } from '@/utils/pageLayout';
 import {
@@ -28,15 +26,8 @@ import { installVueErrorReporting } from '@/utils/analytics/vueErrors';
 // Before Inertia adds its own listener: a dialog may then keep Back from swapping the page under it
 listenToHistoryFirst();
 
-const i18n = createI18n({
-    legacy: false,
-    locale: 'es',
-    fallbackLocale: 'en',
-    messages: {
-        es,
-        en,
-    },
-});
+// In the language the server declares for the page
+const i18n = createSiteI18n(document.documentElement);
 
 // Load all module translations into the i18n instance
 // Type assertion needed because vue-i18n's strict typing conflicts with our minimal interface
