@@ -9,7 +9,10 @@ use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Domain\Mail\ValueObjects\EmailLogId;
 use DateTimeImmutable;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Mime\Email;
+use Throwable;
 
 final readonly class LogSentEmail
 {
@@ -39,7 +42,35 @@ final readonly class LogSentEmail
                 sentAt: new DateTimeImmutable,
             );
 
-            $this->repository->save($emailLog);
+            $this->record($emailLog);
+        }
+    }
+
+    /**
+     * The mail has already gone out: a failure to write it down is only told, never thrown, or the queue
+     * would try again and send it twice (core#1107). In a savepoint, so that on PostgreSQL it does not
+     * spoil the transaction the mail was sent in.
+     */
+    private function record(EmailLog $emailLog): void
+    {
+        $level = DB::transactionLevel();
+
+        try {
+            if ($level === 0) {
+                $this->repository->save($emailLog);
+            } else {
+                DB::transaction(fn () => $this->repository->save($emailLog));
+            }
+        } catch (Throwable $exception) {
+            // The transaction itself is gone (a lost connection): whoever opened it must not go on without it
+            if (DB::transactionLevel() < $level) {
+                throw $exception;
+            }
+
+            // Class only: the message of a failed query carries the address
+            Log::warning('A mail was sent but could not be written down in the mail log.', [
+                'exception' => $exception::class,
+            ]);
         }
     }
 
