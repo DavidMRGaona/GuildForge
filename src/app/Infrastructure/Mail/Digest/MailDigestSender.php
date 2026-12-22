@@ -20,11 +20,12 @@ use DateTimeInterface;
 use InvalidArgumentException;
 
 /**
- * Builds and sends one person's digest inside the transaction that holds its notices, so they
- * are deleted only once the mail went out. Each notice is checked again: the person may have
- * turned its category off, paused their mail or muted its subject since it was kept. A notice
- * of a category that is no longer registered (a disabled module) is dropped. One that cannot be
- * checked, of a category whose mail is off by default (core#1071), waits for the next run.
+ * Builds and sends one person's digest inside the transaction that deletes its notices, so a
+ * mail that fails keeps them, and notices that cannot be deleted are not sent (core#1085).
+ * Each notice is checked again: the person may have turned its category off, paused their mail
+ * or muted its subject since it was kept. A notice of a category that is no longer registered
+ * (a disabled module) is dropped. One that cannot be checked, of a category whose mail is off
+ * by default (core#1071), waits for the next run.
  */
 final readonly class MailDigestSender
 {
@@ -43,12 +44,13 @@ final readonly class MailDigestSender
         // A deactivated account is left out like an anonymized one: its notices go with the run
         $user = UserModel::query()->find($userId);
 
-        $this->items->takeForUser(UserId::fromString($userId), $cutoff, function (array $items) use ($user): array {
+        $wanted = [];
+
+        $this->items->takeForUser(UserId::fromString($userId), $cutoff, function (array $items) use ($user, &$wanted): array {
             if (! $user instanceof UserModel || $user->anonymized_at !== null) {
                 return [];
             }
 
-            $wanted = [];
             $kept = [];
             foreach ($items as $item) {
                 $category = $this->categories->find($item->category);
@@ -65,11 +67,12 @@ final readonly class MailDigestSender
                 }
             }
 
-            if ($wanted !== []) {
-                $user->notifyNow(new MailDigestNotification(...$this->contentOf($wanted)));
-            }
-
             return $kept;
+        }, function () use ($user, &$wanted): void {
+            /** @var list<array{MailDigestItem, MailCategoryDTO}> $wanted  What the first step chose. */
+            if ($wanted !== []) {
+                $user?->notifyNow(new MailDigestNotification(...$this->contentOf($wanted)));
+            }
         });
     }
 

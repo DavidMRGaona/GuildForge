@@ -8,6 +8,7 @@ use App\Application\Mail\Contracts\MailDeliveryRuleInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -16,6 +17,10 @@ use Throwable;
  * through, since missing a cancellation is worse than one reminder too many, except where mail
  * only goes to whoever asked for it (core#1071): there the answer is Unknown, which is not sent
  * and tells the daily digest to keep the notice. A clear no from another rule still wins.
+ *
+ * Asked inside a transaction, each rule runs in a savepoint (core#1085): on PostgreSQL a failed query
+ * spoils the whole transaction, and the failure is swallowed here, so the caller would go on and lose
+ * whatever it writes.
  */
 final readonly class MailDeliveryCheck
 {
@@ -41,7 +46,7 @@ final readonly class MailDeliveryCheck
 
         foreach ($this->rules as $rule) {
             try {
-                if (! $rule->allows($user, $category, $subject)) {
+                if (! $this->allows($rule, $user, $category, $subject)) {
                     return MailDeliveryAnswer::Unwanted;
                 }
             } catch (Throwable $exception) {
@@ -62,5 +67,14 @@ final readonly class MailDeliveryCheck
         }
 
         return $answer;
+    }
+
+    private function allows(MailDeliveryRuleInterface $rule, UserModel $user, MailCategoryDTO $category, ?MailSubjectDTO $subject): bool
+    {
+        if (DB::transactionLevel() === 0) {
+            return $rule->allows($user, $category, $subject);
+        }
+
+        return DB::transaction(static fn (): bool => $rule->allows($user, $category, $subject));
     }
 }
