@@ -65,7 +65,7 @@ Datos registrales: {{registro}}</p>
 
 <h3>Inscripciones y reservas</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar su plaza en eventos, mesas, torneos y reservas, y comunicarnos con usted sobre ellos. Puede hacerlo con o sin cuenta.</li>
+<li><strong>Datos y finalidad:</strong> los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar su plaza en eventos, mesas, torneos y reservas, y comunicarnos con usted sobre ellos. En algunas actividades puede hacerlo sin cuenta.</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD).</li>
 <li><strong>Obligatorio:</strong> sí, los datos que marcamos como necesarios. Sin ellos no podemos tramitar su inscripción o su reserva.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
@@ -108,7 +108,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos y finalidad:</strong> lo que usted escribe y publica, para que pueda participar y hablar con otras personas del sitio.</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD).</li>
 <li><strong>Obligatorio:</strong> no. Si no participa, no tratamos estos datos.</li>
-<li><strong>Conservación:</strong> mientras la cuenta esté activa. Al anonimizar una cuenta, sus mensajes privados pierden el texto.</li>
+<li><strong>Conservación:</strong> mientras la cuenta esté activa. Al anonimizarla, lo que publicó en el foro se conserva sin su nombre, para no dejar huecos en las conversaciones de otras personas, y sus mensajes privados pierden el texto.</li>
 </ul>
 
 <h3>Fotografías</h3>
@@ -123,7 +123,7 @@ Datos registrales: {{registro}}</p>
 <ul>
 <li><strong>Datos y finalidad:</strong> su cuenta y sus preferencias, para avisarle de lo que le afecta (en la web, por correo y, si lo activa, en su navegador).</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD) en los avisos necesarios. Las notificaciones del navegador las activa usted con su consentimiento (art. 6.1.a).</li>
-<li><strong>Obligatorio:</strong> los avisos de seguridad de la cuenta, sí. El resto es opcional y puede elegirlo en sus ajustes.</li>
+<li><strong>Obligatorio:</strong> los avisos sobre su cuenta y sobre lo que usted ha solicitado, sí. Los demás puede elegirlos en sus ajustes.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
 </ul>
 
@@ -137,9 +137,9 @@ Datos registrales: {{registro}}</p>
 
 <h3>Cookies y medición de uso</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> su elección sobre las cookies, que guardamos junto con un identificador de visitante, el tipo de navegador y una huella irreversible de su dirección IP, para poder demostrar que la dio. Si la asociación mide el uso del sitio, también las páginas que visita, sin su nombre ni su correo.</li>
+<li><strong>Datos y finalidad:</strong> su elección sobre las cookies, que guardamos junto con un identificador de visitante, el tipo de navegador y una huella cifrada de su dirección IP, para poder demostrar que la dio. Si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como crear un hilo o apuntarse a una actividad, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día y que nunca va junto a ningún dato de su cuenta. Para unir esas acciones a su visita pasamos a la herramienta de medición su dirección IP y su navegador, que la herramienta usa para calcular la sesión y el país. En algunas páginas públicas se registra también dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos.</li>
 <li><strong>Base legal:</strong> cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 RGPD). La medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f).</li>
-<li><strong>Obligatorio:</strong> no. Puede rechazar las cookies que no sean necesarias.</li>
+<li><strong>Obligatorio:</strong> no. Puede rechazar las cookies que no sean necesarias, y si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7. Véase nuestra política de cookies.</li>
 </ul>
 
@@ -161,6 +161,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos de usuarios web:</strong> {{plazo_inactividad}}.</li>
 <li><strong>Datos de personas invitadas</strong> (quienes se inscriben en una actividad sin tener cuenta): {{plazo_invitados}}.</li>
 <li>Datos fiscales y contables: 6 años conforme al Código de Comercio.</li>
+<li>Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.</li>
 <li>Imágenes y fotografías: mientras no se solicite su retirada y exista base legal para su publicación.</li>
 <li>Avisos en la web: se borran a los 90 días si están leídos y a los 180 si no lo están. La suscripción a las notificaciones del navegador se borra si no se usa durante 90 días.</li>
 <li>Sesiones: caducan tras un periodo de inactividad. El registro de su elección sobre las cookies y el de los correos que le enviamos se conservan mientras sean necesarios para demostrarlos.</li>

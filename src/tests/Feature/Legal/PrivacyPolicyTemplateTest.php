@@ -319,4 +319,22 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertNotNull($page);
         $this->assertStringContainsString('dpd@example.test', $page->content);
     }
+
+    #[Test]
+    public function the_corrections_of_fact_are_in_the_template(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('En algunas actividades puede hacerlo sin cuenta.', $content);
+        $this->assertStringNotContainsString('con o sin cuenta', $content);
+        $this->assertStringContainsString('lo que publicó en el foro se conserva sin su nombre, para no dejar huecos en las conversaciones de otras personas', $content);
+        $this->assertStringContainsString('los avisos sobre su cuenta y sobre lo que usted ha solicitado, sí. Los demás puede elegirlos en sus ajustes.', $content);
+        $this->assertStringContainsString('Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.', $content);
+        $this->assertStringContainsString('una huella cifrada de su dirección IP', $content);
+        $this->assertStringNotContainsString('irreversible', $content);
+        $this->assertStringContainsString('seudónimo que cambia cada día', $content);
+        $this->assertStringContainsString('dónde se pulsa y hasta dónde se baja', $content);
+        $this->assertStringContainsString('no medimos nada', $content);
+        $this->assertStringNotContainsString('Umami', $content);
+    }
 }
