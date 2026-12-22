@@ -204,10 +204,6 @@ final readonly class AuthService implements AuthServiceInterface
     {
         $userModel = $this->getUserModelOrFail($userId);
 
-        if ($dto->avatarPublicId !== null) {
-            $this->deleteReplacedAvatar($userModel, $dto->avatarPublicId);
-        }
-
         // The current email cancels a pending change; the pending one keeps it without a new link
         $requestsNewEmail = $dto->email !== $userModel->email && $dto->email !== $userModel->pending_email;
         $pendingEmail = $dto->email === $userModel->email ? null : $dto->email;
@@ -262,8 +258,7 @@ final readonly class AuthService implements AuthServiceInterface
     {
         $userModel = $this->getUserModelOrFail($userId);
 
-        $this->deleteReplacedAvatar($userModel, $avatarPublicId);
-
+        // The model lets go of the replaced picture once it is saved (DeletesCloudinaryImages)
         $userModel->update(['avatar_public_id' => $avatarPublicId]);
 
         Event::dispatch(new UserProfileUpdated((string) $userModel->id));
@@ -386,13 +381,6 @@ final readonly class AuthService implements AuthServiceInterface
                 'fields' => array_keys($values),
                 'exception' => $exception::class,
             ]);
-        }
-    }
-
-    private function deleteReplacedAvatar(UserModel $userModel, string $newAvatarPublicId): void
-    {
-        if ($userModel->avatar_public_id !== null && $userModel->avatar_public_id !== $newAvatarPublicId) {
-            Storage::disk('images')->delete($userModel->avatar_public_id);
         }
     }
 
