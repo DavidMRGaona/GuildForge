@@ -164,6 +164,7 @@ use App\Infrastructure\Legal\LegalMailNoticeRegistry;
 use App\Infrastructure\Legal\LegalMailNoticeService;
 use App\Infrastructure\Mail\Listeners\CheckQuotaBeforeSending;
 use App\Infrastructure\Mail\Listeners\LogSentEmail;
+use App\Infrastructure\Mail\Listeners\RecordResendNotice;
 use App\Infrastructure\Mail\Services\EmailQuotaService;
 use App\Infrastructure\Mail\Services\MailBrandingService;
 use App\Infrastructure\Mail\Services\MailConfigurationService;
@@ -317,6 +318,9 @@ use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use League\Flysystem\Filesystem;
 use Psr\Log\LoggerInterface;
+use Resend\Laravel\Events\EmailBounced;
+use Resend\Laravel\Events\EmailComplained;
+use Resend\Laravel\Events\EmailSuppressed;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -804,6 +808,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Email logging: log every sent email to the database
         Event::listen(MessageSent::class, LogSentEmail::class);
+
+        // What Resend tells about a mail later, in the same log (core#1127)
+        Event::listen([EmailBounced::class, EmailComplained::class, EmailSuppressed::class], RecordResendNotice::class);
 
         // Email theme: site name, logo, colors and fonts for every mail view
         View::composer(['mail::*', 'emails.*'], static function (ViewContract $view): void {

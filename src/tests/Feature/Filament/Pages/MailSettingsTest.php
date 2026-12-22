@@ -204,6 +204,30 @@ final class MailSettingsTest extends TestCase
         $this->assertEquals('re_123456789', $settings->getEncrypted('mail_resend_api_key'));
     }
 
+    public function test_the_secret_of_the_resend_notices_is_checked_and_saved_encrypted(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $settings = app(SettingsServiceInterface::class);
+        $form = Livewire::test(MailSettings::class)
+            ->fillForm(['mail_driver' => 'resend', 'mail_from_address' => 'site@example.com', 'mail_resend_api_key' => 're_123'])
+            ->assertSee(route('resend.webhook'));
+
+        $form->fillForm(['mail_resend_webhook_secret' => 'whsec_'])
+            ->call('save')
+            ->assertHasFormErrors(['mail_resend_webhook_secret']);
+
+        $form->fillForm(['mail_resend_webhook_secret' => ' whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw '])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertNotSame('whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', $settings->get('mail_resend_webhook_secret'));
+        $this->assertSame('whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', $settings->getEncrypted('mail_resend_webhook_secret'));
+
+        // It is optional
+        $form->fillForm(['mail_resend_webhook_secret' => ''])->call('save')->assertHasNoFormErrors();
+        $this->assertSame('', $settings->get('mail_resend_webhook_secret'));
+    }
+
     public function test_mail_settings_loads_existing_config(): void
     {
         $user = UserModel::factory()->admin()->create();

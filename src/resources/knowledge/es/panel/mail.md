@@ -5,7 +5,7 @@ summary: Elige cómo se envían los correos de la web, pruébalo y revisa qué c
 category: site-settings
 audience: panel
 order: 30
-keywords: [correo, email, correos, envío de correos, remitente, resumen diario, hora del resumen, smtp, cifrado, tls, ssl, starttls, no llegan los correos, correo de prueba, estadísticas de correo, fallidos, rebotados, límites, cuotas]
+keywords: [webhook, avisos de resend, correo, email, correos, envío de correos, remitente, resumen diario, hora del resumen, smtp, cifrado, tls, ssl, starttls, no llegan los correos, correo de prueba, estadísticas de correo, fallidos, rebotados, límites, cuotas]
 related: [core.panel.site-settings, core.panel.dashboard-settings]
 conditions:
   permissions:
@@ -46,9 +46,17 @@ En **Límites y cuotas** puedes fijar un **Límite diario** y un **Límite mensu
 2. La tabla muestra cada correo con su **Destinatario**, su **Asunto**, su **Estado** y su **Fecha**.
 3. Filtra por **Estado** para ver los **Fallido** o los **Rebotado**. La columna **Error** dice qué pasó, si se sabe.
 
-Un correo pasa a **Rebotado** o a **Queja** cuando Amazon SES avisa a la web de que no se pudo entregar o de que alguien lo marcó como no deseado. Hace falta tener configurados esos avisos en Amazon SES; con otros proveedores, el correo se queda como **Enviado**. Los rebotados cuentan para los límites, porque el proveedor los cobra igual, y bajan la tasa de entrega.
+Un correo pasa a **Rebotado** o a **Queja** cuando Resend o Amazon SES avisan a la web de que no se pudo entregar o de que alguien lo marcó como no deseado. Hace falta tener configurados esos avisos en el proveedor (con Resend, como se explica abajo); con SMTP de otro proveedor, el correo se queda como **Enviado**. Los rebotados cuentan para los límites, porque el proveedor los cobra igual, y bajan la tasa de entrega.
 
-En la misma pantalla, **Bajas por categoría de correo** cuenta, para cada tipo de correo opcional, cuántas cuentas lo han desactivado y, en los que lo permiten, cuántas lo reciben en el resumen diario. Los tipos con el correo apagado por defecto lo indican bajo su nombre, con las cuentas que lo han activado. Solo son números: nunca dice quién.
+### Activar los avisos de Resend
+
+1. En **Correo electrónico**, abre la pestaña **Resend**. Debajo de **Clave de firma de los avisos** está la dirección que tienes que dar a Resend.
+2. En la página de webhooks de Resend, añade uno con esa dirección y elige los eventos `email.bounced`, `email.complained` y `email.suppressed`.
+3. Copia la clave de firma que te da Resend (empieza por `whsec_`), pégala en **Clave de firma de los avisos** y pulsa **Guardar**.
+
+Solo cambian los correos enviados a partir de la versión de la web que lo permite: los anteriores se quedan como estaban.
+
+En la misma pantalla que las estadísticas, **Bajas por categoría de correo** cuenta, para cada tipo de correo opcional, cuántas cuentas lo han desactivado y, en los que lo permiten, cuántas lo reciben en el resumen diario. Los tipos con el correo apagado por defecto lo indican bajo su nombre, con las cuentas que lo han activado. Solo son números: nunca dice quién.
 
 El escritorio también puede mostrar el estado del correo y sus estadísticas.
 
