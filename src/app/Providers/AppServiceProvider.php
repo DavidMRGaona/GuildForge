@@ -168,6 +168,7 @@ use App\Infrastructure\Mail\Listeners\CheckQuotaBeforeSending;
 use App\Infrastructure\Mail\Listeners\LogSentEmail;
 use App\Infrastructure\Mail\Listeners\RecordResendNotice;
 use App\Infrastructure\Mail\Listeners\StopMailWhenTurnedOff;
+use App\Infrastructure\Mail\Resend\ResendClient;
 use App\Infrastructure\Mail\Services\EmailQuotaService;
 use App\Infrastructure\Mail\Services\MailBrandingService;
 use App\Infrastructure\Mail\Services\MailConfigurationService;
@@ -325,6 +326,7 @@ use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use League\Flysystem\Filesystem;
 use Psr\Log\LoggerInterface;
+use Resend\Contracts\Client as ResendClientContract;
 use Resend\Laravel\Events\EmailBounced;
 use Resend\Laravel\Events\EmailComplained;
 use Resend\Laravel\Events\EmailFailed;
@@ -392,6 +394,7 @@ class AppServiceProvider extends ServiceProvider
         ));
         // Laravel says when a mail leaves, not when it cannot (core#1130)
         $this->app->extend('mail.manager', fn (): MailManager => new FailureNotingMailManager($this->app));
+        $this->app->singleton(ResendClientContract::class, static fn (): ResendClientContract => ResendClient::make());
         $this->app->singleton(EmailQuotaServiceInterface::class, EmailQuotaService::class);
         $this->app->singleton(MailStatisticsServiceInterface::class, MailStatisticsService::class);
         $this->app->singleton(SnsMessageValidatorInterface::class, SnsMessageValidator::class);

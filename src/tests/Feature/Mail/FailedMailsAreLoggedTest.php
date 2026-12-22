@@ -11,7 +11,7 @@ use App\Infrastructure\Mail\Failures\FailedMails;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use Closure;
 use Illuminate\Contracts\Queue\Job;
-use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Message;
 use Illuminate\Queue\Worker;
 use Illuminate\Support\Facades\Artisan;
@@ -22,6 +22,7 @@ use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Tests\Support\SystemErrors\InteractsWithSystemErrors;
 use Tests\TestCase;
 use Throwable;
 
@@ -31,7 +32,8 @@ use Throwable;
  */
 final class FailedMailsAreLoggedTest extends TestCase
 {
-    use LazilyRefreshDatabase;
+    use InteractsWithSystemErrors;
+    use RefreshDatabase;
 
     private ?Throwable $failure = null;
 
@@ -40,6 +42,7 @@ final class FailedMailsAreLoggedTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->clearSystemErrors();
 
         config(['mail.default' => 'flaky', 'mail.mailers.flaky' => ['transport' => 'flaky']]);
         Mail::extend('flaky', fn (): AbstractTransport => new class(function (): ?Throwable {
@@ -254,8 +257,9 @@ final class FailedMailsAreLoggedTest extends TestCase
      */
     private function workUntilOutOfTime(): void
     {
-        $signals = [SIGTERM, SIGQUIT, SIGUSR2, SIGCONT, SIGALRM];
+        $signals = [SIGINT, SIGTERM, SIGQUIT, SIGUSR2, SIGCONT, SIGALRM];
         $before = array_map(pcntl_signal_get_handler(...), $signals);
+        $async = pcntl_async_signals();
         Worker::$killOnTimeout = false;
 
         try {
@@ -263,6 +267,7 @@ final class FailedMailsAreLoggedTest extends TestCase
         } finally {
             Worker::$killOnTimeout = true;
             array_map(pcntl_signal(...), $signals, $before);
+            pcntl_async_signals($async);
         }
     }
 

@@ -30,6 +30,13 @@ final class FailedMailsAfterRollbackTest extends TestCase
 
     protected function setUp(): void
     {
+        // Before the application boots: with no wrapping transaction, booting it on SQLite would
+        // leave the in-memory database marked as migrated for the next test classes
+        $connection = getenv('DB_CONNECTION') ?: ($_ENV['DB_CONNECTION'] ?? '');
+        if ($connection !== 'pgsql') {
+            $this->markTestSkipped('Rows committed for real need PostgreSQL');
+        }
+
         parent::setUp();
 
         config(['mail.default' => 'down', 'mail.mailers.down' => ['transport' => 'down']]);
@@ -49,7 +56,9 @@ final class FailedMailsAfterRollbackTest extends TestCase
 
     protected function tearDown(): void
     {
-        EmailLogModel::query()->where('recipient', self::RECIPIENT)->delete();
+        if ($this->app !== null) {
+            EmailLogModel::query()->where('recipient', self::RECIPIENT)->delete();
+        }
 
         parent::tearDown();
     }
