@@ -132,14 +132,15 @@ describe('DataExportCard', () => {
         expect(gone.get('button').attributes('disabled')).toBeUndefined();
     });
 
-    it('says why a copy went when the password changed', () => {
+    // The stored hash may also be renewed at sign-in, with nobody changing the password
+    it('says a copy was deleted for security, without claiming the password changed', () => {
         const wrapper = mountCard({
             status: 'withdrawn',
             availableAt: '2027-01-11T10:00:00+00:00',
         });
 
-        expect(wrapper.get('[data-testid="data-export-status"]').text()).toContain(
-            'al cambiar la contraseña'
+        expect(wrapper.get('[data-testid="data-export-status"]').text()).toBe(
+            'Borramos tu última copia por seguridad. Ocurre, por ejemplo, al cambiar la contraseña de tu cuenta.'
         );
         expect(wrapper.get('button').attributes('disabled')).toBeDefined();
     });

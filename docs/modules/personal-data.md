@@ -246,7 +246,7 @@ Account subjects come with an account of the person (name, public name and verif
 
 Columns cast as `encrypted` hold ciphertext, so the scan never finds anything in them: a module that keeps personal data in one checks in its own test that `eraseFor()` empties it.
 
-A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. For whoever consumes the sources, `Tests\Support\PersonalData\OffersPersonalDataSources` chooses which ones the core offers (`offerPersonalData()`) which modules are not running (`withInactiveModules()`) and which did not say what they keep (`withUndeclaredModules()`). Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
+A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. For whoever consumes the sources, `Tests\Support\PersonalData\OffersPersonalDataSources` chooses which ones the core offers (`offerPersonalData()`), which modules are not running (`withInactiveModules()`) and which did not say what they keep (`withUndeclaredModules()`). Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
 
 ### A module that keeps no personal data
 
