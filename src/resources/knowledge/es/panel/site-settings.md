@@ -27,7 +27,7 @@ Sube el logo para el tema claro, el del tema oscuro y el de los correos. Si no s
 
 ## Colores, tipografía y apariencia
 
-- **Colores**: elige un **Tema predefinido** o tu **Color primario** y tu **Color de acento**. La vista previa te enseña las paletas que salen.
+- **Colores**: elige un **Tema predefinido** o tu **Color primario** y tu **Color de acento**. Un color propio se escribe en hexadecimal, con # y 3 o 6 cifras (por ejemplo `#D97706`). La vista previa te enseña las paletas que salen.
 - **Tipografía**: las fuentes de títulos y de texto, y el tamaño base.
 - **Apariencia**: bordes, sombras, estilo de botones, **Modo oscuro por defecto** y **Mostrar selector de tema**. En **Panel de administración**, el **Menú lateral** elige si el menú del panel es fijo, se pliega a iconos o se oculta del todo.
 

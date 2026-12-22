@@ -413,7 +413,7 @@ class AdminPanelProvider extends PanelProvider
         try {
             $settingsService = app(SettingsServiceInterface::class);
             // The one the site settings write, for the site and its mails too (core#1110)
-            $color = new HexColor((string) $settingsService->get('theme_primary_base_color', '') ?: '#D97706');
+            $color = HexColor::tryFrom((string) $settingsService->get('theme_primary_base_color', '')) ?? new HexColor('#D97706');
 
             return Color::generateV3Palette((string) $color);
         } catch (Throwable) {

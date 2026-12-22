@@ -6,8 +6,8 @@
     $generator = new OklchColorPaletteGenerator();
 
     // Get colors from Livewire component's form data
-    $primaryColorValue = $this->data['theme_primary_base_color'] ?? '#D97706';
-    $accentColorValue = $this->data['theme_accent_base_color'] ?? '#0EA5E9';
+    $primaryColorValue = ($this->data['theme_primary_base_color'] ?? '') ?: '#D97706';
+    $accentColorValue = ($this->data['theme_accent_base_color'] ?? '') ?: '#0EA5E9';
 
     // Generate palettes
     try {
