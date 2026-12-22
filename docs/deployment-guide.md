@@ -141,7 +141,7 @@ REDIS_HOST=redis-prod
 
 ### Production entrypoint
 
-The `docker/prod/entrypoint.sh` script runs when the container starts. It runs as root, but every `artisan` command goes through its `artisan()` function, which runs it as `www-data` with `su-exec`: the app runs as `www-data` and must be able to rewrite what the boot writes (compiled views, the config cache, logs). The image build fails if the script calls `php artisan` any other way.
+The `docker/prod/entrypoint.sh` script runs when the container starts. It runs as root, but every `artisan` command goes through its `artisan()` function, which runs it as `www-data` with `su-exec`: the app runs as `www-data` and must be able to rewrite what the boot writes (compiled views, the config cache, logs). It also runs it with `-d error_log=`, so PHP's own errors during the start go to the container output: a fatal error there would otherwise only be in a file inside a container that stops. The image build fails if the script calls `artisan` any other way.
 
 1. Creates required directories (storage, bootstrap/cache, modules, public/build/modules)
 2. Sets permissions (775 and owner `www-data` for storage, bootstrap/cache, modules, public/build), which also repairs files a boot run as root left in the volumes
@@ -160,7 +160,7 @@ The `docker/prod/entrypoint.sh` script runs when the container starts. It runs a
 
 ### Supervisord
 
-Manages five processes inside the production container:
+Manages six processes inside the production container:
 
 | Process | Command | Configuration |
 |---------|---------|---------------|
@@ -168,6 +168,7 @@ Manages five processes inside the production container:
 | php-fpm | `php-fpm` | Auto-start, auto-restart |
 | queue-worker | `php /var/www/html/artisan queue:work --sleep=3 --tries=3 --max-time=3600` | 1 process, www-data user, stop timeout 3600s, no `--force` (pauses under `artisan down`) |
 | scheduler | `php /var/www/html/artisan schedule:work` | www-data user (runs `CheckModuleUpdatesJob` daily at 04:00 and module tasks) |
+| logrotate | `logrotate /etc/logrotate.guildforge.conf`, every hour | root; rotates the error logs once a day. See [Technical logs](#technical-logs-and-how-long-they-are-kept) |
 | reverb | `php /var/www/html/artisan reverb:start --host=127.0.0.1 --port=8080` | www-data user, auto-restart; starts only when real time is on (`SUPERVISOR_REVERB_AUTOSTART`, set by the entrypoint), otherwise `STOPPED`. See [Real time](./realtime.md) |
 
 `supervisorctl` talks to supervisord through `/run/supervisord.sock`:
@@ -180,6 +181,22 @@ docker exec <container> supervisorctl start 'queue-worker:*' scheduler
 ```
 
 At startup supervisord logs `CRIT Server 'unix_http_server' running without any HTTP authentication checking`. This is expected, not a failure: the socket is owned by root with mode `0700`, so only root inside the container can use it.
+
+### Technical logs and how long they are kept
+
+No access log is kept: nginx and PHP-FPM have theirs turned off, so the container records nothing about each visit.
+
+| Log | Where | What it holds | Kept |
+|-----|-------|---------------|------|
+| Application | `storage/logs/laravel-<date>.log` | Warnings and errors of the application. With `BOT_LOG_BLOCKED` on, also the address of each blocked bot | 14 days (`LOG_DAILY_DAYS`) |
+| Web server errors | `/var/log/nginx/error.log` | Requests that failed (level `error` and above), with the address of whoever connected and the request line | 14 days, rotated daily |
+| PHP errors | `/var/log/php_errors.log` | Errors PHP reports itself in PHP-FPM, the queue worker, the scheduler and the real-time server | 14 days, rotated daily |
+| Process supervisor | `/var/log/supervisord.log` | Processes starting and stopping, no addresses | Rotated by size |
+| Container output | stdout and stderr | Start-up messages, PHP errors of the start-up, process events, names of scheduled tasks and queued jobs, what a command prints when it fails, PHP-FPM notices, and no access lines | Its retention does not depend on the software |
+
+"14 days" is today's file and the 13 before it. An error log that passes 10 MB rotates at the next hourly run instead of waiting for the day to end, so during a storm of errors fewer than 14 days are kept. The files under `/var/log` live inside the container, so replacing it removes them sooner. `docker/prod/logrotate.conf` holds the rotation, which supervisord asks for every hour, the first time a minute after it starts.
+
+If `LOG_CHANNELS` also sends the application log elsewhere (`elasticsearch`, `stderr`), its retention there does not depend on the software. Neither does that of whatever sits in front of the container and keeps logs of its own.
 
 ---
 

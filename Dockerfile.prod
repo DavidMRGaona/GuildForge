@@ -162,6 +162,13 @@ RUN apk add --no-cache rsvg-convert \
 RUN apk add --no-cache su-exec \
     && [ "$(su-exec www-data id -un)" = www-data ]
 
+# Technical logs (core#1151): no access log anywhere, and the error logs of nginx and PHP rotate daily
+# (docker/prod/logrotate.conf). The package's nginx.conf turns an access log on for every server: fail the
+# build if it cannot be turned off. Its own layer, so the extension build above stays cached
+RUN apk add --no-cache logrotate \
+    && sed -i 's#^\([[:space:]]*\)access_log .*;#\1access_log off;#' /etc/nginx/nginx.conf \
+    && [ "$(grep -E '^[[:space:]]*access_log ' /etc/nginx/nginx.conf | tr -d '[:space:]')" = 'access_logoff;' ]
+
 # Install Composer
 COPY --from=composer:2.10 /usr/bin/composer /usr/bin/composer
 
@@ -211,10 +218,20 @@ COPY docker/prod/nginx.conf /etc/nginx/http.d/default.conf
 COPY docker/prod/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY docker/prod/php.ini /usr/local/etc/php/conf.d/production.ini
 COPY docker/prod/entrypoint.sh /entrypoint.sh
+COPY docker/prod/php-fpm.conf /usr/local/etc/php-fpm.d/zz-production.conf
+COPY --chmod=0644 docker/prod/logrotate.conf /etc/logrotate.guildforge.conf
+# /var/log belongs to root, so PHP (www-data) could not create its error log and wrote to the container
+# output instead. Fail the build if FPM still logs accesses
+RUN install -o www-data -g www-data -m 0640 /dev/null /var/log/php_errors.log \
+    && php-fpm -tt 2>&1 | grep -q 'access.log = /dev/null'
+# logrotate exits 0 on a directive it does not know and drops the line: read what it says
+RUN logrotate -d /etc/logrotate.guildforge.conf > /tmp/logrotate-check 2>&1 \
+    && if grep -E 'unknown option|^error' /tmp/logrotate-check; then exit 1; fi \
+    && rm /tmp/logrotate-check
 # An artisan command run as root leaves caches the app cannot rewrite (compiled views,
 # config cache): fail the build if the entrypoint calls php artisan outside artisan()
 RUN chmod +x /entrypoint.sh \
-    && if grep -n 'php artisan' /entrypoint.sh | grep -v 'su-exec www-data php artisan'; then \
+    && if grep -nE 'php( -d [^ ]+)? artisan' /entrypoint.sh | grep -v 'su-exec www-data php -d error_log= artisan'; then \
         echo "entrypoint.sh: run artisan commands through artisan(), as www-data" >&2; exit 1; \
     fi
 
