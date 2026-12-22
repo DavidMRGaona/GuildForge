@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Media\Services;
 
 use App\Application\Media\Services\MediaFileReleaserInterface;
+use App\Infrastructure\Media\Exceptions\ProfilePictureNotDeletedException;
 use App\Infrastructure\Media\Jobs\DeleteProfilePictureJob;
 use App\Infrastructure\Media\Sources\AvatarMediaSource;
 use Illuminate\Support\Facades\DB;
@@ -39,8 +40,11 @@ final readonly class ProfilePictureReleaser
                 } else {
                     $this->sharedFiles->release($storedPath);
                 }
+            } catch (ProfilePictureNotDeletedException) {
+                // The sync queue ran it right here: the job itself has already said so
             } catch (Throwable $exception) {
-                // The path holds ids only: it is what the administration needs to delete the file by hand
+                // No failed job will tell: «Errores» does, and the log says which file (the path holds ids only)
+                report($exception);
                 Log::error('[Media] The deletion of a profile picture could not be queued; it is still published.', [
                     'path' => $storedPath,
                     'exception' => $exception::class,

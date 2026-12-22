@@ -1159,7 +1159,7 @@ The `DeletesCloudinaryImages` trait automates image management:
 
 - **On model deletion**: Lets go of all associated images once the deletion is committed. A soft delete keeps them, since the record can be restored; deleting it for good lets go of them
 - **On image field update**: Lets go of the previous image once the new value is committed
-- **Shared images**: Released through `MediaFileReleaserInterface`, which deletes a file only if nobody uses it. Profile pictures are never shared: `ProfilePictureReleaser` queues `DeleteProfilePictureJob`, tried again for some hours while the store fails, and then left among the failed jobs and in the panel's «Errores»
+- **Shared images**: Released through `MediaFileReleaserInterface`, which deletes a file only if nobody uses it. Profile pictures are never shared: `ProfilePictureReleaser` queues `DeleteProfilePictureJob`, tried again for some hours while the store fails, and then told in the panel's «Errores» and left among the failed jobs while they are kept; it keeps a picture some account uses again
 - **Configuration**: The model defines `$cloudinaryImageFields` with the image fields
 
 ### Event-driven patterns (domain events)
