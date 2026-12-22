@@ -108,7 +108,7 @@ The person sees it in their export and the administration in the panel; the priv
 
 Return `PersonalDataExportDTO::nothing()` when the source keeps nothing of the subject; never throw for an unknown one.
 
-Hand over what the person gave or what is about them. Never secrets (passwords, keys, tokens, endpoints), and never other people's personal data: what others wrote to the person, who else signed up, who did something to the person's record when that is the staff's own data.
+Hand over what the person gave or what is about them. Never secrets (passwords, keys, tokens, endpoints), and never other people's personal data: what others wrote to the person (also quoted in a notice or an excerpt), who else signed up, who did something to the person's record when that is the staff's own data.
 
 ## Erasing
 
@@ -192,9 +192,10 @@ Since core#1058 a person downloads a copy of their own data from their account s
 
 - Asked for with the password and, with two-factor authentication on, a code, on the limiter `two-factor-manage` that every route taking a code shares.
 - One every 24 hours per account, decided under a lock on its `users` row. A failed one, or one whose file the server lost, does not count.
+- The mail that a copy was asked for is queued before the work, so it is read before there is anything to download; when the work cannot be queued, a second mail says there will be no copy.
 - Kept 7 days on the disk `personal_data_exports` (`storage/app/personal-data-exports`), under a random name. That folder must be the same for the web and the queue workers and survive restarts; when a file is gone the page says so and another copy can be asked for at once.
 - Handed over only with a signed address **and** the session of the account that asked. Anybody else, an administrator impersonating it included, gets the 404 of a copy that does not exist.
-- `personal-data:prune-exports` runs every hour: it deletes what expired, gives up requests whose job was lost and cleans leftovers. Copies also go when the account is deactivated or anonymized.
+- `personal-data:prune-exports` runs every hour: it deletes what expired, gives up requests whose job was lost and cleans leftovers. Copies, ready or being prepared, also go when the account is deactivated or anonymized and when its password changes (`UserPasswordChanged`: from the profile, with the link of a forgotten one or from the panel), so whoever followed the mail's advice takes them from an intruder with a session open.
 - When a source fails, the person is told without details and the panel page «Privacidad» names the failing sources by key.
 
 Modules do nothing for this beyond their source.

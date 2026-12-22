@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature\Http\Controllers\Auth;
 
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Application\TwoFactor\Services\SecondFactorProof;
 use App\Application\TwoFactor\Services\TwoFactorServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\TwoFactor\Exceptions\TwoFactorUnavailableException;
+use App\Http\Middleware\EnsureEmailIsVerifiedWhenRequired;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -273,6 +275,41 @@ final class DataExportControllerTest extends TestCase
             ->where('dataExport.copy.missingModules', ['surveys'])
             ->where('dataExport.missingModules', ['surveys']));
         $this->assertStringNotContainsString((string) $export->file, (string) $page->getContent());
+    }
+
+    // Closed site and unverified accounts
+
+    public function test_an_account_that_must_verify_its_email_neither_asks_nor_downloads(): void
+    {
+        $user = UserModel::factory()->unverified()->create();
+        $export = $this->readyExport($user);
+        PersonalDataExportModel::query()->whereKey($export->id)->update(['requested_at' => now()->subDays(2)]);
+        $this->app->make(SettingsServiceInterface::class)->set('auth_email_verification_required', '1');
+
+        $this->ask($user, ['current_password' => 'password'])
+            ->assertForbidden()
+            ->assertJsonPath('error', EnsureEmailIsVerifiedWhenRequired::JSON_ERROR_CODE);
+        $this->assertSame(1, PersonalDataExportModel::query()->count());
+
+        // The same whether the copy exists or not
+        $this->get($this->link($export))->assertRedirect(route('verification.notice'));
+        $this->get(DataExportLinks::download((string) Str::uuid(), now()->addDay()))->assertRedirect(route('verification.notice'));
+    }
+
+    public function test_a_site_under_maintenance_neither_takes_requests_nor_hands_copies_over(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->readyExport($user);
+        PersonalDataExportModel::query()->whereKey($export->id)->update(['requested_at' => now()->subDays(2)]);
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('maintenance_enabled', '1');
+
+        $this->ask($user, ['current_password' => 'password'])->assertServiceUnavailable();
+        $this->actingAs($user)->get($this->link($export))->assertServiceUnavailable();
+        $this->assertSame(1, PersonalDataExportModel::query()->count());
+
+        $settings->set('maintenance_enabled', '0');
+        $this->actingAs($user)->get($this->link($export))->assertOk();
     }
 
     // Impersonating

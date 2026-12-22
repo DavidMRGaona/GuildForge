@@ -8,12 +8,14 @@ use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
+use App\Application\Services\AuthServiceInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\PersonalData\Exceptions\DataExportRefusedException;
 use App\Domain\PersonalData\Exceptions\PersonalDataArchiveException;
 use App\Domain\PersonalData\Exports\DataExportRefusal;
 use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Filament\Resources\UserResource\Pages\EditUser;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Exports\BuildDataExportJob;
@@ -26,11 +28,15 @@ use Closure;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\PreparesDataExports;
@@ -185,14 +191,33 @@ final class DataExportsTest extends TestCase
         $this->assertNull($this->refusal($user));
     }
 
-    public function test_a_queue_that_does_not_take_it_uses_up_nothing(): void
+    /** The mail that it was asked for is already on its way: another one says it will not come */
+    public function test_a_queue_that_does_not_take_it_uses_up_nothing_and_tells_the_person(): void
     {
         $user = UserModel::factory()->create();
         Queue::shouldReceive('connection')->andThrow(new RuntimeException('down'));
 
         $this->assertSame(DataExportRefusal::Unavailable, $this->refusal($user)?->reason);
-        $this->assertSame(0, PersonalDataExportModel::query()->count());
-        Notification::assertNothingSent();
+        $this->assertNull($this->dataExports()->nextRequestAt((string) $user->id));
+        $this->assertSame(DataExportStatus::Failed, PersonalDataExportModel::query()->sole()->status);
+        $this->assertSame([], $this->dataExports()->recentFailures()?->sources);
+        Notification::assertSentToTimes($user, DataExportRequestedNotification::class, 1);
+        Notification::assertSentToTimes($user, DataExportFailedNotification::class, 1);
+    }
+
+    public function test_the_mail_that_it_was_asked_for_goes_before_the_work(): void
+    {
+        $user = UserModel::factory()->create();
+        $sentWhenQueued = null;
+        Queue::shouldReceive('connection')->andReturnUsing(static function () use ($user, &$sentWhenQueued): never {
+            $sentWhenQueued = Notification::sent($user, DataExportRequestedNotification::class)->count();
+
+            throw new RuntimeException('down');
+        });
+
+        $this->refusal($user);
+
+        $this->assertSame(1, $sentWhenQueued);
     }
 
     public function test_no_active_account_no_copy(): void
@@ -278,6 +303,49 @@ final class DataExportsTest extends TestCase
         Notification::assertSentToTimes($user, DataExportReadyNotification::class, 1);
     }
 
+    public function test_a_second_attempt_after_a_failed_one_hands_it_over_once(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->queued($user);
+        $attempts = 0;
+        $this->offerPersonalData(new FakePersonalDataSource('core.account', export: static function () use (&$attempts): PersonalDataExportDTO {
+            return ++$attempts === 1 ? throw new RuntimeException('down for a moment') : PersonalDataExportDTO::nothing();
+        }));
+
+        try {
+            $this->app->call([new BuildDataExportJob($export->id), 'handle']);
+            $this->fail('Expected an exception');
+        } catch (PersonalDataArchiveException $exception) {
+            $this->assertSame(['core.account'], $exception->failedSources);
+        }
+        $this->assertSame([], $this->filesOnDisk());
+        Notification::assertNothingSent();
+
+        $this->app->call([new BuildDataExportJob($export->id), 'handle']);
+
+        $this->assertSame(DataExportStatus::Ready, $export->refresh()->status);
+        $this->assertSame([$export->file], $this->filesOnDisk());
+        Notification::assertSentToTimes($user, DataExportReadyNotification::class, 1);
+        Notification::assertNotSentTo($user, DataExportFailedNotification::class);
+    }
+
+    /** A file the disk refuses to delete must not keep the next ones there */
+    public function test_handing_one_over_takes_every_earlier_file(): void
+    {
+        $user = UserModel::factory()->create();
+        $stuck = 'not-a-name.zip';
+        $earlier = Str::random(40).'.zip';
+        Storage::disk(DataExportFiles::DISK)->put($earlier, 'zip');
+        foreach ([$stuck, $earlier] as $i => $file) {
+            PersonalDataExportModel::query()->create(['user_id' => $user->id, 'status' => DataExportStatus::Ready, 'requested_at' => now()->subDays(3 - $i), 'ready_at' => now()->subDays(3 - $i), 'expires_at' => now()->addDay(), 'file' => $file]);
+        }
+
+        $export = $this->queued($user);
+        $this->app->call([new BuildDataExportJob($export->id), 'handle']);
+
+        $this->assertSame([$export->refresh()->file], $this->filesOnDisk());
+    }
+
     public function test_an_account_gone_before_it_runs_gets_nothing(): void
     {
         $export = $this->queued($user = UserModel::factory()->create());
@@ -359,6 +427,54 @@ final class DataExportsTest extends TestCase
         $this->app->forgetInstance(PersonalDataSourceRegistryInterface::class);
 
         $this->assertGoesWithTheAccount(fn (UserModel $user) => $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id));
+    }
+
+    /**
+     * The mail tells whoever did not ask to change the password: that must take the copy from somebody
+     * who still has a session open.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function passwordChanges(): iterable
+    {
+        yield 'from the profile' => ['profile'];
+        yield 'with the link of a forgotten one' => ['reset'];
+        yield 'by the administration' => ['panel'];
+    }
+
+    #[DataProvider('passwordChanges')]
+    public function test_changing_the_password_takes_the_ready_copy_and_the_one_being_prepared(string $how): void
+    {
+        $user = UserModel::factory()->create();
+        $other = $this->readyExport(UserModel::factory()->create());
+        $this->readyExport($user);
+        $pending = $this->queued($user);
+
+        match ($how) {
+            'profile' => $this->app->make(AuthServiceInterface::class)->changePassword((string) $user->id, 'password', 'another-password-1'),
+            'reset' => $this->app->make(AuthServiceInterface::class)->resetPassword(Password::createToken($user), $user->email, 'another-password-1'),
+            default => $this->changePasswordFromThePanel($user),
+        };
+
+        $this->assertTrue(Hash::check('another-password-1', (string) $user->refresh()->password));
+        $this->assertSame([$other->id], PersonalDataExportModel::query()->pluck('id')->all());
+        $this->assertSame([$other->file], $this->filesOnDisk());
+
+        // The one that was being prepared finds nobody waiting
+        $this->app->call([new BuildDataExportJob($pending->id), 'handle']);
+        $this->assertSame([$other->file], $this->filesOnDisk());
+    }
+
+    public function test_a_wrong_password_or_link_takes_nothing(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->readyExport($user);
+        $auth = $this->app->make(AuthServiceInterface::class);
+
+        $this->assertFalse($auth->changePassword((string) $user->id, 'not-it', 'another-password-1'));
+        $this->assertFalse($auth->resetPassword('not-a-token', $user->email, 'another-password-1'));
+
+        $this->assertCount(1, $this->filesOnDisk());
     }
 
     public function test_a_failure_letting_them_go_stops_nothing_and_the_cleaning_finishes_it(): void
@@ -444,6 +560,15 @@ final class DataExportsTest extends TestCase
         $expected = ['.work-recent', 'notes.txt', $recent, (string) $known->file];
         sort($expected);
         $this->assertSame($expected, $left);
+    }
+
+    private function changePasswordFromThePanel(UserModel $user): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        Livewire::test(EditUser::class, ['record' => $user->id])
+            ->fillForm(['password' => 'another-password-1'])
+            ->call('save')
+            ->assertHasNoFormErrors();
     }
 
     private function assertGoesWithTheAccount(Closure $leave): void

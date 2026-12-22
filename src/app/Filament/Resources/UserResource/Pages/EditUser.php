@@ -6,6 +6,7 @@ namespace App\Filament\Resources\UserResource\Pages;
 
 use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\Services\UserServiceInterface;
+use App\Domain\Events\UserPasswordChanged;
 use App\Domain\Events\UserProfileUpdated;
 use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Filament\Actions\ImpersonateAction;
@@ -82,6 +83,13 @@ class EditUser extends EditRecord
                 $userId = (string) $record->getKey();
                 DB::afterCommit(static function () use ($userId): void {
                     Event::dispatch(new UserProfileUpdated($userId));
+                });
+            }
+
+            if ($record->wasChanged('password')) {
+                $userId = (string) $record->getKey();
+                DB::afterCommit(static function () use ($userId): void {
+                    Event::dispatch(new UserPasswordChanged($userId));
                 });
             }
 

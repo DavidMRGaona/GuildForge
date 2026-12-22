@@ -12,6 +12,7 @@ use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\Events\UserDeactivated;
+use App\Domain\Events\UserPasswordChanged;
 use App\Infrastructure\Modules\Services\InactiveModules;
 use App\Infrastructure\PersonalData\Exports\DataExports;
 use App\Infrastructure\PersonalData\Exports\ForgetAccountDataExports;
@@ -73,7 +74,7 @@ final class PersonalDataServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Nobody could download them any more (core#1058)
-        Event::listen([UserDeactivated::class, UserAnonymized::class], ForgetAccountDataExports::class);
+        // Nobody could download them any more, or somebody else might (core#1058)
+        Event::listen([UserDeactivated::class, UserAnonymized::class, UserPasswordChanged::class], ForgetAccountDataExports::class);
     }
 }

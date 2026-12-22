@@ -1124,13 +1124,13 @@ export default {
             },
             dataExport: {
                 title: 'Tus datos',
-                intro: 'Descarga una copia de todo lo que guardamos sobre ti: una página para leer y los mismos datos en un formato que otras aplicaciones pueden abrir.',
+                intro: 'Descarga una copia de tus datos personales: una página para leer y los mismos datos en un formato que otras aplicaciones pueden abrir.',
                 request: 'Descargar mis datos',
                 requestAnother: 'Pedir otra copia',
                 requested: 'Petición registrada. Te escribiremos cuando tu copia esté lista.',
                 pending:
                     'Estamos preparando la copia que pediste el {date}. Te escribiremos cuando esté lista.',
-                failed: 'No hemos podido preparar tu última copia. Vuelve a pedirla; si falla otra vez, avisa a la administración del sitio.',
+                failed: 'No hemos podido preparar tu última copia. Puede ser un fallo pasajero o que tu cuenta tenga demasiados datos para prepararlos de una vez. Vuelve a pedirla; si falla otra vez, avisa a la administración del sitio.',
                 fileGone:
                     'Tu última copia ya no está en el servidor. Puedes pedir otra ahora mismo.',
                 ready: 'Tu copia está lista desde el {date}.',

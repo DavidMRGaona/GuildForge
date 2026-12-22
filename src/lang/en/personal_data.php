@@ -20,7 +20,7 @@ return [
     'archive' => [
         'title' => 'Your data at :site',
         'heading' => 'Your personal data',
-        'intro' => 'This is what :site keeps about you, as it was on :when.',
+        'intro' => 'Here is personal data of yours that :site keeps, as it was on :when.',
         'files' => 'This page is the version to read. The «datos» folder holds the same in JSON files, a format other applications can open in case you want to take it elsewhere.',
         'keep_safe' => 'Keep these files somewhere safe and do not share them: they hold personal information.',
         'contents' => 'Contents',
@@ -53,7 +53,7 @@ return [
             ],
             'failed' => [
                 'subject' => 'We could not prepare the copy of your data from :site',
-                'body' => 'Something failed while preparing the copy of the personal data of your account at :site, and we do not hand over an incomplete copy. You can ask for it again right away from your account settings. If it fails again, tell the site administration.',
+                'body' => 'We could not finish the copy of the personal data of your account at :site, and we do not hand over an incomplete copy. It may be a passing failure, or your account may have too much data to prepare at once. You can ask for it again right away from your account settings. If it fails again, tell the site administration.',
             ],
             'not_you' => 'If it was not you, change your password as soon as possible and tell the site administration.',
             'not_asked' => 'If you did not ask for it, change your password as soon as possible and tell the site administration.',
@@ -150,8 +150,6 @@ return [
             ],
             'fields' => [
                 'title' => 'Title',
-                'body' => 'Text',
-                'url' => 'Link',
                 'notified_at' => 'Date',
                 'read_at' => 'Read on',
                 'enabled' => 'On',

@@ -63,20 +63,25 @@ final readonly class DataExports implements DataExportsInterface
             ])->id;
         });
 
+        // Before the work, in the queue too: whoever did not ask must read it before there is anything to
+        // download, not once the copy is ready
+        $this->notices->requested($userId);
+
         try {
             BuildDataExportJob::dispatch($exportId);
         } catch (Throwable $exception) {
-            // Not queued: it must not use up the day. A queue that runs jobs at once gets here too when
-            // the job fails, which has already marked the request as failed and told the person
-            if (PersonalDataExportModel::query()->whereKey($exportId)->where('status', DataExportStatus::Pending)->delete() > 0) {
+            // Not queued. A queue that runs jobs at once gets here too when the job fails, which has
+            // already marked the request as failed and told the person
+            if ($this->giveUp($exportId)) {
                 Log::error('A data export could not be queued.', ['user_id' => $userId, 'exception' => $exception::class]);
+                // The first mail promised a copy
+                $this->notices->failed($userId);
 
                 throw DataExportRefusedException::because(DataExportRefusal::Unavailable);
             }
         }
 
         Log::info('Data export requested.', ['user_id' => $userId, 'export_id' => $exportId]);
-        $this->notices->requested($userId);
     }
 
     public function nextRequestAt(string $userId): ?DateTimeImmutable
@@ -219,15 +224,21 @@ final readonly class DataExports implements DataExportsInterface
             ->get();
 
         foreach ($abandoned as $export) {
-            $given = PersonalDataExportModel::query()->whereKey($export->id)
-                ->where('status', DataExportStatus::Pending)
-                ->update(['status' => DataExportStatus::Failed, 'failed_sources' => '[]']);
-
-            if ($given > 0) {
+            if ($this->giveUp($export->id)) {
                 Log::warning('A data export was given up: its job never finished.', ['user_id' => $export->user_id, 'export_id' => $export->id]);
                 $this->notices->failed($export->user_id);
             }
         }
+    }
+
+    /**
+     * Failed with no source to blame, so it does not count for the day; false when it was not pending any more.
+     */
+    private function giveUp(string $exportId): bool
+    {
+        return PersonalDataExportModel::query()->whereKey($exportId)
+            ->where('status', DataExportStatus::Pending)
+            ->update(['status' => DataExportStatus::Failed, 'failed_sources' => '[]']) > 0;
     }
 
     /**

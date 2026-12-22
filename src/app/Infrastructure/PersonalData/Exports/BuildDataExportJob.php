@@ -156,7 +156,10 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
             $earlier = PersonalDataExportModel::query()->where('user_id', $user->id)->whereKeyNot($current->id)->get();
             PersonalDataExportModel::query()->whereKey($earlier->modelKeys())->delete();
             DB::afterCommit(static function () use ($earlier, $files): void {
-                $earlier->pluck('file')->filter()->each(static fn (string $file): bool => $files->delete($file));
+                // A loop, not each(): that one stops at the first file the disk refuses to delete
+                foreach ($earlier->pluck('file')->filter() as $file) {
+                    $files->delete($file);
+                }
             });
 
             return $expiresAt;

@@ -148,20 +148,30 @@ final readonly class AuthService implements AuthServiceInterface
 
     public function resetPassword(string $token, string $email, string $password): bool
     {
+        $userId = null;
         $status = Password::reset(
             [
                 'email' => $email,
                 'password' => $password,
                 'token' => $token,
             ],
-            static function (UserModel $user, string $password): void {
+            static function (UserModel $user, string $password) use (&$userId): void {
                 $user->update([
                     'password' => $password,
                 ]);
+                $userId = (string) $user->id;
             }
         );
 
-        return $status === Password::PASSWORD_RESET;
+        if ($status !== Password::PASSWORD_RESET) {
+            return false;
+        }
+
+        if ($userId !== null) {
+            Event::dispatch(new UserPasswordChanged($userId));
+        }
+
+        return true;
     }
 
     public function sendEmailVerificationNotification(string $userId): void

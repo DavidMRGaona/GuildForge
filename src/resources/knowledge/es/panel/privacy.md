@@ -65,7 +65,7 @@ Cualquier persona puede descargar una copia de sus datos desde los ajustes de su
 Cuando pasa, esta página lo dice arriba, con la fecha de la última petición que falló y las **fuentes de datos** que fallan, por ejemplo `game-tables.participants`: la primera parte es el módulo. Nunca dice de quién era la copia.
 
 - Si nombra una fuente, actualiza ese módulo o avisa a quien lo mantiene. Mientras falle, nadie puede descargar sus datos y tampoco se puede anonimizar ninguna cuenta.
-- Si no nombra ninguna, mira en **Sistema → Errores** y avisa a quien administra el servidor: puede faltar espacio en el disco o estar parada la cola de trabajos.
+- Si no nombra ninguna, mira en **Sistema → Errores** y avisa a quien administra el servidor: puede faltar espacio en el disco, estar parada la cola de trabajos o tener la cuenta tantos datos que la copia agote la memoria o el tiempo.
 
 El aviso desaparece cuando esas personas consiguen su copia, o a los 7 días.
 

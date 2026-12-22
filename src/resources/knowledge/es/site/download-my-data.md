@@ -1,14 +1,14 @@
 ---
 id: core.site.download-my-data
 title: Descargar una copia de tus datos
-summary: Pide una copia de todo lo que la web guarda sobre ti, qué trae el archivo, cuánto tiempo puedes descargarlo y qué hacer si algo falla.
+summary: Pide una copia de tus datos personales, qué trae el archivo, cuánto tiempo puedes descargarlo y qué hacer si algo falla.
 category: account
 audience: site
 order: 24
 keywords: [descargar mis datos, copia de mis datos, mis datos, datos personales, exportar, exportar mis datos, privacidad, protección de datos, rgpd, gdpr, derecho de acceso, portabilidad, zip, json]
 related: [core.account.complete-profile, core.site.two-factor]
 ---
-Puedes descargar una copia de todo lo que {{site_name}} guarda sobre ti: tu cuenta, tu perfil, tus mensajes, tus inscripciones y lo que guarde cada parte de la web. No tienes que pedírselo a nadie.
+Puedes descargar una copia de tus datos personales en {{site_name}}: tu cuenta, tu perfil, los mensajes que has escrito y los datos tuyos de otras partes de la web. No tienes que pedírselo a nadie.
 
 ## Pedir la copia
 
@@ -22,7 +22,7 @@ Preparar la copia puede llevar unos minutos. Te llegan dos correos: uno al pedir
 Puedes pedir una copia cada 24 horas. La tarjeta te dice a partir de cuándo puedes pedir otra.
 
 > [!WARNING]
-> Si te llega el correo «Se ha pedido una copia de tus datos» y no has sido tú, alguien ha entrado en tu cuenta. Cambia tu contraseña cuanto antes y avisa a la administración.
+> Si te llega el correo «Se ha pedido una copia de tus datos» y no has sido tú, alguien ha entrado en tu cuenta. Cambia tu contraseña cuanto antes y avisa a la administración. Al cambiarla se borran la copia lista y la que se esté preparando, así que nadie podrá descargarlas.
 
 > [!IMPORTANT]
 > Si la web te pide verificar tu email, no podrás pedir la copia hasta hacerlo.
@@ -31,7 +31,7 @@ Puedes pedir una copia cada 24 horas. La tarjeta te dice a partir de cuándo pue
 
 Pulsa el botón del correo o **Descargar la copia (ZIP)** en la tarjeta **Tus datos**. El enlace solo funciona si has iniciado sesión en la cuenta que la pidió: a cualquier otra persona no le sirve de nada.
 
-Puedes descargarla durante **7 días**. Después se borra del servidor y tendrás que pedir otra. Cuando una copia nueva está lista, la anterior se borra.
+Puedes descargarla durante **7 días**. Después se borra del servidor y tendrás que pedir otra. Cuando una copia nueva está lista, la anterior se borra. También se borran si cambias la contraseña: en ese caso puedes pedir otra al momento.
 
 ## Qué trae el archivo
 
@@ -51,7 +51,7 @@ Si alguna parte de la web está desactivada, sus datos no entran en la copia. La
 
 ## Si algo falla
 
-Si no se puede preparar la copia entera, no te damos una a medias: te llega un correo y puedes volver a pedirla en ese momento, sin esperar 24 horas. Si falla otra vez, avisa a la administración.
+Si no se puede preparar la copia entera, no te damos una a medias: te llega un correo y puedes volver a pedirla en ese momento, sin esperar 24 horas. Puede ser un fallo pasajero o que tu cuenta tenga demasiados datos para prepararlos de una vez. Si falla otra vez, avisa a la administración.
 
 Si la tarjeta dice que tu copia ya no está en el servidor, pide otra: tampoco tienes que esperar.
 

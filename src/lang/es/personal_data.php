@@ -20,7 +20,7 @@ return [
     'archive' => [
         'title' => 'Tus datos en :site',
         'heading' => 'Tus datos personales',
-        'intro' => 'Esto es lo que :site guarda sobre ti, tal como estaba el :when.',
+        'intro' => 'Aquí tienes datos personales tuyos que guarda :site, tal como estaban el :when.',
         'files' => 'Esta página es la versión para leer. La carpeta «datos» tiene lo mismo en archivos JSON, un formato que otras aplicaciones pueden abrir por si quieres llevártelo a otro sitio.',
         'keep_safe' => 'Guarda estos archivos en un lugar seguro y no los compartas: contienen información personal.',
         'contents' => 'Contenido',
@@ -53,7 +53,7 @@ return [
             ],
             'failed' => [
                 'subject' => 'No hemos podido preparar la copia de tus datos de :site',
-                'body' => 'Algo ha fallado al preparar la copia de los datos personales de tu cuenta de :site, y no te entregamos una copia incompleta. Puedes volver a pedirla ya desde los ajustes de tu cuenta. Si vuelve a fallar, avisa a la administración del sitio.',
+                'body' => 'No hemos podido terminar la copia de los datos personales de tu cuenta de :site, y no te entregamos una copia incompleta. Puede ser un fallo pasajero o que tu cuenta tenga demasiados datos para prepararlos de una vez. Puedes volver a pedirla ya desde los ajustes de tu cuenta. Si vuelve a fallar, avisa a la administración del sitio.',
             ],
             'not_you' => 'Si no has sido tú, cambia tu contraseña cuanto antes y avisa a la administración del sitio.',
             'not_asked' => 'Si no la pediste tú, cambia tu contraseña cuanto antes y avisa a la administración del sitio.',
@@ -150,8 +150,6 @@ return [
             ],
             'fields' => [
                 'title' => 'Título',
-                'body' => 'Texto',
-                'url' => 'Enlace',
                 'notified_at' => 'Fecha',
                 'read_at' => 'Leído el',
                 'enabled' => 'Activado',

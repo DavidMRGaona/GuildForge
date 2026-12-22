@@ -7,12 +7,15 @@ namespace App\Infrastructure\PersonalData\Exports;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\Events\UserDeactivated;
+use App\Domain\Events\UserPasswordChanged;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * The copies of an account's data go when the account is deactivated, on its own or by the
  * administration, or anonymized (core#1058): nobody could download them any more.
+ * Also when its password changes: the mail about a copy tells whoever did not ask to change it, and that
+ * must take the copy, ready or being prepared, from somebody who still has a session open.
  * A failure never stops what else happens to the account: it is logged, and the hourly cleaning takes
  * the copies of accounts no longer active.
  */
@@ -22,7 +25,7 @@ final readonly class ForgetAccountDataExports
         private DataExportsInterface $exports,
     ) {}
 
-    public function handle(UserDeactivated|UserAnonymized $event): void
+    public function handle(UserDeactivated|UserAnonymized|UserPasswordChanged $event): void
     {
         try {
             $this->exports->forget($event->userId);

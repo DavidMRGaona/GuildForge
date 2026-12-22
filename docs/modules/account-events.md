@@ -25,6 +25,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 | `UserDeactivated` | `userId` | An account is deactivated (soft deleted), from wherever. A permanent deletion does not dispatch it. |
 | `UserRestored` | `userId` | A deactivated account is restored. Roles dropped because they filled up meanwhile come afterwards as a `UserRolesChanged`. |
 | `UserProfileUpdated` | `userId` | Already existing. Now also when the panel's user form changes `name`, `display_name`, `email` or `avatar_public_id`; saving only roles, a password or nothing does not dispatch it. |
+| `UserPasswordChanged` | `userId` | The account has a new password: changed by its owner in the profile, set with the link of a forgotten one or by the administration in the panel's user form (these two since core#1058). |
 
 Role lists are role **names**, sorted, and are the roles stored for the account, inactive ones included (the same view as the role history). An inactive role (one that requires the association member role) still counts. Permission lists are permission keys, sorted.
 

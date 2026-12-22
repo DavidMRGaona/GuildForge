@@ -72,4 +72,19 @@ final class SiteNotificationsPersonalDataSourceTest extends TestCase
 
         $this->assertSame([__('mail.preferences.categories.messages.label') => 'No'], array_last($records)?->fields);
     }
+
+    /** The body may quote what somebody else wrote (a reply in the forum) */
+    public function test_the_text_of_a_notice_is_never_handed_over(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+        DB::table('site_notifications')->update(['body' => 'Palabras de otra persona', 'read_at' => now()]);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertStringNotContainsString('Palabras de otra persona', (string) json_encode([$export->data, $export->records], JSON_UNESCAPED_UNICODE));
+        $this->assertArrayNotHasKey('body', $export->data['notices'][0]);
+        $this->assertCount(3, $export->records[0]->fields, 'Title, date and whether it was read.');
+    }
 }
