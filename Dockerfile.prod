@@ -224,10 +224,14 @@ COPY --chmod=0644 docker/prod/logrotate.conf /etc/logrotate.guildforge.conf
 # output instead. Fail the build if FPM still logs accesses
 RUN install -o www-data -g www-data -m 0640 /dev/null /var/log/php_errors.log \
     && php-fpm -tt 2>&1 | grep -q 'access.log = /dev/null'
+# logrotate exits 0 on a directive it does not know and drops the line: read what it says
+RUN logrotate -d /etc/logrotate.guildforge.conf > /tmp/logrotate-check 2>&1 \
+    && if grep -E 'unknown option|^error' /tmp/logrotate-check; then exit 1; fi \
+    && rm /tmp/logrotate-check
 # An artisan command run as root leaves caches the app cannot rewrite (compiled views,
 # config cache): fail the build if the entrypoint calls php artisan outside artisan()
 RUN chmod +x /entrypoint.sh \
-    && if grep -n 'php artisan' /entrypoint.sh | grep -v 'su-exec www-data php artisan'; then \
+    && if grep -nE 'php( -d [^ ]+)? artisan' /entrypoint.sh | grep -v 'su-exec www-data php -d error_log= artisan'; then \
         echo "entrypoint.sh: run artisan commands through artisan(), as www-data" >&2; exit 1; \
     fi
 
