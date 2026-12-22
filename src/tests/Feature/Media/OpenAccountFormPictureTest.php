@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
@@ -111,6 +112,26 @@ final class OpenAccountFormPictureTest extends TestCase
         $this->changesTo(self::NEW, $user);
         $page->fillForm(['display_name' => 'Ana'])->call('save')->assertHasNoFormErrors();
         $this->assertPicture(self::NEW, $user);
+    }
+
+    public function test_taking_it_away_leaves_none_whatever_the_account_got_meanwhile(): void
+    {
+        $user = $this->accountWith(self::OLD);
+        $page = $this->open($user);
+        $this->changesTo(self::NEW, $user);
+
+        $page->fillForm(['avatar_public_id' => []])->call('save')->assertHasNoFormErrors();
+
+        $this->assertPicture(null, $user);
+    }
+
+    public function test_the_browser_cannot_say_which_picture_the_form_showed(): void
+    {
+        $page = $this->open($this->accountWith(self::OLD));
+
+        $this->expectException(CannotUpdateLockedPropertyException::class);
+
+        $page->set('shownPicture', self::NEW);
     }
 
     public function test_taking_it_away_survives_a_refused_save(): void
