@@ -15,8 +15,8 @@ use Filament\Support\Facades\FilamentColor;
  * and 500 on the dark one, which suit a mid colour: with a dark one the active tab stayed at 3.6:1 and the
  * ring of a field at 2:1. The shades that already read are left alone.
  *
- * Filled buttons keep the palette as it is, because their pairs of background and label were chosen with it
- * (ReadableButtonComponent).
+ * What is filled with the colour keeps the palette as it is: the shade of a button was chosen with its label
+ * (ReadableButtonComponent), and that of a toggle, with its white knob.
  */
 final class ReadablePrimaryShades
 {
@@ -24,6 +24,8 @@ final class ReadablePrimaryShades
 
     /** The lightest thing text lies on: the current page of a paginator, white at 5 % twice over the surface. */
     private const string DARK_MARKED_SURFACE = '#3E3C3A';
+
+    private const string FILLED = ':root :is(.fi-btn:not(.fi-outlined),.fi-toggle).fi-color-primary';
 
     public static function style(): string
     {
@@ -46,7 +48,7 @@ final class ReadablePrimaryShades
         return $kept === [] ? '' : '<style>'
             .self::rule(':root:not(.dark)', '--primary-', $light)
             .self::rule(':root.dark', '--primary-', $dark)
-            .self::rule(':root .fi-btn.fi-color-primary:not(.fi-outlined)', '--color-', $kept)
+            .self::rule(self::FILLED, '--color-', $kept)
             .'</style>';
     }
 

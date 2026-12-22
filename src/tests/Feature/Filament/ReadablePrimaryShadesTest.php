@@ -10,6 +10,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Support\Colors\Color;
 use Filament\Support\Colors\ColorManager;
 use Filament\Support\Facades\FilamentColor;
+use Filament\Support\View\Components\ToggleComponent;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use Tests\TestCase;
@@ -50,12 +51,25 @@ final class ReadablePrimaryShadesTest extends TestCase
         }
     }
 
-    public function test_filled_buttons_keep_the_palette_their_labels_were_chosen_with(): void
+    public function test_filled_buttons_and_toggles_keep_the_palette(): void
     {
         $palette = $this->useColour('#475569');
         $style = ReadablePrimaryShades::style();
 
-        $this->assertStringContainsString(":root .fi-btn.fi-color-primary:not(.fi-outlined){--color-400:{$palette[400]};--color-500:{$palette[500]};}", $style);
+        $this->assertStringContainsString(":root :is(.fi-btn:not(.fi-outlined),.fi-toggle).fi-color-primary{--color-400:{$palette[400]};--color-500:{$palette[500]};}", $style);
+    }
+
+    /**
+     * The shade of a toggle is one the moved ones would make too light for its knob: only the original does.
+     */
+    public function test_the_knob_of_a_toggle_would_be_lost_on_a_moved_shade(): void
+    {
+        $palette = $this->useColour('#475569');
+        $track = (new ToggleComponent)->getColorMap($palette)['dark:bg'] ?? null;
+
+        $this->assertSame(400, $track);
+        $this->assertContrast(3.0, new HexColor(Color::convertToHex($palette[400])), ['#FFFFFF'], 'the track kept');
+        $this->assertLessThan(3.0, $this->shade(':root.dark', 400, $palette)->contrastRatio(new HexColor('#FFFFFF')));
     }
 
     public function test_the_default_colour_only_changes_its_light_links(): void
@@ -63,7 +77,7 @@ final class ReadablePrimaryShadesTest extends TestCase
         $palette = $this->useColour('#D97706');
         $style = ReadablePrimaryShades::style();
 
-        $this->assertSame(1, preg_match('/^<style>:root:not\(\.dark\)\{--primary-600:#[0-9A-F]{6};\}:root \.fi-btn\.fi-color-primary:not\(\.fi-outlined\)\{--color-600:([^;]+);\}<\/style>$/', $style, $matches), $style);
+        $this->assertSame(1, preg_match('/^<style>:root:not\(\.dark\)\{--primary-600:#[0-9A-F]{6};\}:root :is\(\.fi-btn:not\(\.fi-outlined\),\.fi-toggle\)\.fi-color-primary\{--color-600:([^;]+);\}<\/style>$/', $style, $matches), $style);
         $this->assertSame($palette[600], $matches[1]);
     }
 
