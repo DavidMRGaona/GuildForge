@@ -30,6 +30,7 @@ trait LetsGoOfUnsavedPictures
             // The page of a refused field stays open; after any other error the browser keeps what it had
             if ($pictures->letGoOfUnsaved() && $exception instanceof ValidationException) {
                 $this->showSavedPicture();
+                $this->askToChooseItAgain();
             }
 
             throw $exception;
@@ -37,29 +38,53 @@ trait LetsGoOfUnsavedPictures
 
         if ($pictures->letGoOfUnsaved()) {
             $this->showSavedPicture();
+            $this->askToChooseItAgain();
         }
     }
 
     /**
-     * The form of a refused save stays open and already names the file that goes: saved again, the account
-     * would be left with a picture that does not exist.
+     * The form stays open after saving, and may name a file that is gone: the one a refused save had stored,
+     * or one the account replaced since. Saved again, the account would be left with a picture that does not
+     * exist.
      */
     private function showSavedPicture(): void
     {
-        $account = $this->record instanceof UserModel
+        $saved = $this->savedAccount()?->avatar_public_id;
+
+        // Filling the field asks the store whether the file exists
+        if ($this->pictureInForm() !== $saved) {
+            $this->form->fillPartially(['avatar_public_id' => $saved], ['avatar_public_id']);
+        }
+
+        $this->callHook('afterFill');
+    }
+
+    private function pictureInForm(): ?string
+    {
+        $picture = array_first((array) ($this->data['avatar_public_id'] ?? null));
+
+        return is_string($picture) ? $picture : null;
+    }
+
+    private function askToChooseItAgain(): void
+    {
+        // The refusal of an anonymized account already says that nothing can be saved
+        if ($this->savedAccount()?->anonymized_at !== null) {
+            return;
+        }
+
+        Notification::make()
+            ->title(__('filament.users.notifications.pictureNotSaved'))
+            ->body(__('filament.users.notifications.pictureNotSavedBody'))
+            ->warning()
+            ->persistent()
+            ->send();
+    }
+
+    private function savedAccount(): ?UserModel
+    {
+        return $this->record instanceof UserModel
             ? UserModel::withTrashed()->whereKey($this->record->getKey())->first()
             : null;
-
-        $this->form->fillPartially(['avatar_public_id' => $account?->avatar_public_id], ['avatar_public_id']);
-
-        // The refusal of an anonymized account already says that nothing can be saved
-        if ($account?->anonymized_at === null) {
-            Notification::make()
-                ->title(__('filament.users.notifications.pictureNotSaved'))
-                ->body(__('filament.users.notifications.pictureNotSavedBody'))
-                ->warning()
-                ->persistent()
-                ->send();
-        }
     }
 }

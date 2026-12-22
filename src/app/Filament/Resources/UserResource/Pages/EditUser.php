@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Livewire\Attributes\Locked;
 
 class EditUser extends EditRecord
 {
@@ -52,6 +53,13 @@ class EditUser extends EditRecord
      */
     private const array PROFILE_FIELDS = ['name', 'display_name', 'avatar_public_id'];
 
+    /**
+     * The picture the form showed when it was filled, null for none or one that was not found. The browser
+     * cannot change it.
+     */
+    #[Locked]
+    public ?string $shownPicture = null;
+
     /** Whether the save being handled asked for a new address: the field then shows the current one again */
     private bool $emailChangeRequested = false;
 
@@ -66,6 +74,27 @@ class EditUser extends EditRecord
 
         // Every role the account holds, inactive ones included
         $data['roles'] = $user->roles()->pluck('roles.name')->all();
+
+        return $data;
+    }
+
+    protected function afterFill(): void
+    {
+        $this->shownPicture = $this->pictureInForm();
+    }
+
+    /**
+     * The form sends the picture it was filled with, touched or not. Untouched, it is no change: the account
+     * may have got another one since, and writing it back would delete that one (core#1139).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        if (($data['avatar_public_id'] ?? null) === $this->shownPicture) {
+            unset($data['avatar_public_id']);
+        }
 
         return $data;
     }
@@ -203,6 +232,8 @@ class EditUser extends EditRecord
         if ($this->emailChangeRequested) {
             $this->refreshFormData(['email']);
         }
+
+        $this->showSavedPicture();
     }
 
     /**
