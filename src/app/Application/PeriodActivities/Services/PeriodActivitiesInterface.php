@@ -15,7 +15,8 @@ use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
  * contract, repeats an id, answers something outside the period, shares its type with another or
  * whose accounts cannot be checked is Failed, without touching the others. A module that is enabled
  * but did not load counts as failed too, never as one without activities. People are checked too:
- * an anonymized or deleted account loses its id and counts as unidentified, a bot is nobody, and a
+ * an account that was anonymized, or deleted while its source still counts it, loses its id and
+ * counts as unidentified, a bot is nobody, and a
  * deactivated account keeps its id.
  *
  * Only totals may be shown or stored from what it gives, NEVER account ids: volunteers include

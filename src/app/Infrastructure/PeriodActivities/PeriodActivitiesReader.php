@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\PeriodActivities;
 
+use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PeriodActivities\Contracts\PeriodActivitySourceInterface;
 use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
@@ -13,6 +14,8 @@ use App\Application\PeriodActivities\DTOs\PeriodActivitySourceRegistrationDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivitySourceResultDTO;
 use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
 use App\Application\PeriodActivities\Services\PeriodActivitySourceRegistryInterface;
+use App\Domain\PeriodActivities\Exceptions\InvalidPeriodActivityException;
+use App\Domain\PeriodActivities\PeriodActivityRule;
 use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
 use App\Domain\PeriodActivities\ValueObjects\PeriodActivitySourceType;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -24,7 +27,7 @@ use Throwable;
  * Asks every period activity source and checks what it answers (core#1021), failing closed per
  * source. Sources are built per call, so none keeps one request's state. Nothing a module says is
  * trusted: a list with one broken activity is refused whole, since a figure that silently misses
- * something reads as exact.
+ * something reads as exact; the warning names the activity at fault and the rule it breaks.
  *
  * Accounts are read again for every source: one that was anonymized or deleted took part all the
  * same, so it moves to the unidentified people instead of leaving the figure; a bot (core#863) was
@@ -62,8 +65,8 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
             $unavailable[$module] = true;
         }
 
-        $broken = $this->brokenModules();
-        foreach ($broken ?? [] as $module) {
+        $notRunning = $this->modulesNotRunning();
+        foreach ($notRunning->broken ?? [] as $module) {
             $this->warnAboutModule($module, 'module_not_loaded');
             $unavailable[$module] = true;
         }
@@ -89,18 +92,14 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
             $results[] = $this->resultOf($type, $sources, $period);
         }
 
-        return new PeriodActivitiesResultDTO($results, array_keys($unavailable), modulesUnreadable: $broken === null);
+        return new PeriodActivitiesResultDTO($results, array_keys($unavailable), ! $notRunning instanceof ModulesNotRunningDTO, $notRunning->inactive ?? []);
     }
 
-    /**
-     * Modules that should be running and are not, or null (warned) when that cannot be known.
-     *
-     * @return list<string>|null
-     */
-    private function brokenModules(): ?array
+    /** Null (warned) when it cannot be known */
+    private function modulesNotRunning(): ?ModulesNotRunningDTO
     {
         try {
-            return $this->modules->read()->broken;
+            return $this->modules->read();
         } catch (Throwable $exception) {
             $this->warnings->warn('modules_unreadable', self::WARNING_MESSAGE, ['reason' => 'modules_unreadable', 'exception' => $exception::class]);
 
@@ -196,8 +195,11 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
     {
         try {
             $activities = $source->activities($period);
+        } catch (InvalidPeriodActivityException $exception) {
+            $this->warn($registration, $exception->rule instanceof PeriodActivityRule ? 'broke_contract' : 'threw', $exception, $exception->activityId);
+
+            return null;
         } catch (Throwable $exception) {
-            // A source that builds a broken DTO throws as well
             $this->warn($registration, 'threw', $exception);
 
             return null;
@@ -205,7 +207,8 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
 
         $problem = $this->problemOf($activities, $period);
         if ($problem !== null) {
-            $this->warn($registration, $problem);
+            [$reason, $activityId] = $problem;
+            $this->warn($registration, $reason, activityId: $activityId);
 
             return null;
         }
@@ -220,27 +223,29 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
     }
 
     /**
-     * Why the answer is refused, or null when it is right. Read as mixed: a module may answer
-     * anything, whatever its PHPDoc says.
+     * Why the answer is refused and the activity at fault, or null when it is right. Read as mixed:
+     * a module may answer anything, whatever its PHPDoc says.
+     *
+     * @return array{string, ?string}|null
      */
-    private function problemOf(mixed $activities, ActivityPeriod $period): ?string
+    private function problemOf(mixed $activities, ActivityPeriod $period): ?array
     {
         if (! is_array($activities) || ! array_is_list($activities)) {
-            return 'broke_contract';
+            return ['broke_contract', null];
         }
 
         $seen = [];
         foreach ($activities as $activity) {
             if (! $activity instanceof PeriodActivityDTO) {
-                return 'broke_contract';
+                return ['broke_contract', null];
             }
 
             if (isset($seen[$activity->id])) {
-                return 'repeated_id';
+                return ['repeated_id', $activity->id];
             }
 
             if (! $period->contains($activity->startsAt)) {
-                return 'outside_period';
+                return ['outside_period', $activity->id];
             }
 
             $seen[$activity->id] = true;
@@ -289,7 +294,7 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
             if (isset($accounts['known'][$userId])) {
                 $userIds[] = $userId;
             } elseif (! isset($accounts['bots'][$userId])) {
-                // Anonymized, or deleted for good: somebody took part, and nobody can tell who any more
+                // Anonymized, or deleted for good while its source still counts it: somebody took part, and nobody can tell who any more
                 $unidentified++;
             }
         }
@@ -328,18 +333,26 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
         $this->warnings->warn($module.'|'.$reason, self::WARNING_MESSAGE, ['module' => $module, 'reason' => $reason]);
     }
 
-    private function warn(PeriodActivitySourceRegistrationDTO $registration, string $reason, ?Throwable $exception = null): void
+    /**
+     * Told once a day per source, reason, rule and activity, so once a broken row is mended the next
+     * one is told too. An exception goes by its class only: a message may carry what a person entered.
+     */
+    private function warn(PeriodActivitySourceRegistrationDTO $registration, string $reason, ?Throwable $exception = null, ?string $activityId = null): void
     {
+        $located = $exception instanceof InvalidPeriodActivityException ? $exception : null;
+        $rule = $located?->rule?->value;
+
         $this->warnings->warn(
-            $registration->class.'|'.$reason,
+            implode('|', [$registration->class, $reason, $rule, $activityId]),
             self::WARNING_MESSAGE,
             array_filter([
                 'source' => $registration->class,
                 'module' => $this->owner($registration),
                 'reason' => $reason,
-                // Its class only: a message may carry what a person entered
-                'exception' => $exception instanceof Throwable ? $exception::class : null,
-            ]),
+                'activity' => $activityId,
+                'rule' => $rule,
+                'exception' => $located->causedBy ?? ($exception instanceof Throwable ? $exception::class : null),
+            ], static fn (?string $value): bool => $value !== null),
         );
     }
 }

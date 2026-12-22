@@ -34,6 +34,9 @@ final class FakePeriodActivities implements PeriodActivitiesInterface
 
     private bool $modulesUnreadable = false;
 
+    /** @var array<string, true> */
+    private array $inactive = [];
+
     /**
      * @param  list<PeriodActivityDTO>  $activities
      */
@@ -59,6 +62,14 @@ final class FakePeriodActivities implements PeriodActivitiesInterface
         return $this;
     }
 
+    /** An installed module that is disabled or incompatible: its types are missing */
+    public function inactive(string $module): self
+    {
+        $this->inactive[$module] = true;
+
+        return $this;
+    }
+
     /** Which modules should be running cannot be read: no type is missing */
     public function modulesUnreadable(): self
     {
@@ -72,6 +83,7 @@ final class FakePeriodActivities implements PeriodActivitiesInterface
         $this->asked[] = $period;
         ksort($this->sources);
         ksort($this->unavailable);
+        ksort($this->inactive);
         $results = [];
 
         foreach ($this->sources as $type => ['label' => $label, 'activities' => $activities]) {
@@ -83,6 +95,6 @@ final class FakePeriodActivities implements PeriodActivitiesInterface
                 )));
         }
 
-        return new PeriodActivitiesResultDTO($results, array_keys($this->unavailable), $this->modulesUnreadable);
+        return new PeriodActivitiesResultDTO($results, array_keys($this->unavailable), $this->modulesUnreadable, array_keys($this->inactive));
     }
 }

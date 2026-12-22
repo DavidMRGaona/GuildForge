@@ -48,18 +48,31 @@ final readonly class EventPeriodActivitySource implements PeriodActivitySourceIn
             ->orderedByStart()
             ->get(['id', 'title', 'start_date', 'end_date', 'location', 'member_price', 'non_member_price']);
 
-        return array_values($events->map(static fn (EventModel $event): PeriodActivityDTO => new PeriodActivityDTO(
+        return array_values($events->map(static fn (EventModel $event): PeriodActivityDTO => PeriodActivityDTO::locate(
+            (string) $event->id,
+            static fn (): PeriodActivityDTO => self::activity($event),
+        ))->all());
+    }
+
+    private static function activity(EventModel $event): PeriodActivityDTO
+    {
+        $startsAt = $event->start_date->toDateTimeImmutable();
+        $endsAt = $event->end_date->toDateTimeImmutable();
+
+        return new PeriodActivityDTO(
             id: (string) $event->id,
             kind: PeriodActivityKind::Event,
             title: $event->title,
-            startsAt: $event->start_date->toDateTimeImmutable(),
-            endsAt: $event->end_date->toDateTimeImmutable(),
+            startsAt: $startsAt,
+            // Stored without an offset, 02:30 to 02:15 of the hour lived twice in October reads
+            // backwards: its end is not known, and it never costs the other events
+            endsAt: $endsAt < $startsAt ? null : $endsAt,
             attendance: ActivityAttendanceDTO::unknown(),
             volunteers: null,
             place: $event->location,
             price: self::price($event->member_price, $event->non_member_price),
             access: PeriodActivityAccess::Open,
-        ))->all());
+        );
     }
 
     /**

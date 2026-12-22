@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Modules;
 
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
+use App\Application\PeriodActivities\DTOs\PeriodActivitiesResultDTO;
 use App\Application\PeriodActivities\Enums\PeriodActivitiesOutcome;
 use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
 use App\Application\PeriodActivities\Services\PeriodActivitySourceRegistryInterface;
@@ -118,13 +119,19 @@ final class ModuleLoaderPeriodActivitySourcesTest extends TestCase
         ModuleModel::query()->where('name', self::MODULE)->update(['status' => ModuleStatus::Disabled]);
 
         $this->assertSame(PeriodActivitiesOutcome::Missing, $this->outcome());
+        $this->assertSame([self::MODULE], $this->answer()->inactiveModules);
     }
 
     private function outcome(): PeriodActivitiesOutcome
     {
-        $year = new ActivityPeriod(new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2027-01-01'));
+        return $this->answer()->outcomeOf(self::TYPE);
+    }
 
-        return $this->app->make(PeriodActivitiesInterface::class)->activities($year)->outcomeOf(self::TYPE);
+    private function answer(): PeriodActivitiesResultDTO
+    {
+        return $this->app->make(PeriodActivitiesInterface::class)->activities(
+            new ActivityPeriod(new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2027-01-01')),
+        );
     }
 
     private function module(): Module

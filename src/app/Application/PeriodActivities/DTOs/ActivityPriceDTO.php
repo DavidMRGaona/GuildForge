@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\PeriodActivities\DTOs;
 
-use InvalidArgumentException;
+use App\Domain\PeriodActivities\Exceptions\InvalidPeriodActivityException;
+use App\Domain\PeriodActivities\PeriodActivityRule;
 
 /**
  * What an activity cost members of the association and everybody else, in cents (core#1021). 0 is
@@ -14,18 +15,18 @@ use InvalidArgumentException;
 final readonly class ActivityPriceDTO
 {
     /**
-     * @throws InvalidArgumentException when a price is negative or neither is known
+     * @throws InvalidPeriodActivityException when a price is negative or neither is known
      */
     public function __construct(
         public ?int $memberCents,
         public ?int $nonMemberCents,
     ) {
         if ($memberCents === null && $nonMemberCents === null) {
-            throw new InvalidArgumentException('An activity without any known price has no price.');
+            throw InvalidPeriodActivityException::breaking(PeriodActivityRule::NoKnownPrice);
         }
 
         if (($memberCents ?? 0) < 0 || ($nonMemberCents ?? 0) < 0) {
-            throw new InvalidArgumentException('An activity price is never negative.');
+            throw InvalidPeriodActivityException::breaking(PeriodActivityRule::NegativePrice);
         }
     }
 

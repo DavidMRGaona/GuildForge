@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Application\PeriodActivities\DTOs;
 
 use App\Domain\Activity\ActivityIdentifierRule;
+use App\Domain\PeriodActivities\Exceptions\InvalidPeriodActivityException;
 use App\Domain\PeriodActivities\PeriodActivityAccess;
 use App\Domain\PeriodActivities\PeriodActivityKind;
+use App\Domain\PeriodActivities\PeriodActivityRule;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use InvalidArgumentException;
+use Throwable;
 
 /**
  * One activity the association held (core#1021): what it was, when and where, and how many people
@@ -28,7 +31,8 @@ final readonly class PeriodActivityDTO
 
     public DateTimeImmutable $startsAt;
 
-    public DateTimeImmutable $endsAt;
+    /** Null when it cannot be told, never the start instead */
+    public ?DateTimeImmutable $endsAt;
 
     public ?string $place;
 
@@ -41,14 +45,14 @@ final readonly class PeriodActivityDTO
      *                                              when the source does not know, never an empty one
      * @param  string|null  $eventId  UUID of an event
      *
-     * @throws InvalidArgumentException when it breaks the contract
+     * @throws InvalidPeriodActivityException when it breaks the contract; locate() adds which one it is
      */
     public function __construct(
         string $id,
         public PeriodActivityKind $kind,
         string $title,
         DateTimeImmutable $startsAt,
-        DateTimeImmutable $endsAt,
+        ?DateTimeImmutable $endsAt,
         public ActivityAttendanceDTO $attendance,
         public ?ActivityPeopleDTO $volunteers,
         ?string $place = null,
@@ -58,33 +62,51 @@ final readonly class PeriodActivityDTO
         public ?ActivityPriceDTO $price = null,
         public ?PeriodActivityAccess $access = null,
     ) {
-        $this->id = ActivityIdentifierRule::stableId($id) ?? throw new InvalidArgumentException('An activity needs a stable id.');
+        $this->id = ActivityIdentifierRule::stableId($id) ?? throw InvalidPeriodActivityException::breaking(PeriodActivityRule::UnstableId);
         $this->title = trim($title);
         $place = trim((string) $place);
         $this->place = $place === '' ? null : $place;
 
         if ($this->title === '') {
-            throw new InvalidArgumentException('An activity needs a title.');
+            throw InvalidPeriodActivityException::breaking(PeriodActivityRule::BlankTitle);
         }
 
-        if ($endsAt < $startsAt) {
-            throw new InvalidArgumentException('An activity cannot end before it starts.');
+        if ($endsAt instanceof DateTimeImmutable && $endsAt < $startsAt) {
+            throw InvalidPeriodActivityException::breaking(PeriodActivityRule::EndsBeforeStart);
         }
 
         $storageZone = new DateTimeZone(date_default_timezone_get());
         $this->startsAt = $startsAt->setTimezone($storageZone);
-        $this->endsAt = $endsAt->setTimezone($storageZone);
+        $this->endsAt = $endsAt?->setTimezone($storageZone);
 
         if ($eventId !== null) {
             if ($kind === PeriodActivityKind::Event) {
-                throw new InvalidArgumentException('An event does not belong to another event.');
+                throw InvalidPeriodActivityException::breaking(PeriodActivityRule::EventInsideEvent);
             }
 
             // Accounts and events share the same id: a UUID in lower case
-            $eventId = ActivityIdentifierRule::userId($eventId) ?? throw new InvalidArgumentException('An activity belongs to an event by its UUID.');
+            $eventId = ActivityIdentifierRule::userId($eventId) ?? throw InvalidPeriodActivityException::breaking(PeriodActivityRule::InvalidEventId);
         }
 
         $this->eventId = $eventId;
+    }
+
+    /**
+     * Builds an activity and, when anything fails on the way (a rule of this contract, a relation
+     * that is not there), says which one it was. A price or its people are built before it and do not
+     * know: a source wraps the whole building of each row.
+     *
+     * @param  Closure(): self  $build
+     *
+     * @throws InvalidPeriodActivityException
+     */
+    public static function locate(string $id, Closure $build): self
+    {
+        try {
+            return $build();
+        } catch (Throwable $exception) {
+            throw InvalidPeriodActivityException::in($id, $exception);
+        }
     }
 
     /** The same activity with its people counted again */

@@ -18,8 +18,10 @@ use App\Application\PeriodActivities\DTOs\PeriodActivitySourceResultDTO;
 use App\Application\PeriodActivities\Enums\PeriodActivitiesOutcome;
 use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
 use App\Domain\PeriodActivities\AttendanceBasis;
+use App\Domain\PeriodActivities\Exceptions\InvalidPeriodActivityException;
 use App\Domain\PeriodActivities\PeriodActivityAccess;
 use App\Domain\PeriodActivities\PeriodActivityKind;
+use App\Domain\PeriodActivities\PeriodActivityRule;
 use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
 use App\Infrastructure\PeriodActivities\PeriodActivitiesReader;
 use App\Infrastructure\PeriodActivities\PeriodActivitySourceRegistry;
@@ -149,7 +151,7 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->register('tournaments', new FakePeriodActivitySource('tournaments.tournament', array_map($this->activity(...), $ids)));
 
         $this->assertSame(PeriodActivitiesOutcome::Failed, $this->read()->outcomeOf('tournaments.tournament'));
-        $this->assertWarned('repeated_id');
+        $this->assertWarned('repeated_id', ['activity' => strtolower($ids[0])]);
     }
 
     public function test_the_same_id_in_two_sources_is_two_activities(): void
@@ -167,7 +169,7 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->registerAnswering('tournaments', 'tournaments.tournament', [$late]);
 
         $this->assertSame(PeriodActivitiesOutcome::Failed, $this->read()->outcomeOf('tournaments.tournament'));
-        $this->assertWarned('outside_period');
+        $this->assertWarned('outside_period', ['activity' => 't-1']);
     }
 
     /**
@@ -295,7 +297,19 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->assertSame(PeriodActivitiesOutcome::Failed, $result->outcomeOf('game-tables.table'));
         $this->assertSame(PeriodActivitiesOutcome::Read, $result->outcomeOf('tournaments.tournament'));
         $this->assertSame(PeriodActivitiesOutcome::Missing, $result->outcomeOf('venue-bookings.workshop'));
+        $this->assertSame(['venue-bookings'], $result->inactiveModules);
         $this->assertWarned('module_not_loaded', ['module' => 'game-tables']);
+    }
+
+    /** Turned off or refused, not failing: the answer is whole for what runs, and says what does not */
+    public function test_inactive_modules_are_named_without_making_the_answer_incomplete(): void
+    {
+        $this->modulesNotRunning = static fn (): ModulesNotRunningDTO => new ModulesNotRunningDTO(['tournaments', 'venue-bookings'], []);
+
+        $result = $this->read();
+
+        $this->assertSame(['tournaments', 'venue-bookings'], $result->inactiveModules);
+        $this->assertTrue($result->isComplete());
     }
 
     /** Its hook is read before the module boots, so one that broke later may still answer */
@@ -433,6 +447,114 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->assertWarned('accounts_unreadable');
     }
 
+    public function test_an_activity_that_breaks_a_rule_is_named_with_the_rule(): void
+    {
+        $this->log = Log::spy();
+        $this->registerBuilding(static fn (): PeriodActivityDTO => PeriodActivityDTO::locate('t-7', static fn (): PeriodActivityDTO => throw InvalidPeriodActivityException::breaking(PeriodActivityRule::NegativePrice)));
+
+        $this->assertSame(PeriodActivitiesOutcome::Failed, $this->read()->outcomeOf('tournaments.tournament'));
+        $this->assertWarned('broke_contract', ['activity' => 't-7', 'rule' => 'negative_price', 'exception' => InvalidPeriodActivityException::class]);
+    }
+
+    public function test_an_activity_that_cannot_be_built_is_named_with_what_failed(): void
+    {
+        $this->log = Log::spy();
+        $this->registerBuilding(static fn (): PeriodActivityDTO => PeriodActivityDTO::locate('t-7', static fn (): PeriodActivityDTO => throw new RuntimeException('ana@example.test')));
+
+        $this->read();
+
+        $this->assertWarned('threw', ['activity' => 't-7', 'exception' => RuntimeException::class]);
+    }
+
+    /** Once the first row is mended, the next one is told the same day */
+    public function test_each_broken_activity_is_warned_on_its_own(): void
+    {
+        $this->log = Log::spy();
+        $broken = 't-1';
+        $this->registerBuilding(static function () use (&$broken): PeriodActivityDTO {
+            return PeriodActivityDTO::locate($broken, static fn (): PeriodActivityDTO => throw InvalidPeriodActivityException::breaking(PeriodActivityRule::BlankTitle));
+        });
+
+        $this->read();
+        $this->read();
+        $broken = 't-2';
+        $this->read();
+
+        $this->log->shouldHaveReceived('warning')->twice();
+        $this->assertWarned('broke_contract', ['activity' => 't-1']);
+        $this->assertWarned('broke_contract', ['activity' => 't-2']);
+    }
+
+    public function test_a_source_whose_label_throws_fails_named_by_its_type(): void
+    {
+        $this->log = Log::spy();
+        $this->register('game-tables', new class('game-tables.table') extends FakePeriodActivitySource
+        {
+            public function label(): string
+            {
+                throw new RuntimeException('ana@example.test');
+            }
+        });
+        $this->register('tournaments', new FakePeriodActivitySource('tournaments.tournament'));
+
+        $result = $this->read();
+
+        $this->assertSame('game-tables.table', $result->find('game-tables.table')?->label);
+        $this->assertSame(PeriodActivitiesOutcome::Failed, $result->outcomeOf('game-tables.table'));
+        $this->assertSame(PeriodActivitiesOutcome::Read, $result->outcomeOf('tournaments.tournament'));
+        $this->assertWarned('no_label', ['exception' => RuntimeException::class]);
+    }
+
+    public function test_a_source_whose_type_throws_leaves_its_module_unavailable(): void
+    {
+        $this->log = Log::spy();
+        $this->register('game-tables', new class extends FakePeriodActivitySource
+        {
+            public function type(): string
+            {
+                throw new RuntimeException('ana@example.test');
+            }
+        });
+        $this->register('tournaments', new FakePeriodActivitySource('tournaments.tournament'));
+
+        $result = $this->read();
+
+        $this->assertSame(['game-tables'], $result->unavailableModules);
+        $this->assertSame(PeriodActivitiesOutcome::Read, $result->outcomeOf('tournaments.tournament'));
+        $this->assertWarned('unbuildable', ['module' => 'game-tables', 'exception' => RuntimeException::class]);
+    }
+
+    /** An event with unknown attendance and known volunteers: their ids are checked all the same */
+    public function test_volunteers_are_checked_when_the_attendance_is_unknown(): void
+    {
+        [$ana, $anonymized] = $this->accounts(2);
+        $this->anonymize($anonymized);
+        $this->register('game-tables', new FakePeriodActivitySource('game-tables.table', [
+            $this->activity('1', volunteers: new ActivityPeopleDTO([$ana, $anonymized])),
+        ]));
+
+        $activity = $this->read()->sources[0]->activities[0];
+
+        $this->assertFalse($activity->attendance->isKnown());
+        $this->assertSame([$ana], $activity->volunteers?->userIds);
+        $this->assertSame(1, $activity->volunteers->unidentified);
+    }
+
+    /** The one its type belongs to answers; the other owner is told apart, never silently replaced */
+    public function test_a_class_registered_by_two_owners_counts_for_the_one_its_type_names(): void
+    {
+        $source = new FakePeriodActivitySource('game-tables.table', [$this->activity('1')]);
+        $this->app->bind('shared.source', static fn (): FakePeriodActivitySource => $source);
+        $this->registry->register('shared.source', 'game-tables');
+        $this->registry->register('shared.source', 'tournaments');
+
+        $result = $this->read();
+
+        $this->assertCount(1, $result->sources);
+        $this->assertSame(PeriodActivitiesOutcome::Read, $result->outcomeOf('game-tables.table'));
+        $this->assertSame(['tournaments'], $result->unavailableModules);
+    }
+
     public function test_a_failure_is_warned_once_a_day(): void
     {
         $this->log = Log::spy();
@@ -487,6 +609,38 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->registry->register($id, $module);
 
         return $source;
+    }
+
+    /**
+     * A tournaments source with one activity, built when it is asked
+     *
+     * @param  Closure(): PeriodActivityDTO  $build
+     */
+    private function registerBuilding(Closure $build): void
+    {
+        $this->app->bind('building.source', static fn (): PeriodActivitySourceInterface => new readonly class($build) implements PeriodActivitySourceInterface
+        {
+            /**
+             * @param  Closure(): PeriodActivityDTO  $build
+             */
+            public function __construct(private Closure $build) {}
+
+            public function type(): string
+            {
+                return 'tournaments.tournament';
+            }
+
+            public function label(): string
+            {
+                return 'Torneos';
+            }
+
+            public function activities(ActivityPeriod $period): array
+            {
+                return [($this->build)()];
+            }
+        });
+        $this->registry->register('building.source', 'tournaments');
     }
 
     /** A source that answers anything, whatever its PHPDoc says and whatever the period */
@@ -561,8 +715,8 @@ final class PeriodActivitiesReaderTest extends TestCase
     private function assertWarned(string $reason, array $context = []): void
     {
         $this->log->shouldHaveReceived('warning')->withArgs(function (string $message, array $given) use ($reason, $context): bool {
-            // Class, module, reason and exception class: nothing else, and never a message
-            $this->assertSame([], array_diff(array_keys($given), ['source', 'module', 'reason', 'exception']));
+            // Class, module, reason, exception class, and the activity and rule at fault: never a message or a title
+            $this->assertSame([], array_diff(array_keys($given), ['source', 'module', 'reason', 'exception', 'activity', 'rule']));
             $this->assertStringNotContainsString('ana@example.test', $message.json_encode($given));
 
             return ($given['reason'] ?? null) === $reason && array_intersect_assoc($context, $given) === $context;

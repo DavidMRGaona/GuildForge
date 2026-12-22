@@ -22,6 +22,8 @@ A source reports only activities any signed-in member can know exist (published,
 
 So a report says «85 people, 12 volunteers» and never who, and its stored copy holds numbers, never ids.
 
+`ActivityPeopleDTO` helps to keep it: dumping it hides the ids, and serializing it or turning it into JSON throws a `LogicException`, also inside an activity or a whole result. So an answer cannot go into a queued job, the cache or a log: the job asks for the period itself. `$userIds` can still be read, and not showing it is up to the consumer.
+
 ## Offering activities
 
 ```php
@@ -50,7 +52,7 @@ public function activities(ActivityPeriod $period): array
         ->orderBy('starts_at')
         ->get();
 
-    return array_values($tables->map(fn (GameTableModel $table) => new PeriodActivityDTO(
+    return array_values($tables->map(fn (GameTableModel $table) => PeriodActivityDTO::locate($table->id, fn () => new PeriodActivityDTO(
         id: $table->id,
         kind: PeriodActivityKind::GameSession,
         title: $table->title,
@@ -62,7 +64,7 @@ public function activities(ActivityPeriod $period): array
         eventId: $table->event_id,
         gameSystem: new ActivityGameSystemDTO($table->game_system_id, $table->gameSystem->name),
         access: $this->accessOf($table->registration_type),
-    ))->all());
+    )))->all());
 }
 ```
 
@@ -70,19 +72,21 @@ public function activities(ActivityPeriod $period): array
 - **Instants are stored in the storage zone.** `ActivityPeriod` and `PeriodActivityDTO` keep theirs in it whatever zone they were given, and query bounds go through `TimezoneServiceInterface::toStorage()`.
 - **The same answer for everybody**: never read the signed-in user, the session or the request. The reader is asked from queued jobs, where a query scoped to «what the current user may see» finds nothing.
 - **Read people in batches** (eager loading): a year may hold hundreds of activities.
+- **Wrap each activity in `PeriodActivityDTO::locate($id, fn () => …)`**, with everything it is built from inside. One broken row fails the whole source, and this is what puts its id in the log (see [Problems in the log](#problems-in-the-log)).
 - A period without activities is an empty list, never an exception. A failure is an exception, never an empty list: let it go up.
 - Sources are built from the container in each call: keep no state in static properties.
 
 ### An activity
 
-`PeriodActivityDTO` checks what it is given and throws `InvalidArgumentException` when it breaks a rule; the reader then takes the whole source as failed.
+`PeriodActivityDTO` and what it is made of check what they are given and throw `InvalidPeriodActivityException` when it breaks a rule (`PeriodActivityRule`); the reader then takes the whole source as failed, since a figure that silently misses an activity reads as exact.
 
 | Field | What it is |
 |---|---|
 | `id` | Stable and unique within the source: the record's own id (letters, digits, `.`, `_`, `:` and `-`, 191 characters at most). A UUID is kept in lower case |
 | `kind` | `PeriodActivityKind`: `Event`, `Tournament`, `CampaignSession` or `GameSession`. A campaign is not an activity: each of its sessions is one |
 | `title` | Its public title, never blank |
-| `startsAt`, `endsAt` | Instants; it may end when it starts, never before |
+| `startsAt` | An instant |
+| `endsAt` | An instant, or `null` when it is not known. It may end when it starts, never before (see [An end before the start](#an-end-before-the-start)) |
 | `attendance` | `ActivityAttendanceDTO`, see [People](#people) |
 | `volunteers` | `ActivityPeopleDTO` with whoever organized or ran it, or `null` when the source does not know. Has no default on purpose: decide it |
 | `place` | Optional; blank becomes `null` |
@@ -91,6 +95,16 @@ public function activities(ActivityPeriod $period): array
 | `gameSystem` | Optional: `ActivityGameSystemDTO` (`id`, `name`), so games can be counted by system |
 | `price` | Optional: `ActivityPriceDTO`, see [Price and access](#price-and-access) |
 | `access` | Optional: `PeriodActivityAccess` |
+
+### An end before the start
+
+A site that stores dates in Madrid keeps no offset with them, and in the hour that is lived twice when the clocks go back, an activity from 02:30 (summer time) to 02:15 (winter time) reads back as ending before it starts. The row is right, and only its end can no longer be told, so a source that reads both instants from columns gives it as unknown instead of failing for the whole year:
+
+```php
+endsAt: $endsAt < $startsAt ? null : $endsAt,
+```
+
+A source that works the end out from a duration needs nothing. A tournament takes its dates from its event, so it does need it.
 
 ### People
 
@@ -157,7 +171,8 @@ It never throws. `PeriodActivitiesResultDTO` has:
 - `modulesUnreadable`: which modules should be running could not be read, so any of them may be broken.
 - `outcomeOf($type)`: `Read`, `Failed` or `Missing`, also for a type kept from an earlier reading that no longer comes. `Missing` means that nobody registers it: the module is not installed, is disabled or refused as incompatible, or no longer offers it. While its module is among the unavailable ones, or while the modules cannot be read, it is `Failed`, since it may be that source.
 - `find($type)`: the result of one type, or `null`.
-- `isComplete()`: whether every source that should have answered was read (false with an unavailable module or `modulesUnreadable`). It is true on a site without sources.
+- `inactiveModules`: installed modules that do not run, because they are disabled or refused as incompatible. Whether they had activities is not known, and many never did (a cookie banner), so a report says «these modules are not running» rather than that activities are missing. Empty while `modulesUnreadable`.
+- `isComplete()`: whether everything that should have answered did: false with a failed source, an unavailable module or `modulesUnreadable`. **Inactive modules do not make it false**: they are not failing, and a site with any module turned off would never be complete. Show `inactiveModules` next to it. It is true on a site without sources.
 
 **Only `Read` is an answer.** Never take `Failed` as «there were none», nor withdraw what was kept from a source unless it was read.
 
@@ -173,8 +188,10 @@ The reader looks every account up again (in batches), so a figure is right and n
 |---|---|---|
 | Active or deactivated | Keeps its id | Whether they were a member that day can still be told |
 | Anonymized | Takes its id away and counts one more in `unidentified` | They took part: the figure does not change, only who they were is gone |
-| Deleted for good | The same | The same |
+| Deleted for good, still counted by its source | The same | The same |
 | Bot | Leaves it out | It was never a person |
+
+A source can only report the rows it still has. In a module whose participations are deleted with the account (a foreign key that cascades), somebody deleted for good is no longer in what the source answers, and the figure of a period already read goes down when it is read again. Anonymizing keeps the rows, so it keeps the figure.
 
 `unidentified` people are «no data»: never add them to members nor to non-members. `guests` have no account, and cannot be told apart from one activity to another, so a count of different people is always «at least».
 
@@ -185,11 +202,13 @@ The reader looks every account up again (in batches), so a figure is right and n
 
 ## The core's own source
 
-`core.event`: the published events that start in the period, with their hours, place and price, open to everybody. The attendance is unknown (see above), and so are the volunteers, since an event does not record who organizes it. An event without any price is free, as its page says. With a price only for non-members, members pay nothing; with a price only for members, the other one is unknown.
+`core.event`: the published events that start in the period, with their hours, place and price, open to everybody. The attendance is unknown (see above), and so are the volunteers, since an event does not record who organizes it. An end stored before the start is unknown too. An event without any price is free, as its page says. With a price only for non-members, members pay nothing; with a price only for members, the other one is unknown.
 
 ## Problems in the log
 
-Each problem is logged once a day per source and reason, with the source class, its module, the reason and the exception class only, never its message: `unbuildable`, `not_a_source`, `invalid_type`, `unreadable_hook`, `duplicate_type`, `no_label`, `threw`, `broke_contract`, `repeated_id`, `outside_period`, `accounts_unreadable`, `module_not_loaded` (the module, without a class) and `modules_unreadable`.
+Each problem is logged once a day per source, reason, rule and activity, with the source class, its module, the reason, the exception class and, when one activity is at fault, its id (`activity`) and the rule it breaks (`rule`). Never an exception's message, a title or an account id. The first broken activity is the one named; once it is mended, the next one is told the same day. Reasons: `unbuildable`, `not_a_source`, `invalid_type`, `unreadable_hook`, `duplicate_type`, `no_label`, `threw`, `broke_contract`, `repeated_id`, `outside_period`, `accounts_unreadable`, `module_not_loaded` (the module, without a class) and `modules_unreadable`. Rules (`PeriodActivityRule`): `unstable_id`, `blank_title`, `ends_before_start`, `invalid_event_id`, `event_inside_event`, `invalid_account_id`, `negative_people`, `negative_price`, `no_known_price`, `unstable_campaign_id`, `blank_campaign_title`, `unstable_game_system_id`, `blank_game_system_name`.
+
+`activity` is there when the source wraps its rows in `PeriodActivityDTO::locate()`, and for a repeated id or an activity outside the period. An id that is not stable is left out, since it may be a title. Something else that fails while an activity is built (a relation that is not there) is `threw`, with its id and the class of what was thrown.
 
 The hook is read as soon as the module's provider is built, before the module boots, so a module that fails further on still counts as offering its sources. A module that is enabled and never gets there (its provider is missing, or its constructor throws) registers nothing, but it is unavailable, so its types are `Failed`. A worker started before a module was enabled does not have it loaded either, and answers the same until it restarts. Only a disabled or incompatible module leaves its types `Missing`.
 
@@ -197,6 +216,6 @@ The hook is read as soon as the module's provider is built, before the module bo
 
 The support is in `Tests\Support\PeriodActivities`:
 
-- **Modules that offer activities** extend `PeriodActivitySourceTestCase` (a `ModuleTestCase` that enables the module) with `$moduleName`, and say how to build the source, an activity that counts and one that does not (`periodActivitySource()`, `createPeriodActivity($startsAt)`, `createUncountedPeriodActivity($startsAt)`). The checks, in the trait `PeriodActivitySourceContractTests`, make sure the core reads the source, both ends of the period, the edges of the year people see, that nothing uncounted appears or comes twice, and that the answer is the same for nobody, a signed-in account and an administrator. Run them on PostgreSQL too. What they cannot check: that the people, price and access are right, and that no name is in a title.
-- **Consumers** bind `FakePeriodActivities` as `PeriodActivitiesInterface` and say what each source answers with `read($type, $label, $activities)`, `failed($type, $label)`, `unavailable($module)` and `modulesUnreadable()`. It gives only the activities that start in the period asked for, and keeps the periods in `$asked`.
+- **Modules that offer activities** extend `PeriodActivitySourceTestCase` (a `ModuleTestCase` that enables the module) with `$moduleName`, and say how to build the source, an activity that counts and one that does not (`periodActivitySource()`, `createPeriodActivity($startsAt)`, `createUncountedPeriodActivity($startsAt)`). The checks, in the trait `PeriodActivitySourceContractTests`, make sure the core reads the source, both ends of the period, the edges of the year people see, that activities come whether they are over or still to come, that nothing uncounted appears or comes twice, that more activities take no more queries, and that the answer is the same for nobody, a signed-in account and an administrator. Run them on PostgreSQL too. What they cannot check: that the people, price and access are right, and that no name is in a title.
+- **Consumers** bind `FakePeriodActivities` as `PeriodActivitiesInterface` and say what each source answers with `read($type, $label, $activities)`, `failed($type, $label)`, `unavailable($module)`, `inactive($module)` and `modulesUnreadable()`. It gives only the activities that start in the period asked for, and keeps the periods in `$asked`.
 - `FakePeriodActivitySource` is a source that answers the activities it holds or throws the failure it was given; register it in `PeriodActivitySourceRegistryInterface` to stand for another module's source with the real reader.

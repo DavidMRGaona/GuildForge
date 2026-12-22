@@ -11,14 +11,18 @@ use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
 use App\Application\PeriodActivities\DTOs\ActivityPriceDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
 use App\Domain\PeriodActivities\AttendanceBasis;
+use App\Domain\PeriodActivities\Exceptions\InvalidPeriodActivityException;
 use App\Domain\PeriodActivities\PeriodActivityAccess;
 use App\Domain\PeriodActivities\PeriodActivityKind;
+use App\Domain\PeriodActivities\PeriodActivityRule;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 final class PeriodActivityDTOsTest extends TestCase
 {
@@ -106,7 +110,7 @@ final class PeriodActivityDTOsTest extends TestCase
         $activity = $this->activity(['startsAt' => $start, 'endsAt' => $start]);
 
         $this->assertSame(date_default_timezone_get(), $activity->startsAt->getTimezone()->getName());
-        $this->assertSame(date_default_timezone_get(), $activity->endsAt->getTimezone()->getName());
+        $this->assertSame(date_default_timezone_get(), $activity->endsAt?->getTimezone()->getName());
         $this->assertSame($start->getTimestamp(), $activity->startsAt->getTimestamp());
     }
 
@@ -124,36 +128,126 @@ final class PeriodActivityDTOsTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{Closure(): mixed}>
+     * @return iterable<string, array{Closure(): mixed, PeriodActivityRule}>
      */
     public static function brokenValues(): iterable
     {
-        yield 'an account that is not a UUID' => [static fn (): mixed => new ActivityPeopleDTO(['ana@example.test'])];
-        yield 'negative guests' => [static fn (): mixed => new ActivityPeopleDTO(guests: -1)];
-        yield 'negative unidentified people' => [static fn (): mixed => new ActivityPeopleDTO(unidentified: -1)];
-        yield 'a negative price for members' => [static fn (): mixed => new ActivityPriceDTO(-1, 0)];
-        yield 'a negative price for the rest' => [static fn (): mixed => new ActivityPriceDTO(0, -1)];
-        yield 'a price nobody knows' => [static fn (): mixed => new ActivityPriceDTO(null, null)];
-        yield 'a campaign without a title' => [static fn (): mixed => new ActivityCampaignDTO('c-1', ' ')];
-        yield 'a campaign without a stable id' => [static fn (): mixed => new ActivityCampaignDTO('La Marca del Este', 'La Marca del Este')];
-        yield 'a game system without a name' => [static fn (): mixed => new ActivityGameSystemDTO('pf2', '')];
-        yield 'a game system without a stable id' => [static fn (): mixed => new ActivityGameSystemDTO('', 'Pathfinder 2')];
-        yield 'an activity without a stable id' => [static fn (): mixed => self::activity(['id' => 'Sesión 3'])];
-        yield 'an activity without a title' => [static fn (): mixed => self::activity(['title' => "\n "])];
-        yield 'an activity that ends before it starts' => [static fn (): mixed => self::activity(['endsAt' => new DateTimeImmutable('2026-03-14 09:59')])];
-        yield 'an activity of something that is not an event' => [static fn (): mixed => self::activity(['eventId' => 'rol-navideno'])];
-        yield 'an event inside an event' => [static fn (): mixed => self::activity(['kind' => PeriodActivityKind::Event, 'eventId' => self::LUIS])];
+        yield 'an account that is not a UUID' => [static fn (): mixed => new ActivityPeopleDTO(['ana@example.test']), PeriodActivityRule::InvalidAccountId];
+        yield 'negative guests' => [static fn (): mixed => new ActivityPeopleDTO(guests: -1), PeriodActivityRule::NegativePeople];
+        yield 'negative unidentified people' => [static fn (): mixed => new ActivityPeopleDTO(unidentified: -1), PeriodActivityRule::NegativePeople];
+        yield 'a negative price for members' => [static fn (): mixed => new ActivityPriceDTO(-1, 0), PeriodActivityRule::NegativePrice];
+        yield 'a negative price for the rest' => [static fn (): mixed => new ActivityPriceDTO(0, -1), PeriodActivityRule::NegativePrice];
+        yield 'a price nobody knows' => [static fn (): mixed => new ActivityPriceDTO(null, null), PeriodActivityRule::NoKnownPrice];
+        yield 'a campaign without a title' => [static fn (): mixed => new ActivityCampaignDTO('c-1', ' '), PeriodActivityRule::BlankCampaignTitle];
+        yield 'a campaign without a stable id' => [static fn (): mixed => new ActivityCampaignDTO('La Marca del Este', 'La Marca del Este'), PeriodActivityRule::UnstableCampaignId];
+        yield 'a game system without a name' => [static fn (): mixed => new ActivityGameSystemDTO('pf2', ''), PeriodActivityRule::BlankGameSystemName];
+        yield 'a game system without a stable id' => [static fn (): mixed => new ActivityGameSystemDTO('', 'Pathfinder 2'), PeriodActivityRule::UnstableGameSystemId];
+        yield 'an activity without a stable id' => [static fn (): mixed => self::activity(['id' => 'Sesión 3']), PeriodActivityRule::UnstableId];
+        yield 'an activity without a title' => [static fn (): mixed => self::activity(['title' => "\n "]), PeriodActivityRule::BlankTitle];
+        yield 'an activity that ends before it starts' => [static fn (): mixed => self::activity(['endsAt' => new DateTimeImmutable('2026-03-14 09:59')]), PeriodActivityRule::EndsBeforeStart];
+        yield 'an activity of something that is not an event' => [static fn (): mixed => self::activity(['eventId' => 'rol-navideno']), PeriodActivityRule::InvalidEventId];
+        yield 'an event inside an event' => [static fn (): mixed => self::activity(['kind' => PeriodActivityKind::Event, 'eventId' => self::LUIS]), PeriodActivityRule::EventInsideEvent];
     }
 
     /**
      * @param  Closure(): mixed  $build
      */
     #[DataProvider('brokenValues')]
-    public function test_a_value_that_breaks_the_contract_is_refused(Closure $build): void
+    public function test_a_value_that_breaks_the_contract_is_refused_naming_the_rule(Closure $build, PeriodActivityRule $rule): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        try {
+            $build();
+            $this->fail('It breaks the contract.');
+        } catch (InvalidPeriodActivityException $exception) {
+            $this->assertSame($rule, $exception->rule);
+        }
+    }
 
-        $build();
+    /** A price or some people do not know which activity they are for: locate() tells */
+    public function test_a_broken_value_is_located_in_its_activity(): void
+    {
+        try {
+            PeriodActivityDTO::locate(strtoupper(self::ANA), static fn (): PeriodActivityDTO => self::activity(['price' => new ActivityPriceDTO(-1, 0)]));
+            $this->fail('It breaks the contract.');
+        } catch (InvalidPeriodActivityException $exception) {
+            $this->assertSame(self::ANA, $exception->activityId);
+            $this->assertSame(PeriodActivityRule::NegativePrice, $exception->rule);
+            $this->assertNull($exception->causedBy);
+        }
+    }
+
+    public function test_anything_else_that_fails_while_building_an_activity_is_located_too(): void
+    {
+        try {
+            PeriodActivityDTO::locate(self::ANA, static fn (): PeriodActivityDTO => throw new RuntimeException('ana@example.test'));
+            $this->fail('It throws.');
+        } catch (InvalidPeriodActivityException $exception) {
+            $this->assertSame(self::ANA, $exception->activityId);
+            $this->assertNull($exception->rule);
+            $this->assertSame(RuntimeException::class, $exception->causedBy);
+            $this->assertStringNotContainsString('ana@example.test', $exception->getMessage());
+        }
+    }
+
+    /** An id that is not stable may be a title: it never goes on */
+    public function test_an_unstable_id_is_not_repeated(): void
+    {
+        try {
+            PeriodActivityDTO::locate('Cena con Ana', static fn (): PeriodActivityDTO => self::activity(['id' => 'Cena con Ana']));
+            $this->fail('It breaks the contract.');
+        } catch (InvalidPeriodActivityException $exception) {
+            $this->assertNull($exception->activityId);
+            $this->assertStringNotContainsString('Ana', $exception->getMessage());
+        }
+    }
+
+    public function test_locate_gives_the_activity_built(): void
+    {
+        $activity = self::activity();
+
+        $this->assertSame($activity, PeriodActivityDTO::locate(self::ANA, static fn (): PeriodActivityDTO => $activity));
+    }
+
+    public function test_an_activity_may_have_an_unknown_end(): void
+    {
+        $activity = self::activity(['endsAt' => null]);
+
+        $this->assertNull($activity->endsAt);
+        $this->assertNull($activity->withPeople($activity->attendance, null)->endsAt);
+    }
+
+    public function test_dumping_people_never_shows_their_ids(): void
+    {
+        $people = new ActivityPeopleDTO([self::ANA, self::LUIS], guests: 3);
+
+        $this->assertStringNotContainsString(self::ANA, print_r($people, true));
+        $this->assertStringNotContainsString(self::ANA, print_r(self::activity(['id' => '1', 'volunteers' => $people]), true));
+        $this->assertSame(['userIds' => '[2 hidden]', 'guests' => 3, 'unidentified' => 0], $people->__debugInfo());
+    }
+
+    /**
+     * @return iterable<string, array{Closure(mixed): mixed}>
+     */
+    public static function waysToStoreThem(): iterable
+    {
+        yield 'serialize, as a queue or the cache does' => [serialize(...)];
+        yield 'JSON, as a log or a column does' => [static fn (mixed $value): string => json_encode($value, JSON_THROW_ON_ERROR)];
+    }
+
+    /**
+     * @param  Closure(mixed): mixed  $store
+     */
+    #[DataProvider('waysToStoreThem')]
+    public function test_people_refuse_to_be_stored_even_inside_an_activity(Closure $store): void
+    {
+        foreach ([new ActivityPeopleDTO([self::ANA]), self::activity(['volunteers' => new ActivityPeopleDTO([self::ANA])])] as $value) {
+            try {
+                $store($value);
+                $this->fail('Only totals are stored.');
+            } catch (LogicException $exception) {
+                $this->assertStringNotContainsString(self::ANA, $exception->getMessage());
+            }
+        }
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
 use App\Domain\PeriodActivities\ValueObjects\PeriodActivitySourceType;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What every period activity source must do (core#1021). Extend PeriodActivitySourceTestCase, which
@@ -155,6 +156,36 @@ trait PeriodActivitySourceContractTests
         }
     }
 
+    /** The period decides, not the clock: dates relative to now, so it still tells in any year */
+    public function test_period_activities_count_whether_they_are_over_or_still_to_come(): void
+    {
+        $now = new DateTimeImmutable;
+        $past = $this->createPeriodActivity($now->modify('-10 days')->setTime(17, 0));
+        $future = $this->createPeriodActivity($now->modify('+10 days')->setTime(17, 0));
+
+        $ids = $this->idsOf($this->periodActivitySource()->activities(new ActivityPeriod($now->modify('-20 days'), $now->modify('+20 days'))));
+
+        $this->assertContains($past, $ids, 'An activity already over is missing.');
+        $this->assertContains($future, $ids, 'An activity still to come is missing: do not compare with now, the consumer chooses the period.');
+    }
+
+    /** A year holds hundreds of activities: read what each one needs in batches */
+    public function test_period_activities_take_no_more_queries_when_there_are_more(): void
+    {
+        $startsAt = $this->wallTime('2026-05-16 17:00');
+        $this->createPeriodActivity($startsAt);
+        $this->createPeriodActivity($startsAt);
+        // Whatever is read once and remembered (settings, say) is read here
+        $this->periodActivitySource()->activities($this->year2026());
+        $withTwo = $this->queriesOfTheSource();
+
+        $this->createPeriodActivity($startsAt);
+        $this->createPeriodActivity($startsAt);
+        $this->createPeriodActivity($startsAt);
+
+        $this->assertLessThanOrEqual($withTwo, $this->queriesOfTheSource(), 'The source queries once per activity: load relations in batches.');
+    }
+
     public function test_period_activities_of_an_empty_period_are_none(): void
     {
         $this->createPeriodActivity($this->wallTime('2026-05-16 17:00'));
@@ -162,6 +193,20 @@ trait PeriodActivitySourceContractTests
         $this->assertSame([], $this->periodActivitySource()->activities(
             new ActivityPeriod($this->wallTime('1990-01-01 00:00'), $this->wallTime('1991-01-01 00:00')),
         ));
+    }
+
+    private function queriesOfTheSource(): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        try {
+            $this->periodActivitySource()->activities($this->year2026());
+
+            return count(DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+        }
     }
 
     /** 2026 as people see it: `[1 January 2026, 1 January 2027)` in the display zone */
