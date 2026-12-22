@@ -548,6 +548,8 @@ return [
         'notifications' => [
             'emailChangeRequested' => 'Enlace de confirmación enviado',
             'emailChangeRequestedBody' => 'El correo cambia cuando la persona pulse el enlace enviado a la nueva dirección. Hasta entonces conserva el actual.',
+            'anonymizedNotSaved' => 'No se ha guardado nada',
+            'anonymizedNotSavedBody' => 'Esta cuenta está anonimizada: sus datos se borraron y ya no se puede editar.',
         ],
         'sections' => [
             'roles' => 'Roles y permisos',
