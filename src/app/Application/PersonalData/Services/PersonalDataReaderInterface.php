@@ -33,4 +33,12 @@ interface PersonalDataReaderInterface
      * last, so every other source still finds the account as it was.
      */
     public function eraseFor(PersonalDataSubject $subject): PersonalDataErasuresResultDTO;
+
+    /**
+     * What eraseFor() would answer now, erasing nothing (core#1057): every source runs its eraseFor()
+     * in a transaction that is always rolled back, and what waits for the commit never happens. It fails
+     * whenever eraseFor() would. Days of what is retained by law are counted as if it were erased now.
+     * Costs as much as an erasure, row locks included: for a page somebody opens, never for a list.
+     */
+    public function previewErasure(PersonalDataSubject $subject): PersonalDataErasuresResultDTO;
 }

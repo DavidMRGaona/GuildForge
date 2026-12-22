@@ -214,6 +214,29 @@ trait PersonalDataSourceContractTests
         $this->assertErasureIsValid($second);
     }
 
+    /**
+     * The core previews an erasure before somebody confirms it (core#1057): it runs eraseFor() and
+     * rolls it back, so anything done outside the database at once would happen for real.
+     */
+    public function test_personal_data_erasure_can_be_previewed_without_leaving_a_trace(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+        $tables = [...$this->personalDataTables(), 'users'];
+        $before = $this->rowsOf($tables);
+
+        $effects = new OutsideEffects($this->app);
+        $effects->watch();
+        $this->app->forgetInstance(PersonalDataReaderInterface::class);
+        $previewed = $this->app->make(PersonalDataReaderInterface::class)->previewErasure($subject);
+        $found = $effects->found();
+
+        $this->assertTrue($previewed->isRead(), 'The core could not preview its erasure: see the warning in the log.');
+        $this->assertSame([], $found, 'eraseFor() must leave everything outside the database for after the commit.');
+        $this->assertSame($before, $this->rowsOf($tables), 'A preview keeps every row as it was.');
+    }
+
     public function test_personal_data_of_an_email_without_account_is_exported_and_erased(): void
     {
         if (! $this->storesDataOfEmailsWithoutAccount()) {
@@ -328,6 +351,25 @@ trait PersonalDataSourceContractTests
         }
 
         $this->fail('seedPersonalData() must store $person->email exactly as it comes, capitals and spaces included. If the module normalises addresses on every write, say so with normalisesStoredEmails().');
+    }
+
+    /**
+     * @param  list<string>  $tables
+     * @return array<string, list<string>>
+     */
+    private function rowsOf(array $tables): array
+    {
+        $rows = [];
+
+        foreach ($tables as $table) {
+            $rows[$table] = array_map(static fn (object $row): string => serialize(array_map(
+                static fn (mixed $value): mixed => is_resource($value) ? stream_get_contents($value) : $value,
+                (array) $row,
+            )), array_values(DB::table($table)->get()->all()));
+            sort($rows[$table]);
+        }
+
+        return $rows;
     }
 
     private function tableHolds(string $table, string $needle): bool

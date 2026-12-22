@@ -29,7 +29,7 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 | `PersonalDataRecordDTO` | same | `title` and `fields` (label → text, in order) |
 | `PersonalDataErasureDTO` | same | `erased()`, `anonymized()` or `retainedByLaw($until, $reason)` |
 | `PersonalDataSourceRegistryInterface` | `App\Application\PersonalData\Services` | The registered sources as classes: `resolve()` (offered and unavailable from one lookup), `all()`, `find($key)`, `unavailable()` |
-| `PersonalDataReaderInterface` | same | How consumers read sources: `describe()`, `exportFor($subject)`, `exportFrom($key, $subject)`, `eraseFor($subject)`; never throws, fails closed |
+| `PersonalDataReaderInterface` | same | How consumers read sources: `describe()`, `exportFor($subject)`, `exportFrom($key, $subject)`, `eraseFor($subject)`, `previewErasure($subject)`; never throws, fails closed |
 | `PersonalDataErasureFailedException` | `App\Domain\PersonalData\Exceptions` | Thrown by the anonymizers when the reader could not erase: `failedSources` (keys or classes, never the person) |
 
 ## The subject
@@ -136,8 +136,11 @@ Consumers (the anonymizers, «Descargar mis datos», the panel's personal data p
 | `exportFor($subject)` | `PersonalDataExportsResultDTO`: every source's export, empty ones included, sorted by key |
 | `exportFrom($key, $subject)` | `PersonalDataSourceExportResultDTO`: one source; `Missing` when no module registers the key; `Failed` while anything registered cannot be offered |
 | `eraseFor($subject)` | `PersonalDataErasuresResultDTO`: what every source did, all or nothing in the database |
+| `previewErasure($subject)` | The same `PersonalDataErasuresResultDTO` that `eraseFor()` would answer now, erasing nothing |
 
 Each result has an `outcome` (`PersonalDataReadOutcome`: `Read`, `Missing`, `Failed`) and `isRead()`. A failed result carries nothing of the person and names the failing sources in `failedSources`. The results over every source also carry `inactiveModules`: installed modules not running now, whose data the answer does not cover (see [Failing closed](#failing-closed)).
+
+**Previewing an erasure** (core#1057). Before somebody confirms an erasure they are told what the law would make the site keep, and only `eraseFor()` knows it. `previewErasure()` therefore runs every source's `eraseFor()` in a transaction that is always rolled back: the rows come back, and what waits for the commit (`DB::afterCommit()`, jobs with `afterCommit`) never happens. Modules implement nothing for it, but it makes the rule «database only» of [Erasing](#erasing) matter twice: a file deleted or a service called inside `eraseFor()` would happen for real when somebody merely opens the dialog. The contract tests check it. It fails whenever `eraseFor()` would, `retainedByLaw()` on the result gives the sources that keep something, and their days are counted as if the data were erased now. Inside a caller's transaction it undoes only its own writes. It costs as much as an erasure, row locks included: one subject at a time, when somebody asks for it (never while a page loads, in a list or by GET), with a rate limit on the route, and never while impersonating. What was shown may change: whoever confirms runs it again on the server.
 
 `UserService::anonymize()` and `anonymizeWithContentTransfer()` call `eraseFor()` inside their transaction; when it fails they throw `PersonalDataErasureFailedException` and nothing is anonymized. They return an `AnonymizationResultDTO`: `inactiveModules` (they keep their data) and `addressUnreadable` (the stored verified address could not be read, so only what is tied to the account's id was erased); the panel tells both, never showing the address.
 
@@ -197,6 +200,7 @@ Account subjects come with an account of the person (name, public name and verif
 - the export of a seeded person holds data and records and encodes as JSON, and never holds anything of another person;
 - after `eraseFor()` none of the person's first name, last name, email or phone digits is left in any column of `personalDataTables()`, except the columns listed in `retainedPersonalDataColumns()` (table → columns) when the answer is `RetainedByLaw` (whose date must be in the future and reason present); whole tables cannot be exempted; an `Erased` source exports nothing afterwards, an `Anonymized` one nothing that names the person; another person's data stays;
 - `eraseFor()` can run twice;
+- the core can preview it: every row stays as it was, and no file is written or deleted, no job queued or run, no mail, notification or HTTP request sent meanwhile;
 - with `storesDataOfEmailsWithoutAccount()`, the same for an email subject written with other capitals and spaces; without it, an email subject finds nothing and erasing it is harmless.
 
 Columns cast as `encrypted` hold ciphertext, so the scan never finds anything in them: a module that keeps personal data in one checks in its own test that `eraseFor()` empties it.

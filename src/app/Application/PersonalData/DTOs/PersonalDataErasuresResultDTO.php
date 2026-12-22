@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\PersonalData\DTOs;
 
 use App\Application\PersonalData\Enums\PersonalDataReadOutcome;
+use App\Domain\PersonalData\PersonalDataErasureOutcome;
 
 /**
  * What every source did with a person's data (core#1055), sorted by key. Read only when every source
@@ -41,6 +42,19 @@ final readonly class PersonalDataErasuresResultDTO
     public static function failed(array $failedSources): self
     {
         return new self(PersonalDataReadOutcome::Failed, [], array_values(array_unique($failedSources)), []);
+    }
+
+    /**
+     * What the law makes the site keep, with until when and why.
+     *
+     * @return list<PersonalDataSourceErasureDTO>
+     */
+    public function retainedByLaw(): array
+    {
+        return array_values(array_filter(
+            $this->erasures,
+            static fn (PersonalDataSourceErasureDTO $source): bool => $source->erasure->outcome === PersonalDataErasureOutcome::RetainedByLaw,
+        ));
     }
 
     public function isRead(): bool

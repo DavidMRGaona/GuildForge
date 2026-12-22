@@ -22,10 +22,12 @@ use Illuminate\Cache\Repository;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 use stdClass;
 use Tests\Support\PersonalData\FakePersonalDataSource;
+use Tests\Support\PersonalData\OutsideEffects;
 use Tests\TestCase;
 
 final class PersonalDataReaderTest extends TestCase
@@ -242,6 +244,94 @@ final class PersonalDataReaderTest extends TestCase
 
         $this->assertDatabaseHas('settings', ['key' => 'personal_data_caller']);
         $this->assertDatabaseMissing('settings', ['key' => 'personal_data_probe']);
+    }
+
+    public function test_a_preview_answers_what_the_erasure_would_and_keeps_everything(): void
+    {
+        $ran = [];
+        $this->register(new FakePersonalDataSource('core.account', erase: static function () use (&$ran): PersonalDataErasureDTO {
+            DB::table('settings')->where('key', 'personal_data_row')->delete();
+            // In a savepoint of its own, as sources write
+            DB::transaction(static function () use (&$ran): void {
+                DB::table('settings')->insert(['id' => (string) Str::uuid(), 'key' => 'personal_data_probe', 'value' => 'erased']);
+                DB::afterCommit(static function () use (&$ran): void {
+                    $ran[] = 'file deleted';
+                });
+            });
+
+            return PersonalDataErasureDTO::erased();
+        }));
+        $this->register(new FakePersonalDataSource('members.register', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(now()->addYears(6), 'Ley de asociaciones'), label: 'Libro de socios'), 'members');
+        $this->inactiveModules['names'] = ['surveys'];
+        DB::table('settings')->insert(['id' => (string) Str::uuid(), 'key' => 'personal_data_row', 'value' => 'mine']);
+
+        // Whatever the caller does afterwards, its own commit included
+        $result = DB::transaction(fn () => $this->reader->previewErasure(PersonalDataSubject::forAccount(self::USER_ID)));
+
+        $this->assertTrue($result->isRead());
+        $this->assertSame(['core.account', 'members.register'], array_map(static fn (PersonalDataSourceErasureDTO $erasure): string => $erasure->key, $result->erasures));
+        $this->assertSame(['surveys'], $result->inactiveModules);
+        $this->assertCount(1, $result->retainedByLaw());
+        $this->assertSame('Libro de socios', $result->retainedByLaw()[0]->label);
+        $this->assertSame('Ley de asociaciones', $result->retainedByLaw()[0]->erasure->retentionReason);
+        $this->assertDatabaseHas('settings', ['key' => 'personal_data_row']);
+        $this->assertDatabaseMissing('settings', ['key' => 'personal_data_probe']);
+        $this->assertSame([], $ran, 'What waits for the commit never happens.');
+        $this->assertSame(1, DB::transactionLevel(), 'Only the test\'s own transaction stays open.');
+    }
+
+    public function test_the_contract_tests_would_catch_a_source_that_acts_at_once(): void
+    {
+        $this->register(new FakePersonalDataSource('forum.posts', erase: static function (): PersonalDataErasureDTO {
+            DB::afterCommit(static fn (): bool => Storage::disk('images')->delete('forum/waits.jpg'));
+            Storage::disk('images')->delete('forum/at-once.jpg');
+            dispatch(static fn (): null => null);
+
+            return PersonalDataErasureDTO::erased();
+        }), 'forum');
+        $effects = new OutsideEffects($this->app);
+        $effects->watch();
+
+        $this->reader->previewErasure(PersonalDataSubject::forAccount(self::USER_ID));
+
+        $this->assertContains('file deleted: forum/at-once.jpg', $effects->found());
+        $this->assertNotContains('file deleted: forum/waits.jpg', $effects->found());
+        $this->assertNotSame([], array_filter($effects->found(), static fn (string $effect): bool => str_starts_with($effect, 'job ')));
+    }
+
+    public function test_a_preview_keeps_what_the_caller_wrote_and_announced(): void
+    {
+        $ran = [];
+        $this->register(new FakePersonalDataSource('core.account'));
+
+        DB::transaction(function () use (&$ran): void {
+            DB::table('settings')->insert(['id' => (string) Str::uuid(), 'key' => 'personal_data_caller', 'value' => 'kept']);
+            DB::afterCommit(static function () use (&$ran): void {
+                $ran[] = 'caller';
+            });
+            $this->reader->previewErasure(PersonalDataSubject::forAccount(self::USER_ID));
+        });
+
+        $this->assertDatabaseHas('settings', ['key' => 'personal_data_caller']);
+        $this->assertSame(['caller'], $ran);
+    }
+
+    public function test_a_preview_fails_whenever_the_erasure_would(): void
+    {
+        $this->register(new FakePersonalDataSource('core.account', erase: static function (): PersonalDataErasureDTO {
+            DB::table('settings')->insert(['id' => (string) Str::uuid(), 'key' => 'personal_data_probe', 'value' => 'erased']);
+
+            return PersonalDataErasureDTO::erased();
+        }));
+        $this->register(new FakePersonalDataSource('forum.posts', erase: static fn (): never => throw new RuntimeException('down')), 'forum');
+
+        $result = $this->reader->previewErasure(PersonalDataSubject::forAccount(self::USER_ID));
+
+        $this->assertFalse($result->isRead());
+        $this->assertSame(['forum.posts'], $result->failedSources);
+        $this->assertSame([], $result->retainedByLaw());
+        $this->assertDatabaseMissing('settings', ['key' => 'personal_data_probe']);
+        $this->assertSame(1, DB::transactionLevel());
     }
 
     public function test_nothing_is_erased_while_a_source_cannot_be_offered(): void
