@@ -30,6 +30,7 @@ final class EmailLog
         ?string $subject,
         string $mailer,
         DateTimeImmutable $sentAt,
+        ?string $messageId = null,
     ): self {
         return new self(
             id: $id,
@@ -38,6 +39,7 @@ final class EmailLog
             subject: $subject,
             mailer: $mailer,
             status: EmailStatus::Sent,
+            messageId: $messageId,
             sentAt: $sentAt,
         );
     }

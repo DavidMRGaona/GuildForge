@@ -10,6 +10,7 @@ use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Domain\Mail\ValueObjects\EmailLogId;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInterface
@@ -43,6 +44,14 @@ final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInt
             ->count();
     }
 
+    public function countTakenByProviderSince(\DateTimeInterface $since): int
+    {
+        return EmailLogModel::query()
+            ->whereIn('status', EmailStatus::takenByProvider())
+            ->where('created_at', '>=', $since)
+            ->count();
+    }
+
     /**
      * @return Collection<int, EmailLog>
      */
@@ -56,10 +65,18 @@ final readonly class EloquentEmailLogRepository implements EmailLogRepositoryInt
             ->map(fn (EmailLogModel $model): EmailLog => $this->toDomain($model));
     }
 
-    public function updateStatusByMessageId(string $messageId, EmailStatus $status): void
+    public function updateStatusByMessageId(string $messageId, EmailStatus $status, array $recipients): void
     {
+        $logs = EmailLogModel::query()->where('message_id', $messageId)->get(['id', 'recipient']);
+        $named = array_map(mb_strtolower(...), $recipients);
+
+        if ($logs->count() > 1) {
+            $logs = $logs->filter(static fn (EmailLogModel $log): bool => in_array(mb_strtolower($log->recipient), $named, true));
+        }
+
         EmailLogModel::query()
-            ->where('message_id', $messageId)
+            ->whereKey($logs->modelKeys())
+            ->when($status === EmailStatus::Bounced, static fn (Builder $query): Builder => $query->where('status', '!=', EmailStatus::Complained))
             ->update(['status' => $status->value]);
     }
 

@@ -33,6 +33,8 @@ final readonly class LogSentEmail
         $subject = mb_substr($message->getSubject() ?? '', 0, 255);
         $mailer = $event->data['mailer'] ?? config('mail.default', 'smtp');
 
+        $messageId = $this->providerMessageId($event, $message);
+
         foreach ($message->getTo() as $recipient) {
             $emailLog = EmailLog::createSent(
                 id: EmailLogId::generate(),
@@ -41,6 +43,7 @@ final readonly class LogSentEmail
                 subject: $subject,
                 mailer: is_string($mailer) ? $mailer : 'smtp',
                 sentAt: new DateTimeImmutable,
+                messageId: $messageId,
             );
 
             $this->record($emailLog);
@@ -74,6 +77,17 @@ final readonly class LogSentEmail
                 'code' => $exception->getCode(),
             ]);
         }
+    }
+
+    /**
+     * The identifier the provider gave when taking the mail, the one its bounce and complaint notices
+     * name (core#1120). Laravel's SES transports only leave it in a header; the others, in the sent message.
+     */
+    private function providerMessageId(MessageSent $event, Email $message): ?string
+    {
+        $id = $message->getHeaders()->get('X-SES-Message-ID')?->getBodyAsString() ?? $event->sent->getMessageId();
+
+        return $id === '' ? null : mb_substr($id, 0, 255);
     }
 
     private function extractSender(Email $message): ?string
