@@ -11,7 +11,7 @@ export interface DataExportCopy {
 /** Page prop `dataExport` of «Ajustes de la cuenta» (core#1058); null hides the card. */
 export interface DataExportProps {
     /** How the last request went; null when there is none. */
-    status: 'pending' | 'ready' | 'failed' | null;
+    status: 'pending' | 'ready' | 'failed' | 'withdrawn' | null;
     /** The last copy was ready, but its file is gone from the server. */
     fileGone: boolean;
     requestedAt: string | null;

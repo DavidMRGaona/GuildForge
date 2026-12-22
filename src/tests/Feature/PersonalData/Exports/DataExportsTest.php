@@ -457,12 +457,35 @@ final class DataExportsTest extends TestCase
         };
 
         $this->assertTrue(Hash::check('another-password-1', (string) $user->refresh()->password));
-        $this->assertSame([$other->id], PersonalDataExportModel::query()->pluck('id')->all());
         $this->assertSame([$other->file], $this->filesOnDisk());
+        $own = PersonalDataExportModel::query()->where('user_id', $user->id)->get();
+        $this->assertSame([DataExportStatus::Withdrawn, DataExportStatus::Withdrawn], $own->pluck('status')->all());
+        $this->assertSame([null, null], $own->pluck('file')->all());
+
+        // It still counts for the day: otherwise changing the password would give the turn back
+        $this->assertSame(DataExportRefusal::TooSoon, $this->refusal($user)?->reason);
+        $state = $this->dataExports()->stateFor((string) $user->id);
+        $this->assertSame(DataExportStatus::Withdrawn, $state?->status);
+        $this->assertNull($state->copy);
 
         // The one that was being prepared finds nobody waiting
         $this->app->call([new BuildDataExportJob($pending->id), 'handle']);
         $this->assertSame([$other->file], $this->filesOnDisk());
+    }
+
+    public function test_a_withdrawn_one_leaves_no_trace_after_a_week_nor_an_alarm_for_the_administration(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->readyExport($user);
+        $this->dataExports()->withdraw((string) $user->id);
+        $this->assertNull($this->dataExports()->recentFailures());
+
+        Carbon::setTestNow(Carbon::now()->addDay()->addSecond());
+        $this->assertNull($this->dataExports()->nextRequestAt((string) $user->id));
+
+        Carbon::setTestNow(Carbon::now()->addDays(7));
+        $this->dataExports()->prune();
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
     }
 
     public function test_a_wrong_password_or_link_takes_nothing(): void

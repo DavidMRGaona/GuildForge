@@ -28,7 +28,10 @@ final readonly class ForgetAccountDataExports
     public function handle(UserDeactivated|UserAnonymized|UserPasswordChanged $event): void
     {
         try {
-            $this->exports->forget($event->userId);
+            // A new password keeps the requests: they still count for the one copy a day
+            $event instanceof UserPasswordChanged
+                ? $this->exports->withdraw($event->userId)
+                : $this->exports->forget($event->userId);
         } catch (Throwable $exception) {
             Log::error('The data exports of an account could not be deleted; the hourly cleaning will.', ['user_id' => $event->userId, 'exception' => $exception::class]);
         }

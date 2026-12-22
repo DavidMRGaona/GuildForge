@@ -12,4 +12,7 @@ enum DataExportStatus: string
     case Pending = 'pending';
     case Ready = 'ready';
     case Failed = 'failed';
+
+    /** Taken away when the account's password changed, file included; still counts for the day */
+    case Withdrawn = 'withdrawn';
 }

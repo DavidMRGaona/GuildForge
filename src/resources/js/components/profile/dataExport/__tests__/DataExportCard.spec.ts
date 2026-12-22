@@ -114,6 +114,18 @@ describe('DataExportCard', () => {
         expect(gone.get('button').attributes('disabled')).toBeUndefined();
     });
 
+    it('says why a copy went when the password changed', () => {
+        const wrapper = mountCard({
+            status: 'withdrawn',
+            availableAt: '2027-01-11T10:00:00+00:00',
+        });
+
+        expect(wrapper.get('[data-testid="data-export-status"]').text()).toContain(
+            'al cambiar la contraseña'
+        );
+        expect(wrapper.get('button').attributes('disabled')).toBeDefined();
+    });
+
     it('is closed to an account that must verify its email', () => {
         const wrapper = mountCard({}, { mustVerifyEmail: true });
 

@@ -57,6 +57,8 @@ const status = computed((): string | null => {
             });
         case 'failed':
             return t('auth.profile.dataExport.failed');
+        case 'withdrawn':
+            return t('auth.profile.dataExport.withdrawn');
         default:
             return null;
     }

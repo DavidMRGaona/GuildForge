@@ -17,6 +17,7 @@ use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -88,14 +89,14 @@ final readonly class DataExports implements DataExportsInterface
     {
         $recent = PersonalDataExportModel::query()
             ->where('user_id', $userId)
-            ->whereIn('status', [DataExportStatus::Pending, DataExportStatus::Ready])
+            ->whereIn('status', [DataExportStatus::Pending, DataExportStatus::Ready, DataExportStatus::Withdrawn])
             ->where('requested_at', '>', now()->subHours(DataExportRules::INTERVAL_HOURS))
             ->orderByDesc('requested_at')
             ->get();
 
         foreach ($recent as $export) {
             // One whose file the server lost was never handed over
-            if ($export->status === DataExportStatus::Pending || $this->files->exists($export->file)) {
+            if ($export->status !== DataExportStatus::Ready || $this->files->exists($export->file)) {
                 return $export->requested_at->copy()->addHours(DataExportRules::INTERVAL_HOURS)->toDateTimeImmutable();
             }
         }
@@ -156,6 +157,22 @@ final readonly class DataExports implements DataExportsInterface
         return new DataExportFileDTO($stream, $bytes, $export->ready_at->toDateTimeImmutable());
     }
 
+    public function withdraw(string $userId): void
+    {
+        DB::transaction(function () use ($userId): void {
+            // The account first, like every other change (delete())
+            UserModel::query()->withTrashed()->lockForUpdate()->find($userId);
+            $exports = PersonalDataExportModel::query()
+                ->where('user_id', $userId)
+                ->whereIn('status', [DataExportStatus::Pending, DataExportStatus::Ready])
+                ->lockForUpdate()
+                ->get();
+            PersonalDataExportModel::query()->whereKey($exports->modelKeys())
+                ->update(['status' => DataExportStatus::Withdrawn, 'file' => null, 'expires_at' => null]);
+            $this->deleteAfterCommit($exports);
+        });
+    }
+
     public function forget(string $userId): void
     {
         $this->delete($userId);
@@ -170,7 +187,7 @@ final readonly class DataExports implements DataExportsInterface
             ->where('expires_at', '<=', $now)
             // Failed ones wait the same for the administration to see which source fails
             ->orWhere(static fn ($query) => $query
-                ->where('status', DataExportStatus::Failed)
+                ->whereIn('status', [DataExportStatus::Failed, DataExportStatus::Withdrawn])
                 ->where('requested_at', '<=', $now->copy()->subDays(DataExportRules::LIFETIME_DAYS)))
             // Of an account no longer active, when deleting them with it failed
             ->orWhereNotIn('user_id', UserModel::query()->whereNull('anonymized_at')->select('id'))
@@ -260,15 +277,24 @@ final readonly class DataExports implements DataExportsInterface
                 ->get();
             PersonalDataExportModel::query()->whereKey($exports->modelKeys())->delete();
 
-            // After the commit: rolled back, the rows would point at files already gone
-            $files = $exports->pluck('file')->filter()->all();
-            DB::afterCommit(function () use ($files): void {
-                foreach ($files as $file) {
-                    $this->files->delete($file);
-                }
-            });
+            $this->deleteAfterCommit($exports);
 
             return $exports->count();
+        });
+    }
+
+    /**
+     * After the commit: rolled back, the rows would point at files already gone.
+     *
+     * @param  Collection<int, PersonalDataExportModel>  $exports
+     */
+    private function deleteAfterCommit(Collection $exports): void
+    {
+        $files = $exports->pluck('file')->filter()->all();
+        DB::afterCommit(function () use ($files): void {
+            foreach ($files as $file) {
+                $this->files->delete($file);
+            }
         });
     }
 }

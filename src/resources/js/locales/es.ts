@@ -1131,6 +1131,7 @@ export default {
                 pending:
                     'Estamos preparando la copia que pediste el {date}. Te escribiremos cuando esté lista.',
                 failed: 'No hemos podido preparar tu última copia. Puede ser un fallo pasajero o que tu cuenta tenga demasiados datos para prepararlos de una vez. Vuelve a pedirla; si falla otra vez, avisa a la administración del sitio.',
+                withdrawn: 'Borramos tu última copia al cambiar la contraseña de tu cuenta.',
                 fileGone:
                     'Tu última copia ya no está en el servidor. Puedes pedir otra ahora mismo.',
                 ready: 'Tu copia está lista desde el {date}.',

@@ -43,6 +43,12 @@ interface DataExportsInterface
     public function open(string $userId, string $exportId): ?DataExportFileDTO;
 
     /**
+     * Takes the account's copies away, ready or being prepared, with their files. The requests stay, so
+     * they still count for the day.
+     */
+    public function withdraw(string $userId): void;
+
+    /**
      * Every request of the account and its files; safe to repeat.
      */
     public function forget(string $userId): void;

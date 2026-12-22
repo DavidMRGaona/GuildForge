@@ -31,7 +31,7 @@ Puedes pedir una copia cada 24 horas. La tarjeta te dice a partir de cuándo pue
 
 Pulsa el botón del correo o **Descargar la copia (ZIP)** en la tarjeta **Tus datos**. El enlace solo funciona si has iniciado sesión en la cuenta que la pidió: a cualquier otra persona no le sirve de nada.
 
-Puedes descargarla durante **7 días**. Después se borra del servidor y tendrás que pedir otra. Cuando una copia nueva está lista, la anterior se borra. También se borran si cambias la contraseña: en ese caso puedes pedir otra al momento.
+Puedes descargarla durante **7 días**. Después se borra del servidor y tendrás que pedir otra. Cuando una copia nueva está lista, la anterior se borra. También se borran si cambias la contraseña; esa petición sigue contando para las 24 horas.
 
 ## Qué trae el archivo
 

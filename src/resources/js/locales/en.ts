@@ -1130,6 +1130,7 @@ export default {
                 pending:
                     'We are preparing the copy you asked for on {date}. We will write to you when it is ready.',
                 failed: 'We could not prepare your last copy. It may be a passing failure, or your account may have too much data to prepare at once. Ask for it again; if it fails once more, tell the site administration.',
+                withdrawn: 'We deleted your last copy when the password of your account changed.',
                 fileGone:
                     'Your last copy is no longer on the server. You can ask for another one right now.',
                 ready: 'Your copy has been ready since {date}.',
