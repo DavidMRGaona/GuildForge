@@ -119,7 +119,7 @@ final readonly class EloquentResponseDTOFactory implements ResponseDTOFactoryInt
     private function signatureOf(UserModel $account): ?string
     {
         if ($account->anonymized_at !== null) {
-            return $account->name;
+            return PublicName::isMissing($account->name) ? null : $account->name;
         }
 
         return $account->trashed() || PublicName::isMissing($account->display_name)

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Http\Controllers;
 
 use App\Application\Services\SettingsServiceInterface;
+use App\Application\Services\SiteBrandingServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -200,6 +201,22 @@ final class ArticleControllerTest extends TestCase
         $this->get('/articulos/test-article')->assertOk()->assertInertia(
             fn (Assert $page) => $page
                 ->where('article.author', ['displayName' => 'Editorial', 'avatarPublicId' => null])
+        );
+    }
+
+    public function test_an_article_of_an_anonymized_account_without_a_name_is_signed_by_the_association(): void
+    {
+        $author = UserModel::factory()->create(['name' => '', 'display_name' => null, 'avatar_public_id' => null]);
+        $author->forceFill(['anonymized_at' => now()])->save();
+        ArticleModel::factory()->published()->withAuthor($author)->create(['slug' => 'test-article']);
+        $author->delete();
+
+        $this->get('/articulos/test-article')->assertOk()->assertInertia(
+            fn (Assert $page) => $page
+                ->where('article.author', [
+                    'displayName' => app(SiteBrandingServiceInterface::class)->siteName(),
+                    'avatarPublicId' => null,
+                ])
         );
     }
 
