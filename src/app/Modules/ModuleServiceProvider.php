@@ -28,6 +28,7 @@ use App\Application\Modules\DTOs\PanelScriptDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\Modules\DTOs\SlotRegistrationDTO;
 use App\Application\Modules\Services\ModuleSettingsConfigInterface;
+use App\Application\Payments\Contracts\PaymentSourceInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\Profiles\Contracts\ProfileBadgeSourceInterface;
 use App\Application\Profiles\Contracts\ProfileSectionInterface;
@@ -533,6 +534,19 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<PersonalDataSourceInterface>>
      */
     public function registerPersonalDataSources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the payment sources this module offers (core#1024): the payments it received (membership
+     * fees, paid registrations), for the treasury module and any other consumer. Each type starts with
+     * the module name and a dot (`<module>.fee`); a payment never says who paid it, and the module calls
+     * PaymentPublisherInterface whenever one is recorded, changed or withdrawn.
+     *
+     * @return array<class-string<PaymentSourceInterface>>
+     */
+    public function registerPaymentSources(): array
     {
         return [];
     }
