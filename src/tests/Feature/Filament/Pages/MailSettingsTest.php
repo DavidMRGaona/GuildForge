@@ -59,6 +59,7 @@ final class MailSettingsTest extends TestCase
             ->fillForm([
                 'mail_enabled' => '1',
                 'mail_driver' => 'smtp',
+                'mail_smtp_host' => 'smtp.example.com',
                 'mail_from_address' => 'noreply@guildforge.es',
                 'mail_from_name' => 'GuildForge',
             ])
@@ -128,6 +129,7 @@ final class MailSettingsTest extends TestCase
             ->fillForm([
                 'mail_enabled' => '1',
                 'mail_driver' => 'smtp',
+                'mail_smtp_host' => 'smtp.example.com',
                 'mail_from_address' => 'noreply@guildforge.es',
                 'mail_from_name' => 'GuildForge',
                 'mail_smtp_password' => 'my-secret-password',
@@ -224,7 +226,7 @@ final class MailSettingsTest extends TestCase
         $this->assertSame('whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', $settings->getEncrypted('mail_resend_webhook_secret'));
 
         // The mails already sent may still bounce once another driver is chosen
-        $form->fillForm(['mail_driver' => 'smtp'])->call('save')->assertHasNoFormErrors();
+        $form->fillForm(['mail_driver' => 'smtp', 'mail_smtp_host' => 'smtp.example.com'])->call('save')->assertHasNoFormErrors();
         $this->assertSame('whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', $settings->getEncrypted('mail_resend_webhook_secret'));
         $form->fillForm(['mail_driver' => 'resend']);
 

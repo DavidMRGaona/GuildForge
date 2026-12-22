@@ -18,7 +18,7 @@ La web envía correos para verificar cuentas, recuperar contraseñas y avisar de
 1. Abre **Sistema → Configuración** y elige **Correo electrónico**.
 2. En **General**:
    - Deja activado **Envío de correos activado**.
-   - Elige el **Driver de correo**: el servicio que envía los correos.
+   - Elige el **Driver de correo**: el servicio que envía los correos. **La del servidor** es la que viene elegida si nunca se ha guardado otra: usa el servicio con el que se instaló la web, que sale entre paréntesis, y no hay que rellenar nada más. Puedes volver a ella cuando quieras.
    - Escribe la **Dirección del remitente** y, si quieres, el **Nombre del remitente**. Si lo dejas vacío, se usa «{{site_name}}».
    - Elige la **Hora del resumen diario**: a esa hora sale, cada día, el correo con los avisos que cada persona eligió recibir juntos. Por defecto son las 08:00.
 3. Abre la pestaña del servicio que elegiste (**SMTP**, **Amazon SES** o **Resend**) y rellena los datos que te da tu proveedor de correo.
@@ -50,7 +50,7 @@ Un correo pasa a **Rebotado** o a **Queja** cuando Resend o Amazon SES avisan a 
 
 ### Activar los avisos de Resend
 
-1. En **Correo electrónico**, abre la pestaña **Resend**. Debajo de **Clave de firma de los avisos** está la dirección que tienes que dar a Resend.
+1. En **Correo electrónico**, abre la pestaña **Resend**. Sale si es el driver elegido o el que usa el servidor. Debajo de **Clave de firma de los avisos** está la dirección que tienes que dar a Resend.
 2. En la página de webhooks de Resend, añade uno con esa dirección y elige los eventos `email.bounced`, `email.complained` y `email.suppressed`.
 3. Copia la clave de firma que te da Resend (empieza por `whsec_`), pégala en **Clave de firma de los avisos** y pulsa **Guardar**.
 

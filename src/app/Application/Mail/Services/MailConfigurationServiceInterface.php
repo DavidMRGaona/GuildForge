@@ -21,7 +21,7 @@ interface MailConfigurationServiceInterface
     public function updateConfiguration(UpdateMailConfigurationDTO $dto): void;
 
     /**
-     * Apply stored settings to Laravel's runtime config.
+     * Apply stored settings to Laravel's runtime config, over what the server is set up with.
      */
     public function applyToRuntime(): void;
 
@@ -34,4 +34,14 @@ interface MailConfigurationServiceInterface
      * Get the currently active mail driver.
      */
     public function getActiveDriver(): MailDriver;
+
+    /**
+     * The mailer the server is set up with, whatever was chosen in the panel.
+     */
+    public function serverDriver(): string;
+
+    /**
+     * Whether the server has a Resend key of its own, for when none is written in the panel.
+     */
+    public function serverHasResendKey(): bool;
 }
