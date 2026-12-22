@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * The download of a private file (core#1015): the site reads it from the store and hands it over itself,
  * so the browser never gets an address of the store. The type is the kind read when the file was stored;
- * a PDF opens in the browser and spreadsheets are saved. The name comes from a title the module gives,
+ * a PDF or an image opens in the browser and spreadsheets are saved. The name comes from a title the module gives,
  * cleaned, never from the uploaded file's name. Nothing in between may keep or index it.
  *
  * Decide who may read the file before calling: this class checks nothing about the person.

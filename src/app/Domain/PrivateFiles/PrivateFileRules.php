@@ -12,6 +12,12 @@ final class PrivateFileRules
     /** Largest file any module may store: the upload limit of Cloudinary's free plan */
     public const int MAX_BYTES = 10 * 1024 * 1024;
 
+    /**
+     * Largest photo the site sets upright, which means decoding it whole (some 700 MB at 24 megapixels). An
+     * upright photo is never decoded and has no limit but its size (core#1025)
+     */
+    public const int MAX_TURNED_PIXELS = 25_000_000;
+
     /** How long the signed address the server reads a file with stays valid */
     public const int READ_URL_SECONDS = 300;
 

@@ -36,6 +36,16 @@ final class AcceptedPrivateFileTest extends TestCase
         );
     }
 
+    public function test_a_photo_passes_only_where_images_are_taken(): void
+    {
+        $this->assertSame([], $this->errors($this->jpegFixture(), [PrivateFileKind::Pdf, PrivateFileKind::Jpeg, PrivateFileKind::Png, PrivateFileKind::Webp]));
+        $this->assertSame(
+            ['Este tipo de fichero no se admite. Tipos admitidos: PDF, JPEG, PNG, WebP.'],
+            $this->errors($this->odsFixture(), [PrivateFileKind::Pdf, PrivateFileKind::Jpeg, PrivateFileKind::Png, PrivateFileKind::Webp]),
+        );
+        $this->assertSame(['Este tipo de fichero no se admite. Tipos admitidos: PDF.'], $this->errors($this->jpegFixture(), [PrivateFileKind::Pdf]));
+    }
+
     public function test_a_file_larger_than_the_maximum_says_the_limit(): void
     {
         $this->assertSame(['El fichero no puede pasar de 1 MB.'], $this->errors($this->pdfFixture(str_repeat('x', 1024 * 1024)), [PrivateFileKind::Pdf], 1024 * 1024));

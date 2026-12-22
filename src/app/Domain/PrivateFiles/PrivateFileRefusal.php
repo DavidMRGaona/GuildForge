@@ -15,6 +15,12 @@ enum PrivateFileRefusal: string
     case KindNotAccepted = 'kind_not_accepted';
     /** The file is empty or cannot be read */
     case Unreadable = 'unreadable';
+    /** An image that is damaged, or whose metadata cannot be removed for sure (core#1025) */
+    case UnreadableImage = 'unreadable_image';
+    /** A photo stored turned with more pixels than the site can set upright (core#1025) */
+    case TooManyPixels = 'too_many_pixels';
+    /** A photo within the module's maximum that goes over it once it is set upright (core#1025) */
+    case TooLargeOnceUpright = 'too_large_once_upright';
     /** The folder is malformed or no media source claims it */
     case FolderNotClaimed = 'folder_not_claimed';
     /** The path is not one the store gives */

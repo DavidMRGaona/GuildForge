@@ -207,6 +207,32 @@ final class MetadataImageFixtures
     }
 
     /**
+     * An animated PNG of three 1×1 frames carrying the same metadata as png().
+     */
+    public static function animatedPng(int $orientation = 6): string
+    {
+        $png = ImageFixtures::png(3);
+
+        return substr($png, 0, 33)
+            .self::pngChunk('eXIf', self::exif($orientation))
+            .self::pngChunk('tEXt', "Comment\x00".self::TEXT_MARKER)
+            .substr($png, 33);
+    }
+
+    /**
+     * An animated WebP of three 1×1 frames with EXIF and XMP chunks after them.
+     */
+    public static function animatedWebp(int $orientation = 6): string
+    {
+        $webp = ImageFixtures::webp(3);
+        // VP8X flags: animation, EXIF and XMP
+        $webp[20] = "\x0E";
+        $chunks = substr($webp, 12).self::riffChunk('EXIF', self::exif($orientation)).self::riffChunk('XMP ', self::xmp());
+
+        return 'RIFF'.pack('V', 4 + strlen($chunks)).'WEBP'.$chunks;
+    }
+
+    /**
      * Markers of the segments of a JPEG before and between its scans, in order.
      *
      * @return list<array{marker: int, payload: string}>

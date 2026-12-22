@@ -27,12 +27,16 @@ interface PrivateFileStoreInterface
      * Stores the file at $localPath under $folder with a random id; its name is not kept. The kind is read
      * from the bytes and must be one of $accepted; the size is checked before anything is sent.
      *
+     * An image is not stored as it came (core#1025): a copy without its metadata is, encoded again when the
+     * photo was turned. The size returned is the copy's; the file at $localPath is left as it was, metadata
+     * included, for the caller to delete.
+     *
      * @param  string  $folder  a folder a media source claims, with a trailing slash (`transparency/documents/`)
      * @param  list<PrivateFileKind>  $accepted  at least one
      * @param  int  $maxBytes  the module's maximum, at most PrivateFileRules::MAX_BYTES
      *
      * @throws InvalidArgumentException when $accepted is empty or $maxBytes is out of range
-     * @throws PrivateFileRefusedException too large, of another kind, unreadable, folder not claimed, while impersonating
+     * @throws PrivateFileRefusedException too large, of another kind, unreadable, an image that cannot be cleaned or set upright, folder not claimed, while impersonating
      * @throws PrivateFileUnavailableException the store could not be reached or did not take it
      *
      * @see PrivateFileRules::MAX_BYTES
