@@ -68,6 +68,55 @@ final class ResendNoticesReachTheMailLogTest extends TestCase
         yield 'a delivery' => ['email.delivered', EmailStatus::Sent];
     }
 
+    public function test_a_mail_resend_took_and_could_not_send_is_a_failure_with_its_reason(): void
+    {
+        $this->useSecret(self::SECRET);
+        $log = $this->sentMail();
+
+        $this->notify('email.failed', ['failed' => ['reason' => 'reached_daily_quota']])->assertOk();
+
+        $this->assertSame(EmailStatus::Failed, $log->refresh()->status);
+        $this->assertSame('reached_daily_quota', $log->error_message);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    #[DataProvider('unusableReasons')]
+    public function test_a_failure_without_a_usable_reason_still_counts(array $data, ?string $kept): void
+    {
+        $this->useSecret(self::SECRET);
+        $log = $this->sentMail();
+
+        $this->notify('email.failed', $data)->assertOk();
+
+        $this->assertSame(EmailStatus::Failed, $log->refresh()->status);
+        $this->assertSame($kept, $log->error_message);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, ?string}>
+     */
+    public static function unusableReasons(): iterable
+    {
+        yield 'none' => [[], null];
+        yield 'text instead of its details' => [['failed' => 'x'], null];
+        yield 'a list' => [['failed' => ['reason' => ['x']]], null];
+        yield 'with an address' => [['failed' => ['reason' => 'Invalid recipient ana@example.com']], 'Invalid recipient …'];
+    }
+
+    public function test_a_failure_told_later_never_undoes_a_bounce_or_a_complaint(): void
+    {
+        $this->useSecret(self::SECRET);
+        $bounced = EmailLogModel::factory()->bounced()->create(['recipient' => 'ana@example.com', 'message_id' => self::ID]);
+        $complained = EmailLogModel::factory()->complained()->create(['recipient' => 'berta@example.com', 'message_id' => self::ID]);
+
+        $this->notify('email.failed', to: ['ana@example.com', 'berta@example.com'])->assertOk();
+
+        $this->assertSame(EmailStatus::Bounced, $bounced->refresh()->status);
+        $this->assertSame(EmailStatus::Complained, $complained->refresh()->status);
+    }
+
     public function test_only_the_recipients_named_are_marked(): void
     {
         $this->useSecret(self::SECRET);

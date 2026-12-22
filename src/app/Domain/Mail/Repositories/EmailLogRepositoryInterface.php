@@ -32,9 +32,10 @@ interface EmailLogRepositoryInterface
     /**
      * Marks what the provider told about a mail it took under that identifier, only for the recipients
      * it names. A mail with a single recipient is marked whatever the address says: the provider may
-     * name the one it was forwarded to. A complaint is never undone by a bounce told later.
+     * name the one it was forwarded to. A complaint is never undone by what is told
+     * later, nor a bounce by a failure.
      *
      * @param  list<string>  $recipients
      */
-    public function updateStatusByMessageId(string $messageId, EmailStatus $status, array $recipients): void;
+    public function updateStatusByMessageId(string $messageId, EmailStatus $status, array $recipients, ?string $errorMessage = null): void;
 }

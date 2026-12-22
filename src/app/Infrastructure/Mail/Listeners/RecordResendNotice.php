@@ -6,8 +6,10 @@ namespace App\Infrastructure\Mail\Listeners;
 
 use App\Domain\Mail\Enums\EmailStatus;
 use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
+use App\Infrastructure\Mail\Failures\FailureReason;
 use Resend\Laravel\Events\EmailBounced;
 use Resend\Laravel\Events\EmailComplained;
+use Resend\Laravel\Events\EmailFailed;
 use Resend\Laravel\Events\EmailSuppressed;
 
 /**
@@ -20,7 +22,7 @@ final readonly class RecordResendNotice
         private EmailLogRepositoryInterface $emailLogs,
     ) {}
 
-    public function handle(EmailBounced|EmailComplained|EmailSuppressed $event): void
+    public function handle(EmailBounced|EmailComplained|EmailFailed|EmailSuppressed $event): void
     {
         $data = $event->payload['data'] ?? null;
         $messageId = is_array($data) ? $data['email_id'] ?? null : null;
@@ -30,9 +32,21 @@ final readonly class RecordResendNotice
         }
 
         // An address Resend no longer sends to, because it bounced before, did not get this mail either
-        $status = $event instanceof EmailComplained ? EmailStatus::Complained : EmailStatus::Bounced;
+        $status = match (true) {
+            $event instanceof EmailComplained => EmailStatus::Complained,
+            // Resend took it and could not send it afterwards: its own limit, a domain not verified…
+            $event instanceof EmailFailed => EmailStatus::Failed,
+            default => EmailStatus::Bounced,
+        };
 
-        $this->emailLogs->updateStatusByMessageId($messageId, $status, $this->addresses($data['to'] ?? null));
+        $this->emailLogs->updateStatusByMessageId($messageId, $status, $this->addresses($data['to'] ?? null), $this->reason($data['failed'] ?? null));
+    }
+
+    private function reason(mixed $failure): ?string
+    {
+        $reason = is_array($failure) ? $failure['reason'] ?? null : null;
+
+        return is_string($reason) ? FailureReason::clean($reason) : null;
     }
 
     /**
