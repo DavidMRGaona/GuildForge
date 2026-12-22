@@ -153,10 +153,16 @@ final class CloudinaryStorageAdapterTest extends TestCase
     {
         $upload = $this->createStub(UploadApi::class);
         $upload->method('destroy')->willReturn(new ApiResponse(['result' => 'error'], []));
+        $log = Log::spy();
 
-        $this->expectException(UnableToDeleteFile::class);
+        try {
+            $this->adapter(upload: $upload)->delete('events/a.jpg');
+            $this->fail('Expected a delete error.');
+        } catch (UnableToDeleteFile $exception) {
+            $this->assertSame('events/a.jpg', $exception->location());
+        }
 
-        $this->adapter(upload: $upload)->delete('events/a.jpg');
+        $log->shouldHaveReceived('warning')->with('Cloudinary did not delete a file', ['path' => 'events/a.jpg', 'result' => 'error'])->once();
     }
 
     public function test_file_exists_asks_the_admin_api_for_the_prefixed_public_id(): void

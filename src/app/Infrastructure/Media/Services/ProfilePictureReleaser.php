@@ -17,9 +17,10 @@ use Throwable;
  * deleted for good (core#1092). Once the change is committed, and never at the expense of whatever else
  * waits for that commit.
  *
- * Only a file in the folders of profile pictures is deleted without asking anybody: pictures are never
- * shared, and the media library hides those folders, so nothing else would ever delete it. Any other path
- * (never an upload of this field) may be somebody else's image: it is released and kept while in use.
+ * Only a file in the folders of profile pictures is deleted directly, unless some account has it by then:
+ * pictures are never shared with other records, and the media library hides those folders, so nothing else
+ * would ever delete it. Any other path (never an upload of this field) may be somebody else's image: it is
+ * released and kept while in use.
  */
 final readonly class ProfilePictureReleaser
 {

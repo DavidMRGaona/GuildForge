@@ -142,6 +142,17 @@ final class ProfilePictureReleaseTest extends TestCase
         yield 'a bot' => [static fn (): bool => self::userWith(self::PICTURE)->forceFill(['bot_key' => 'forum.master'])->saveQuietly()];
     }
 
+    public function test_a_picture_given_back_to_an_anonymized_account_goes_all_the_same(): void
+    {
+        Storage::fake('images');
+        Storage::disk('images')->put(self::PICTURE, 'image');
+        self::userWith(self::PICTURE)->forceFill(['anonymized_at' => now(), 'deleted_at' => now()])->saveQuietly();
+
+        DeleteProfilePictureJob::dispatchSync(self::PICTURE);
+
+        Storage::disk('images')->assertMissing(self::PICTURE);
+    }
+
     public function test_a_picture_whose_use_cannot_be_checked_is_not_deleted(): void
     {
         Storage::fake('images');
@@ -184,10 +195,16 @@ final class ProfilePictureReleaseTest extends TestCase
             && $context === ['path' => self::PICTURE])->once();
     }
 
-    public function test_a_failure_stops_nothing_else_that_waits_for_the_commit(): void
+    #[DataProvider('failingStores')]
+    public function test_a_failure_stops_nothing_else_that_waits_for_the_commit(bool $builds): void
     {
         // With the sync queue the job fails in the request itself
-        $this->storeAnswers(false);
+        if ($builds) {
+            $this->storeAnswers(false);
+        } else {
+            config(['filesystems.disks.images' => ['driver' => 'nobody-has-it']]);
+            Storage::forgetDisk('images');
+        }
         $log = Log::spy();
 
         $this->assertAnonymizingGoesOn();
@@ -196,6 +213,15 @@ final class ProfilePictureReleaseTest extends TestCase
             && $context === ['path' => self::PICTURE])->once();
         // It ran: nobody should be sent to look at the queue
         $log->shouldNotHaveReceived('error', [Mockery::on(static fn (mixed $message): bool => is_string($message) && str_contains($message, 'could not be queued')), Mockery::any()]);
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function failingStores(): iterable
+    {
+        yield 'it refuses' => [true];
+        yield 'it cannot be built' => [false];
     }
 
     public function test_a_queue_that_refuses_the_job_is_told_and_stops_nothing_either(): void

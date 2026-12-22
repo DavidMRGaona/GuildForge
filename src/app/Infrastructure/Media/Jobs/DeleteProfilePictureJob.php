@@ -57,8 +57,15 @@ final class DeleteProfilePictureJob implements ShouldQueue
             return;
         }
 
-        // The disk swallows the store's exceptions and answers false; a file already gone is a success
-        if (! Storage::disk('images')->delete($this->storedPath)) {
+        try {
+            // The disk swallows the store's exceptions and answers false; a file already gone is a success
+            $deleted = Storage::disk('images')->delete($this->storedPath);
+        } catch (Throwable $exception) {
+            // One that cannot even be built, say
+            throw ProfilePictureNotDeletedException::storeFailed($exception::class);
+        }
+
+        if (! $deleted) {
             throw ProfilePictureNotDeletedException::storeRefused();
         }
     }
@@ -70,8 +77,8 @@ final class DeleteProfilePictureJob implements ShouldQueue
     }
 
     /**
-     * By any account: deactivated ones, which can come back, and bots included. Not knowing is no reason to
-     * delete.
+     * By any account but the anonymized: deactivated ones, which can come back, and bots included. Not
+     * knowing is no reason to delete.
      */
     private function isInUse(AvatarMediaSource $pictures, MediaFileIdResolverInterface $ids): bool
     {

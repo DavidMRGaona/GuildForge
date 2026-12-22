@@ -171,7 +171,10 @@ final readonly class CloudinaryStorageAdapter implements ChecksumProvider, Files
         $status = $result['result'] ?? null;
 
         if ($status !== 'ok' && $status !== 'not found') {
-            throw UnableToDeleteFile::atLocation($path, is_string($status) ? $status : 'unknown result');
+            $reason = is_string($status) ? $status : 'unknown result';
+            Log::warning('Cloudinary did not delete a file', ['path' => $path, 'result' => $reason]);
+
+            throw UnableToDeleteFile::atLocation($path, $reason);
         }
     }
 
