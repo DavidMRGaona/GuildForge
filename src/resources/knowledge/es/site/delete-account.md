@@ -21,7 +21,7 @@ Si lo que quieres es recibir menos correos, no hace falta que te des de baja: el
 5. Escribe tu contraseña y, si tienes el doble factor activado, un código de tu app o de recuperación.
 6. Marca la casilla y pulsa **Darme de baja**.
 
-Tu cuenta se desactiva en ese momento: se cierran todas tus sesiones, tu perfil deja de verse y no puedes iniciar sesión. Te llega un correo que lo confirma.
+Tu cuenta se desactiva en ese momento: se cierran todas tus sesiones, tu perfil deja de verse y no puedes iniciar sesión. Te llega un correo que lo confirma. Si no se ha podido enviar, la web te lo dice en ese momento: para cancelar la baja, escribe a la administración antes de la fecha que aparece.
 
 > [!IMPORTANT]
 > Si la web te pide verificar tu email, no podrás darte de baja hasta hacerlo. Si no puedes verificarlo, escribe a la administración de {{site_name}}.
@@ -34,7 +34,7 @@ El correo de confirmación tiene un enlace, **Cancelar la baja**, que sirve hast
 2. En la página que se abre, confirma con el botón **Cancelar la baja**.
 3. Inicia sesión con tu correo y tu contraseña de siempre.
 
-Tu cuenta vuelve como estaba. Si tenías un rol con un número máximo de personas y alguien ha ocupado tu puesto mientras tanto, vuelve sin ese rol.
+Tu cuenta vuelve como estaba, con dos salvedades. Si recibías avisos en el navegador, tienes que activarlos otra vez en cada dispositivo. Y si tenías un rol con un número máximo de personas y alguien ha ocupado tu puesto mientras tanto, vuelve sin ese rol.
 
 ¿No encuentras el correo? Mira en la carpeta de spam o escribe a la administración, que también puede recuperar la cuenta mientras no acabe el plazo.
 

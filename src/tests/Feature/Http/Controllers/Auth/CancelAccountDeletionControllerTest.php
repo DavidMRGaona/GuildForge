@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Feature\Http\Controllers\Auth;
 
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
+use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
+use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
@@ -17,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mime\Email;
 use Tests\TestCase;
 
@@ -140,6 +143,30 @@ final class CancelAccountDeletionControllerTest extends TestCase
         $this->assertAuthenticatedAs($somebody);
     }
 
+    #[DataProvider('modes')]
+    public function test_it_changes_nothing_while_impersonating(ImpersonationMode $mode): void
+    {
+        $user = UserModel::factory()->create();
+        $link = $this->link($this->leave($user));
+        $admin = UserModel::factory()->admin()->create();
+        $this->actingAs($admin);
+        $this->app->make(ImpersonationServiceInterface::class)->start($admin->refresh(), UserModel::factory()->create(), $mode);
+
+        $this->post($link);
+
+        $this->assertSoftDeleted($user);
+        $this->assertDatabaseHas('account_deletions', ['user_id' => $user->id]);
+    }
+
+    /**
+     * @return iterable<string, array{ImpersonationMode}>
+     */
+    public static function modes(): iterable
+    {
+        yield 'read only' => [ImpersonationMode::ReadOnly];
+        yield 'simulate' => [ImpersonationMode::Simulate];
+    }
+
     public function test_it_works_during_maintenance(): void
     {
         $user = UserModel::factory()->create();
@@ -159,7 +186,7 @@ final class CancelAccountDeletionControllerTest extends TestCase
 
     private function leave(UserModel $user): string
     {
-        return $this->app->make(AccountDeletionInterface::class)->request((string) $user->id, AccountDeletionReason::OwnRequest)->id;
+        return $this->app->make(AccountDeletionInterface::class)->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion->id;
     }
 
     private function link(string $deletionId): string

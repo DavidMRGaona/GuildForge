@@ -6,6 +6,7 @@ namespace App\Infrastructure\AccountDeletion;
 
 use App\Application\AccountDeletion\DTOs\AccountDeletionDTO;
 use App\Application\AccountDeletion\DTOs\AccountDeletionPreviewDTO;
+use App\Application\AccountDeletion\DTOs\RequestedAccountDeletionDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
@@ -22,7 +23,6 @@ use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountErasureSubject;
 use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
-use DateTimeImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -77,7 +77,8 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
 
         $erasure = $this->personalData->previewErasure(AccountErasureSubject::of($user));
 
-        // Nobody can leave until it is fixed: the administration must know, or the right is lost in silence
+        // This person, and perhaps anybody, cannot leave until it is fixed: the administration must
+        // know, or the right is lost in silence
         if (! $erasure->isRead()) {
             $this->notices->blocked($erasure->failedSources);
 
@@ -87,43 +88,56 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         return new AccountDeletionPreviewDTO($dueAt, $erasure->retainedByLaw(), $erasure->inactiveModules);
     }
 
-    public function request(string $userId, AccountDeletionReason $reason): AccountDeletionDTO
+    public function request(string $userId, AccountDeletionReason $reason): RequestedAccountDeletionDTO
     {
         $preview = $this->preview($userId);
+        /** @var AccountDeletionDTO|null $deletion */
+        $deletion = null;
+        /** @var bool|null $mailed null until the commit */
+        $mailed = null;
 
-        return DB::transaction(function () use ($userId, $reason, $preview): AccountDeletionDTO {
-            $candidate = UserModel::query()->find($userId);
+        try {
+            DB::transaction(function () use ($userId, $reason, $preview, &$deletion, &$mailed): void {
+                $user = $this->lockedForDeletion($userId);
 
-            if ($candidate instanceof UserModel && $this->lastAdministrator->isLast($candidate, lock: true)) {
-                throw AccountDeletionRefusedException::because(AccountDeletionRefusal::LastAdministrator);
-            }
+                // Before the account is deactivated: its listeners run after the commit too, in this
+                // order, and one that fails would leave its owner without the link to come back
+                DB::afterCommit(function () use ($user, $preview, &$deletion, &$mailed): void {
+                    if ($deletion instanceof AccountDeletionDTO) {
+                        $mailed = $this->announce($user, $deletion, $preview->inactiveModules);
+                    }
+                });
 
-            // Checked again under the lock: two clicks, or the panel, may have got here first
-            $user = UserModel::query()->whereNull('anonymized_at')->lockForUpdate()->find($userId);
+                // Deactivated accounts cannot be used, but a session kept open would work again once
+                // cancelled: the seal and the remember token change with it
+                $this->seal->renew((string) $user->id);
+                $user->delete();
 
-            if (! $user instanceof UserModel) {
-                throw AccountDeletionRefusedException::because(AccountDeletionRefusal::UnknownAccount);
-            }
-
-            $row = AccountDeletionModel::query()->create([
-                'user_id' => (string) $user->id,
-                'reason' => $reason,
-                'requested_at' => Carbon::now(),
-                'due_at' => $preview->dueAt,
-            ]);
-
-            // Deactivated accounts cannot be used, but a session kept open would work again once
-            // cancelled: the seal and the remember token change with it
-            $this->seal->renew((string) $user->id);
-            $user->delete();
-
-            $deletion = $this->describe($row);
-            DB::afterCommit(function () use ($user, $deletion, $preview): void {
-                $this->announce($user, $deletion, $preview->inactiveModules);
+                // After deactivating it, which removes whatever an earlier request left behind
+                $deletion = $this->describe(AccountDeletionModel::query()->create([
+                    'user_id' => (string) $user->id,
+                    'reason' => $reason,
+                    'requested_at' => Carbon::now(),
+                    'due_at' => $preview->dueAt,
+                ]));
             });
+        } catch (Throwable $exception) {
+            if (! $deletion instanceof AccountDeletionDTO || $mailed === null) {
+                throw $exception;
+            }
 
-            return $deletion;
-        });
+            // Committed and announced: saying it failed would have somebody already out try again
+            Log::error('An account was deactivated to be deleted, but something that follows it failed.', [
+                'user_id' => $deletion->userId,
+                'exception' => $exception::class,
+            ]);
+        }
+
+        if (! $deletion instanceof AccountDeletionDTO) {
+            throw AccountDeletionRefusedException::because(AccountDeletionRefusal::UnknownAccount);
+        }
+
+        return new RequestedAccountDeletionDTO($deletion, $mailed === false);
     }
 
     public function cancellable(string $deletionId): ?AccountDeletionDTO
@@ -163,7 +177,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
                 return false;
             }
 
-            // Restoring removes the row (ForgetDeletionOfRestoredAccount)
+            // Restoring removes the row (ForgetStaleAccountDeletion)
             $user->restore();
             // Like an account the panel restores: a role with a maximum of people may have been given meanwhile
             $this->roleLimits->dropRolesOverLimit($user);
@@ -191,13 +205,37 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
     }
 
     /**
-     * The account is already deactivated: whatever fails here is logged and undoes nothing.
+     * Checked again under the locks: two clicks, or the panel, may have got here first.
+     *
+     * @throws AccountDeletionRefusedException
+     */
+    private function lockedForDeletion(string $userId): UserModel
+    {
+        $candidate = UserModel::query()->find($userId);
+
+        if ($candidate instanceof UserModel && $this->lastAdministrator->isLast($candidate, lock: true)) {
+            throw AccountDeletionRefusedException::because(AccountDeletionRefusal::LastAdministrator);
+        }
+
+        $user = UserModel::query()->whereNull('anonymized_at')->lockForUpdate()->find($userId);
+
+        if (! $user instanceof UserModel) {
+            throw AccountDeletionRefusedException::because(AccountDeletionRefusal::UnknownAccount);
+        }
+
+        return $user;
+    }
+
+    /**
+     * The account is already deactivated: whatever fails here is logged and undoes nothing. Whether
+     * its owner was mailed.
      *
      * @param  list<string>  $inactiveModules
      */
-    private function announce(UserModel $user, AccountDeletionDTO $deletion, array $inactiveModules): void
+    private function announce(UserModel $user, AccountDeletionDTO $deletion, array $inactiveModules): bool
     {
         Log::info('Account deletion requested', ['user_id' => $deletion->userId, 'reason' => $deletion->reason->value]);
+        $mailed = true;
 
         try {
             $user->notify(new AccountDeletionRequestedNotification(
@@ -207,24 +245,35 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
                 (string) $this->timezone->iso($deletion->dueAt),
             ));
         } catch (Throwable $exception) {
+            $mailed = false;
             Log::error('The mail of an account deletion could not be sent; the administration can still restore the account.', [
                 'user_id' => $deletion->userId,
                 'exception' => $exception::class,
             ]);
         }
 
-        if ($inactiveModules !== []) {
-            $this->notices->modulesWouldKeepTheirData(
-                AccountDeletionModel::query()->count(),
-                $inactiveModules,
-                $this->firstDue() ?? $deletion->dueAt,
-            );
+        // Accounts leaving for lack of use come in batches: the daily run tells of them together
+        if ($deletion->reason === AccountDeletionReason::OwnRequest && $inactiveModules !== []) {
+            $this->tellOfInactiveModules($deletion, $inactiveModules);
         }
+
+        return $mailed;
     }
 
-    private function firstDue(): ?DateTimeImmutable
+    /**
+     * @param  list<string>  $modules
+     */
+    private function tellOfInactiveModules(AccountDeletionDTO $deletion, array $modules): void
     {
-        return AccountDeletionModel::query()->orderBy('due_at')->first()?->due_at->toImmutable();
+        try {
+            // Those past their day failed, and the daily run says so: this is about the ones still to come
+            $pending = AccountDeletionModel::query()->where('due_at', '>', $this->timezone->toStorage(Carbon::now()));
+            $firstDue = (clone $pending)->orderBy('due_at')->first()?->due_at->toImmutable() ?? $deletion->dueAt;
+
+            $this->notices->modulesWouldKeepTheirData($pending->count(), $modules, $firstDue);
+        } catch (Throwable $exception) {
+            Log::warning('The administration could not be told of modules that would keep the data of an account.', ['exception' => $exception::class]);
+        }
     }
 
     private function describe(AccountDeletionModel $row): AccountDeletionDTO

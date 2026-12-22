@@ -20,8 +20,10 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\ModuleLabels;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Throwable;
 
 /**
  * «Darme de baja» in «Ajustes de la cuenta → Seguridad» (core#1057). What it means is asked for when
@@ -63,20 +65,31 @@ final class AccountDeletionController extends Controller
             // Before the code: a deletion that would be refused anyway uses none up
             $this->deletions->preview($userId);
             $this->proveSecondFactor($userId, $request->code());
-            $deletion = $this->deletions->request($userId, AccountDeletionReason::OwnRequest);
+            $requested = $this->deletions->request($userId, AccountDeletionReason::OwnRequest);
         } catch (AccountDeletionRefusedException $refused) {
             return $this->refusal($refused->reason);
         } catch (TwoFactorException) {
             return response()->json(['message' => __('two_factor.unavailable')], 503, self::NO_STORE);
         }
 
-        $this->auth->logout();
+        // The account is already out: nothing from here on may answer that it failed
+        try {
+            $this->auth->logout();
+        } catch (Throwable $exception) {
+            Log::error('Signing out after asking for an account deletion failed; its session is closed all the same.', [
+                'user_id' => $userId,
+                'exception' => $exception::class,
+            ]);
+        }
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         // Pages kept encrypted in the browser's history (private messages) become unreadable
         Inertia::clearHistory();
 
-        return response()->json(['dueAt' => $this->timezone->iso($deletion->dueAt)], 200, self::NO_STORE);
+        return response()->json([
+            'dueAt' => $this->timezone->iso($requested->deletion->dueAt),
+            'mailed' => ! $requested->mailFailed,
+        ], 200, self::NO_STORE);
     }
 
     /**

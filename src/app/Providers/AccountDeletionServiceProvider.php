@@ -8,7 +8,7 @@ use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
 use App\Infrastructure\AccountDeletion\AccountDeletionService;
 use App\Infrastructure\AccountDeletion\DueAccountDeletions;
-use App\Infrastructure\AccountDeletion\ForgetDeletionOfRestoredAccount;
+use App\Infrastructure\AccountDeletion\ForgetStaleAccountDeletion;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\ServiceProvider;
 
@@ -23,6 +23,6 @@ final class AccountDeletionServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        UserModel::observe(ForgetDeletionOfRestoredAccount::class);
+        UserModel::observe(ForgetStaleAccountDeletion::class);
     }
 }

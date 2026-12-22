@@ -110,7 +110,7 @@ final class AccountDeletionRaceTest extends TestCase
     {
         $user = UserModel::factory()->create();
         $this->users = [$user];
-        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
 
         $this->whileOpen(
             fn () => $this->assertTrue($this->service()->cancel($deletion->id)),

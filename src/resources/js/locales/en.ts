@@ -1155,6 +1155,8 @@ export default {
                         loading: 'Checking what would happen to your data…',
                         form: 'We will deactivate your account right now and close all your sessions. We will send you a mail with a link to keep your account until {date}. After that we will erase your data and the account cannot be recovered.',
                         done: 'We have sent you a mail with a link to keep your account until {date}. If you do not use it, we will erase your data that day.',
+                        doneWithoutMail:
+                            'We could not send you the mail with the link to keep your account. If you change your mind, write to the administration before {date}. That day we will erase your data.',
                     },
                     published:
                         'What you published for everybody, such as articles, may stay on the site without your name.',

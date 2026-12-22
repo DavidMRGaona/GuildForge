@@ -12,6 +12,7 @@ use App\Notifications\AccountDeletion\DeletionsBlockedNotification;
 use App\Notifications\AccountDeletion\DeletionsFailedNotification;
 use App\Notifications\AccountDeletion\InactiveModulesNotification;
 use App\Notifications\AccountDeletion\ModulesLeftOutNotification;
+use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Support\Carbon;
@@ -21,7 +22,8 @@ use Throwable;
 
 /**
  * What the administration hears about accounts on their way out (core#1057): how many, until when and
- * which modules or sources, never whose. A notice that cannot be sent is logged and stops nothing.
+ * which modules or sources, never whose. A notice that cannot be sent is logged and stops nothing, and
+ * whoever remembers having told something does so only when told it was sent.
  */
 final readonly class AccountDeletionNotices
 {
@@ -37,10 +39,11 @@ final readonly class AccountDeletionNotices
 
     /**
      * @param  list<string>  $modules
+     * @return bool whether somebody was told
      */
-    public function modulesWouldKeepTheirData(int $accounts, array $modules, DateTimeInterface $firstDue): void
+    public function modulesWouldKeepTheirData(int $accounts, array $modules, DateTimeInterface $firstDue): bool
     {
-        $this->tell(new InactiveModulesNotification($accounts, $this->labels->of($modules), (string) $this->timezone->iso($firstDue)));
+        return $this->tell(fn (): InactiveModulesNotification => new InactiveModulesNotification($accounts, $this->labels->of($modules), (string) $this->timezone->iso($firstDue)));
     }
 
     /**
@@ -48,7 +51,7 @@ final readonly class AccountDeletionNotices
      */
     public function modulesKeptTheirData(int $accounts, array $modules): void
     {
-        $this->tell(new ModulesLeftOutNotification($accounts, $this->labels->of($modules)));
+        $this->tell(fn (): ModulesLeftOutNotification => new ModulesLeftOutNotification($accounts, $this->labels->of($modules)));
     }
 
     /**
@@ -56,39 +59,57 @@ final readonly class AccountDeletionNotices
      */
     public function failed(int $accounts, array $sources): void
     {
-        $this->tell(new DeletionsFailedNotification($accounts, $sources));
+        $this->tell(static fn (): DeletionsFailedNotification => new DeletionsFailedNotification($accounts, $sources));
     }
 
     /**
-     * Somebody could not ask for their deletion, and nobody can until it is fixed. Told once a day per
-     * cause, however many times it is tried.
+     * Somebody could not ask for their deletion: with a source that fails, perhaps only that person;
+     * without a readable grace period, nobody can. Told once a day per cause, however many times it is
+     * tried; a notice that was not sent does not count.
      *
      * @param  list<string>  $sources  what fails; empty when the grace period cannot be read
      */
     public function blocked(array $sources): void
     {
         sort($sources, SORT_STRING);
+        $key = self::BLOCKED_PREFIX.hash('sha256', implode('|', $sources));
 
         try {
-            if (! $this->cache->add(self::BLOCKED_PREFIX.hash('sha256', implode('|', $sources)), true, Carbon::now()->addDay())) {
+            // Taken before sending, so two attempts at once never both tell
+            if (! $this->cache->add($key, true, Carbon::now()->addDay())) {
                 return;
             }
         } catch (Throwable) {
             // Without the cache, one notice too many beats none
         }
 
-        $this->tell(new DeletionsBlockedNotification($sources));
+        if ($this->tell(static fn (): DeletionsBlockedNotification => new DeletionsBlockedNotification($sources))) {
+            return;
+        }
+
+        try {
+            $this->cache->forget($key);
+        } catch (Throwable) {
+            // It lasts a day at most
+        }
     }
 
-    private function tell(AccountDeletionsNotification $notification): void
+    /**
+     * Whether it reached somebody: false when it could not be sent, or there is nobody to tell yet.
+     *
+     * @param  Closure(): AccountDeletionsNotification  $notification
+     */
+    private function tell(Closure $notification): bool
     {
         try {
-            Notification::send($this->holders->usersWhoCan(AccountDeletionsNotification::PERMISSION), $notification);
+            $holders = $this->holders->usersWhoCan(AccountDeletionsNotification::PERMISSION);
+            Notification::send($holders, $notification());
+
+            return $holders->isNotEmpty();
         } catch (Throwable $exception) {
-            Log::warning('A notice about account deletions could not be sent.', [
-                'notification' => $notification::class,
-                'exception' => $exception::class,
-            ]);
+            Log::warning('A notice about account deletions could not be sent.', ['exception' => $exception::class]);
+
+            return false;
         }
     }
 }

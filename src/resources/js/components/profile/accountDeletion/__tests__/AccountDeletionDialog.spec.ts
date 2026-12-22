@@ -117,7 +117,7 @@ describe('AccountDeletionDialog', () => {
         await wrapper.get('input[type="checkbox"]').setValue(true);
         expect(submitDisabled()).toBeUndefined();
 
-        fetchMock.mockResolvedValueOnce(answer({ dueAt: PREVIEW.dueAt }));
+        fetchMock.mockResolvedValueOnce(answer({ dueAt: PREVIEW.dueAt, mailed: true }));
         await wrapper.get('form').trigger('submit');
         await flushPromises();
 
@@ -127,6 +127,7 @@ describe('AccountDeletionDialog', () => {
             code: '123456',
         });
         expect(wrapper.text()).toContain('Tu cuenta está desactivada');
+        expect(wrapper.text()).toContain('Te hemos enviado un correo');
         expect(wrapper.find('input').exists()).toBe(false);
 
         await wrapper.get('button').trigger('click');
@@ -149,6 +150,37 @@ describe('AccountDeletionDialog', () => {
         expect(password.attributes('aria-invalid')).toBe('true');
         expect(wrapper.text()).toContain('La contraseña no es correcta.');
         expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('says so when the mail to cancel it could not be sent', async () => {
+        fetchMock.mockResolvedValueOnce(answer(PREVIEW));
+        const wrapper = await openDialog();
+        await wrapper.get('input[type="checkbox"]').setValue(true);
+        fetchMock.mockResolvedValueOnce(answer({ dueAt: PREVIEW.dueAt, mailed: false }));
+
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        const text = wrapper.get('[data-testid="account-deletion-text"]').text();
+        expect(text).toContain('escribe a la administración antes del 5 de enero de 2027');
+        expect(text).not.toContain('Te hemos enviado');
+    });
+
+    it('takes a wrong code to its own field and announces it', async () => {
+        fetchMock.mockResolvedValueOnce(answer(PREVIEW));
+        const wrapper = await openDialog(true);
+        await wrapper.get('input[type="checkbox"]').setValue(true);
+        fetchMock.mockResolvedValueOnce(
+            answer({ errors: { code: ['El código no es correcto.'] } }, 422)
+        );
+
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(document.activeElement).toBe(
+            wrapper.get('input[autocomplete="one-time-code"]').element
+        );
+        expect(wrapper.get('[role="alert"]').text()).toBe('El código no es correcto.');
     });
 
     it('keeps nothing typed once closed', async () => {

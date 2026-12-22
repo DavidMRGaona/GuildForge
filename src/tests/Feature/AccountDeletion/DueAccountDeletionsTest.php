@@ -163,6 +163,22 @@ final class DueAccountDeletionsTest extends TestCase
         Notification::assertSentToTimes($this->admin, InactiveModulesNotification::class, 1);
     }
 
+    public function test_a_reminder_that_was_not_sent_is_tried_again(): void
+    {
+        $this->leave(UserModel::factory()->create());
+        $this->withInactiveModules(['surveys']);
+        Carbon::setTestNow('2027-01-03 11:00:00');
+        Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('queue down'));
+
+        $this->assertSame(0, $this->due()->remindOfInactiveModules());
+        $this->assertDatabaseHas('account_deletions', ['modules_reminded_at' => null]);
+
+        Notification::fake();
+        $this->assertSame(1, $this->due()->remindOfInactiveModules());
+        Notification::assertSentTo($this->admin, InactiveModulesNotification::class);
+        $this->assertDatabaseMissing('account_deletions', ['modules_reminded_at' => null]);
+    }
+
     public function test_nobody_is_reminded_when_every_module_runs(): void
     {
         $this->leave(UserModel::factory()->create());
@@ -189,7 +205,7 @@ final class DueAccountDeletionsTest extends TestCase
 
     private function leave(UserModel $user): AccountDeletionDTO
     {
-        return $this->app->make(AccountDeletionInterface::class)->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        return $this->app->make(AccountDeletionInterface::class)->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
     }
 
     private function due(): DueAccountDeletionsInterface

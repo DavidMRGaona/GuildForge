@@ -18,7 +18,8 @@ interface DueAccountDeletionsInterface
 
     /**
      * Reminds the administration, once per account, of the installed modules not running whose data
-     * would stay when accounts due soon are anonymized. Returns how many accounts it was about.
+     * would stay when accounts due soon are anonymized. Returns how many accounts it was about; none
+     * when it could not be sent, which is tried again on the next run.
      */
     public function remindOfInactiveModules(): int;
 }

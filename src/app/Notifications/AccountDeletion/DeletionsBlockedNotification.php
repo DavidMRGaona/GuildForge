@@ -7,8 +7,8 @@ namespace App\Notifications\AccountDeletion;
 use App\Filament\Pages\Settings\PrivacySettings;
 
 /**
- * Somebody could not even ask for their account to be deleted (core#1057), and nobody can until it is
- * put right: a personal data source fails, or the grace period cannot be read. Once a day per cause.
+ * Somebody could not even ask for their account to be deleted (core#1057): a personal data source fails,
+ * perhaps only with their data, or the grace period cannot be read, and then nobody can. Once a day per cause.
  */
 final class DeletionsBlockedNotification extends AccountDeletionsNotification
 {

@@ -41,9 +41,9 @@ return [
             'what_to_do' => 'If you will not use them again, uninstall them and delete their data.',
         ],
         'blocked_sources' => [
-            'subject' => 'Nobody can delete their account now',
+            'subject' => 'Somebody could not delete their account',
             'body' => 'Somebody tried to delete their account and could not, because what would happen to their data could not be checked. This fails: :sources.',
-            'what_to_do' => 'Check or update the module that fails: until then nobody can delete their account by themselves. If it stays the same, we will tell you again tomorrow when somebody tries.',
+            'what_to_do' => 'Check or update the module that fails. Until then that person cannot delete their account by themselves, and perhaps nobody can. If it stays the same, we will tell you again tomorrow when somebody tries.',
         ],
         'blocked_period' => [
             'subject' => 'Nobody can delete their account now',

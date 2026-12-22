@@ -17,4 +17,6 @@ export interface AccountDeletionPreview {
 
 export interface AccountDeletionResult {
     dueAt: string;
+    /** False when the mail with the link to cancel it could not be sent. */
+    mailed: boolean;
 }

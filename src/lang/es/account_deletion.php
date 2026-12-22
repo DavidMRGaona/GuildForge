@@ -41,9 +41,9 @@ return [
             'what_to_do' => 'Si no vas a volver a usarlos, desinstálalos borrando sus datos.',
         ],
         'blocked_sources' => [
-            'subject' => 'Ahora nadie puede darse de baja',
+            'subject' => 'Alguien no ha podido darse de baja',
             'body' => 'Alguien ha intentado darse de baja y no ha podido, porque no se ha podido comprobar qué pasaría con sus datos. Esto falla: :sources.',
-            'what_to_do' => 'Revisa o actualiza el módulo que falla: hasta entonces nadie podrá darse de baja por su cuenta. Si sigue igual, volveremos a avisarte mañana cuando alguien lo intente.',
+            'what_to_do' => 'Revisa o actualiza el módulo que falla. Mientras siga así, esa persona no podrá darse de baja por su cuenta, y puede que las demás tampoco. Si sigue igual, volveremos a avisarte mañana cuando alguien lo intente.',
         ],
         'blocked_period' => [
             'subject' => 'Ahora nadie puede darse de baja',

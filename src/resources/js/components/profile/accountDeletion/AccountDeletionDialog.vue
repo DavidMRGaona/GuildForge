@@ -42,6 +42,7 @@ const dialogRef = ref<HTMLDialogElement | null>(null);
 const step = ref<Step>('loading');
 const preview = ref<AccountDeletionPreview | null>(null);
 const dueAt = ref('');
+const mailed = ref(true);
 const password = ref('');
 const code = ref('');
 const confirmed = ref(false);
@@ -50,6 +51,10 @@ const failure = ref<string | null>(null);
 const processing = ref(false);
 /** Each opening asks again: an answer that comes after closing is not for the next one. */
 let opening = 0;
+
+const text = computed(() =>
+    step.value === 'done' && !mailed.value ? 'doneWithoutMail' : step.value
+);
 
 const deadline = computed(() =>
     dueAt.value === ''
@@ -72,6 +77,7 @@ function reset(): void {
     step.value = 'loading';
     preview.value = null;
     dueAt.value = '';
+    mailed.value = true;
     password.value = '';
     code.value = '';
     confirmed.value = false;
@@ -83,6 +89,18 @@ function reset(): void {
 function focusFirst(): void {
     void nextTick(() => {
         dialogRef.value?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    });
+}
+
+/** The first field with an error, wherever it is; without one, the first field. */
+function focusError(): void {
+    void nextTick(() => {
+        const invalid = dialogRef.value?.querySelector<HTMLElement>('[aria-invalid="true"]');
+        if (invalid) {
+            invalid.focus();
+        } else {
+            focusFirst();
+        }
     });
 }
 
@@ -164,7 +182,7 @@ async function submit(): Promise<void> {
     if (!result.ok) {
         errors.value = result.errors;
         failure.value = result.message;
-        focusFirst();
+        focusError();
 
         return;
     }
@@ -172,6 +190,7 @@ async function submit(): Promise<void> {
     password.value = '';
     code.value = '';
     dueAt.value = result.data.dueAt;
+    mailed.value = result.data.mailed;
     step.value = 'done';
     focusFirst();
 
@@ -245,7 +264,7 @@ const inputClasses =
                     >
                         <template v-if="step === 'refused'">{{ failure }}</template>
                         <template v-else>
-                            {{ t(`auth.profile.deletion.dialog.text.${step}`, { date: deadline }) }}
+                            {{ t(`auth.profile.deletion.dialog.text.${text}`, { date: deadline }) }}
                         </template>
                     </p>
                 </div>
@@ -317,6 +336,7 @@ const inputClasses =
                         <p
                             v-if="errors.current_password"
                             :id="`${id}-password-error`"
+                            role="alert"
                             class="mt-1 text-sm text-error"
                         >
                             {{ errors.current_password }}
@@ -344,6 +364,7 @@ const inputClasses =
                         <p
                             v-if="errors.code"
                             :id="`${id}-code-error`"
+                            role="alert"
                             class="mt-1 text-sm text-error"
                         >
                             {{ errors.code }}
@@ -361,6 +382,7 @@ const inputClasses =
                         <p
                             v-if="errors.confirmation"
                             :id="`${id}-confirmation-error`"
+                            role="alert"
                             class="mt-1 text-sm text-error"
                         >
                             {{ errors.confirmation }}

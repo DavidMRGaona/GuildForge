@@ -7,16 +7,20 @@ namespace Tests\Feature\Http\Controllers\Auth;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Application\TwoFactor\Services\TwoFactorServiceInterface;
+use App\Domain\Events\UserDeactivated;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserTwoFactorModel;
 use App\Infrastructure\TwoFactor\TwoFactorSessionSeal;
 use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -219,6 +223,42 @@ final class AccountDeletionControllerTest extends TestCase
 
         $this->actingAs($user)->postJson(route('profile.deletion.preview'))->assertStatus(503)->assertJson(['reason' => 'grace_period_unavailable']);
         $this->postJson(route('profile.deletion.store'), self::VALID)->assertStatus(503);
+        $this->assertNotSoftDeleted($user);
+    }
+
+    public function test_what_fails_once_it_is_done_never_looks_like_a_failure(): void
+    {
+        Event::listen([UserDeactivated::class, Logout::class], static fn (): never => throw new RuntimeException('listener down'));
+        $user = UserModel::factory()->create();
+
+        $this->actingAs($user)->postJson(route('profile.deletion.store'), self::VALID)->assertOk()->assertJson(['mailed' => true]);
+
+        $this->assertSoftDeleted($user);
+        Notification::assertSentTo($user, AccountDeletionRequestedNotification::class);
+        $this->app->make('auth')->forgetGuards();
+        $this->assertGuest();
+    }
+
+    public function test_it_says_when_the_mail_could_not_be_sent(): void
+    {
+        $user = UserModel::factory()->create();
+        Notification::shouldReceive('send')->andThrow(new RuntimeException('queue down'));
+
+        $this->actingAs($user)->postJson(route('profile.deletion.store'), self::VALID)->assertOk()->assertJson(['mailed' => false]);
+
+        $this->assertSoftDeleted($user);
+    }
+
+    public function test_an_account_that_must_verify_its_email_is_refused(): void
+    {
+        $this->app->make(SettingsServiceInterface::class)->set('auth_email_verification_required', '1');
+        $user = UserModel::factory()->unverified()->create();
+        $this->actingAs($user);
+
+        foreach (['profile.deletion.preview', 'profile.deletion.store'] as $route) {
+            $this->postJson(route($route), self::VALID)->assertForbidden()->assertJson(['error' => 'email_verification_required']);
+        }
+
         $this->assertNotSoftDeleted($user);
     }
 

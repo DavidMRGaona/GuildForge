@@ -300,7 +300,15 @@ return [
             'anonymizedNotSaved' => 'Nothing was saved',
             'anonymizedNotSavedBody' => 'This account is anonymized: its data was erased and it can no longer be edited.',
         ],
+        'status' => [
+            'leaving' => 'Being deleted',
+        ],
+        'deletion' => [
+            'self' => 'The person asked for their account to be deleted: their data will be erased on :date, unless they cancel it.',
+            'inactive' => 'Deleted for lack of use: their data will be erased on :date, unless the person cancels it.',
+        ],
         'actions' => [
+            'restoreConfirmLeaving' => 'This account is waiting to be erased. Restoring it cancels the deletion and the person can sign in again. Do you want to restore it?',
             'cancelPendingEmail' => 'Withdraw the email change',
             'cancelPendingEmailConfirm' => 'Withdraw the pending change to :email? The account keeps its current email and the link sent to that address stops working.',
             'pendingEmailCancelled' => 'Email change withdrawn',

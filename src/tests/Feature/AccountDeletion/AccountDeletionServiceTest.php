@@ -24,9 +24,12 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
@@ -64,7 +67,7 @@ final class AccountDeletionServiceTest extends TestCase
         Notification::fake();
         $user = UserModel::factory()->create();
 
-        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
 
         $this->assertSoftDeleted($user);
         $this->assertNull($user->refresh()->anonymized_at);
@@ -85,7 +88,7 @@ final class AccountDeletionServiceTest extends TestCase
     {
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::DeletionGrace, 7));
 
-        $deletion = $this->service()->request((string) UserModel::factory()->create()->id, AccountDeletionReason::Inactivity);
+        $deletion = $this->service()->request((string) UserModel::factory()->create()->id, AccountDeletionReason::Inactivity)->deletion;
 
         $this->assertSame('2026-12-29', $deletion->dueAt->format('Y-m-d'));
         $this->assertSame(AccountDeletionReason::Inactivity, $deletion->reason);
@@ -138,10 +141,60 @@ final class AccountDeletionServiceTest extends TestCase
         Queue::shouldReceive('connection')->andThrow(new RuntimeException('queue down'));
         $user = UserModel::factory()->create();
 
-        $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $requested = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
 
+        $this->assertTrue($requested->mailFailed, 'Whoever asked has to be told how to come back.');
         $this->assertSoftDeleted($user);
         $this->assertDatabaseHas('account_deletions', ['user_id' => $user->id]);
+    }
+
+    public function test_a_listener_that_fails_neither_stops_the_mail_nor_says_it_failed(): void
+    {
+        Notification::fake();
+        $log = Log::spy();
+        Event::listen(UserDeactivated::class, static fn (): never => throw new RuntimeException('listener down'));
+        $user = UserModel::factory()->create();
+
+        $requested = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+
+        $this->assertFalse($requested->mailFailed);
+        $this->assertSoftDeleted($user);
+        Notification::assertSentToTimes($user, AccountDeletionRequestedNotification::class, 1);
+        $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, 'something that follows it failed')
+            && $context === ['user_id' => (string) $user->id, 'exception' => RuntimeException::class])->once();
+        $this->assertTrue($this->service()->cancel($requested->deletion->id));
+    }
+
+    public function test_what_fails_before_the_commit_is_not_hidden(): void
+    {
+        Notification::fake();
+        UserModel::deleted(static fn (): never => throw new RuntimeException('observer down'));
+        $user = UserModel::factory()->create();
+
+        try {
+            $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+            $this->fail('Nothing was saved, so it cannot answer that it was.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('observer down', $exception->getMessage());
+        }
+
+        $this->assertNotSoftDeleted($user);
+        $this->assertDatabaseCount('account_deletions', 0);
+        Notification::assertNothingSent();
+    }
+
+    public function test_the_picture_survives_a_change_of_mind(): void
+    {
+        Storage::fake('images');
+        Storage::disk('images')->put('avatars/ana.jpg', 'image');
+        $user = UserModel::factory()->create(['avatar_public_id' => 'avatars/ana.jpg']);
+
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
+        Storage::disk('images')->assertExists('avatars/ana.jpg');
+        $this->assertTrue($this->service()->cancel($deletion->id));
+
+        $this->assertSame('avatars/ana.jpg', $user->refresh()->avatar_public_id);
+        Storage::disk('images')->assertExists('avatars/ana.jpg');
     }
 
     public function test_the_log_says_who_and_why_with_ids_only(): void
@@ -150,7 +203,7 @@ final class AccountDeletionServiceTest extends TestCase
         $log = Log::spy();
         $user = UserModel::factory()->create(['name' => 'Ana Prueba', 'email' => 'ana@example.org']);
 
-        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
         $this->service()->cancel($deletion->id);
 
         $log->shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $message === 'Account deletion requested'
@@ -221,6 +274,21 @@ final class AccountDeletionServiceTest extends TestCase
         Notification::assertSentToTimes($admin, DeletionsBlockedNotification::class, 3);
     }
 
+    public function test_a_notice_that_was_not_sent_is_tried_again_the_same_day(): void
+    {
+        $user = UserModel::factory()->create();
+        UserModel::factory()->admin()->create();
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing());
+        Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('queue down'));
+
+        $this->assertRefusedPreview($user);
+
+        Notification::fake();
+        $this->assertRefusedPreview($user);
+        $this->assertRefusedPreview($user);
+        Notification::assertSentTimes(DeletionsBlockedNotification::class, 1);
+    }
+
     public function test_refusals_that_only_concern_the_account_are_told_to_nobody_else(): void
     {
         Notification::fake();
@@ -282,12 +350,87 @@ final class AccountDeletionServiceTest extends TestCase
         Notification::assertNotSentTo($member, InactiveModulesNotification::class);
     }
 
+    public function test_the_modules_notice_counts_only_those_still_to_come(): void
+    {
+        Notification::fake();
+        $admin = UserModel::factory()->admin()->create();
+        $this->service()->request((string) UserModel::factory()->create()->id, AccountDeletionReason::OwnRequest);
+        // Its day passed and it could not be erased: still here, but no longer something to be in time for
+        Carbon::setTestNow('2027-02-01 10:00:00');
+        $this->withInactiveModules(['surveys']);
+
+        $deletion = $this->service()->request((string) UserModel::factory()->create()->id, AccountDeletionReason::OwnRequest)->deletion;
+
+        Notification::assertSentTo($admin, InactiveModulesNotification::class, static fn (InactiveModulesNotification $notice): bool => $notice->accounts === 1
+            && Carbon::parse($notice->firstDue)->equalTo($deletion->dueAt));
+    }
+
+    public function test_accounts_leaving_for_lack_of_use_are_not_told_one_by_one(): void
+    {
+        Notification::fake();
+        UserModel::factory()->admin()->create();
+        $user = UserModel::factory()->create();
+        $this->withInactiveModules(['surveys']);
+
+        $this->service()->request((string) $user->id, AccountDeletionReason::Inactivity);
+
+        Notification::assertSentTo($user, AccountDeletionRequestedNotification::class);
+        Notification::assertSentTimes(InactiveModulesNotification::class, 0);
+    }
+
+    public function test_an_earlier_request_left_behind_stops_nothing_and_erases_nobody(): void
+    {
+        $user = UserModel::factory()->create();
+        $first = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
+        // Back around the model's events, so its row stays
+        DB::table('users')->where('id', $user->id)->update(['deleted_at' => null]);
+
+        $second = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertSame([$second->id], AccountDeletionModel::query()->pluck('id')->all());
+
+        DB::table('users')->where('id', $user->id)->update(['deleted_at' => null]);
+        // Now it is the administration who deactivates it: nobody asked for its data to go
+        UserModel::query()->findOrFail($user->id)->delete();
+        $this->assertDatabaseCount('account_deletions', 0);
+    }
+
+    public function test_deactivating_an_account_already_leaving_keeps_its_day(): void
+    {
+        $user = UserModel::factory()->create();
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
+
+        UserModel::query()->withTrashed()->findOrFail($user->id)->delete();
+
+        $this->assertDatabaseHas('account_deletions', ['id' => $deletion->id]);
+    }
+
+    public function test_the_password_cannot_be_reset_while_it_waits(): void
+    {
+        $user = UserModel::factory()->create();
+        $token = Password::createToken($user);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
+        Notification::fake();
+
+        $this->assertSame(Password::INVALID_USER, Password::sendResetLink(['email' => $user->email]));
+        // Nor with a link asked for before leaving
+        $status = Password::reset(
+            ['email' => $user->email, 'password' => 'new-password', 'token' => $token],
+            static fn (UserModel $account): bool => $account->forceFill(['password' => 'new-password'])->save(),
+        );
+
+        $this->assertSame(Password::INVALID_USER, $status);
+        Notification::assertNothingSent();
+        $this->assertTrue($this->service()->cancel($deletion->id));
+        $this->assertTrue(Hash::check('password', $user->refresh()->password), 'It comes back with the password it had.');
+    }
+
     public function test_cancelling_brings_everything_back_once(): void
     {
         Notification::fake();
         Event::fake([UserRestored::class]);
         $user = UserModel::factory()->editor()->create(['name' => 'Ana Prueba']);
-        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
 
         $this->assertTrue($this->service()->cancel($deletion->id));
 
@@ -305,7 +448,7 @@ final class AccountDeletionServiceTest extends TestCase
         $role = RoleModel::query()->create(['name' => 'treasurer', 'display_name' => 'Tesorería', 'max_holders' => 1]);
         $user = UserModel::factory()->create();
         $user->roles()->attach($role->id);
-        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
         UserModel::factory()->create()->roles()->attach($role->id);
 
         $this->assertTrue($this->service()->cancel($deletion->id));
@@ -316,7 +459,7 @@ final class AccountDeletionServiceTest extends TestCase
     public function test_it_cannot_be_cancelled_after_its_day(): void
     {
         $user = UserModel::factory()->create();
-        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
 
         Carbon::setTestNow($deletion->dueAt);
 
@@ -329,7 +472,7 @@ final class AccountDeletionServiceTest extends TestCase
     public function test_the_link_never_undoes_what_the_administration_did(): void
     {
         $user = UserModel::factory()->create();
-        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
 
         // Restored from the panel, and later deactivated by the administration
         UserModel::query()->withTrashed()->findOrFail($user->id)->restore();
@@ -345,9 +488,9 @@ final class AccountDeletionServiceTest extends TestCase
     public function test_an_earlier_link_does_not_cancel_a_later_deletion(): void
     {
         $user = UserModel::factory()->create();
-        $first = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $first = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
         $this->service()->cancel($first->id);
-        $second = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $second = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
 
         $this->assertFalse($this->service()->cancel($first->id));
         $this->assertSoftDeleted($user);
@@ -357,7 +500,7 @@ final class AccountDeletionServiceTest extends TestCase
     public function test_anonymizing_from_the_panel_ends_it_too(): void
     {
         $user = UserModel::factory()->create();
-        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+        $deletion = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion;
 
         $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id);
 
@@ -381,6 +524,16 @@ final class AccountDeletionServiceTest extends TestCase
     private function service(): AccountDeletionInterface
     {
         return $this->app->make(AccountDeletionInterface::class);
+    }
+
+    private function assertRefusedPreview(UserModel $user): void
+    {
+        try {
+            $this->service()->preview((string) $user->id);
+            $this->fail('Expected a refusal.');
+        } catch (AccountDeletionRefusedException $refused) {
+            $this->assertSame(AccountDeletionRefusal::GracePeriodUnavailable, $refused->reason);
+        }
     }
 
     private function assertRefused(AccountDeletionRefusal $reason, UserModel $user): void

@@ -1156,6 +1156,8 @@ export default {
                         loading: 'Comprobando qué pasaría con tus datos…',
                         form: 'Desactivaremos tu cuenta ahora mismo y cerraremos todas tus sesiones. Te escribiremos un correo con un enlace para cancelar la baja hasta el {date}. Después borraremos tus datos y ya no podrás recuperar la cuenta.',
                         done: 'Te hemos enviado un correo con un enlace para cancelar la baja hasta el {date}. Si no lo haces, ese día borraremos tus datos.',
+                        doneWithoutMail:
+                            'No hemos podido enviarte el correo con el enlace para cancelar la baja. Si cambias de idea, escribe a la administración antes del {date}. Ese día borraremos tus datos.',
                     },
                     published:
                         'Lo que hayas publicado para todo el mundo, como los artículos, puede seguir en la web sin tu nombre.',

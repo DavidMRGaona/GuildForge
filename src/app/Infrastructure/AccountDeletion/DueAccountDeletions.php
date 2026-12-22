@@ -13,6 +13,7 @@ use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountRowLock;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -126,8 +127,12 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
             return 0;
         }
 
+        // Marked only once sent: one that failed is tried again on the next run
+        if (! $this->notices->modulesWouldKeepTheirData($soon->count(), $modules, $first->due_at)) {
+            return 0;
+        }
+
         AccountDeletionModel::query()->whereKey($soon->modelKeys())->update(['modules_reminded_at' => $this->timezone->toStorage($now)]);
-        $this->notices->modulesWouldKeepTheirData($soon->count(), $modules, $first->due_at);
 
         return $soon->count();
     }
@@ -140,7 +145,8 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
      */
     private function anonymize(string $deletionId, string $userId): ?array
     {
-        $user = UserModel::query()->withTrashed()->lockForUpdate()->find($userId);
+        AccountRowLock::hold($userId);
+        $user = UserModel::query()->withTrashed()->find($userId);
         $deletion = AccountDeletionModel::query()->lockForUpdate()->find($deletionId);
 
         if (! $deletion instanceof AccountDeletionModel) {
