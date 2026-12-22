@@ -1580,9 +1580,9 @@ return [
             'bounds' => 'Por defecto, :default. Entre :minimum y :maximum.',
         ],
         'export_failures' => [
-            'heading' => 'Hay copias de «Descargar mis datos» que no se han podido preparar',
+            'heading' => 'Hay copias de "Descargar mis datos" que no se han podido preparar',
             'sources' => 'La última se pidió el :when. Fallan estas fuentes de datos personales: :sources. Mientras fallen, nadie puede descargar sus datos: el detalle está en el registro del servidor.',
-            'no_source' => 'La última se pidió el :when. No ha fallado ninguna fuente de datos: mira en «Errores» y en el registro del servidor si falta espacio en el disco, si la cola está parada o si la cuenta tiene tantos datos que la copia agota la memoria o el tiempo del trabajo.',
+            'no_source' => 'La última se pidió el :when. No ha fallado ninguna fuente de datos: mira en "Errores" y en el registro del servidor si falta espacio en el disco, si la cola está parada o si la cuenta tiene tantos datos que la copia agota la memoria o el tiempo del trabajo.',
         ],
         'units' => [
             'days' => '{1} :count día|[2,*] :count días',

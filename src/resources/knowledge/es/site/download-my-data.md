@@ -22,7 +22,7 @@ Preparar la copia puede llevar unos minutos. Te llegan dos correos: uno al pedir
 Puedes pedir una copia cada 24 horas. La tarjeta te dice a partir de cuándo puedes pedir otra.
 
 > [!WARNING]
-> Si te llega el correo «Se ha pedido una copia de tus datos» y no has sido tú, alguien ha entrado en tu cuenta. Cambia tu contraseña cuanto antes y avisa a la administración. Al cambiarla se borran la copia lista y la que se esté preparando, así que nadie podrá descargarlas.
+> Si te llega el correo "Se ha pedido una copia de tus datos" y no has sido tú, alguien ha entrado en tu cuenta. Cambia tu contraseña cuanto antes y avisa a la administración. Al cambiarla se borran la copia lista y la que se esté preparando, así que nadie podrá descargarlas.
 
 > [!IMPORTANT]
 > Si la web te pide verificar tu email, no podrás pedir la copia hasta hacerlo.
@@ -31,7 +31,7 @@ Puedes pedir una copia cada 24 horas. La tarjeta te dice a partir de cuándo pue
 
 Pulsa el botón del correo o **Descargar la copia (ZIP)** en la tarjeta **Tus datos**. El enlace solo funciona si has iniciado sesión en la cuenta que la pidió: a cualquier otra persona no le sirve de nada.
 
-Puedes descargarla durante **7 días**. Después se borra del servidor y tendrás que pedir otra. Cuando una copia nueva está lista, la anterior se borra. También se borran si cambias la contraseña; esa petición sigue contando para las 24 horas.
+Puedes descargarla durante **7 días**. Después se borra del servidor y tendrás que pedir otra. Cuando una copia nueva está lista, la anterior se borra. También se borran si cambias la contraseña, pero esa petición sigue contando para las 24 horas.
 
 ## Qué trae el archivo
 

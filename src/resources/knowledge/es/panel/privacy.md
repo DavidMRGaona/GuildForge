@@ -58,7 +58,7 @@ El valor que tenía el plazo se guarda: al volver a activarlo, empieza desde ese
 
 Debajo de los plazos, **Historial de cambios** muestra cada cambio, el más reciente primero: qué plazo, el valor antes y después ("Desactivado" si estaba o quedó desactivado), cuándo y quién lo hizo. En pantallas estrechas, el icono del ojo muestra todas las columnas de una fila.
 
-## Si fallan las copias de «Descargar mis datos»
+## Si fallan las copias de "Descargar mis datos"
 
 Cualquier persona puede descargar una copia de sus datos desde los ajustes de su cuenta. Si una parte de la web no puede dar los suyos, no se entrega ninguna copia, para no dar una incompleta que parezca entera.
 

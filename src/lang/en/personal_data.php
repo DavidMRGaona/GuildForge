@@ -21,7 +21,7 @@ return [
         'title' => 'Your data at :site',
         'heading' => 'Your personal data',
         'intro' => 'Here is personal data of yours that :site keeps, as it was on :when.',
-        'files' => 'This page is the version to read. The «datos» folder holds the same in JSON files, a format other applications can open in case you want to take it elsewhere.',
+        'files' => 'This page is the version to read. The "datos" folder holds the same in JSON files, a format other applications can open in case you want to take it elsewhere.',
         'keep_safe' => 'Keep these files somewhere safe and do not share them: they hold personal information.',
         'contents' => 'Contents',
         'category' => ':what. What for: :purpose. Legal basis: :basis.',

@@ -94,7 +94,7 @@ final class PrivacySettingsTest extends TestCase
         }
 
         $this->page()
-            ->assertSee('Hay copias de «Descargar mis datos» que no se han podido preparar')
+            ->assertSee('Hay copias de "Descargar mis datos" que no se han podido preparar')
             ->assertSee('forum.posts, game-tables.participants')
             ->assertDontSee('Bruno')
             ->assertDontSee('bruno@example.com');

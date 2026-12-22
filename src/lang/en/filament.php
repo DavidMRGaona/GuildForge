@@ -644,9 +644,9 @@ return [
             'bounds' => 'By default, :default. Between :minimum and :maximum.',
         ],
         'export_failures' => [
-            'heading' => 'Some copies of «Descargar mis datos» could not be prepared',
+            'heading' => 'Some copies of "Descargar mis datos" could not be prepared',
             'sources' => 'The last one was requested on :when. These personal data sources fail: :sources. While they do, nobody can download their data: the detail is in the server log.',
-            'no_source' => 'The last one was requested on :when. No data source failed: check «Errores» and the server log for a full disk, a stopped queue or an account with so much data that its copy runs out of memory or time.',
+            'no_source' => 'The last one was requested on :when. No data source failed: check "Errores" and the server log for a full disk, a stopped queue or an account with so much data that its copy runs out of memory or time.',
         ],
         'units' => [
             'days' => '{1} :count day|[2,*] :count days',

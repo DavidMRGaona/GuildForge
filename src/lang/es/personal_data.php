@@ -21,7 +21,7 @@ return [
         'title' => 'Tus datos en :site',
         'heading' => 'Tus datos personales',
         'intro' => 'Aquí tienes datos personales tuyos que guarda :site, tal como estaban el :when.',
-        'files' => 'Esta página es la versión para leer. La carpeta «datos» tiene lo mismo en archivos JSON, un formato que otras aplicaciones pueden abrir por si quieres llevártelo a otro sitio.',
+        'files' => 'Esta página es la versión para leer. La carpeta "datos" tiene lo mismo en archivos JSON, un formato que otras aplicaciones pueden abrir por si quieres llevártelo a otro sitio.',
         'keep_safe' => 'Guarda estos archivos en un lugar seguro y no los compartas: contienen información personal.',
         'contents' => 'Contenido',
         'category' => ':what. Para qué: :purpose. Base legal: :basis.',
