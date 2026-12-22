@@ -29,7 +29,8 @@ final readonly class LogSentEmail
         }
 
         $sender = $this->extractSender($message);
-        $subject = $message->getSubject() ?? '';
+        // As long as its column: a subject with a long title in it must not leave the mail out of the log
+        $subject = mb_substr($message->getSubject() ?? '', 0, 255);
         $mailer = $event->data['mailer'] ?? config('mail.default', 'smtp');
 
         foreach ($message->getTo() as $recipient) {
@@ -67,9 +68,10 @@ final readonly class LogSentEmail
                 throw $exception;
             }
 
-            // Class only: the message of a failed query carries the address
+            // Class and code only: the message of a failed query carries the address
             Log::warning('A mail was sent but could not be written down in the mail log.', [
                 'exception' => $exception::class,
+                'code' => $exception->getCode(),
             ]);
         }
     }

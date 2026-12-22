@@ -36,8 +36,15 @@ final class SentMailLogFailureTest extends TestCase
         $this->assertSame(1, $this->deliveries());
         // The address is personal data: it stays out of the log
         $log->shouldHaveReceived('warning')->once()->withArgs(
-            static fn (string $message, array $context): bool => $context === ['exception' => RuntimeException::class] && ! str_contains($message, '@'),
+            static fn (string $message, array $context): bool => $context === ['exception' => RuntimeException::class, 'code' => 0] && ! str_contains($message, '@'),
         );
+    }
+
+    public function test_a_subject_longer_than_its_column_is_logged_cut(): void
+    {
+        $this->send('person@example.com', str_repeat('ñ', 300));
+
+        $this->assertSame(str_repeat('ñ', 255), DB::table('email_logs')->where('recipient', 'person@example.com')->sole()->subject);
     }
 
     public function test_the_transaction_it_was_sent_in_can_go_on(): void
@@ -78,10 +85,10 @@ final class SentMailLogFailureTest extends TestCase
         $this->app->instance(EmailLogRepositoryInterface::class, $repository);
     }
 
-    private function send(string $address): void
+    private function send(string $address, string $subject = 'Test'): void
     {
-        Mail::raw('Test', static function (Message $message) use ($address): void {
-            $message->to($address)->subject('Test');
+        Mail::raw('Test', static function (Message $message) use ($address, $subject): void {
+            $message->to($address)->subject($subject);
         });
     }
 
