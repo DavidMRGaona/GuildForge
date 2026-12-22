@@ -42,6 +42,9 @@ async function appOnAPageDeclaring(lang: string): Promise<App> {
     return built;
 }
 
+/** The first test imports the whole application: slow machines need more than the usual 5 s */
+const LOADS_THE_APP_MS = 30_000;
+
 describe('app.ts', () => {
     afterEach(() => {
         vi.resetModules();
@@ -52,9 +55,13 @@ describe('app.ts', () => {
     it.each([
         ['es', 'Cancelar'],
         ['en', 'Cancel'],
-    ])('speaks the language of a page declaring %j', async (lang, cancel) => {
-        const app = await appOnAPageDeclaring(lang);
+    ])(
+        'speaks the language of a page declaring %j',
+        async (lang, cancel) => {
+            const app = await appOnAPageDeclaring(lang);
 
-        expect(app.config.globalProperties.$t('common.cancel')).toBe(cancel);
-    });
+            expect(app.config.globalProperties.$t('common.cancel')).toBe(cancel);
+        },
+        LOADS_THE_APP_MS
+    );
 });

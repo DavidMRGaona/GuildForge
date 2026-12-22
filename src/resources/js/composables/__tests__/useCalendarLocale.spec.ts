@@ -11,7 +11,7 @@ import es from '@/locales/es';
 import en from '@/locales/en';
 
 // A calendar with the toolbar both site calendars use, in the view under test
-function mountCalendar(locale: 'es' | 'es-ES' | 'en', initialView: string): void {
+function mountCalendar(locale: 'es' | 'es-ES' | 'en' | 'en-GB', initialView: string): void {
     const Calendar = defineComponent({
         setup(): () => VNode {
             const calendarLocale = useCalendarLocale();
@@ -116,6 +116,20 @@ describe('useCalendarLocale', () => {
             expect.arrayContaining(['Semana anterior', 'Semana siguiente', 'Esta semana'])
         );
         expect(document.body.textContent).toContain('Hoy');
+    });
+
+    it.each([
+        ['es', /^lun/i],
+        ['es-ES', /^lun/i],
+        ['en', /^sun/i],
+        ['en-GB', /^mon/i],
+    ] as const)('starts the week of %j where the date picker does', async (locale, firstColumn) => {
+        mountCalendar(locale, 'dayGridMonth');
+        await nextTick();
+
+        const header = document.body.querySelector('[role="columnheader"]');
+
+        expect(header?.textContent?.trim()).toMatch(firstColumn);
     });
 
     it('keeps the English texts in English', async () => {
