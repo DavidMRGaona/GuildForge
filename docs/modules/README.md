@@ -1548,7 +1548,7 @@ docker exec -e XDEBUG_MODE=off -e DB_CONNECTION=pgsql -e DB_HOST=guildforge_db -
 
 Laravel creates one database per process (`my_module_test_test_1`…); drop them when done. Migrations must still work on both databases.
 
-`tests/bootstrap.php` loads the core's test bootstrap (which clears a stale config cache and the compiled views before the suite, and gives each process its own compiled views when `vendor/bin/paratest` is called directly; prefer `php artisan test --parallel`) and then maps the module's test namespace to `tests/`:
+`tests/bootstrap.php` loads the core's test bootstrap (which clears a stale config cache and the compiled views before the suite, and gives each process its own compiled views and provider manifests when `vendor/bin/paratest` is called directly; prefer `php artisan test --parallel`) and then maps the module's test namespace to `tests/`:
 
 ```php
 require __DIR__.'/../../../tests/bootstrap.php';
