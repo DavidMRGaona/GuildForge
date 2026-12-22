@@ -37,9 +37,11 @@ final readonly class InactiveModules implements InactiveModulesInterface
         $inactive = [];
         $broken = [];
 
-        // The modules first: one uninstalled in between is then in both lists, never in neither
+        // The notes before and after the modules: one uninstalled in between is in the second reading,
+        // one turned on in between is in the first, so none is ever missing from both lists
+        $before = $this->uninstalled->labels();
         $modules = $this->modules->all()->all();
-        $uninstalled = $this->uninstalled->labels();
+        $uninstalled = [...$before, ...$this->uninstalled->labels()];
 
         foreach ($modules as $module) {
             $name = $module->name()->value;

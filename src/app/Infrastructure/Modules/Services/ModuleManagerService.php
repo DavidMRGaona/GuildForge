@@ -265,12 +265,17 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             }
         }
 
-        // Enable the module. If it had been uninstalled keeping its data, it answers for it again
+        // Enable the module
         $module->enable();
-        DB::transaction(function () use ($module): void {
-            $this->repository->save($module);
+        $this->repository->save($module);
+
+        // If it had been uninstalled keeping its data, it answers for it again. A note left behind is
+        // harmless (an installed module is never named by it), so it never stops the module
+        try {
             $this->uninstalled->forget($module->name());
-        });
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         $this->resolver->reset();
 
@@ -473,25 +478,39 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             throw ModuleCannotUninstallException::hasDependents($name->value, $enabledDependents);
         }
 
+        // Before anything is touched: whether it could be noted down what the module leaves behind, and
+        // whether it leaves something, which nobody could tell once its files are gone (core#1070)
+        try {
+            $this->uninstalled->labels();
+            $leavesPersonalData = ! $deleteData && $this->uninstalled->mayLeavePersonalData($module);
+        } catch (\Throwable $e) {
+            report($e);
+
+            throw ModuleCannotUninstallException::notesUnreadable();
+        }
+
         // Disable if enabled
         if ($module->isEnabled()) {
             $module->disable();
             $this->repository->save($module);
         }
 
-        // Asked while its files are still there; nobody could tell afterwards (core#1070)
-        $leavesPersonalData = ! $deleteData && $this->uninstalled->mayLeavePersonalData($module);
-
         // Rollback migrations only if deleteData is true
         if ($deleteData) {
             // A failure stops the uninstall with the module still installed (disabled), so nobody
             // is told its data is gone when tables are left, and it can be tried again
             try {
-                $this->migrationRunner->rollbackAll($module);
+                $undone = $this->migrationRunner->rollbackAll($module);
             } catch (\Throwable $e) {
                 Log::error("Failed to rollback migrations for module {$name->value}: {$e->getMessage()}");
 
                 throw ModuleCannotUninstallException::deletionFailed($name->value, "its migrations could not be undone ({$e->getMessage()})");
+            }
+
+            // With no migration undone nothing proves that what an earlier version left is gone (this
+            // one may no longer ship its migrations), so the note of that uninstall stays
+            if ($undone > 0) {
+                $this->uninstalled->forget($name);
             }
 
             // The seeded data is gone with the tables: a reinstall must seed again
@@ -520,10 +539,10 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
 
         // Delete from database, in the same step that notes down what it leaves behind: until then
         // the module is still listed as installed, so its data is never left without a name
-        DB::transaction(function () use ($module, $leavesPersonalData): void {
+        DB::transaction(function () use ($module, $leavesPersonalData, $deleteData): void {
             if ($leavesPersonalData) {
                 $this->uninstalled->remember($module);
-            } else {
+            } elseif (! $deleteData) {
                 $this->uninstalled->forget($module->name());
             }
 

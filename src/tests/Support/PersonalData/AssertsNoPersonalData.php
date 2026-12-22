@@ -46,8 +46,8 @@ trait AssertsNoPersonalData
      * is. Short words only as a whole word of the name (`age`, never `page` or `image_count`), and an
      * age only when it is somebody's, not the limits of an activity (`min_age`, `age_limit`).
      */
-    private const string SUSPICIOUS_NAME = '/(^|_)(id|ids|by)$|birth|phone|mobile|telefono|dni|nif|iban|passport|latitude|longitude|postal_?code'
-        .'|(^|_)(ip|tel|born|owner)($|_)|(^|_)(member_number|assigned_to)$|(^|_)(?<!min_|max_|minimum_|maximum_)age$/i';
+    private const string SUSPICIOUS_NAME = '/(^|_)(id|ids|by)$|birth|phone|mobile|telefono|dni|nif|iban|passport|latitude|longitude|post(al)?_?code'
+        .'|(^|_)(ip|tel|born|dob|owner|zip|lat|lng|lon)($|_)|(^|_)(member_number|assigned_to)$|(^|_)(?<!min_|max_|minimum_|maximum_)age$/i';
 
     /** Core tables of things: a key to one of them points at nobody. Any other needs a reason */
     private const array CORE_THINGS = [

@@ -60,6 +60,7 @@ return [
         'circular_dependency' => 'Se detectó una dependencia circular: :cycle.',
         'invalid_manifest' => 'El archivo module.json del módulo :name no es válido: :error.',
         'cannot_uninstall_with_dependents' => 'No se puede desinstalar el módulo :name porque está siendo utilizado por: :dependents.',
+        'uninstalled_notes_unreadable' => 'no se puede guardar constancia de los datos que dejaría. Comprueba que las migraciones de la base de datos están al día y vuelve a intentarlo. No se ha borrado nada.',
         'installation_failed' => 'Error al instalar el módulo: :error.',
         'invalid_zip' => 'El archivo no es un ZIP válido.',
         'zip_too_large' => 'El archivo ZIP excede el límite de :limit MB.',

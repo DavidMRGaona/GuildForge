@@ -21,6 +21,12 @@ final class ModuleCannotUninstallException extends DomainException
         ]));
     }
 
+    /** Nothing was touched: what the module leaves behind could not have been noted down (core#1070) */
+    public static function notesUnreadable(): self
+    {
+        return new self(__('modules.errors.uninstalled_notes_unreadable'));
+    }
+
     public static function deletionFailed(string $module, string $error): self
     {
         return new self("Failed to uninstall module \"{$module}\": {$error}");

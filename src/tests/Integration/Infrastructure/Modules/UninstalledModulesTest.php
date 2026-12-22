@@ -6,18 +6,23 @@ namespace Tests\Integration\Infrastructure\Modules;
 
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\Modules\Services\ModuleManagerServiceInterface;
+use App\Application\Modules\Services\UninstalledModulesInterface;
+use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Domain\Modules\Exceptions\ModuleCannotUninstallException;
 use App\Domain\Modules\ValueObjects\ModuleName;
+use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UninstalledModuleModel;
 use App\Modules\ModuleLoader;
+use DateTimeImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
@@ -174,7 +179,6 @@ final class UninstalledModulesTest extends TestCase
     {
         yield 'it says it keeps nothing about people' => [['declares' => 'public function keepsNoPersonalData(): bool { return true; }']];
         yield 'it says so and has saved settings' => [['declares' => 'public function keepsNoPersonalData(): bool { return true; }', 'settings' => true]];
-        yield 'it has no tables and no saved settings' => [['migration' => false]];
         yield 'it was never turned on' => [['installed' => false]];
     }
 
@@ -197,8 +201,8 @@ final class UninstalledModulesTest extends TestCase
     public static function whatCannotBeTold(): iterable
     {
         yield 'it has tables and says nothing' => [[]];
-        yield 'it has no tables, but saved settings' => [['migration' => false, 'settings' => true]];
-        yield 'it has no tables, but a source' => [['migration' => false, 'declares' => 'public function registerPersonalDataSources(): array { return [self::class]; }']];
+        yield 'it has no tables nor settings, but may send data elsewhere' => [['migration' => false]];
+        yield 'it has a source' => [['migration' => false, 'declares' => 'public function registerPersonalDataSources(): array { return [self::class]; }']];
         yield 'it contradicts itself' => [['declares' => 'public function keepsNoPersonalData(): bool { return true; } public function registerPersonalDataSources(): array { return [self::class]; }']];
         yield 'it cannot say' => [['migration' => false, 'declares' => 'public function keepsNoPersonalData(): bool { throw new \RuntimeException; }']];
         yield 'its provider is missing' => [['migration' => false, 'provider' => false]];
@@ -256,6 +260,95 @@ final class UninstalledModulesTest extends TestCase
         $this->assertSame(['game-tables'], $this->app->make(InactiveModulesInterface::class)->names());
     }
 
+    /**
+     * Between a deployment and its migration, for example.
+     */
+    public function test_nothing_is_touched_when_what_it_leaves_could_not_be_noted_down(): void
+    {
+        $this->installModule();
+        $this->manager()->enable(ModuleName::fromString('game-tables'));
+        $unreadable = Mockery::mock(UninstalledModulesInterface::class);
+        $unreadable->shouldReceive('labels')->andThrow(new RuntimeException('no such table'));
+        $this->useNotes($unreadable);
+
+        foreach ([false, true] as $deleteData) {
+            try {
+                $this->uninstall($deleteData);
+                $this->fail('The uninstall should have been refused.');
+            } catch (ModuleCannotUninstallException $exception) {
+                $this->assertSame(__('modules.errors.uninstalled_notes_unreadable'), $exception->getMessage());
+            }
+        }
+
+        $this->assertDatabaseHas('modules', ['name' => 'game-tables', 'status' => 'enabled']);
+        $this->assertFileExists($this->modulesPath.'/game-tables/module.json');
+        $this->assertTrue(Schema::hasTable('gametables_guests'));
+    }
+
+    public function test_a_note_that_cannot_be_taken_away_never_stops_a_module_from_being_turned_on(): void
+    {
+        $this->installModule();
+        $unwritable = Mockery::mock(UninstalledModulesInterface::class);
+        $unwritable->shouldReceive('forget')->once()->andThrow(new RuntimeException('no such table'));
+        $this->useNotes($unwritable);
+
+        $this->manager()->enable(ModuleName::fromString('game-tables'));
+
+        $this->assertDatabaseHas('modules', ['name' => 'game-tables', 'status' => 'enabled']);
+    }
+
+    /**
+     * Nothing undone proves nothing: the tables of the version uninstalled before are still there.
+     */
+    public function test_deleting_the_data_with_a_version_without_the_old_migrations_keeps_the_note(): void
+    {
+        $this->installModule();
+        $this->uninstall();
+        $this->writeModule(migration: false);
+        $this->manager()->discover();
+
+        $this->uninstall(deleteData: true);
+
+        $this->assertTrue(Schema::hasTable('gametables_guests'));
+        $this->assertSame(['Mesas de juego'], $this->app->make(InactiveModulesInterface::class)->names());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, array<string, string>}>
+     */
+    public static function changesWhileReading(): iterable
+    {
+        yield 'turned on in between: only the first reading has the note' => [['game-tables' => 'Mesas de juego'], []];
+        yield 'uninstalled in between: only the second one has it' => [[], ['game-tables' => 'Mesas de juego']];
+    }
+
+    /**
+     * @param  array<string, string>  $before
+     * @param  array<string, string>  $after
+     */
+    #[DataProvider('changesWhileReading')]
+    public function test_a_module_changed_by_another_process_while_reading_is_never_missing(array $before, array $after): void
+    {
+        $notes = Mockery::mock(UninstalledModulesInterface::class);
+        $notes->shouldReceive('labels')->twice()->andReturn($before, $after);
+        $this->app->instance(UninstalledModulesInterface::class, $notes);
+
+        $this->assertSame(['Mesas de juego'], $this->app->make(InactiveModulesInterface::class)->names());
+    }
+
+    public function test_period_activities_tell_it_apart_from_the_modules_that_are_not_running(): void
+    {
+        ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'installed_at' => now()]);
+        $this->installModule();
+        $this->uninstall();
+
+        $result = $this->app->make(PeriodActivitiesInterface::class)->activities(new ActivityPeriod(new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2027-01-01')));
+
+        $this->assertSame(['surveys'], $result->inactiveModules);
+        $this->assertSame(['Mesas de juego'], $result->uninstalledModules);
+        $this->assertTrue($result->isComplete());
+    }
+
     public function test_a_refused_uninstall_leaves_no_note(): void
     {
         $this->installModule();
@@ -288,6 +381,12 @@ final class UninstalledModulesTest extends TestCase
     private function uninstall(bool $deleteData = false): void
     {
         $this->manager()->uninstall(ModuleName::fromString('game-tables'), $deleteData);
+    }
+
+    private function useNotes(UninstalledModulesInterface $notes): void
+    {
+        $this->app->instance(UninstalledModulesInterface::class, $notes);
+        $this->app->forgetInstance(ModuleManagerServiceInterface::class);
     }
 
     private function manager(): ModuleManagerServiceInterface

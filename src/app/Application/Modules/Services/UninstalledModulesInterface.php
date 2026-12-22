@@ -10,8 +10,8 @@ use App\Domain\Modules\ValueObjects\ModuleName;
 /**
  * The modules uninstalled without deleting their data, when some of it may be about people
  * (core#1070). Their tables stay but nothing of them is left to export or erase it, so whoever reads
- * every module names them through InactiveModulesInterface. Written only by the module manager, in the
- * same transaction that takes the module away or turns it on again.
+ * every module names them through InactiveModulesInterface. Written only by the module manager: the
+ * note in the same transaction that takes the module away.
  */
 interface UninstalledModulesInterface
 {
@@ -25,9 +25,9 @@ interface UninstalledModulesInterface
 
     /**
      * Whether uninstalling the module now, without deleting its data, may leave something about people
-     * behind. False only when it is certain: it was never installed (nor uninstalled before with its
-     * data), it says it keeps nothing about people, or it has no tables, no saved settings and no
-     * personal data source. Whatever cannot be told counts as true. Ask while its files are there.
+     * behind. False only when it says it keeps nothing about people, or was never installed (nor
+     * uninstalled before with its data). One that does not say it counts as true even without tables,
+     * since sending data to another service is keeping it (core#1083). Ask while its files are there.
      */
     public function mayLeavePersonalData(Module $module): bool;
 

@@ -171,11 +171,12 @@ Offering sources and returning `true` is a contradiction, a `keepsNoPersonalData
 
 **Uninstalled modules that left their data** (core#1070). A module uninstalled without deleting its data leaves tables nothing can read: they are neither exported nor erased until the module is installed and turned on again. They block nothing, and every answer names the module in `inactiveModules`, next to the ones that are not running, by the **name people read** (its `displayName`), kept in `uninstalled_modules` because the module is no longer there to be looked up. A consumer that turns module names into labels leaves a name it does not find as it comes; one that has to tell them apart asks `InactiveModulesInterface::read()`, whose `uninstalled` lists only these.
 
-- The note is written in the same transaction that deletes the module's row, and goes when the module is turned on again or is uninstalled deleting its data (also when it is put back only for that, without turning it on). A module on the site again but never turned on is still named: its old tables are nobody's yet.
-- No note is left when it is certain that nothing about people stays: the module was never installed, it says so with `keepsNoPersonalData()`, or it has no migrations, no settings saved in the panel and no source. The module is asked while its files are there, without registering or booting it. Whatever cannot be told (no provider, an incompatible module, a hook that throws, a contradiction) leaves the note.
+- The note is written in the same transaction that deletes the module's row, and goes when the module is turned on again or is uninstalled deleting its data (also when it is put back only for that, without turning it on). A module on the site again but never turned on is still named: its old tables are nobody's yet. When the notes cannot be read, nothing is uninstalled.
+- No note is left only when the module says it keeps nothing (`keepsNoPersonalData()`), or was never installed. One that does not say it is named even without tables or settings, since sending data to another service counts as keeping it. The module is asked while its files are there, without registering or booting it. Whatever cannot be told (no provider, an incompatible module, a hook that throws, a contradiction) leaves the note.
+- Deleting the data undoes the migrations of the version that is there. When it is put back only for that and none of them had run, the note stays: an earlier version's tables may still be there. Turn the module on first, so it answers for its data, and then uninstall it.
 - The uninstall dialog says it before confirming. Delete the data when uninstalling a module that will not come back.
 
-**Known limit.** Modules uninstalled before core#1070, and those taken away by hand (their folder and their row deleted without the panel), left no note, so **no answer names them**.
+**Known limit.** Modules uninstalled before core#1070, and those taken away by hand (their folder and their row deleted without the panel), left no note, so **no answer names them**. Nor is it seen that a version undoes some migrations but no longer ships others that ran: their tables stay with no note. A module that drops a table does it in a migration, and never takes away one that ran.
 
 ## Testing
 
@@ -236,7 +237,7 @@ $this->assertModuleKeepsNoPersonalData('my-module', [
 
 It checks that the module says so, offers no source and is not named by the reader, and it reads the tables its migrations create. It **fails closed**: every column needs a written reason why it holds nothing about anybody, whatever it is called. Only these need none:
 
-- dates, flags and numbers, unless their name ends in `id`, `ids` or `by`, or sounds like a birth date, an age (not the limits of an activity: `min_age`, `age_limit`), a phone, an IP, a document, a member number, an owner, somebody a thing is assigned to, a postal code or coordinates;
+- dates, flags and numbers, unless their name ends in `id`, `ids` or `by`, or sounds like a birth date, an age (not the limits of an activity: `min_age`, `age_limit`), a phone, an IP, a document, a member number, an owner, somebody a thing is assigned to, a postal code or coordinates (`lat`, `lng` and `lon` too);
 - the table's own `id`, when it is its primary key and no foreign key to an account or somebody else's table;
 - foreign keys to another table of the module, or to a thing of the core (events, articles, galleries, photos, tags, hero slides, menu items, media files, modules, roles, permissions).
 

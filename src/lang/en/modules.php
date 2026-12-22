@@ -60,6 +60,7 @@ return [
         'circular_dependency' => 'Circular dependency detected: :cycle.',
         'invalid_manifest' => 'Invalid module.json for module :name: :error.',
         'cannot_uninstall_with_dependents' => 'Cannot uninstall module :name because it is required by: :dependents.',
+        'uninstalled_notes_unreadable' => 'the data it would leave behind cannot be noted down. Check that the database migrations are up to date and try again. Nothing was deleted.',
         'installation_failed' => 'Failed to install module: :error.',
         'invalid_zip' => 'The file is not a valid ZIP.',
         'zip_too_large' => 'The ZIP file exceeds the limit of :limit MB.',

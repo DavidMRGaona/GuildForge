@@ -217,8 +217,8 @@ final class ModuleLoaderPersonalDataSourcesTest extends TestCase
     {
         $this->bootAsOnASite(break: 'nothing');
         $this->writeMigration("Schema::create('pdb_numbers', function (Blueprint \$table): void {});");
-        $needed = ['member_number', 'owner', 'owner_number', 'assigned_to', 'tel', 'home_tel', 'postal_code', 'postalcode', 'age', 'player_age', 'latitude', 'home_longitude', 'passport', 'passport_number'];
-        $harmless = ['page', 'pages', 'image_count', 'language', 'storage', 'percentage', 'average', 'min_age', 'max_age', 'minimum_age', 'age_limit', 'hotel', 'telemetry', 'number', 'member_count', 'reborn', 'downer', 'assigned_total'];
+        $needed = ['member_number', 'owner', 'owner_number', 'assigned_to', 'tel', 'home_tel', 'postal_code', 'postalcode', 'postcode', 'zip', 'zip_code', 'dob', 'lat', 'home_lng', 'lon', 'age', 'player_age', 'latitude', 'home_longitude', 'passport', 'passport_number'];
+        $harmless = ['page', 'pages', 'image_count', 'language', 'storage', 'percentage', 'average', 'min_age', 'max_age', 'minimum_age', 'age_limit', 'hotel', 'telemetry', 'latency', 'flat', 'long', 'colon', 'unzipped', 'number', 'member_count', 'reborn', 'downer', 'assigned_total'];
         Schema::create('pdb_numbers', static function (Blueprint $table) use ($needed, $harmless): void {
             $table->id();
             $table->date('born_on');

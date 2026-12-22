@@ -19,13 +19,15 @@ final readonly class PeriodActivitiesResultDTO
      * @param  list<PeriodActivitySourceResultDTO>  $sources  each type once, sorted by type
      * @param  list<string>  $unavailableModules  modules (`core` for the core) with a source that cannot be asked, or enabled and not loaded, sorted
      * @param  bool  $modulesUnreadable  which modules should be running could not be read, so any of them may be broken
-     * @param  list<string>  $inactiveModules  installed modules that do not run on purpose (disabled) or are refused as incompatible, and uninstalled ones that left data behind (core#1070), sorted; whether they had activities is not known
+     * @param  list<string>  $inactiveModules  installed modules that do not run on purpose (disabled) or are refused as incompatible, sorted; whether they had activities is not known
+     * @param  list<string>  $uninstalledModules  modules uninstalled leaving their data (core#1070), by the name people read, sorted; whether they had activities is not known
      */
     public function __construct(
         public array $sources,
         public array $unavailableModules = [],
         public bool $modulesUnreadable = false,
         public array $inactiveModules = [],
+        public array $uninstalledModules = [],
     ) {}
 
     public function find(string $type): ?PeriodActivitySourceResultDTO
@@ -52,7 +54,7 @@ final readonly class PeriodActivitiesResultDTO
 
     /**
      * Whether everything that should have answered did. True without any source (ask outcomeOf() for
-     * a type), and also with inactive modules: they are not failing, and most have nothing to do with
+     * a type), and also with inactive or uninstalled modules: they are not failing, and most have nothing to do with
      * activities, so a report names them next to the answer instead.
      */
     public function isComplete(): bool
