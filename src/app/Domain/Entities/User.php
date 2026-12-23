@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Entities;
 
+use App\Domain\Profiles\PublicName;
 use App\Domain\ValueObjects\UserId;
 use DateTimeImmutable;
 
@@ -84,6 +85,6 @@ final readonly class User
 
     public function getDisplayableName(): string
     {
-        return $this->displayName ?? $this->name;
+        return PublicName::orAccountName($this->displayName, $this->name);
     }
 }

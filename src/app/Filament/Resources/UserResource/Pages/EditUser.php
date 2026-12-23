@@ -8,6 +8,7 @@ use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\Events\UserProfileUpdated;
 use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
+use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\ResetPublicProfileAction;
 use App\Filament\Actions\ResetTwoFactorAction;
@@ -330,7 +331,7 @@ class EditUser extends EditRecord
                 ->icon('heroicon-o-eye-slash')
                 ->color('danger')
                 ->visible(fn (): bool => $record->trashed() && $record->anonymized_at === null && $record->id !== Auth::id())
-                ->modalHeading(__('filament.users.actions.anonymizeModal.heading', ['name' => $record->display_name ?? $record->name]))
+                ->modalHeading(__('filament.users.actions.anonymizeModal.heading', ['name' => PublicName::orAccountName($record->display_name, $record->name)]))
                 ->modalDescription(function () use ($record): string {
                     $userService = app(UserServiceInterface::class);
                     $contentCounts = $userService->countUserContent($record->id);

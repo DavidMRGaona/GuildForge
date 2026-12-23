@@ -21,13 +21,8 @@ final class ImpersonatedName
         }
 
         $displayName = $account->display_name ?? null;
-
-        if (is_string($displayName) && ! PublicName::isMissing($displayName)) {
-            return $displayName;
-        }
-
         $name = $account->name ?? null;
 
-        return is_string($name) ? $name : '';
+        return PublicName::orAccountName(is_string($displayName) ? $displayName : null, is_string($name) ? $name : '');
     }
 }
