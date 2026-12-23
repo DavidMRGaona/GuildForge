@@ -72,6 +72,14 @@ class UserResource extends BaseResource
     /** The create form's choice to count the address as verified without its link */
     public const string MARK_EMAIL_VERIFIED_FIELD = 'mark_email_verified';
 
+    /**
+     * Names and emails without spaces would set the width of the table (core#1226): they break
+     * anywhere, but only past a width where an ordinary one stays whole.
+     */
+    private const string NARROW_NAME = '[overflow-wrap:anywhere] min-w-36';
+
+    private const string NARROW_EMAIL = '[overflow-wrap:anywhere] min-w-56';
+
     /** Values of the «Con roles inactivos» filter: any reason, not a member, two-factor off (core#772) */
     public const string INACTIVE_ANY = 'any';
 
@@ -267,20 +275,31 @@ class UserResource extends BaseResource
                 TextColumn::make('name')
                     ->label(__('Nombre de usuario'))
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->wrap()
+                    ->wrapHeader()
+                    ->extraAttributes(['class' => self::NARROW_NAME]),
                 TextColumn::make('display_name')
                     ->label(__('filament.users.fields.publicName'))
                     ->searchable()
                     ->sortable()
+                    ->wrap()
+                    ->wrapHeader()
+                    ->extraAttributes(['class' => self::NARROW_NAME])
                     ->visibleFrom('2xl'),
                 TextColumn::make('email')
                     ->label(__('Correo electrónico'))
                     ->searchable()
                     ->sortable()
+                    ->wrap()
+                    ->extraAttributes(['class' => self::NARROW_EMAIL])
                     ->visibleFrom('sm'),
                 TextColumn::make('roles.display_name')
                     ->label(__('filament.users.fields.roles'))
                     ->badge()
+                    // One role per line where they do not fit side by side, and a long one on two lines
+                    ->wrap()
+                    ->extraAttributes(['class' => '[&_.fi-badge]:whitespace-normal!'])
                     ->separator(', ')
                     ->color(fn (string $state, UserModel $record, HasTable $livewire): string => match (true) {
                         array_key_exists($state, $inactiveRoles($record, $livewire)) => 'gray',
@@ -300,7 +319,8 @@ class UserResource extends BaseResource
                     ->trueColor('success')
                     ->falseColor('danger')
                     ->getStateUsing(fn (UserModel $record): bool => $record->email_verified_at !== null)
-                    ->visibleFrom('xl'),
+                    ->wrapHeader()
+                    ->visibleFrom('2xl'),
                 // Core#771: a pending setup does not count, only a confirmed one
                 IconColumn::make('two_factor')
                     ->label(__('filament.users.fields.twoFactor'))
@@ -310,8 +330,10 @@ class UserResource extends BaseResource
                     ->trueColor('success')
                     ->falseColor('gray')
                     ->getStateUsing($hasTwoFactor)
-                    // With the sidebar open, 1024 px leaves about 640: from `xl`, like the verified-email column
-                    ->visibleFrom('xl'),
+                    ->wrapHeader()
+                    // With the sidebar open, 1280 px leaves 896, taken by the name, the email and the roles
+                    // (core#1226): from `2xl`, like the verified-email column
+                    ->visibleFrom('2xl'),
                 TextColumn::make('status')
                     ->label(__('filament.users.fields.status'))
                     ->badge()
@@ -334,6 +356,9 @@ class UserResource extends BaseResource
                     ->label(__('Fecha de creación'))
                     ->dateTime('d/m/Y H:i')
                     ->sortable()
+                    ->wrap()
+                    ->wrapHeader()
+                    ->visibleFrom('xl')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
