@@ -265,7 +265,7 @@ Any of these with personal data means the module offers a source for it instead.
 | `core.site-notifications` | Notices of the bell and their choices | Deleted, with notices others got because of the account or that declare it (core#1152) |
 | `core.web-push` | Browsers subscribed (never endpoint or keys) and push choices | Deleted |
 | `core.private-messages` | Private messages the person wrote, who may write to them, whom they blocked (public name) and their reports (reason and note, never the copy) | `MessagingErasureInterface::forget()` |
-| `core.proposals` | Proposed events and articles, notes for the review | Unpublished ones deleted, notes taken away (Anonymized) |
+| `core.proposals` | Proposed events and articles, notes for the review, texts written in the module requests of an event (core#1198) | Unpublished ones deleted, notes and request texts taken away (Anonymized) |
 | `core.impersonations` | When the account was impersonated: dates, mode, how it ended (never who, nor their address or browser); for an administrator, the impersonations they did with their address and browser (never whom) | Kept as the security log (Anonymized): it names the target by id only; the administrator's address and browser are emptied |
 | `core.two-factor` | Whether it is on, since when, recovery codes left (never the secret or the codes) | Deleted, `users` held first |
 | `core.email-log` | Mails the site sent to the address (core#1140): date, subject and status. Found by the address alone, so an account only by its verified one | Anonymized: address, subject, error and the provider's identifier emptied, status and dates kept for the quota and the statistics. The address is also taken from `sender` |

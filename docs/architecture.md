@@ -528,7 +528,7 @@ Modules may also define `registerFilamentWidgets()`: it is not declared on `Modu
 
 **Scaffolding**: `module:make` (complete module), `module:make-entity`, `module:make-enum`, `module:make-event`, `module:make-listener`, `module:make-notification`, `module:make-controller`, `module:make-request`, `module:make-service`, `module:make-dto`, `module:make-migration`, `module:make-test`, `module:make-filament-resource`, `module:make-relation-manager`, `module:make-widget`, `module:make-vue-page`, `module:make-vue-component`
 
-**Core**: `core:version`, `core:check-updates`, `core:record-deployment` (run by the container entrypoint), `content:convert-trix`, `permissions:sync`, `make:admin-user`, `users:assign-member-role`, `users:mark-animated-avatars`, `elasticsearch:test`
+**Core**: `core:version`, `core:check-updates`, `core:record-deployment` (run by the container entrypoint), `content:convert-trix`, `permissions:sync`, `make:admin-user`, `users:assign-member-role`, `users:mark-animated-avatars`, `proposals:forget-request-texts`, `elasticsearch:test`
 
 ### Compatibility and updates
 
