@@ -90,9 +90,11 @@ final class ModuleLoaderPeriodActivitySourcesTest extends TestCase
         try {
             $this->app->make(ModuleLoader::class)->bootModule($this->module());
             $this->fail('The module breaks.');
-        } catch (RuntimeException) {
-            $this->assertSame(PeriodActivitiesOutcome::Read, $this->outcome());
+        } catch (RuntimeException $exception) {
+            $this->assertSame('broken', $exception->getMessage());
         }
+
+        $this->assertSame(PeriodActivitiesOutcome::Read, $this->outcome());
     }
 
     /** A provider whose constructor throws never gets to its hook */
@@ -108,9 +110,11 @@ final class ModuleLoaderPeriodActivitySourcesTest extends TestCase
         try {
             $loader->bootModule($this->module());
             $this->fail('The module breaks.');
-        } catch (RuntimeException) {
-            $this->assertSame(PeriodActivitiesOutcome::Failed, $this->outcome());
+        } catch (RuntimeException $exception) {
+            $this->assertSame('broken', $exception->getMessage());
         }
+
+        $this->assertSame(PeriodActivitiesOutcome::Failed, $this->outcome());
     }
 
     public function test_a_disabled_module_is_missing(): void

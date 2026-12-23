@@ -72,7 +72,7 @@ final class FailedMailsAfterRollbackTest extends TestCase
     {
         $ran = false;
 
-        $this->undone(function () use (&$ran): void {
+        $this->undone('Busy', function () use (&$ran): void {
             DB::afterCommit(static function () use (&$ran): void {
                 $ran = true;
             });
@@ -85,7 +85,7 @@ final class FailedMailsAfterRollbackTest extends TestCase
 
     public function test_it_is_kept_when_every_nested_transaction_is_undone(): void
     {
-        $this->undone(fn () => DB::transaction($this->send(...)));
+        $this->undone('Busy', fn () => DB::transaction($this->send(...)));
 
         $this->assertSame(1, $this->written());
     }
@@ -93,7 +93,7 @@ final class FailedMailsAfterRollbackTest extends TestCase
     public function test_it_is_kept_when_only_the_inner_transaction_is_undone(): void
     {
         DB::transaction(function (): void {
-            $this->undone($this->send(...));
+            $this->undone('Busy', $this->send(...));
         });
 
         $this->assertSame(1, $this->written());
@@ -101,7 +101,7 @@ final class FailedMailsAfterRollbackTest extends TestCase
 
     public function test_it_is_kept_when_the_inner_one_ends_well_and_the_outer_one_is_undone(): void
     {
-        $this->undone(function (): never {
+        $this->undone('Something else', function (): never {
             DB::transaction(fn () => rescue($this->send(...), report: false));
 
             throw new RuntimeException('Something else');
@@ -110,13 +110,14 @@ final class FailedMailsAfterRollbackTest extends TestCase
         $this->assertSame(1, $this->written());
     }
 
-    private function undone(callable $work): void
+    /** The transaction is undone by that failure, which goes on to whoever opened it */
+    private function undone(string $failure, callable $work): void
     {
         try {
             DB::transaction(static fn () => $work());
             $this->fail('The failure was swallowed.');
-        } catch (TransportException|RuntimeException) {
-            // It goes on to whoever opened the transaction
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception->getMessage());
         }
     }
 
