@@ -8,8 +8,10 @@ use App\Application\Activity\Services\ActivitySourceRegistryInterface;
 use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\Mail\ValueObjects\MutedMailSubject;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Infrastructure\Messaging\Services\ConversationMailSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
@@ -20,8 +22,10 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use RuntimeException;
 use Tests\Support\Activity\DescribingActivitySource;
+use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\TestCase;
 
 /**
@@ -96,17 +100,43 @@ final class MutedTitlesStayCurrentTest extends TestCase
         $log->shouldNotHaveReceived('warning', static fn (mixed ...$logged): bool => str_contains(print_r($logged, true), 'Marta'));
     }
 
+    public function test_the_account_page_and_the_copy_survive_a_title_that_cannot_be_read(): void
+    {
+        $this->moduleDescribes(static fn (): array => throw new RuntimeException(self::OLD_TITLE));
+        $this->store('example-module.thing', 'c-1');
+
+        $this->actingAs($this->user)->get('/perfil?tab=mail')
+            ->assertOk()
+            ->assertInertia(static fn (Assert $page): Assert => $page->where('mailPreferences.mutedSubjects.0.label', null));
+
+        $copy = $this->personalData()->exportFor(PersonalDataSubject::forAccount($this->user->id));
+        $this->assertSame([], $copy->failedSources);
+        $this->assertStringNotContainsString('Homenaje a Marta', print_r($copy->exports, true));
+    }
+
+    /**
+     * Muting more things asks the database no more often, whatever their type.
+     */
     public function test_things_of_one_type_are_read_together(): void
     {
-        foreach (EventModel::factory()->count(3)->create(['is_published' => true]) as $event) {
-            $this->store('core.event', $event->id);
-        }
+        $this->storeOneOfEach();
+        $few = $this->queriesToList();
+        $this->storeOneOfEach();
+        $this->storeOneOfEach();
 
-        DB::enableQueryLog();
-        $this->mutes()->mutedFor($this->user);
-        $queries = array_filter(DB::getQueryLog(), static fn (array $query): bool => str_contains((string) $query['query'], 'from "events"'));
+        $this->assertCount(9, $this->titles());
+        $this->assertSame($few, $this->queriesToList());
+    }
 
-        $this->assertCount(1, $queries);
+    public function test_an_erasure_that_fails_empties_nothing(): void
+    {
+        $this->store('surveys.survey', 's-1');
+        $this->app->bind('test.failing', static fn (): FakePersonalDataSource => new FakePersonalDataSource('core.zz-failing', erase: static fn () => throw new RuntimeException));
+        $this->app->make(PersonalDataSourceRegistryInterface::class)->register('test.failing');
+
+        $this->assertFalse($this->personalData()->eraseFor(PersonalDataSubject::forAccount(UserModel::factory()->create()->id))->isRead());
+
+        $this->assertSame([self::OLD_TITLE], $this->storedTitles());
     }
 
     public function test_unmuting_names_the_thing_as_it_is_now(): void
@@ -191,6 +221,23 @@ final class MutedTitlesStayCurrentTest extends TestCase
         $this->assertSame([self::OLD_TITLE], $this->storedTitles());
         $this->assertTrue($this->personalData()->eraseFor(PersonalDataSubject::forAccount($marta->id))->isRead());
         $this->assertSame([null], $this->storedTitles());
+    }
+
+    private function storeOneOfEach(): void
+    {
+        $this->store('core.event', EventModel::factory()->create(['is_published' => true])->id);
+        $this->store('core.proposal', EventModel::factory()->create(['is_published' => false, 'proposed_by' => $this->user->id, 'proposal_status' => ProposalStatus::Rejected])->id);
+        $this->store('core.conversation', $this->conversationWith(UserModel::factory()->create()));
+    }
+
+    private function queriesToList(): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->titles();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
     }
 
     private function conversationWith(UserModel $other): string

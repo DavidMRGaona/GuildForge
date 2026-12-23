@@ -261,7 +261,7 @@ Any of these with personal data means the module offers a source for it instead.
 | `core.account` | Name, public name, email, pending email, picture, roles, when a link to reset the password was asked for (never the link) | Anonymizes the `users` row (always last) and deletes the row of `password_reset_tokens`; the picture is deleted after the commit. That row also goes when the address changes, when the account is deleted for good and, once expired, every day (`auth:clear-resets`) |
 | `core.public-profile` | Address, «Sobre mí», banner, visibility, past addresses | `UserProfileServiceInterface::forget()` |
 | `core.mail-preferences` | Mail choices, pause, lines waiting for the daily digest | Deleted, with digest lines of others that declare the account |
-| `core.mail-subject-mutes` | Muted subjects | Deleted; the titles stored with everybody else's are emptied, for an address without account too (core#1228) |
+| `core.mail-subject-mutes` | Muted subjects | Deleted; the titles stored with everybody else's are emptied, for an address without account too (core#1228). Not by what a module erases outside the core, such as guests past their period |
 | `core.site-notifications` | Notices of the bell and their choices | Deleted, with notices others got because of the account or that declare it (core#1152) |
 | `core.web-push` | Browsers subscribed (never endpoint or keys) and push choices | Deleted |
 | `core.private-messages` | Private messages the person wrote, who may write to them, whom they blocked (public name) and their reports (reason and note, never the copy) | `MessagingErasureInterface::forget()` |

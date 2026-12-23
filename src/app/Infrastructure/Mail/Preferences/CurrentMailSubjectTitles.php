@@ -9,13 +9,12 @@ use App\Application\Activity\Services\ActivityReaderInterface;
 use App\Application\Activity\Services\ActivitySourceRegistryInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Mail\DTOs\MailSubjectDTO;
-use App\Application\Messaging\Services\ConversationAccessInterface;
 use App\Domain\Activity\ActivityIdentifierRule;
 use App\Domain\Mail\ValueObjects\MutedMailSubject;
-use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Infrastructure\EventChanges\EventMailSubject;
 use App\Infrastructure\Messaging\Services\ConversationMailSubject;
+use App\Infrastructure\Messaging\Services\ConversationReaders;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -48,7 +47,7 @@ final readonly class CurrentMailSubjectTitles
 
     public function __construct(
         private AuthorizationServiceInterface $authorization,
-        private ConversationAccessInterface $conversations,
+        private ConversationReaders $conversationReaders,
         private ConversationMailSubject $conversationSubjects,
         private ActivityReaderInterface $activity,
         private ActivitySourceRegistryInterface $activitySources,
@@ -172,17 +171,10 @@ final readonly class CurrentMailSubjectTitles
      */
     private function conversations(UserModel $user, array $ids): array
     {
-        $titles = [];
+        // The rule of ConversationAccessInterface::canRead(), asked for all of them at once
+        $readable = array_map(strval(...), array_keys($this->conversationReaders->readAsIn($user->id, $this->uuids($ids))));
 
-        foreach ($ids as $id) {
-            $conversation = ConversationId::tryFrom($id);
-
-            if ($conversation instanceof ConversationId && $this->conversations->canRead($user->id, $conversation)) {
-                $titles[$id] = $this->conversationSubjects->of($conversation->value)->label;
-            }
-        }
-
-        return $titles;
+        return $readable === [] ? [] : $this->byAskedId($ids, $this->conversationSubjects->labels($readable));
     }
 
     /**
