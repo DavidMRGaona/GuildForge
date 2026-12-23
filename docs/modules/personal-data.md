@@ -18,6 +18,7 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 10. [Testing](#testing)
 11. [The core's own sources](#the-cores-own-sources)
 12. [Accounts on their way out](#accounts-on-their-way-out)
+13. [Accounts nobody uses](#accounts-nobody-uses)
 
 ## Pieces
 
@@ -294,7 +295,7 @@ Any of these with personal data means the module offers a source for it instead.
 
 | Key | What | Erasing |
 |---|---|---|
-| `core.account` | Name, public name, email, pending email, picture, roles, when a link to reset the password was asked for (never the link), the day its deletion is due | Anonymizes the `users` row (always last) and deletes the row of `password_reset_tokens`; the picture is deleted after the commit. That row also goes when the address changes, when the account is deleted for good and, once expired, every day (`auth:clear-resets`) |
+| `core.account` | Name, public name, email, pending email, picture, roles, when a link to reset the password was asked for (never the link), the day its deletion is due, when it was last used and the warning for not using it (core#1060) | Anonymizes the `users` row (always last) and deletes the row of `password_reset_tokens`; the picture is deleted after the commit. That row also goes when the address changes, when the account is deleted for good and, once expired, every day (`auth:clear-resets`) |
 | `core.public-profile` | Address, «Sobre mí», banner, visibility, past addresses | `UserProfileServiceInterface::forget()` |
 | `core.mail-preferences` | Mail choices, pause, lines waiting for the daily digest | Deleted, with digest lines of others that declare the account |
 | `core.mail-subject-mutes` | Muted subjects | Deleted; the titles stored with everybody else's are emptied, for an address without account too (core#1228). Not by what a module erases outside the core, such as guests past their period |
@@ -321,8 +322,50 @@ A person deletes their account from «Ajustes de la cuenta → Seguridad» (core
 2. Its owner gets a mail (mandatory category `core.account-security`) with a signed link, valid until that day. Opening it only asks to confirm; confirming **restores** the account (`UserRestored`) and signs nobody in. It works once, and only for that request: an account restored or deactivated by the administration has no row, so no link brings it back. If the mail cannot be sent, whoever asked is told on screen to write to the administration.
 3. `accounts:complete-deletions`, daily, **anonymizes** the accounts whose day has come (`UserAnonymized`), each one checked again under a lock. One that fails stays deactivated, is tried again on the next run and is told to whoever holds `privacy.manage` (how many and which sources, never whose), category `core.account-deletions`.
 
-It is refused, changing nothing (`AccountDeletionRefusedException`), while impersonating, for the only active administrator, when the grace period cannot be read and while any personal data source fails. Without a readable grace period nobody can leave; a source may fail with everybody's data or only with one person's. Either way the administration is told what fails, once a day per cause, in the same category.
+It is refused, changing nothing (`AccountDeletionRefusedException`), for `inactive` unless the account is [really unused and was warned](#accounts-nobody-uses), while impersonating, for the only active administrator, when the grace period cannot be read and while any personal data source fails. Without a readable grace period nobody can leave; a source may fail with everybody's data or only with one person's. Either way the administration is told what fails, once a day per cause, in the same category.
 
 Deleting the account does not end anybody's membership of the association. The preview (`associationMember`) and the mail say so to members, and also when it cannot be told whether somebody is one.
 
 For a module this is nothing new: `UserDeactivated`, then either `UserRestored` or `UserAnonymized` ([account events](./account-events.md)). A listener of `UserDeactivated` that fails stops neither the deletion nor its mail: it is logged. During the grace period the account is deactivated and its data must stay: never erase anything on `UserDeactivated`. A module that is switched off when the day comes, or that was uninstalled leaving its data, keeps it for good, and one that does not say what it keeps (`undeclaredModules`) may keep some: the dialog names each kind to the person, with what the administration will be asked to do, and the administration is warned in time, at once when a person asks and together with the others a few days before the day comes ([Failing closed](#failing-closed)).
+
+## Accounts nobody uses
+
+`accounts:sweep-inactive` (core#1060, `InactiveAccountsInterface`), daily at 09:30 in the display zone, warns the accounts nobody uses and puts on their way out, with the reason `inactive`, the ones whose period is over.
+
+**When an account was last used** is `users.last_active_at`, written only by `AccountUse`: at every sign-in (site and panel, after the second factor) and once a day at most by the middleware `RecordAccountUse`, in the web group and the panel. Never while impersonating, in either mode. Failing to write it down, even without the column while a deployment has not migrated yet, is logged once a day and never costs the request. Cancelling a deletion counts as using the account, since its link signs nobody in.
+
+An account not used since this was deployed has no value, and no migration makes one up: it counts from the settings row `account_use_counted_since`, written by the first daily run, or from its creation if later. A row that is there is never written again. While it is missing (the run that writes it), unreadable, malformed or still to come, nobody is warned nor deactivated.
+
+**Who is left alone** (`InactiveAccountRule::isKept()`): current members of the association (by their role or, without it, by the members register a module keeps: `AssociationMemberHistoryInterface::membersOn()`, where unknown counts as a member: see [below](#who-is-a-member)), accounts with any stored role but `member` (paused ones too), bots, and deactivated or anonymized accounts. If anything cannot be read, that account is not touched.
+
+**When it goes** (`InactivityPeriods`). Both must hold, and `AccountDeletionInterface::request()` checks them again with the account locked, refusing with `not_inactive` otherwise, so no caller gets around them:
+
+- `account_inactivity` is over, counted from the last use, never from the warning.
+- It was warned with the whole `inactivity_notice`: the day named in the mail has come, and that is never earlier than the notice counted from when the mail left. Whoever is warned late (a shorter period, one switched on again, a run that was missed, the limit below) goes later by as much.
+
+**The warning** (`AccountInactivityNotification`, mandatory category `core.account`) is sent inside the transaction that writes it down in `account_inactivity_notices`, never queued, so only a mail that left counts. These rules decide the rest:
+
+| Case | What happens |
+|---|---|
+| The mail could not be sent, or was stopped | Not a warning: tried again on the next run |
+| The provider says later that it bounced (mail log) | Not a warning either: found out by the next run, whatever the day (the mail log may be emptied before it comes), the account stays, the administration is told once, and it is warned again once this warning expires |
+| 30 days after the day it named, and the account is still there | The warning expires and another one goes. It would be unfair to act on a day that went by long ago |
+| The account was used, deactivated or restored, joined the association, got a role, or the period is longer now | The warning is forgotten |
+| The period is switched off, or the site's sign-in is closed | Nobody is warned nor deactivated, and that run forgets the warnings: nobody could sign in to keep their account |
+| The period cannot be read, or no mail would leave now | Nothing is done, nothing is forgotten |
+| More than 100 mails in one run, deactivations first and then warnings, failed tries included | The rest wait for the next one, and the deactivation of whoever was not warned with them. All the accounts from before the deployment reach the end of the period on the same day, and would use up the site's mail quota |
+
+### Who is a member
+
+An account of somebody who holds the association member role is always left alone. Without the role, it depends on the members register, and two cases must be known:
+
+- **A register that only counts today's members** (`AssociationMemberCountProviderInterface` without `AssociationMemberHistoryProviderInterface`) answers «unknown» for everybody. Nobody is warned nor deactivated while that module is enabled. Each run that leaves accounts past their period alone for this logs one warning with how many they are (`membershipUnknown` in the sweep), and none when there are none.
+- **When the module with the register is switched off or uninstalled**, only the role is left to tell. A member without the role is then no member for the site, and may be warned and, after the whole notice, deactivated. Give members the role, or switch the inactivity period off, before turning that module off for long.
+
+### Mails and notices
+
+**The mail with the link to come back** is sent at once for this reason, not queued, so that each one counts towards the sending limit before the next account is deactivated. If it does not leave, with an error or without one, it is queued, and the administration is told that it may not arrive.
+
+**The administration** gets one notice for the whole run (`InactiveAccountsNotification`, category `core.account-deletions`), never one per account: how many were deactivated and when their data goes, the modules that would not follow, how many failed and which sources stopped them, how many warnings bounced and how many may not get the link to come back. Never whose they are. Logs carry account ids and numbers only.
+
+A module has nothing to do: it hears `UserDeactivated` and then `UserRestored` or `UserAnonymized`, as for any other account. When an account was last used is private: never show it, nor build anything on it.

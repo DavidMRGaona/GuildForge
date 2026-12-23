@@ -58,9 +58,19 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         private MailTestServiceInterface $mail,
         private AssociationMembershipServiceInterface $membership,
         private InactiveModulesInterface $modules,
+        private InactiveAccountRule $inactive,
+        private AccountUse $use,
     ) {}
 
     public function preview(string $userId): AccountDeletionPreviewDTO
+    {
+        return $this->assess($userId, AccountDeletionReason::OwnRequest);
+    }
+
+    /**
+     * @throws AccountDeletionRefusedException
+     */
+    private function assess(string $userId, AccountDeletionReason $reason): AccountDeletionPreviewDTO
     {
         if ($this->impersonation->isActive()) {
             throw AccountDeletionRefusedException::because(AccountDeletionRefusal::Impersonating);
@@ -79,7 +89,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         try {
             $dueAt = $this->retention->deletionGrace()->after(Carbon::now()->startOfSecond()->toImmutable());
         } catch (RetentionPolicyUnavailableException) {
-            $this->notices->blocked([]);
+            $this->tellWhatStops($reason, []);
 
             throw AccountDeletionRefusedException::because(AccountDeletionRefusal::GracePeriodUnavailable);
         }
@@ -89,18 +99,18 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         // This person, and perhaps anybody, cannot leave until it is fixed: the administration must
         // know, or the right is lost in silence
         if (! $erasure->isRead()) {
-            $this->notices->blocked($erasure->failedSources);
+            $this->tellWhatStops($reason, $erasure->failedSources);
 
-            throw AccountDeletionRefusedException::because(AccountDeletionRefusal::PersonalDataUnavailable);
+            throw AccountDeletionRefusedException::because(AccountDeletionRefusal::PersonalDataUnavailable, $erasure->failedSources);
         }
 
         try {
             $uninstalled = $this->modules->read()->uninstalled;
         } catch (Throwable) {
             // As when the reader cannot read them: nobody could be told what to do about each one
-            $this->notices->blocked([PersonalDataReader::MODULES]);
+            $this->tellWhatStops($reason, [PersonalDataReader::MODULES]);
 
-            throw AccountDeletionRefusedException::because(AccountDeletionRefusal::PersonalDataUnavailable);
+            throw AccountDeletionRefusedException::because(AccountDeletionRefusal::PersonalDataUnavailable, [PersonalDataReader::MODULES]);
         }
 
         return new AccountDeletionPreviewDTO(
@@ -113,7 +123,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
 
     public function request(string $userId, AccountDeletionReason $reason): RequestedAccountDeletionDTO
     {
-        $preview = $this->preview($userId);
+        $preview = $this->assess($userId, $reason);
         /** @var AccountDeletionDTO|null $deletion */
         $deletion = null;
         /** @var bool|null $mailed null until the commit */
@@ -121,7 +131,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
 
         try {
             DB::transaction(function () use ($userId, $reason, $preview, &$deletion, &$mailed): void {
-                $user = $this->lockedForDeletion($userId);
+                $user = $this->lockedForDeletion($userId, $reason);
 
                 // Before the account is deactivated: its listeners run after the commit too, in this
                 // order, and one that fails would leave its owner without the link to come back
@@ -160,7 +170,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
             throw AccountDeletionRefusedException::because(AccountDeletionRefusal::UnknownAccount);
         }
 
-        return new RequestedAccountDeletionDTO($deletion, $mailed === false);
+        return new RequestedAccountDeletionDTO($deletion, $mailed === false, $preview->modulesLeftOut);
     }
 
     public function cancellable(string $deletionId): ?AccountDeletionDTO
@@ -205,6 +215,8 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
             $user->restore();
             // Like an account the panel restores: a role with a maximum of people may have been given meanwhile
             $this->roleLimits->dropRolesOverLimit($user);
+            // Nobody signs in here, and one that left for lack of use would leave again tomorrow (core#1060)
+            $this->use->returned($user);
 
             DB::afterCommit(static function () use ($deletion): void {
                 Log::info('Account deletion cancelled', ['user_id' => $deletion->userId, 'reason' => $deletion->reason->value]);
@@ -226,6 +238,19 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         }
 
         return $pending;
+    }
+
+    /**
+     * Somebody asked for it and could not. Accounts leaving for lack of use come in batches, and the daily
+     * run tells of all of them together.
+     *
+     * @param  list<string>  $sources
+     */
+    private function tellWhatStops(AccountDeletionReason $reason, array $sources): void
+    {
+        if ($reason === AccountDeletionReason::OwnRequest) {
+            $this->notices->blocked($sources);
+        }
     }
 
     /**
@@ -252,7 +277,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
      *
      * @throws AccountDeletionRefusedException
      */
-    private function lockedForDeletion(string $userId): UserModel
+    private function lockedForDeletion(string $userId, AccountDeletionReason $reason): UserModel
     {
         $candidate = UserModel::query()->find($userId);
 
@@ -265,6 +290,10 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
 
         if (! $user instanceof UserModel) {
             throw AccountDeletionRefusedException::because(AccountDeletionRefusal::UnknownAccount);
+        }
+
+        if ($reason === AccountDeletionReason::Inactivity && ! $this->inactive->mayLeave($user)) {
+            throw AccountDeletionRefusedException::because(AccountDeletionRefusal::NotInactive);
         }
 
         return $user;
@@ -280,18 +309,18 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         $mailed = true;
 
         try {
-            $user->notify(new AccountDeletionRequestedNotification(
+            $notification = new AccountDeletionRequestedNotification(
                 $this->branding->siteName(),
                 $deletion->id,
                 $deletion->reason,
                 (string) $this->timezone->iso($deletion->dueAt),
                 $preview->associationMember,
-            ));
+            );
 
             // Queued, but what the mail settings stop is dropped later without an error
-            if ($this->mail->whyMailWouldNotLeave() !== null) {
+            if (! ($deletion->reason === AccountDeletionReason::Inactivity ? $this->mailAtOnce($user, $notification) : $this->mailLater($user, $notification))) {
                 $mailed = false;
-                Log::warning('The mail settings stop the mail of an account deletion; the administration can still restore the account.', [
+                Log::warning('The mail of an account deletion was stopped, by the mail settings or before leaving; the administration can still restore the account.', [
                     'user_id' => $deletion->userId,
                 ]);
             }
@@ -309,6 +338,42 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         }
 
         return $mailed;
+    }
+
+    /** Whether it will leave, as far as it can be told now */
+    private function mailLater(UserModel $user, AccountDeletionRequestedNotification $notification): bool
+    {
+        $user->notify($notification);
+
+        return $this->mail->whyMailWouldNotLeave() === null;
+    }
+
+    /**
+     * The daily run deactivates many accounts in a row (core#1060): queued, their mails would not count yet
+     * towards the sending limit, and the ones past it would be dropped with nobody knowing. One that does not
+     * leave now, with an error or without it, is queued all the same, to be tried again.
+     */
+    private function mailAtOnce(UserModel $user, AccountDeletionRequestedNotification $notification): bool
+    {
+        if ($this->mail->whyMailWouldNotLeave() !== null) {
+            $user->notify($notification);
+
+            return false;
+        }
+
+        $sent = false;
+
+        try {
+            $user->notifyNow($notification->telling(static function () use (&$sent): void {
+                $sent = true;
+            }));
+        } finally {
+            if (! $sent) {
+                $user->notify($notification);
+            }
+        }
+
+        return $sent;
     }
 
     private function tellOfModulesLeftOut(AccountDeletionDTO $deletion, ModulesLeftOutDTO $modules): void

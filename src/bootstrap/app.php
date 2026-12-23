@@ -16,6 +16,7 @@ use App\Http\Middleware\EnsureSessionPassedTwoFactor;
 use App\Http\Middleware\EnsureSiteIsNotInMaintenance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KeepOutOfSearchEngines;
+use App\Http\Middleware\RecordAccountUse;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Time\StorageTimezoneResolver;
 use App\Providers\ModulesServiceProvider;
@@ -62,6 +63,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
             ApplyImpersonation::class,
             // «Solo mirar»: the site only reads (core#574); needs the context ApplyImpersonation fills
             BlockSiteWritesWhenImpersonatingReadOnly::class,
+            // Once the session is known to be good and whose it really is (core#1060)
+            RecordAccountUse::class,
             HandleInertiaRequests::class,
             EnsureSiteIsNotInMaintenance::class,
             EnsureEmailIsVerifiedWhenRequired::class,

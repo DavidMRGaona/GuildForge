@@ -13,8 +13,8 @@ The reader lives in `App\Application\Privacy\Services`, the period keys and unit
 | Key | Method | Default | Bounds | May be switched off | Who reads it |
 |-----|--------|---------|--------|---------------------|--------------|
 | `guest_anonymization` | `guestAnonymization(): ?RetentionPeriod` | 90 days | 30–730 days | Yes | Modules that keep guests' data (registrations, tables, tournaments, surveys…): counted from the end of the activity, or its cancellation |
-| `account_inactivity` | `accountInactivity(): ?RetentionPeriod` | 2 years | 1–10 years | Yes | The core (inactive accounts) |
-| `inactivity_notice` | `inactivityNotice(): RetentionPeriod` | 30 days | 7–90 days | No | The core (inactive accounts) |
+| `account_inactivity` | `accountInactivity(): ?RetentionPeriod` | 2 years | 1–10 years | Yes | The core ([accounts nobody uses](./personal-data.md#accounts-nobody-uses)): counted from the last use of the account, never from the warning |
+| `inactivity_notice` | `inactivityNotice(): RetentionPeriod` | 30 days | 7–90 days | No | The core: how long before that day the account is warned. Changing it brings no deletion forward |
 | `deletion_grace` | `deletionGrace(): RetentionPeriod` | 14 days | 7–30 days | No | The core (deleting one's own account) |
 | `former_members` | `period(RetentionPeriodKey::FormerMembers)`, not `formerMembers()` (see [below](#former-members)) | 6 years | 1–15 years | Yes (core#1236) | The members module: counted from the day the person left |
 | `email_log` | `period(RetentionPeriodKey::EmailLog)` | 90 days | 31–730 days | No | The core (`mail:prune-log`, core#1140): every mail in the log of mails sent, counted from the day it was written down. At least 31 days, since the mail quota and statistics count the current month |

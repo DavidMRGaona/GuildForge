@@ -14,6 +14,8 @@ final readonly class CoreTableRegistry
         'sessions',
         // Accounts
         'user_two_factor',
+        'account_deletions',
+        'account_inactivity_notices',
         'cache',
         'cache_locks',
         'jobs',

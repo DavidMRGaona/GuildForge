@@ -22,7 +22,7 @@ return [
         'categories' => [
             'account' => [
                 'label' => 'Tu cuenta',
-                'description' => 'Verificación del email, cambio de contraseña o de email, bienvenida y avisos sobre tus roles.',
+                'description' => 'Verificación del email, cambio de contraseña o de email, bienvenida, avisos sobre tus roles y aviso si hace mucho que no usas la cuenta.',
                 'reason' => 'Siempre se envía: confirma algo que has hecho tú, te avisa de un cambio en tu cuenta o te pide una acción.',
             ],
             'account_security' => [
@@ -56,7 +56,7 @@ return [
             ],
             'account_deletions' => [
                 'label' => 'Bajas de cuentas',
-                'description' => 'Aviso cuando una baja no se puede pedir o completar, o podría dejar datos en algún módulo. Nunca dice de quién es la cuenta.',
+                'description' => 'Aviso cuando una baja no se puede pedir o completar, o podría dejar datos en algún módulo, y resumen cuando se desactivan cuentas que nadie usa. Nunca dice de quién es la cuenta.',
             ],
             'event_changes' => [
                 'label' => 'Cambios en eventos a los que vas',

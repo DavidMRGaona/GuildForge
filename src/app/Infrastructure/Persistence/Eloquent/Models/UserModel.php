@@ -47,6 +47,7 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $anonymized_at
  * @property string|null $bot_key `<module>.<name>` of the module owning a bot account (core#863); null for people
  * @property string|null $session_seal what each session must hold to stay signed in (core#768); null for an account that never had one
+ * @property Carbon|null $last_active_at when it was last used (core#1060), written only by AccountUse; null when not since that is written down
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -167,6 +168,7 @@ class UserModel extends Authenticatable implements FilamentUser, HasAvatar, Must
         'password',
         'remember_token',
         'session_seal',
+        'last_active_at',
     ];
 
     /**
@@ -180,6 +182,7 @@ class UserModel extends Authenticatable implements FilamentUser, HasAvatar, Must
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'anonymized_at' => 'datetime',
+            'last_active_at' => 'datetime',
         ];
     }
 

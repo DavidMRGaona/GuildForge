@@ -20,4 +20,7 @@ enum AccountDeletionRefusal: string
 
     /** A personal data source fails: what would be kept cannot be told, nor the erasure promised */
     case PersonalDataUnavailable = 'personal_data_unavailable';
+
+    /** Asked for lack of use (core#1060), but it is in use, is kept or was not warned with the whole notice */
+    case NotInactive = 'not_inactive';
 }

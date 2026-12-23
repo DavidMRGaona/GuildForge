@@ -19,6 +19,7 @@ use App\Http\Middleware\EnsureSiteIsNotInMaintenance;
 use App\Http\Middleware\EnsureWebPushIsEnabled;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KeepOutOfSearchEngines;
+use App\Http\Middleware\RecordAccountUse;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Http\Middleware\ThrottleWhereListed;
 use Filament\Notifications\Http\Middleware\InitializeNotificationMailbox;
@@ -82,6 +83,7 @@ final class AnalyticsHeatmapRule
         EnsureWebPushIsEnabled::class,
         HandleInertiaRequests::class,
         KeepOutOfSearchEngines::class,
+        RecordAccountUse::class,
         SecurityHeadersMiddleware::class,
         ThrottleWhereListed::class,
         AddQueuedCookiesToResponse::class,

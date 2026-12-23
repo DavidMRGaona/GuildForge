@@ -64,7 +64,7 @@ abstract class AccountDeletionsNotification extends Notification implements HasM
     {
         $mail = (new MailMessage)->subject($this->text('subject'));
 
-        foreach ([...$this->facts(), ...$this->whatToDo()] as $line) {
+        foreach ($this->mailLines() as $line) {
             $mail->line($line);
         }
 
@@ -79,6 +79,14 @@ abstract class AccountDeletionsNotification extends Notification implements HasM
             body: implode(' ', $this->facts()),
             icon: self::ICON,
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function mailLines(): array
+    {
+        return [...$this->facts(), ...$this->whatToDo()];
     }
 
     /**

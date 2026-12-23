@@ -5,7 +5,7 @@ summary: Busca cuentas, crea usuarios, dales roles, desactívalas y, si hace fal
 category: users-and-roles
 audience: panel
 order: 10
-keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, bloquear, restaurar, anonimizar, borrar cuenta, baja, baja pedida, darse de baja, cancelar baja, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
+keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, bloquear, restaurar, anonimizar, borrar cuenta, baja, baja pedida, darse de baja, cancelar baja, cuentas inactivas, cuentas sin uso, falta de uso, inactividad, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
 related: [core.panel.roles-and-permissions, core.panel.association-role, core.panel.bots]
 conditions:
   permissions:
@@ -96,6 +96,15 @@ Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, si
 - **Alguien no ha podido darse de baja**: un módulo falla y el sitio no puede decirle qué pasaría con sus datos. Puede que solo le pase a esa persona. El aviso dice qué revisar.
 - **Ahora nadie puede darse de baja**: no se pueden leer los plazos de la página **Privacidad**.
 - **No se ha podido completar una baja**: el aviso dice qué falla. La cuenta sigue desactivada y el sitio lo vuelve a intentar cada día.
+
+- **Cuentas que nadie usa: resumen de hoy**: el sitio ha desactivado cuentas que llevaban demasiado tiempo sin usarse, no ha podido hacerlo o su aviso ha rebotado.
+
+### Cuentas que nadie usa
+
+El sitio da de baja las cuentas que nadie usa durante el tiempo elegido en **Privacidad**, después de avisarlas por correo. Nunca las de los socios actuales ni las que tienen algún rol además del básico. En la lista salen como **Baja pedida**, y al abrirlas pone que es por falta de uso.
+
+- **Para que una cuenta siga**: usa **Restaurar** antes de la fecha en que se borran sus datos. Si después nadie entra en ella, el sitio volverá a avisarla y a darla de baja.
+- **Si el aviso no les llega**: la cuenta sigue activa. Mira qué direcciones han rebotado en **Sistema → Configuración → Estadísticas de correo**. Si alguna cuenta ya no hace falta, desactívala y usa **Anonimizar (GDPR)**.
 
 La única persona con el rol `admin` no puede darse de baja hasta que otra cuenta activa tenga ese rol.
 

@@ -34,8 +34,10 @@ interface AccountDeletionInterface
      * Deactivates the account, closes every session of it («remember me» included), fixes the day its
      * data goes and mails its owner the link to cancel, after the commit. A later change of the grace
      * period does not move that day. Once committed it always answers, whatever fails afterwards.
-     * For an account leaving by `OwnRequest`, the administration is told of the installed modules not
-     * running that would keep its data; for `Inactivity` whoever runs the batch tells of them together.
+     * For an account leaving by `OwnRequest`, the administration is told of what stops it and of the
+     * installed modules not running that would keep its data; for `Inactivity` whoever runs the batch
+     * (InactiveAccountsInterface) tells of all of them together. That reason is refused (`not_inactive`),
+     * with the account locked, unless it is really unused and was warned with the whole notice.
      *
      * @throws AccountDeletionRefusedException
      */

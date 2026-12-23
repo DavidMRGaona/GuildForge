@@ -7,16 +7,25 @@ namespace App\Domain\AccountDeletion\Exceptions;
 use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
 use RuntimeException;
 
-/** The account stays as it is (core#1057). Carries the reason only, never the account. */
+/** The account stays as it is (core#1057). Carries the reason and what fails, never the account. */
 final class AccountDeletionRefusedException extends RuntimeException
 {
-    private function __construct(public readonly AccountDeletionRefusal $reason)
-    {
+    /**
+     * @param  list<string>  $failedSources
+     */
+    private function __construct(
+        public readonly AccountDeletionRefusal $reason,
+        /** Personal data sources (or modules) that fail, when that is the reason */
+        public readonly array $failedSources,
+    ) {
         parent::__construct('The account deletion was refused: '.$reason->value.'.');
     }
 
-    public static function because(AccountDeletionRefusal $reason): self
+    /**
+     * @param  list<string>  $failedSources
+     */
+    public static function because(AccountDeletionRefusal $reason, array $failedSources = []): self
     {
-        return new self($reason);
+        return new self($reason, $failedSources);
     }
 }

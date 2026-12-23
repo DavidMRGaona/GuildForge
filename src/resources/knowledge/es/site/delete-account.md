@@ -1,11 +1,11 @@
 ---
 id: core.site.delete-account
 title: Darte de baja
-summary: Cómo borrar tu cuenta y tus datos, qué pasa durante el plazo de gracia, cómo cancelar la baja y qué se conserva.
+summary: Cómo borrar tu cuenta y tus datos, qué pasa durante el plazo de gracia, cómo cancelar la baja, qué se conserva y qué ocurre si hace mucho que no usas la cuenta.
 category: account
 audience: site
 order: 60
-keywords: [baja, darme de baja, darse de baja, borrar cuenta, eliminar cuenta, cerrar cuenta, borrar mis datos, derecho de supresión, derecho al olvido, rgpd, cancelar la baja, recuperar cuenta, plazo de gracia, cuenta desactivada]
+keywords: [baja, darme de baja, darse de baja, borrar cuenta, eliminar cuenta, cerrar cuenta, borrar mis datos, derecho de supresión, derecho al olvido, rgpd, cancelar la baja, recuperar cuenta, plazo de gracia, cuenta desactivada, cuenta inactiva, inactividad, falta de uso, conservar mi cuenta, iniciar sesión para conservar tu cuenta]
 related: [core.site.download-my-data, core.account.change-email, core.account.mail-preferences, core.site.two-factor]
 ---
 Puedes borrar tu cuenta cuando quieras, sin pedírselo a nadie. Primero se desactiva y, pasado un plazo para que puedas arrepentirte, se borran tus datos.
@@ -61,6 +61,18 @@ Hay datos que se conservan más tiempo, por ejemplo la ficha de quienes forman p
 También puede salir ahí un aviso de que no se sabe qué datos son tuyos, por ejemplo si varias personas usáis el mismo email. En ese caso no se cambia nada en ellos: escribe a la asociación para que lo revise.
 
 Si el diálogo nombra partes de la web apagadas o que se quitaron, tus datos de esas partes no se borrarían. La administración recibe un aviso para arreglarlo antes de que acabe el plazo.
+
+## Si hace mucho que no usas la cuenta
+
+El sitio no guarda para siempre los datos de las cuentas que nadie usa. Si pasa mucho tiempo sin que entres, la cuenta se da de baja sola, pero nunca sin avisarte antes.
+
+1. Te llega el correo **Inicia sesión para conservar tu cuenta**, con la fecha hasta la que puedes hacerlo.
+2. Si quieres conservarla, inicia sesión antes de esa fecha. No hace falta nada más: el tiempo vuelve a empezar de cero. Si no recuerdas la contraseña, pide otra desde la página de inicio de sesión.
+3. Si no entras, la cuenta se desactiva y te llega otro correo. Desde ahí todo es igual que en cualquier baja: puedes cancelarla con su enlace hasta la fecha que indica, y después se borran tus datos.
+
+El tiempo cuenta desde la última vez que usaste la cuenta, y la administración decide cuánto es. Está en la política de privacidad.
+
+Esto no les pasa a las cuentas de {{association_role}} ni a las que tienen algún rol en la web, como los de quienes la gestionan.
 
 ## Si no puedes darte de baja
 
