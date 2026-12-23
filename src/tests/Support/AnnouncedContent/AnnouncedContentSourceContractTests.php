@@ -102,8 +102,11 @@ trait AnnouncedContentSourceContractTests
         }
     }
 
-    /** Asked as a queued job would, with nothing kept from an earlier one */
-    private function announcedContentStatus(string $id): AnnouncedContentStatus
+    /**
+     * Asked as a queued job would, with nothing kept from an earlier one. For the module's own tests too:
+     * every way its content can stop being announceable.
+     */
+    protected function announcedContentStatus(string $id): AnnouncedContentStatus
     {
         $this->app->forgetScopedInstances();
 
