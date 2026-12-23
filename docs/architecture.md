@@ -903,6 +903,8 @@ abstract class BaseResource extends Resource
 }
 ```
 
+Modal headings do not go through the resource: Filament capitalises every word of the label in the action itself. `App\Filament\Support\ModalHeadings` keeps them in sentence case for every action that names the kind of record (create, attach, associate, import, export and the bulk ones), in the core and the modules. A heading set with `modalHeading()` is left alone, and there is no need to set one just to fix the capitals.
+
 ### Admin pages
 
 Location: `src/app/Filament/Pages/`
