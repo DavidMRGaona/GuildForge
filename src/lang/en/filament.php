@@ -1594,7 +1594,7 @@ return [
             ],
             'archived_contacts' => [
                 'label' => 'Contact people of archived organizations',
-                'description' => 'The name, position, email, phone number and notes of whoever dealt with the association at another organization (a shop, a supplier, an institution). They are deleted this long after the organization is archived or after the last note in its history, whichever is later. The organization and its agreements are kept. It only applies if the site keeps a register of contacts.',
+                'description' => 'The name, position, email, phone number and notes of whoever dealt with the association at another organization (a shop, a supplier, an institution). They are deleted, also from the history of the organization and from the other texts that name them, this long after it is archived, after the last note or after the last person was added, whichever is later. The organization and its agreements are kept. It only applies if the site keeps a register of contacts.',
             ],
         ],
         'fields' => [
@@ -1664,6 +1664,7 @@ return [
         'saved' => 'Periods saved',
         'not_accepted' => 'Nothing was saved: the consequences must be accepted in the dialog.',
         'changed_meanwhile' => '":period" changed while you had the page open and nothing was saved. Check its current value and save again.',
+        'outdated' => 'The site was updated while you had the page open and nothing was saved. Check the periods and save again.',
         'refused' => 'Nothing was saved: ":period" does not take that value.',
         'history' => [
             'heading' => 'History of changes',

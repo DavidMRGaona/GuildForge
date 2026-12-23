@@ -33,8 +33,8 @@ enum RetentionPeriodKey: string
     case CookieConsentLog = 'cookie_consent_log';
 
     /**
-     * How long the contact people of an archived organization are kept, since it was archived or since the
-     * last note in its history, whichever is later (core#1194)
+     * How long the contact people of an archived organization are kept, since it was archived, since the last
+     * note in its history or since the last of them was added, whichever is later (core#1194)
      */
     case ArchivedContacts = 'archived_contacts';
 
