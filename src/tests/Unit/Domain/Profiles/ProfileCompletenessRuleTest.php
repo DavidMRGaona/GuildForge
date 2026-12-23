@@ -23,6 +23,7 @@ final class ProfileCompletenessRuleTest extends TestCase
         return [
             'no public name' => [null, 'avatars/a.png', 'Hola'],
             'blank public name' => ['   ', 'avatars/a.png', 'Hola'],
+            'public name of no-break spaces' => ["\u{00A0}", 'avatars/a.png', 'Hola'],
             'no avatar' => ['Ana', null, 'Hola'],
             'empty avatar' => ['Ana', '', 'Hola'],
             'no about me' => ['Ana', 'avatars/a.png', null],

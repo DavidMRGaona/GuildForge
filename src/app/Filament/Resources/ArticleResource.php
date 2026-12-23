@@ -212,7 +212,7 @@ class ArticleResource extends BaseResource
                     // By the name shown, whoever signs (authorName())
                     ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(
                         UserModel::query()->withoutGlobalScopes([SoftDeletingScope::class, WithoutBots::class])
-                            ->selectRaw("coalesce(nullif(trim(display_name), ''), name)")
+                            ->selectRaw("coalesce(nullif(trim(display_name, ?), ''), name)", [PublicName::BLANK_CHARACTERS])
                             ->whereColumn('users.id', 'articles.author_id'),
                         $direction === 'desc' ? 'desc' : 'asc',
                     ))

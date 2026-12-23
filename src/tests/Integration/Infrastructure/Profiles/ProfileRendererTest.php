@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Mockery;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\Support\Profiles\FakeProfileBadgeSource;
 use Tests\Support\Profiles\FakeProfileSection;
@@ -293,10 +294,12 @@ final class ProfileRendererTest extends TestCase
         $this->assertSame('Ana', $profile->header->publicName);
     }
 
-    public function test_a_public_name_of_only_spaces_is_no_public_name_in_the_header(): void
+    #[TestWith([" \t  "])]
+    #[TestWith(["\u{00A0}"])]
+    public function test_a_public_name_of_only_spaces_is_no_public_name_in_the_header(string $blank): void
     {
         // Forms trim it; an import, tinker or SQL do not
-        $user = UserModel::factory()->create(['display_name' => " \t  "]);
+        $user = UserModel::factory()->create(['display_name' => $blank]);
 
         $profile = $this->render($user, $user);
 

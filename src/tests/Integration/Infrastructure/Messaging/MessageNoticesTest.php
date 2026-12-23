@@ -27,6 +27,7 @@ use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -195,6 +196,20 @@ final class MessageNoticesTest extends TestCase
         $this->assertSame('Ana te ha añadido a una conversación', $added->toSiteNotification($luis)->title);
     }
 
+    public function test_a_name_of_no_break_spaces_is_in_neither_the_subject_nor_the_signature(): void
+    {
+        $ana = $this->person('Ana');
+        $luis = $this->person('Luis');
+        Notification::fake();
+        $id = $this->messages->start($ana, null, [$this->handle($luis)], 'Hola');
+        $ana->forceFill(['display_name' => "\u{00A0}"])->save();
+
+        $notice = new ConversationMessageNotification($id->value, 1, (string) $ana->id);
+
+        $this->assertSame('Conversación con Luis', $notice->mailSubject()->label);
+        $this->assertSame(__('messaging.notices.wrote', ['name' => __('messaging.notices.someone')]), $notice->toSiteNotification($luis)->title);
+    }
+
     public function test_being_added_shows_the_names_and_the_title_as_written_in_the_mail(): void
     {
         $ana = $this->person('Ana *bold*');
@@ -332,7 +347,9 @@ final class MessageNoticesTest extends TestCase
         $this->assertSame(0, SiteNotificationModel::query()->where('user_id', $ana->id)->whereNull('read_at')->count());
     }
 
-    public function test_an_author_without_a_public_name_takes_nobodys_claim(): void
+    #[TestWith([null])]
+    #[TestWith(["\u{00A0}"])]
+    public function test_an_author_without_a_public_name_takes_nobodys_claim(?string $blank): void
     {
         Notification::fake();
         $ana = $this->person('Ana');
@@ -342,7 +359,7 @@ final class MessageNoticesTest extends TestCase
 
         Queue::fake();
         $this->messages->post($ana, $id, 'Otra');
-        $ana->forceFill(['display_name' => null])->save();
+        $ana->forceFill(['display_name' => $blank])->save();
         app()->call([new NotifyConversationEntryJob($id->value, 2, (string) $ana->id), 'handle']);
 
         Notification::assertSentToTimes($luis, ConversationMessageNotification::class, 1);

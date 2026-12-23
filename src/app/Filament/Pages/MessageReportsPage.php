@@ -8,6 +8,7 @@ use App\Application\Messaging\Services\MessageModerationInterface;
 use App\Domain\Messaging\Enums\ReportReason;
 use App\Domain\Messaging\Enums\ReportResolution;
 use App\Domain\Messaging\MessagingRules;
+use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
@@ -313,7 +314,7 @@ final class MessageReportsPage extends Page implements HasTable
                 ->all();
             $found = UserModel::query()->withTrashed()->whereKey($ids)
                 ->get(['id', 'display_name', 'anonymized_at'])
-                ->mapWithKeys(static fn (UserModel $user): array => [(string) $user->id => $user->anonymized_at === null ? trim((string) $user->display_name) : ''])
+                ->mapWithKeys(static fn (UserModel $user): array => [(string) $user->id => $user->anonymized_at === null && ! PublicName::isMissing($user->display_name) ? trim((string) $user->display_name) : ''])
                 ->all();
             $this->authors = [...($this->authors ?? []), ...array_fill_keys($ids, ''), ...$found];
         }
