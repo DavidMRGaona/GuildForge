@@ -15,6 +15,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\KeepOutOfSearchEngines;
 use App\Http\Requests\Profile\DataExportRequest;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Exports\AccountPasswordMark;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -39,23 +40,18 @@ final class DataExportController extends Controller
     public function __construct(
         private readonly DataExportsInterface $exports,
         private readonly SecondFactorProof $secondFactor,
+        private readonly AccountPasswordMark $password,
         private readonly TimezoneServiceInterface $timezone,
     ) {}
 
     public function store(DataExportRequest $request): JsonResponse|Response
     {
-        $userId = $this->userId($request);
+        /** @var UserModel $user the one the password was checked against: never read again here */
+        $user = $request->user();
+        $userId = (string) $user->id;
 
         try {
-            // Asked before the code, so a request that would be refused uses none up; decided again,
-            // under the account's lock, when it is registered
-            $availableAt = $this->exports->nextRequestAt($userId);
-            if ($availableAt instanceof DateTimeImmutable) {
-                throw DataExportRefusedException::tooSoon($availableAt);
-            }
-
-            $this->proveSecondFactor($userId, $request->code());
-            $this->exports->request($userId);
+            $this->exports->request($userId, $this->password->of($user), fn () => $this->proveSecondFactor($userId, $request->code()));
         } catch (TwoFactorException) {
             // Whether a code is needed cannot be read: never taken as «it is not»
             return self::refusal(DataExportRefusal::Unavailable);
@@ -94,7 +90,7 @@ final class DataExportController extends Controller
     {
         $status = match ($reason) {
             DataExportRefusal::Impersonating => 403,
-            DataExportRefusal::TooSoon => 409,
+            DataExportRefusal::TooSoon, DataExportRefusal::PasswordChanged => 409,
             DataExportRefusal::Unavailable => 503,
         };
 

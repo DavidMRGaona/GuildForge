@@ -19,8 +19,10 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Exports\DataExportFiles;
 use App\Infrastructure\PersonalData\Exports\DataExportLinks;
 use App\Infrastructure\TwoFactor\TwoFactorSessionSeal;
+use App\Notifications\PersonalData\DataExportRequestedNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -120,6 +122,26 @@ final class DataExportControllerTest extends TestCase
         $this->assertSame('too_soon', $answer->json('reason'));
         $this->assertStringContainsString('a partir del', (string) $answer->json('message'));
         $this->assertSame(8, $this->twoFactor()->status((string) $user->id)->recoveryCodesRemaining);
+    }
+
+    /**
+     * The password given is checked against the account as it was read when the request came in. Changed
+     * right after, the copy must not be tied to the new one: nothing would take it away.
+     */
+    public function test_a_password_changed_meanwhile_refuses_and_uses_up_no_code(): void
+    {
+        $user = UserModel::factory()->create();
+        [, $codes] = $this->enable($user);
+        $asking = $this->asSealed($user);
+        UserModel::query()->whereKey($user->id)->toBase()->update(['password' => Hash::make('another-password-1')]);
+
+        $asking->postJson(route('profile.data-export.store'), ['current_password' => 'password', 'code' => $codes[0]])
+            ->assertConflict()
+            ->assertExactJson(['message' => 'Tu contraseña ha cambiado mientras pedías la copia. Vuelve a pedirla con la nueva.', 'reason' => 'password_changed']);
+
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
+        $this->assertSame(8, $this->twoFactor()->status((string) $user->id)->recoveryCodesRemaining);
+        Notification::assertNotSentTo($user, DataExportRequestedNotification::class);
     }
 
     public function test_not_knowing_whether_a_code_is_needed_refuses(): void
@@ -287,6 +309,8 @@ final class DataExportControllerTest extends TestCase
 
     public function test_an_account_that_must_verify_its_email_neither_asks_nor_downloads(): void
     {
+        // The migration writes it with the real time, which this class sets back: the account would look older
+        $this->app->make(SettingsServiceInterface::class)->set('email_verification_enforced_since', '2026-01-01T00:00:00+00:00');
         $user = UserModel::factory()->unverified()->create();
         $export = $this->readyExport($user);
         PersonalDataExportModel::query()->whereKey($export->id)->update(['requested_at' => now()->subDays(2)]);

@@ -157,7 +157,7 @@ final class DataExportsTest extends TestCase
     {
         Queue::fake();
         $user = UserModel::factory()->create();
-        $this->dataExports()->request((string) $user->id);
+        $this->askForCopy($user);
 
         $this->assertSame(DataExportRefusal::TooSoon, $this->refusal($user)?->reason);
     }
@@ -173,7 +173,7 @@ final class DataExportsTest extends TestCase
     {
         $user = UserModel::factory()->create();
         $this->offerPersonalData($this->failingSource());
-        $this->dataExports()->request((string) $user->id);
+        $this->askForCopy($user);
         $this->assertSame(DataExportStatus::Failed, PersonalDataExportModel::query()->sole()->status);
 
         $this->offerPersonalData(new FakePersonalDataSource('core.account'));
@@ -223,6 +223,44 @@ final class DataExportsTest extends TestCase
         $this->refusal($user);
 
         $this->assertSame(1, $sentWhenQueued);
+    }
+
+    /** What is asked last is proved only for a request that would go ahead */
+    public function test_the_second_factor_is_proved_only_once_nothing_else_refuses(): void
+    {
+        $user = UserModel::factory()->create();
+        $proved = 0;
+        $prove = static function () use (&$proved): void {
+            $proved++;
+        };
+        $ask = fn (string $mark): ?DataExportRefusal => rescue(function () use ($user, $mark, $prove): null {
+            $this->dataExports()->request((string) $user->id, $mark, $prove);
+
+            return null;
+        }, static fn (Throwable $exception): ?DataExportRefusal => $exception instanceof DataExportRefusedException ? $exception->reason : null, false);
+        $mark = $this->passwordMark($user);
+
+        $this->assertSame(DataExportRefusal::PasswordChanged, $ask(str_repeat('0', 64)));
+        $this->assertSame(0, $proved);
+        $this->assertNull($ask($mark));
+        $this->assertSame(1, $proved);
+        $this->assertSame(DataExportRefusal::TooSoon, $ask($mark));
+        $this->assertSame(1, $proved);
+    }
+
+    public function test_a_second_factor_not_proved_registers_nothing(): void
+    {
+        $user = UserModel::factory()->create();
+
+        try {
+            $this->dataExports()->request((string) $user->id, $this->passwordMark($user), static fn (): never => throw new RuntimeException('wrong code'));
+            $this->fail('Expected an exception');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('wrong code', $exception->getMessage());
+        }
+
+        $this->assertSame(0, PersonalDataExportModel::query()->count());
+        Notification::assertNothingSent();
     }
 
     public function test_no_active_account_no_copy(): void
@@ -285,7 +323,7 @@ final class DataExportsTest extends TestCase
     {
         Queue::fake();
         $user = UserModel::factory()->create(['email' => 'ana@example.com']);
-        $this->dataExports()->request((string) $user->id);
+        $this->askForCopy($user);
 
         Queue::assertPushed(BuildDataExportJob::class, function (BuildDataExportJob $job) use ($user): bool {
             $this->assertContains(ShouldBeEncrypted::class, class_implements($job));
@@ -385,7 +423,7 @@ final class DataExportsTest extends TestCase
         $user = UserModel::factory()->create();
         $this->offerPersonalData(new FakePersonalDataSource('core.account'), $this->failingSource());
 
-        $this->dataExports()->request((string) $user->id);
+        $this->askForCopy($user);
 
         $export = PersonalDataExportModel::query()->sole();
         $this->assertSame(DataExportStatus::Failed, $export->status);
@@ -645,7 +683,7 @@ final class DataExportsTest extends TestCase
     public function test_a_failed_one_waits_a_week_for_the_administration(): void
     {
         $this->offerPersonalData($this->failingSource());
-        $this->dataExports()->request((string) UserModel::factory()->create()->id);
+        $this->askForCopy(UserModel::factory()->create());
 
         Carbon::setTestNow(Carbon::now()->addDays(6));
         $this->dataExports()->prune();
@@ -748,7 +786,7 @@ final class DataExportsTest extends TestCase
     private function refusal(UserModel $user): ?DataExportRefusedException
     {
         try {
-            $this->dataExports()->request((string) $user->id);
+            $this->askForCopy($user);
 
             return null;
         } catch (DataExportRefusedException $exception) {

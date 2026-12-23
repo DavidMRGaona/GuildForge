@@ -85,12 +85,12 @@ final class DataExportRaceTest extends TestCase
         $default = (string) config('database.default');
         $userId = (string) $this->user?->id;
         DB::connection($default)->beginTransaction();
-        $this->exports()->request($userId);
+        $this->request($userId);
 
         DB::setDefaultConnection(self::SECOND);
         DB::connection(self::SECOND)->statement("SET lock_timeout = '300ms'");
         try {
-            $this->exports()->request($userId);
+            $this->request($userId);
             $this->fail('The second request read the account without waiting for the lock');
         } catch (QueryException $exception) {
             $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
@@ -102,7 +102,7 @@ final class DataExportRaceTest extends TestCase
 
         DB::setDefaultConnection(self::SECOND);
         try {
-            $this->exports()->request($userId);
+            $this->request($userId);
             $this->fail('The second request was registered too');
         } catch (DataExportRefusedException $exception) {
             $this->assertSame('too_soon', $exception->reason->value);
@@ -180,7 +180,7 @@ final class DataExportRaceTest extends TestCase
 
         DB::connection($default)->beginTransaction();
         match ($change) {
-            'request' => $this->exports()->request($userId),
+            'request' => $this->request($userId),
             'hand over' => $this->app->call([new BuildDataExportJob((string) $export?->id), 'handle']),
             'withdraw' => $this->exports()->withdraw($userId),
             default => $this->exports()->forget($userId),
@@ -204,6 +204,12 @@ final class DataExportRaceTest extends TestCase
             },
             PersonalDataExportModel::query()->where('user_id', $userId)->pluck('status')->all(),
         );
+    }
+
+    private function request(string $userId): void
+    {
+        $user = UserModel::query()->findOrFail($userId);
+        $this->exports()->request($userId, $this->app->make(AccountPasswordMark::class)->of($user), static fn (): null => null);
     }
 
     private function exports(): DataExportsInterface

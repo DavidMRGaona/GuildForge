@@ -38,6 +38,7 @@ return [
         'download_name' => 'mis-datos',
         'refused' => [
             'too_soon' => 'Ya has pedido una copia hace menos de 24 horas. Podrás pedir otra a partir del :when.',
+            'password_changed' => 'Tu contraseña ha cambiado mientras pedías la copia. Vuelve a pedirla con la nueva.',
             'impersonating' => 'No se puede pedir una copia de los datos mientras ves la cuenta de otra persona.',
             'unavailable' => 'No hemos podido registrar la petición. Inténtalo de nuevo más tarde.',
         ],

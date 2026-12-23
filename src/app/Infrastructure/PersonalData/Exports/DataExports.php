@@ -17,6 +17,7 @@ use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
+use Closure;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -40,18 +41,22 @@ final readonly class DataExports implements DataExportsInterface
         private AccountPasswordMark $password,
     ) {}
 
-    public function request(string $userId): void
+    public function request(string $userId, #[\SensitiveParameter] string $passwordMark, Closure $proveSecondFactor): void
     {
         if ($this->impersonation->isActive()) {
             throw DataExportRefusedException::because(DataExportRefusal::Impersonating);
         }
 
-        $exportId = DB::transaction(function () use ($userId): string {
+        $exportId = DB::transaction(function () use ($userId, $passwordMark, $proveSecondFactor): string {
             AccountRowLock::hold($userId);
             $user = UserModel::query()->find($userId);
 
             if (! $user instanceof UserModel || $user->anonymized_at !== null) {
                 throw DataExportRefusedException::because(DataExportRefusal::Unavailable);
+            }
+
+            if (! $this->password->isOf($user, $passwordMark)) {
+                throw DataExportRefusedException::because(DataExportRefusal::PasswordChanged);
             }
 
             $availableAt = $this->nextRequestAt($userId);
@@ -60,11 +65,14 @@ final readonly class DataExports implements DataExportsInterface
                 throw DataExportRefusedException::tooSoon($availableAt);
             }
 
+            // `users` is held and it takes `user_two_factor`: the order of every change (no deadlocks)
+            $proveSecondFactor();
+
             return PersonalDataExportModel::query()->create([
                 'user_id' => $userId,
                 'status' => DataExportStatus::Pending,
                 'requested_at' => now(),
-                'password_mark' => $this->password->of($user),
+                'password_mark' => $passwordMark,
             ])->id;
         });
 

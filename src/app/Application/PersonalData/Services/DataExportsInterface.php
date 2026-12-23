@@ -22,9 +22,17 @@ interface DataExportsInterface
      * Registers the request, queues the work and mails the person. One a day per account, decided
      * under a lock; a failed one, or one whose file is gone, does not count.
      *
+     * The password is checked before calling it, against the account as it was read then:
+     * `$passwordMark` says which one it was, and another one now refuses the request, or the copy
+     * would be tied to a password whoever asked does not know. `$proveSecondFactor` runs last, still
+     * under the lock, once nothing else refuses, so a refused request uses up no code; whatever it
+     * throws leaves nothing registered.
+     *
+     * @param  \Closure(): mixed  $proveSecondFactor
+     *
      * @throws DataExportRefusedException
      */
-    public function request(string $userId): void;
+    public function request(string $userId, #[\SensitiveParameter] string $passwordMark, \Closure $proveSecondFactor): void;
 
     /**
      * When another copy may be asked for; null when it may be now.

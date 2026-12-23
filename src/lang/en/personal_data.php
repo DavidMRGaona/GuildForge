@@ -38,6 +38,7 @@ return [
         'download_name' => 'my-data',
         'refused' => [
             'too_soon' => 'You asked for a copy less than 24 hours ago. You can ask for another one from :when.',
+            'password_changed' => 'Your password changed while you were asking for the copy. Ask for it again with the new one.',
             'impersonating' => 'A copy of the data cannot be requested while you view somebody else\'s account.',
             'unavailable' => 'We could not register the request. Try again later.',
         ],

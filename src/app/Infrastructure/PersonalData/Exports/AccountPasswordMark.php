@@ -34,6 +34,11 @@ final readonly class AccountPasswordMark
     {
         return $user instanceof UserModel
             && $export->password_mark !== null
-            && hash_equals($this->of($user), $export->password_mark);
+            && $this->isOf($user, $export->password_mark);
+    }
+
+    public function isOf(UserModel $user, #[\SensitiveParameter] string $mark): bool
+    {
+        return hash_equals($this->of($user), $mark);
     }
 }

@@ -33,9 +33,17 @@ trait PreparesDataExports
 
     protected function readyExport(UserModel $user): PersonalDataExportModel
     {
-        $this->dataExports()->request((string) $user->id);
+        $this->askForCopy($user);
 
         return PersonalDataExportModel::query()->where('user_id', $user->id)->latest('requested_at')->firstOrFail();
+    }
+
+    /**
+     * As the page does once the password is right, with no second factor to prove.
+     */
+    protected function askForCopy(UserModel $user): void
+    {
+        $this->dataExports()->request((string) $user->id, $this->passwordMark($user->fresh() ?? $user), static fn (): null => null);
     }
 
     protected function passwordMark(UserModel $user): string

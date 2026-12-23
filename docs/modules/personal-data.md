@@ -204,7 +204,7 @@ The page never says until when something is kept, since `exportFor()` does not t
 **The person's own copies** (`DataExportsInterface`):
 
 - Asked for with the password and, with two-factor authentication on, a code, on the limiter `two-factor-manage` that every route taking a code shares.
-- One every 24 hours per account, decided holding its `users` row (`AccountRowLock`). A failed one, or one whose file the server lost, does not count.
+- One every 24 hours per account, decided holding its `users` row (`AccountRowLock`). A failed one, or one whose file the server lost, does not count. Still under that lock, `request()` compares the password the request was checked with (its `AccountPasswordMark`) with the one the account has now, and only then, last of all, proves the second factor: a password changed meanwhile refuses the request, and a refused request uses up no code.
 - The mail that a copy was asked for is queued before the work, so it is read before there is anything to download; when the work cannot be queued, a second mail says there will be no copy.
 - Kept 7 days on the disk `personal_data_exports` (`storage/app/personal-data-exports`), under a random name. That folder must be the same for the web and the queue workers and survive restarts; when a file is gone the page says so and another copy can be asked for at once.
 - Handed over only with a signed address **and** the session of the account that asked. Anybody else, an administrator impersonating it included, gets the 404 of a copy that does not exist.
