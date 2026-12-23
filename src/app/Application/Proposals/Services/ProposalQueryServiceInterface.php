@@ -31,7 +31,8 @@ interface ProposalQueryServiceInterface
 
     /**
      * Name to show as «Propuesto por…» on a published event: only when the setting is on, the
-     * event was proposed and approved and its proposer still has a name to show. Null otherwise.
+     * event was proposed and approved and its proposer has a public name. Null otherwise, never
+     * the name of the account.
      */
     public function proposerNameOfEvent(string $eventId): ?string;
 }
