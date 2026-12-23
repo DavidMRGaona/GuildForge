@@ -232,7 +232,7 @@ function onBackdropClick(event: MouseEvent): void {
 }
 
 const inputClasses =
-    'mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500';
+    'mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500';
 </script>
 
 <template>
