@@ -6,6 +6,8 @@ namespace Tests\Feature\AccountDeletion;
 
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
+use App\Application\Modules\DTOs\ModulesNotRunningDTO;
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
@@ -404,15 +406,16 @@ final class AccountDeletionServiceTest extends TestCase
             new FakePersonalDataSource('forum.posts'),
         );
         $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
-        $this->withInactiveModules(['surveys']);
+        $this->withInactiveModules(['Tablón antiguo', 'surveys'], ['Tablón antiguo']);
         $user = UserModel::factory()->create();
 
         $preview = $this->service()->preview((string) $user->id);
 
         $this->assertSame('2027-01-05', $preview->dueAt->format('Y-m-d'));
-        $this->assertSame(['Libro de socios'], array_map(static fn ($source): string => $source->label, $preview->retainedByLaw));
-        $this->assertSame(['surveys'], $preview->inactiveModules);
-        $this->assertSame(['inventory'], $preview->undeclaredModules);
+        $this->assertSame(['Libro de socios'], array_map(static fn ($source): string => $source->label, $preview->retained));
+        $this->assertSame(['surveys'], $preview->modulesLeftOut->inactive);
+        $this->assertSame(['inventory'], $preview->modulesLeftOut->undeclared);
+        $this->assertSame(['Tablón antiguo'], $preview->modulesLeftOut->uninstalled, 'Turning it on is not enough: it has to be installed again.');
         $this->assertNotSoftDeleted($user);
         $this->assertDatabaseCount('account_deletions', 0);
     }
@@ -431,6 +434,32 @@ final class AccountDeletionServiceTest extends TestCase
         Notification::assertNotSentTo($member, ModulesToBeLeftOutNotification::class);
     }
 
+    public function test_the_administration_is_told_of_modules_uninstalled_leaving_their_data(): void
+    {
+        Notification::fake();
+        $admin = UserModel::factory()->admin()->create();
+        $this->withInactiveModules(['Tablón antiguo'], ['Tablón antiguo']);
+
+        $this->service()->request((string) UserModel::factory()->create()->id, AccountDeletionReason::OwnRequest);
+
+        Notification::assertSentTo($admin, ModulesToBeLeftOutNotification::class, static fn (ModulesToBeLeftOutNotification $notice): bool => $notice->inactiveModules === []
+            && $notice->uninstalledModules === ['Tablón antiguo']);
+    }
+
+    public function test_it_is_refused_when_the_uninstalled_modules_cannot_be_told_apart(): void
+    {
+        $this->offerPersonalData();
+        $modules = Mockery::mock(InactiveModulesInterface::class);
+        // The erasure reads them first; it is the second time that fails
+        $modules->shouldReceive('read')->once()->andReturn(new ModulesNotRunningDTO([], []));
+        $modules->shouldReceive('read')->andThrow(new RuntimeException('modules down'));
+        $this->app->instance(InactiveModulesInterface::class, $modules);
+        $user = UserModel::factory()->create();
+
+        $this->expectExceptionObject(AccountDeletionRefusedException::because(AccountDeletionRefusal::PersonalDataUnavailable));
+        $this->service()->preview((string) $user->id);
+    }
+
     public function test_the_administration_is_told_of_modules_that_do_not_say_what_they_keep(): void
     {
         Notification::fake();
@@ -446,13 +475,14 @@ final class AccountDeletionServiceTest extends TestCase
     /**
      * @param  list<string>  $inactive
      * @param  list<string>  $undeclared
+     * @param  list<string>  $uninstalled
      * @param  list<string>  $expected
      */
     #[DataProvider('modulesLeftOut')]
-    public function test_the_notice_has_a_line_for_each_kind_of_module(array $inactive, array $undeclared, array $expected): void
+    public function test_the_notice_has_a_line_for_each_kind_of_module(array $inactive, array $undeclared, array $uninstalled, array $expected): void
     {
         app()->setLocale('es');
-        $notice = new ModulesToBeLeftOutNotification(1, $inactive, $undeclared, '2027-01-05T10:00:00+01:00');
+        $notice = new ModulesToBeLeftOutNotification(1, $inactive, $undeclared, $uninstalled, '2027-01-05T10:00:00+01:00');
         $admin = UserModel::factory()->admin()->create();
 
         $this->assertSame([
@@ -465,7 +495,7 @@ final class AccountDeletionServiceTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{list<string>, list<string>, list<string>}>
+     * @return iterable<string, array{list<string>, list<string>, list<string>, list<string>}>
      */
     public static function modulesLeftOut(): iterable
     {
@@ -474,9 +504,13 @@ final class AccountDeletionServiceTest extends TestCase
         $silent = 'Estos módulos no declaran qué datos personales guardan y podrían conservar alguno: Inventario, Foro.';
         $update = 'Actualiza los que no declaran sus datos, si hay una versión que lo haga, o revísalos a mano.';
 
-        yield 'not running' => [['Encuestas'], [], [$off, $turnOn]];
-        yield 'not declared' => [[], ['Inventario', 'Foro'], [$silent, $update]];
-        yield 'both' => [['Encuestas'], ['Inventario', 'Foro'], [$off, $silent, $turnOn, $update]];
+        $gone = 'Estos módulos se desinstalaron sin borrar sus datos, y los conservarían: Tablón antiguo.';
+        $install = 'Vuelve a instalar y a habilitar antes de esa fecha los desinstalados.';
+
+        yield 'not running' => [['Encuestas'], [], [], [$off, $turnOn]];
+        yield 'not declared' => [[], ['Inventario', 'Foro'], [], [$silent, $update]];
+        yield 'uninstalled' => [[], [], ['Tablón antiguo'], [$gone, $install]];
+        yield 'all of them' => [['Encuestas'], ['Inventario', 'Foro'], ['Tablón antiguo'], [$off, $gone, $silent, $turnOn, $install, $update]];
     }
 
     public function test_the_modules_notice_counts_only_those_still_to_come(): void

@@ -1166,10 +1166,13 @@ export default {
                     member: 'Esto cierra tu cuenta en la web. No es la baja como socio: para eso, escribe a la asociación.',
                     published:
                         'Lo que hayas publicado para todo el mundo, como los artículos, puede seguir en la web sin tu nombre.',
-                    retained: 'Esto lo tenemos que conservar por ley',
-                    until: 'Hasta el {date}, si se borrara hoy.',
+                    retained: 'Esto lo conservamos un tiempo',
+                    date: 'Fecha orientativa: {date}.',
+                    withoutEnd: 'Sin fecha de fin.',
                     inactiveModules:
                         'Estas partes de la web están apagadas ahora, y sus datos no se borrarían: {modules}. Avisaremos a la administración para que las encienda antes de que acabe el plazo.',
+                    uninstalledModules:
+                        'Estas partes de la web se quitaron, pero conservan sus datos, y los tuyos no se borrarían: {modules}. Avisaremos a la administración para que las vuelva a instalar antes de que acabe el plazo.',
                     undeclaredModules:
                         'No podemos asegurar que se borren tus datos en estas partes de la web: {modules}. Avisaremos a la administración para que lo revise.',
                     confirmation:

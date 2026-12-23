@@ -47,6 +47,7 @@ final readonly class AccountDeletionNotices
             $accounts,
             $this->labels->of($modules->inactive),
             $this->labels->of($modules->undeclared),
+            $modules->uninstalled,
             (string) $this->timezone->iso($firstDue),
         ));
     }
@@ -62,6 +63,7 @@ final readonly class AccountDeletionNotices
             $accounts,
             $this->labels->of($modules->inactive),
             $this->labels->of($modules->undeclared),
+            $modules->uninstalled,
         ));
     }
 

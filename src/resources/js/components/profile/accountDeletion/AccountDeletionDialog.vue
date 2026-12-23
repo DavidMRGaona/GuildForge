@@ -300,15 +300,18 @@ const inputClasses =
                                 <p class="break-words font-medium text-base-primary">
                                     {{ item.label }}
                                 </p>
-                                <p v-if="item.until" class="text-base-secondary">
-                                    {{
-                                        t('auth.profile.deletion.dialog.until', {
-                                            date: dayLabel(item.until),
-                                        })
-                                    }}
-                                </p>
                                 <p v-if="item.reason" class="break-words text-base-secondary">
                                     {{ item.reason }}
+                                </p>
+                                <!-- Not always when it goes: the reason above says what the date is -->
+                                <p class="text-base-secondary">
+                                    {{
+                                        item.until
+                                            ? t('auth.profile.deletion.dialog.date', {
+                                                  date: dayLabel(item.until),
+                                              })
+                                            : t('auth.profile.deletion.dialog.withoutEnd')
+                                    }}
                                 </p>
                             </li>
                         </ul>
@@ -322,6 +325,18 @@ const inputClasses =
                         {{
                             t('auth.profile.deletion.dialog.inactiveModules', {
                                 modules: preview.inactiveModules.join(', '),
+                            })
+                        }}
+                    </p>
+
+                    <p
+                        v-if="preview.uninstalledModules.length > 0"
+                        class="rounded-md bg-warning-light p-3 text-sm text-base-primary"
+                        data-testid="account-deletion-uninstalled-modules"
+                    >
+                        {{
+                            t('auth.profile.deletion.dialog.uninstalledModules', {
+                                modules: preview.uninstalledModules.join(', '),
                             })
                         }}
                     </p>

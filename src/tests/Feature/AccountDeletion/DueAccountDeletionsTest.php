@@ -74,7 +74,7 @@ final class DueAccountDeletionsTest extends TestCase
         $this->assertDatabaseMissing('account_deletions', ['user_id' => $due->id]);
         $this->assertDatabaseHas('account_deletions', ['user_id' => $waiting->id]);
         $log->shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $message === 'Account deletion completed'
-            && $context === ['user_id' => (string) $due->id, 'reason' => 'self', 'inactive_modules' => [], 'undeclared_modules' => []])->once();
+            && $context === ['user_id' => (string) $due->id, 'reason' => 'self', 'inactive_modules' => [], 'undeclared_modules' => [], 'uninstalled_modules' => []])->once();
         Notification::assertNotSentTo($this->admin, DeletionsFailedNotification::class);
     }
 
@@ -150,7 +150,7 @@ final class DueAccountDeletionsTest extends TestCase
     {
         $this->leave(UserModel::factory()->create());
         $this->leave(UserModel::factory()->create());
-        $this->withInactiveModules(['surveys']);
+        $this->withInactiveModules(['Tablón antiguo', 'surveys'], ['Tablón antiguo']);
         // Turned off while this process still has it loaded: it is one or the other, never both
         $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('surveys');
         $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
@@ -161,7 +161,7 @@ final class DueAccountDeletionsTest extends TestCase
         Carbon::setTestNow('2027-01-02 11:00:00');
         $this->artisanCommand('accounts:complete-deletions')->assertSuccessful();
         Notification::assertSentTo($this->admin, ModulesToBeLeftOutNotification::class, static fn (ModulesToBeLeftOutNotification $notice): bool => $notice->accounts === 2
-            && $notice->inactiveModules === ['surveys'] && $notice->undeclaredModules === ['inventory']);
+            && $notice->inactiveModules === ['surveys'] && $notice->undeclaredModules === ['inventory'] && $notice->uninstalledModules === ['Tablón antiguo']);
 
         Carbon::setTestNow('2027-01-03 11:00:00');
         $this->assertSame(0, $this->due()->remindOfModulesLeftOut());
@@ -211,7 +211,7 @@ final class DueAccountDeletionsTest extends TestCase
         $user = UserModel::factory()->create();
         $this->leave($user);
         $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
-        $this->withInactiveModules(['surveys']);
+        $this->withInactiveModules(['Tablón antiguo', 'surveys'], ['Tablón antiguo']);
         Carbon::setTestNow('2027-01-06');
 
         $sweep = $this->due()->complete();
@@ -219,8 +219,9 @@ final class DueAccountDeletionsTest extends TestCase
         $this->assertSame(1, $sweep->completed, 'Warned, never blocked.');
         $this->assertSame(['surveys'], $sweep->modulesLeftOut->inactive);
         $this->assertSame(['inventory'], $sweep->modulesLeftOut->undeclared);
+        $this->assertSame(['Tablón antiguo'], $sweep->modulesLeftOut->uninstalled);
         Notification::assertSentTo($this->admin, ModulesLeftOutNotification::class, static fn (ModulesLeftOutNotification $notice): bool => $notice->accounts === 1
-            && $notice->inactiveModules === ['surveys'] && $notice->undeclaredModules === ['inventory']);
+            && $notice->inactiveModules === ['surveys'] && $notice->undeclaredModules === ['inventory'] && $notice->uninstalledModules === ['Tablón antiguo']);
     }
 
     public function test_a_notice_that_cannot_be_repeated_leaves_a_record_when_it_was_not_sent(): void
@@ -235,7 +236,7 @@ final class DueAccountDeletionsTest extends TestCase
         $this->assertSame(1, $this->due()->complete()->completed);
 
         $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, 'nobody was told')
-            && $context === ['accounts' => 1, 'inactive_modules' => ['surveys'], 'undeclared_modules' => []])->once();
+            && $context === ['accounts' => 1, 'inactive_modules' => ['surveys'], 'undeclared_modules' => [], 'uninstalled_modules' => []])->once();
     }
 
     private function leave(UserModel $user): AccountDeletionDTO

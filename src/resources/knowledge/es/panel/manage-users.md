@@ -78,6 +78,10 @@ Están en el mismo menú **⋯** de la fila del usuario:
 > [!WARNING]
 > Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos y no pueda darse de baja por su cuenta.
 
+El diálogo también nombra los módulos que se desinstalaron sin borrar sus datos, porque pueden conservar los de esa persona. Vuelve a instalarlos y habilítalos antes de anonimizar.
+
+La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya no se puede editar. Si la tenías abierta de antes y pulsas **Guardar cambios**, no se guarda nada y te lo avisa.
+
 ### Cuentas con la baja pedida
 
 Cada persona puede darse de baja desde los ajustes de su cuenta. La cuenta se desactiva al momento y sus datos se borran cuando acaba el plazo de gracia que hay en **Privacidad**. Mientras tanto, en la lista sale como **Baja pedida**, y al abrirla se ve hasta cuándo puede cancelarla.
@@ -86,16 +90,12 @@ No tienes que hacer nada: el sitio borra los datos solo cuando llega el día. Si
 
 Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, sin decir nunca de quién es la cuenta:
 
-- **Una baja dejaría datos en algunos módulos**: los que están desactivados conservarían los datos de esas cuentas, y los que no declaran qué datos guardan podrían conservar alguno. Activa o actualiza los que nombra el aviso antes de la fecha que dice. Una vez borrada una cuenta, no se puede repetir.
+- **Una baja dejaría datos en algunos módulos**: los que están desactivados y los que se desinstalaron sin borrar sus datos conservarían los de esas cuentas, y los que no declaran qué datos guardan podrían conservar alguno. Activa, vuelve a instalar o actualiza los que nombra el aviso antes de la fecha que dice. Una vez borrada una cuenta, no se puede repetir.
 - **Alguien no ha podido darse de baja**: un módulo falla y el sitio no puede decirle qué pasaría con sus datos. Puede que solo le pase a esa persona. El aviso dice qué revisar.
 - **Ahora nadie puede darse de baja**: no se pueden leer los plazos de la página **Privacidad**.
 - **No se ha podido completar una baja**: el aviso dice qué falla. La cuenta sigue desactivada y el sitio lo vuelve a intentar cada día.
 
 La única persona con el rol `admin` no puede darse de baja hasta que otra cuenta activa tenga ese rol.
-
-El diálogo también nombra los módulos que se desinstalaron sin borrar sus datos, porque pueden conservar los de esa persona. Vuelve a instalarlos y habilítalos antes de anonimizar.
-
-La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya no se puede editar. Si la tenías abierta de antes y pulsas **Guardar cambios**, no se guarda nada y te lo avisa.
 
 ## Restablecer un perfil público
 

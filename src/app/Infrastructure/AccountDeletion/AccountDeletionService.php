@@ -12,6 +12,7 @@ use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Mail\Services\MailTestServiceInterface;
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
@@ -26,6 +27,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountErasureSubject;
 use App\Infrastructure\PersonalData\AccountRowLock;
+use App\Infrastructure\PersonalData\PersonalDataReader;
 use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +57,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         private ImpersonationContextInterface $impersonation,
         private MailTestServiceInterface $mail,
         private AssociationMembershipServiceInterface $membership,
+        private InactiveModulesInterface $modules,
     ) {}
 
     public function preview(string $userId): AccountDeletionPreviewDTO
@@ -91,11 +94,19 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
             throw AccountDeletionRefusedException::because(AccountDeletionRefusal::PersonalDataUnavailable);
         }
 
+        try {
+            $uninstalled = $this->modules->read()->uninstalled;
+        } catch (Throwable) {
+            // As when the reader cannot read them: nobody could be told what to do about each one
+            $this->notices->blocked([PersonalDataReader::MODULES]);
+
+            throw AccountDeletionRefusedException::because(AccountDeletionRefusal::PersonalDataUnavailable);
+        }
+
         return new AccountDeletionPreviewDTO(
             $dueAt,
             $erasure->retainedByLaw(),
-            $erasure->inactiveModules,
-            $erasure->undeclaredModules,
+            ModulesLeftOutDTO::tellingApart($erasure->inactiveModules, $erasure->undeclaredModules, $uninstalled),
             $this->mayBeAssociationMember($user),
         );
     }
@@ -293,9 +304,8 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         }
 
         // Accounts leaving for lack of use come in batches: the daily run tells of them together
-        $modules = new ModulesLeftOutDTO($preview->inactiveModules, $preview->undeclaredModules);
-        if ($deletion->reason === AccountDeletionReason::OwnRequest && ! $modules->isEmpty()) {
-            $this->tellOfModulesLeftOut($deletion, $modules);
+        if ($deletion->reason === AccountDeletionReason::OwnRequest && ! $preview->modulesLeftOut->isEmpty()) {
+            $this->tellOfModulesLeftOut($deletion, $preview->modulesLeftOut);
         }
 
         return $mailed;

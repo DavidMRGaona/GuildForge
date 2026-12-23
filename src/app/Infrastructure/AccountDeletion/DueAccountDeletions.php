@@ -88,6 +88,7 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
                 ...$context,
                 'inactive_modules' => $leftOut->inactive,
                 'undeclared_modules' => $leftOut->undeclared,
+                'uninstalled_modules' => $leftOut->uninstalled,
             ]);
         }
 
@@ -103,6 +104,7 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
                 'accounts' => $left,
                 'inactive_modules' => $modules->inactive,
                 'undeclared_modules' => $modules->undeclared,
+                'uninstalled_modules' => $modules->uninstalled,
             ]);
         }
 
@@ -112,9 +114,10 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
     public function remindOfModulesLeftOut(): int
     {
         try {
-            $inactive = $this->inactiveModules->names();
+            $notRunning = $this->inactiveModules->read();
             // As the reader names them: one turned off while still loaded is inactive, not undeclared
-            $modules = new ModulesLeftOutDTO($inactive, array_values(array_diff($this->sources->undeclaredModules(), $inactive)));
+            $undeclared = array_values(array_diff($this->sources->undeclaredModules(), $notRunning->inactive));
+            $modules = ModulesLeftOutDTO::tellingApart($notRunning->inactive, $undeclared, $notRunning->uninstalled);
         } catch (Throwable $exception) {
             // The erasure itself fails while they cannot be read, and says so
             Log::warning('The installed modules could not be read; nobody was reminded of account deletions.', ['exception' => $exception::class]);
@@ -171,9 +174,11 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
             return null;
         }
 
+        // Before the erasure, which cannot be repeated: while they cannot be read, it waits for the next run
+        $uninstalled = $this->inactiveModules->read()->uninstalled;
         $result = $this->users->anonymize($userId);
 
-        return new ModulesLeftOutDTO($result->inactiveModules, $result->undeclaredModules);
+        return ModulesLeftOutDTO::tellingApart($result->inactiveModules, $result->undeclaredModules, $uninstalled);
     }
 
     private function isAnonymized(string $userId): bool

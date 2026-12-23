@@ -74,7 +74,11 @@ final class AccountDeletionControllerTest extends TestCase
 
     public function test_the_dialog_is_told_what_it_means(): void
     {
-        $this->offerPersonalData(new FakePersonalDataSource('members.register', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(Carbon::parse('2033-01-15'), 'Lo pide la ley'), label: 'Libro de socios'));
+        $this->offerPersonalData(
+            new FakePersonalDataSource('members.register', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(Carbon::parse('2033-01-15'), 'Lo pide la ley'), label: 'Libro de socios'),
+            new FakePersonalDataSource('board.posts', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedIndefinitely('La asociación lo conserva sin fecha de fin'), label: 'Cargos'),
+        );
+        DB::table('uninstalled_modules')->insert(['name' => 'old-board', 'display_name' => 'Tablón antiguo', 'uninstalled_at' => now()]);
         ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'display_name' => 'Encuestas', 'installed_at' => now()]);
         $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
         $user = UserModel::factory()->create();
@@ -83,9 +87,13 @@ final class AccountDeletionControllerTest extends TestCase
 
         $response->assertExactJson([
             'dueAt' => Carbon::createFromTimestamp(self::NOW)->addDays(14)->setTimezone(config('app.display_timezone'))->toIso8601String(),
-            'retained' => [['label' => 'Libro de socios', 'until' => '2033-01-15', 'reason' => 'Lo pide la ley']],
+            'retained' => [
+                ['label' => 'Cargos', 'until' => null, 'reason' => 'La asociación lo conserva sin fecha de fin'],
+                ['label' => 'Libro de socios', 'until' => '2033-01-15', 'reason' => 'Lo pide la ley'],
+            ],
             'inactiveModules' => ['Encuestas'],
             'undeclaredModules' => ['inventory'],
+            'uninstalledModules' => ['Tablón antiguo'],
             'associationMember' => false,
         ]);
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));

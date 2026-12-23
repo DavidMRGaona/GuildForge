@@ -12,15 +12,12 @@ final readonly class AccountDeletionPreviewDTO
 {
     /**
      * @param  DateTimeImmutable  $dueAt  when its data would go
-     * @param  list<PersonalDataSourceErasureDTO>  $retainedByLaw  what the law would make the site keep
-     * @param  list<string>  $inactiveModules  installed modules not running now: they would keep their data
-     * @param  list<string>  $undeclaredModules  running modules that do not say what they keep (core#1083): they may keep some
+     * @param  list<PersonalDataSourceErasureDTO>  $retained  what the site would keep, by law or not, for a while or without an end (core#1236)
      */
     public function __construct(
         public DateTimeImmutable $dueAt,
-        public array $retainedByLaw,
-        public array $inactiveModules,
-        public array $undeclaredModules,
+        public array $retained,
+        public ModulesLeftOutDTO $modulesLeftOut,
         /** A member of the association, or it could not be told: deleting the account does not end the membership */
         public bool $associationMember,
     ) {}

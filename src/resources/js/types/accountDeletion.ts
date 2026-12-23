@@ -1,7 +1,7 @@
-/** What the law makes the site keep once the account is deleted. */
+/** What the site keeps once the account is deleted: the reason says whether a law makes it. */
 export interface RetainedData {
     label: string;
-    /** Calendar day (`YYYY-MM-DD`), counted as if it were erased today. */
+    /** Calendar day (`YYYY-MM-DD`) as if it were erased today, which the reason explains. Null: no end date. */
     until: string | null;
     reason: string | null;
 }
@@ -15,6 +15,8 @@ export interface AccountDeletionPreview {
     inactiveModules: string[];
     /** Running modules that do not say what they keep: some of their data may stay. */
     undeclaredModules: string[];
+    /** Modules uninstalled without deleting their data, which would stay. */
+    uninstalledModules: string[];
     /** A member of the association, or it could not be told: this does not end the membership. */
     associationMember: boolean;
 }

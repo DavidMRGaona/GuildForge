@@ -17,9 +17,13 @@ const assign = vi.fn();
 
 const PREVIEW = {
     dueAt: '2027-01-05T10:00:00+01:00',
-    retained: [{ label: 'Libro de socios', until: '2033-01-15', reason: 'Lo pide la ley' }],
+    retained: [
+        { label: 'Libro de socios', until: '2033-01-15', reason: 'Lo pide la ley' },
+        { label: 'Cargos', until: null, reason: 'La asociación lo ha decidido' },
+    ],
     inactiveModules: ['Encuestas'],
     undeclaredModules: ['Inventario'],
+    uninstalledModules: ['Tablón antiguo'],
     associationMember: true,
 };
 
@@ -77,12 +81,23 @@ describe('AccountDeletionDialog', () => {
             '5 de enero de 2027'
         );
         const retained = wrapper.get('[data-testid="account-deletion-retained"]').text();
-        expect(retained).toContain('Libro de socios');
-        expect(retained).toContain('15 de enero de 2033');
-        expect(retained).toContain('Lo pide la ley');
-        expect(wrapper.get('[data-testid="account-deletion-modules"]').text()).toContain(
-            'Encuestas'
-        );
+        expect(retained).toContain('Esto lo conservamos un tiempo');
+        const kept = wrapper.findAll('[data-testid="account-deletion-retained"] li');
+        expect(kept[0]?.text()).toContain('Libro de socios');
+        expect(kept[0]?.text()).toContain('Lo pide la ley');
+        // The day is the source's to explain: it may not be when the data goes
+        expect(kept[0]?.text()).toContain('Fecha orientativa: 15 de enero de 2033');
+        expect(kept[1]?.text()).toContain('Cargos');
+        expect(kept[1]?.text()).toContain('Sin fecha de fin');
+        expect(retained).not.toContain('Hasta');
+        const inactive = wrapper.get('[data-testid="account-deletion-modules"]').text();
+        expect(inactive).toContain('Encuestas');
+        expect(inactive).not.toContain('Tablón antiguo');
+        const uninstalled = wrapper
+            .get('[data-testid="account-deletion-uninstalled-modules"]')
+            .text();
+        expect(uninstalled).toContain('Tablón antiguo');
+        expect(uninstalled).toContain('vuelva a instalar');
         expect(wrapper.get('[data-testid="account-deletion-member"]').text()).toBe(
             'Esto cierra tu cuenta en la web. No es la baja como socio: para eso, escribe a la asociación.'
         );
@@ -101,6 +116,7 @@ describe('AccountDeletionDialog', () => {
                 retained: [],
                 inactiveModules: [],
                 undeclaredModules: [],
+                uninstalledModules: [],
                 associationMember: false,
             })
         );
@@ -111,6 +127,9 @@ describe('AccountDeletionDialog', () => {
         expect(wrapper.find('[data-testid="account-deletion-member"]').exists()).toBe(false);
         expect(wrapper.find('[data-testid="account-deletion-modules"]').exists()).toBe(false);
         expect(wrapper.find('[data-testid="account-deletion-undeclared-modules"]').exists()).toBe(
+            false
+        );
+        expect(wrapper.find('[data-testid="account-deletion-uninstalled-modules"]').exists()).toBe(
             false
         );
     });

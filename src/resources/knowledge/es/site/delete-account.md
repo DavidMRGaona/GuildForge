@@ -20,7 +20,7 @@ Si lo que quieres es recibir menos correos, no hace falta que te des de baja: el
 1. Pulsa tu nombre en la cabecera y elige **Ajustes de la cuenta**.
 2. Abre la pestaña **Seguridad**.
 3. Al final, en **Darme de baja**, pulsa el botón **Darme de baja**.
-4. Lee qué va a pasar: hasta cuándo puedes cancelarla, si la ley obliga a conservar algo y si hay partes de la web donde podrían quedar datos tuyos.
+4. Lee qué va a pasar: hasta cuándo puedes cancelarla, si se conserva algo y si hay partes de la web donde podrían quedar datos tuyos.
 5. Escribe tu contraseña y, si tienes el doble factor activado, un código de tu app o de recuperación.
 6. Marca la casilla y pulsa **Darme de baja**.
 
@@ -48,7 +48,11 @@ Tu cuenta vuelve como estaba, con dos salvedades. Si recibías avisos en el nave
 
 Cuando acaba el plazo se borran tus datos personales, y ya no se puede recuperar la cuenta. Lo que hayas publicado para todo el mundo, como los artículos, puede seguir en la web sin tu nombre.
 
-Hay datos que la ley obliga a conservar un tiempo, por ejemplo los de quienes forman parte de una asociación. Antes de confirmar ves cuáles son, hasta cuándo se guardan y por qué. Si no ves ninguno, no se conserva nada por ese motivo.
+Hay datos que se conservan más tiempo, por ejemplo la ficha de quienes forman parte de una asociación. Si es tu caso, antes de confirmar los ves en **Esto lo conservamos un tiempo**, cada uno con su motivo: puede ser porque lo pide la ley o porque la asociación tiene una razón para guardarlos. La fecha que aparece es orientativa, y el motivo explica a qué se refiere. Si pone **Sin fecha de fin**, la asociación ha decidido no ponerles plazo.
+
+También puede salir ahí un aviso de que no se sabe qué datos son tuyos, por ejemplo si varias personas usáis el mismo email. En ese caso no se cambia nada en ellos: escribe a la asociación para que lo revise.
+
+Si el diálogo nombra partes de la web apagadas o que se quitaron, tus datos de esas partes no se borrarían. La administración recibe un aviso para arreglarlo antes de que acabe el plazo.
 
 ## Si no puedes darte de baja
 

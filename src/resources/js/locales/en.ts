@@ -1165,10 +1165,13 @@ export default {
                     member: 'This closes your account on the site. It does not end your membership of the association: for that, write to the association.',
                     published:
                         'What you published for everybody, such as articles, may stay on the site without your name.',
-                    retained: 'We must keep this by law',
-                    until: 'Until {date}, if it were erased today.',
+                    retained: 'We keep this for a while',
+                    date: 'Approximate date: {date}.',
+                    withoutEnd: 'No end date.',
                     inactiveModules:
                         'These parts of the site are off now, and their data would not be erased: {modules}. We will ask the administration to turn them on before the time is up.',
+                    uninstalledModules:
+                        'These parts of the site were removed but keep their data, and yours would not be erased: {modules}. We will ask the administration to install them again before the time is up.',
                     undeclaredModules:
                         'We cannot be sure that your data is erased in these parts of the site: {modules}. We will ask the administration to check them.',
                     confirmation:
