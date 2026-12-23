@@ -604,6 +604,7 @@ return [
             'anonymize' => 'Anonymize (GDPR)',
             'anonymizeConfirm' => 'Are you sure you want to anonymize this user? This action is IRREVERSIBLE. Their personal data will be deleted or anonymized, except what must be kept for some time, by law or for another justified reason, and that of modules that are not running. Their content will be kept.',
             'anonymized' => 'User anonymized',
+            'anonymizedKeepingIndefinitely' => 'Data is kept without an end date in ":source". Reason: :reason',
             'anonymizedWithInactiveModules' => 'These modules are not running or were uninstalled, and they keep their data: :modules. Write it down to deal with it by hand: it can no longer be repeated from here.',
             'anonymizedWithUndeclaredModules' => 'These modules do not declare which personal data they keep and may still hold some: :modules. Write it down to check it by hand.',
             'anonymizedWithUnreadableAddress' => 'The account\'s stored email could not be read, so only what is linked to the account was deleted: something stored with that email may remain.',
@@ -1630,6 +1631,16 @@ return [
                 'heading' => 'Change the retention periods',
                 'confirmation' => 'I understand that some data will be kept without a limit and some will be lost for good, and I take responsibility for it',
                 'submit' => 'Change and save',
+            ],
+            'former_members' => [
+                'off' => [
+                    'heading' => 'What never deleting the records of former members means',
+                    'description' => 'Personal data of people who are no longer members will be kept without an end date. Data protection asks not to keep it longer than needed, so the association must be able to justify why it does. If somebody asks for theirs to be deleted, it must be dealt with all the same. Before switching it off, update the members module: with a version that does not understand it, no account can be deleted.',
+                ],
+                'back_on' => [
+                    'heading' => 'Records already past the period will be emptied',
+                    'description' => 'Tonight, the records of whoever stopped being a member more than :amount ago will lose their name and contact details. It cannot be undone.',
+                ],
             ],
         ],
         'nothing_to_save' => 'There are no changes to save',

@@ -293,6 +293,20 @@ final class PersonalDataReaderTest extends TestCase
         $this->assertSame(1, DB::transactionLevel(), 'Only the test\'s own transaction stays open.');
     }
 
+    /** core#1236: next to what is kept until a day, and never taken for a failure */
+    public function test_what_a_source_keeps_without_an_end_is_read_and_previewed(): void
+    {
+        $this->register(new FakePersonalDataSource('members.register', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedIndefinitely('El libro de socios se conserva.'), label: 'Libro de socios'), 'members');
+        $this->register(new FakePersonalDataSource('forum.posts', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(now()->addYears(6), 'Ley'), label: 'Mensajes'), 'forum');
+        $subject = PersonalDataSubject::forAccount(self::USER_ID);
+
+        foreach ([$this->reader->previewErasure($subject), $this->reader->eraseFor($subject)] as $result) {
+            $this->assertTrue($result->isRead());
+            $this->assertCount(2, $result->retainedByLaw());
+            $this->assertSame(['Libro de socios'], array_map(static fn (PersonalDataSourceErasureDTO $kept): string => $kept->label, $result->retainedIndefinitely()));
+        }
+    }
+
     /**
      * @param  Closure(): mixed  $act
      */

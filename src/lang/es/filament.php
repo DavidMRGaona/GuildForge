@@ -604,6 +604,7 @@ return [
             'anonymize' => 'Anonimizar (GDPR)',
             'anonymizeConfirm' => '¿Estás seguro de que deseas anonimizar este usuario? Esta acción es IRREVERSIBLE. Se borrarán o anonimizarán sus datos personales, salvo los que haya que conservar un tiempo, por ley o por otro motivo justificado, y los de módulos que no estén en marcha, y se mantendrá su contenido.',
             'anonymized' => 'Usuario anonimizado',
+            'anonymizedKeepingIndefinitely' => 'Se conservan datos sin fecha de fin en ":source". Motivo: :reason',
             'anonymizedWithInactiveModules' => 'Estos módulos no están en marcha o se desinstalaron, y conservan sus datos: :modules. Apúntalo para tratarlo a mano: ya no se puede repetir desde aquí.',
             'anonymizedWithUndeclaredModules' => 'Estos módulos no declaran qué datos personales guardan y pueden conservar alguno: :modules. Apúntalo para revisarlo a mano.',
             'anonymizedWithUnreadableAddress' => 'El email guardado de la cuenta no se podía leer, así que solo se ha borrado lo ligado a la cuenta: puede quedar algo guardado con ese email.',
@@ -1630,6 +1631,16 @@ return [
                 'heading' => 'Cambiar los plazos de conservación',
                 'confirmation' => 'Entiendo que unos datos se guardarán sin plazo y otros se perderán sin poder recuperarse, y asumo la responsabilidad',
                 'submit' => 'Cambiar y guardar',
+            ],
+            'former_members' => [
+                'off' => [
+                    'heading' => 'Qué supone no borrar nunca las fichas de exsocios',
+                    'description' => 'Se guardarán sin fecha de fin datos personales de quienes ya no son socios. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace. Si alguien pide que se borren los suyos, habrá que atenderlo igualmente. Antes de desactivarlo, actualiza el módulo de socios: con una versión que no lo entienda, no se podrá borrar ninguna cuenta.',
+                ],
+                'back_on' => [
+                    'heading' => 'Las fichas que ya superen el plazo se vaciarán',
+                    'description' => 'Esta misma noche, las fichas de quienes dejaron de ser socios hace más de :amount perderán el nombre y los datos de contacto. No se podrá deshacer.',
+                ],
             ],
         ],
         'nothing_to_save' => 'No hay cambios que guardar',
