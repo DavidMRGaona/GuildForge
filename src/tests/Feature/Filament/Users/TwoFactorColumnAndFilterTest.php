@@ -58,12 +58,12 @@ final class TwoFactorColumnAndFilterTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_the_column_is_a_centred_icon_shown_from_xl(): void
+    public function test_the_column_is_a_centred_icon_shown_from_2xl(): void
     {
         $column = $this->table()->getColumn('two_factor');
 
         $this->assertInstanceOf(IconColumn::class, $column);
-        $this->assertSame('xl', $column->getVisibleFrom());
+        $this->assertSame('2xl', $column->getVisibleFrom());
         $this->assertSame(Alignment::Center, $column->getAlignment());
         $this->assertSame('Doble factor', $column->getLabel());
     }

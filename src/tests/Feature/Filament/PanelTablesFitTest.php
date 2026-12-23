@@ -30,6 +30,7 @@ use Filament\Tables\Table;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -232,8 +233,9 @@ final class PanelTablesFitTest extends TestCase
             'users email' => [ListUsers::class, 'email', 'sm'],
             'users avatar' => [ListUsers::class, 'avatar_public_id', 'md'],
             'users roles' => [ListUsers::class, 'roles.display_name', 'xl'],
-            'users verified' => [ListUsers::class, 'email_verified_at', 'xl'],
-            'users two factor' => [ListUsers::class, 'two_factor', 'xl'],
+            'users verified' => [ListUsers::class, 'email_verified_at', '2xl'],
+            'users two factor' => [ListUsers::class, 'two_factor', '2xl'],
+            'users created' => [ListUsers::class, 'created_at', 'xl'],
             'users display name' => [ListUsers::class, 'display_name', '2xl'],
 
             'menu label' => [ListMenuItems::class, 'label', null],
@@ -303,6 +305,10 @@ final class PanelTablesFitTest extends TestCase
             'events' => [ListEvents::class, 'title'],
             'guides' => [ListKnowledgeGuides::class, 'title'],
             'tags' => [ListTags::class, 'name'],
+            'users' => [ListUsers::class, 'name'],
+            'users public name' => [ListUsers::class, 'display_name'],
+            'users email' => [ListUsers::class, 'email'],
+            'users roles' => [ListUsers::class, 'roles.display_name'],
             'hero slides' => [ListHeroSlides::class, 'title'],
             'articles' => [ListArticles::class, 'title'],
             'galleries' => [ListGalleries::class, 'title'],
@@ -322,6 +328,41 @@ final class PanelTablesFitTest extends TestCase
         $this->assertInstanceOf(TextColumn::class, $textColumn);
 
         $this->assertTrue($textColumn->canWrap());
+    }
+
+    /**
+     * A long email or a name without spaces has nowhere to wrap and set the width of the users table
+     * (core#1226): they break anywhere, but only past a width an ordinary one fits in.
+     */
+    #[TestWith(['name'])]
+    #[TestWith(['display_name'])]
+    #[TestWith(['email'])]
+    public function test_users_texts_without_spaces_do_not_widen_the_table(string $column): void
+    {
+        $classes = explode(' ', (string) ($this->column(ListUsers::class, $column)->getExtraAttributes()['class'] ?? ''));
+
+        $this->assertContains('[overflow-wrap:anywhere]', $classes);
+        $this->assertNotEmpty(preg_grep('/^(?:sm:)?min-w-\d+$/', $classes));
+    }
+
+    /**
+     * What the users table hides on a narrow screen is still found by the search and sorted by.
+     */
+    public function test_hidden_users_columns_keep_searching_and_sorting(): void
+    {
+        $first = UserModel::factory()->create(['name' => 'Uno', 'display_name' => 'Zeta oculta', 'email' => 'aaa@example.com']);
+        $second = UserModel::factory()->create(['name' => 'Dos', 'display_name' => 'Alfa oculta', 'email' => 'zzz@example.com']);
+
+        Livewire::test(ListUsers::class)
+            ->searchTable('oculta')
+            ->sortTable('display_name')
+            ->assertCanSeeTableRecords([$second, $first], inOrder: true)
+            ->assertCountTableRecords(2)
+            ->sortTable('email')
+            ->assertCanSeeTableRecords([$first, $second], inOrder: true)
+            ->searchTable('zzz@example.com')
+            ->assertCanSeeTableRecords([$second])
+            ->assertCountTableRecords(1);
     }
 
     /**
