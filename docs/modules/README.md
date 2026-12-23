@@ -1425,7 +1425,7 @@ The core also safelists common utilities and the semantic design tokens, at a co
 
 ```css
 /* Backgrounds */
-bg-page, bg-surface, bg-elevated, bg-muted, bg-primary, bg-primary-light
+bg-page, bg-surface, bg-elevated, bg-muted, bg-primary, bg-primary-light, hover:bg-primary-light
 
 /* Text */
 text-base-primary, text-base-secondary, text-base-muted, text-base-inverted, text-primary

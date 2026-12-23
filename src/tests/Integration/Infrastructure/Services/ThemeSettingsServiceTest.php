@@ -203,6 +203,30 @@ final class ThemeSettingsServiceTest extends TestCase
         }
     }
 
+    /**
+     * The colour app.css gives the links of the footer, dark in both schemes, under the pointer (core#1195).
+     */
+    #[DataProvider('siteColours')]
+    public function test_the_footer_links_can_be_read_whatever_the_colour_of_the_site(string $colour): void
+    {
+        $this->settingsService->set('theme_primary_base_color', $colour);
+
+        $link = $this->service->getPrimaryPalette()->shades()[300];
+        $footer = $this->service->getNeutralPalette()->shades()[800];
+
+        $this->assertGreaterThanOrEqual(4.5, $link->contrastRatio($footer));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function siteColours(): iterable
+    {
+        foreach (['#D97706', '#FACC15', '#2563EB', '#DC2626', '#16A34A', '#7C3AED', '#475569', '#111111', '#0000FF', '#FFFFFF'] as $colour) {
+            yield $colour => [$colour];
+        }
+    }
+
     public function test_get_css_variables_includes_semantic_colors(): void
     {
         $css = $this->service->getCssVariables();
