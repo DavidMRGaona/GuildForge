@@ -58,7 +58,7 @@ final class MailSubjectMutesPersonalDataSource extends AccountScopedPersonalData
                 'created_at' => $this->values->iso($mute->created_at),
             ];
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.mail_subject_mutes.record'), [
-                $field('label') => $mute->label,
+                $field('label') => $this->values->text($mute->label),
                 $field('type') => $this->values->text($mute->type_label),
                 $field('created_at') => $this->values->when($mute->created_at),
             ]);

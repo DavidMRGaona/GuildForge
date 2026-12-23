@@ -11,7 +11,8 @@ use InvalidArgumentException;
  *
  * The type and the id are stored with the person's choice and put in a signed link, so they must
  * stay the same for as long as the thing exists. The names are stored as they were when the
- * person muted it, so the profile can still show them once the thing (or its module) is gone.
+ * person muted it, so the profile can still show them once the thing (or its module) is gone;
+ * muting from the link reads the title again instead of keeping the one in it (core#1206).
  */
 final readonly class MailSubjectDTO
 {

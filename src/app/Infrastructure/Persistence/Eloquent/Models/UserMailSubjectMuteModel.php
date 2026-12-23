@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
  * @property string $user_id
  * @property string $subject_type
  * @property string $subject_id
- * @property string $label
+ * @property string|null $label
  * @property string|null $type_label
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at

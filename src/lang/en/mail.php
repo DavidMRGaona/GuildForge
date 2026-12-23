@@ -82,6 +82,7 @@ return [
     ],
     'mute_subject' => [
         'unmuted' => 'You will receive notices about ":subject" again.',
+        'unmuted_untitled' => 'You will receive those notices again.',
     ],
     'digest' => [
         'subject' => '{1} Your daily digest: 1 notice|[2,*] Your daily digest: :count notices',
