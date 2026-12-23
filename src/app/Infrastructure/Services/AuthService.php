@@ -154,7 +154,7 @@ final readonly class AuthService implements AuthServiceInterface
 
     public function resetPassword(string $token, string $email, string $password): bool
     {
-        $saved = false;
+        $savedFor = null;
 
         $status = Password::reset(
             [
@@ -162,12 +162,24 @@ final readonly class AuthService implements AuthServiceInterface
                 'password' => $password,
                 'token' => $token,
             ],
-            function (UserModel $user, string $password) use (&$saved): void {
-                $saved = $this->changingAccount((string) $user->id, static fn (UserModel $userModel): bool => $userModel->update(['password' => $password]));
+            function (UserModel $user, string $password) use (&$savedFor): void {
+                $userId = (string) $user->id;
+
+                if ($this->changingAccount($userId, static fn (UserModel $userModel): bool => $userModel->update(['password' => $password]))) {
+                    $savedFor = $userId;
+                }
             }
         );
 
-        return $status === Password::PASSWORD_RESET && $saved;
+        // The broker says the link was good even when the account was erased or left meanwhile and
+        // nothing was saved
+        if ($status !== Password::PASSWORD_RESET || $savedFor === null) {
+            return false;
+        }
+
+        Announcement::aboutUser(new UserPasswordChanged($savedFor), $savedFor);
+
+        return true;
     }
 
     public function sendEmailVerificationNotification(string $userId): void

@@ -1599,6 +1599,11 @@ return [
             'amount' => 'Period',
             'bounds' => 'By default, :default. Between :minimum and :maximum.',
         ],
+        'export_failures' => [
+            'heading' => 'Some copies of "Download my data" could not be prepared',
+            'sources' => 'The last one was requested on :when. These personal data sources fail: :sources. While they do, nobody can download their data: the detail is in the server log.',
+            'no_source' => 'The last one was requested on :when. No data source failed: check "Errors" and the server log for a full disk, a stopped queue or an account with so much data that its copy runs out of memory or time.',
+        ],
         'units' => [
             'days' => '{1} :count day|[2,*] :count days',
             'years' => '{1} :count year|[2,*] :count years',
@@ -1627,9 +1632,13 @@ return [
                 'heading' => 'Shorten a retention period',
                 'change' => '":period", from :previous to :new',
                 'no_limit' => 'being kept without a limit',
-                'description' => 'You are shortening: :changes. Whatever falls outside will be deleted or anonymized from the next run on, which may be tonight, and cannot be recovered.',
+                'description' => 'You are changing: :changes. Whatever falls outside will be deleted or anonymized from the next run on, which may be tonight, and cannot be recovered.',
                 'confirmation' => 'I understand that the data left outside will be lost and cannot be recovered',
                 'submit' => 'Shorten and save',
+            ],
+            'reactivate' => [
+                'heading' => 'Switch a retention period back on',
+                'submit' => 'Switch back on and save',
             ],
             'both' => [
                 'heading' => 'Change the retention periods',

@@ -74,8 +74,9 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
             return PersonalDataExportDTO::nothing();
         }
 
-        /** @var list<string> $roles */
-        $roles = $user->roles()->orderBy('roles.name')->pluck('roles.name')->all();
+        /** @var array<string, string|null> $roles technical name => the name the site gives it */
+        $roles = $user->roles()->orderBy('roles.name')->pluck('roles.display_name', 'roles.name')->all();
+        $roleNames = array_map(static fn (string $name, ?string $displayName): string => trim((string) $displayName) !== '' ? (string) $displayName : $name, array_keys($roles), $roles);
         $deletion = AccountDeletionModel::query()->where('user_id', (string) $user->id)->first();
         $resetRequestedAt = $this->resetLinks->requestedAt($user->email);
         $field = static fn (string $name): string => __('personal_data.sources.account.fields.'.$name);
@@ -93,7 +94,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'deactivated_at' => $this->values->iso($user->deleted_at),
                 'deletion_requested_at' => $this->values->iso($deletion?->requested_at),
                 'deletion_due_at' => $this->values->iso($deletion?->due_at),
-                'roles' => $roles,
+                'roles' => array_keys($roles),
                 // That there is a link, never the link: with it anybody could enter the account
                 'password_reset_requested_at' => $this->values->iso($resetRequestedAt),
             ],
@@ -107,7 +108,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $field('created_at') => $this->values->when($user->created_at),
                 $field('deactivated_at') => $this->values->when($user->deleted_at),
                 $field('deletion_due_at') => $this->values->when($deletion?->due_at),
-                $field('roles') => $this->values->text(implode(', ', $roles)),
+                $field('roles') => $this->values->text(implode(', ', $roleNames)),
                 ...($resetRequestedAt instanceof Carbon ? [$field('password_reset_requested_at') => $this->values->when($resetRequestedAt)] : []),
             ])],
         );

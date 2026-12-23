@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages\Settings;
 
+use App\Application\PersonalData\DTOs\DataExportFailuresDTO;
+use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
@@ -53,6 +55,8 @@ use Livewire\Attributes\Locked;
  * reading. When the stored periods cannot be read, the page says so and saves
  * nothing: never over a value it could not read.
  *
+ * It also tells which personal data sources keep people from getting a copy of their data (core#1058).
+ *
  * @property Schema $form
  */
 final class PrivacySettings extends Page implements HasForms, HasTable
@@ -69,6 +73,8 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     private const string SHORTEN = 'shorten';
 
     private const string BOTH = 'both';
+
+    private const string REACTIVATE = 'reactivate';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
 
@@ -139,6 +145,10 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ]))
                     ->warning()
                     ->visible(fn (): bool => ! $this->unreadable && $this->disabledPeriods !== []),
+                Callout::make(__('filament.privacy_settings.export_failures.heading'))
+                    ->description(fn (): string => $this->exportFailures() ?? '')
+                    ->danger()
+                    ->visible(fn (): bool => $this->exportFailures() !== null),
                 ...array_map($this->periodSection(...), RetentionPeriodKey::cases()),
             ])
             ->statePath('data');
@@ -186,11 +196,11 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             ->hidden(fn (): bool => $this->unreadable)
             // Only what cannot be undone asks first; otherwise it saves at once
             ->modalHidden(fn (): bool => $this->risk() === null)
-            ->modalHeading(fn (): string => __('filament.privacy_settings.risk.'.($this->risk() ?? self::SHORTEN).'.heading'))
+            ->modalHeading(fn (): string => __('filament.privacy_settings.risk.'.$this->riskWording().'.heading'))
             ->modalDescription(fn (): string => $this->riskDescription())
             ->modalIcon('heroicon-o-exclamation-triangle')
             ->modalIconColor('danger')
-            ->modalSubmitActionLabel(fn (): string => __('filament.privacy_settings.risk.'.($this->risk() ?? self::SHORTEN).'.submit'))
+            ->modalSubmitActionLabel(fn (): string => __('filament.privacy_settings.risk.'.$this->riskWording().'.submit'))
             // Red in the dialog only: the page's own button keeps its colour
             ->modalSubmitAction(static fn (Action $action): Action => $action->color('danger'))
             ->schema(fn (): array => $this->risk() === null ? [] : [
@@ -372,6 +382,25 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     }
 
     /**
+     * Copies of «Descargar mis datos» that could not be prepared lately (core#1058): which sources fail,
+     * by key, never whose copies they were. Null when none did.
+     */
+    private function exportFailures(): ?string
+    {
+        $failures = app(DataExportsInterface::class)->recentFailures();
+
+        if (! $failures instanceof DataExportFailuresDTO) {
+            return null;
+        }
+
+        $when = app(TimezoneServiceInterface::class)->format($failures->lastAt);
+
+        return $failures->sources === []
+            ? __('filament.privacy_settings.export_failures.no_source', ['when' => $when])
+            : __('filament.privacy_settings.export_failures.sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]);
+    }
+
+    /**
      * The periods on as stored that the form now switches off.
      *
      * @return list<string>
@@ -452,6 +481,25 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             $disables => self::DISABLE,
             $shortens => self::SHORTEN,
             default => null,
+        };
+    }
+
+    /**
+     * Which title and button the dialog has. A period switched back on erases like a shorter one, so
+     * what is accepted is the same, but nobody is shortening anything (core#1247).
+     *
+     * @return self::DISABLE|self::SHORTEN|self::BOTH|self::REACTIVATE
+     */
+    private function riskWording(): string
+    {
+        $risk = $this->risk() ?? self::SHORTEN;
+        $shortened = array_keys($this->periodsBeingShortened());
+        $backOn = array_filter($shortened, fn (string $value): bool => ! $this->loaded[$value]['enabled']);
+
+        return match (true) {
+            $risk !== self::SHORTEN || $backOn === [] => $risk,
+            count($backOn) === count($shortened) => self::REACTIVATE,
+            default => self::BOTH,
         };
     }
 

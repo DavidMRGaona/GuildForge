@@ -92,6 +92,11 @@ Schedule::command('accounts:complete-deletions')
     ->daily()
     ->withoutOverlapping();
 
+// Copies of people's data (core#1058): the file and its row go a week after it was ready
+Schedule::command('personal-data:prune-exports')
+    ->hourly()
+    ->withoutOverlapping(55);
+
 // Log of mails sent (core#1140): each one goes after the period set in the privacy settings
 Schedule::command('mail:prune-log')
     ->daily()

@@ -908,7 +908,7 @@ Sort slots, so modules never depend on each other's numbers (core entries in bra
 | Personas | [Usuarios 10 · Roles 20 · Bots 25] · contacts Contactos 40 · achievements Logros 50 |
 | Asociación | memberships Socios 10 · inventory Inventario 20 · transparency Transparencia 30 · activity-report Memorias de actividades 40 · treasury Tesorería 50 |
 | Sitio web | [Hero slides 10 · Navegación 20 · Pie de página 25 · Nosotros 30 · Páginas legales 40] · link-page Página de enlaces 50 · cookie-consent Cookies 60 |
-| Catálogos | game-tables Sistemas de juego 10, Editoriales 20, Avisos de contenido 30, Géneros 35 · tournaments Perfiles de torneo 40 · inventory Categorías de inventario 50, Ubicaciones de inventario 55 · treasury Cuentas de tesorería 60, Partidas de tesorería 65 · [Etiquetas 90] |
+| Catálogos | game-tables Sistemas de juego 10, Editoriales 20, Avisos de contenido 30, Géneros 35 · tournaments Perfiles de torneo 40 · inventory Categorías de inventario 50, Ubicaciones de inventario 55 · treasury Cuentas de tesorería 60, Partidas de tesorería 65 · transparency Tipos de documento del portal 70 · [Etiquetas 90] |
 | Sistema | [Configuración 10 · Módulos 20 · Actualizaciones de módulos 30 · Actualización del core 40 · Errores 50] |
 
 A new module takes a free number in the group that fits and adds its row here.

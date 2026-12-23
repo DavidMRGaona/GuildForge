@@ -1599,6 +1599,11 @@ return [
             'amount' => 'Plazo',
             'bounds' => 'Por defecto, :default. Entre :minimum y :maximum.',
         ],
+        'export_failures' => [
+            'heading' => 'Hay copias de "Descargar mis datos" que no se han podido preparar',
+            'sources' => 'La última se pidió el :when. Fallan estas fuentes de datos personales: :sources. Mientras fallen, nadie puede descargar sus datos: el detalle está en el registro del servidor.',
+            'no_source' => 'La última se pidió el :when. No ha fallado ninguna fuente de datos: mira en "Errores" y en el registro del servidor si falta espacio en el disco, si la cola está parada o si la cuenta tiene tantos datos que la copia agota la memoria o el tiempo del trabajo.',
+        ],
         'units' => [
             'days' => '{1} :count día|[2,*] :count días',
             'years' => '{1} :count año|[2,*] :count años',
@@ -1627,9 +1632,13 @@ return [
                 'heading' => 'Acortar un plazo de conservación',
                 'change' => '":period", de :previous a :new',
                 'no_limit' => 'guardarse sin plazo',
-                'description' => 'Vas a acortar: :changes. Lo que quede fuera se borrará o se anonimizará a partir de la siguiente revisión, que puede ser esta misma noche, y no se podrá recuperar.',
+                'description' => 'Vas a cambiar: :changes. Lo que quede fuera se borrará o se anonimizará a partir de la siguiente revisión, que puede ser esta misma noche, y no se podrá recuperar.',
                 'confirmation' => 'Entiendo que los datos que queden fuera se perderán y no se podrán recuperar',
                 'submit' => 'Acortar y guardar',
+            ],
+            'reactivate' => [
+                'heading' => 'Volver a activar un plazo de conservación',
+                'submit' => 'Volver a activar y guardar',
             ],
             'both' => [
                 'heading' => 'Cambiar los plazos de conservación',

@@ -9,6 +9,7 @@ use App\Application\Authorization\Services\RoleAuditLoggerInterface;
 use App\Application\Calendar\Services\CalendarFeedTokenServiceInterface;
 use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasuresResultDTO;
+use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Proposals\Services\ProposalServiceInterface;
 use App\Application\Services\UserModelQueryServiceInterface;
@@ -57,7 +58,10 @@ final class UserServiceTest extends TestCase
         $this->proposals = Mockery::mock(ProposalServiceInterface::class);
         $this->proposals->shouldReceive('deleteUnpublishedOf')->byDefault()->andReturn(0);
         $this->personalData = Mockery::mock(PersonalDataReaderInterface::class);
-        // Listeners of UserAnonymized (core#803, core#804)
+        // Listeners of UserAnonymized (core#803, core#804, core#1058)
+        $dataExports = Mockery::mock(DataExportsInterface::class);
+        $dataExports->shouldReceive('forget');
+        $this->app->instance(DataExportsInterface::class, $dataExports);
         $pushSubscriptions = Mockery::mock(WebPushSubscriptionServiceInterface::class);
         $pushSubscriptions->shouldReceive('forgetUser');
         $this->app->instance(WebPushSubscriptionServiceInterface::class, $pushSubscriptions);

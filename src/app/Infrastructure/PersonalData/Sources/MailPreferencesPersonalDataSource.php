@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\PersonalData\Sources;
 
-use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
@@ -23,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 final class MailPreferencesPersonalDataSource extends AccountScopedPersonalDataSource
 {
     public function __construct(
-        private readonly MailCategoryRegistryInterface $categories,
+        private readonly NoticeCategoryNames $categories,
         private readonly PersonalDataValues $values,
         private readonly MailDigestItemRepositoryInterface $digestItems,
     ) {}
@@ -64,24 +63,24 @@ final class MailPreferencesPersonalDataSource extends AccountScopedPersonalDataS
         $fields = [];
         foreach ($preferences as $preference) {
             $data['preferences'][] = ['category' => $preference->category, 'enabled' => (bool) $preference->enabled, 'digest' => (bool) $preference->digest];
-            // The category's label when it is still offered, its key otherwise
-            $fields[$this->categories->find($preference->category)->label ?? $preference->category] = $this->values->yesNo((bool) $preference->enabled)
+            $fields[$preference->category] = $this->values->yesNo((bool) $preference->enabled)
                 .((bool) $preference->digest ? ' · '.$field('digest') : '');
         }
 
         if ($fields !== []) {
-            $records[] = new PersonalDataRecordDTO(__('personal_data.sources.mail_preferences.record'), $fields);
+            $records[] = new PersonalDataRecordDTO(__('personal_data.sources.mail_preferences.record'), $this->categories->fields($fields));
         }
 
         if ($pause instanceof UserMailPauseModel) {
             $data['paused_until'] = $this->values->iso($pause->paused_until);
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.mail_preferences.pause_record'), [
-                $field('until') => $this->values->when($pause->paused_until),
+                $field('until') => $pause->paused_until === null ? $field('until_resumed') : $this->values->when($pause->paused_until),
             ]);
         }
 
         foreach ($digest as $item) {
-            $data['digest'][] = ['category' => $item->category, 'line' => $item->line, 'url' => $item->url, 'created_at' => $this->values->iso($item->created_at)];
+            // Not its address: like a notice's, it may name what is not the person's
+            $data['digest'][] = ['category' => $item->category, 'line' => $item->line, 'created_at' => $this->values->iso($item->created_at)];
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.mail_preferences.digest_record'), [
                 $field('line') => $item->line,
                 $field('created_at') => $this->values->when($item->created_at),

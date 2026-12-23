@@ -9,6 +9,7 @@ use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\Auth\AccountDeletionController;
 use App\Http\Controllers\Auth\CalendarFeedTokenController;
 use App\Http\Controllers\Auth\CancelAccountDeletionController;
+use App\Http\Controllers\Auth\DataExportController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
@@ -361,6 +362,15 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/perfil/baja', [AccountDeletionController::class, 'store'])
         ->middleware('throttle:two-factor-manage')
         ->name('profile.deletion.store');
+    // «Descargar mis datos» (core#1058). Asking takes the password and a code: the same limit, by name, as
+    // the two-factor routes, so it gives no extra attempts at a code. The download checks its signature
+    // itself, so a bad one answers the same 404 as a copy that is not the person's
+    Route::middleware(KeepOutOfSearchEngines::class)->prefix('/perfil/mis-datos')->group(function (): void {
+        Route::post('/', [DataExportController::class, 'store'])
+            ->middleware('throttle:two-factor-manage')
+            ->name('profile.data-export.store');
+        Route::get('/{export}', [DataExportController::class, 'download'])->name('profile.data-export.download');
+    });
     // Which optional mail the person receives. Open to accounts that must verify their email
     // (it is where they stop a mail); the service decides which categories are editable
     Route::put('/perfil/correos', [MailPreferencesController::class, 'update'])

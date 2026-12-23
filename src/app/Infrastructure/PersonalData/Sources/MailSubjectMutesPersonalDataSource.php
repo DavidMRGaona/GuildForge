@@ -14,6 +14,7 @@ use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Mail\Preferences\CurrentMailSubjectTitles;
+use App\Infrastructure\Mail\Preferences\MailSubjectTypeLabel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailSubjectMuteModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 
@@ -79,7 +80,7 @@ final readonly class MailSubjectMutesPersonalDataSource implements PersonalDataS
             ];
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.mail_subject_mutes.record'), [
                 $field('label') => $this->values->text($mute->label),
-                $field('type') => $this->values->text($mute->typeLabel),
+                $field('type') => $this->values->text(MailSubjectTypeLabel::translate($mute->typeLabel)),
                 $field('created_at') => $this->values->when($mute->mutedAt),
             ]);
         }

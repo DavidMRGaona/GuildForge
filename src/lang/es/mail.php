@@ -27,7 +27,7 @@ return [
             ],
             'account_security' => [
                 'label' => 'Seguridad de la cuenta',
-                'description' => 'Doble factor activado o desactivado, códigos de recuperación usados o generados de nuevo y baja de la cuenta.',
+                'description' => 'Doble factor activado o desactivado, códigos de recuperación usados o generados de nuevo, copias de tus datos pedidas y baja de la cuenta.',
                 'reason' => 'Avisos de seguridad de tu cuenta: si no has sido tú, así te enteras a tiempo.',
             ],
             'role_management' => [

@@ -42,6 +42,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -221,6 +222,16 @@ final class FailingAccountListenersTest extends TestCase
         $this->failOn(UserPasswordChanged::class);
 
         $this->assertTrue(app(AuthServiceInterface::class)->changePassword($user->id, 'password', 'another-password'));
+
+        $this->assertTrue(Hash::check('another-password', $user->refresh()->password));
+    }
+
+    public function test_setting_the_password_with_a_link_says_it_was_changed(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->failOn(UserPasswordChanged::class);
+
+        $this->assertTrue(app(AuthServiceInterface::class)->resetPassword(Password::createToken($user), $user->email, 'another-password'));
 
         $this->assertTrue(Hash::check('another-password', $user->refresh()->password));
     }
