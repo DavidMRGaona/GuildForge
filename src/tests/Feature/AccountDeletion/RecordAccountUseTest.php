@@ -51,7 +51,7 @@ final class RecordAccountUseTest extends TestCase
         // The migrations first, under the real clock: some stamp the time, which later test classes compare with now
         DB::table('users')->exists();
         config(['app.display_timezone' => 'Europe/Madrid']);
-        Carbon::setTestNow(self::NOW);
+        $this->at(self::NOW);
         Route::middleware('web')->match(['GET', 'POST'], self::PAGE, static fn (): array => ['user' => Auth::id()]);
     }
 
@@ -163,11 +163,11 @@ final class RecordAccountUseTest extends TestCase
         $this->assertLastUse(self::NOW, $user);
 
         // Until midnight for the people who see the site, an hour ahead of the server's day
-        Carbon::setTestNow('2027-01-15 22:59:59');
+        $this->at('2027-01-15 22:59:59');
         $this->open($user, $page);
         $this->assertLastUse(self::NOW, $user);
 
-        Carbon::setTestNow('2027-01-15 23:00:00');
+        $this->at('2027-01-15 23:00:00');
         $this->open($user, $page);
         $this->assertLastUse('2027-01-15 23:00:00', $user);
         // Using an account does not change it
@@ -298,6 +298,11 @@ final class RecordAccountUseTest extends TestCase
     }
 
     /** The moments of these tests are in UTC, whatever the storage zone */
+    private function at(string $utc): void
+    {
+        Carbon::setTestNow(Carbon::parse($utc, 'UTC')->setTimezone(date_default_timezone_get()));
+    }
+
     private function stored(string $utc): string
     {
         return Carbon::parse($utc, 'UTC')->setTimezone(date_default_timezone_get())->format('Y-m-d H:i:s');
