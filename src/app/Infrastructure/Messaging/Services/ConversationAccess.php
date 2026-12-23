@@ -11,6 +11,7 @@ use App\Domain\Messaging\Enums\EntryKind;
 use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\ValueObjects\ConversationId;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
@@ -80,7 +81,7 @@ final readonly class ConversationAccess implements ConversationAccessInterface
             return $this->contextRefusal($userId, $row, $writesAs);
         }
 
-        if (trim((string) $user->display_name) === '') {
+        if (PublicName::isMissing($user->display_name)) {
             return ConversationRefusedException::NO_PUBLIC_NAME;
         }
 

@@ -4,19 +4,31 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\PersonalData\Sources;
 
+use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
+use App\Domain\Mail\Repositories\MailSubjectMuteRepositoryInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Domain\ValueObjects\UserId;
+use App\Infrastructure\Mail\Preferences\CurrentMailSubjectTitles;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailSubjectMuteModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 
 /**
- * The subjects the person muted (core#1055, core#334): their labels may name a conversation or people.
+ * The subjects the person muted (core#1055, core#334), and the titles stored with everybody's: free
+ * text that may name anybody, so nobody can tell which ones name the person. Erasing whoever it is,
+ * an account or not, empties them all; the things stay muted (core#1228).
  */
-final class MailSubjectMutesPersonalDataSource extends AccountScopedPersonalDataSource
+final readonly class MailSubjectMutesPersonalDataSource implements PersonalDataSourceInterface
 {
-    public function __construct(private readonly PersonalDataValues $values) {}
+    public function __construct(
+        private PersonalDataValues $values,
+        private MailSubjectMuteRepositoryInterface $mutes,
+        private CurrentMailSubjectTitles $titles,
+    ) {}
 
     public function key(): string
     {
@@ -37,11 +49,19 @@ final class MailSubjectMutesPersonalDataSource extends AccountScopedPersonalData
         )];
     }
 
-    protected function exportForAccount(string $userId): PersonalDataExportDTO
+    public function exportFor(PersonalDataSubject $subject): PersonalDataExportDTO
     {
-        $mutes = UserMailSubjectMuteModel::query()->where('user_id', $userId)->orderBy('created_at')->get();
+        $userId = $subject->userId();
+        $user = $userId === null ? null : UserModel::query()->withTrashed()->find($userId);
 
-        if ($mutes->isEmpty()) {
+        if (! $user instanceof UserModel) {
+            return PersonalDataExportDTO::nothing();
+        }
+
+        // The titles the list shows: one stored may name somebody else whose data was erased since
+        $mutes = $this->titles->refresh($user, array_reverse($this->mutes->mutedFor(UserId::fromString($user->id))));
+
+        if ($mutes === []) {
             return PersonalDataExportDTO::nothing();
         }
 
@@ -51,25 +71,31 @@ final class MailSubjectMutesPersonalDataSource extends AccountScopedPersonalData
 
         foreach ($mutes as $mute) {
             $data['mutes'][] = [
-                'subject_type' => $mute->subject_type,
-                'subject_id' => $mute->subject_id,
+                'subject_type' => $mute->type,
+                'subject_id' => $mute->id,
                 'label' => $mute->label,
-                'type_label' => $mute->type_label,
-                'created_at' => $this->values->iso($mute->created_at),
+                'type_label' => $mute->typeLabel,
+                'created_at' => $this->values->iso($mute->mutedAt),
             ];
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.mail_subject_mutes.record'), [
-                $field('label') => $mute->label,
-                $field('type') => $this->values->text($mute->type_label),
-                $field('created_at') => $this->values->when($mute->created_at),
+                $field('label') => $this->values->text($mute->label),
+                $field('type') => $this->values->text($mute->typeLabel),
+                $field('created_at') => $this->values->when($mute->mutedAt),
             ]);
         }
 
         return new PersonalDataExportDTO($data, $records);
     }
 
-    protected function eraseForAccount(string $userId): PersonalDataErasureDTO
+    public function eraseFor(PersonalDataSubject $subject): PersonalDataErasureDTO
     {
-        UserMailSubjectMuteModel::query()->where('user_id', $userId)->delete();
+        $userId = $subject->userId();
+
+        if ($userId !== null) {
+            UserMailSubjectMuteModel::query()->where('user_id', $userId)->delete();
+        }
+
+        $this->mutes->forgetTitles();
 
         return PersonalDataErasureDTO::erased();
     }

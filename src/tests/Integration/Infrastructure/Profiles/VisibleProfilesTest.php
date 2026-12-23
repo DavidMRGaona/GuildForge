@@ -131,7 +131,9 @@ final class VisibleProfilesTest extends TestCase
         $nameless->forceFill(['display_name' => null])->save();
         $blank = $this->owner('Berta', ProfileVisibility::Public);
         $blank->forceFill(['display_name' => '   '])->save();
-        $ids = [$nameless->id, $blank->id];
+        $noBreak = $this->owner('Carla', ProfileVisibility::Public);
+        $noBreak->forceFill(['display_name' => "\u{00A0}\u{3000}"])->save();
+        $ids = [$nameless->id, $blank->id, $noBreak->id];
 
         $this->assertSame([], $this->visible($ids, null));
         $this->assertSame([], $this->visible($ids, UserModel::factory()->create()));
@@ -140,6 +142,7 @@ final class VisibleProfilesTest extends TestCase
         $this->assertCount(1, $own);
         $this->assertSame($nameless->id, $own[0]->userId);
         $this->assertNull($own[0]->publicName);
+        $this->assertNull($this->among([$noBreak->id], $noBreak)[0]->publicName);
     }
 
     public function test_it_never_gives_the_account_name_the_email_or_the_roles(): void

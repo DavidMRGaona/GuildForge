@@ -19,7 +19,7 @@ final readonly class PersonalDataExportsResultDTO
     /**
      * @param  list<PersonalDataSourceExportDTO>  $exports
      * @param  list<string>  $failedSources  source keys, or classes when no key could be read; `modules` when the installed modules could not be read
-     * @param  list<string>  $inactiveModules  installed modules not running now, whose data was left out
+     * @param  list<string>  $inactiveModules  modules not running now or uninstalled leaving their data, whose data was left out
      * @param  list<string>  $undeclaredModules  running modules that did not say what they keep
      */
     private function __construct(
@@ -32,7 +32,7 @@ final readonly class PersonalDataExportsResultDTO
 
     /**
      * @param  list<PersonalDataSourceExportDTO>  $exports
-     * @param  list<string>  $inactiveModules  installed modules not running now: their data is not in the answer
+     * @param  list<string>  $inactiveModules  modules not running now or uninstalled leaving their data: their data is not in the answer
      * @param  list<string>  $undeclaredModules  running modules that did not say what they keep
      */
     public static function read(array $exports, array $inactiveModules = [], array $undeclaredModules = []): self

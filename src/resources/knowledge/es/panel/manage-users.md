@@ -73,7 +73,7 @@ Están en el mismo menú **⋯** de la fila del usuario:
 
 - **Desactivar**: la persona ya no puede iniciar sesión. No puedes desactivar tu propia cuenta.
 - **Restaurar**: reactiva una cuenta desactivada. Si alguno de sus roles ya está al máximo de personas, la cuenta vuelve sin ese rol y te lo avisa.
-- **Anonimizar (GDPR)**: solo en cuentas desactivadas. Borra o anonimiza sus datos personales y conserva su contenido. No borra lo que la ley obligue a guardar, ni los datos de los módulos que no están en marcha o que no declaran qué guardan. El diálogo nombra esos módulos antes de confirmar: reactívalos o actualízalos primero, porque la anonimización no se puede repetir. Si tiene artículos, eliges entre **Transferir a otro usuario** o **Mantener como "Anónimo"**.
+- **Anonimizar (GDPR)**: solo en cuentas desactivadas. Borra o anonimiza sus datos personales y conserva su contenido. No borra lo que haya que conservar, un tiempo o sin fecha de fin, por ley o por otro motivo justificado (por ejemplo, el historial de quien ha formado parte de la junta), ni los datos de los módulos que no están en marcha o que no declaran qué guardan. El diálogo nombra esos módulos antes de confirmar: reactívalos o actualízalos primero, porque la anonimización no se puede repetir. Si algo se conserva sin fecha de fin, el aviso que sale al terminar dice qué y por qué. Si tiene artículos, eliges entre **Transferir a otro usuario** o **Mantener como "Anónimo"**.
 
 > [!WARNING]
 > Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos y no pueda darse de baja por su cuenta.
@@ -92,6 +92,8 @@ Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, si
 - **No se ha podido completar una baja**: el aviso dice qué falla. La cuenta sigue desactivada y el sitio lo vuelve a intentar cada día.
 
 La única persona con el rol `admin` no puede darse de baja hasta que otra cuenta activa tenga ese rol.
+
+El diálogo también nombra los módulos que se desinstalaron sin borrar sus datos, porque pueden conservar los de esa persona. Vuelve a instalarlos y habilítalos antes de anonimizar.
 
 La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya no se puede editar. Si la tenías abierta de antes y pulsas **Guardar cambios**, no se guarda nada y te lo avisa.
 

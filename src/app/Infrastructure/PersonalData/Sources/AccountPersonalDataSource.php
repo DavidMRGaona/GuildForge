@@ -13,6 +13,8 @@ use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\PasswordResetLinks;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -30,6 +32,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
         private readonly SettingsServiceInterface $settings,
         private readonly PersonalDataValues $values,
         private readonly ProfilePictureReleaser $pictures,
+        private readonly PasswordResetLinks $resetLinks,
     ) {}
 
     public function key(): string
@@ -55,6 +58,11 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 __('personal_data.sources.account.categories.roles_purpose'),
                 PersonalDataLegalBasis::Contract,
             ),
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.account.categories.password_reset'),
+                __('personal_data.sources.account.categories.password_reset_purpose'),
+                PersonalDataLegalBasis::Contract,
+            ),
         ];
     }
 
@@ -69,6 +77,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
         /** @var list<string> $roles */
         $roles = $user->roles()->orderBy('roles.name')->pluck('roles.name')->all();
         $deletion = AccountDeletionModel::query()->where('user_id', (string) $user->id)->first();
+        $resetRequestedAt = $this->resetLinks->requestedAt($user->email);
         $field = static fn (string $name): string => __('personal_data.sources.account.fields.'.$name);
 
         return new PersonalDataExportDTO(
@@ -85,6 +94,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'deletion_requested_at' => $this->values->iso($deletion?->requested_at),
                 'deletion_due_at' => $this->values->iso($deletion?->due_at),
                 'roles' => $roles,
+                // That there is a link, never the link: with it anybody could enter the account
+                'password_reset_requested_at' => $this->values->iso($resetRequestedAt),
             ],
             [new PersonalDataRecordDTO(__('personal_data.sources.account.record'), [
                 $field('name') => $user->name,
@@ -97,6 +108,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $field('deactivated_at') => $this->values->when($user->deleted_at),
                 $field('deletion_due_at') => $this->values->when($deletion?->due_at),
                 $field('roles') => $this->values->text(implode(', ', $roles)),
+                ...($resetRequestedAt instanceof Carbon ? [$field('password_reset_requested_at') => $this->values->when($resetRequestedAt)] : []),
             ])],
         );
     }
@@ -118,6 +130,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
             $anonymousName = $this->settings->get('anonymized_user_name', 'Anónimo');
             $avatar = $user->avatar_public_id;
 
+            // While the address is still known
+            $this->resetLinks->forget($user->email);
             $user->update([
                 'name' => is_string($anonymousName) && trim($anonymousName) !== '' ? $anonymousName : 'Anónimo',
                 'display_name' => null,

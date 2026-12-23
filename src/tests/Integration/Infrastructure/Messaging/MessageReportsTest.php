@@ -111,6 +111,10 @@ final class MessageReportsTest extends TestCase
         $this->assertSame('Acoso', $copy->reason);
         $this->assertNull($copy->note);
         $this->assertNull($copy->signedAs);
+
+        $ana->forceFill(['display_name' => "\u{00A0}"])->save();
+        $unnamed = $this->moderation->copy((string) MessagingReportModel::query()->value('id'));
+        $this->assertSame(__('messaging.people.erased'), $unnamed?->authorName);
     }
 
     public function test_only_somebody_elses_message_still_shown_can_be_reported_and_only_once(): void

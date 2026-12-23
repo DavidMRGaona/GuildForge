@@ -11,8 +11,8 @@ import type { Ref, ShallowRef, WatchSource } from 'vue';
  *
  * The row is checked when its width changes (`target` must take its width from its container,
  * not from its content, or the switch would trigger the observer again), when one of `parts`
- * changes size, when the web fonts have loaded and when `recheckOn` changes (different links, a
- * longer user name...). Without `ResizeObserver` the row is assumed to fit.
+ * changes size, as each web font loads and when `recheckOn` changes (different links, a longer
+ * user name...). Without `ResizeObserver` the row is assumed to fit.
  *
  * `parts` are children whose width changes on its own while the row keeps its width (the header
  * logo, zero wide until the image loads and different for each theme). Only pass parts whose size
@@ -49,7 +49,9 @@ export function useFitsWithoutOverflow(
                 observer.observe(part.value);
             }
         }
-        void document.fonts?.ready.then(() => check());
+        // Each font on its own: `document.fonts.ready` waits for all of them, and the row would
+        // overflow from the moment its own font replaces a narrower fallback until then
+        document.fonts?.forEach((face) => void face.loaded.then(check, () => undefined));
     });
 
     watch(recheckOn, () => {

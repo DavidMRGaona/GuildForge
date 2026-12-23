@@ -7,6 +7,7 @@ namespace App\Infrastructure\Messaging\Services;
 use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Domain\Messaging\Enums\ConversationKind;
 use App\Domain\Messaging\Enums\ParticipantKind;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -28,32 +29,76 @@ final class ConversationMailSubject
 
     private function label(string $conversationId): string
     {
-        $row = MessagingConversationModel::query()->find($conversationId, ['id', 'kind', 'title', 'context_type']);
-        // A context conversation is named by its kind of thing (core#905): its title is told per reader
-        if ($row?->kind === ConversationKind::Context) {
-            return app(ConversationContexts::class)->label((string) $row->context_type) ?? (string) __('messaging.notices.subject_type');
+        return $this->labels([$conversationId])[$conversationId];
+    }
+
+    /**
+     * How each conversation is named, by the id asked for; the same few queries however many.
+     *
+     * @param  list<string>  $conversationIds
+     * @return array<string, string>
+     */
+    public function labels(array $conversationIds): array
+    {
+        $rows = MessagingConversationModel::query()->whereKey($conversationIds)->get(['id', 'kind', 'title', 'context_type'])->keyBy('id');
+        $untitled = $rows->filter(static fn (MessagingConversationModel $row): bool => $row->kind !== ConversationKind::Context && trim((string) $row->title) === '');
+        $names = $this->namesIn(array_values(array_map(static fn (MessagingConversationModel $row): string => $row->id, $untitled->all())));
+        $labels = [];
+
+        foreach ($conversationIds as $id) {
+            $row = $rows->get(strtolower($id));
+
+            $labels[$id] = match (true) {
+                // A context conversation is named by its kind of thing (core#905): its title is told per reader
+                $row?->kind === ConversationKind::Context => app(ConversationContexts::class)->label((string) $row->context_type) ?? (string) __('messaging.notices.subject_type'),
+                trim((string) $row?->title) !== '' => (string) $row?->title,
+                isset($names[strtolower($id)]) => (string) __('messaging.notices.subject_with', ['names' => implode(', ', $names[strtolower($id)])]),
+                default => (string) __('messaging.notices.subject_alone'),
+            };
         }
 
-        $title = $row?->title;
-        if (is_string($title) && trim($title) !== '') {
-            return $title;
+        return $labels;
+    }
+
+    /**
+     * The public names of the first people in each conversation, in order.
+     *
+     * @param  list<string>  $conversationIds
+     * @return array<string, non-empty-list<string>>
+     */
+    private function namesIn(array $conversationIds): array
+    {
+        if ($conversationIds === []) {
+            return [];
         }
 
-        $names = UserModel::query()
-            ->whereIn('id', MessagingParticipantModel::query()
-                ->where('conversation_id', $conversationId)
-                ->where('kind', ParticipantKind::Account->value)
-                ->select('user_id'))
+        $conversationsOf = [];
+        $participants = MessagingParticipantModel::query()
+            ->whereIn('conversation_id', $conversationIds)
+            ->where('kind', ParticipantKind::Account->value)
+            ->get(['conversation_id', 'user_id']);
+
+        foreach ($participants as $participant) {
+            $conversationsOf[(string) $participant->user_id][] = (string) $participant->conversation_id;
+        }
+
+        $people = UserModel::query()
+            ->whereKey(array_keys($conversationsOf))
             ->whereNull('anonymized_at')
-            ->whereNotNull('display_name')
+            // PublicName::isMissing(), null included, so a blank one never takes the place of a name
+            ->whereRaw('trim(display_name, ?) <> ?', [PublicName::BLANK_CHARACTERS, ''])
             ->orderBy('display_name')
-            ->limit(self::NAMES)
-            ->pluck('display_name')
-            ->filter(static fn (mixed $name): bool => is_string($name) && trim($name) !== '')
-            ->all();
+            ->get(['id', 'display_name']);
+        $names = [];
 
-        return $names === []
-            ? (string) __('messaging.notices.subject_alone')
-            : (string) __('messaging.notices.subject_with', ['names' => implode(', ', $names)]);
+        foreach ($people as $person) {
+            foreach ($conversationsOf[(string) $person->id] ?? [] as $conversationId) {
+                if (count($names[$conversationId] ?? []) < self::NAMES) {
+                    $names[$conversationId][] = (string) $person->display_name;
+                }
+            }
+        }
+
+        return $names;
     }
 }

@@ -21,12 +21,16 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\EventScheduleChangedNotification;
 use DateTimeInterface;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use ReflectionClass;
 use Tests\TestCase;
 
 /**
@@ -258,26 +262,230 @@ final class EventScheduleNoticesTest extends TestCase
     }
 
     #[Test]
-    public function when_the_participants_cannot_be_read_nobody_hears_and_the_change_waits_for_the_next_notice(): void
+    public function when_the_participants_cannot_be_read_the_notice_is_tried_again_until_they_can(): void
     {
         $ana = UserModel::factory()->create();
         $this->participants = [$ana->id];
         $this->participantsFail = true;
         $event = $this->event();
-        $log = Log::spy();
 
         $event->update(['location' => 'Otro local']);
         $this->runDueJobs();
+        $this->runNextRetry($event);
 
         Notification::assertNothingSent();
-        $log->shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $context === ['event_id' => $event->id]);
+        $this->assertCount(3, $this->pushedJobs());
 
-        // The next notice still says where it was before the unannounced change
         $this->participantsFail = false;
+        $this->runNextRetry($event);
+
+        Notification::assertSentToTimes($ana, EventScheduleChangedNotification::class, 1);
+        Notification::assertSentTo($ana, EventScheduleChangedNotification::class, fn (EventScheduleChangedNotification $notice): bool => $notice->before->location === 'Local de la asociación'
+            && $notice->after->location === 'Otro local');
+        $this->assertNull(EventChangeNoticeModel::query()->findOrFail($event->id)->due_at);
+
+        // Neither the tries already run nor a later one says it again
+        Carbon::setTestNow(now()->addDay());
+        $this->runJobsDueBy();
+        Notification::assertSentToTimes($ana, EventScheduleChangedNotification::class, 1);
+        $this->assertCount(3, $this->pushedJobs());
+    }
+
+    #[Test]
+    public function a_retry_is_queued_for_when_it_is_due_with_its_number(): void
+    {
+        $this->participantsFail = true;
+        $event = $this->event();
+        $event->update(['location' => 'Otro local']);
+        $this->runDueJobs();
+
+        $retry = $this->pushedJobs()[1];
+        $dueAt = now()->addMinutes(EventChangeNoticeRules::RETRY_MINUTES[0]);
+
+        $this->assertSame(1, $retry->retry);
+        $this->assertInstanceOf(DateTimeInterface::class, $retry->delay);
+        $this->assertTrue(Carbon::instance($retry->delay)->equalTo($dueAt));
+        $this->assertTrue(EventChangeNoticeModel::query()->findOrFail($event->id)->due_at?->equalTo($dueAt));
+    }
+
+    #[Test]
+    public function a_change_made_while_a_retry_waits_goes_with_it_in_one_notice(): void
+    {
+        $ana = UserModel::factory()->create();
+        $this->participants = [$ana->id];
+        $this->participantsFail = true;
+        $event = $this->event();
+        $event->update(['location' => 'Otro local']);
+        $this->runDueJobs();
+
+        $this->participantsFail = false;
+        Carbon::setTestNow(now()->addMinutes(EventChangeNoticeRules::RETRY_MINUTES[0] - 1));
         $event->update(['start_date' => '2027-01-09 17:00:00']);
+        // The retry's time comes, but the edit started the wait again
+        Carbon::setTestNow(now()->addMinute());
+        $this->runJobsDueBy();
+        Notification::assertNothingSent();
+
+        $this->runDueJobs();
+
+        Notification::assertSentToTimes($ana, EventScheduleChangedNotification::class, 1);
+        Notification::assertSentTo($ana, EventScheduleChangedNotification::class, fn (EventScheduleChangedNotification $notice): bool => $notice->before->location === 'Local de la asociación'
+            && $notice->after->changesFrom($notice->before) === [EventScheduleField::Start, EventScheduleField::Location]);
+    }
+
+    #[Test]
+    public function a_change_starts_the_count_of_retries_again(): void
+    {
+        $this->participantsFail = true;
+        $event = $this->event();
+        $event->update(['location' => 'Otro local']);
+        $this->runDueJobs();
+        $this->runNextRetry($event);
+
+        $event->update(['location' => 'Un tercer local']);
+        $this->runDueJobs();
+
+        $this->assertSame([0, 1, 2, 0, 1], array_map(static fn (NotifyEventScheduleChangeJob $job): int => $job->retry, $this->pushedJobs()));
+    }
+
+    #[Test]
+    public function a_quiet_save_while_a_retry_waits_never_drops_the_change(): void
+    {
+        $ana = UserModel::factory()->create();
+        $this->participants = [$ana->id];
+        $this->participantsFail = true;
+        $event = $this->event();
+        $event->update(['location' => 'Otro local']);
+        $this->runDueJobs();
+
+        $this->participantsFail = false;
+        app(EventScheduleNoticesInterface::class)->quietly($event->id, fn () => $event->update(['end_date' => '2027-01-09 22:05:00']));
+        $this->runNextRetry($event);
+
+        Notification::assertSentToTimes($ana, EventScheduleChangedNotification::class, 1);
+    }
+
+    #[Test]
+    public function an_event_put_back_as_it_was_while_a_retry_waits_announces_nothing(): void
+    {
+        $this->participants = [UserModel::factory()->create()->id];
+        $this->participantsFail = true;
+        $event = $this->event();
+        $event->update(['location' => 'Otro local']);
+        $this->runDueJobs();
+
+        $this->participantsFail = false;
+        $event->update(['location' => 'Local de la asociación']);
+        $this->runDueJobs();
+
+        Notification::assertNothingSent();
+        $this->assertNull(EventChangeNoticeModel::query()->findOrFail($event->id)->due_at);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function eventsNobodyHearsAbout(): array
+    {
+        return [
+            'ended' => [['end_date' => '2027-01-02 10:12:00'], 'event_ended'],
+            'unpublished' => [['is_published' => false], 'event_unpublished'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $change
+     */
+    #[Test]
+    #[DataProvider('eventsNobodyHearsAbout')]
+    public function a_retry_gives_up_on_an_event_nobody_should_hear_about_any_more(array $change, string $reason): void
+    {
+        $this->participants = [UserModel::factory()->create()->id];
+        $this->participantsFail = true;
+        $event = $this->event();
+        $event->update(['location' => 'Otro local']);
+        $this->runDueJobs();
+        EventModel::query()->whereKey($event->id)->toBase()->update($change);
+        $this->participantsFail = false;
+        $log = Log::spy();
+
+        $this->runNextRetry($event);
+
+        Notification::assertNothingSent();
+        $this->assertCount(2, $this->pushedJobs());
+        $this->assertNull(EventChangeNoticeModel::query()->findOrFail($event->id)->due_at);
+        $log->shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $context === ['event_id' => $event->id, 'reason' => $reason]);
+    }
+
+    #[Test]
+    public function a_retry_of_a_deleted_event_does_nothing(): void
+    {
+        $this->participantsFail = true;
+        $event = $this->event();
+        $event->update(['location' => 'Otro local']);
+        $this->runDueJobs();
+        $event->delete();
+        $this->participantsFail = false;
+
+        Carbon::setTestNow(now()->addMinutes(EventChangeNoticeRules::RETRY_MINUTES[0]));
+        $this->runJobsDueBy();
+
+        Notification::assertNothingSent();
+        $this->assertCount(2, $this->pushedJobs());
+    }
+
+    #[Test]
+    public function a_module_broken_for_good_is_tried_for_about_a_week_and_logged_once_a_day(): void
+    {
+        $ana = UserModel::factory()->create();
+        $this->participants = [$ana->id];
+        $this->participantsFail = true;
+        $event = $this->event(['start_date' => '2027-03-01 18:00:00', 'end_date' => '2027-03-01 22:00:00']);
+        $started = now();
+        $reasons = [];
+        Event::listen(MessageLogged::class, static function (MessageLogged $line) use (&$reasons): void {
+            $reasons[] = (string) ($line->context['reason'] ?? '');
+        });
+        $event->update(['location' => 'Otro local']);
+        $this->runDueJobs();
+
+        for ($retry = 1; $retry <= EventChangeNoticeRules::MAX_RETRIES; $retry++) {
+            $this->assertNotNull(EventChangeNoticeModel::query()->findOrFail($event->id)->due_at, "Retry {$retry} is waiting.");
+            $this->runNextRetry($event);
+        }
+
+        $this->assertNull(EventChangeNoticeModel::query()->findOrFail($event->id)->due_at);
+        $this->assertCount(1 + EventChangeNoticeRules::MAX_RETRIES, $this->pushedJobs());
+        $days = $started->diffInDays(now());
+        $this->assertGreaterThan(6, $days);
+        $this->assertLessThan(8, $days);
+        Notification::assertNothingSent();
+
+        $reasons = array_count_values($reasons);
+        $this->assertSame(1, $reasons['retries_exhausted']);
+        $this->assertGreaterThan(5, $reasons['participants_unreadable']);
+        $this->assertLessThan(9, $reasons['participants_unreadable']);
+
+        // As before, a later change still carries the one nobody heard about
+        $this->participantsFail = false;
+        $event->update(['start_date' => '2027-03-01 17:00:00']);
         $this->runDueJobs();
         Notification::assertSentTo($ana, EventScheduleChangedNotification::class, fn (EventScheduleChangedNotification $notice): bool => $notice->before->location === 'Local de la asociación'
             && $notice->after->changesFrom($notice->before) === [EventScheduleField::Start, EventScheduleField::Location]);
+    }
+
+    /** Queued by the version before the retries, read by this one */
+    #[Test]
+    public function a_job_queued_before_there_were_retries_still_runs(): void
+    {
+        $job = new NotifyEventScheduleChangeJob('01a24f6f-e672-7824-b992-333342ea5d39', '2027-01-02T10:10:00+00:00');
+        $values = $job->__serialize();
+        unset($values['retry']);
+
+        $old = (new ReflectionClass(NotifyEventScheduleChangeJob::class))->newInstanceWithoutConstructor();
+        $old->__unserialize($values);
+
+        $this->assertSame(0, $old->retry);
     }
 
     #[Test]
@@ -351,6 +559,15 @@ final class EventScheduleNoticesTest extends TestCase
     private function runDueJobs(): void
     {
         Carbon::setTestNow(now()->addMinutes(EventChangeNoticeRules::WAIT_MINUTES));
+        $this->runJobsDueBy();
+    }
+
+    /** Moves on to when the event's next try is due and runs it. */
+    private function runNextRetry(EventModel $event): void
+    {
+        $dueAt = EventChangeNoticeModel::query()->findOrFail($event->id)->due_at;
+        $this->assertInstanceOf(Carbon::class, $dueAt);
+        Carbon::setTestNow($dueAt);
         $this->runJobsDueBy();
     }
 

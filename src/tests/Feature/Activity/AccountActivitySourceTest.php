@@ -17,6 +17,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Activity\ActivitySourceContractTests;
 use Tests\Support\Activity\FakesActivityEvents;
 use Tests\TestCase;
@@ -183,10 +184,13 @@ final class AccountActivitySourceTest extends TestCase
         $this->assertNotContains((string) $user->id, $this->listedSubjects());
     }
 
-    public function test_a_public_name_of_only_tabs_and_breaks_is_not_a_name(): void
+    #[TestWith(["\t \n"])]
+    #[TestWith(["\u{00A0}"])]
+    #[TestWith([" \u{2003}\u{3000}"])]
+    public function test_a_public_name_of_only_blanks_of_any_kind_is_not_a_name(string $blank): void
     {
         $user = UserModel::factory()->create();
-        UserModel::query()->whereKey($user->id)->toBase()->update(['display_name' => "\t \n"]);
+        UserModel::query()->whereKey($user->id)->toBase()->update(['display_name' => $blank]);
 
         $this->assertSame([], $this->activitySource()->facts((string) $user->id));
         $this->assertNotContains((string) $user->id, $this->listedSubjects());
@@ -199,7 +203,7 @@ final class AccountActivitySourceTest extends TestCase
         foreach (range(1, 5) as $position) {
             $user = UserModel::factory()->create();
             if ($position % 2 === 1) {
-                UserModel::query()->whereKey($user->id)->toBase()->update(['display_name' => " \t\n"]);
+                UserModel::query()->whereKey($user->id)->toBase()->update(['display_name' => " \t\n\u{00A0}"]);
             } else {
                 $counted[] = (string) $user->id;
             }

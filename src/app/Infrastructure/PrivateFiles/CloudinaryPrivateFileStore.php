@@ -39,6 +39,12 @@ use Throwable;
  * Images (core#1025) are `raw` too: Cloudinary opens the transformed versions of a private `image` to anybody
  * by default, and a raw file has none. Only a copy without metadata is sent (PrivateImageCleaner).
  *
+ * What is checked is what is sent, always from a temporary copy named without extension (core#1146):
+ * Cloudinary's client sends the local file's name, and for a raw file Cloudinary adds its extension to the
+ * id, or refuses the file (`.bin`, as Livewire names its uploads). Its library also logs on its own the local
+ * path it cannot open and what Cloudinary answers, so the copy's random name is all it can write.
+ * PrivateUploadCopies sees that the copy never outlives the upload (core#1148).
+ *
  * The client is built on first use, like the media catalog's: without valid settings only these calls fail.
  */
 final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
@@ -65,6 +71,7 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
         private readonly HttpFactory $http,
         private readonly PrivateFileKindDetector $detector,
         private readonly PrivateImageCleaner $images,
+        private readonly PrivateUploadCopies $copies = new PrivateUploadCopies,
     ) {}
 
     public function store(string $localPath, string $folder, array $accepted, int $maxBytes): StoredPrivateFileDTO
@@ -80,38 +87,36 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
         $this->assertNotImpersonating();
         $this->prefix(); // refused before the file is read
         $path = $this->newPath($folder);
-        $bytes = is_file($localPath) && is_readable($localPath) ? filesize($localPath) : false;
-
-        if ($bytes === false || $bytes === 0) {
-            throw new PrivateFileRefusedException(PrivateFileRefusal::Unreadable);
-        }
-
-        if ($bytes > $maxBytes) {
-            throw new PrivateFileRefusedException(PrivateFileRefusal::TooLarge, maxBytes: $maxBytes);
-        }
-
-        $kind = $this->detector->detect($localPath, $accepted);
-
-        if (! $kind instanceof PrivateFileKind) {
-            throw new PrivateFileRefusedException(PrivateFileRefusal::KindNotAccepted, accepted: $accepted);
-        }
-
-        if (! $kind->isImage()) {
-            return $this->upload($localPath, $path, $kind, $bytes);
-        }
-
-        $clean = $this->images->clean($localPath, $kind, $maxBytes);
-        $copy = $this->temporaryCopy($clean);
+        $this->checkedSize($localPath, $maxBytes); // refused before it is copied
+        $copy = $this->copies->create($localPath) ?? throw $this->unavailable('the temporary copy could not be written');
 
         try {
-            return $this->upload($copy, $path, $kind, strlen($clean));
+            $bytes = $this->checkedSize($copy, $maxBytes);
+            $kind = $this->detector->detect($copy, $accepted);
+
+            if (! $kind instanceof PrivateFileKind) {
+                throw new PrivateFileRefusedException(PrivateFileRefusal::KindNotAccepted, accepted: $accepted);
+            }
+
+            if ($kind->isImage()) {
+                $clean = $this->images->clean($copy, $kind, $maxBytes);
+                $bytes = strlen($clean);
+
+                if (@file_put_contents($copy, $clean) !== $bytes) {
+                    throw $this->unavailable('the clean copy could not be written');
+                }
+            }
+
+            return $this->upload($copy, $path, $kind, $bytes);
         } finally {
-            @unlink($copy);
+            $this->copies->delete($copy);
         }
     }
 
     /**
      * Sends the file as a private raw resource under the site's prefix.
+     *
+     * @param  string  $localPath  the store's own copy: its name reaches Cloudinary, so it has no extension
      */
     private function upload(string $localPath, string $path, PrivateFileKind $kind, int $bytes): StoredPrivateFileDTO
     {
@@ -219,24 +224,22 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
     }
 
     /**
-     * The cleaned image in a file of its own, readable by the site alone and named at random, for the client
-     * to send as it sends any other file. The caller deletes it.
+     * The size of a local file that can be read and is within the maximum.
      */
-    private function temporaryCopy(string $contents): string
+    private function checkedSize(string $localPath, int $maxBytes): int
     {
-        $path = @tempnam(sys_get_temp_dir(), 'private-image-');
+        clearstatcache(true, $localPath);
+        $bytes = is_file($localPath) && is_readable($localPath) ? filesize($localPath) : false;
 
-        if ($path === false) {
-            throw $this->unavailable('the clean copy could not be written');
+        if ($bytes === false || $bytes === 0) {
+            throw new PrivateFileRefusedException(PrivateFileRefusal::Unreadable);
         }
 
-        if (@file_put_contents($path, $contents) !== strlen($contents)) {
-            @unlink($path);
-
-            throw $this->unavailable('the clean copy could not be written');
+        if ($bytes > $maxBytes) {
+            throw new PrivateFileRefusedException(PrivateFileRefusal::TooLarge, maxBytes: $maxBytes);
         }
 
-        return $path;
+        return $bytes;
     }
 
     /**

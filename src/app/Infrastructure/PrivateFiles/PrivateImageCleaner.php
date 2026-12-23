@@ -9,15 +9,16 @@ use App\Domain\PrivateFiles\PrivateFileKind;
 use App\Domain\PrivateFiles\PrivateFileRefusal;
 use App\Domain\PrivateFiles\PrivateFileRules;
 use App\Infrastructure\Images\ImageMetadataStripper;
+use App\Infrastructure\Images\ImageStructure;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * An image as the private file store keeps it (core#1025): upright and without EXIF (GPS included), IPTC,
- * XMP, comments or thumbnails, through the same cleaning as every other upload (core#962). Unlike public
- * uploads, which are stored as they came when they cannot be cleaned, it fails closed: an image is refused
- * unless its whole structure is understood (PrivateImageStructure) before cleaning it and, once clean,
- * nothing but the picture and its colour profile is left.
+ * XMP, comments or thumbnails, through the same cleaning as every other upload (core#962). It is stricter
+ * than public uploads, which are encoded again when something in them is not understood (core#1096): here an
+ * image is refused unless its whole structure is understood (ImageStructure) before cleaning it and, once
+ * clean, nothing but the picture and its colour profile is left.
  *
  * It is not resized, so the small print of a receipt stays readable. Only a still photo stored turned is
  * decoded; that takes some 30 bytes of memory per pixel, hence PrivateFileRules::MAX_TURNED_PIXELS, checked
@@ -27,7 +28,7 @@ final readonly class PrivateImageCleaner
 {
     public function __construct(
         private ImageMetadataStripper $metadata = new ImageMetadataStripper,
-        private PrivateImageStructure $structure = new PrivateImageStructure,
+        private ImageStructure $structure = new ImageStructure,
     ) {}
 
     /**
@@ -44,7 +45,7 @@ final readonly class PrivateImageCleaner
             throw new PrivateFileRefusedException(PrivateFileRefusal::Unreadable);
         }
 
-        $size = $this->structure->sizeOf($contents, $kind);
+        $size = $this->structure->sizeOf($contents, $kind->mimeType());
 
         if ($size === null) {
             throw $this->unreadable('it is damaged or something in it is not understood', $contents, $kind);
@@ -55,12 +56,12 @@ final readonly class PrivateImageCleaner
         }
 
         try {
-            $clean = $this->structure->withShortAdobeSegments($this->metadata->clean($contents), $kind);
+            $clean = $this->structure->withShortAdobeSegments($this->metadata->clean($contents), $kind->mimeType());
         } catch (Throwable $e) {
             throw $this->unreadable('it could not be cleaned', $contents, $kind, $e);
         }
 
-        $cleanSize = $this->structure->sizeOfPicture($clean, $kind);
+        $cleanSize = $this->structure->sizeOfPicture($clean, $kind->mimeType());
 
         if ($cleanSize !== $size && $cleanSize !== array_reverse($size)) {
             throw $this->unreadable('something but the picture was left after cleaning it', $contents, $kind);

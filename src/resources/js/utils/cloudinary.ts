@@ -55,7 +55,7 @@ interface CloudinaryTransformations {
 const ANIMATED_AVATAR_SUFFIX = '-animated';
 
 /**
- * Whether a stored avatar path is marked as animated: "users/<id>/<uuid>-animated.gif".
+ * Whether a stored avatar path is marked as animated: "avatars/<Y>/<m>/<uuid>-animated.gif".
  *
  * Static avatars are delivered with plain `f_auto`; animated ones also need `fl_animated`,
  * because `f_auto` alone serves a still JPEG XL to browsers that accept it. The flag is never

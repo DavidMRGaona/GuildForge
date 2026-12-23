@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class AvatarMediaSource extends EloquentColumnMediaSource
 {
-    /** Folders of the profile pictures: the panel uploads to avatars/, the profile page to users/ */
+    /** Folders of the profile pictures: avatars/, and users/ for those of the profile page before core#1176 */
     public const array FOLDERS = ['avatars/', 'users/'];
 
     public function type(): string

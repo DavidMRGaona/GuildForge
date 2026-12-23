@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Actions;
 
 use App\Application\Profiles\Services\UserProfileServiceInterface;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Filament\Actions\Action;
@@ -42,7 +43,7 @@ final class ResetPublicProfileAction
             ->modalHeading(static function () use ($recordResolver): string {
                 $user = $recordResolver();
 
-                return __('filament.users.actions.resetPublicProfile.heading', ['name' => $user->display_name ?: $user->name]);
+                return __('filament.users.actions.resetPublicProfile.heading', ['name' => PublicName::orAccountName($user->display_name, $user->name)]);
             })
             ->modalDescription(__('filament.users.actions.resetPublicProfile.description'))
             ->modalIcon('heroicon-o-arrow-uturn-left')

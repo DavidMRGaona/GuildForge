@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\SiteNotifications\Repositories;
 
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Domain\SiteNotifications\ValueObjects\SiteNotice;
 use App\Domain\SiteNotifications\ValueObjects\StoredSiteNotice;
 use App\Domain\ValueObjects\UserId;
@@ -16,11 +17,13 @@ interface SiteNotificationRepositoryInterface
 {
     /**
      * Store the notice. With a group key, an unread row of the person with the same key takes it
-     * instead: one more notice, its actor counted, and the newest notice's texts and link.
+     * instead: one more notice, its actor counted, and the newest notice's texts and link. The
+     * people it names, the actor included, are added to the row's (core#1152).
      *
-     * @return string The id of the row that holds it (a push message names it, core#803).
+     * @return string|null The id of the row that holds it (a push message names it, core#803); null
+     *                     when nothing is stored because an account it names is anonymized by now.
      */
-    public function deliver(UserId $userId, SiteNotice $notice): string;
+    public function deliver(UserId $userId, SiteNotice $notice): ?string;
 
     /** The person's row, unless it is hidden; null when it is not theirs. */
     public function findVisible(UserId $userId, string $id): ?StoredSiteNotice;
@@ -82,9 +85,17 @@ interface SiteNotificationRepositoryInterface
     public function markReadForSubject(string $category, string $type, string $id): int;
 
     /**
-     * Delete every row, whoever it belongs to, that counts the account among its actors.
+     * Delete every row, whoever it belongs to, that counts the account among its actors or names
+     * it (core#1152).
      */
     public function deleteForActor(string $actorId): void;
+
+    /**
+     * Delete every row, whoever it belongs to, that names any of these people (core#1152).
+     *
+     * @param  list<PersonReference>  $people
+     */
+    public function deleteNaming(array $people): void;
 
     /**
      * Delete rows read before $readBefore, and unread rows whose latest notice is older than

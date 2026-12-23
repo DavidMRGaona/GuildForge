@@ -169,8 +169,23 @@ final class AccountDeletionServiceTest extends TestCase
     public function test_a_listener_that_fails_neither_stops_the_mail_nor_says_it_failed(): void
     {
         Notification::fake();
-        $log = Log::spy();
         Event::listen(UserDeactivated::class, static fn (): never => throw new RuntimeException('listener down'));
+        $user = UserModel::factory()->create();
+
+        $requested = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);
+
+        $this->assertFalse($requested->mailFailed);
+        $this->assertSoftDeleted($user);
+        Notification::assertSentToTimes($user, AccountDeletionRequestedNotification::class, 1);
+    }
+
+    public function test_what_fails_after_the_commit_neither_stops_the_mail_nor_says_it_failed(): void
+    {
+        Notification::fake();
+        $log = Log::spy();
+        UserModel::deleted(static function (): void {
+            DB::afterCommit(static fn (): never => throw new RuntimeException('follow-up down'));
+        });
         $user = UserModel::factory()->create();
 
         $requested = $this->service()->request((string) $user->id, AccountDeletionReason::OwnRequest);

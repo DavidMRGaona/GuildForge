@@ -6,11 +6,13 @@ namespace App\Infrastructure\Persistence\Eloquent\Repositories;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationRepositoryInterface;
 use App\Domain\SiteNotifications\ValueObjects\SiteNotice;
 use App\Domain\SiteNotifications\ValueObjects\StoredSiteNotice;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\SiteNotificationModel;
+use App\Infrastructure\PersonalData\NamedPeople;
 use Carbon\CarbonInterface;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -26,14 +28,24 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
     /** When each person last looked (core#800): the `sort_key` of the newest notice they had then. */
     private const string SEEN_TABLE = 'user_site_notification_seen';
 
+    /** Who each row names (core#1152), its actors included. */
+    private const string PEOPLE_TABLE = 'site_notification_people';
+
     public function __construct(
         private TimezoneServiceInterface $timezone,
         private ImpersonationContextInterface $impersonation,
     ) {}
 
-    public function deliver(UserId $userId, SiteNotice $notice): string
+    public function deliver(UserId $userId, SiteNotice $notice): ?string
     {
-        return DB::transaction(function () use ($userId, $notice): string {
+        return DB::transaction(function () use ($userId, $notice): ?string {
+            $people = $notice->actorId === null ? $notice->namedPeople : [PersonReference::account($notice->actorId), ...$notice->namedPeople];
+
+            // Queued before the account was erased: stored now, its name would come back
+            if (NamedPeople::anyErased($people)) {
+                return null;
+            }
+
             $group = $notice->groupKey === null ? null : SiteNotificationModel::query()
                 ->where('user_id', $userId->value())
                 ->where('group_key', $notice->groupKey)
@@ -46,7 +58,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
                 ->first();
 
             if (! $group instanceof SiteNotificationModel) {
-                return SiteNotificationModel::query()->create([
+                $id = SiteNotificationModel::query()->create([
                     ...$this->texts($notice, $notice->title),
                     'user_id' => $userId->value(),
                     'group_key' => $notice->groupKey,
@@ -56,6 +68,9 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
                     'sort_key' => $this->sortKey(),
                     'is_private' => $notice->private,
                 ])->id;
+                NamedPeople::keep(self::PEOPLE_TABLE, 'site_notification_id', $id, $people);
+
+                return $id;
             }
 
             $actors = $this->withActor($group->actor_ids ?? [], $notice->actorId);
@@ -70,6 +85,7 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
                 'notified_at' => now(),
                 'sort_key' => $this->sortKey(),
             ])->save();
+            NamedPeople::keep(self::PEOPLE_TABLE, 'site_notification_id', $group->id, $people);
 
             return $group->id;
         });
@@ -256,7 +272,21 @@ final readonly class EloquentSiteNotificationRepository implements SiteNotificat
 
     public function deleteForActor(string $actorId): void
     {
+        // The list of a big group is trimmed; its references are not (rows from before core#1152 have none)
+        $this->deleteNaming([PersonReference::account($actorId)]);
         SiteNotificationModel::query()->whereJsonContains('actor_ids', $actorId)->delete();
+    }
+
+    public function deleteNaming(array $people): void
+    {
+        foreach (NamedPeople::chunks($people) as $references) {
+            SiteNotificationModel::query()
+                ->whereIn('id', static fn ($query) => $query
+                    ->select('site_notification_id')
+                    ->from(self::PEOPLE_TABLE)
+                    ->whereIn('reference', $references))
+                ->delete();
+        }
     }
 
     public function prune(DateTimeInterface $readBefore, DateTimeInterface $unreadBefore): int

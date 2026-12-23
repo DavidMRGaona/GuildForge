@@ -12,7 +12,7 @@ return [
     // Command messages
     'commands' => [
         'list' => [
-            'title' => 'Installed Modules',
+            'title' => 'Installed modules',
             'empty' => 'No modules installed.',
             'columns' => [
                 'name' => 'Name',
@@ -60,6 +60,7 @@ return [
         'circular_dependency' => 'Circular dependency detected: :cycle.',
         'invalid_manifest' => 'Invalid module.json for module :name: :error.',
         'cannot_uninstall_with_dependents' => 'Cannot uninstall module :name because it is required by: :dependents.',
+        'uninstalled_notes_unreadable' => 'the data it would leave behind cannot be noted down. Check that the database migrations are up to date and try again. Nothing was deleted.',
         'installation_failed' => 'Failed to install module: :error.',
         'invalid_zip' => 'The file is not a valid ZIP.',
         'zip_too_large' => 'The ZIP file exceeds the limit of :limit MB.',
@@ -70,6 +71,8 @@ return [
         'forbidden_module_name' => 'The name :name is reserved and cannot be used.',
         'module_not_installed' => 'Module :name is not installed. Use the install option instead.',
         'update_failed' => 'Failed to update module: :error.',
+        'migration_violation' => 'Module :name contains forbidden operations in the migration :file: :violations',
+        'seeder_violation' => 'Module :name contains forbidden operations in its seeder :file: :violations',
     ],
 
     // Module compatibility with this host (core, PHP, Laravel, Filament, extensions)
@@ -109,7 +112,7 @@ return [
     // Filament admin interface
     'filament' => [
         'page' => [
-            'title' => 'Module Management',
+            'title' => 'Module management',
             'description' => 'Manage system modules: discover, install, enable/disable, and configure modules.',
             'navigation_label' => 'Modules',
             'navigation_group' => 'Administration',
@@ -149,14 +152,14 @@ return [
         'install_form' => [
             'title' => 'Install or update module',
             'description' => 'Upload a ZIP file containing the module to install or update.',
-            'file_label' => 'ZIP File',
+            'file_label' => 'ZIP file',
             'file_help' => 'Maximum :size MB. Must contain a valid module.json file.',
             'submit' => 'Install / update',
             'cancel' => 'Cancel',
             'maintenance_required' => 'Enable maintenance mode to install or update modules',
         ],
         'settings_page' => [
-            'title' => ':name Settings',
+            'title' => ':name settings',
             'back' => 'Back to modules',
             'no_settings' => 'This module has no configuration options.',
             'module_disabled' => 'This module is disabled: enable it to configure it.',
@@ -178,6 +181,7 @@ return [
             'migrations_run' => ':count migration(s) executed.',
             'migrations_run_first_install' => 'Migrations have been executed.',
             'data_deleted' => 'Module data has been deleted.',
+            'data_may_remain' => 'No table was deleted, so data of an earlier version may remain. The site will go on naming it when somebody\'s data is exported or erased. The help of this page explains how to solve it.',
             'incompatible' => 'Cannot enable :name: :reasons',
             'incompatible_package' => 'The package :name :version is not compatible: :reasons',
         ],
@@ -188,6 +192,7 @@ return [
             'uninstall_cancel' => 'Cancel',
             'delete_data_label' => 'Also delete module data',
             'delete_data_help' => 'If checked, the tables and data created by the module will be deleted. If unchecked, the data will be preserved in case you want to reinstall the module in the future.',
+            'personal_data_warning' => 'This module may keep personal data. If you keep it, it will be left out of personal data exports and erasures until you install and enable the module again.',
         ],
         'empty' => [
             'title' => 'No modules',

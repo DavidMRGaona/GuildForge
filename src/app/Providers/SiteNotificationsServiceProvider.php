@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Application\SiteNews\Services\SiteNewsReaderInterface;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
+use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationPreferenceServiceInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationPreferenceRepositoryInterface;
@@ -17,6 +18,7 @@ use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentSiteNotificatio
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentSiteNotificationRepository;
 use App\Infrastructure\SiteNews\EloquentSiteNewsReader;
 use App\Infrastructure\SiteNews\SiteNewsObserver;
+use App\Infrastructure\SiteNotifications\NoticesNamingPeople;
 use App\Infrastructure\SiteNotifications\SiteNotificationChannel;
 use App\Infrastructure\SiteNotifications\SiteNotificationPreferenceService;
 use App\Infrastructure\SiteNotifications\SiteNotificationService;
@@ -37,6 +39,7 @@ final class SiteNotificationsServiceProvider extends ServiceProvider
         $this->app->bind(SiteNotificationPreferenceRepositoryInterface::class, EloquentSiteNotificationPreferenceRepository::class);
         $this->app->bind(SiteNotificationServiceInterface::class, SiteNotificationService::class);
         $this->app->bind(SiteNotificationPreferenceServiceInterface::class, SiteNotificationPreferenceService::class);
+        $this->app->bind(NoticesNamingPeopleInterface::class, NoticesNamingPeople::class);
         $this->app->scoped(SiteNotificationChannel::class);
         $this->app->bind(SiteNewsReaderInterface::class, EloquentSiteNewsReader::class);
     }

@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -37,6 +38,30 @@ final class SeoMetadataFactoryTest extends TestCase
         Storage::fake('images');
         $this->visit('https://example.com/eventos/club?utm_source=whatsapp');
         $this->branding(logoPath: null);
+    }
+
+    #[DataProvider('openGraphLocales')]
+    public function test_the_open_graph_locale_follows_the_sites_language(string $locale, string $expected): void
+    {
+        app()->setLocale($locale);
+
+        $this->assertSame($expected, $this->factory()->forSite()->locale);
+        $this->assertSame($expected, $this->factory()->forHome()->locale);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function openGraphLocales(): array
+    {
+        return [
+            'Spanish' => ['es', 'es_ES'],
+            'Spanish with a region' => ['es_AR', 'es_ES'],
+            'English' => ['en', 'en_US'],
+            'British English' => ['en_GB', 'en_GB'],
+            'British English written with a hyphen' => ['en-gb', 'en_GB'],
+            'a language with no texts, shown in Spanish' => ['fr', 'es_ES'],
+        ];
     }
 
     private function visit(string $url): void
@@ -153,7 +178,7 @@ final class SeoMetadataFactoryTest extends TestCase
             featuredImage: 'articles/cronica.jpg',
             isPublished: true,
             publishedAt: new DateTimeImmutable('2026-02-01T09:00:00Z'),
-            author: new AuthorResponseDTO('u1', 'Ana López', 'Ana', null),
+            author: new AuthorResponseDTO('u1', 'Ana', null),
             createdAt: null,
             updatedAt: new DateTimeImmutable('2026-02-03T09:00:00Z'),
         ));

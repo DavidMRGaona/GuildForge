@@ -319,7 +319,7 @@ function onDone(mode: TwoFactorMode): void {
                                 type="password"
                                 required
                                 autocomplete="current-password"
-                                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60"
+                                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60"
                             />
                             <p
                                 v-if="passwordForm.errors.current_password"
@@ -342,7 +342,7 @@ function onDone(mode: TwoFactorMode): void {
                                 type="password"
                                 required
                                 autocomplete="new-password"
-                                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60"
+                                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60"
                             />
                             <p v-if="passwordForm.errors.password" class="mt-1 text-sm text-error">
                                 {{ passwordForm.errors.password }}
@@ -362,7 +362,7 @@ function onDone(mode: TwoFactorMode): void {
                                 type="password"
                                 required
                                 autocomplete="new-password"
-                                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60"
+                                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60"
                             />
                         </div>
 

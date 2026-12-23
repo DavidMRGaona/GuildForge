@@ -27,6 +27,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -120,12 +121,27 @@ final class PrivateMessagesTest extends TestCase
         $this->assertSame(0, MessagingConversationModel::query()->count());
     }
 
-    public function test_whoever_writes_needs_a_public_name(): void
+    #[TestWith(['  '])]
+    #[TestWith(["\u{00A0}"])]
+    public function test_whoever_writes_needs_a_public_name(string $blank): void
     {
         $ana = $this->person('Ana');
-        $ana->forceFill(['display_name' => '  '])->save();
+        $luis = $this->person('Luis');
+        $id = $this->messages->start($luis, null, [$this->handle($ana)], 'Hola');
+        $ana->forceFill(['display_name' => $blank])->save();
 
-        $this->assertRefused(ConversationRefusedException::NO_PUBLIC_NAME, fn () => $this->messages->start($ana, null, [$this->handle($this->person('Luis'))], 'Hola'));
+        $this->assertRefused(ConversationRefusedException::NO_PUBLIC_NAME, fn () => $this->messages->start($ana, null, [$this->handle($luis)], 'Hola'));
+        $this->assertRefused(ConversationRefusedException::NO_PUBLIC_NAME, fn () => $this->messages->post($ana, $id, 'Hola'));
+        $this->assertSame(__('messaging.people.unnamed'), $this->reader->thread($luis, $id)->others[0]->name);
+    }
+
+    public function test_nobody_starts_a_conversation_with_somebody_named_with_no_break_spaces(): void
+    {
+        $ana = $this->person('Ana');
+        $blank = $this->person('Luis');
+        $blank->forceFill(['display_name' => "\u{00A0}"])->save();
+
+        $this->assertRefused(ConversationRefusedException::UNAVAILABLE_PEOPLE, fn () => $this->messages->start($ana, null, [$this->handle($blank)], 'Hola'));
     }
 
     public function test_a_conversation_has_from_two_to_ten_people(): void

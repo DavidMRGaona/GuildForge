@@ -141,7 +141,7 @@ REDIS_HOST=redis-prod
 
 ### Production entrypoint
 
-The `docker/prod/entrypoint.sh` script runs when the container starts. It runs as root, but every `artisan` command goes through its `artisan()` function, which runs it as `www-data` with `su-exec`: the app runs as `www-data` and must be able to rewrite what the boot writes (compiled views, the config cache, logs). The image build fails if the script calls `php artisan` any other way.
+The `docker/prod/entrypoint.sh` script runs when the container starts. It runs as root, but every `artisan` command goes through its `artisan()` function, which runs it as `www-data` with `su-exec`: the app runs as `www-data` and must be able to rewrite what the boot writes (compiled views, the config cache, logs). It also runs it with `-d error_log=`, so PHP's own errors during the start go to the container output: a fatal error there would otherwise only be in a file inside a container that stops. The image build fails if the script calls `artisan` any other way.
 
 1. Creates required directories (storage, bootstrap/cache, modules, public/build/modules)
 2. Sets permissions (775 and owner `www-data` for storage, bootstrap/cache, modules, public/build), which also repairs files a boot run as root left in the volumes
@@ -160,7 +160,7 @@ The `docker/prod/entrypoint.sh` script runs when the container starts. It runs a
 
 ### Supervisord
 
-Manages five processes inside the production container:
+Manages six processes inside the production container:
 
 | Process | Command | Configuration |
 |---------|---------|---------------|
@@ -168,6 +168,7 @@ Manages five processes inside the production container:
 | php-fpm | `php-fpm` | Auto-start, auto-restart |
 | queue-worker | `php /var/www/html/artisan queue:work --sleep=3 --tries=3 --max-time=3600` | 1 process, www-data user, stop timeout 3600s, no `--force` (pauses under `artisan down`) |
 | scheduler | `php /var/www/html/artisan schedule:work` | www-data user (runs `CheckModuleUpdatesJob` daily at 04:00 and module tasks) |
+| logrotate | `logrotate /etc/logrotate.guildforge.conf`, every hour | root; rotates the error logs once a day. See [Technical logs](#technical-logs-and-how-long-they-are-kept) |
 | reverb | `php /var/www/html/artisan reverb:start --host=127.0.0.1 --port=8080` | www-data user, auto-restart; starts only when real time is on (`SUPERVISOR_REVERB_AUTOSTART`, set by the entrypoint), otherwise `STOPPED`. See [Real time](./realtime.md) |
 
 `supervisorctl` talks to supervisord through `/run/supervisord.sock`:
@@ -180,6 +181,22 @@ docker exec <container> supervisorctl start 'queue-worker:*' scheduler
 ```
 
 At startup supervisord logs `CRIT Server 'unix_http_server' running without any HTTP authentication checking`. This is expected, not a failure: the socket is owned by root with mode `0700`, so only root inside the container can use it.
+
+### Technical logs and how long they are kept
+
+No access log is kept: nginx and PHP-FPM have theirs turned off, so the container records nothing about each visit.
+
+| Log | Where | What it holds | Kept |
+|-----|-------|---------------|------|
+| Application | `storage/logs/laravel-<date>.log` | Warnings and errors of the application. With `BOT_LOG_BLOCKED` on, also the address of each blocked bot | 14 days (`LOG_DAILY_DAYS`) |
+| Web server errors | `/var/log/nginx/error.log` | Requests that failed (level `error` and above), with the address of whoever connected and the request line | 14 days, rotated daily |
+| PHP errors | `/var/log/php_errors.log` | Errors PHP reports itself in PHP-FPM, the queue worker, the scheduler and the real-time server | 14 days, rotated daily |
+| Process supervisor | `/var/log/supervisord.log` | Processes starting and stopping, no addresses | Rotated by size |
+| Container output | stdout and stderr | Start-up messages, PHP errors of the start-up, process events, names of scheduled tasks and queued jobs, what a command prints when it fails, PHP-FPM notices, and no access lines | Its retention does not depend on the software |
+
+"14 days" is today's file and the 13 before it. An error log that passes 10 MB rotates at the next hourly run instead of waiting for the day to end, so during a storm of errors fewer than 14 days are kept. The files under `/var/log` live inside the container, so replacing it removes them sooner. `docker/prod/logrotate.conf` holds the rotation, which supervisord asks for every hour, the first time a minute after it starts.
+
+If `LOG_CHANNELS` also sends the application log elsewhere (`elasticsearch`, `stderr`), its retention there does not depend on the software. Neither does that of whatever sits in front of the container and keeps logs of its own.
 
 ---
 
@@ -310,7 +327,7 @@ To add a target, add its secret and a line to `WEBHOOKS` in `deploy.yml`; it is 
 | `APP_KEY` | Encryption key (generate with `php artisan key:generate`) | `base64:...` |
 | `APP_DEBUG` | Debug mode (always `false` in production) | `false` |
 | `APP_URL` | Public application URL | `https://guildforge.example.com` |
-| `APP_LOCALE` | Default language | `es` |
+| `APP_LOCALE` | Language of the site: `es` or `en`, and the browser shows any other in Spanish. A region (`en_GB`) keeps its date formats in the browser, but the server has no texts of its own for it, so set `APP_FALLBACK_LOCALE` to its language (`en`) too | `es` |
 | `DB_CONNECTION` | Database driver | `pgsql` |
 | `DB_HOST` | PostgreSQL host | `db-prod` |
 | `DB_PORT` | PostgreSQL port | `5432` |
@@ -427,7 +444,7 @@ Cloudinary handles image storage, transformation, and delivery.
 | `IMAGE_OPTIMIZATION_MAX_HEIGHT` | `2048` |
 | `IMAGE_OPTIMIZATION_QUALITY` | `85` |
 
-Uploaded JPEG, PNG and WebP images are stored without EXIF (GPS position included), IPTC, XMP and comments, whatever these settings say (core#962). Images stored by an earlier version keep theirs until `php artisan media:strip-metadata` cleans them: run it once without `--apply` to see how many there are, back up the Cloudinary folder of the site, then run it with `--apply`, which asks for confirmation naming the cloud and the prefix (`--folder=` and `--limit=` split the work; it resumes where it stopped). Details in [Media sources → Image metadata](./modules/media-sources.md#image-metadata).
+Uploaded JPEG, PNG and WebP images are stored without EXIF (GPS position included), IPTC, XMP and comments, whatever these settings say (core#962). An image that cannot be cleaned, or with more than 64 megapixels (25 if it is not a JPEG, or without the `imagick` extension), is refused with a message on its field instead of being stored (core#1096). Images stored by an earlier version keep theirs until `php artisan media:strip-metadata` cleans them: run it once without `--apply` to see how many there are, back up the Cloudinary folder of the site, then run it with `--apply`, which asks for confirmation naming the cloud and the prefix (`--folder=` and `--limit=` split the work; it resumes where it stopped). A version with core#1096 checks more than earlier ones did, so run it again after updating to it: files already checked are read once more, and those it cannot clean are counted as failed and left as they are. Details in [Media sources → Image metadata](./modules/media-sources.md#image-metadata).
 
 Modules that keep private files (minutes, accounts, photos of receipts) store them in the same account as private `raw` resources, images included and always without their metadata (core#1025), and read them on the server through the download API with an address signed for a few minutes (core#1015, [Private files](./modules/private-files.md)). Cloudinary's «Allow delivery of PDF and ZIP files» setting (*Settings → Security*, off on free accounts) does not affect that download, so it can stay off. If a download fails, the log says `[PrivateFiles] The store refused to hand over a private file.` with the HTTP status and Cloudinary's reason. Setting a turned photo upright takes some 30 bytes of memory per pixel, outside PHP's `memory_limit` with Imagick: about 700 MB at 24 megapixels, and the store refuses turned photos over 25.
 
@@ -670,6 +687,39 @@ The command checks every user with an avatar and renames only the animated ones.
 - Run it once per site, never two at a time. It is isolated by default: a second run started while one is going stops at once with an error. A copy is only removed when the user does not point at it, so even overlapping runs never delete an avatar.
 - It downloads every avatar that is not marked yet (one Admin API call and one download each), `--dry-run` included and on every run, since static avatars are never marked. On a site with many avatars, mind the Admin API rate limit of the image service plan.
 - It exits with an error when an avatar cannot be read or copied (those users keep their avatar as it was) or when an old file cannot be deleted (the user already has the copy; the old file is listed and left unused).
+
+### Profile pictures without the account id (core#1176)
+
+The address of a picture uploaded from the profile page used to contain the id of the account (`users/<id>/<file>`), and it reached whoever saw the picture. New ones are stored under `avatars/<Y>/<m>/` with a random name. The existing ones keep working until they are moved. Once after deploying, on each site:
+
+```bash
+php artisan users:move-profile-pictures --dry-run   # lists "<user id>: <old path>", reads and changes nothing
+php artisan users:move-profile-pictures
+```
+
+For each picture it stores a copy under a new address, reads the copy back, points the account at it and then lets the queue delete the old file. **The queue worker must be running before you start.** The command also queues each deletion for an hour later beforehand, so a run killed half way leaves no file behind. That job keeps the file if an account has it. A picture that does not arrive whole counts as not read, and stays as it is. The copy is stored like any upload, so one of more than 50 KB may be compressed again. Deactivated accounts and bots are included, and an account whose picture changes meanwhile keeps the new one. It can be run again: pictures already moved are not looked at.
+
+- **Never run it on a copy of the site** (staging, a developer's machine) that shares the image service account and prefix with the real one: it would delete the pictures of the real site, whose accounts still point at them.
+- Run it once per site, never two at a time. It is isolated by default: a second run started while one is going stops at once with an error. If the process is killed, that lock can last up to an hour, and until then the command says it is already running.
+- Every picture is downloaded, uploaded and downloaded again: two Admin API requests each. On a site with many, mind the rate limit of the image service plan. If it stops half way, run it again.
+- It exits with an error when a picture cannot be read or copied, or when the queue does not take a deletion: that account keeps the one it had. Run it again for those. It also does when an account was moved but its old file may still be published, and names the account.
+- Anonymized accounts are not moved. If any still names a picture under `users/`, the command says how many: those files may still be published.
+- A page already open that shows the old address loses the picture until it is loaded again.
+
+**Check it at the end.** The queue deletes the old files and tries again for some hours if the image service fails (what it gives up on shows in the panel's «Errores» and among the failed jobs). Once it is idle, and at least an hour after the command ended, look at the folder `<prefix>/users` in the image service: it must be empty. A file left there is one the queue gave up on, or belongs to an anonymized account. Nothing else looks for it and it is still published, so delete it by hand after checking that no account names it.
+
+### Texts in the requests of event proposals (core#1198)
+
+Erasing an account now empties what the person wrote in the module requests of their event proposals. Accounts anonymized or deleted before that keep those texts until this runs, once per site:
+
+```bash
+php artisan proposals:forget-request-texts --dry-run   # counts only, e.g. "Would empty: 3"
+php artisan proposals:forget-request-texts
+```
+
+- It **refuses to change anything**, `--dry-run` included, while any of those requests holds a value it cannot tell from a text: it lists the request and its fields and exits with an error. That happens when the module is not running, when it offers no fields for now (venue-bookings without an active space, tournaments without game profiles), or when a field or an option is gone. Emptying those values would lose the space or the places asked for, and it cannot be undone. Enable the module, or give it back what its fields need, and run it again.
+- Only for a module, a field or an option that is gone for good: `--retired=<request key>` (repeatable) accepts losing them in the requests with that key.
+- It covers event proposals whose proposer is anonymized or no longer exists, and never those of an active or deactivated account. A second run changes nothing.
 
 ### Production PHP configuration
 

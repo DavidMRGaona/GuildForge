@@ -26,22 +26,39 @@ final readonly class ConversationReaders
      */
     public function readAs(string $userId, string $conversationId): ?MessagingParticipantModel
     {
+        return array_first($this->readAsIn($userId, [$conversationId]));
+    }
+
+    /**
+     * readAs() for many conversations at once, with one query; those the person does not read are
+     * left out.
+     *
+     * @param  list<string>  $conversationIds
+     * @return array<string, MessagingParticipantModel> by conversation id, in lower case
+     */
+    public function readAsIn(string $userId, array $conversationIds): array
+    {
         $userId = strtolower($userId);
         $rows = MessagingParticipantModel::query()
-            ->where('conversation_id', $conversationId)
+            ->whereIn('conversation_id', $conversationIds)
             ->where(static fn ($query) => $query
                 ->where(static fn ($account) => $account->where('kind', ParticipantKind::Account->value)->where('user_id', $userId))
                 ->orWhere('kind', ParticipantKind::Party->value))
             ->orderBy('joined_at')
             ->get();
 
-        $own = $rows->first(static fn (MessagingParticipantModel $row): bool => $row->kind === ParticipantKind::Account);
-        if ($own instanceof MessagingParticipantModel) {
-            return $own;
+        $readAs = [];
+        foreach ($rows->groupBy('conversation_id') as $conversationId => $participants) {
+            $row = $participants->first(static fn (MessagingParticipantModel $row): bool => $row->kind === ParticipantKind::Account)
+                ?? $participants->first(fn (MessagingParticipantModel $row): bool => $row->kind === ParticipantKind::Party
+                    && $this->parties->isMember($userId, (string) $row->party_type, (string) $row->party_id));
+
+            if ($row instanceof MessagingParticipantModel) {
+                $readAs[(string) $conversationId] = $row;
+            }
         }
 
-        return $rows->first(fn (MessagingParticipantModel $row): bool => $row->kind === ParticipantKind::Party
-            && $this->parties->isMember($userId, (string) $row->party_type, (string) $row->party_id));
+        return $readAs;
     }
 
     /**

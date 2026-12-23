@@ -53,6 +53,8 @@ final class CoreMailCategoriesTest extends TestCase
             'Ana tiene roles en pausa: Tesorería',
             (new InactiveRolesManagerNotification('Ana', 'Tesorería', 'id', ['treasury']))->mailDigestLine(new \stdClass)->text,
         );
+        // Whom it is about, so erasing them deletes the line (core#1152)
+        $this->assertSame('id', (new InactiveRolesManagerNotification('Ana', 'Tesorería', 'id', ['treasury']))->mailDigestLine(new \stdClass)->actorId);
     }
 
     /**

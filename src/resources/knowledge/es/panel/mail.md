@@ -50,6 +50,8 @@ Un correo sale como **Fallido** cuando el servicio de correo no lo acepta o no r
 
 Un correo pasa a **Rebotado** o a **Queja** cuando Resend o Amazon SES avisan a la web de que no se pudo entregar o de que alguien lo marcó como no deseado. Hace falta tener configurados esos avisos en el proveedor (con Resend, como se explica abajo). Con SMTP de otro proveedor, el correo se queda como **Enviado**. Los rebotados cuentan para los límites, porque el proveedor los cobra igual, y bajan la tasa de entrega.
 
+La tabla guarda cada correo durante el tiempo elegido en **Sistema → Configuración → Privacidad**, 90 días si nadie lo cambia. Si se borran los datos de una persona, sus correos siguen contando, pero salen sin destinatario ni asunto.
+
 ### Activar los avisos de Resend
 
 1. En **Correo electrónico**, abre la pestaña **Resend**. Sale si es el driver elegido o el que usa el servidor. Debajo de **Clave de firma de los avisos** está la dirección que tienes que dar a Resend.

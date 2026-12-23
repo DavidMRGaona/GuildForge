@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace App\Filament\Pages\Settings;
 
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
+use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Enums\RetentionUnit;
 use App\Domain\Privacy\Exceptions\InvalidRetentionSettingException;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Domain\Privacy\ValueObjects\RetentionSetting;
+use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
+use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -33,13 +36,14 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 
 /**
  * «Privacidad» (core#1056): the retention periods of the privacy policy, read by modules and the
  * core through RetentionPolicyInterface. Admin only (`privacy.manage` is in
  * AdminOnlyPermissionRule::CORE_KEYS), since switching a period off keeps personal data without a
- * limit. Switching one off asks for a box ticked (checked again on the server) and leaves a
+ * limit. Switching one off, or shortening one so that data kept today is erased, asks for a box ticked (checked again on the server) and leaves a
  * warning on the page while it stays off; every change is listed below the form.
  *
  * Only the save action saves (no public method the browser could call with the box skipped), and
@@ -59,6 +63,12 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     use InteractsWithTable;
 
     public const string PERMISSION = 'privacy.manage';
+
+    private const string DISABLE = 'disable';
+
+    private const string SHORTEN = 'shorten';
+
+    private const string BOTH = 'both';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
 
@@ -144,7 +154,11 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                 TextColumn::make('period')
                     ->label(__('filament.privacy_settings.history.period'))
                     ->formatStateUsing(static fn (string $state): string => self::label($state))
-                    ->description(static fn (PrivacyRetentionChangeModel $record): string => self::change($record))
+                    // When and who, where they have no column of their own (core#1238)
+                    ->description(static fn (PrivacyRetentionChangeModel $record): HtmlString => new HtmlString(e(self::change($record)).NarrowTable::until('xl', [
+                        app(TimezoneServiceInterface::class)->format($record->created_at, 'd/m/Y H:i'),
+                        __('filament.privacy_settings.history.actor') => self::actorName($record) ?? '—',
+                    ])->toHtml()))
                     ->wrap(),
                 TextColumn::make('created_at')
                     ->label(__('filament.privacy_settings.history.created_at'))
@@ -154,8 +168,10 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ->visibleFrom('xl'),
                 TextColumn::make('actor_name')
                     ->label(__('filament.privacy_settings.history.actor'))
-                    ->state(static fn (PrivacyRetentionChangeModel $record): ?string => $record->actor?->display_name ?: $record->actor?->name)
+                    ->state(self::actorName(...))
                     ->placeholder('—')
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::NAME])
                     ->visibleFrom('xl'),
             ])
             ->recordActions([RowDetailsAction::makeIconButton()])
@@ -168,20 +184,19 @@ final class PrivacySettings extends Page implements HasForms, HasTable
         return Action::make('save')
             ->label(__('common.save'))
             ->hidden(fn (): bool => $this->unreadable)
-            // Only a period being switched off asks first; otherwise it saves at once
-            ->modalHidden(fn (): bool => $this->periodsBeingSwitchedOff() === [])
-            ->modalHeading(__('filament.privacy_settings.disable.heading'))
-            ->modalDescription(fn (): string => __('filament.privacy_settings.disable.description', [
-                'periods' => $this->labels($this->periodsBeingSwitchedOff()),
-            ]))
+            // Only what cannot be undone asks first; otherwise it saves at once
+            ->modalHidden(fn (): bool => $this->risk() === null)
+            ->modalHeading(fn (): string => __('filament.privacy_settings.risk.'.($this->risk() ?? self::SHORTEN).'.heading'))
+            ->modalDescription(fn (): string => $this->riskDescription())
             ->modalIcon('heroicon-o-exclamation-triangle')
             ->modalIconColor('danger')
-            ->modalSubmitActionLabel(__('filament.privacy_settings.disable.submit'))
+            ->modalSubmitActionLabel(fn (): string => __('filament.privacy_settings.risk.'.($this->risk() ?? self::SHORTEN).'.submit'))
             // Red in the dialog only: the page's own button keeps its colour
             ->modalSubmitAction(static fn (Action $action): Action => $action->color('danger'))
-            ->schema(fn (): array => $this->periodsBeingSwitchedOff() === [] ? [] : [
+            ->schema(fn (): array => $this->risk() === null ? [] : [
+                ...$this->formerMembersWarning(),
                 Checkbox::make('confirmation')
-                    ->label(__('filament.privacy_settings.disable.confirmation'))
+                    ->label(__('filament.privacy_settings.risk.'.$this->risk().'.confirmation'))
                     ->accepted()
                     ->required(),
             ])
@@ -195,7 +210,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
      * Never a public method: Livewire would let the browser call it with `true` and skip the box.
      * The permission is checked again here, and the acceptance again by the service.
      */
-    private function persist(bool $disablingAccepted): void
+    private function persist(bool $riskAccepted): void
     {
         abort_unless(self::canAccess(), 403);
 
@@ -207,7 +222,13 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             return;
         }
 
-        [$settings, $expected] = $this->changesFrom($this->form->getState());
+        // The changes the dialog told, never the form's own state; the form only validates what was typed
+        $this->form->validate();
+        $settings = $this->changes();
+        $expected = [];
+        foreach (array_keys($settings) as $period) {
+            $expected[$period] = $this->loadedSetting($period);
+        }
 
         if ($settings === []) {
             Notification::make()
@@ -219,7 +240,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
         }
 
         try {
-            $service->save($settings, (string) Auth::id(), $disablingAccepted, $expected);
+            $service->save($settings, (string) Auth::id(), $riskAccepted, $expected);
         } catch (InvalidRetentionSettingException $exception) {
             $period = self::label($exception->period->value ?? '');
             $notification = Notification::make();
@@ -324,38 +345,30 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     }
 
     /**
-     * Only the periods the person changed from what the page loaded, with what it loaded of each:
-     * a period nobody touched is never sent, so it is never switched back on or overwritten.
+     * The periods the person changed from what the page loaded, with their new value. The one answer to
+     * what the form asks for: the dialog tells it and saving sends it, so nothing is ever saved that the
+     * dialog did not say. A period nobody touched is not in it, so it is never switched back on or
+     * overwritten; one whose value cannot be saved is not either (its error is told first).
      *
-     * @param  array<string, mixed>  $state
-     * @return array{array<string, RetentionSetting>, array<string, RetentionSetting>}
+     * @return array<string, RetentionSetting>
      */
-    private function changesFrom(array $state): array
+    private function changes(): array
     {
-        $settings = [];
-        $expected = [];
+        $changes = [];
         foreach (RetentionPeriodKey::cases() as $key) {
-            $loaded = $this->loaded[$key->value] ?? null;
-            if ($loaded === null) {
+            if (! isset($this->loaded[$key->value])) {
                 continue;
             }
 
-            $enabled = $key->canBeDisabled()
-                ? ($state[$key->value.'_enabled'] ?? $loaded['enabled']) !== false
-                : true;
-            $amount = $state[$key->value.'_amount'] ?? null;
-            // A disabled field is not sent: its amount waits, unchanged, for the period to come back
-            $amount = is_numeric($amount) ? (int) $amount : $loaded['amount'];
+            $loaded = $this->loadedSetting($key->value);
+            $entered = $this->enteredSetting($key);
 
-            if ($enabled === $loaded['enabled'] && (! $enabled || $amount === $loaded['amount'])) {
-                continue;
+            if ($entered instanceof RetentionSetting && $entered->effectiveAmount() !== $loaded->effectiveAmount()) {
+                $changes[$key->value] = $entered;
             }
-
-            $settings[$key->value] = new RetentionSetting($amount, $enabled);
-            $expected[$key->value] = new RetentionSetting($loaded['amount'], $loaded['enabled']);
         }
 
-        return [$settings, $expected];
+        return $changes;
     }
 
     /**
@@ -365,16 +378,138 @@ final class PrivacySettings extends Page implements HasForms, HasTable
      */
     private function periodsBeingSwitchedOff(): array
     {
-        $periods = [];
-        foreach (RetentionPeriodKey::cases() as $key) {
-            if ($key->canBeDisabled()
-                && ! in_array($key->value, $this->disabledPeriods, true)
-                && ($this->data[$key->value.'_enabled'] ?? true) === false) {
-                $periods[] = $key->value;
+        return array_keys(array_filter($this->changes(), static fn (RetentionSetting $new): bool => ! $new->enabled));
+    }
+
+    /**
+     * The periods the form now shortens so that data kept today is lost, switched back on included.
+     *
+     * @return array<string, RetentionSetting> the new value of each
+     */
+    private function periodsBeingShortened(): array
+    {
+        return array_filter(
+            $this->changes(),
+            fn (RetentionSetting $new, string $value): bool => RetentionPeriodKey::from($value)->shorteningErases() && $new->isShorterThan($this->loadedSetting($value)),
+            ARRAY_FILTER_USE_BOTH,
+        );
+    }
+
+    /** What the page read of a period when it loaded it */
+    private function loadedSetting(string $period): RetentionSetting
+    {
+        return new RetentionSetting($this->loaded[$period]['amount'], $this->loaded[$period]['enabled']);
+    }
+
+    /** What the form holds of a period; null when it could not be saved */
+    private function enteredSetting(RetentionPeriodKey $key): ?RetentionSetting
+    {
+        // While off its amount waits, unchanged, for the period to come back
+        if (! $this->isEnteredOn($key)) {
+            return new RetentionSetting($this->loaded[$key->value]['amount'], false);
+        }
+
+        $amount = filter_var($this->data[$key->value.'_amount'] ?? null, FILTER_VALIDATE_INT);
+
+        return is_int($amount) && $key->allows($amount) ? new RetentionSetting($amount, true) : null;
+    }
+
+    /**
+     * The switch, read from what the browser holds and never from the form's own state, which gives a
+     * missing switch as off: a page opened before the version that brought it does not have it
+     * (core#1236), and then nobody touched that period.
+     */
+    private function isEnteredOn(RetentionPeriodKey $key): bool
+    {
+        if (! $key->canBeDisabled()) {
+            return true;
+        }
+
+        $switch = $this->data[$key->value.'_enabled'] ?? null;
+
+        return is_bool($switch) ? $switch : $this->loaded[$key->value]['enabled'];
+    }
+
+    /**
+     * What saving the form would do that cannot be undone. Null also while a value cannot be saved: its
+     * error is told first, and nobody accepts anything for a save that will be refused.
+     *
+     * @return self::DISABLE|self::SHORTEN|self::BOTH|null
+     */
+    private function risk(): ?string
+    {
+        foreach (array_keys($this->loaded) as $value) {
+            if (! $this->enteredSetting(RetentionPeriodKey::from($value)) instanceof RetentionSetting) {
+                return null;
             }
         }
 
-        return $periods;
+        $disables = $this->periodsBeingSwitchedOff() !== [];
+        $shortens = $this->periodsBeingShortened() !== [];
+
+        return match (true) {
+            $disables && $shortens => self::BOTH,
+            $disables => self::DISABLE,
+            $shortens => self::SHORTEN,
+            default => null,
+        };
+    }
+
+    private function riskDescription(): string
+    {
+        $sentences = [];
+
+        if ($this->periodsBeingSwitchedOff() !== []) {
+            $sentences[] = __('filament.privacy_settings.risk.disable.description', ['periods' => $this->labels($this->periodsBeingSwitchedOff())]);
+        }
+
+        $shortened = [];
+        foreach ($this->periodsBeingShortened() as $value => $new) {
+            $unit = RetentionPeriodKey::from($value)->unit();
+            $shortened[] = __('filament.privacy_settings.risk.shorten.change', [
+                'period' => self::label($value),
+                'previous' => $this->loaded[$value]['enabled'] ? self::amount($unit, $this->loaded[$value]['amount']) : __('filament.privacy_settings.risk.shorten.no_limit'),
+                'new' => self::amount($unit, $new->amount),
+            ]);
+        }
+
+        if ($shortened !== []) {
+            $sentences[] = __('filament.privacy_settings.risk.shorten.description', ['changes' => implode(', ', $shortened)]);
+        }
+
+        return implode(' ', $sentences);
+    }
+
+    /**
+     * What only the former members' period needs to say (core#1236): it keeps the names of people who
+     * left, which the association must be able to justify, and an older members module does not
+     * understand it; switched back on, it empties at once whatever was waiting.
+     *
+     * @return list<Component>
+     */
+    private function formerMembersWarning(): array
+    {
+        $period = RetentionPeriodKey::FormerMembers;
+
+        if (in_array($period->value, $this->periodsBeingSwitchedOff(), true)) {
+            return [
+                Callout::make(__('filament.privacy_settings.risk.former_members.off.heading'))
+                    ->description(__('filament.privacy_settings.risk.former_members.off.description'))
+                    ->warning(),
+            ];
+        }
+
+        $new = $this->periodsBeingShortened()[$period->value] ?? null;
+
+        if ($new instanceof RetentionSetting && ! $this->loaded[$period->value]['enabled']) {
+            return [
+                Callout::make(__('filament.privacy_settings.risk.former_members.back_on.heading'))
+                    ->description(__('filament.privacy_settings.risk.former_members.back_on.description', ['amount' => self::amount($period->unit(), $new->amount)]))
+                    ->danger(),
+            ];
+        }
+
+        return [];
     }
 
     private function notifyUnreadable(): void
@@ -399,6 +534,11 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     private function labels(array $periods): string
     {
         return implode(', ', array_map(static fn (string $period): string => '"'.self::label($period).'"', $periods));
+    }
+
+    private static function actorName(PrivacyRetentionChangeModel $record): ?string
+    {
+        return $record->actor === null ? null : PublicName::orAccountName($record->actor->display_name, $record->actor->name);
     }
 
     private static function change(PrivacyRetentionChangeModel $record): string

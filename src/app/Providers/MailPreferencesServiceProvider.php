@@ -10,6 +10,7 @@ use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\Mail\Services\MailDigestServiceInterface;
 use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
+use App\Application\Mail\Services\MailSubjectLinkMuteInterface;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\Mail\Services\MailUnsubscribeLinksInterface;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
@@ -29,6 +30,7 @@ use App\Infrastructure\Mail\Preferences\MailCategoryRegistry;
 use App\Infrastructure\Mail\Preferences\MailDeliveryCheck;
 use App\Infrastructure\Mail\Preferences\MailPauseService;
 use App\Infrastructure\Mail\Preferences\MailPreferenceService;
+use App\Infrastructure\Mail\Preferences\MailSubjectLinkMute;
 use App\Infrastructure\Mail\Preferences\MailSubjectMuteService;
 use App\Infrastructure\Mail\Preferences\Rules\CategoryPreferenceRule;
 use App\Infrastructure\Mail\Preferences\Rules\MutedSubjectRule;
@@ -70,6 +72,7 @@ final class MailPreferencesServiceProvider extends ServiceProvider
         // Things muted from a mail footer (core#334)
         $this->app->bind(MailSubjectMuteRepositoryInterface::class, EloquentMailSubjectMuteRepository::class);
         $this->app->bind(MailSubjectMuteServiceInterface::class, MailSubjectMuteService::class);
+        $this->app->bind(MailSubjectLinkMuteInterface::class, MailSubjectLinkMute::class);
         $this->app->tag([CategoryPreferenceRule::class, PausedMailRule::class, MutedSubjectRule::class], MailDeliveryRuleInterface::TAG);
         $this->app->bind(MailDeliveryCheck::class, fn (Application $app): MailDeliveryCheck => new MailDeliveryCheck(
             $app->tagged(MailDeliveryRuleInterface::TAG),

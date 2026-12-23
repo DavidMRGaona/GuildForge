@@ -13,6 +13,7 @@ use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Domain\Messaging\Enums\ReportResolution;
 use App\Domain\Messaging\MessagingRules;
 use App\Domain\Messaging\ValueObjects\ParticipantRef;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
@@ -56,7 +57,7 @@ final readonly class MessageModeration implements MessageModerationInterface
             $accounts[] = $report->message_author_id;
         }
         $names = UserModel::query()->withTrashed()->whereKey(array_values(array_unique($accounts)))->get(['id', 'display_name', 'anonymized_at'])
-            ->mapWithKeys(static fn (UserModel $user): array => [strtolower((string) $user->id) => $user->anonymized_at === null && trim((string) $user->display_name) !== '' ? (string) $user->display_name : (string) __('messaging.people.erased')])
+            ->mapWithKeys(static fn (UserModel $user): array => [strtolower((string) $user->id) => $user->anonymized_at === null && ! PublicName::isMissing($user->display_name) ? (string) $user->display_name : (string) __('messaging.people.erased')])
             ->all();
 
         $signedAs = null;

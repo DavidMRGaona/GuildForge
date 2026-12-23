@@ -87,15 +87,7 @@ trait PrivateFileFixtures
      */
     protected function jpegClaimingFixture(int $width, int $height, int $orientation = 1): string
     {
-        $jpeg = MetadataImageFixtures::jpeg(orientation: $orientation);
-        // Start of frame: marker (2), length (2), precision (1), then height and width
-        $frame = strpos($jpeg, "\xFF\xC0");
-
-        if ($frame === false) {
-            throw new RuntimeException('The fixture has no baseline frame.');
-        }
-
-        return $this->fixture(substr_replace($jpeg, pack('nn', $height, $width), $frame + 5, 4));
+        return $this->fixture(MetadataImageFixtures::jpegClaiming($width, $height, $orientation));
     }
 
     /**

@@ -10,8 +10,11 @@ use App\Domain\Mail\Enums\EmailStatus;
 use App\Filament\Pages\Settings\MailStatisticsPage;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Tables\Filters\SelectFilter;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\App;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 final class MailStatisticsPageTest extends TestCase
@@ -79,6 +82,28 @@ final class MailStatisticsPageTest extends TestCase
 
         Livewire::test(MailStatisticsPage::class)
             ->assertSee('Connection timeout');
+    }
+
+    #[TestWith([EmailStatus::Sent, 'Enviado', 'Sent'])]
+    #[TestWith([EmailStatus::Failed, 'Fallido', 'Failed'])]
+    #[TestWith([EmailStatus::Bounced, 'Rebotado', 'Bounced'])]
+    #[TestWith([EmailStatus::Complained, 'Queja', 'Complaint'])]
+    public function test_the_status_column_uses_the_names_of_the_filter(EmailStatus $status, string $spanish, string $english): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $mail = EmailLogModel::factory()->create(['status' => $status]);
+
+        foreach (['es' => $spanish, 'en' => $english] as $locale => $name) {
+            App::setLocale($locale);
+
+            $list = Livewire::test(MailStatisticsPage::class)->assertTableColumnFormattedStateSet('status', $name, $mail);
+
+            $page = $list->instance();
+            $this->assertInstanceOf(MailStatisticsPage::class, $page);
+            $filter = $page->getTable()->getFilter('status');
+            $this->assertInstanceOf(SelectFilter::class, $filter);
+            $this->assertSame($name, $filter->getOptions()[$status->value]);
+        }
     }
 
     public function test_mail_statistics_page_shows_delivery_rate_with_zero_emails(): void

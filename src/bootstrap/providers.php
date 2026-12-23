@@ -6,6 +6,7 @@ use App\Infrastructure\Mail\Providers\DynamicMailServiceProvider;
 use App\Providers\AccountDeletionServiceProvider;
 use App\Providers\ActivityServiceProvider;
 use App\Providers\AnalyticsServiceProvider;
+use App\Providers\AnnouncedContentServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\AuthorizationServiceProvider;
 use App\Providers\BotsServiceProvider;
@@ -38,6 +39,7 @@ return [
     AccountDeletionServiceProvider::class,
     ActivityServiceProvider::class,
     AnalyticsServiceProvider::class,
+    AnnouncedContentServiceProvider::class,
     AppServiceProvider::class,
     AuthorizationServiceProvider::class,
     BotsServiceProvider::class,

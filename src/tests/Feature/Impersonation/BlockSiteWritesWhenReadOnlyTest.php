@@ -56,6 +56,15 @@ final class BlockSiteWritesWhenReadOnlyTest extends TestCase
         $this->assertSame(0, $this->reached);
     }
 
+    public function test_the_notice_names_an_account_whose_public_name_is_blank_by_its_account_name(): void
+    {
+        $this->member->forceFill(['name' => 'Cuenta de Ana', 'display_name' => "\u{00A0}"])->save();
+        $this->startImpersonating(ImpersonationMode::ReadOnly);
+
+        $this->postJson('/_test/readonly/submit')
+            ->assertJsonPath('message', 'Estás viendo el sitio como Cuenta de Ana: no se guardan cambios.');
+    }
+
     public function test_a_json_submission_is_refused_with_the_code_and_the_header(): void
     {
         $this->startImpersonating(ImpersonationMode::ReadOnly);

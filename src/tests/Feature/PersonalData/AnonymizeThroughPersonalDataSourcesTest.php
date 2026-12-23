@@ -14,6 +14,7 @@ use App\Filament\Resources\UserResource\Pages\EditUser;
 use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UninstalledModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Filament\Actions\Testing\TestAction;
@@ -134,6 +135,29 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         $this->assertNotNull($user->refresh()->anonymized_at);
     }
 
+    public function test_the_panel_tells_uninstalled_modules_apart_before_and_names_them_after(): void
+    {
+        ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'installed_at' => now()]);
+        UninstalledModuleModel::query()->create(['name' => 'game-tables', 'display_name' => 'Mesas de juego', 'uninstalled_at' => now()]);
+        $user = $this->deactivatedAccountInThePanel();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->mountAction('anonymize')
+            ->assertMountedActionModalSee([
+                __('filament.users.actions.anonymizeModal.inactiveModules', ['modules' => 'surveys']),
+                __('filament.users.actions.anonymizeModal.uninstalledModules', ['modules' => 'Mesas de juego']),
+                'Vuelve a instalarlos',
+            ])
+            ->callMountedAction()
+            ->assertNotified(Notification::make()
+                ->title(__('filament.users.actions.anonymized'))
+                ->body(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => 'Mesas de juego, surveys']))
+                ->warning()
+                ->persistent());
+
+        $this->assertNotNull($user->refresh()->anonymized_at);
+    }
+
     public function test_the_users_table_warns_before_too_also_when_the_person_has_content(): void
     {
         ModuleModel::factory()->disabled()->create(['name' => 'surveys', 'installed_at' => now()]);
@@ -149,7 +173,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
     public function test_the_dialog_says_when_the_modules_cannot_be_read(): void
     {
         $modules = Mockery::mock(InactiveModulesInterface::class);
-        $modules->shouldReceive('names')->andThrow(new RuntimeException('unreadable'));
+        $modules->shouldReceive('read')->andThrow(new RuntimeException('unreadable'));
         $this->app->instance(InactiveModulesInterface::class, $modules);
         $user = $this->deactivatedAccountInThePanel();
 
@@ -190,6 +214,33 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
                 ->persistent());
 
         $this->assertNotNull($user->refresh()->anonymized_at);
+    }
+
+    /** core#1236: nobody else will ever tell them that it is still there */
+    public function test_the_panel_says_what_is_kept_without_an_end_and_why(): void
+    {
+        $this->moduleSource(static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedIndefinitely('La asociación conserva el nombre de quienes han sido socios.'));
+        $user = $this->deactivatedAccountInThePanel();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize')
+            ->assertNotified(Notification::make()
+                ->title('Usuario anonimizado')
+                ->body('Se conservan datos sin fecha de fin en "Datos de prueba". Motivo: La asociación conserva el nombre de quienes han sido socios.')
+                ->warning()
+                ->persistent());
+
+        $this->assertNotNull($user->refresh()->anonymized_at);
+    }
+
+    public function test_what_is_kept_until_a_day_is_told_as_before(): void
+    {
+        $this->moduleSource(static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(now()->addYears(6), 'Ley'));
+        $user = $this->deactivatedAccountInThePanel();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize')
+            ->assertNotified(Notification::make()->title('Usuario anonimizado')->success());
     }
 
     private function deactivatedAccountInThePanel(): UserModel

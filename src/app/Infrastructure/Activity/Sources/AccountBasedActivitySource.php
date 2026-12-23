@@ -13,6 +13,7 @@ use App\Application\Profiles\DTOs\PublicProfileDTO;
 use App\Application\Profiles\Services\ProfileAccessRule;
 use App\Domain\Activity\ActivityRole;
 use App\Domain\Profiles\ProfileVisibility;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\Profiles\Services\PublicProfileService;
@@ -71,8 +72,8 @@ abstract class AccountBasedActivitySource implements ActivitySourceInterface
 
         return UserModel::query()
             ->whereNull('anonymized_at')
-            ->whereNotNull('display_name')
-            ->whereRaw("trim(display_name) <> ''")
+            // PublicName::isMissing(), null included: exact in the query, so the pages of the history stay full
+            ->whereRaw('trim(display_name, ?) <> ?', [PublicName::BLANK_CHARACTERS, ''])
             ->whereIn('users.id', $this->narrowProfiles($visibleProfiles))
             ->orderBy('users.id');
     }
@@ -111,7 +112,7 @@ abstract class AccountBasedActivitySource implements ActivitySourceInterface
         }
 
         // One more than asked tells whether there is another page, without a cursor to an empty one
-        $users = $this->scan($after, $limit + 1);
+        $users = $this->next($after, $limit + 1);
         $hasMore = $users->count() > $limit;
         $page = $users->take($limit)->values();
         $facts = $this->factsOf($page);
@@ -185,54 +186,23 @@ abstract class AccountBasedActivitySource implements ActivitySourceInterface
      */
     private function ofIds(array $ids): Collection
     {
-        return $this->counted()->whereKey($ids)->get()->filter($this->hasPublicName(...))->values();
+        return $this->counted()->whereKey($ids)->get();
     }
 
     /**
-     * The next accounts that count after an id, in order. The query only narrows: whether a public
-     * name is blank is decided in PHP, as PublicProfileDTO does (SQL's trim() leaves tabs and breaks),
-     * so it reads on until it has what was asked or there is nothing more.
+     * The next accounts that count after an id, in order.
      *
      * @return Collection<int, UserModel>
      */
-    private function scan(?string $after, int $want): Collection
+    private function next(?string $after, int $limit): Collection
     {
-        /** @var Collection<int, UserModel> $kept */
-        $kept = new Collection;
-        $last = $after;
+        $query = $this->counted();
 
-        while ($kept->count() < $want) {
-            $query = $this->counted();
-
-            if ($last !== null) {
-                $query->where($query->qualifyColumn('id'), '>', $last);
-            }
-
-            $batch = $query->limit($want)->get();
-
-            foreach ($batch as $user) {
-                $last = strtolower((string) $user->id);
-
-                if ($this->hasPublicName($user)) {
-                    $kept->push($user);
-                }
-
-                if ($kept->count() === $want) {
-                    break;
-                }
-            }
-
-            if ($batch->count() < $want) {
-                break;
-            }
+        if ($after !== null) {
+            $query->where($query->qualifyColumn('id'), '>', $after);
         }
 
-        return $kept;
-    }
-
-    private function hasPublicName(UserModel $user): bool
-    {
-        return trim((string) $user->display_name) !== '';
+        return $query->limit($limit)->get();
     }
 
     /**

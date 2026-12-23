@@ -496,7 +496,7 @@ Located in `src/resources/js/composables/`.
 - **Parameters**: --
 - **Returns**: `{ formatPublishedDate, getExcerpt, getAuthorDisplayName }`
 - **Dependencies**: `vue-i18n`, `stripHtml`
-- **Purpose**: Localized publication date formatting, excerpt generation (prioritizes article `excerpt`, fallback to clean content), author name resolution (prioritizes `displayName`)
+- **Purpose**: Localized publication date formatting, excerpt generation (prioritizes article `excerpt`, fallback to clean content), the name that signs it, already resolved by the server
 
 ### useGallery
 
@@ -686,7 +686,7 @@ Re-exports `models.ts` and `inertia.d.ts`. Also defines:
 | `Tag` | `id`, `name`, `slug`, `color`, `parentId` |
 | `DownloadLink` | `label`, `url`, `description` |
 | `Event` | `id`, `title`, `slug`, `description`, `startDate`, `endDate`, `location`, `imagePublicId`, `memberPrice`, `nonMemberPrice`, `isPublished`, `createdAt`, `updatedAt`, `downloadLinks: DownloadLink[]`, `tags: Tag[]` |
-| `Article` | `id`, `title`, `slug`, `content`, `excerpt`, `featuredImagePublicId`, `isPublished`, `publishedAt`, `author: User`, `createdAt`, `updatedAt`, `tags: Tag[]` |
+| `Article` | `id`, `title`, `slug`, `content`, `excerpt`, `featuredImagePublicId`, `isPublished`, `publishedAt`, `author: ArticleAuthor` (`displayName`, `avatarPublicId`), `createdAt`, `updatedAt`, `tags: Tag[]` |
 | `Gallery` | `id`, `title`, `slug`, `description`, `coverImagePublicId`, `isPublished`, `photos?: Photo[]`, `photoCount?: number`, `createdAt`, `updatedAt`, `tags: Tag[]` |
 | `Photo` | `id`, `imagePublicId`, `caption`, `sortOrder` |
 | `HeroSlide` | `id`, `title`, `subtitle`, `buttonText`, `buttonUrl`, `imagePublicId` |

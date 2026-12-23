@@ -7,9 +7,11 @@ namespace App\Filament\Forms\RichEditor;
 use App\Application\Content\Services\EditorImageUrlsInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Content\ValueObjects\EditorImageFolder;
+use App\Domain\Media\Exceptions\UploadedImageRefusedException;
 use App\Domain\Media\UploadedImageFormats;
 use Filament\Forms\Components\RichEditor;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
@@ -38,7 +40,14 @@ final class EditorImages
             ->fileAttachmentsVisibility('public')
             ->fileAttachmentsAcceptedFileTypes(self::ACCEPTED_TYPES)
             ->fileAttachmentsMaxSize(self::MAX_SIZE)
-            ->saveUploadedFileAttachmentUsing(static fn (TemporaryUploadedFile $file): ?string => self::store($file, $folder))
+            ->saveUploadedFileAttachmentUsing(static function (RichEditor $component, TemporaryUploadedFile $file) use ($folder): ?string {
+                try {
+                    return self::store($file, $folder);
+                } catch (UploadedImageRefusedException $refusal) {
+                    // Told on the editor's field (core#1096)
+                    throw ValidationException::withMessages([(string) $component->getStatePath() => $refusal->userMessage()]);
+                }
+            })
             // Built locally: the default asks Cloudinary's Admin API whether each image exists every time
             // the form loads. Null for an image still on the local disk keeps the URL saved in the HTML.
             ->getFileAttachmentUrlUsing(static fn (mixed $file): ?string => is_string($file)

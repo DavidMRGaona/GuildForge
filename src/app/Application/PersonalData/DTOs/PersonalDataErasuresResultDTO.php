@@ -20,7 +20,7 @@ final readonly class PersonalDataErasuresResultDTO
     /**
      * @param  list<PersonalDataSourceErasureDTO>  $erasures
      * @param  list<string>  $failedSources  source keys, or classes when no key could be read; `modules` when the installed modules could not be read
-     * @param  list<string>  $inactiveModules  installed modules not running now, whose data was left out
+     * @param  list<string>  $inactiveModules  modules not running now or uninstalled leaving their data, whose data was left out
      * @param  list<string>  $undeclaredModules  running modules that did not say what they keep
      */
     private function __construct(
@@ -33,7 +33,7 @@ final readonly class PersonalDataErasuresResultDTO
 
     /**
      * @param  list<PersonalDataSourceErasureDTO>  $erasures
-     * @param  list<string>  $inactiveModules  installed modules not running now: their data is not in the answer
+     * @param  list<string>  $inactiveModules  modules not running now or uninstalled leaving their data: their data is not in the answer
      * @param  list<string>  $undeclaredModules  running modules that did not say what they keep
      */
     public static function read(array $erasures, array $inactiveModules = [], array $undeclaredModules = []): self
@@ -50,7 +50,8 @@ final readonly class PersonalDataErasuresResultDTO
     }
 
     /**
-     * What the law makes the site keep, with until when and why.
+     * What the site keeps, with why and until when; `$erasure->retainedUntil` is null for what is kept
+     * without an end (core#1236).
      *
      * @return list<PersonalDataSourceErasureDTO>
      */
@@ -59,6 +60,19 @@ final readonly class PersonalDataErasuresResultDTO
         return array_values(array_filter(
             $this->erasures,
             static fn (PersonalDataSourceErasureDTO $source): bool => $source->erasure->outcome === PersonalDataErasureOutcome::RetainedByLaw,
+        ));
+    }
+
+    /**
+     * Of what the site keeps, what has no day to be erased (core#1236).
+     *
+     * @return list<PersonalDataSourceErasureDTO>
+     */
+    public function retainedIndefinitely(): array
+    {
+        return array_values(array_filter(
+            $this->erasures,
+            static fn (PersonalDataSourceErasureDTO $source): bool => $source->erasure->isRetainedIndefinitely(),
         ));
     }
 

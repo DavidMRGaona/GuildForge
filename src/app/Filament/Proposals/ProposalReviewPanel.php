@@ -6,6 +6,7 @@ namespace App\Filament\Proposals;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Proposals\Services\ProposalSettingsServiceInterface;
+use App\Domain\Profiles\PublicName;
 use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
@@ -146,8 +147,22 @@ final class ProposalReviewPanel
     {
         return TextColumn::make('proposer.display_name')
             ->label(__('filament.proposals.columns.proposer'))
+            ->state(self::proposerName(...))
             ->placeholder('—')
             ->wrap();
+    }
+
+    /**
+     * Whoever proposed it, as the rest of the panel and the notice to reviewers name an account
+     * (core#1232); null when the account is gone (proposed_by is set to null on delete) or anonymized.
+     */
+    public static function proposerName(?Model $record): ?string
+    {
+        $proposer = $record?->getRelationValue('proposer');
+
+        return $proposer instanceof UserModel && $proposer->anonymized_at === null
+            ? PublicName::orAccountName($proposer->display_name, $proposer->name)
+            : null;
     }
 
     /**
@@ -179,6 +194,7 @@ final class ProposalReviewPanel
                     ->color(fn (ProposalStatus $state): string => self::statusColor($state)),
                 TextEntry::make('proposer.display_name')
                     ->label(__('filament.proposals.section.proposed_by'))
+                    ->state(self::proposerName(...))
                     ->placeholder(__('filament.proposals.section.no_account')),
                 TextEntry::make('submitted_at')
                     ->label(__('filament.proposals.section.submitted_at'))

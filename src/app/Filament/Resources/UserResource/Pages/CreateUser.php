@@ -6,19 +6,28 @@ namespace App\Filament\Resources\UserResource\Pages;
 
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Filament\Resources\UserResource;
+use App\Filament\Resources\UserResource\Concerns\LetsGoOfUnsavedPictures;
 use App\Filament\Resources\UserResource\Concerns\SavesRolesThroughTheGrantRule;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\WelcomeNotification;
 use Filament\Resources\Pages\CreateRecord;
+use Filament\Support\Components\Attributes\Exposed;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 
 class CreateUser extends CreateRecord
 {
+    use LetsGoOfUnsavedPictures;
     use SavesRolesThroughTheGrantRule;
 
     protected static string $resource = UserResource::class;
+
+    #[Exposed]
+    public function create(bool $another = false): void
+    {
+        $this->withoutLeavingPictures(fn () => parent::create($another));
+    }
 
     /**
      * @param  array<string, mixed>  $data

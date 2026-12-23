@@ -6,6 +6,7 @@ namespace Tests\Unit\Modules;
 
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
+use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Infrastructure\Modules\SingleProviders\UnreadableProviderHook;
@@ -16,6 +17,7 @@ use ReflectionMethod;
 use RuntimeException;
 use Tests\Support\Association\Fees\FakeFeeScheduleProvider;
 use Tests\Support\Authorization\FakeAssociationMemberCountProvider;
+use Tests\Support\Authorization\FakeAssociationMemberHistoryProvider;
 use Tests\TestCase;
 
 final class ModuleLoaderSingleProvidersTest extends TestCase
@@ -73,6 +75,59 @@ final class ModuleLoaderSingleProvidersTest extends TestCase
             $registry->registrationsOf(AssociationMemberCountProviderInterface::class),
         );
         $this->assertSame([], $registry->registrationsOf(FeeScheduleProviderInterface::class));
+    }
+
+    public function test_registers_the_modules_association_member_history_provider_apart_from_the_count(): void
+    {
+        $provider = new class($this->app) extends ModuleServiceProvider
+        {
+            public function moduleName(): string
+            {
+                return 'example-module';
+            }
+
+            public function registerAssociationMemberCountProvider(): string
+            {
+                return FakeAssociationMemberCountProvider::class;
+            }
+
+            public function registerAssociationMemberHistoryProvider(): string
+            {
+                throw new RuntimeException('Broken hook.');
+            }
+        };
+
+        $registry = $this->app->make(SingleProviderRegistryInterface::class);
+        $this->registerSingleProviders($provider);
+
+        // Offered but broken: the history is unavailable, and the count goes on
+        $this->assertSame(
+            ['example-module' => UnreadableProviderHook::class],
+            $registry->registrationsOf(AssociationMemberHistoryProviderInterface::class),
+        );
+        $this->assertSame(
+            ['example-module' => FakeAssociationMemberCountProvider::class],
+            $registry->registrationsOf(AssociationMemberCountProviderInterface::class),
+        );
+
+        $registry->clear();
+        $this->registerSingleProviders(new class($this->app) extends ModuleServiceProvider
+        {
+            public function moduleName(): string
+            {
+                return 'example-module';
+            }
+
+            public function registerAssociationMemberHistoryProvider(): string
+            {
+                return FakeAssociationMemberHistoryProvider::class;
+            }
+        });
+
+        $this->assertSame(
+            ['example-module' => FakeAssociationMemberHistoryProvider::class],
+            $registry->registrationsOf(AssociationMemberHistoryProviderInterface::class),
+        );
     }
 
     public function test_a_fee_schedule_hook_that_throws_keeps_the_member_count_and_leaves_the_fees_offered_but_broken(): void
@@ -155,6 +210,7 @@ final class ModuleLoaderSingleProvidersTest extends TestCase
 
         $this->assertSame([], $this->app->make(SingleProviderRegistryInterface::class)->registrationsOf(FeeScheduleProviderInterface::class));
         $this->assertSame([], $this->app->make(SingleProviderRegistryInterface::class)->registrationsOf(AssociationMemberCountProviderInterface::class));
+        $this->assertSame([], $this->app->make(SingleProviderRegistryInterface::class)->registrationsOf(AssociationMemberHistoryProviderInterface::class));
     }
 
     private function registerSingleProviders(ModuleServiceProvider $provider): void

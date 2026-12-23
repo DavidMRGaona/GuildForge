@@ -66,7 +66,7 @@ const updateProfile = () => {
                             v-model="profileForm.name"
                             type="text"
                             required
-                            class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                            class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
                         />
                         <p v-if="profileForm.errors.name" class="mt-1 text-sm text-error">
                             {{ profileForm.errors.name }}
@@ -87,7 +87,7 @@ const updateProfile = () => {
                             required
                             maxlength="255"
                             aria-describedby="display_name-help"
-                            class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                            class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
                         />
                         <p id="display_name-help" class="mt-1 text-sm text-base-muted">
                             {{ t('auth.profile.displayNameHelp') }}
@@ -106,7 +106,7 @@ const updateProfile = () => {
                             v-model="profileForm.email"
                             type="email"
                             required
-                            class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                            class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
                         />
                         <p v-if="profileForm.errors.email" class="mt-1 text-sm text-error">
                             {{ profileForm.errors.email }}

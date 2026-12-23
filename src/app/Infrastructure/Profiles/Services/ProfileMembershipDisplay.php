@@ -8,6 +8,7 @@ use App\Application\Authorization\Services\AssociationMembersAmongInterface;
 use App\Application\Profiles\Services\ProfileMembershipDisplayInterface;
 use App\Domain\Profiles\Exceptions\ProfileMembershipDisplayUnavailableException;
 use App\Domain\Profiles\ProfileVisibility;
+use App\Domain\Profiles\PublicName;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -82,7 +83,7 @@ final readonly class ProfileMembershipDisplay implements ProfileMembershipDispla
         foreach ($rows as $row) {
             $name = $row->display_name;
 
-            if (is_string($name) && trim($name) !== ''
+            if (is_string($name) && ! PublicName::isMissing($name)
                 && in_array(ProfileVisibility::fromStored($row->visibility), self::VISIBLE_TO_MEMBERS, true)) {
                 $candidates[] = strtolower((string) $row->user_id);
             }

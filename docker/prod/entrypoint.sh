@@ -3,9 +3,11 @@ set -e
 
 # The app (php-fpm, queue worker, scheduler) runs as www-data, so every file Laravel
 # writes during the boot (compiled views, config cache, logs) must belong to www-data
-# too: run each artisan command through this function, never as root
+# too: run each artisan command through this function, never as root.
+# Without error_log PHP's own errors go to the container output: a fatal error at boot would
+# otherwise only be in a file inside a container that is about to stop (core#1151)
 artisan() {
-    su-exec www-data php artisan "$@"
+    su-exec www-data php -d error_log= artisan "$@"
 }
 
 # Mark this deployment as failed in the deployment log, then stop the boot
@@ -15,6 +17,10 @@ record_failure() {
 }
 
 echo "Initializing directories..."
+
+# PHP (www-data) cannot create its error log in /var/log (core#1151): put it back if it is gone
+touch /var/log/php_errors.log && chown www-data:www-data /var/log/php_errors.log && chmod 0640 /var/log/php_errors.log \
+    || echo "Warning: could not prepare the PHP error log"
 
 # Create ALL required directories BEFORE any Laravel command
 # (volumes may be empty on first deploy, overwriting Dockerfile-created dirs)

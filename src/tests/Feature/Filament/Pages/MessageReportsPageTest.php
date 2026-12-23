@@ -79,6 +79,17 @@ final class MessageReportsPageTest extends TestCase
         $this->assertSame('1', MessageReportsPage::getNavigationBadge());
     }
 
+    public function test_an_author_named_with_no_break_spaces_is_not_shown_with_a_blank_name(): void
+    {
+        $author = $this->person('Ana');
+        $this->reported($author);
+        $author->forceFill(['display_name' => "\u{00A0}"])->save();
+        $this->actingAs($this->moderator);
+
+        Livewire::test(MessageReportsPage::class)
+            ->assertSee(__('filament.message_reports.fields.author_line', ['name' => __('messaging.people.erased')]));
+    }
+
     public function test_a_forged_call_on_a_report_about_ones_own_message_changes_nothing(): void
     {
         $mine = $this->reported($this->moderator);

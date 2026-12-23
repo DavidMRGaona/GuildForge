@@ -60,6 +60,9 @@ final class ProfileMembershipDisplayTest extends TestCase
         $blankName = $this->shower();
         $blankName->forceFill(['display_name' => '   '])->save();
 
+        $noBreakName = $this->shower();
+        $noBreakName->forceFill(['display_name' => "\u{00A0}"])->save();
+
         $badgeOff = $this->shower();
         UserProfileModel::query()->whereKey($badgeOff->id)->update(['show_membership' => false]);
 
@@ -74,10 +77,10 @@ final class ProfileMembershipDisplayTest extends TestCase
 
         $answer = $this->shows(array_map(
             static fn (UserModel $user): string => (string) $user->id,
-            [$noProfile, $deactivated, $anonymized, $noName, $blankName, $badgeOff, $association, $hidden, $notMember, $unknownVisibility],
+            [$noProfile, $deactivated, $anonymized, $noName, $blankName, $noBreakName, $badgeOff, $association, $hidden, $notMember, $unknownVisibility],
         ));
 
-        $this->assertCount(10, $answer);
+        $this->assertCount(11, $answer);
         $this->assertSame([false], array_values(array_unique($answer)));
     }
 

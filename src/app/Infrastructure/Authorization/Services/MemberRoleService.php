@@ -12,10 +12,10 @@ use App\Domain\Enums\UserRole;
 use App\Domain\Events\UserRolesChanged;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Support\Announcement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 
 final readonly class MemberRoleService implements MemberRoleServiceInterface
@@ -148,7 +148,7 @@ final readonly class MemberRoleService implements MemberRoleServiceInterface
                 $after = [...$roles, UserRole::Member->value];
                 sort($after);
 
-                Event::dispatch(new UserRolesChanged($userId, $roles, $after));
+                Announcement::aboutUser(new UserRolesChanged($userId, $roles, $after), $userId);
             }
         });
     }

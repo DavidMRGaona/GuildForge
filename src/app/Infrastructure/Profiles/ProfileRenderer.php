@@ -23,6 +23,7 @@ use App\Application\Profiles\Services\ProfileStatRegistryInterface;
 use App\Application\Profiles\Services\ProfileSummaryRendererInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Profiles\ProfileRegion;
+use App\Domain\Profiles\PublicName;
 use App\Domain\Profiles\ValueObjects\ProfileKey;
 use App\Domain\Profiles\ValueObjects\ProfileLayout;
 use App\Domain\Profiles\ValueObjects\ProfileLayoutEntry;
@@ -427,14 +428,12 @@ final class ProfileRenderer implements ProfileRendererInterface, ProfileSummaryR
     }
 
     /**
-     * The public name as PublicProfileDTO::shownPublicName() gives it: trimmed, and null when only
-     * spaces are left, so the header agrees with the access rule about having one.
+     * The public name as PublicProfileDTO::shownPublicName() gives it: trimmed, and null when it
+     * holds nothing but blanks, so the header agrees with the access rule about having one.
      */
     private function publicName(?string $displayName): ?string
     {
-        $name = trim((string) $displayName);
-
-        return $name === '' ? null : $name;
+        return PublicName::isMissing($displayName) ? null : trim((string) $displayName);
     }
 
     /**

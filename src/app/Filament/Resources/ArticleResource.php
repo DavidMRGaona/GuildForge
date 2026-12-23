@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources;
 
 use App\Domain\Content\Enums\EditorImageOrigin;
+use App\Domain\Profiles\PublicName;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\MediaLibraryPicker;
@@ -18,6 +19,7 @@ use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Persistence\Eloquent\Scopes\WithoutBots;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
@@ -36,6 +38,7 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -159,8 +162,12 @@ class ArticleResource extends BaseResource
                         }),
                     Select::make('author_id')
                         ->label(__('Autor'))
-                        ->relationship('author', 'display_name')
-                        ->getOptionLabelFromRecordUsing(fn (UserModel $record): string => $record->display_name ?? $record->name)
+                        ->relationship('author', 'display_name', self::selectableAuthors(...))
+                        ->getOptionLabelFromRecordUsing(self::authorLabel(...))
+                        // An id that is no uuid is refused like any other: PostgreSQL would fail on it
+                        ->getSelectedRecordUsing(static fn (mixed $state, ?Model $record): ?UserModel => is_string($state) && Str::isUuid($state)
+                            ? self::selectableAuthors(UserModel::query()->whereKey($state), $record)->first()
+                            : null)
                         // The label falls back to the name, so the search looks there too: most proposers have no display name
                         ->searchable(['display_name', 'name'])
                         ->preload()
@@ -185,6 +192,8 @@ class ArticleResource extends BaseResource
     public static function table(Table $table): Table
     {
         return $table
+            // Deactivated accounts and bots still name their articles
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->scopes('withAnyAuthor'))
             ->columns([
                 ImageColumn::make('featured_image_public_id')
                     ->label(__('Imagen'))
@@ -198,9 +207,15 @@ class ArticleResource extends BaseResource
                     ->limit(50)
                     ->wrap(),
                 TextColumn::make('author.display_name')
-                    ->getStateUsing(fn (ArticleModel $record): string => $record->author->display_name ?? $record->author->name)
+                    ->getStateUsing(fn (ArticleModel $record): ?string => self::authorName($record->author))
                     ->label(__('Autor'))
-                    ->sortable()
+                    // By the name shown, whoever signs (authorName())
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(
+                        UserModel::query()->withoutGlobalScopes([SoftDeletingScope::class, WithoutBots::class])
+                            ->selectRaw("coalesce(nullif(trim(display_name, ?), ''), name)", [PublicName::BLANK_CHARACTERS])
+                            ->whereColumn('users.id', 'articles.author_id'),
+                        $direction === 'desc' ? 'desc' : 'asc',
+                    ))
                     ->wrap()
                     ->visibleFrom('xl'),
                 IconColumn::make('is_published')
@@ -229,13 +244,58 @@ class ArticleResource extends BaseResource
                 SelectFilter::make('author_id')
                     ->label(__('Autor'))
                     ->relationship('author', 'display_name')
-                    ->getOptionLabelFromRecordUsing(fn (UserModel $record): string => $record->display_name ?? $record->name),
+                    ->getOptionLabelFromRecordUsing(fn (UserModel $record): ?string => self::authorName($record)),
             ])
             // The whole row opens the record: «Ver detalles» shows what narrow screens hide (core#399)
             ->recordActions([
                 RowDetailsAction::makeIconButton(),
             ])
             ->defaultSort('created_at', 'desc');
+    }
+
+    /**
+     * The people who may sign, and whoever already signs this article even when the account is
+     * deactivated or a bot, so saving anything else keeps the byline (core#1178).
+     *
+     * @param  Builder<UserModel>  $query
+     * @return Builder<UserModel>
+     */
+    private static function selectableAuthors(Builder $query, ?Model $record): Builder
+    {
+        $current = $record instanceof ArticleModel ? $record->getOriginal('author_id') : null;
+
+        return $query
+            ->withoutGlobalScopes([SoftDeletingScope::class, WithoutBots::class])
+            ->where(static fn (Builder $selectable): Builder => $selectable
+                ->where(static fn (Builder $active): Builder => $active
+                    ->whereNull('users.deleted_at')
+                    ->whereNull('users.'.WithoutBots::COLUMN))
+                ->when($current !== null, static fn (Builder $kept): Builder => $kept->orWhere('users.id', $current)));
+    }
+
+    /**
+     * How the panel names whoever signs: the public name, or the account's when there is none.
+     */
+    public static function authorName(?UserModel $author): ?string
+    {
+        if (! $author instanceof UserModel) {
+            return null;
+        }
+
+        return PublicName::orAccountName($author->display_name, $author->name);
+    }
+
+    private static function authorLabel(UserModel $record): string
+    {
+        $status = match (true) {
+            $record->isBot() => 'bot_author',
+            $record->anonymized_at !== null => 'anonymized_author',
+            $record->trashed() => 'deactivated_author',
+            default => null,
+        };
+        $name = (string) self::authorName($record);
+
+        return $status === null ? $name : __("filament.proposals.{$status}", ['name' => $name]);
     }
 
     public static function getPages(): array

@@ -144,7 +144,8 @@ final class StructuredDataBuilderTest extends TestCase
 
         $this->assertSame(110, mb_strlen($data['headline']));
         $this->assertSame($data['datePublished'], $data['dateModified']);
-        $this->assertArrayNotHasKey('author', $data);
+        // Nobody signs it: the site does
+        $this->assertSame(['@type' => 'Organization', 'name' => 'Sitio de ejemplo', 'url' => 'https://example.com'], $data['author']);
         $this->assertArrayNotHasKey('image', $data);
     }
 

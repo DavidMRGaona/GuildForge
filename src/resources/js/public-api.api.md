@@ -1406,6 +1406,10 @@ export interface Event {
     downloadLinks: DownloadLink[];
     tags: Tag[];
 }
+export interface ArticleAuthor {
+    displayName: string;
+    avatarPublicId: string | null;
+}
 export interface Article {
     id: string;
     title: string;
@@ -1415,7 +1419,7 @@ export interface Article {
     featuredImagePublicId: string | null;
     isPublished: boolean;
     publishedAt: string | null;
-    author: User;
+    author: ArticleAuthor;
     createdAt: string;
     updatedAt: string;
     tags: Tag[];

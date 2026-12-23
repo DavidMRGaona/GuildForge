@@ -76,7 +76,7 @@ A veces lo que sobra no es un tipo de correo entero, sino los avisos de una part
 
 - Al abrirlo te pedimos que lo confirmes, y desde la misma página puedes deshacerlo.
 - Dejas de recibir los correos opcionales sobre eso, sean del tipo que sean. Los obligatorios, como una cancelación, te siguen llegando.
-- Lo que hayas silenciado aparece en la pestaña **Avisos**, en **Avisos silenciados**, con la fecha y el botón **Volver a recibir**. Se queda ahí con el nombre que tenía, aunque ya haya terminado. Si se borra, desaparece de la lista.
+- Lo que hayas silenciado aparece en la pestaña **Avisos**, en **Avisos silenciados**, con la fecha y el botón **Volver a recibir**. Se queda ahí aunque ya haya terminado, con el nombre que tenga en cada momento. Si el sitio no puede leer su nombre, verás de qué tipo es (por ejemplo, **Encuesta**) con la fecha y la hora. Si se borra, desaparece de la lista.
 
 ## Si algo no sale bien
 

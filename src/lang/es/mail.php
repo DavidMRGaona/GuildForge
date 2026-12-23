@@ -86,12 +86,20 @@ return [
     ],
     'mute_subject' => [
         'unmuted' => 'Vuelves a recibir avisos de ":subject".',
+        'unmuted_untitled' => 'Vuelves a recibir esos avisos.',
     ],
     'digest' => [
         'subject' => '{1} Tu resumen diario: 1 aviso|[2,*] Tu resumen diario: :count avisos',
         'intro' => 'Estos son los avisos que elegiste recibir juntos, una vez al día.',
         'open' => 'Ver',
         'more' => '{1} Y 1 aviso más, el más antiguo, que no cabe en este resumen.|[2,*] Y :count avisos más, los más antiguos, que no caben en este resumen.',
+    ],
+    // In the mail statistics and in the copy of one's data
+    'statuses' => [
+        'sent' => 'Enviado',
+        'failed' => 'Fallido',
+        'bounced' => 'Rebotado',
+        'complained' => 'Queja',
     ],
     'failures' => [
         'timed_out' => 'El servicio de correo no ha respondido a tiempo.',

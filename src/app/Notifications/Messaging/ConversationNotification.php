@@ -11,6 +11,7 @@ use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Domain\Messaging\Enums\ConversationKind;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Messaging\Services\ConversationContexts;
 use App\Infrastructure\Messaging\Services\ConversationMailSubject;
@@ -154,7 +155,7 @@ abstract class ConversationNotification extends Notification implements HasMailC
     {
         $name = UserModel::query()->whereNull('anonymized_at')->whereKey($this->actorId)->value('display_name');
 
-        return is_string($name) && trim($name) !== '' ? $literal($name) : null;
+        return is_string($name) && ! PublicName::isMissing($name) ? $literal($name) : null;
     }
 
     protected function conversationTitle(): ?string
