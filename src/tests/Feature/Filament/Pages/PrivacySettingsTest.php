@@ -86,6 +86,7 @@ final class PrivacySettingsTest extends TestCase
             'former_members_amount' => 6,
             'email_log_amount' => 90,
             'cookie_consent_log_amount' => 3,
+            'archived_contacts_amount' => 2,
         ]);
     }
 
@@ -156,6 +157,26 @@ final class PrivacySettingsTest extends TestCase
         $this->assertSame(3, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::CookieConsentLog)?->amount);
     }
 
+    /** The module that keeps them may not be installed (core#1194) */
+    public function test_the_contacts_of_archived_organizations_say_whom_they_are_and_when_it_applies(): void
+    {
+        $this->page()
+            ->assertSee('Personas de contacto de organizaciones archivadas')
+            ->assertSee('Solo se aplica si el sitio lleva un registro de contactos.');
+    }
+
+    public function test_shortening_the_archived_contacts_needs_the_box(): void
+    {
+        $this->page()
+            ->fillForm(['archived_contacts_amount' => 1])
+            ->mountAction('save')
+            ->assertMountedActionModalSee('"Personas de contacto de organizaciones archivadas", de 2 años a 1 año')
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+
+        $this->assertSame(2, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::ArchivedContacts)?->amount);
+    }
+
     public function test_only_the_periods_that_may_be_off_offer_a_switch(): void
     {
         $page = $this->page()
@@ -163,7 +184,7 @@ final class PrivacySettingsTest extends TestCase
             ->assertFormFieldExists('account_inactivity_enabled')
             ->assertFormFieldExists('former_members_enabled');
 
-        foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log'] as $key) {
+        foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log', 'archived_contacts'] as $key) {
             $page->assertFormFieldDoesNotExist($key.'_enabled');
         }
     }
@@ -506,6 +527,55 @@ final class PrivacySettingsTest extends TestCase
         $this->assertSame(21, app(RetentionPolicyInterface::class)->deletionGrace()->amount);
     }
 
+    /**
+     * @return array<string, array{RetentionPeriodKey}>
+     */
+    public static function everyPeriod(): array
+    {
+        $periods = [];
+        foreach (RetentionPeriodKey::cases() as $key) {
+            $periods[$key->value] = [$key];
+        }
+
+        return $periods;
+    }
+
+    /**
+     * A page opened before the version that brings a period knows nothing of it (core#1194): what is typed
+     * there is never dropped in silence, whatever else was changed.
+     */
+    #[DataProvider('everyPeriod')]
+    public function test_a_page_opened_before_a_period_existed_saves_nothing_and_says_so(RetentionPeriodKey $key): void
+    {
+        $page = $this->pageFromBefore($key)
+            // Shortening another one asks nothing: there is nothing to accept yet
+            ->set($key === RetentionPeriodKey::EmailLog ? 'data.former_members_amount' : 'data.email_log_amount', $key === RetentionPeriodKey::EmailLog ? 5 : 31)
+            ->set("data.{$key->value}_amount", $key->maximum())
+            ->callAction('save')
+            ->assertActionNotMounted()
+            ->assertNotified(__('filament.privacy_settings.outdated'));
+
+        $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
+
+        // Loaded again with what is stored, so the next try is an ordinary one
+        $page->assertFormSet(["{$key->value}_amount" => $key->defaultAmount(), 'email_log_amount' => 90])
+            ->set("data.{$key->value}_amount", $key->maximum())
+            ->callAction('save')
+            ->assertNotified(__('filament.privacy_settings.saved'));
+        $this->assertSame($key->maximum(), app(RetentionPolicyInterface::class)->period($key)?->amount);
+    }
+
+    public function test_a_page_opened_before_a_period_existed_says_so_with_that_field_empty_too(): void
+    {
+        $this->pageFromBefore(RetentionPeriodKey::ArchivedContacts)
+            ->set('data.deletion_grace_amount', 21)
+            ->callAction('save')
+            ->assertHasNoFormErrors()
+            ->assertNotified(__('filament.privacy_settings.outdated'));
+
+        $this->assertSame(14, app(RetentionPolicyInterface::class)->deletionGrace()->amount);
+    }
+
     public function test_a_period_changed_by_somebody_else_meanwhile_is_not_saved_over(): void
     {
         $page = $this->page();
@@ -562,6 +632,23 @@ final class PrivacySettingsTest extends TestCase
     {
         $service = app(RetentionPolicySettingsInterface::class);
         $service->save($settings, (string) UserModel::factory()->admin()->create()->id, $riskAccepted, $service->current());
+    }
+
+    /**
+     * @return Testable<PrivacySettings>
+     */
+    private function pageFromBefore(RetentionPeriodKey $key): Testable
+    {
+        $before = true;
+        Livewire::listen('dehydrate', static function (object $component) use ($key, &$before): void {
+            // Only as it was first drawn: what the browser keeps of it is locked
+            if ($before && $component instanceof PrivacySettings) {
+                $before = false;
+                unset($component->loaded[$key->value], $component->data["{$key->value}_amount"], $component->data["{$key->value}_enabled"]);
+            }
+        });
+
+        return $this->page();
     }
 
     /**

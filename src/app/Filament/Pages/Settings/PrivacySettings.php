@@ -232,6 +232,16 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             return;
         }
 
+        if ($this->predatesAPeriod()) {
+            $this->load($service);
+            Notification::make()
+                ->title(__('filament.privacy_settings.outdated'))
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         // The changes the dialog told, never the form's own state; the form only validates what was typed
         $this->form->validate();
         $settings = $this->changes();
@@ -355,21 +365,31 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     }
 
     /**
+     * Whether the page was opened before the version that brings one of the periods: it read nothing of it,
+     * so what is typed there cannot be compared with anything (core#1194).
+     */
+    private function predatesAPeriod(): bool
+    {
+        return array_diff(array_column(RetentionPeriodKey::cases(), 'value'), array_keys($this->loaded)) !== [];
+    }
+
+    /**
      * The periods the person changed from what the page loaded, with their new value. The one answer to
      * what the form asks for: the dialog tells it and saving sends it, so nothing is ever saved that the
      * dialog did not say. A period nobody touched is not in it, so it is never switched back on or
-     * overwritten; one whose value cannot be saved is not either (its error is told first).
+     * overwritten; one whose value cannot be saved is not either (its error is told first). Nothing at all
+     * in a page that predates a period, which is loaded again instead of saved.
      *
      * @return array<string, RetentionSetting>
      */
     private function changes(): array
     {
+        if ($this->predatesAPeriod()) {
+            return [];
+        }
+
         $changes = [];
         foreach (RetentionPeriodKey::cases() as $key) {
-            if (! isset($this->loaded[$key->value])) {
-                continue;
-            }
-
             $loaded = $this->loadedSetting($key->value);
             $entered = $this->enteredSetting($key);
 

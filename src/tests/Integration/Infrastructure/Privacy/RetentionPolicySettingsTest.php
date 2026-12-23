@@ -95,7 +95,7 @@ final class RetentionPolicySettingsTest extends TestCase
 
     public function test_the_periods_that_protect_the_person_may_not_be_switched_off(): void
     {
-        foreach ([RetentionPeriodKey::InactivityNotice, RetentionPeriodKey::DeletionGrace, RetentionPeriodKey::EmailLog, RetentionPeriodKey::CookieConsentLog] as $key) {
+        foreach ([RetentionPeriodKey::InactivityNotice, RetentionPeriodKey::DeletionGrace, RetentionPeriodKey::EmailLog, RetentionPeriodKey::CookieConsentLog, RetentionPeriodKey::ArchivedContacts] as $key) {
             try {
                 $this->save([$key->value => new RetentionSetting($key->defaultAmount(), false)], $this->actorId, true);
                 $this->fail("{$key->value} was switched off");
