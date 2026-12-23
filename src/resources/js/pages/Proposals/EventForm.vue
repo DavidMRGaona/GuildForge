@@ -117,7 +117,7 @@ function onStartDate(value: string): void {
                     required
                     :aria-describedby="errorId"
                     :aria-invalid="form.errors.title ? 'true' : undefined"
-                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
             </template>
         </ProposalField>
@@ -187,7 +187,7 @@ function onStartDate(value: string): void {
                     type="text"
                     maxlength="255"
                     :aria-describedby="errorId"
-                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
             </template>
         </ProposalField>
@@ -240,7 +240,7 @@ function onStartDate(value: string): void {
                     rows="3"
                     maxlength="5000"
                     :aria-describedby="[hintId, errorId].filter(Boolean).join(' ') || undefined"
-                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
             </template>
         </ProposalField>

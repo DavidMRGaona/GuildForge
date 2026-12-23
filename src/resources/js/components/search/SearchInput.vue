@@ -58,7 +58,7 @@ onMounted(() => {
                 type="search"
                 :placeholder="t('search.placeholder')"
                 :aria-label="t('search.placeholder')"
-                class="w-full rounded-lg border border-neutral-300 py-2 pl-10 pr-4 focus:border-primary-500 focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-surface dark:text-white"
+                class="w-full rounded-lg border border-neutral-300 py-2 pl-10 pr-4 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-neutral-600 dark:bg-surface dark:text-white"
             />
             <Search
                 class="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-400 dark:text-neutral-500"

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Infrastructure\Mail\Providers\DynamicMailServiceProvider;
 use App\Providers\ActivityServiceProvider;
 use App\Providers\AnalyticsServiceProvider;
+use App\Providers\AnnouncedContentServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\AuthorizationServiceProvider;
 use App\Providers\BotsServiceProvider;
@@ -36,6 +37,7 @@ use App\Providers\WebPushServiceProvider;
 return [
     ActivityServiceProvider::class,
     AnalyticsServiceProvider::class,
+    AnnouncedContentServiceProvider::class,
     AppServiceProvider::class,
     AuthorizationServiceProvider::class,
     BotsServiceProvider::class,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Surveys\Events;
 
+use App\Domain\AnnouncedContent\ValueObjects\AnnouncedContentType;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
@@ -17,6 +18,10 @@ use InvalidArgumentException;
  *
  * `$url` is where to answer: the survey's public link when it has one, otherwise the page that
  * asks to sign in. `$closesAt` is an instant: compare it as such, whatever its timezone.
+ *
+ * `$sourceType` is the type of the announced content source (core#1169) that tells, by `$surveyId`,
+ * whether it can still be announced: ask AnnouncedContentInterface right before sending. Null from a
+ * module released before that contract: nobody can be asked, and it goes out unchecked.
  */
 final readonly class GeneralSurveyOpened
 {
@@ -27,6 +32,7 @@ final readonly class GeneralSurveyOpened
         public bool $isPoll,
         public ?DateTimeImmutable $closesAt,
         public string $url,
+        public ?string $sourceType = null,
     ) {
         if (trim($surveyId) === '') {
             throw new InvalidArgumentException('A general survey announcement needs the survey id.');
@@ -41,6 +47,10 @@ final readonly class GeneralSurveyOpened
 
         if (! in_array($scheme, ['http', 'https'], true) || ! is_string($host) || $host === '') {
             throw new InvalidArgumentException("General survey '{$surveyId}' needs an absolute http(s) URL.");
+        }
+
+        if ($sourceType !== null && ! AnnouncedContentType::tryFrom($sourceType) instanceof AnnouncedContentType) {
+            throw new InvalidArgumentException("General survey '{$surveyId}' has an invalid announced content type.");
         }
     }
 }
