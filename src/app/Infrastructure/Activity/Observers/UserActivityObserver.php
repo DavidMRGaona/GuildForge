@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Infrastructure\Activity\Observers;
 
 use App\Application\Activity\Services\ActivityPublisherInterface;
+use App\Domain\Profiles\PublicName;
 use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Domain\Proposals\Enums\ProposalType;
+use App\Infrastructure\Activity\Jobs\PublishApprovedProposalsOfAccountJob;
 use App\Infrastructure\Activity\ProfileCompletion;
 use App\Infrastructure\Activity\Sources\AccountActivitySource;
 use App\Infrastructure\Activity\Sources\ProposalActivitySource;
@@ -24,7 +26,8 @@ use WeakMap;
  * path makes them (registration, the panel, a command, a seeder):
  *
  * - created: the account exists (`core.account`);
- * - public name set or cleared: the account and its profile start or stop counting;
+ * - public name set or cleared: the account, its profile and its approved proposals start or stop
+ *   counting; the proposals go in a queued job, since there may be many;
  * - public name or avatar changed: the profile may be complete or not (`core.profile-completed`);
  * - anonymized, deactivated, restored or deleted: the account, its profile and its approved
  *   proposals start or stop counting.
@@ -79,6 +82,7 @@ final class UserActivityObserver
 
                 $this->completion->refresh((string) $user->getKey());
             });
+            $this->queueProposalsWhenNameSetOrCleared($user);
         }
 
         if ($user->wasChanged('avatar_public_id')) {
@@ -159,6 +163,23 @@ final class UserActivityObserver
                 $this->activity->recorded(ProposalActivitySource::TYPE, $subjectId);
             }
         });
+    }
+
+    /**
+     * By the rule of the site, which names nobody whose public name is missing (core#1188). Queued once
+     * the change commits, guarded there too: a queue that is down never costs the name just saved.
+     */
+    private function queueProposalsWhenNameSetOrCleared(UserModel $user): void
+    {
+        $previous = $user->getPrevious()['display_name'] ?? null;
+
+        if (PublicName::isMissing(is_string($previous) ? $previous : null) === PublicName::isMissing($user->display_name)) {
+            return;
+        }
+
+        DB::afterCommit(fn () => $this->safely($user, static function () use ($user): void {
+            PublishApprovedProposalsOfAccountJob::dispatch((string) $user->getKey());
+        }));
     }
 
     /**
