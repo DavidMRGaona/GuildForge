@@ -45,8 +45,9 @@ interface AccountDeletionInterface
     public function cancellable(string $deletionId): ?AccountDeletionDTO;
 
     /**
-     * Brings the account back as it was, except its sessions, its browsers subscribed to push notices
-     * and roles that reached their maximum of people meanwhile.
+     * Brings the account back. Not everything returns with it: its sessions, its browsers subscribed to
+     * push notices, roles that reached their maximum of people meanwhile and whatever a module gave up
+     * when it was deactivated (a place in an activity to come, for example) do not.
      * False, changing nothing, when it can no longer be cancelled. Signs nobody in.
      */
     public function cancel(string $deletionId): bool;

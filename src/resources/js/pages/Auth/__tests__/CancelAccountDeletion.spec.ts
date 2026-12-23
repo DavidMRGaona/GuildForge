@@ -44,7 +44,8 @@ describe('CancelAccountDeletion', () => {
 
         expect(post).not.toHaveBeenCalled();
         expect(wrapper.text()).toContain('5 de enero de 2027');
-        expect(wrapper.text()).toContain('salvo dos cosas');
+        expect(wrapper.text()).toContain('tendrás que volver a apuntarte');
+        expect(wrapper.text()).not.toContain('como estaba');
 
         await wrapper.get('button').trigger('click');
 

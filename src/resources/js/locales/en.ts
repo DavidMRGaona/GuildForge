@@ -974,7 +974,7 @@ export default {
             },
             text: {
                 confirm:
-                    'Your account is deactivated and we will erase its data on {date}. If you keep it, you get it back as it was, except for two things: the notices of your browser, which you will have to turn on again, and the roles that have reached their maximum number of people.',
+                    'Your account is deactivated and we will erase its data on {date}. If you keep it, you get it back, but not everything returns: you will have to turn on the notices of your browser again, and you may lose the roles that have reached their maximum number of people. Your sign-ups for upcoming activities may have been cancelled. If so, you will have to sign up again.',
                 impersonating:
                     'An account cannot be kept while you view the site as somebody else. Go back to your account and open the link again.',
                 done: 'You have kept your account. You can sign in with your usual email and password.',
@@ -1165,6 +1165,8 @@ export default {
                     member: 'This closes your account on the site. It does not end your membership of the association: for that, write to the association.',
                     published:
                         'What you published for everybody, such as articles, may stay on the site without your name.',
+                    activities:
+                        'Deleting your account may cancel your sign-ups for upcoming activities. If you change your mind and keep the account, you will have to sign up again.',
                     retained: 'We keep this for a while',
                     date: 'Approximate date: {date}.',
                     withoutEnd: 'No end date.',

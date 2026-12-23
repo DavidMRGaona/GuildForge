@@ -88,6 +88,8 @@ Cada persona puede darse de baja desde los ajustes de su cuenta. La cuenta se de
 
 No tienes que hacer nada: el sitio borra los datos solo cuando llega el día. Si alguien se arrepiente y no encuentra el correo para cancelarla, usa **Restaurar**: la baja se cancela y la cuenta vuelve a estar activa.
 
+Mientras la baja está pedida, la persona puede volver por su cuenta con el enlace del correo. Si lo que quieres es que no pueda entrar, usa **Restaurar** y después **Desactivar**. La baja se cancela y el enlace deja de servir, pero sus datos ya no se borran solos: si hay que borrarlos, usa **Anonimizar (GDPR)**.
+
 Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, sin decir nunca de quién es la cuenta:
 
 - **Una baja dejaría datos en algunos módulos**: los que están desactivados y los que se desinstalaron sin borrar sus datos conservarían los de esas cuentas, y los que no declaran qué datos guardan podrían conservar alguno. Activa, vuelve a instalar o actualiza los que nombra el aviso antes de la fecha que dice. Una vez borrada una cuenta, no se puede repetir.

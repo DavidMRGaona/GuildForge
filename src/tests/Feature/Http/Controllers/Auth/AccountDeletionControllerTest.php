@@ -188,6 +188,16 @@ final class AccountDeletionControllerTest extends TestCase
         $this->assertSoftDeleted($user);
     }
 
+    public function test_a_missing_code_is_asked_for_and_not_said_to_be_wrong(): void
+    {
+        [$user] = $this->userWithTwoFactor();
+
+        // Turned on in another tab, the dialog did not ask for it
+        $this->actingAs($user)->postJson(route('profile.deletion.store'), self::VALID)
+            ->assertJsonValidationErrors(['code' => __('account_deletion.validation.code')]);
+        $this->assertNotSoftDeleted($user);
+    }
+
     public function test_nothing_uses_up_a_code_before_everything_else_is_right(): void
     {
         [$user, , $recoveryCodes] = $this->userWithTwoFactor();

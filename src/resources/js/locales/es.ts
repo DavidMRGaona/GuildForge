@@ -974,7 +974,7 @@ export default {
             },
             text: {
                 confirm:
-                    'Tu cuenta está desactivada y borraremos sus datos el {date}. Si cancelas la baja, la recuperas como estaba, salvo dos cosas: los avisos del navegador, que tendrás que activar otra vez, y los roles que ya hayan llegado a su máximo de personas.',
+                    'Tu cuenta está desactivada y borraremos sus datos el {date}. Si cancelas la baja, la recuperas, pero no todo vuelve: tendrás que activar otra vez los avisos del navegador y puedes perder los roles que ya hayan llegado a su máximo de personas. Tus inscripciones a actividades próximas pueden haberse cancelado. Si es así, tendrás que volver a apuntarte.',
                 impersonating:
                     'No se puede cancelar una baja mientras ves la web como otra persona. Vuelve a tu cuenta y abre otra vez el enlace.',
                 done: 'Has cancelado la baja. Ya puedes iniciar sesión con tu correo y tu contraseña de siempre.',
@@ -1166,6 +1166,8 @@ export default {
                     member: 'Esto cierra tu cuenta en la web. No es la baja como socio: para eso, escribe a la asociación.',
                     published:
                         'Lo que hayas publicado para todo el mundo, como los artículos, puede seguir en la web sin tu nombre.',
+                    activities:
+                        'Al darte de baja pueden cancelarse tus inscripciones a actividades próximas. Si luego cambias de idea y cancelas la baja, tendrás que volver a apuntarte.',
                     retained: 'Esto lo conservamos un tiempo',
                     date: 'Fecha orientativa: {date}.',
                     withoutEnd: 'Sin fecha de fin.',

@@ -150,7 +150,7 @@ final class DueAccountDeletionsTest extends TestCase
     {
         $this->leave(UserModel::factory()->create());
         $this->leave(UserModel::factory()->create());
-        $this->withInactiveModules(['Tablón antiguo', 'surveys'], ['Tablón antiguo']);
+        $this->withInactiveModules(['surveys'], ['Tablón antiguo']);
         // Turned off while this process still has it loaded: it is one or the other, never both
         $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('surveys');
         $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
@@ -211,7 +211,7 @@ final class DueAccountDeletionsTest extends TestCase
         $user = UserModel::factory()->create();
         $this->leave($user);
         $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
-        $this->withInactiveModules(['Tablón antiguo', 'surveys'], ['Tablón antiguo']);
+        $this->withInactiveModules(['surveys'], ['Tablón antiguo']);
         Carbon::setTestNow('2027-01-06');
 
         $sweep = $this->due()->complete();

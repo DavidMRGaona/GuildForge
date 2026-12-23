@@ -12,6 +12,7 @@ return [
     ],
     'validation' => [
         'confirmation' => 'Marca la casilla para confirmar que quieres darte de baja.',
+        'code' => 'Tienes activado el doble factor. Escribe un código de tu app o de recuperación.',
     ],
     'mail' => [
         'until' => 'Si cambias de idea, puedes cancelar la baja hasta el :when. Después borraremos tus datos y ya no podrás recuperar la cuenta.',

@@ -115,7 +115,11 @@ final class AccountDeletionController extends Controller
             return;
         }
 
-        if ($code === '' || ! $this->secondFactor->accepts($userId, $code)) {
+        if ($code === '') {
+            throw ValidationException::withMessages(['code' => __('account_deletion.validation.code')]);
+        }
+
+        if (! $this->secondFactor->accepts($userId, $code)) {
             throw ValidationException::withMessages(['code' => __('two_factor.profile.invalid_code')]);
         }
     }

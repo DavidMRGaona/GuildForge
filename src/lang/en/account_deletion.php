@@ -12,6 +12,7 @@ return [
     ],
     'validation' => [
         'confirmation' => 'Tick the box to confirm that you want to delete your account.',
+        'code' => 'You have two-factor authentication on. Type a code from your app or a recovery code.',
     ],
     'mail' => [
         'until' => 'If you change your mind, you can keep your account until :when. After that we will erase your data and the account cannot be recovered.',

@@ -107,6 +107,9 @@ describe('AccountDeletionDialog', () => {
         expect(undeclared).toContain('No podemos asegurar que se borren tus datos');
         expect(undeclared).toContain('Inventario');
         expect(wrapper.find('input[autocomplete="one-time-code"]').exists()).toBe(false);
+        expect(wrapper.get('[data-testid="account-deletion-activities"]').text()).toContain(
+            'tendrás que volver a apuntarte'
+        );
     });
 
     it('leaves out what does not apply', async () => {
@@ -263,6 +266,28 @@ describe('AccountDeletionDialog', () => {
             wrapper.get('input[autocomplete="one-time-code"]').element
         );
         expect(wrapper.get('[role="alert"]').text()).toBe('El código no es correcto.');
+    });
+
+    it('asks for the code when two-factor was turned on since the page loaded', async () => {
+        fetchMock.mockResolvedValueOnce(answer(PREVIEW));
+        const wrapper = await openDialog();
+        await wrapper.get('input[type="password"]').setValue('secreta');
+        await wrapper.get('input[type="checkbox"]').setValue(true);
+        fetchMock.mockResolvedValueOnce(
+            answer({ message: 'x', errors: { code: ['Escribe un código.'] } }, 422)
+        );
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        const code = wrapper.get('input[autocomplete="one-time-code"]');
+        expect(document.activeElement).toBe(code.element);
+        expect(wrapper.get('[role="alert"]').text()).toBe('Escribe un código.');
+
+        await code.setValue('123456');
+        fetchMock.mockResolvedValueOnce(answer({ dueAt: PREVIEW.dueAt, mailed: true }));
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+        expect(lastBody()).toMatchObject({ code: '123456' });
     });
 
     it('keeps nothing typed once closed', async () => {

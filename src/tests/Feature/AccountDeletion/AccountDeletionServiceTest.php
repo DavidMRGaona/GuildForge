@@ -406,7 +406,7 @@ final class AccountDeletionServiceTest extends TestCase
             new FakePersonalDataSource('forum.posts'),
         );
         $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared('inventory');
-        $this->withInactiveModules(['Tablón antiguo', 'surveys'], ['Tablón antiguo']);
+        $this->withInactiveModules(['surveys'], ['Tablón antiguo']);
         $user = UserModel::factory()->create();
 
         $preview = $this->service()->preview((string) $user->id);
@@ -438,7 +438,7 @@ final class AccountDeletionServiceTest extends TestCase
     {
         Notification::fake();
         $admin = UserModel::factory()->admin()->create();
-        $this->withInactiveModules(['Tablón antiguo'], ['Tablón antiguo']);
+        $this->withInactiveModules([], ['Tablón antiguo']);
 
         $this->service()->request((string) UserModel::factory()->create()->id, AccountDeletionReason::OwnRequest);
 

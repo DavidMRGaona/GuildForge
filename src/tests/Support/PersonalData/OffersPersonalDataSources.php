@@ -13,8 +13,8 @@ use App\Infrastructure\PersonalData\PersonalDataSourceRegistry;
 use Mockery;
 
 /**
- * Chooses which personal data sources the core offers and which modules are not running, for tests of
- * whoever consumes them (core#1058). Each source gets a container id of its own, in the
+ * Chooses which personal data sources the core offers, which modules are not running and which did not
+ * say what they keep, for tests of whoever consumes them (core#1058). Each source gets a container id of its own, in the
  * container, since the registry keeps classes, owned by the module its key names.
  */
 trait OffersPersonalDataSources
@@ -39,14 +39,25 @@ trait OffersPersonalDataSources
 
     /**
      * @param  list<string>  $modules
-     * @param  list<string>  $uninstalled  those of them that left their data when they were uninstalled
+     * @param  list<string>  $uninstalled  by the name people read, left with their data
      */
     protected function withInactiveModules(array $modules, array $uninstalled = []): void
     {
+        $modules = [...$modules, ...$uninstalled];
         $inactive = Mockery::mock(InactiveModulesInterface::class);
         $inactive->shouldReceive('read')->andReturn(new ModulesNotRunningDTO($modules, [], $uninstalled));
         $inactive->shouldReceive('names')->andReturn($modules);
         $this->app->instance(InactiveModulesInterface::class, $inactive);
         $this->app->forgetInstance(PersonalDataReaderInterface::class);
+    }
+
+    /**
+     * After offerPersonalData(), which starts with none.
+     */
+    protected function withUndeclaredModules(string ...$modules): void
+    {
+        foreach ($modules as $module) {
+            $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared($module);
+        }
     }
 }

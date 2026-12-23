@@ -49,6 +49,9 @@ const confirmed = ref(false);
 const errors = ref<Record<string, string>>({});
 const failure = ref<string | null>(null);
 const processing = ref(false);
+/** Two-factor may have been turned on in another tab since the page loaded: the server says so. */
+const codeWanted = ref(false);
+const asksCode = computed(() => props.twoFactorActive || codeWanted.value);
 /** Each opening asks again: an answer that comes after closing is not for the next one. */
 let opening = 0;
 
@@ -178,7 +181,7 @@ async function submit(): Promise<void> {
         {
             current_password: password.value,
             confirmation: confirmed.value,
-            ...(props.twoFactorActive ? { code: code.value } : {}),
+            ...(asksCode.value ? { code: code.value } : {}),
         },
         t('auth.profile.deletion.dialog.uncertain')
     );
@@ -186,6 +189,7 @@ async function submit(): Promise<void> {
 
     if (!result.ok) {
         errors.value = result.errors;
+        codeWanted.value ||= Boolean(result.errors.code);
         failure.value = result.message;
         focusError();
 
@@ -287,6 +291,13 @@ const inputClasses =
                         {{ t('auth.profile.deletion.dialog.published') }}
                     </p>
 
+                    <p
+                        class="text-sm text-base-secondary"
+                        data-testid="account-deletion-activities"
+                    >
+                        {{ t('auth.profile.deletion.dialog.activities') }}
+                    </p>
+
                     <section
                         v-if="preview.retained.length > 0"
                         class="rounded-md border border-default p-3 text-sm"
@@ -383,7 +394,7 @@ const inputClasses =
                         </p>
                     </div>
 
-                    <div v-if="twoFactorActive">
+                    <div v-if="asksCode">
                         <label
                             :for="`${id}-code`"
                             class="block text-sm font-medium text-base-secondary"
