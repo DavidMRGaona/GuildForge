@@ -708,6 +708,19 @@ For each picture it stores a copy under a new address, reads the copy back, poin
 
 **Check it at the end.** The queue deletes the old files and tries again for some hours if the image service fails (what it gives up on shows in the panel's «Errores» and among the failed jobs). Once it is idle, and at least an hour after the command ended, look at the folder `<prefix>/users` in the image service: it must be empty. A file left there is one the queue gave up on, or belongs to an anonymized account. Nothing else looks for it and it is still published, so delete it by hand after checking that no account names it.
 
+### Texts in the requests of event proposals (core#1198)
+
+Erasing an account now empties what the person wrote in the module requests of their event proposals. Accounts anonymized or deleted before that keep those texts until this runs, once per site:
+
+```bash
+php artisan proposals:forget-request-texts --dry-run   # counts only, e.g. "Would empty: 3"
+php artisan proposals:forget-request-texts
+```
+
+- It **refuses to change anything**, `--dry-run` included, while any of those requests holds a value it cannot tell from a text: it lists the request and its fields and exits with an error. That happens when the module is not running, when it offers no fields for now (venue-bookings without an active space, tournaments without game profiles), or when a field or an option is gone. Emptying those values would lose the space or the places asked for, and it cannot be undone. Enable the module, or give it back what its fields need, and run it again.
+- Only for a module, a field or an option that is gone for good: `--retired=<request key>` (repeatable) accepts losing them in the requests with that key.
+- It covers event proposals whose proposer is anonymized or no longer exists, and never those of an active or deactivated account. A second run changes nothing.
+
 ### Production PHP configuration
 
 The `docker/prod/php.ini` file sets:
