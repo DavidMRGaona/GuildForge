@@ -8,6 +8,7 @@ use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Infrastructure\Persistence\Eloquent\Concerns\DeletesCloudinaryImages;
 use App\Infrastructure\Persistence\Eloquent\Concerns\HasProposalReview;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use App\Infrastructure\Persistence\Eloquent\Scopes\WithoutBots;
 use Database\Factories\ArticleModelFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -47,6 +48,7 @@ use Illuminate\Support\Carbon;
  * @method static Builder<ArticleModel> unapprovedProposals()
  * @method static Builder<ArticleModel> orderedByPublication()
  * @method static Builder<ArticleModel> withAuthorEvenIfGone()
+ * @method static Builder<ArticleModel> withAnyAuthor()
  */
 final class ArticleModel extends Model
 {
@@ -108,6 +110,19 @@ final class ArticleModel extends Model
     {
         return $query->with(['author' => static function (BelongsTo $author): void {
             $author->withoutGlobalScope(SoftDeletingScope::class);
+        }]);
+    }
+
+    /**
+     * Loads whoever signs, bots included: only for the panel, which names every author.
+     *
+     * @param  Builder<ArticleModel>  $query
+     * @return Builder<ArticleModel>
+     */
+    public function scopeWithAnyAuthor(Builder $query): Builder
+    {
+        return $query->with(['author' => static function (BelongsTo $author): void {
+            $author->withoutGlobalScopes([SoftDeletingScope::class, WithoutBots::class]);
         }]);
     }
 

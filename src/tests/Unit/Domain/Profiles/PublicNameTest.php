@@ -55,4 +55,24 @@ final class PublicNameTest extends TestCase
 
         $this->assertSame(PublicName::MAX_LENGTH, mb_strlen($suggestion));
     }
+
+    public function test_the_blank_characters_for_queries_are_exactly_the_ones_that_make_no_name(): void
+    {
+        $blanks = '';
+
+        foreach (range(1, 0x1FFFF) as $codePoint) {
+            // Surrogates are no characters
+            if ($codePoint >= 0xD800 && $codePoint <= 0xDFFF) {
+                continue;
+            }
+
+            $character = mb_chr($codePoint, 'UTF-8');
+
+            if (PublicName::isMissing($character)) {
+                $blanks .= $character;
+            }
+        }
+
+        $this->assertSame(bin2hex($blanks), bin2hex(PublicName::BLANK_CHARACTERS));
+    }
 }

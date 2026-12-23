@@ -12,7 +12,7 @@ return [
     // Command messages
     'commands' => [
         'list' => [
-            'title' => 'Installed Modules',
+            'title' => 'Installed modules',
             'empty' => 'No modules installed.',
             'columns' => [
                 'name' => 'Name',
@@ -71,6 +71,8 @@ return [
         'forbidden_module_name' => 'The name :name is reserved and cannot be used.',
         'module_not_installed' => 'Module :name is not installed. Use the install option instead.',
         'update_failed' => 'Failed to update module: :error.',
+        'migration_violation' => 'Module :name contains forbidden operations in the migration :file: :violations',
+        'seeder_violation' => 'Module :name contains forbidden operations in its seeder :file: :violations',
     ],
 
     // Module compatibility with this host (core, PHP, Laravel, Filament, extensions)
@@ -110,7 +112,7 @@ return [
     // Filament admin interface
     'filament' => [
         'page' => [
-            'title' => 'Module Management',
+            'title' => 'Module management',
             'description' => 'Manage system modules: discover, install, enable/disable, and configure modules.',
             'navigation_label' => 'Modules',
             'navigation_group' => 'Administration',
@@ -150,14 +152,14 @@ return [
         'install_form' => [
             'title' => 'Install or update module',
             'description' => 'Upload a ZIP file containing the module to install or update.',
-            'file_label' => 'ZIP File',
+            'file_label' => 'ZIP file',
             'file_help' => 'Maximum :size MB. Must contain a valid module.json file.',
             'submit' => 'Install / update',
             'cancel' => 'Cancel',
             'maintenance_required' => 'Enable maintenance mode to install or update modules',
         ],
         'settings_page' => [
-            'title' => ':name Settings',
+            'title' => ':name settings',
             'back' => 'Back to modules',
             'no_settings' => 'This module has no configuration options.',
             'module_disabled' => 'This module is disabled: enable it to configure it.',
