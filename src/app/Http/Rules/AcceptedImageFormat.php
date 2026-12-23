@@ -17,6 +17,9 @@ use Throwable;
  * is read from the file's bytes, never from its name or the type the browser claims, so a HEIC photo
  * named «foto.jpg» is refused all the same, with a message naming the formats taken.
  *
+ * An image of an accepted format that could not be stored (no picture that can be read, too many pixels) is
+ * refused too, with its own message (core#1096, StorableImage).
+ *
  * With $onlyImages a file that is not an image at all is left to the field's other rules: that is how
  * the panel guards fields that take any image (`FileUpload::image()`) without touching other uploads.
  */
@@ -58,7 +61,11 @@ final readonly class AcceptedImageFormat implements ValidationRule
 
         if ($type === null || ! UploadedImageFormats::accepts($this->formats, $type)) {
             $fail(self::message($this->formats));
+
+            return;
         }
+
+        (new StorableImage)->validate($attribute, $value, $fail);
     }
 
     /**

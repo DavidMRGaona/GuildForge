@@ -19,9 +19,11 @@ use ZipArchive;
  * - the entries openspout parses (every sheet the workbook points to, whatever its name, those in
  *   xl/worksheets/ and the shared strings) are read with XMLReader as openspout reads them
  *   (elements matched by local name, whatever their namespace): no row may reach past the last
- *   spreadsheet column, by a cell reference or by its number of cells, no row number may pass the
- *   last spreadsheet row, and no entry may hold more elements than the limits can need. Other
- *   entries only count for the inflated bytes.
+ *   spreadsheet column, by a cell reference, by its number of cells, by its "spans" or by the
+ *   sheet's dimension, row numbers must go up and stay within the last spreadsheet row, no row may
+ *   hold another, and no entry may hold more elements than the limits can need. The cells of rows
+ *   openspout builds without handing them over are counted here, since the reader never sees them.
+ *   Other entries only count for the inflated bytes.
  *
  * Anything that cannot be scanned is unreadable: it fails closed.
  */
@@ -36,7 +38,7 @@ final class XlsxPreflight
     /** Rows of Excel and LibreOffice. */
     public const int MAX_SHEET_ROWS = 1048576;
 
-    /** Elements an entry read may hold, per cell the reader's budget allows. */
+    /** Elements an entry read may hold, and cells it may waste, per cell the reader's budget allows. */
     public const int ELEMENTS_PER_CELL = 16;
 
     private const int CHUNK_BYTES = 65536;
@@ -52,6 +54,9 @@ final class XlsxPreflight
     private const string SHARED_STRINGS_RELATION = '/sharedStrings';
 
     private const string RELATIONSHIPS_NAMESPACE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+    /** The last cell of a sheet's dimension, matched just as openspout does. */
+    private const string DIMENSION_END = '/[A-Z]+\d+:([A-Z]+)\d+/';
 
     private const string CELL_REFERENCE = '/^([A-Za-z]{1,8})(\d{1,9})$/';
 
@@ -220,18 +225,46 @@ final class XlsxPreflight
     {
         $rowWidth = 0;
         $elements = 0;
+        $sheetWidth = 0;
+        $rowNumber = 0;
+        $insideRow = false;
+        $wastedCells = 0;
 
-        $this->each($uri, function (XMLReader $xml) use (&$rowWidth, &$elements, $limits, $maxColumns, $maxElements): void {
+        $visit = function (XMLReader $xml) use (&$rowWidth, &$elements, &$sheetWidth, &$rowNumber, &$insideRow, &$wastedCells, $limits, $maxColumns, $maxElements): void {
             if (++$elements > $maxElements) {
                 throw new SpreadsheetReadException(SpreadsheetReadFailure::TooLarge, limit: $limits->maxBytes);
             }
 
+            if ($xml->localName === 'dimension') {
+                $sheetWidth = $this->dimensionWidth((string) $xml->getAttribute('ref'), $limits, $maxColumns) ?? $sheetWidth;
+
+                return;
+            }
+
             if ($xml->localName === 'row') {
                 $rowWidth = 0;
+                $previousNumber = $rowNumber;
                 $number = $xml->getAttribute('r');
 
-                if ($number !== null) {
+                if ($number === null) {
+                    $rowNumber++;
+                } else {
                     $this->assertRowNumber($number, $limits);
+                    $rowNumber = (int) $number;
+                }
+
+                // openspout replaces a row whose number does not go up with an empty one, and mixes
+                // up rows inside others: cells built that the reader never sees. No program writes it.
+                if ($insideRow || $rowNumber <= $previousNumber) {
+                    throw new SpreadsheetReadException(SpreadsheetReadFailure::Unreadable);
+                }
+
+                $cells = $this->spansWidth((string) $xml->getAttribute('spans'), $limits, $maxColumns) ?? $sheetWidth;
+                $insideRow = ! $xml->isEmptyElement;
+
+                // A row is handed over at its closing tag: a self-closed one is built and dropped.
+                if (! $insideRow && ($wastedCells += $cells) > $maxElements) {
+                    throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
                 }
 
                 return;
@@ -258,6 +291,12 @@ final class XlsxPreflight
             if ($rowWidth > $maxColumns) {
                 throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyColumns, limit: $limits->maxColumns);
             }
+        };
+
+        $this->each($uri, $visit, function (XMLReader $xml) use (&$insideRow): void {
+            if ($xml->localName === 'row') {
+                $insideRow = false;
+            }
         });
     }
 
@@ -270,6 +309,49 @@ final class XlsxPreflight
         if (strlen($number) > 7 || (int) $number > self::MAX_SHEET_ROWS) {
             throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
         }
+    }
+
+    /**
+     * openspout 4 fills the row with as many empty cells as its "spans" say before reading any, with
+     * no limit of its own (GHSA-84qc-g7hh-cwgg). The number is taken here just as it takes it: the
+     * text after the first colon, cast to int. Without spans (null) the row is as wide as the
+     * sheet's dimension.
+     */
+    private function spansWidth(string $spans, SpreadsheetLimitsDTO $limits, int $maxColumns): ?int
+    {
+        if ($spans === '') {
+            return null;
+        }
+
+        $parts = explode(':', $spans);
+
+        if (! isset($parts[1]) || (int) $parts[1] < 0) {
+            throw new SpreadsheetReadException(SpreadsheetReadFailure::Unreadable);
+        }
+
+        if ((int) $parts[1] > $maxColumns) {
+            throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyColumns, limit: $limits->maxColumns);
+        }
+
+        return (int) $parts[1];
+    }
+
+    /**
+     * The columns of a dimension such as A1:M13, or null for one openspout ignores, as A1.
+     */
+    private function dimensionWidth(string $reference, SpreadsheetLimitsDTO $limits, int $maxColumns): ?int
+    {
+        if (preg_match(self::DIMENSION_END, $reference, $parts) !== 1) {
+            return null;
+        }
+
+        $width = $this->columnIndex($parts[1], $maxColumns);
+
+        if ($width > $maxColumns) {
+            throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyColumns, limit: $limits->maxColumns);
+        }
+
+        return $width;
     }
 
     /**
@@ -291,11 +373,13 @@ final class XlsxPreflight
     }
 
     /**
-     * Calls $visit on every start tag of an XML entry. Any XML error ends as unreadable.
+     * Calls $visit on every start tag of an XML entry, and $leave on every closing one (a self-closed
+     * element has none). Any XML error ends as unreadable.
      *
      * @param  callable(XMLReader): void  $visit
+     * @param  (callable(XMLReader): void)|null  $leave
      */
-    private function each(string $uri, callable $visit): void
+    private function each(string $uri, callable $visit, ?callable $leave = null): void
     {
         $previous = libxml_use_internal_errors(true);
         libxml_clear_errors();
@@ -309,6 +393,8 @@ final class XlsxPreflight
             while ($xml->read()) {
                 if ($xml->nodeType === XMLReader::ELEMENT) {
                     $visit($xml);
+                } elseif ($leave !== null && $xml->nodeType === XMLReader::END_ELEMENT) {
+                    $leave($xml);
                 }
             }
 

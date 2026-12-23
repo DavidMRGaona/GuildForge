@@ -216,10 +216,9 @@ final class HomeControllerTest extends TestCase
             fn (Assert $page) => $page
                 ->component('Home')
                 ->has('latestArticles', 1)
-                ->has('latestArticles.0.author')
-                ->where('latestArticles.0.author.name', 'John Doe')
-                ->where('latestArticles.0.author.displayName', 'JohnD')
+                ->where('latestArticles.0.author', ['displayName' => 'JohnD', 'avatarPublicId' => $author->avatar_public_id])
         );
+        $response->assertDontSee('John Doe');
     }
 
     public function test_index_displays_featured_gallery(): void

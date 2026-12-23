@@ -5,7 +5,6 @@ import type { ThemeSettings } from '@/types/inertia';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export const useAppStore = defineStore('app', () => {
-    const locale = ref<'es' | 'en'>('es');
     const isSidebarOpen = ref(false);
     const isLoading = ref(false);
     const themeMode = ref<ThemeMode>('system');
@@ -15,8 +14,6 @@ export const useAppStore = defineStore('app', () => {
     // Track media query listener for cleanup
     let mediaQueryList: MediaQueryList | null = null;
     let mediaQueryHandler: ((e: MediaQueryListEvent) => void) | null = null;
-
-    const currentLocale = computed(() => locale.value);
 
     const isDarkMode = computed(() => {
         if (themeMode.value === 'system') {
@@ -28,10 +25,6 @@ export const useAppStore = defineStore('app', () => {
     const isThemeToggleVisible = computed(() => {
         return themeSettings.value?.darkModeToggleVisible ?? true;
     });
-
-    function setLocale(newLocale: 'es' | 'en'): void {
-        locale.value = newLocale;
-    }
 
     function toggleSidebar(): void {
         isSidebarOpen.value = !isSidebarOpen.value;
@@ -103,15 +96,12 @@ export const useAppStore = defineStore('app', () => {
     }
 
     return {
-        locale,
         isSidebarOpen,
         isLoading,
         themeMode,
         isDarkMode,
         themeSettings,
         isThemeToggleVisible,
-        currentLocale,
-        setLocale,
         toggleSidebar,
         setLoading,
         setThemeSettings,

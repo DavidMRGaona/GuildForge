@@ -15,7 +15,7 @@ use App\Domain\Authorization\Exceptions\AssociationMemberCountUnavailableExcepti
  * With a provider registered (AssociationMemberCountProviderInterface: the members register),
  * its figure, members without an account included. Without one, the holders of the association
  * member role by the active-role rules, leaving out deactivated, anonymized and bot accounts.
- * The member history (core#1022) will come in a sibling interface, so this one never changes.
+ * The member history (core#1022) is a sibling interface, AssociationMemberHistoryInterface.
  */
 interface AssociationMemberCountInterface
 {

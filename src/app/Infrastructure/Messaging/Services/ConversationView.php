@@ -15,6 +15,7 @@ use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Messaging\ValueObjects\ParticipantRef;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
@@ -177,7 +178,7 @@ final readonly class ConversationView implements ConversationViewInterface
             return $this->parties->label((string) $party->partyType, $party->id) ?? (string) __('messaging.context.party_unavailable');
         }
 
-        return trim((string) $viewer->display_name) !== '' ? (string) $viewer->display_name : (string) __('messaging.people.unnamed');
+        return PublicName::isMissing($viewer->display_name) ? (string) __('messaging.people.unnamed') : (string) $viewer->display_name;
     }
 
     /**

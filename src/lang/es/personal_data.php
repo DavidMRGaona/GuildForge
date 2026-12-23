@@ -73,6 +73,8 @@ return [
                 'identity_purpose' => 'Identificarte en la web y escribirte sobre tu cuenta',
                 'roles' => 'Roles en la web',
                 'roles_purpose' => 'Decidir qué puedes hacer en la web',
+                'password_reset' => 'Petición de un enlace para restablecer la contraseña',
+                'password_reset_purpose' => 'Dejarte entrar si olvidas la contraseña',
             ],
             'fields' => [
                 'name' => 'Nombre',
@@ -84,6 +86,7 @@ return [
                 'created_at' => 'Alta',
                 'deactivated_at' => 'Desactivada el',
                 'roles' => 'Roles',
+                'password_reset_requested_at' => 'Enlace para restablecer la contraseña pedido el',
             ],
         ],
         'public_profile' => [
@@ -127,6 +130,19 @@ return [
                 'until_resumed' => 'Hasta que los reanudes',
                 'line' => 'Aviso',
                 'created_at' => 'Fecha',
+            ],
+        ],
+        'email_log' => [
+            'label' => 'Correos enviados',
+            'record' => 'Correo enviado',
+            'categories' => [
+                'mails' => 'Dirección, asunto, fecha y estado de los correos que te ha enviado la web',
+                'mails_purpose' => 'Saber si los correos llegan y resolver los fallos',
+            ],
+            'fields' => [
+                'sent_at' => 'Fecha',
+                'subject' => 'Asunto',
+                'status' => 'Estado',
             ],
         ],
         'mail_subject_mutes' => [
@@ -224,8 +240,9 @@ return [
         'proposals' => [
             'label' => 'Propuestas',
             'record' => 'Propuesta',
+            'request_record' => 'Petición de una propuesta',
             'categories' => [
-                'proposals' => 'Eventos y artículos que has propuesto y tus notas para la revisión',
+                'proposals' => 'Eventos y artículos que has propuesto, tus notas para la revisión y lo que escribiste al pedir algo con ellos',
                 'proposals_purpose' => 'Revisar y publicar lo que propones',
             ],
             'fields' => [
@@ -235,6 +252,10 @@ return [
                 'note' => 'Tu nota',
                 'submitted_at' => 'Enviada el',
                 'reviewed_at' => 'Revisada el',
+                'request' => 'Petición',
+                'request_unknown' => 'Petición de una parte de la web que no está activa',
+                'request_text' => 'Texto',
+                'request_approved' => ':field (al aprobar)',
             ],
             'statuses' => [
                 'draft' => 'Borrador',

@@ -11,6 +11,9 @@ use App\Domain\Proposals\Enums\ProposalType;
  * published (the extension point where module requests are applied, core#581). Throwing rolls the
  * whole approval back: the proposal stays in review and the exception reaches the caller.
  *
+ * The proposer's account and then the proposal are already held, in the order an anonymization takes
+ * them (core#1197): a step may ask for that account, never for anybody else's.
+ *
  * Registered with the container tag TAG.
  */
 interface ProposalApprovalStepInterface

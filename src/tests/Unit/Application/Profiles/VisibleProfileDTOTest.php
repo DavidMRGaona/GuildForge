@@ -62,6 +62,7 @@ final class VisibleProfileDTOTest extends TestCase
         yield 'an address with a slash' => [self::ANA, 'ana/../admin', 'Ana', null];
         yield 'an address ending in a hyphen' => [self::ANA, 'ana-', 'Ana', null];
         yield 'a blank public name' => [self::ANA, 'ana', "  \t ", null];
+        yield 'a public name of no-break spaces' => [self::ANA, 'ana', "\u{00A0}", null];
         yield 'a public name with blanks around it' => [self::ANA, 'ana', ' Ana ', null];
         yield 'a blank avatar' => [self::ANA, 'ana', 'Ana', '  '];
     }

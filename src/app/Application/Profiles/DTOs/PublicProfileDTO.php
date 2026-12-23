@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Profiles\DTOs;
 
 use App\Domain\Profiles\ProfileVisibility;
+use App\Domain\Profiles\PublicName;
 
 /**
  * What ProfileAccessRule needs to know about the owner of a public profile (core#741). What the page
@@ -24,7 +25,7 @@ final readonly class PublicProfileDTO
 
     public function hasPublicName(): bool
     {
-        return $this->publicName !== null && trim($this->publicName) !== '';
+        return ! PublicName::isMissing($this->publicName);
     }
 
     /**

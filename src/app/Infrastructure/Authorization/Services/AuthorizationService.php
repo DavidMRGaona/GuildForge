@@ -14,9 +14,9 @@ use App\Domain\Events\UserRolesChanged;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Profiles\Services\ProfileMembershipDisplayAnnouncer;
+use App\Infrastructure\Support\Announcement;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -277,7 +277,7 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
         $userId = (string) $user->getKey();
 
         DB::afterCommit(static function () use ($userId, $before, $after): void {
-            Event::dispatch(new UserRolesChanged($userId, $before, $after));
+            Announcement::aboutUser(new UserRolesChanged($userId, $before, $after), $userId);
         });
 
         $this->announceMembershipDisplay($userId, $before, $after);
@@ -331,7 +331,7 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
 
         $userId = (string) $user->getKey();
         DB::afterCommit(static function () use ($userId, $inactive): void {
-            Event::dispatch(new AssociationRoleLost($userId, $inactive));
+            Announcement::aboutUser(new AssociationRoleLost($userId, $inactive), $userId);
         });
     }
 
@@ -351,7 +351,7 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
             $paused = array_values(array_diff(app(ActiveRoleResolver::class)->pausedByTwoFactor($user), $pausedBefore));
 
             if ($paused !== []) {
-                Event::dispatch(new TwoFactorRolesPaused($userId, $paused));
+                Announcement::aboutUser(new TwoFactorRolesPaused($userId, $paused), $userId);
             }
         });
     }

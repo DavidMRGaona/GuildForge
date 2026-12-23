@@ -23,10 +23,10 @@ const links: AddToCalendarLinks = {
 
 let wrapper: VueWrapper | null = null;
 
-function mountMenu(menuLinks: AddToCalendarLinks = links): VueWrapper {
+function mountMenu(menuLinks: AddToCalendarLinks = links, block = false): VueWrapper {
     const i18n = createI18n({ legacy: false, locale: 'es', messages: { es, en } });
     wrapper = mount(AddToCalendarMenu, {
-        props: { links: menuLinks },
+        props: { links: menuLinks, block },
         global: { plugins: [i18n] },
         attachTo: document.body,
     });
@@ -70,6 +70,26 @@ describe('AddToCalendarMenu', () => {
         expect(items[0]?.attributes('target')).toBe('_blank');
         expect(items[0]?.attributes('rel')).toContain('noopener');
         expect(items[2]?.attributes('target')).toBeUndefined();
+    });
+
+    it('lets the text of each option wrap, so it fits a menu as narrow as its button', async () => {
+        const menu = mountMenu();
+
+        await menu.get('button').trigger('click');
+
+        for (const item of menu.findAll('[role="menuitem"]')) {
+            expect(item.classes()).not.toContain('whitespace-nowrap');
+        }
+    });
+
+    it('is never wider than a full-width button, however narrow', async () => {
+        const menu = mountMenu(links, true);
+
+        await menu.get('button').trigger('click');
+
+        const panel = menu.get('[role="menu"]').element.parentElement;
+        expect(panel?.classList).toContain('inset-x-0');
+        expect(panel?.className).not.toMatch(/\bmin-w-/);
     });
 
     it('leaves out the download when the entry cannot be downloaded', async () => {

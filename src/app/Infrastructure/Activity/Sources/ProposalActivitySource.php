@@ -15,6 +15,7 @@ use App\Application\Activity\DTOs\ActivitySubjectFactsDTO;
 use App\Application\Proposals\Services\ProposalSettingsServiceInterface;
 use App\Domain\Activity\ActivityKind;
 use App\Domain\Activity\ActivityRole;
+use App\Domain\Profiles\PublicName;
 use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
@@ -33,12 +34,14 @@ use InvalidArgumentException;
  * the attribute `content_type` (`event` or `article`).
  *
  * It counts only while the content is approved and published, which is what any member (any guest)
- * can see on the site, and its proposer's account is active. An event proposal counts only while the
+ * can see on the site, and its proposer's account is active and has a public name: without one the site
+ * names nobody, neither as proposer nor as author (core#1188). An event proposal counts only while the
  * site shows who proposed it (the `events` proposals setting «Mostrar quién propone», off by
  * default): a member could not know who proposed it otherwise. An article counts only while its
  * byline (`author_id`) is its proposer: the panel may sign it as somebody else, and then the
  * proposer is no longer shown. Changing the setting publishes every approved event
- * proposal (PublishApprovedEventProposalsJob). Unpublishing it in the panel, deleting
+ * proposal (PublishApprovedEventProposalsJob), and setting or clearing the public name those of the
+ * account (PublishApprovedProposalsOfAccountJob). Unpublishing it in the panel, deleting
  * it or deactivating or anonymizing the account stops it counting; ProposalActivityObserver and
  * UserActivityObserver publish each of those. Content made in the panel is not a proposal.
  *
@@ -205,7 +208,10 @@ final readonly class ProposalActivitySource implements ActivitySourceInterface, 
             ->where('is_published', true)
             ->whereNotNull('proposed_by')
             // Soft deleted accounts are left out by the model
-            ->whereHas('proposer', static fn (Builder $proposer): Builder => $proposer->whereNull('anonymized_at'));
+            ->whereHas('proposer', static fn (Builder $proposer): Builder => $proposer
+                ->whereNull('anonymized_at')
+                // PublicName::isMissing(), null included: exact in the query, so the pages of the history stay full
+                ->whereRaw('trim(display_name, ?) <> ?', [PublicName::BLANK_CHARACTERS, '']));
     }
 
     /**

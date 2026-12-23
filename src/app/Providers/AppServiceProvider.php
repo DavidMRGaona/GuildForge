@@ -40,6 +40,7 @@ use App\Application\Mail\Services\MailStatisticsServiceInterface;
 use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\HostEnvironmentProviderInterface;
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\Modules\Services\ModuleCompatibilityChecker;
 use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleContextServiceInterface;
@@ -120,11 +121,14 @@ use App\Domain\Repositories\PhotoRepositoryInterface;
 use App\Domain\Repositories\SlugRedirectRepositoryInterface;
 use App\Domain\Repositories\UserRepositoryInterface;
 use App\Domain\TwoFactor\TwoFactorChallengeRule;
+use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
+use App\Filament\Support\ModalHeadings;
 use App\Filament\Support\PanelSelects;
 use App\Filament\Support\PlainLabel;
 use App\Filament\Support\SentenceCase;
+use App\Filament\Support\UploadedProfilePictures;
 use App\Filament\View\ReadableButtonComponent;
 use App\Infrastructure\Association\Fees\FeeScheduleReader;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
@@ -288,7 +292,6 @@ use App\Policies\RolePolicy;
 use App\Policies\TagPolicy;
 use App\Policies\UserPolicy;
 use Cloudinary\Cloudinary;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Field;
@@ -308,6 +311,7 @@ use Filament\Tables\Table;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
@@ -386,6 +390,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(MailConfigurationServiceInterface::class, MailConfigurationService::class);
         $this->app->singleton(MailTestServiceInterface::class, MailTestService::class);
         $this->app->scoped(MailBrandingServiceInterface::class, MailBrandingService::class);
+        // One request's uploads only
+        $this->app->scoped(UploadedProfilePictures::class);
         // bind: CloudinaryImageUrlBuilder reads the config when built
         $this->app->bind(MailLogoServiceInterface::class, MailLogoService::class);
         $this->app->bind(EmailLogRepositoryInterface::class, EloquentEmailLogRepository::class);
@@ -513,6 +519,7 @@ class AppServiceProvider extends ServiceProvider
             $app->make(EventParticipantSourceRegistryInterface::class),
             $app,
             new DailyWarnings(EventParticipantsReader::WARNING_PREFIX, static fn () => Cache::store()),
+            $app->make(InactiveModulesInterface::class),
         ));
 
         // Contracts one module at most may offer, each read through its own reader (core#1018)
@@ -861,10 +868,11 @@ class AppServiceProvider extends ServiceProvider
 
         $this->preserveFilamentV3Defaults();
         $this->centreIconColumns();
+        RowDetailsAction::hideMenusLeftEmpty();
         $this->refuseImagesTheSiteCannotClean();
         PanelSelects::apply();
         $this->showFilamentDatesInDisplayTimezone();
-        $this->keepSentenceCaseInBulkDeleteHeadings();
+        ModalHeadings::apply();
         $this->keepAcronymsInValidationMessages();
 
         // Cloudinary driver of the "images" disk (App\Infrastructure\Storage\Cloudinary):
@@ -875,7 +883,7 @@ class AppServiceProvider extends ServiceProvider
 
             $cloudinary = new Cloudinary($cloudinaryUrl);
             $imageOptimization = $app->make(ImageOptimizationServiceInterface::class);
-            $adapter = new CloudinaryStorageAdapter($cloudinary, new CloudinaryPathMapper($prefix), $imageOptimization);
+            $adapter = new CloudinaryStorageAdapter($cloudinary, new CloudinaryPathMapper($prefix), $imageOptimization, $app->make(HttpFactory::class));
 
             return new FilesystemAdapter(
                 new Filesystem($adapter),
@@ -938,18 +946,6 @@ class AppServiceProvider extends ServiceProvider
         FilamentTimezone::set($zone);
         TextColumn::configureUsing(fn (TextColumn $column): TextColumn => $column->timezone($zone));
         TextEntry::configureUsing(fn (TextEntry $entry): TextEntry => $entry->timezone($zone));
-    }
-
-    /**
-     * Spanish sentence case: the bulk delete heading title-cases the plural label, which BaseResource cannot reach.
-     */
-    private function keepSentenceCaseInBulkDeleteHeadings(): void
-    {
-        DeleteBulkAction::configureUsing(fn (DeleteBulkAction $action): DeleteBulkAction => $action
-            ->modalHeading(fn (DeleteBulkAction $action): string => __(
-                'filament-actions::delete.multiple.modal.heading',
-                ['label' => SentenceCase::lowerFirst((string) $action->getPluralModelLabel())],
-            )));
     }
 
     /**

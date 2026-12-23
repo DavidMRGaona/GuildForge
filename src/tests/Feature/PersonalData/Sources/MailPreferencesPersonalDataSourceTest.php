@@ -6,6 +6,7 @@ namespace Tests\Feature\PersonalData\Sources;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Sources\MailPreferencesPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,7 +33,7 @@ final class MailPreferencesPersonalDataSourceTest extends TestCase
 
     protected function personalDataTables(): array
     {
-        return ['user_mail_preferences', 'user_mail_pauses', 'user_mail_digest_items'];
+        return ['user_mail_preferences', 'user_mail_pauses', 'user_mail_digest_items', 'user_mail_digest_item_people'];
     }
 
     protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
@@ -43,6 +44,10 @@ final class MailPreferencesPersonalDataSourceTest extends TestCase
         DB::table('user_mail_digest_items')->insert(['id' => (string) Str::uuid(), 'user_id' => $userId, 'category' => 'core.messages', 'line' => 'Aviso para '.$person->name(), 'created_at' => now()]);
         // A line of somebody else's digest that names the person
         DB::table('user_mail_digest_items')->insert(['id' => (string) Str::uuid(), 'user_id' => (string) UserModel::factory()->create()->id, 'category' => 'core.messages', 'line' => $person->name().' te ha escrito', 'actor_id' => $userId, 'created_at' => now()]);
+        // And one caused by another person that says whom it names (core#1152)
+        $naming = (string) Str::uuid();
+        DB::table('user_mail_digest_items')->insert(['id' => $naming, 'user_id' => (string) UserModel::factory()->create()->id, 'category' => 'core.messages', 'line' => 'Gana '.$person->name(), 'created_at' => now()]);
+        DB::table('user_mail_digest_item_people')->insert(['user_mail_digest_item_id' => $naming, 'reference' => PersonReference::account($userId)->value()]);
     }
 
     public function test_each_category_shows_the_name_the_profile_gives_it_and_a_gone_one_its_key(): void

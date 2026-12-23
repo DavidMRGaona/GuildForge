@@ -10,6 +10,8 @@ use Cloudinary\Api\Exception\NotFound;
 use Cloudinary\Cloudinary;
 use DateTimeImmutable;
 use GuzzleHttp\Exception\TransferException;
+use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Log;
 use League\Flysystem\ChecksumProvider;
 use League\Flysystem\Config;
@@ -26,7 +28,8 @@ use Throwable;
  *
  * Differences with the adapter it derives from: the prefix applies to every
  * resource type, URLs are built locally (no Admin API call), images are
- * optimized and uploaded with their asset folder, a missing asset is not a
+ * optimized and uploaded with their asset folder, a file that does not arrive
+ * whole is a read error, a missing asset is not a
  * delete error, and fileExists() answers true, with a warning, when the Admin
  * API or the transport fails (a rate-limited answer must not make Filament drop
  * the stored path, which would delete the image on save). Upload errors reach
@@ -62,10 +65,13 @@ use Throwable;
  */
 final readonly class CloudinaryStorageAdapter implements ChecksumProvider, FilesystemAdapter
 {
+    private const int READ_TIMEOUT_SECONDS = 60;
+
     public function __construct(
         private Cloudinary $cloudinary,
         private CloudinaryPathMapper $paths,
         private ?ImageOptimizationServiceInterface $imageOptimization = null,
+        private ?HttpFactory $http = null,
     ) {}
 
     public function getUrl(string $path): string
@@ -126,12 +132,39 @@ final readonly class CloudinaryStorageAdapter implements ChecksumProvider, Files
         $this->write($path, $string === false ? '' : $string, $config);
     }
 
+    /**
+     * The whole file or a failure, never part of it: whoever reads may store it again and delete this one.
+     * The HTTP client fails when a transfer ends before its announced end, with a length or in chunks (SVG
+     * files come in chunks, without a length), which file_get_contents() hands over as if it were complete.
+     */
     public function read(string $path): string
     {
-        $contents = @file_get_contents($this->secureUrl($path));
+        $asset = $this->asset($path);
+        $url = $asset['secure_url'] ?? null;
 
-        if ($contents === false) {
-            throw UnableToReadFile::fromLocation($path);
+        if (! is_string($url)) {
+            throw UnableToReadFile::fromLocation($path, 'Missing secure_url');
+        }
+
+        try {
+            $response = ($this->http ?? new HttpFactory)
+                ->timeout(self::READ_TIMEOUT_SECONDS)
+                // As stored: a compressed answer would announce another length
+                ->withHeaders(['Accept-Encoding' => 'identity'])
+                ->get($url);
+        } catch (Throwable $e) {
+            // Neither the message nor the exception: transport errors carry the request URL
+            throw UnableToReadFile::fromLocation($path, 'the download failed ('.$e::class.')');
+        }
+
+        if (! $response->successful()) {
+            throw UnableToReadFile::fromLocation($path, 'the download answered '.$response->status());
+        }
+
+        $contents = $response->body();
+
+        if ($contents === '' || ! $this->isComplete($response, strlen($contents), $asset['bytes'] ?? null)) {
+            throw UnableToReadFile::fromLocation($path, 'the file did not arrive whole');
         }
 
         return $contents;
@@ -139,11 +172,15 @@ final readonly class CloudinaryStorageAdapter implements ChecksumProvider, Files
 
     public function readStream(string $path)
     {
-        $stream = @fopen($this->secureUrl($path), 'rb');
+        $contents = $this->read($path);
+        $stream = fopen('php://temp', 'r+b');
 
         if ($stream === false) {
             throw UnableToReadFile::fromLocation($path);
         }
+
+        fwrite($stream, $contents);
+        rewind($stream);
 
         return $stream;
     }
@@ -153,23 +190,34 @@ final readonly class CloudinaryStorageAdapter implements ChecksumProvider, Files
         [$publicId, $type] = $this->paths->toResource($path);
 
         try {
-            $result = $this->cloudinary->uploadApi()->destroy($publicId, ['resource_type' => $type]);
+            $result = $this->cloudinary->uploadApi()->destroy($publicId, [
+                'resource_type' => $type,
+                // Or addresses already handed out go on being served from the delivery network's cache
+                'invalidate' => true,
+            ]);
         } catch (NotFound) {
             return;
         } catch (Throwable $e) {
+            // The disk swallows the exception, so the reason is kept here; never its message, which can
+            // carry the request URL
+            Log::warning('Cloudinary did not delete a file', ['path' => $path, 'exception' => $e::class]);
+
             throw UnableToDeleteFile::atLocation($path, $e->getMessage(), $e);
         }
 
         $status = $result['result'] ?? null;
 
         if ($status !== 'ok' && $status !== 'not found') {
-            throw UnableToDeleteFile::atLocation($path, is_string($status) ? $status : 'unknown result');
+            $reason = is_string($status) ? $status : 'unknown result';
+            Log::warning('Cloudinary did not delete a file', ['path' => $path, 'result' => $reason]);
+
+            throw UnableToDeleteFile::atLocation($path, $reason);
         }
     }
 
     public function deleteDirectory(string $path): void
     {
-        $this->cloudinary->adminApi()->deleteAssetsByPrefix($this->paths->prefixed($path));
+        $this->cloudinary->adminApi()->deleteAssetsByPrefix($this->paths->prefixed($path), ['invalidate' => true]);
     }
 
     public function createDirectory(string $path, Config $config): void
@@ -263,15 +311,20 @@ final readonly class CloudinaryStorageAdapter implements ChecksumProvider, Files
         }
     }
 
-    private function secureUrl(string $path): string
+    /**
+     * The length the answer itself announces decides. The one of the asset is not always that of the file the
+     * delivery network hands over, so it only decides when the answer says nothing. Not knowing is not complete.
+     */
+    private function isComplete(Response $response, int $received, mixed $assetBytes): bool
     {
-        $url = $this->asset($path)['secure_url'] ?? null;
+        $announced = $response->header('Content-Length');
 
-        if (! is_string($url)) {
-            throw UnableToReadFile::fromLocation($path, 'Missing secure_url');
+        if ($announced !== '') {
+            return ctype_digit($announced) && (int) $announced === $received;
         }
 
-        return $url;
+        // The client has already checked the end of a transfer in chunks
+        return strtolower($response->header('Transfer-Encoding')) === 'chunked' || $assetBytes === $received;
     }
 
     private function folderOf(string $publicId): string

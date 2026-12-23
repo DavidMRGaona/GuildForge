@@ -53,10 +53,24 @@ Un módulo que otros necesitan sale con **Requerido por**: deshabilita antes los
 Solo se puede desinstalar un módulo deshabilitado.
 
 1. Pulsa **Desinstalar** en su tarjeta.
-2. Decide si marcas **Eliminar también los datos del módulo**.
+2. Decide si marcas **Eliminar también los datos del módulo**. Si el módulo no va a volver, lo mejor es borrarlos.
 3. Pulsa **Sí, desinstalar**.
 
 > [!WARNING]
 > Desinstalar borra el módulo y sus archivos. Si marcas la casilla, también borra sus datos. No se puede deshacer.
+
+### Si conservas los datos
+
+Los datos personales que guardaba el módulo siguen en la web, pero nadie puede exportarlos ni borrarlos hasta que vuelvas a instalar y habilitar el módulo. Mientras tanto, la web nombra el módulo al exportar o borrar los datos de una persona, para que sepas que falta esa parte.
+
+Para borrarlos más adelante:
+
+1. Instala otra vez el módulo, mejor en la misma versión que tenías. No hace falta habilitarlo.
+2. Pulsa **Desinstalar** y marca **Eliminar también los datos del módulo**.
+
+Si el panel avisa de que no se ha borrado ninguna tabla, la web seguirá nombrando el módulo. Puede ser por dos motivos:
+
+- **La versión que has instalado ya no sabe borrar las tablas antiguas.** Repite los pasos con la versión que tenías. No lo habilites solo para que deje de salir: las tablas seguirían ahí.
+- **El módulo nunca tuvo tablas.** Instálalo, habilítalo, deshabilítalo y desinstálalo otra vez marcando la casilla.
 
 [[action:filament.admin.pages.modules-page|Ver los módulos]]

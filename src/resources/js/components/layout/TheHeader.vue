@@ -10,6 +10,7 @@ import { useRoutes } from '@/composables/useRoutes';
 import { useOnNavigate } from '@/composables/useOnNavigate';
 import { useFitsWithoutOverflow } from '@/composables/useFitsWithoutOverflow';
 import { useSiteLogo } from '@/composables/useSiteLogo';
+import { useMenuBadges } from '@/composables/useMenuBadges';
 import { useBellVisible } from '@/composables/useSiteNotifications';
 import { useMessagesEnvelopeVisible } from '@/composables/useMessagesCounter';
 import SearchPanel from '@/components/search/SearchPanel.vue';
@@ -24,6 +25,7 @@ const { isAuthenticated } = useAuth();
 const routes = useRoutes();
 const page = usePage();
 const appStore = useAppStore();
+const { badges: menuBadges } = useMenuBadges();
 
 const isMobileMenuOpen = ref(false);
 const isThemeMenuOpen = ref(false);
@@ -44,6 +46,7 @@ const fitsFullBar = useFitsWithoutOverflow(
         page.props.auth,
         page.props.messaging === null || page.props.messaging === undefined,
         appStore.isThemeToggleVisible,
+        menuBadges.value,
     ],
     [brand]
 );

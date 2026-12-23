@@ -8,6 +8,9 @@ use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Authorization\Enums\RoleAuditEvent;
 use App\Domain\Authorization\Enums\RoleAuditSource;
+use App\Domain\Profiles\PublicName;
+use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleAuditEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeInterface;
@@ -16,6 +19,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\HtmlString;
 
 /**
  * The read-only role history shown on the user and role edit pages.
@@ -35,6 +39,13 @@ trait ListsRoleAuditEntries
     public function table(Table $table): Table
     {
         $reveal = $this->revealsAccountNames();
+        $showsAccount = $this->showsAffectedAccount();
+        // The current display name while the role exists; the stored name once it is gone
+        $role = static fn (RoleAuditEntryModel $record): string => $record->role?->display_name ?: $record->role_name;
+        $account = static fn (RoleAuditEntryModel $record): string => self::accountLabel($record->user_id, $record->user, $reveal);
+        $actor = static fn (RoleAuditEntryModel $record): string => $record->actor_id === null
+            ? __('filament.roles.audit.system')
+            : self::accountLabel($record->actor_id, $record->actor, $reveal);
 
         $columns = [
             TextColumn::make('created_at')
@@ -42,20 +53,33 @@ trait ListsRoleAuditEntries
                 ->formatStateUsing(fn (mixed $state): string => $state instanceof DateTimeInterface
                     ? app(TimezoneServiceInterface::class)->format($state, 'd/m/Y H:i')
                     : '')
-                ->sortable(),
+                ->sortable()
+                ->wrap(),
             TextColumn::make('event')
                 ->label(__('filament.roles.audit.columns.event'))
-                ->formatStateUsing(fn (string $state): string => self::eventLabel($state)),
+                ->formatStateUsing(fn (string $state): string => self::eventLabel($state))
+                // Whom it is about and who did it, where they have no column of their own (core#1238)
+                ->description(static fn (RoleAuditEntryModel $record): HtmlString => NarrowTable::until('md', [
+                    $showsAccount ? __('filament.roles.audit.columns.account') : __('filament.roles.audit.columns.role') => $showsAccount ? $account($record) : $role($record),
+                    __('filament.roles.audit.columns.actor') => $actor($record),
+                ]))
+                ->wrap(),
             TextColumn::make('role_name')
                 ->label(__('filament.roles.audit.columns.role'))
-                // The current display name while the role exists; the stored name once it is gone
-                ->state(fn (RoleAuditEntryModel $record): string => $record->role?->display_name ?: $record->role_name),
+                ->state($role)
+                ->wrap()
+                ->extraAttributes(['class' => NarrowTable::NAME])
+                // The page of a role lists that role alone
+                ->visibleFrom($showsAccount ? '2xl' : 'md'),
         ];
 
-        if ($this->showsAffectedAccount()) {
+        if ($showsAccount) {
             $columns[] = TextColumn::make('user_id')
                 ->label(__('filament.roles.audit.columns.account'))
-                ->state(fn (RoleAuditEntryModel $record): string => self::accountLabel($record->user_id, $record->user, $reveal));
+                ->state($account)
+                ->wrap()
+                ->extraAttributes(['class' => NarrowTable::NAME])
+                ->visibleFrom('md');
         }
 
         $columns[] = TextColumn::make('changes')
@@ -63,19 +87,25 @@ trait ListsRoleAuditEntries
             ->state(fn (RoleAuditEntryModel $record): array => self::summarize($record->changes ?? []))
             ->listWithLineBreaks()
             ->placeholder('—')
-            ->wrap();
+            ->wrap()
+            ->extraAttributes(['class' => NarrowTable::NAME])
+            ->visibleFrom('xl');
         $columns[] = TextColumn::make('actor_id')
             ->label(__('filament.roles.audit.columns.actor'))
-            ->state(fn (RoleAuditEntryModel $record): string => $record->actor_id === null
-                ? __('filament.roles.audit.system')
-                : self::accountLabel($record->actor_id, $record->actor, $reveal));
+            ->state($actor)
+            ->wrap()
+            ->extraAttributes(['class' => NarrowTable::NAME])
+            ->visibleFrom('md');
         $columns[] = TextColumn::make('source')
             ->label(__('filament.roles.audit.columns.source'))
-            ->formatStateUsing(fn (string $state): string => self::sourceLabel($state));
+            ->formatStateUsing(fn (string $state): string => self::sourceLabel($state))
+            ->wrap()
+            ->visibleFrom('2xl');
 
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['actor', 'user', 'role']))
             ->columns($columns)
+            ->recordActions([RowDetailsAction::makeIconButton()])
             ->defaultSort(fn (Builder $query): Builder => $query->orderByDesc('created_at')->orderByDesc('id'))
             ->emptyStateHeading(__('filament.roles.audit.empty'))
             ->paginated([10, 25, 50]);
@@ -131,7 +161,7 @@ trait ListsRoleAuditEntries
 
         $displayName = $account->getAttribute('display_name');
 
-        return is_string($displayName) && $displayName !== '' ? $displayName : (string) $account->getAttribute('name');
+        return PublicName::orAccountName(is_string($displayName) ? $displayName : null, (string) $account->getAttribute('name'));
     }
 
     /**

@@ -114,6 +114,6 @@ final class ArticleModelTest extends TestCase
             'author_id' => $author->id,
         ]);
 
-        $this->assertEquals('John Doe', $article->author->name);
+        $this->assertEquals('John Doe', $article->author?->name);
     }
 }

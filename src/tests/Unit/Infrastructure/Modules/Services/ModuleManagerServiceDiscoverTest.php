@@ -8,6 +8,7 @@ use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleMigrationAnalyzerInterface;
 use App\Application\Modules\Services\ModuleSettingsStoreInterface;
+use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Enums\ModuleStatus;
 use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
@@ -83,6 +84,7 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
             Mockery::mock(ModuleSettingsStoreInterface::class),
             $this->permissionSync,
             new RecordingModuleChangeWindow,
+            Mockery::mock(UninstalledModulesInterface::class),
         );
 
         $module = $this->createModule('test-module', '1.0.0', ModuleStatus::Enabled, new \DateTimeImmutable);
@@ -154,6 +156,7 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
             Mockery::mock(ModuleSettingsStoreInterface::class),
             $this->permissionSync,
             new RecordingModuleChangeWindow,
+            Mockery::mock(UninstalledModulesInterface::class),
         );
 
         $module = $this->createModule('test-module', '1.0.0', ModuleStatus::Disabled, null);
@@ -221,6 +224,7 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
             Mockery::mock(ModuleSettingsStoreInterface::class),
             $this->permissionSync,
             new RecordingModuleChangeWindow,
+            Mockery::mock(UninstalledModulesInterface::class),
         );
 
         // Module entity with a path that does NOT exist on disk

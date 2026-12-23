@@ -6,6 +6,7 @@ namespace App\Infrastructure\Messaging\Services;
 
 use App\Application\Messaging\DTOs\PersonDTO;
 use App\Application\Profiles\Services\ProfileAccessRule;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\Profiles\Services\PublicProfileService;
@@ -81,10 +82,8 @@ final readonly class MessagingPeopleDirectory
             return $this->erased();
         }
 
-        $name = trim((string) $user->display_name);
-
         return new PersonDTO(
-            name: $name !== '' ? $name : __('messaging.people.unnamed'),
+            name: PublicName::isMissing($user->display_name) ? __('messaging.people.unnamed') : trim((string) $user->display_name),
             avatarUrl: $user->avatar_public_id === null ? null : $this->images->avatar($user->avatar_public_id, self::AVATAR_SIZE),
             handle: $handle,
         );

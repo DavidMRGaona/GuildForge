@@ -9,19 +9,25 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\EventResource\Pages\ListEvents;
 use App\Filament\Resources\GalleryResource\Pages\ListGalleries;
 use App\Filament\Resources\KnowledgeGuideResource\Pages\ListKnowledgeGuides;
+use App\Filament\Resources\TagResource\Pages\ListTags;
+use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeCategoryModel;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
+use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Dom\HTMLDocument;
 use Filament\Actions\Action;
 use Filament\Support\Enums\Alignment;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\Support\Filament\ArrayRecordsTableFixtureWidget;
 use Tests\TestCase;
 
@@ -30,6 +36,7 @@ use Tests\TestCase;
  */
 final class RowDetailsActionTest extends TestCase
 {
+    use CreatesUsersWithPermissions;
     use LazilyRefreshDatabase;
 
     private KnowledgeGuideModel $guide;
@@ -148,6 +155,60 @@ final class RowDetailsActionTest extends TestCase
         $this->assertSame('2xl:hidden', RowDetailsAction::hiddenFromClass($this->table(ListKnowledgeGuides::class)));
         $this->assertSame('2xl:hidden', RowDetailsAction::hiddenFromClass($this->table(ListEvents::class)));
         $this->assertSame('sm:hidden', RowDetailsAction::hiddenFromClass($this->table(ListGalleries::class)));
+    }
+
+    /**
+     * Whoever may only see the rows has nothing else in the menu: from the width where «Ver
+     * detalles» hides, the button would open an empty menu (core#1199).
+     */
+    public function test_a_menu_with_nothing_else_hides_where_row_details_does(): void
+    {
+        $tag = TagModel::factory()->create();
+        $this->actingAs($this->editorWithPermissions(['tags.view_any']));
+
+        $this->assertContains('xl:hidden', $this->menuClasses(ListTags::class, $tag));
+    }
+
+    public function test_a_menu_with_other_actions_always_shows(): void
+    {
+        $tag = TagModel::factory()->create();
+        $this->actingAs($this->editorWithPermissions(['tags.view_any', 'tags.update']));
+
+        $this->assertNotContains('xl:hidden', $this->menuClasses(ListTags::class, $tag));
+    }
+
+    /**
+     * Each row decides on its own: Filament draws every row with the same action objects.
+     */
+    public function test_rows_with_and_without_other_actions_are_told_apart_in_one_table(): void
+    {
+        $administrator = UserModel::factory()->admin()->create(['name' => 'B', 'display_name' => 'B']);
+        $before = UserModel::factory()->create(['name' => 'A', 'display_name' => 'A']);
+        $after = UserModel::factory()->create(['name' => 'C', 'display_name' => 'C']);
+        $this->actingAs($this->editorWithPermissions(['users.view_any', 'users.update']));
+
+        $hidden = RowDetailsAction::hiddenFromClass($this->table(ListUsers::class));
+        $this->assertNotNull($hidden);
+
+        // Only an administrator changes an administrator's account
+        $this->assertContains($hidden, $this->menuClasses(ListUsers::class, $administrator));
+        $this->assertNotContains($hidden, $this->menuClasses(ListUsers::class, $before));
+        $this->assertNotContains($hidden, $this->menuClasses(ListUsers::class, $after));
+    }
+
+    /**
+     * The classes of the row's ⋯ menu (its button and the list it opens) as the page draws them.
+     *
+     * @param  class-string<HasTable>  $page
+     * @return list<string>
+     */
+    private function menuClasses(string $page, Model $record): array
+    {
+        $document = HTMLDocument::createFromString(Livewire::test($page)->html(), LIBXML_NOERROR);
+        $menu = $document->querySelector(sprintf('tr[wire\\:key$=".table.records.%s"] .fi-dropdown', $record->getKey()));
+        $this->assertNotNull($menu, 'The row has no menu');
+
+        return array_values(array_filter(explode(' ', (string) $menu->getAttribute('class'))));
     }
 
     /**

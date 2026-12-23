@@ -45,7 +45,7 @@ interface AuthServiceInterface
     /**
      * Reset the user's password.
      *
-     * Returns false when the token is invalid or expired, or no account has that email.
+     * Returns false when the token is invalid or expired, or no account has that email (any more).
      */
     public function resetPassword(string $token, string $email, string $password): bool;
 
@@ -61,7 +61,8 @@ interface AuthServiceInterface
     public function sendPendingEmailVerificationNotification(string $userId): bool;
 
     /**
-     * Verify the user's email address.
+     * Verify the user's email address. False, and nothing saved, when the link is not the current one or the
+     * account is gone (deactivated or anonymized meanwhile).
      */
     public function verifyEmail(string $userId, string $hash): bool;
 
@@ -73,7 +74,7 @@ interface AuthServiceInterface
     /**
      * Give an account without a public name the one the person chose (core#855), through the model
      * so the profile address follows it. Never replaces one: false, and nothing saved, when the
-     * account already has a public name.
+     * account already has a public name or is gone.
      */
     public function choosePublicName(string $userId, string $publicName): bool;
 
@@ -83,19 +84,20 @@ interface AuthServiceInterface
     public function updateAvatar(string $userId, string $avatarPublicId): UserResponseDTO;
 
     /**
-     * Change the user's password.
+     * Change the user's password. False when the current one is wrong or the account is gone.
      */
     public function changePassword(string $userId, string $currentPassword, string $newPassword): bool;
 
     /**
-     * Verify and apply the pending email change.
+     * Verify and apply the pending email change. False, and nothing saved, when the link is not the current one
+     * or the account is gone.
      */
     public function verifyPendingEmail(string $userId, string $hash): bool;
 
     /**
      * Upload and optimize a user avatar.
      *
-     * @param  string  $userId  The user ID
+     * @param  string  $userId  The user ID, never part of the address of the picture
      * @param  string  $contents  The raw file contents
      * @param  string  $mimeType  The file MIME type
      * @return string|null The avatar public ID, or null if upload failed

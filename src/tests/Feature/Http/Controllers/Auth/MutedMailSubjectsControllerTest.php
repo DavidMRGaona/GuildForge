@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Http\Controllers\Auth;
 
 use App\Application\Mail\DTOs\MailSubjectDTO;
+use App\Application\Mail\Services\MailSubjectLinkMuteInterface;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -60,6 +61,22 @@ final class MutedMailSubjectsControllerTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('mailPreferences.mutedSubjects.0.label', 'La tumba')
                 ->where('mailPreferences.mutedSubjects.0.typeLabel', null));
+    }
+
+    public function test_a_subject_muted_without_title_is_listed_and_unmuted(): void
+    {
+        $user = UserModel::factory()->create();
+        app(MailSubjectLinkMuteInterface::class)->mute($user, 'example.campaign', 'c-1', 'example-subjects.campaign');
+
+        $this->actingAs($user)->get('/perfil?tab=mail')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('mailPreferences.mutedSubjects.0.label', null)
+                ->where('mailPreferences.mutedSubjects.0.typeLabel', 'Campaña'));
+
+        $this->actingAs($user)
+            ->delete(self::ENDPOINT, ['type' => 'example.campaign', 'id' => 'c-1'])
+            ->assertSessionHas('success', 'Vuelves a recibir esos avisos.');
+        $this->assertSame([], $this->mutedIds($user));
     }
 
     public function test_other_tabs_do_not_get_the_list(): void

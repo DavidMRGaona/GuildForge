@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Actions;
 
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\Column;
@@ -64,6 +65,20 @@ final class RowDetailsAction
         return self::make()
             ->iconButton()
             ->tooltip(__('filament.row_details.action'));
+    }
+
+    /**
+     * Hides a row's ⋯ menu together with this action when the menu holds nothing else for whoever
+     * is looking (core#1199): Filament counts the action as visible, since only CSS hides it, and
+     * its button would open an empty menu. Every menu of the panel, modules included; each row
+     * decides on its own, right before it is drawn.
+     */
+    public static function hideMenusLeftEmpty(): void
+    {
+        ActionGroup::configureUsing(static fn (ActionGroup $group): ActionGroup => $group->extraDropdownAttributes(
+            static fn (ActionGroup $group): array => array_filter(['class' => self::emptyMenuClass($group)]),
+            merge: true,
+        ));
     }
 
     /**
@@ -136,6 +151,18 @@ final class RowDetailsAction
         } finally {
             $column->alignment($alignment);
         }
+    }
+
+    /**
+     * The class that hides this action when it is the only one the menu shows; null otherwise.
+     */
+    private static function emptyMenuClass(ActionGroup $group): ?string
+    {
+        $visible = array_values(array_filter($group->getFlatActions(), static fn (Action $action): bool => $action->isVisible()));
+
+        return count($visible) === 1 && $visible[0]->getName() === self::NAME
+            ? self::hiddenFromClass(self::tableOf($visible[0]))
+            : null;
     }
 
     private static function label(Column $column): string

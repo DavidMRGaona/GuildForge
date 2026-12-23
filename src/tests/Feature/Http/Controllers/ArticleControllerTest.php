@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Http\Controllers;
 
+use App\Application\Services\SettingsServiceInterface;
+use App\Application\Services\SiteBrandingServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 final class ArticleControllerTest extends TestCase
@@ -89,11 +94,9 @@ final class ArticleControllerTest extends TestCase
         $response->assertInertia(
             fn (Assert $page) => $page
                 ->component('Articles/Index')
-                ->has('articles.data.0.author')
-                ->has('articles.data.0.author.id')
-                ->has('articles.data.0.author.name')
-                ->has('articles.data.0.author.displayName')
+                ->where('articles.data.0.author', ['displayName' => 'Test Display Name', 'avatarPublicId' => $author->avatar_public_id])
         );
+        $response->assertDontSee('Test Author');
     }
 
     public function test_show_displays_single_published_article(): void
@@ -121,33 +124,111 @@ final class ArticleControllerTest extends TestCase
         );
     }
 
-    public function test_show_includes_author_data(): void
+    public function test_show_includes_only_the_public_name_and_avatar_of_the_author(): void
     {
         $author = UserModel::factory()->create([
-            'name' => 'John Doe',
+            'name' => 'Account Holder',
             'display_name' => 'John',
             'avatar_public_id' => 'avatar.jpg',
         ]);
 
-        ArticleModel::factory()
-            ->published()
-            ->withAuthor($author)
-            ->create([
-                'slug' => 'test-article',
-            ]);
+        $response = $this->showArticleBy($author);
 
-        $response = $this->get('/articulos/test-article');
-
-        $response->assertStatus(200);
         $response->assertInertia(
             fn (Assert $page) => $page
                 ->component('Articles/Show')
-                ->has('article.author')
-                ->has('article.author.id')
-                ->where('article.author.name', 'John Doe')
-                ->where('article.author.displayName', 'John')
-                ->where('article.author.avatarPublicId', 'avatar.jpg')
+                ->where('article.author', ['displayName' => 'John', 'avatarPublicId' => 'avatar.jpg'])
         );
+        $response->assertDontSee('Account Holder');
+        $response->assertDontSee((string) $author->id);
+    }
+
+    #[DataProvider('missingPublicNames')]
+    public function test_an_author_without_public_name_signs_as_the_association(?string $displayName): void
+    {
+        $author = UserModel::factory()->create([
+            'name' => 'Account Holder',
+            'display_name' => $displayName,
+            'avatar_public_id' => 'avatar.jpg',
+        ]);
+
+        $response = $this->showArticleBy($author);
+
+        // The picture would tell who it is next to the association's name
+        $response->assertInertia(
+            fn (Assert $page) => $page
+                ->where('article.author', ['displayName' => 'Example Guild', 'avatarPublicId' => null])
+        );
+        $response->assertSee('"author":{"@type":"Organization","name":"Example Guild"', false);
+        $response->assertDontSee('Account Holder');
+        $response->assertDontSee('avatar.jpg');
+    }
+
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function missingPublicNames(): iterable
+    {
+        yield 'none' => [null];
+        yield 'blank' => ['   '];
+        yield 'no-break space' => ["\u{00A0}"];
+    }
+
+    public function test_an_article_of_a_deactivated_account_is_signed_by_the_association(): void
+    {
+        $author = UserModel::factory()->create(['name' => 'Account Holder', 'display_name' => 'John']);
+        ArticleModel::factory()->published()->withAuthor($author)->create(['slug' => 'test-article']);
+        $author->delete();
+        app(SettingsServiceInterface::class)->set('guild_name', 'Example Guild');
+
+        $response = $this->get('/articulos/test-article');
+
+        $response->assertOk();
+        $response->assertInertia(
+            fn (Assert $page) => $page
+                ->where('article.author', ['displayName' => 'Example Guild', 'avatarPublicId' => null])
+        );
+        $response->assertDontSee('Account Holder');
+    }
+
+    public function test_an_article_of_an_anonymized_account_carries_the_name_set_for_them(): void
+    {
+        $author = UserModel::factory()->create(['name' => 'Editorial', 'display_name' => null, 'avatar_public_id' => null]);
+        $author->forceFill(['anonymized_at' => now()])->save();
+        ArticleModel::factory()->published()->withAuthor($author)->create(['slug' => 'test-article']);
+        $author->delete();
+
+        $this->get('/articulos/test-article')->assertOk()->assertInertia(
+            fn (Assert $page) => $page
+                ->where('article.author', ['displayName' => 'Editorial', 'avatarPublicId' => null])
+        );
+    }
+
+    public function test_an_article_of_an_anonymized_account_without_a_name_is_signed_by_the_association(): void
+    {
+        $author = UserModel::factory()->create(['name' => '', 'display_name' => null, 'avatar_public_id' => null]);
+        $author->forceFill(['anonymized_at' => now()])->save();
+        ArticleModel::factory()->published()->withAuthor($author)->create(['slug' => 'test-article']);
+        $author->delete();
+
+        $this->get('/articulos/test-article')->assertOk()->assertInertia(
+            fn (Assert $page) => $page
+                ->where('article.author', [
+                    'displayName' => app(SiteBrandingServiceInterface::class)->siteName(),
+                    'avatarPublicId' => null,
+                ])
+        );
+    }
+
+    /**
+     * @return TestResponse<Response>
+     */
+    private function showArticleBy(UserModel $author): TestResponse
+    {
+        app(SettingsServiceInterface::class)->set('guild_name', 'Example Guild');
+        ArticleModel::factory()->published()->withAuthor($author)->create(['slug' => 'test-article']);
+
+        return $this->get('/articulos/test-article')->assertOk();
     }
 
     public function test_show_returns_404_for_unpublished_article(): void

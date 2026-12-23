@@ -13,13 +13,15 @@ use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
+use App\Infrastructure\Proposals\Services\ProposalRequestTexts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * Events and articles the person proposed (core#1055, core#570), with their notes for the review.
  * Erasing deletes what was never published and takes the notes away from what was: the published
- * event or article stays, as the site's own content, so the answer is Anonymized.
+ * event or article stays, as the site's own content, so the answer is Anonymized. What they wrote in
+ * the module requests of an event (core#1198) goes with the notes; what they asked for stays.
  */
 final class ProposalsPersonalDataSource extends AccountScopedPersonalDataSource
 {
@@ -28,6 +30,7 @@ final class ProposalsPersonalDataSource extends AccountScopedPersonalDataSource
     public function __construct(
         private readonly ProposalServiceInterface $proposals,
         private readonly PersonalDataValues $values,
+        private readonly ProposalRequestTexts $requestTexts,
     ) {}
 
     public function key(): string
@@ -79,6 +82,26 @@ final class ProposalsPersonalDataSource extends AccountScopedPersonalDataSource
             }
         }
 
+        foreach ($this->proposedBy(EventModel::class, $userId)->orderBy('submitted_at')->get(['id', 'title']) as $event) {
+            foreach ($this->requestTexts->of((string) $event->getKey()) as $texts) {
+                $title = (string) $event->getAttribute('title');
+                $label = $texts['label'] ?? $field('request_unknown');
+                $data['requests'][] = ['proposal_id' => (string) $event->getKey(), 'request' => $label, 'requested' => $texts['requested'], 'approved' => $texts['approved']];
+                $written = $texts['requested'];
+
+                // Whoever reviewed it may have changed what was written
+                foreach (array_diff_assoc($texts['approved'], $texts['requested']) as $name => $text) {
+                    $written[__('personal_data.sources.proposals.fields.request_approved', ['field' => $name])] = $text;
+                }
+
+                $records[] = new PersonalDataRecordDTO(__('personal_data.sources.proposals.request_record'), [
+                    $field('title') => $title,
+                    $field('request') => $label,
+                    ...$written,
+                ]);
+            }
+        }
+
         return $records === [] ? PersonalDataExportDTO::nothing() : new PersonalDataExportDTO($data, $records);
     }
 
@@ -90,6 +113,8 @@ final class ProposalsPersonalDataSource extends AccountScopedPersonalDataSource
         foreach (self::TYPES as $model) {
             $this->proposedBy($model, $userId)->whereNotNull('proposal_note')->update(['proposal_note' => null]);
         }
+
+        $this->requestTexts->forget(EventModel::query()->includingUnsubmittedProposals()->where('proposed_by', $userId));
 
         return PersonalDataErasureDTO::anonymized();
     }

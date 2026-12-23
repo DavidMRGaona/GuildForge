@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Application\SystemErrors\Services\SystemErrorRecorderInterface;
+use App\Domain\Media\Exceptions\UploadedImageRefusedException;
 use App\Http\Middleware\AllowCameraOnThisPage;
 use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\BlockBotsMiddleware;
@@ -25,6 +26,7 @@ use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withProviders([
@@ -94,6 +96,14 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // A wrong password sends the form back with its input flashed to the session: a code (also a
         // valid recovery code) typed next to it must not be kept there (two-factor, core#769)
         $exceptions->dontFlash(['code']);
+
+        // An uploaded image only storing it found out it could not be stored (core#1096): the form is told on the
+        // field that sent it. Without an uploaded file (a command, a queued job) it stays the error it is
+        $exceptions->map(UploadedImageRefusedException::class, static function (UploadedImageRefusedException $refusal): Throwable {
+            $field = array_key_first(request()->allFiles());
+
+            return $field === null ? $refusal : ValidationException::withMessages([$field => $refusal->userMessage()]);
+        });
 
         // Server errors grouped by fingerprint, for the panel's «Errores» page and its notices
         // (core#955). Only what the handler logs gets here (no validation, 404, 403...); the log line

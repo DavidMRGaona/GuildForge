@@ -15,12 +15,13 @@ const props = defineProps<{
     variant: 'primary' | 'secondary';
 }>();
 
-// The footer is dark in both colour schemes, so the secondary style never follows the page's one
+// The footer is dark in both colour schemes: the secondary style never follows the page's one, and the focus is
+// marked in white, since the site's colour may not stand out from it
 const classes = computed(() => [
     'inline-flex items-center justify-center rounded-md font-semibold transition-colors',
     // Same size as `BaseButton` `sm`, the one module blocks use in the footer
     buttonSizeClasses.sm,
-    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
     props.variant === 'secondary'
         ? 'bg-transparent text-white inset-ring inset-ring-neutral-500 hover:bg-white/10'
         : 'bg-(--button-primary-bg) text-(--button-primary-text) inset-ring inset-ring-(--button-primary-border) hover:bg-(--button-primary-hover-bg) hover:text-(--button-primary-hover-text)',

@@ -14,14 +14,17 @@ use App\Domain\Events\UserAnonymized;
 use App\Domain\Events\UserDeactivated;
 use App\Domain\Events\UserPasswordChanged;
 use App\Infrastructure\Modules\Services\InactiveModules;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Exports\AccountPasswordMark;
 use App\Infrastructure\PersonalData\Exports\DataExports;
 use App\Infrastructure\PersonalData\Exports\ForgetAccountDataExports;
 use App\Infrastructure\PersonalData\Exports\PersonalDataArchiveBuilder;
+use App\Infrastructure\PersonalData\Observers\ForgetPasswordResetLinks;
 use App\Infrastructure\PersonalData\PersonalDataReader;
 use App\Infrastructure\PersonalData\PersonalDataSourceRegistry;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\DataExportsPersonalDataSource;
+use App\Infrastructure\PersonalData\Sources\EmailLogPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\ImpersonationsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\MailPreferencesPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\MailSubjectMutesPersonalDataSource;
@@ -54,6 +57,7 @@ final class PersonalDataServiceProvider extends ServiceProvider
         ImpersonationsPersonalDataSource::class,
         TwoFactorPersonalDataSource::class,
         DataExportsPersonalDataSource::class,
+        EmailLogPersonalDataSource::class,
     ];
 
     public function register(): void
@@ -76,6 +80,7 @@ final class PersonalDataServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        UserModel::observe(ForgetPasswordResetLinks::class);
         // Nobody could download them any more, or somebody else might (core#1058)
         Event::listen([UserDeactivated::class, UserAnonymized::class, UserPasswordChanged::class], ForgetAccountDataExports::class);
     }

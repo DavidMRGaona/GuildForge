@@ -120,6 +120,10 @@ final class ProfileBannerMediaSourceTest extends TestCase
         $nameless = UserModel::factory()->create(['display_name' => null]);
         $this->setBanner($nameless, 'profiles/banners/2026/11/nameless.jpg');
         $hidden[] = $nameless->id;
+        $noBreak = UserModel::factory()->create(['display_name' => "\u{00A0}"]);
+        $this->setBanner($noBreak, 'profiles/banners/2026/11/no-break.jpg');
+        $hidden[] = $noBreak->id;
+        $this->assertStringStartsWith('/miembros/', $this->source()->usagesFor((string) $noBreak->id)[0]->title);
         $deactivated = $this->bannerOwner(ProfileVisibility::Public);
         $deactivated->delete();
         $hidden[] = $deactivated->id;
@@ -131,7 +135,7 @@ final class ProfileBannerMediaSourceTest extends TestCase
             $this->assertTrue($this->source()->usagesFor((string) $id)[0]->hidden, (string) $id);
         }
         $all = iterator_to_array($this->source()->usages(), false);
-        $this->assertCount(4, array_filter($all, static fn ($usage): bool => $usage->hidden));
+        $this->assertCount(5, array_filter($all, static fn ($usage): bool => $usage->hidden));
     }
 
     public function test_a_new_visibility_a_deactivation_or_a_restore_refreshes_the_usage(): void

@@ -82,12 +82,20 @@ return [
     ],
     'mute_subject' => [
         'unmuted' => 'You will receive notices about ":subject" again.',
+        'unmuted_untitled' => 'You will receive those notices again.',
     ],
     'digest' => [
         'subject' => '{1} Your daily digest: 1 notice|[2,*] Your daily digest: :count notices',
         'intro' => 'These are the notices you chose to receive together, once a day.',
         'open' => 'View',
         'more' => '{1} And 1 more notice, the oldest, that does not fit in this digest.|[2,*] And :count more notices, the oldest, that do not fit in this digest.',
+    ],
+    // In the mail statistics and in the copy of one's data
+    'statuses' => [
+        'sent' => 'Sent',
+        'failed' => 'Failed',
+        'bounced' => 'Bounced',
+        'complained' => 'Complaint',
     ],
     'failures' => [
         'timed_out' => 'The mail service did not answer in time.',

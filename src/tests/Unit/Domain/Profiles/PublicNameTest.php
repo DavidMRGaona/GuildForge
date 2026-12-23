@@ -29,6 +29,12 @@ final class PublicNameTest extends TestCase
         $this->assertSame($missing, PublicName::isMissing($value));
     }
 
+    #[DataProvider('values')]
+    public function test_an_account_without_a_public_name_goes_by_its_account_name(?string $value, bool $missing): void
+    {
+        $this->assertSame($missing ? 'cuenta-de-ana' : $value, PublicName::orAccountName($value, 'cuenta-de-ana'));
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */
@@ -54,5 +60,25 @@ final class PublicNameTest extends TestCase
         $suggestion = PublicName::suggestFrom(str_repeat('á', PublicName::MAX_LENGTH + 20).' Example');
 
         $this->assertSame(PublicName::MAX_LENGTH, mb_strlen($suggestion));
+    }
+
+    public function test_the_blank_characters_for_queries_are_exactly_the_ones_that_make_no_name(): void
+    {
+        $blanks = '';
+
+        foreach (range(1, 0x1FFFF) as $codePoint) {
+            // Surrogates are no characters
+            if ($codePoint >= 0xD800 && $codePoint <= 0xDFFF) {
+                continue;
+            }
+
+            $character = mb_chr($codePoint, 'UTF-8');
+
+            if (PublicName::isMissing($character)) {
+                $blanks .= $character;
+            }
+        }
+
+        $this->assertSame(bin2hex($blanks), bin2hex(PublicName::BLANK_CHARACTERS));
     }
 }

@@ -178,8 +178,22 @@ final readonly class ImageMetadataStripper
     }
 
     /**
-     * Decoded, set upright, encoded in the same format and cleaned.
+     * A still image decoded, set upright, encoded in the same format and cleaned, whatever its structure:
+     * nothing but what the driver read of the picture is left. Decodes the whole image.
+     *
+     * @throws Throwable when the type is not supported or the driver cannot read the image
      */
+    public function encodeAgain(string $contents): string
+    {
+        $format = $this->formatOf($contents);
+
+        if (! $format instanceof ImageMetadataContainer) {
+            throw UnreadableImageException::because('uploaded', 'unsupported type');
+        }
+
+        return $this->encodedAgain($format, $contents);
+    }
+
     private function encodedAgain(ImageMetadataContainer $format, string $contents): string
     {
         $image = $this->upright($this->images->decodeBinary($contents), $contents);
@@ -233,7 +247,9 @@ final readonly class ImageMetadataStripper
         }
 
         try {
-            $orientation = $image->exif('IFD0.Orientation');
+            // The second one is what Imagick read, kept by the library when it is told not to turn the image: an
+            // image decoded already reduced (ReducedImageDecoder) has no EXIF of its own
+            $orientation = $image->exif('IFD0.Orientation') ?? $image->core()->meta()->get('originalImageOrientation');
         } catch (Throwable) {
             return ExifOrientation::UPRIGHT;
         }

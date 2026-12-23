@@ -7,6 +7,7 @@ namespace App\Infrastructure\Authorization\Listeners;
 use App\Application\Authorization\Services\RoleGrantPolicy;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Domain\Events\AssociationRoleLost;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Authorization\Services\PermissionHolderFinder;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -42,7 +43,7 @@ final readonly class NotifyInactiveRoles
             ->get()
             ->map(fn (RoleModel $role): string => $role->display_name ?? $role->name)
             ->implode(', ');
-        $personName = $person->display_name ?? $person->name;
+        $personName = PublicName::orAccountName($person->display_name, $person->name);
 
         $this->notifySafely($person, new InactiveRolesNotification($this->branding->siteName(), $roles));
 

@@ -23,7 +23,7 @@ use Throwable;
 
 final readonly class SeoMetadataFactory implements SeoMetadataFactoryInterface
 {
-    public const string LOCALE = 'es_ES';
+    public const string SPANISH_LOCALE = 'es_ES';
 
     public const string DEFAULT_LOGO = '/images/defaults/logo-light.png';
 
@@ -114,7 +114,7 @@ final readonly class SeoMetadataFactory implements SeoMetadataFactoryInterface
             canonicalUrl: $canonicalUrl,
             type: SeoType::Website,
             siteName: $site->name,
-            locale: self::LOCALE,
+            locale: $this->openGraphLocale(),
             image: $this->siteImage($site->name),
             structuredData: $structuredData,
         );
@@ -152,7 +152,7 @@ final readonly class SeoMetadataFactory implements SeoMetadataFactoryInterface
             canonicalUrl: $url,
             type: $page->type,
             siteName: $site->name,
-            locale: self::LOCALE,
+            locale: $this->openGraphLocale(),
             image: $image,
             robots: $page->noindex ? 'noindex, nofollow' : null,
             extraMeta: $extraMeta,
@@ -241,9 +241,26 @@ final readonly class SeoMetadataFactory implements SeoMetadataFactoryInterface
                 canonicalUrl: $this->url->current(),
                 type: SeoType::Website,
                 siteName: $name,
-                locale: self::LOCALE,
+                locale: $this->openGraphLocale(),
                 image: null,
             );
         }
+    }
+
+    /**
+     * Open Graph's `language_TERRITORY` for the language the site is shown in: Spanish unless the
+     * application is in English, the one other language with texts (resources/js/utils/siteLocale.ts).
+     */
+    private function openGraphLocale(): string
+    {
+        $parts = preg_split('/[-_]/', app()->getLocale()) ?: [];
+
+        if (strtolower($parts[0] ?? '') !== 'en') {
+            return self::SPANISH_LOCALE;
+        }
+
+        $region = $parts[1] ?? '';
+
+        return 'en_'.(preg_match('/\A[a-z]{2}\z/i', $region) === 1 ? strtoupper($region) : 'US');
     }
 }

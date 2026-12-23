@@ -62,6 +62,20 @@ final class EventParticipantsDTOTest extends TestCase
         $this->assertSame([], $result->userIds);
         $this->assertSame([], $result->guests);
         $this->assertSame(0, $result->count());
+        $this->assertSame(0, $result->totalCount());
+    }
+
+    public function test_people_nobody_can_identify_are_none_unless_the_source_says_so(): void
+    {
+        $this->assertSame(0, new EventParticipantsDTO([self::ANA])->unidentified);
+        $this->assertSame(2, new EventParticipantsDTO(unidentified: 2)->unidentified);
+    }
+
+    public function test_a_negative_number_of_people_nobody_can_identify_is_refused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new EventParticipantsDTO(unidentified: -1);
     }
 
     public function test_a_read_result_counts_accounts_and_guests(): void
@@ -70,5 +84,13 @@ final class EventParticipantsDTOTest extends TestCase
 
         $this->assertTrue($result->isRead());
         $this->assertSame(2, $result->count());
+        $this->assertSame(2, $result->totalCount());
+    }
+
+    public function test_the_total_adds_whoever_nobody_can_identify_any_more(): void
+    {
+        $result = EventParticipantsResultDTO::read([self::ANA], [], 3);
+
+        $this->assertSame([1, 4], [$result->count(), $result->totalCount()]);
     }
 }

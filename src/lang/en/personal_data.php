@@ -73,6 +73,8 @@ return [
                 'identity_purpose' => 'Identifying you on the site and writing to you about your account',
                 'roles' => 'Roles on the site',
                 'roles_purpose' => 'Deciding what you may do on the site',
+                'password_reset' => 'Request for a link to reset the password',
+                'password_reset_purpose' => 'Letting you in if you forget the password',
             ],
             'fields' => [
                 'name' => 'Name',
@@ -84,6 +86,7 @@ return [
                 'created_at' => 'Joined',
                 'deactivated_at' => 'Deactivated on',
                 'roles' => 'Roles',
+                'password_reset_requested_at' => 'Link to reset the password asked for on',
             ],
         ],
         'public_profile' => [
@@ -127,6 +130,19 @@ return [
                 'until_resumed' => 'Until you resume them',
                 'line' => 'Notice',
                 'created_at' => 'Date',
+            ],
+        ],
+        'email_log' => [
+            'label' => 'Mails sent',
+            'record' => 'Mail sent',
+            'categories' => [
+                'mails' => 'Address, subject, date and status of the mails the site has sent you',
+                'mails_purpose' => 'Knowing whether mails arrive and fixing failures',
+            ],
+            'fields' => [
+                'sent_at' => 'Date',
+                'subject' => 'Subject',
+                'status' => 'Status',
             ],
         ],
         'mail_subject_mutes' => [
@@ -224,8 +240,9 @@ return [
         'proposals' => [
             'label' => 'Proposals',
             'record' => 'Proposal',
+            'request_record' => 'Request of a proposal',
             'categories' => [
-                'proposals' => 'Events and articles you proposed and your notes for the review',
+                'proposals' => 'Events and articles you proposed, your notes for the review and what you wrote when asking for something with them',
                 'proposals_purpose' => 'Reviewing and publishing what you propose',
             ],
             'fields' => [
@@ -235,6 +252,10 @@ return [
                 'note' => 'Your note',
                 'submitted_at' => 'Sent on',
                 'reviewed_at' => 'Reviewed on',
+                'request' => 'Request',
+                'request_unknown' => 'Request of a part of the site that is not active',
+                'request_text' => 'Text',
+                'request_approved' => ':field (when approved)',
             ],
             'statuses' => [
                 'draft' => 'Draft',

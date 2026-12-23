@@ -10,6 +10,7 @@ use App\Application\Profiles\Services\ProfileAccessRule;
 use App\Domain\Messaging\Enums\MessagingOpenTo;
 use App\Domain\Messaging\Enums\WhoCanWrite;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\Profiles\Services\PublicProfileService;
@@ -54,7 +55,7 @@ final readonly class RecipientRule
             return ConversationRefusedException::BARRED;
         }
 
-        if (trim((string) $writer->display_name) === '') {
+        if (PublicName::isMissing($writer->display_name)) {
             return ConversationRefusedException::NO_PUBLIC_NAME;
         }
 
@@ -100,7 +101,7 @@ final readonly class RecipientRule
             ->whereIn('id', $userIds)
             ->whereNull('anonymized_at')
             ->get()
-            ->filter(static fn (UserModel $user): bool => trim((string) $user->display_name) !== '')
+            ->filter(static fn (UserModel $user): bool => ! PublicName::isMissing($user->display_name))
             ->keyBy('id')
             ->all();
 

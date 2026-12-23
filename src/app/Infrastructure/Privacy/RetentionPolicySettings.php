@@ -36,11 +36,11 @@ final readonly class RetentionPolicySettings implements RetentionPolicySettingsI
         }
     }
 
-    public function save(array $settings, string $actorId, bool $disablingAccepted, array $expected): array
+    public function save(array $settings, string $actorId, bool $riskAccepted, array $expected): array
     {
         $wanted = $this->checked($settings);
 
-        $changed = DB::transaction(function () use ($wanted, $actorId, $disablingAccepted, $expected): array {
+        $changed = DB::transaction(function () use ($wanted, $actorId, $riskAccepted, $expected): array {
             try {
                 $current = $this->store->readForUpdate();
             } catch (RetentionPolicyUnavailableException $exception) {
@@ -57,6 +57,10 @@ final readonly class RetentionPolicySettings implements RetentionPolicySettingsI
                 }
 
                 if ($setting->enabled) {
+                    if ($key->shorteningErases() && $setting->isShorterThan($current[$value]) && ! $riskAccepted) {
+                        throw InvalidRetentionSettingException::shorteningNotAccepted($key);
+                    }
+
                     $next[$value] = $setting;
 
                     continue;
@@ -64,7 +68,7 @@ final readonly class RetentionPolicySettings implements RetentionPolicySettingsI
 
                 // Switched off: the stored amount waits for it to come back
                 $next[$value] = new RetentionSetting($current[$value]->amount, false);
-                if ($current[$value]->enabled && ! $disablingAccepted) {
+                if ($current[$value]->enabled && ! $riskAccepted) {
                     throw InvalidRetentionSettingException::disablingNotAccepted($key);
                 }
             }

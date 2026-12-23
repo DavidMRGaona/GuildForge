@@ -15,7 +15,9 @@ use App\Domain\Mail\ValueObjects\MutedMailSubject;
 interface MailSubjectMuteServiceInterface
 {
     /**
-     * What the person muted, newest first.
+     * What the person muted, newest first, each with the title it has now as the person may read it;
+     * without one when it cannot be read. Only a type nobody can read (no activity source of the
+     * same type) shows the title stored when it was muted (core#1228).
      *
      * @return list<MutedMailSubject>
      */
@@ -24,7 +26,8 @@ interface MailSubjectMuteServiceInterface
     public function isMuted(object $user, MailSubjectDTO $subject): bool;
 
     /**
-     * Mute the thing for the person (again: the stored names are refreshed).
+     * Mute the thing for the person (again: the stored names are refreshed). Its title is stored
+     * only when nobody could read it later, and until anybody's data is erased (core#1228).
      */
     public function mute(object $user, MailSubjectDTO $subject): void;
 

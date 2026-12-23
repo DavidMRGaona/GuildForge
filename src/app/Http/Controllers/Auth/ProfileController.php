@@ -126,7 +126,7 @@ final class ProfileController extends Controller
                     // Last day the pause covers, as the person sees it: the end is where the next day starts
                     'lastDay' => $pause?->until instanceof \DateTimeImmutable ? $this->timezone->format($pause->until->modify('-1 second'), 'Y-m-d') : null,
                 ],
-                // Things muted from a mail footer (core#334), with the names stored when muted
+                // Things muted from a mail footer (core#334), with the title each has now (core#1228)
                 'mutedSubjects' => array_map(fn (MutedMailSubject $muted): array => [
                     'type' => $muted->type,
                     'id' => $muted->id,

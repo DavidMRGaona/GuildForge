@@ -7,8 +7,10 @@ namespace App\Infrastructure\Persistence\Eloquent\Repositories;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
 use App\Domain\Mail\ValueObjects\MailDigestItem;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\UserMailDigestItemModel;
+use App\Infrastructure\PersonalData\NamedPeople;
 use Closure;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -16,26 +18,50 @@ use Illuminate\Support\Facades\DB;
 
 final readonly class EloquentMailDigestItemRepository implements MailDigestItemRepositoryInterface
 {
+    /** Who each line names (core#1152); its actor has a column of its own. */
+    private const string PEOPLE_TABLE = 'user_mail_digest_item_people';
+
     public function __construct(
         private TimezoneServiceInterface $timezone,
     ) {}
 
-    public function add(UserId $userId, string $category, string $line, ?string $url, ?string $subjectType, ?string $subjectId, ?string $actorId = null): void
+    public function add(UserId $userId, string $category, string $line, ?string $url, ?string $subjectType, ?string $subjectId, ?string $actorId = null, array $namedPeople = []): void
     {
-        UserMailDigestItemModel::query()->create([
-            'user_id' => $userId->value(),
-            'category' => $category,
-            'line' => $line,
-            'url' => $url,
-            'subject_type' => $subjectType,
-            'subject_id' => $subjectId,
-            'actor_id' => $actorId,
-        ]);
+        DB::transaction(static function () use ($userId, $category, $line, $url, $subjectType, $subjectId, $actorId, $namedPeople): void {
+            // Its name would come back in the next digest
+            if (NamedPeople::anyErased($actorId === null ? $namedPeople : [PersonReference::account($actorId), ...$namedPeople])) {
+                return;
+            }
+
+            $item = UserMailDigestItemModel::query()->create([
+                'user_id' => $userId->value(),
+                'category' => $category,
+                'line' => $line,
+                'url' => $url,
+                'subject_type' => $subjectType,
+                'subject_id' => $subjectId,
+                'actor_id' => $actorId,
+            ]);
+            NamedPeople::keep(self::PEOPLE_TABLE, 'user_mail_digest_item_id', $item->id, $namedPeople);
+        });
     }
 
     public function deleteForActor(string $actorId): void
     {
+        $this->deleteNaming([PersonReference::account($actorId)]);
         UserMailDigestItemModel::query()->where('actor_id', $actorId)->delete();
+    }
+
+    public function deleteNaming(array $people): void
+    {
+        foreach (NamedPeople::chunks($people) as $references) {
+            UserMailDigestItemModel::query()
+                ->whereIn('id', static fn ($query) => $query
+                    ->select('user_mail_digest_item_id')
+                    ->from(self::PEOPLE_TABLE)
+                    ->whereIn('reference', $references))
+                ->delete();
+        }
     }
 
     public function deleteForSubject(string $type, string $id, ?string $category = null): int

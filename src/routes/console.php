@@ -92,7 +92,18 @@ Schedule::command('personal-data:prune-exports')
     ->hourly()
     ->withoutOverlapping(55);
 
-// Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them
+// Log of mails sent (core#1140): each one goes after the period set in the privacy settings
+Schedule::command('mail:prune-log')
+    ->daily()
+    ->withoutOverlapping();
+
+// Links to reset a password (core#1204): the expired ones go, and with them the address each was asked for
+Schedule::command('auth:clear-resets')
+    ->daily()
+    ->withoutOverlapping();
+
+// Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them,
+// and unapproved ones left in anonymized accounts go at once (core#1221)
 Schedule::command('proposals:purge-rejected')
     ->daily()
     ->withoutOverlapping();
@@ -105,5 +116,10 @@ Schedule::command('profiles:create-missing')
 // Livewire temporary uploads (core#827): files left by a closed dialog or tab, which may hold personal data,
 // after six hours. The lock lasts 55 minutes, so a run that dies midway never skips the next ones
 Schedule::command('uploads:prune-temporary')
+    ->hourly()
+    ->withoutOverlapping(55);
+
+// Private files (core#1148): copies of private documents that a killed process left in the temporary folder
+Schedule::command('private-files:prune-copies')
     ->hourly()
     ->withoutOverlapping(55);

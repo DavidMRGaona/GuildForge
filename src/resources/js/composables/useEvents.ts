@@ -46,11 +46,19 @@ export function useEvents(): UseEventsReturn {
             });
         }
 
-        // Multi-day same month: "15-17 de enero de 2026"
+        // Multi-day same month: "15-17 de enero de 2026" in Spanish, "15-17 January 2026" in English
         if (startDay.slice(0, 7) === endDay.slice(0, 7)) {
             const firstDayNumber = Number(startDay.slice(8));
             const lastDayNumber = Number(endDay.slice(8));
-            return `${firstDayNumber}-${lastDayNumber} de ${start.toLocaleDateString(locale.value, { month: 'long', year: 'numeric', timeZone: VENUE_TIMEZONE })}`;
+            return t('events.dayRange', {
+                first: firstDayNumber,
+                last: lastDayNumber,
+                month: start.toLocaleDateString(locale.value, {
+                    month: 'long',
+                    year: 'numeric',
+                    timeZone: VENUE_TIMEZONE,
+                }),
+            });
         }
 
         // Multi-day different months: "15 ene - 2 feb 2026"

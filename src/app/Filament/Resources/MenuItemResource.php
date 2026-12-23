@@ -13,6 +13,7 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\MenuItemResource\Pages\CreateMenuItem;
 use App\Filament\Resources\MenuItemResource\Pages\EditMenuItem;
 use App\Filament\Resources\MenuItemResource\Pages\ListMenuItems;
+use App\Filament\Support\NarrowTable;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use App\Infrastructure\Persistence\Eloquent\Models\PermissionModel;
@@ -231,11 +232,14 @@ class MenuItemResource extends BaseResource
                         $parentLabel = $record->parent->label ?? '';
 
                         return '↳ '.__('filament.menu_items.submenu_of', ['parent' => $parentLabel]);
-                    }),
+                    })
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::NAME]),
 
                 TextColumn::make('route')
                     ->label(__('filament.menu_items.fields.link'))
-                    ->formatStateUsing(function (MenuItemModel $record): string {
+                    // Not formatStateUsing(): it is never asked about a link without a page (core#1240)
+                    ->state(function (MenuItemModel $record): string {
                         if ($record->route) {
                             $routes = resolve(RouteRegistryInterface::class)->getAvailableRoutes();
                             $key = $record->route;
@@ -252,7 +256,8 @@ class MenuItemResource extends BaseResource
 
                         return '-';
                     })
-                    ->limit(40)
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::NAME])
                     ->toggleable()
                     ->visibleFrom('xl'),
 
@@ -281,6 +286,7 @@ class MenuItemResource extends BaseResource
                     ->label(__('filament.menu_items.fields.sort_order'))
                     ->alignCenter()
                     ->sortable()
+                    ->visibleFrom('sm')
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('module')

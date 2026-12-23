@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Profiles;
 
 use App\Application\Profiles\DTOs\ProfileEditorDTO;
+use App\Http\Rules\StorableImage;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use LogicException;
@@ -24,12 +25,14 @@ final class UploadProfileBannerRequest extends FormRequest
     {
         return [
             'banner' => [
+                'bail',
                 'required',
                 'file',
                 'image',
                 'mimes:'.implode(',', ProfileEditorDTO::BANNER_TYPES),
                 'mimetypes:image/jpeg,image/png,image/webp',
                 'max:'.ProfileEditorDTO::BANNER_MAX_KILOBYTES,
+                new StorableImage,
             ],
         ];
     }

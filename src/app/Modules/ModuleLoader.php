@@ -8,8 +8,10 @@ use App\Application\Activity\Services\ActivitySourceRegistryInterface;
 use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
+use App\Application\AnnouncedContent\Services\AnnouncedContentSourceRegistryInterface;
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
+use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
 use App\Application\Authorization\DTOs\PermissionDefinitionDTO;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Bots\Services\BotRegistryInterface;
@@ -27,6 +29,7 @@ use App\Application\Messaging\Services\ConversationPartyRegistryInterface;
 use App\Application\Modules\DTOs\PagePrefixDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
+use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleNavigationRegistryInterface;
 use App\Application\Modules\Services\ModulePageRegistryInterface;
 use App\Application\Modules\Services\ModulePanelScriptsInterface;
@@ -100,7 +103,6 @@ final class ModuleLoader
             return;
         }
 
-        $providerClass = $module->namespace().'\\'.$module->provider();
         try {
             $modulePath = $this->paths->resolve($module);
         } catch (ModuleNotFoundException) {
@@ -109,16 +111,11 @@ final class ModuleLoader
             return;
         }
 
-        // Register autoloader for module namespace
-        ModuleAutoloader::register($module->namespace(), $modulePath.'/src');
+        $provider = $this->buildProvider($module, $modulePath);
 
-        if (! class_exists($providerClass)) {
+        if (! $provider instanceof ModuleServiceProvider) {
             return;
         }
-
-        // ServiceProviders require the $app parameter - use direct instantiation
-        /** @var ModuleServiceProvider $provider */
-        $provider = new $providerClass($this->app);
 
         // Before anything else of the module runs (core#1018): if booting it fails further on,
         // the contracts it offers stay registered, so their readers see a broken provider and
@@ -126,6 +123,10 @@ final class ModuleLoader
         $this->registerProviderSingleProviders($provider, $module->name()->value);
         // The same for the activities it held (core#1021): a report never takes them for none
         $this->registerProviderPeriodActivitySources($provider, $module->name()->value);
+        // The same for who took part in an event through it (core#1202): never a list without them
+        $this->registerProviderEventParticipantSources($provider, $module->name()->value);
+        // The same for what it announced (core#1169): an announcement waits for a broken module
+        $this->registerProviderAnnouncedContentSources($provider, $module->name()->value);
         // The same for what it keeps about people (core#1055): never forgotten because it broke later
         $undeclared = $this->registerProviderPersonalDataSources($provider, $module->name()->value);
 
@@ -156,9 +157,6 @@ final class ModuleLoader
 
         // Register calendar attendance sources from the provider
         $this->registerProviderCalendarAttendanceSources($provider, $module->name()->value);
-
-        // Register event participant sources from the provider
-        $this->registerProviderEventParticipantSources($provider, $module->name()->value);
 
         // Register indexed search sources from the provider
         $this->registerProviderSearchSources($provider, $module->name()->value);
@@ -357,18 +355,28 @@ final class ModuleLoader
     }
 
     /**
-     * Register event participant sources from a module provider.
+     * Register event participant sources from a module provider, or that it offers none, so one
+     * that breaks later is not taken for one whose people are missing (core#1202).
      */
     private function registerProviderEventParticipantSources(ModuleServiceProvider $provider, string $moduleName): void
     {
-        $sources = $provider->registerEventParticipantSources();
-
-        if ($sources === []) {
+        if (! $this->app->bound(EventParticipantSourceRegistryInterface::class)) {
             return;
         }
 
-        if ($this->app->bound(EventParticipantSourceRegistryInterface::class)) {
-            $this->app->make(EventParticipantSourceRegistryInterface::class)->registerMany($sources, $moduleName);
+        $registry = $this->app->make(EventParticipantSourceRegistryInterface::class);
+
+        try {
+            $sources = $provider->registerEventParticipantSources();
+
+            if ($sources === []) {
+                $registry->markWithoutSources($moduleName);
+            } else {
+                $registry->registerMany($sources, $moduleName);
+            }
+        } catch (Throwable) {
+            // Warned by the reader, once a day; the module goes on without its sources
+            $registry->markUnreadable($moduleName);
         }
     }
 
@@ -385,6 +393,25 @@ final class ModuleLoader
 
         try {
             $registry->registerMany($provider->registerPeriodActivitySources(), $moduleName);
+        } catch (Throwable) {
+            // Warned by the reader, once a day; the module goes on without its sources
+            $registry->markUnreadable($moduleName);
+        }
+    }
+
+    /**
+     * Register announced content sources from a module provider (core#1169).
+     */
+    private function registerProviderAnnouncedContentSources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        if (! $this->app->bound(AnnouncedContentSourceRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(AnnouncedContentSourceRegistryInterface::class);
+
+        try {
+            $registry->registerMany($provider->registerAnnouncedContentSources(), $moduleName);
         } catch (Throwable) {
             // Warned by the reader, once a day; the module goes on without its sources
             $registry->markUnreadable($moduleName);
@@ -412,6 +439,7 @@ final class ModuleLoader
         $hooks = [
             FeeScheduleProviderInterface::class => $provider->registerFeeScheduleProvider(...),
             AssociationMemberCountProviderInterface::class => $provider->registerAssociationMemberCountProvider(...),
+            AssociationMemberHistoryProviderInterface::class => $provider->registerAssociationMemberHistoryProvider(...),
         ];
 
         foreach ($hooks as $contract => $hook) {
@@ -915,6 +943,48 @@ final class ModuleLoader
     public function getProvider(string $moduleName): ?ModuleServiceProvider
     {
         return $this->loadedProviders[$moduleName] ?? null;
+    }
+
+    /**
+     * The module's provider, to ask what it declares: the loaded one or, for a disabled module, one
+     * built only for that, neither registered nor booted (core#1070). Null when there is none to ask:
+     * its files or its class are missing, or it is not compatible, and then none of its code runs.
+     */
+    public function providerOf(Module $module): ?ModuleServiceProvider
+    {
+        $loaded = $this->getProvider($module->name()->value);
+
+        if ($loaded instanceof ModuleServiceProvider) {
+            return $loaded;
+        }
+
+        if (! $this->app->make(ModuleCompatibilityServiceInterface::class)->checkInstalled($module->name())->isCompatible()) {
+            return null;
+        }
+
+        try {
+            return $this->buildProvider($module, $this->paths->resolve($module));
+        } catch (ModuleNotFoundException) {
+            return null;
+        }
+    }
+
+    private function buildProvider(Module $module, string $modulePath): ?ModuleServiceProvider
+    {
+        $providerClass = $module->namespace().'\\'.$module->provider();
+
+        // Register autoloader for module namespace
+        ModuleAutoloader::register($module->namespace(), $modulePath.'/src');
+
+        if (! class_exists($providerClass)) {
+            return null;
+        }
+
+        // ServiceProviders require the $app parameter - use direct instantiation
+        /** @var ModuleServiceProvider $provider */
+        $provider = new $providerClass($this->app);
+
+        return $provider;
     }
 
     /**

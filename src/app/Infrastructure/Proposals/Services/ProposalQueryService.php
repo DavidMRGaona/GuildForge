@@ -9,6 +9,7 @@ use App\Application\Proposals\DTOs\ProposalLimitsDTO;
 use App\Application\Proposals\Services\EventProposalRequestServiceInterface;
 use App\Application\Proposals\Services\ProposalQueryServiceInterface;
 use App\Application\Proposals\Services\ProposalSettingsServiceInterface;
+use App\Domain\Profiles\PublicName;
 use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
@@ -99,10 +100,8 @@ final readonly class ProposalQueryService implements ProposalQueryServiceInterfa
             return null;
         }
 
-        $name = trim((string) ($proposer->display_name ?? ''));
-        $name = $name !== '' ? $name : trim((string) $proposer->name);
-
-        return $name !== '' ? $name : null;
+        // Never the account's name: without a public one nobody is named (core#1177)
+        return PublicName::isMissing($proposer->display_name) ? null : trim((string) $proposer->display_name);
     }
 
     private function count(string $userId, ProposalStatus $status): int

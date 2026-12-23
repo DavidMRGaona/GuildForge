@@ -57,7 +57,7 @@ const submit = (): void => {
                 autocomplete="nickname"
                 :aria-invalid="form.errors.display_name !== undefined"
                 :aria-describedby="form.errors.display_name ? 'display_name-error' : undefined"
-                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
             <p
                 v-if="form.errors.display_name"

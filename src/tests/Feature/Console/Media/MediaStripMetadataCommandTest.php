@@ -13,6 +13,7 @@ use App\Domain\Media\ValueObjects\MediaFileId;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Mockery;
@@ -311,6 +312,47 @@ final class MediaStripMetadataCommandTest extends TestCase
             ->assertFailed();
 
         $this->assertSame([], $this->originals->writes);
+    }
+
+    public function test_a_file_with_something_not_understood_is_encoded_again_without_it(): void
+    {
+        // Core#1096: a palette with a name, which cutting the metadata out leaves
+        $png = MetadataImageFixtures::png(metadata: false);
+        $palette = MetadataImageFixtures::pngChunk('sPLT', MetadataImageFixtures::CAMERA_MAKE."\x00\x08".str_repeat("\x01", 6));
+        $this->asset('events/2026/11/odd', 'png', substr($png, 0, 33).$palette.substr($png, 33));
+
+        $this->artisanCommand('media:strip-metadata', ['--apply' => true, '--force' => true])
+            ->expectsOutputToContain('Cleaned: 1')
+            ->assertSuccessful();
+
+        $this->assertStringNotContainsString(MetadataImageFixtures::CAMERA_MAKE, $this->originals->files['events/2026/11/odd']);
+    }
+
+    public function test_an_animation_that_cannot_be_cleaned_is_counted_as_failed_and_left_alone(): void
+    {
+        $frame = str_repeat("\x00", 16).substr(ImageFixtures::webp(), 12).MetadataImageFixtures::riffChunk('XMP ', MetadataImageFixtures::CAMERA_MAKE);
+        $chunks = MetadataImageFixtures::riffChunk('VP8X', "\x02".str_repeat("\x00", 9))
+            .MetadataImageFixtures::riffChunk('ANIM', str_repeat("\x00", 6))
+            .MetadataImageFixtures::riffChunk('ANMF', $frame).MetadataImageFixtures::riffChunk('ANMF', $frame);
+        $this->asset('events/2026/11/animation', 'webp', 'RIFF'.pack('V', 4 + strlen($chunks)).'WEBP'.$chunks);
+
+        $this->artisanCommand('media:strip-metadata', ['--apply' => true, '--force' => true])
+            ->expectsOutputToContain('Failed: 1')
+            ->assertFailed();
+
+        $this->assertSame([], $this->originals->writes);
+    }
+
+    public function test_a_file_checked_with_the_earlier_rules_is_checked_again(): void
+    {
+        $this->asset('events/2026/11/plain', 'jpg', MetadataImageFixtures::jpeg(metadata: false));
+        $prefix = resolve(MediaFileIdResolverInterface::class)->prefix();
+        $asset = $this->catalog->all()[0];
+        Cache::forever('media:strip-metadata:v2:'.sha1($prefix.'/'.$asset->id->value), $asset->bytes.'|'.$asset->uploadedAt->getTimestamp());
+
+        $this->artisanCommand('media:strip-metadata')
+            ->expectsOutputToContain('Checked: 1')
+            ->assertSuccessful();
     }
 
     public function test_it_refuses_to_run_while_impersonating(): void

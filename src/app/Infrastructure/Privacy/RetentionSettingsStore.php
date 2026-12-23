@@ -64,11 +64,17 @@ final readonly class RetentionSettingsStore
     }
 
     /**
+     * A stored period this version does not know is kept as it is: a site that went back to an earlier
+     * version finds its choice again, instead of a default that may erase more.
+     *
      * @param  array<string, RetentionSetting>  $settings  every period, keyed by RetentionPeriodKey value
+     *
+     * @throws RetentionPolicyUnavailableException when the stored row is malformed
      */
     public function write(array $settings): void
     {
-        $periods = [];
+        $stored = $this->settings->getStored(self::SETTING_KEY);
+        $periods = $stored === null ? [] : $this->storedPeriods($stored);
         foreach (RetentionPeriodKey::cases() as $key) {
             $setting = $settings[$key->value] ?? RetentionSetting::defaultFor($key);
             $periods[$key->value] = ['amount' => $setting->amount, 'enabled' => $setting->enabled];

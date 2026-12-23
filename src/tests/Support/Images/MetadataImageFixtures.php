@@ -145,6 +145,33 @@ final class MetadataImageFixtures
         return $head.$segments.$body.$trailer;
     }
 
+    /**
+     * A small JPEG whose header says it measures $width x $height: what a check reads before decoding.
+     */
+    public static function jpegClaiming(int $width, int $height, int $orientation = 1): string
+    {
+        $jpeg = self::jpeg(orientation: $orientation);
+        // Start of frame: marker (2), length (2), precision (1), then height and width
+        $frame = strpos($jpeg, "\xFF\xC0");
+
+        if ($frame === false) {
+            throw new RuntimeException('The fixture has no baseline frame.');
+        }
+
+        return substr_replace($jpeg, pack('nn', $height, $width), $frame + 5, 4);
+    }
+
+    /**
+     * A small PNG whose header says it measures $width x $height, with a right checksum.
+     */
+    public static function pngClaiming(int $width, int $height): string
+    {
+        $png = self::png(metadata: false);
+
+        // Signature (8), then the header chunk (25): length, type, width, height, five more bytes and checksum
+        return substr($png, 0, 8).self::pngChunk('IHDR', pack('NN', $width, $height).substr($png, 24, 5)).substr($png, 33);
+    }
+
     public static function jpegSegment(int $marker, string $payload): string
     {
         return "\xFF".pack('C', $marker).pack('n', strlen($payload) + 2).$payload;

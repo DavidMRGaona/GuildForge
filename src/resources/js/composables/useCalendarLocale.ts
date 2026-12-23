@@ -2,6 +2,8 @@ import { computed, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import esLocale from '@fullcalendar/vue3/locales/es';
 import type { LocaleInput } from '@fullcalendar/vue3';
+import { firstWeekdayOf } from '@/utils/dateTimeFields';
+import { primaryLanguage } from '@/utils/siteLocale';
 
 const FULLCALENDAR_LOCALES: Record<string, LocaleInput> = {
     es: esLocale,
@@ -34,7 +36,11 @@ export function useCalendarLocale(): ComputedRef<LocaleInput> {
     const { t, locale } = useI18n();
 
     return computed<LocaleInput>(() => ({
-        ...(FULLCALENDAR_LOCALES[locale.value] ?? { code: locale.value }),
+        ...FULLCALENDAR_LOCALES[primaryLanguage(locale.value)],
+        // The whole tag, so dates keep the region's way of writing them
+        code: locale.value,
+        // The day the date picker starts the week on; FullCalendar only knows it for the locales it is given
+        firstDay: firstWeekdayOf(locale.value),
         prevHint: (_unitText: string, unit?: string) =>
             t(`calendar.fullcalendar.previous.${hintUnit(unit)}`),
         nextHint: (_unitText: string, unit?: string) =>

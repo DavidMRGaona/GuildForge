@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Application\Mail\DTOs\MailSubjectDTO;
+use App\Application\Mail\Services\MailSubjectLinkMuteInterface;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\Mail\Services\MailUnsubscribeLinksInterface;
 use App\Application\Seo\DTOs\SeoPageDTO;
@@ -30,6 +31,7 @@ final class MailSubjectMuteController extends Controller
 {
     public function __construct(
         private readonly MailSubjectMuteServiceInterface $mutes,
+        private readonly MailSubjectLinkMuteInterface $linkMutes,
         private readonly MailUnsubscribeLinksInterface $links,
         private readonly SeoMetadataFactoryInterface $seo,
     ) {}
@@ -64,7 +66,8 @@ final class MailSubjectMuteController extends Controller
         $account = $this->accountOrFail($user);
         $target = $this->subjectOrFail($request, $type, $subject);
 
-        $this->mutes->mute($account, $target);
+        // Never the title in the link: it may name somebody whose data was erased since (core#1206)
+        $this->linkMutes->mute($account, $target->type, $target->id, $target->typeLabel);
 
         return redirect()->to($this->links->muteSubjectUrl($account->id, $target));
     }

@@ -7,7 +7,9 @@ namespace App\Filament\Concerns;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationEligibilityRule;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Persistence\Eloquent\Models\ImpersonationLogEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeInterface;
@@ -51,11 +53,14 @@ trait ListsImpersonationEntries
                         ? 'filament.impersonation.history.columns.target'
                         : 'filament.impersonation.history.columns.impersonator'))
                     ->state(fn (ImpersonationLogEntryModel $record): string => $showsTarget ? self::viewedName($record) : self::accountName($record->impersonator))
-                    ->wrap(),
+                    ->wrap()
+                    ->wrapHeader()
+                    ->extraAttributes(['class' => NarrowTable::NAME]),
                 TextColumn::make('started_at')
                     ->label(__('filament.impersonation.history.columns.started_at'))
                     ->formatStateUsing(fn (mixed $state): string => self::formatInstant($state))
-                    ->sortable(),
+                    ->sortable()
+                    ->wrap(),
                 TextColumn::make('mode')
                     ->label(__('filament.impersonation.history.columns.mode'))
                     ->formatStateUsing(fn (mixed $state): string => __('filament.impersonation.history.modes.'.($state->value ?? $state)))
@@ -107,7 +112,7 @@ trait ListsImpersonationEntries
             return __('filament.impersonation.history.deleted_account');
         }
 
-        return $account->display_name ?: $account->name;
+        return PublicName::orAccountName($account->display_name, $account->name);
     }
 
     private static function formatInstant(mixed $state): string

@@ -10,10 +10,11 @@ use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
-use Illuminate\Support\Facades\DB;
+use App\Infrastructure\PersonalData\PasswordResetLinks;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -29,6 +30,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
     public function __construct(
         private readonly SettingsServiceInterface $settings,
         private readonly PersonalDataValues $values,
+        private readonly ProfilePictureReleaser $pictures,
+        private readonly PasswordResetLinks $resetLinks,
     ) {}
 
     public function key(): string
@@ -54,6 +57,11 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 __('personal_data.sources.account.categories.roles_purpose'),
                 PersonalDataLegalBasis::Contract,
             ),
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.account.categories.password_reset'),
+                __('personal_data.sources.account.categories.password_reset_purpose'),
+                PersonalDataLegalBasis::Contract,
+            ),
         ];
     }
 
@@ -68,6 +76,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
         /** @var array<string, string|null> $roles technical name => the name the site gives it */
         $roles = $user->roles()->orderBy('roles.name')->pluck('roles.display_name', 'roles.name')->all();
         $roleNames = array_map(static fn (string $name, ?string $displayName): string => trim((string) $displayName) !== '' ? (string) $displayName : $name, array_keys($roles), $roles);
+        $resetRequestedAt = $this->resetLinks->requestedAt($user->email);
         $field = static fn (string $name): string => __('personal_data.sources.account.fields.'.$name);
 
         return new PersonalDataExportDTO(
@@ -82,6 +91,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'created_at' => $this->values->iso($user->created_at),
                 'deactivated_at' => $this->values->iso($user->deleted_at),
                 'roles' => array_keys($roles),
+                // That there is a link, never the link: with it anybody could enter the account
+                'password_reset_requested_at' => $this->values->iso($resetRequestedAt),
             ],
             [new PersonalDataRecordDTO(__('personal_data.sources.account.record'), [
                 $field('name') => $user->name,
@@ -93,12 +104,13 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $field('created_at') => $this->values->when($user->created_at),
                 $field('deactivated_at') => $this->values->when($user->deleted_at),
                 $field('roles') => $this->values->text(implode(', ', $roleNames)),
+                ...($resetRequestedAt instanceof Carbon ? [$field('password_reset_requested_at') => $this->values->when($resetRequestedAt)] : []),
             ])],
         );
     }
 
     /**
-     * The picture is taken away without the model's events and deleted here, only once the erasure
+     * The picture is taken away without the model's events and let go of here, only once the erasure
      * commits: a later failure rolls back with the file still there. The reader runs this source
      * last all the same.
      */
@@ -114,6 +126,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
             $anonymousName = $this->settings->get('anonymized_user_name', 'Anónimo');
             $avatar = $user->avatar_public_id;
 
+            // While the address is still known
+            $this->resetLinks->forget($user->email);
             $user->update([
                 'name' => is_string($anonymousName) && trim($anonymousName) !== '' ? $anonymousName : 'Anónimo',
                 'display_name' => null,
@@ -125,10 +139,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
 
             if (is_string($avatar) && $avatar !== '') {
                 UserModel::query()->withTrashed()->whereKey($user->id)->update(['avatar_public_id' => null]);
-                // Avatars are never shared (core#482): nothing else can use the file
-                DB::afterCommit(static function () use ($avatar): void {
-                    Storage::disk('images')->delete($avatar);
-                });
+                $this->pictures->release($avatar);
             }
         }
 

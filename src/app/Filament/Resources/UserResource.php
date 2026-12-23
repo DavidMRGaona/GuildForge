@@ -24,7 +24,9 @@ use App\Filament\Resources\UserResource\RelationManagers\ImpersonationsAsImperso
 use App\Filament\Resources\UserResource\RelationManagers\ImpersonationsAsTargetRelationManager;
 use App\Filament\Resources\UserResource\RelationManagers\RoleAuditRelationManager;
 use App\Filament\Support\AnonymizationNotices;
+use App\Filament\Support\NarrowTable;
 use App\Filament\Support\PanelNavigationGroup;
+use App\Filament\Support\UploadedProfilePictures;
 use App\Http\Rules\PublicNameIsFilled;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
 use App\Infrastructure\Authorization\Services\RoleHolderLimitGuard;
@@ -175,6 +177,7 @@ class UserResource extends BaseResource
                         // Named after the stored bytes; animated avatars are marked for animated delivery
                         $path = app(AvatarPath::class)->forUpload('avatars/'.now()->format('Y/m'), $optimizedContents);
 
+                        app(UploadedProfilePictures::class)->add($path);
                         Storage::disk('images')->put($path, $optimizedContents);
 
                         return $path;
@@ -265,20 +268,31 @@ class UserResource extends BaseResource
                 TextColumn::make('name')
                     ->label(__('Nombre de usuario'))
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->wrap()
+                    ->wrapHeader()
+                    ->extraAttributes(['class' => NarrowTable::NAME]),
                 TextColumn::make('display_name')
                     ->label(__('filament.users.fields.publicName'))
                     ->searchable()
                     ->sortable()
+                    ->wrap()
+                    ->wrapHeader()
+                    ->extraAttributes(['class' => NarrowTable::NAME])
                     ->visibleFrom('2xl'),
                 TextColumn::make('email')
                     ->label(__('Correo electrónico'))
                     ->searchable()
                     ->sortable()
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::EMAIL])
                     ->visibleFrom('sm'),
                 TextColumn::make('roles.display_name')
                     ->label(__('filament.users.fields.roles'))
                     ->badge()
+                    // One role per line where they do not fit side by side, and a long one on two lines
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::BADGES])
                     ->separator(', ')
                     ->color(fn (string $state, UserModel $record, HasTable $livewire): string => match (true) {
                         array_key_exists($state, $inactiveRoles($record, $livewire)) => 'gray',
@@ -298,7 +312,8 @@ class UserResource extends BaseResource
                     ->trueColor('success')
                     ->falseColor('danger')
                     ->getStateUsing(fn (UserModel $record): bool => $record->email_verified_at !== null)
-                    ->visibleFrom('xl'),
+                    ->wrapHeader()
+                    ->visibleFrom('2xl'),
                 // Core#771: a pending setup does not count, only a confirmed one
                 IconColumn::make('two_factor')
                     ->label(__('filament.users.fields.twoFactor'))
@@ -308,8 +323,10 @@ class UserResource extends BaseResource
                     ->trueColor('success')
                     ->falseColor('gray')
                     ->getStateUsing($hasTwoFactor)
-                    // With the sidebar open, 1024 px leaves about 640: from `xl`, like the verified-email column
-                    ->visibleFrom('xl'),
+                    ->wrapHeader()
+                    // With the sidebar open, 1280 px leaves 896, taken by the name, the email and the roles
+                    // (core#1226): from `2xl`, like the verified-email column
+                    ->visibleFrom('2xl'),
                 TextColumn::make('status')
                     ->label(__('filament.users.fields.status'))
                     ->badge()
@@ -332,6 +349,9 @@ class UserResource extends BaseResource
                     ->label(__('Fecha de creación'))
                     ->dateTime('d/m/Y H:i')
                     ->sortable()
+                    ->wrap()
+                    ->wrapHeader()
+                    ->visibleFrom('xl')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -446,7 +466,7 @@ class UserResource extends BaseResource
                         ->icon('heroicon-o-eye-slash')
                         ->color('danger')
                         ->visible(fn (UserModel $record): bool => $record->trashed() && $record->anonymized_at === null && $record->id !== Auth::id())
-                        ->modalHeading(fn (UserModel $record): string => __('filament.users.actions.anonymizeModal.heading', ['name' => $record->display_name ?? $record->name]))
+                        ->modalHeading(fn (UserModel $record): string => __('filament.users.actions.anonymizeModal.heading', ['name' => PublicName::orAccountName($record->display_name, $record->name)]))
                         ->modalDescription(function (UserModel $record): string {
                             $userService = app(UserServiceInterface::class);
                             $contentCounts = $userService->countUserContent($record->id);

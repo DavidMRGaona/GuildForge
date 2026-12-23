@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Infrastructure\Activity\Observers;
 
 use App\Application\Activity\Services\ActivityPublisherInterface;
+use App\Domain\Profiles\PublicName;
 use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Domain\Proposals\Enums\ProposalType;
+use App\Infrastructure\Activity\Jobs\PublishApprovedProposalsOfAccountJob;
 use App\Infrastructure\Activity\ProfileCompletion;
 use App\Infrastructure\Activity\Sources\AccountActivitySource;
 use App\Infrastructure\Activity\Sources\ProposalActivitySource;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -24,7 +27,8 @@ use WeakMap;
  * path makes them (registration, the panel, a command, a seeder):
  *
  * - created: the account exists (`core.account`);
- * - public name set or cleared: the account and its profile start or stop counting;
+ * - public name set or cleared: the account, its profile and its approved proposals start or stop
+ *   counting; the proposals go in a queued job, since there may be many;
  * - public name or avatar changed: the profile may be complete or not (`core.profile-completed`);
  * - anonymized, deactivated, restored or deleted: the account, its profile and its approved
  *   proposals start or stop counting.
@@ -70,15 +74,18 @@ final class UserActivityObserver
 
         if ($user->wasChanged('display_name')) {
             $this->safely($user, function () use ($user): void {
-                $previous = $user->getPrevious()['display_name'] ?? null;
-
                 // Only a name set or cleared changes who counts; a new one changes nothing reported
-                if ($this->filled($previous) !== $this->filled($user->display_name)) {
+                $counts = $this->nameWasSetOrCleared($user);
+
+                if ($counts) {
                     $this->activity->recorded(AccountActivitySource::TYPE, $this->id($user));
                 }
 
-                $this->completion->refresh((string) $user->getKey());
+                // A profile dated while a name of special spaces passed for a name (core#1210) starts
+                // counting without a new date, so nothing else would announce it
+                $this->completion->refresh((string) $user->getKey(), publish: $counts && $this->isProfileDated($user));
             });
+            $this->queueProposalsWhenNameSetOrCleared($user);
         }
 
         if ($user->wasChanged('avatar_public_id')) {
@@ -162,6 +169,21 @@ final class UserActivityObserver
     }
 
     /**
+     * By the rule of the site, which names nobody whose public name is missing (core#1188). Queued once
+     * the change commits, guarded there too: a queue that is down never costs the name just saved.
+     */
+    private function queueProposalsWhenNameSetOrCleared(UserModel $user): void
+    {
+        if (! $this->nameWasSetOrCleared($user)) {
+            return;
+        }
+
+        DB::afterCommit(fn () => $this->safely($user, static function () use ($user): void {
+            PublishApprovedProposalsOfAccountJob::dispatch((string) $user->getKey());
+        }));
+    }
+
+    /**
      * @return WeakMap<UserModel, list<string>>
      */
     private function deletions(): WeakMap
@@ -198,9 +220,17 @@ final class UserActivityObserver
         return strtolower((string) $user->getKey());
     }
 
-    private function filled(mixed $value): bool
+    private function isProfileDated(UserModel $user): bool
     {
-        return is_string($value) && trim($value) !== '';
+        return UserProfileModel::query()->whereKey($user->getKey())->whereNotNull('completed_at')->exists();
+    }
+
+    /** Whether the change just saved gave the account a public name or left it without one */
+    private function nameWasSetOrCleared(UserModel $user): bool
+    {
+        $previous = $user->getPrevious()['display_name'] ?? null;
+
+        return PublicName::isMissing(is_string($previous) ? $previous : null) !== PublicName::isMissing($user->display_name);
     }
 
     private function safely(UserModel $user, Closure $publish): void

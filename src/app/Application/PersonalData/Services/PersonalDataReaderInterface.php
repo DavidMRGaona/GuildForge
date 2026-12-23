@@ -37,7 +37,8 @@ interface PersonalDataReaderInterface
     /**
      * What eraseFor() would answer now, erasing nothing (core#1057): every source runs its eraseFor()
      * in a transaction that is always rolled back, and what waits for the commit never happens. It fails
-     * whenever eraseFor() would. Days of what is retained by law are counted as if it were erased now.
+     * whenever eraseFor() would. Days of what is retained are counted as if it were
+     * erased now; what is kept without an end has none.
      * Costs as much as an erasure, row locks included: for a page somebody opens, never for a list.
      */
     public function previewErasure(PersonalDataSubject $subject): PersonalDataErasuresResultDTO;

@@ -9,10 +9,13 @@ use App\Application\EventParticipants\DTOs\EventGuestDTO;
 use App\Application\EventParticipants\DTOs\EventParticipantsDTO;
 use App\Application\EventParticipants\Enums\EventParticipantsOutcome;
 use App\Application\EventParticipants\Services\EventParticipantsInterface;
+use App\Application\Modules\DTOs\ModulesNotRunningDTO;
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Infrastructure\EventParticipants\EventParticipantSourceRegistry;
 use App\Infrastructure\EventParticipants\EventParticipantsReader;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Support\DailyWarnings;
+use Closure;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -38,11 +41,15 @@ final class EventParticipantsReaderTest extends TestCase
 
     private int $bindings = 0;
 
+    /** @var Closure(): ModulesNotRunningDTO What the reader is told about the modules not running */
+    private Closure $modulesNotRunning;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->registry = new EventParticipantSourceRegistry;
+        $this->modulesNotRunning = static fn (): ModulesNotRunningDTO => new ModulesNotRunningDTO([], []);
     }
 
     public function test_the_reader_is_bound_once_per_request_or_job(): void
@@ -116,6 +123,66 @@ final class EventParticipantsReaderTest extends TestCase
         $this->assertSame([$active], $this->reader()->participantsOf(self::EVENT)->userIds);
     }
 
+    public function test_whoever_can_no_longer_be_reached_still_counts_in_the_total(): void
+    {
+        [$active, $anonymized, $deactivated] = $this->accounts(3);
+        $gone = (string) Str::uuid7();
+        $this->register('game-tables', new EventParticipantsDTO([$active, $anonymized, $deactivated, $gone]));
+        $before = $this->reader()->participantsOf(self::EVENT);
+
+        UserModel::query()->whereKey($anonymized)->update(['anonymized_at' => now()]);
+        UserModel::query()->whereKey($deactivated)->firstOrFail()->delete();
+        $after = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertSame([3, 1, 4], [$before->count(), $before->unidentified, $before->totalCount()]);
+        $this->assertSame([1, 3, 4], [$after->count(), $after->unidentified, $after->totalCount()]);
+    }
+
+    public function test_an_account_nobody_can_reach_counts_once_whatever_the_sources_naming_it(): void
+    {
+        [$anonymized] = $this->accounts(1);
+        UserModel::query()->whereKey($anonymized)->update(['anonymized_at' => now()]);
+        $this->register('event-registrations', new EventParticipantsDTO([$anonymized]));
+        $this->register('game-tables', new EventParticipantsDTO([strtoupper($anonymized)]));
+
+        $this->assertSame(1, $this->reader()->participantsOf(self::EVENT)->totalCount());
+    }
+
+    public function test_a_bot_never_counts_not_even_a_deactivated_one(): void
+    {
+        [$bot, $retired] = $this->accounts(2);
+        DB::table('users')->where('id', $bot)->update(['bot_key' => 'example.helper']);
+        DB::table('users')->where('id', $retired)->update(['bot_key' => 'example.retired', 'deleted_at' => now()]);
+        $this->register('game-tables', new EventParticipantsDTO([$bot, $retired]));
+
+        $this->assertSame(0, $this->reader()->participantsOf(self::EVENT)->totalCount());
+    }
+
+    public function test_guests_whose_data_a_source_erased_add_up(): void
+    {
+        [$ana] = $this->accounts(1);
+        $this->register('tournaments', new EventParticipantsDTO([$ana], unidentified: 2));
+        $this->register('game-tables', new EventParticipantsDTO(guests: [new EventGuestDTO('8', 'Luis', 'luis@example.test')], unidentified: 1));
+
+        $result = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertSame([2, 3, 5], [$result->count(), $result->unidentified, $result->totalCount()]);
+    }
+
+    public function test_a_guest_with_the_address_of_a_deactivated_account_is_one_person(): void
+    {
+        [$ana] = $this->accounts(1);
+        $account = UserModel::query()->whereKey($ana)->firstOrFail();
+        $account->delete();
+        $this->register('event-registrations', new EventParticipantsDTO([$ana]));
+        $this->register('game-tables', new EventParticipantsDTO(guests: [new EventGuestDTO('7', 'Ana', strtoupper($account->email))]));
+
+        $result = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertCount(1, $result->guests);
+        $this->assertSame([0, 1], [$result->unidentified, $result->totalCount()]);
+    }
+
     public function test_guests_are_kept_once_by_email_whatever_its_capitals_with_the_module_in_their_reference(): void
     {
         $this->register('game-tables', new EventParticipantsDTO(guests: [
@@ -151,7 +218,7 @@ final class EventParticipantsReaderTest extends TestCase
         $result = $this->reader()->participantsOf(self::EVENT);
 
         $this->assertSame(EventParticipantsOutcome::Failed, $result->outcome);
-        $this->assertSame(0, $result->count());
+        $this->assertSame(0, $result->totalCount());
         $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context['module'] === 'game-tables'
                 && $context['reason'] === 'threw'
@@ -260,6 +327,70 @@ final class EventParticipantsReaderTest extends TestCase
         $this->assertSame(EventParticipantsOutcome::Failed, $this->reader()->participantsOf(self::EVENT)->outcome);
     }
 
+    public function test_a_broken_module_fails_the_read_even_when_its_sources_answer(): void
+    {
+        [$ana] = $this->accounts(1);
+        $source = $this->register('game-tables', new EventParticipantsDTO([$ana]));
+        $this->modulesNotRunning = static fn (): ModulesNotRunningDTO => new ModulesNotRunningDTO([], ['game-tables']);
+        $log = Log::spy();
+
+        $result = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertSame([EventParticipantsOutcome::Failed, 0], [$result->outcome, $result->totalCount()]);
+        $this->assertSame([], $source->asked);
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context === ['module' => 'game-tables', 'reason' => 'module_not_loaded'],
+        );
+    }
+
+    public function test_a_broken_module_nobody_asked_fails_the_read(): void
+    {
+        $this->modulesNotRunning = static fn (): ModulesNotRunningDTO => new ModulesNotRunningDTO([], ['game-tables']);
+
+        $this->assertSame(EventParticipantsOutcome::Failed, $this->reader()->participantsOf(self::EVENT)->outcome);
+    }
+
+    public function test_a_broken_module_that_offers_no_source_does_not_fail_the_read(): void
+    {
+        [$ana] = $this->accounts(1);
+        $this->register('event-registrations', new EventParticipantsDTO([$ana]));
+        $this->registry->markWithoutSources('newsletter');
+        $this->modulesNotRunning = static fn (): ModulesNotRunningDTO => new ModulesNotRunningDTO([], ['newsletter']);
+        $log = Log::spy();
+
+        $this->assertSame([$ana], $this->reader()->participantsOf(self::EVENT)->userIds);
+        $log->shouldNotHaveReceived('warning');
+    }
+
+    public function test_a_module_turned_off_or_uninstalled_does_not_fail_the_read(): void
+    {
+        $this->modulesNotRunning = static fn (): ModulesNotRunningDTO => new ModulesNotRunningDTO(['Mesas', 'tournaments'], [], ['Mesas']);
+
+        $this->assertTrue($this->reader()->participantsOf(self::EVENT)->isRead());
+    }
+
+    public function test_a_hook_that_threw_fails_the_read(): void
+    {
+        $this->registry->markUnreadable('game-tables');
+        $log = Log::spy();
+
+        $this->assertSame(EventParticipantsOutcome::Failed, $this->reader()->participantsOf(self::EVENT)->outcome);
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context === ['module' => 'game-tables', 'reason' => 'unreadable_hook'],
+        );
+    }
+
+    public function test_modules_that_cannot_be_read_fail_the_read_without_the_message(): void
+    {
+        $this->modulesNotRunning = static fn (): never => throw new RuntimeException('secret@example.test');
+        $log = Log::spy();
+
+        $this->assertSame(EventParticipantsOutcome::Failed, $this->reader()->participantsOf(self::EVENT)->outcome);
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context === ['reason' => 'modules_unreadable', 'exception' => RuntimeException::class],
+        );
+    }
+
     /**
      * @return list<string>
      */
@@ -279,7 +410,7 @@ final class EventParticipantsReaderTest extends TestCase
         return $source;
     }
 
-    private function bindSource(?string $module, \Closure $build): void
+    private function bindSource(?string $module, Closure $build): void
     {
         $class = self::SOURCE_CLASSES[$this->bindings++];
         $this->app->bind($class, $build);
@@ -292,6 +423,23 @@ final class EventParticipantsReaderTest extends TestCase
             $this->registry,
             $this->app,
             new DailyWarnings(EventParticipantsReader::WARNING_PREFIX, static fn (): Repository => new Repository(new ArrayStore)),
+            new readonly class($this->modulesNotRunning) implements InactiveModulesInterface
+            {
+                /**
+                 * @param  Closure(): ModulesNotRunningDTO  $answer
+                 */
+                public function __construct(private Closure $answer) {}
+
+                public function read(): ModulesNotRunningDTO
+                {
+                    return ($this->answer)();
+                }
+
+                public function names(): array
+                {
+                    return $this->read()->inactive;
+                }
+            },
         );
     }
 }

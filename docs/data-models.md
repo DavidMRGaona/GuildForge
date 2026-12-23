@@ -422,7 +422,7 @@ Same structure: `{resource}_id` uuid + `tag_id` uuid (composite PK, both FK CASC
 | Column | Type | Constraints |
 |--------|------|-------------|
 | id | uuid | PK |
-| recipient | string | index |
+| recipient | string | index; empty once the person's data was erased (core#1140) |
 | sender | string | nullable |
 | subject | string | nullable |
 | mailer | string | nullable |
@@ -431,7 +431,7 @@ Same structure: `{resource}_id` uuid + `tag_id` uuid (composite PK, both FK CASC
 | message_id | string | nullable, index (not unique: one row per recipient); the identifier the provider gave when taking the mail |
 | metadata | json | nullable |
 | sent_at | timestamp | nullable |
-| created_at / updated_at | timestamp | `created_at` indexed |
+| created_at / updated_at | timestamp | `created_at` indexed; `mail:prune-log` deletes the row once older than the `email_log` retention period (90 days by default) |
 
 - Index `(status, created_at)`. Model: `EmailLogModel`. Entity: `App\Domain\Mail\Entities\EmailLog`.
 
@@ -1244,7 +1244,7 @@ Module enums live in `Modules\<Name>\Domain\Enums`.
 |-----|------------|
 | EventResponseDTO | id, title, slug, description, startDate, endDate, location, memberPrice, nonMemberPrice, imagePublicId, isPublished, createdAt, updatedAt, downloadLinks, tags |
 | ArticleResponseDTO | id, title, slug, content, excerpt, featuredImage, isPublished, publishedAt, author (`AuthorResponseDTO`), createdAt, updatedAt, tags |
-| AuthorResponseDTO | id, name, displayName, avatarPublicId |
+| AuthorResponseDTO | id, displayName (the public name, null without one), avatarPublicId |
 | GalleryResponseDTO | id, title, slug, description, coverImagePublicId, isPublished, isFeatured, photoCount, createdAt, updatedAt, tags |
 | GalleryDetailResponseDTO | id, title, slug, description, isPublished, isFeatured, photos, createdAt, updatedAt, tags |
 | PhotoResponseDTO | id, imagePublicId, caption, sortOrder |

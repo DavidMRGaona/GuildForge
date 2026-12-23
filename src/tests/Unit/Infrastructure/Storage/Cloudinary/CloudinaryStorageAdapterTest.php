@@ -15,13 +15,17 @@ use Cloudinary\Api\Exception\RateLimited;
 use Cloudinary\Api\Upload\UploadApi;
 use Cloudinary\Cloudinary;
 use GuzzleHttp\Exception\TransferException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Log;
 use League\Flysystem\Config;
 use League\Flysystem\StorageAttributes;
 use League\Flysystem\UnableToDeleteFile;
+use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToRetrieveMetadata;
 use LogicException;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Images\MetadataImageFixtures;
 use Tests\TestCase;
 use Throwable;
@@ -93,7 +97,7 @@ final class CloudinaryStorageAdapterTest extends TestCase
     {
         $upload = $this->createMock(UploadApi::class);
         $upload->expects($this->once())->method('destroy')
-            ->with('guildforge/events/a', ['resource_type' => 'image'])
+            ->with('guildforge/events/a', ['resource_type' => 'image', 'invalidate' => true])
             ->willReturn(new ApiResponse(['result' => 'ok'], []));
 
         $this->adapter(upload: $upload)->delete('events/a.jpg');
@@ -125,14 +129,44 @@ final class CloudinaryStorageAdapterTest extends TestCase
         $this->adapter(upload: $upload)->delete('events/a.jpg');
     }
 
+    public function test_a_failed_delete_leaves_its_reason_in_the_log_without_the_message(): void
+    {
+        $log = Log::spy();
+        $upload = $this->createStub(UploadApi::class);
+        $upload->method('destroy')->willThrowException(new ApiError('https://key:secret@api.cloudinary.com/v1_1/test-cloud failed'));
+
+        try {
+            $this->adapter(upload: $upload)->delete('events/a.jpg');
+            $this->fail('Expected a delete error.');
+        } catch (UnableToDeleteFile $exception) {
+            $this->assertInstanceOf(ApiError::class, $exception->getPrevious());
+        }
+
+        $log->shouldHaveReceived('warning')->with('Cloudinary did not delete a file', ['path' => 'events/a.jpg', 'exception' => ApiError::class])->once();
+    }
+
+    public function test_deleting_a_folder_clears_the_delivery_cache_too(): void
+    {
+        $admin = $this->createMock(AdminApi::class);
+        $admin->expects($this->once())->method('deleteAssetsByPrefix')->with('guildforge/events', ['invalidate' => true]);
+
+        $this->adapter(admin: $admin)->deleteDirectory('events');
+    }
+
     public function test_delete_reports_an_unexpected_result(): void
     {
         $upload = $this->createStub(UploadApi::class);
         $upload->method('destroy')->willReturn(new ApiResponse(['result' => 'error'], []));
+        $log = Log::spy();
 
-        $this->expectException(UnableToDeleteFile::class);
+        try {
+            $this->adapter(upload: $upload)->delete('events/a.jpg');
+            $this->fail('Expected a delete error.');
+        } catch (UnableToDeleteFile $exception) {
+            $this->assertSame('events/a.jpg', $exception->location());
+        }
 
-        $this->adapter(upload: $upload)->delete('events/a.jpg');
+        $log->shouldHaveReceived('warning')->with('Cloudinary did not delete a file', ['path' => 'events/a.jpg', 'result' => 'error'])->once();
     }
 
     public function test_file_exists_asks_the_admin_api_for_the_prefixed_public_id(): void
@@ -199,6 +233,84 @@ final class CloudinaryStorageAdapterTest extends TestCase
         $this->adapter(admin: $admin)->fileSize('events/a.jpg');
     }
 
+    public function test_read_gives_the_whole_file(): void
+    {
+        $this->assertSame('whole file', $this->reading(Factory::response('whole file', 200, ['Content-Length' => '10']))->read('events/a.jpg'));
+    }
+
+    public function test_read_stream_gives_the_whole_file(): void
+    {
+        $stream = $this->reading(Factory::response('whole file', 200, ['Content-Length' => '10']))->readStream('events/a.jpg');
+
+        $this->assertSame('whole file', stream_get_contents($stream));
+    }
+
+    public function test_a_file_sent_in_chunks_is_read_without_its_size(): void
+    {
+        // How SVG files come: the transfer itself says where it ends, and one cut short is an error of its own
+        $this->assertSame('<svg/>', $this->reading(Factory::response('<svg/>', 200, ['Transfer-Encoding' => 'chunked']))->read('settings/logo.svg'));
+    }
+
+    public function test_without_a_size_in_the_answer_the_one_of_the_asset_decides(): void
+    {
+        $this->assertSame('whole file', $this->reading(Factory::response('whole file'), bytes: 10)->read('events/a.jpg'));
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, int|null}>
+     */
+    public static function incompleteAnswers(): array
+    {
+        return [
+            'less than announced' => [['Content-Length' => '1000'], 10],
+            'no size, and less than the asset has' => [[], 1000],
+            'no size anywhere' => [[], null],
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     */
+    #[DataProvider('incompleteAnswers')]
+    public function test_an_incomplete_file_is_never_given_as_read(array $headers, ?int $bytes): void
+    {
+        $adapter = $this->reading(Factory::response('whole file', 200, $headers), $bytes);
+
+        foreach ([$adapter->read(...), $adapter->readStream(...)] as $read) {
+            try {
+                $read('events/a.jpg');
+                $this->fail('A file cut short was given as read.');
+            } catch (UnableToReadFile $exception) {
+                $this->assertStringNotContainsString('res.cloudinary.com', $exception->getMessage());
+            }
+        }
+    }
+
+    public function test_an_answer_that_is_not_the_file_or_never_ends_is_no_read(): void
+    {
+        $cut = static fn (): never => throw new ConnectionException('cURL error 18 for https://res.cloudinary.com/secret');
+
+        foreach ([Factory::response('gone', 404), Factory::response('', 200, ['Content-Length' => '0']), $cut] as $answer) {
+            try {
+                $this->reading($answer)->read('events/a.jpg');
+                $this->fail('What was read is not the file.');
+            } catch (UnableToReadFile $exception) {
+                $this->assertStringNotContainsString('res.cloudinary.com', $exception->getMessage());
+                $this->assertNull($exception->getPrevious());
+            }
+        }
+    }
+
+    public function test_copying_a_file_cut_short_uploads_nothing(): void
+    {
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+
+        $this->expectException(UnableToReadFile::class);
+
+        $this->reading(Factory::response('half', 200, ['Content-Length' => '1000']), upload: $upload)->copy('events/a.jpg', 'events/b.jpg', new Config);
+    }
+
     public function test_mime_type_comes_from_the_extension(): void
     {
         $this->assertSame('image/webp', $this->adapter()->mimeType('hero/slide.webp')->mimeType());
@@ -246,12 +358,25 @@ final class CloudinaryStorageAdapterTest extends TestCase
         );
     }
 
-    private function adapter(?UploadApi $upload = null, ?AdminApi $admin = null, ?ImageOptimizationServiceInterface $optimizer = null): CloudinaryStorageAdapter
+    /**
+     * The adapter over a store that hands over a file with this answer.
+     */
+    private function reading(mixed $answer, ?int $bytes = null, ?UploadApi $upload = null): CloudinaryStorageAdapter
+    {
+        $admin = $this->createStub(AdminApi::class);
+        $admin->method('asset')->willReturn(new ApiResponse(['secure_url' => 'https://res.cloudinary.com/test-cloud/a', 'bytes' => $bytes], []));
+        $http = new Factory;
+        $http->fake(['res.cloudinary.com/*' => $answer]);
+
+        return $this->adapter(upload: $upload, admin: $admin, http: $http);
+    }
+
+    private function adapter(?UploadApi $upload = null, ?AdminApi $admin = null, ?ImageOptimizationServiceInterface $optimizer = null, ?Factory $http = null): CloudinaryStorageAdapter
     {
         $cloudinary = $this->createStub(Cloudinary::class);
         $cloudinary->method('uploadApi')->willReturn($upload ?? $this->createStub(UploadApi::class));
         $cloudinary->method('adminApi')->willReturn($admin ?? $this->createStub(AdminApi::class));
 
-        return new CloudinaryStorageAdapter($cloudinary, new CloudinaryPathMapper('guildforge'), $optimizer);
+        return new CloudinaryStorageAdapter($cloudinary, new CloudinaryPathMapper('guildforge'), $optimizer, $http);
     }
 }

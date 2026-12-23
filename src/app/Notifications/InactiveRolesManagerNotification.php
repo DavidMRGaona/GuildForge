@@ -83,6 +83,6 @@ final class InactiveRolesManagerNotification extends Notification implements Has
         return new MailDigestLineDTO(__('authorization.inactive_roles.manager_digest_line', [
             'name' => $this->personName,
             'roles' => $this->roles,
-        ]));
+        ]), actorId: $this->personId);
     }
 }

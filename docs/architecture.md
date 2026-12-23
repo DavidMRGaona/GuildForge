@@ -129,7 +129,7 @@ Immutable objects without identity that represent domain concepts:
 
 Events that notify significant state changes:
 
-- **User**: `UserRegistered`, `UserLoggedIn`, `UserLoggedOut`, `UserPasswordChanged`, `UserProfileUpdated`, `UserAnonymized`, `UserDeactivated`, `UserRestored`, `UserRolesChanged`, `AssociationRoleLost`; `RoleDeleted`, `UserActiveRolesChanged`, `RolePermissionsChanged` (see [Account and role events](./modules/account-events.md))
+- **User**: `UserRegistered`, `UserLoggedIn`, `UserLoggedOut`, `UserPasswordChanged`, `UserProfileUpdated`, `UserAnonymized`, `UserDeactivated`, `UserRestored`, `UserEmailVerified`, `UserRolesChanged`, `AssociationRoleLost`; `RoleDeleted`, `UserActiveRolesChanged`, `RolePermissionsChanged` (see [Account and role events](./modules/account-events.md))
 - **Modules**: `ModuleEnabled`, `ModuleDisabled`, `ModuleInstalled`, `ModuleUninstalled`, `ModuleUpdated`, `ModuleDiscovered`, `ModuleMigrated`
 - **Updates**: `ModuleUpdateStarted`, `ModuleUpdateCompleted`, `ModuleUpdateFailed`, `UpdatesAvailable`
 - **Mail**: `MailConfigurationUpdated`, `QuotaLimitReached`, `QuotaThresholdReached`, `SesBounceReceived`, `SesComplaintReceived`
@@ -315,7 +315,7 @@ Implementations of domain interfaces:
 In `Infrastructure/Persistence/Eloquent/Concerns/`:
 
 - **`HasSlug`** (used by `EventModel`) - Automatic slug generation with short UUID (`titulo-abc12345`). Supports mode with UUID (uniqueness guarantee) and without UUID (numeric suffix for collisions). Creates a redirect when the slug changes. Articles and galleries take their slug from the admin form (`Str::slug` of the title), with no UUID suffix and no redirect.
-- **`DeletesCloudinaryImages`** (used by `UserModel`, `EventModel`, `ArticleModel`, `PhotoModel`, `HeroSlideModel`) - Automatic Cloudinary image deletion when a model is deleted or an image field changes. Configured with `$cloudinaryImageFields`.
+- **`DeletesCloudinaryImages`** (used by `UserModel`, `EventModel`, `ArticleModel`, `PhotoModel`, `HeroSlideModel`) - Lets go of the Cloudinary images of a model when it is deleted for good (never with a soft delete) or an image field changes, once committed. Configured with `$cloudinaryImageFields`.
 
 #### External services
 
@@ -504,7 +504,7 @@ Modules may also define `registerFilamentWidgets()`: it is not declared on `Modu
 3. **Enable**: `php artisan module:enable` or the panel. Refuses an incompatible module, checks dependencies, runs the module's migrations and seeders the first time it is enabled (a failing migration stops the enable and reaches the caller; `ModuleSeederRunner` boots the module's provider before its first pending seeder, so seeders can resolve what the provider binds; it never boots a disabled module, whose pending seeders wait until it is enabled again, and `module:seed` refuses one, core#525), then fires `ModuleEnabled` (clears caches, queues the Vue asset build, reactivates the module's menu links that disabling it switched off; those switched off by hand stay off, core#1042)
 4. **Boot**: on every request, `ModuleLoader::boot()` loads the ServiceProvider of each module `EnabledModulesResolver` accepts and registers its hooks. Migrations of every compatible module on disk are known to `migrate` (`EnabledModulesResolver::migrationPaths()`); `module:migrate` runs one module's
 5. **Disable**: `php artisan module:disable` deactivates the module without deleting data. Fires `ModuleDisabled` (deactivates its menu links)
-6. **Uninstall**: `ModuleManagerService::uninstall()` deletes the module directory and, when asked to delete data, rolls back its migrations. Fires `ModuleUninstalled` (deletes its menu links)
+6. **Uninstall**: `ModuleManagerService::uninstall()` deletes the module directory and, when asked to delete data, rolls back its migrations; otherwise it notes in `uninstalled_modules` that the module left data behind, unless it says it keeps nothing about people or was never enabled (core#1070). Fires `ModuleUninstalled` (deletes its menu links)
 
 ### Module system events
 
@@ -528,7 +528,7 @@ Modules may also define `registerFilamentWidgets()`: it is not declared on `Modu
 
 **Scaffolding**: `module:make` (complete module), `module:make-entity`, `module:make-enum`, `module:make-event`, `module:make-listener`, `module:make-notification`, `module:make-controller`, `module:make-request`, `module:make-service`, `module:make-dto`, `module:make-migration`, `module:make-test`, `module:make-filament-resource`, `module:make-relation-manager`, `module:make-widget`, `module:make-vue-page`, `module:make-vue-component`
 
-**Core**: `core:version`, `core:check-updates`, `core:record-deployment` (run by the container entrypoint), `content:convert-trix`, `permissions:sync`, `make:admin-user`, `users:assign-member-role`, `users:mark-animated-avatars`, `elasticsearch:test`
+**Core**: `core:version`, `core:check-updates`, `core:record-deployment` (run by the container entrypoint), `content:convert-trix`, `permissions:sync`, `make:admin-user`, `users:assign-member-role`, `users:mark-animated-avatars`, `users:move-profile-pictures`, `proposals:forget-request-texts`, `elasticsearch:test`
 
 ### Compatibility and updates
 
@@ -903,6 +903,8 @@ abstract class BaseResource extends Resource
 }
 ```
 
+Modal headings do not go through the resource: Filament capitalises every word of the label in the action itself. `App\Filament\Support\ModalHeadings` keeps them in sentence case for every action that names the kind of record (create, attach, associate, import, export and the bulk ones), in the core and the modules. A heading set with `modalHeading()` is left alone, and there is no need to set one just to fix the capitals.
+
 ### Admin pages
 
 Location: `src/app/Filament/Pages/`
@@ -1092,10 +1094,10 @@ Modules inject Vue components into predefined layout positions through the slot 
 Cloud image storage and transformation service.
 
 - **Adapter**: `App\Infrastructure\Storage\Cloudinary\CloudinaryStorageAdapter`, registered as the `cloudinary` driver in `AppServiceProvider`
-- **Disk**: Configured as `images` in `filesystems.php`
-- **Optimization**: `ImageOptimizationService` resizes and compresses images before upload. Animated images (GIF, APNG, animated WebP: more than one frame, detected from the bytes by `App\Infrastructure\Images\AnimatedImageDetector`, whatever MIME type is claimed) are stored with their original bytes
-- **Avatars**: stored by `App\Infrastructure\Images\AvatarPath` (profile: `users/<user id>/`, panel: `avatars/<Y>/<m>/`) as `<uuid>.<ext>`, or `<uuid>-animated.<ext>` when animated, with the extension of the stored bytes. The marker is part of the public id and has no dot, which a delivery URL would read as a format. `buildAvatarUrl()` adds `fl_animated` only to marked avatars: `f_auto` alone serves a still JPEG XL to browsers that accept it, and with the flag `f_auto` may turn a still image into a video. Before 3.10.1 the profile stored `users/<id>/<uuid>.jpg` and the panel `avatars/<Y>/<m>/<uuid>.<extension sent by the browser>`, whatever the bytes; only the animated ones are renamed, by `users:mark-animated-avatars` (static ones keep their name, which points at the same public id)
-- **Cleanup**: `DeletesCloudinaryImages` trait automatically deletes images when models are deleted/updated
+- **Disk**: Configured as `images` in `filesystems.php`. Reading gives the whole file or fails (a transfer that ends before its announced end is a read error), so nothing stores or deletes on the strength of half a file
+- **Optimization**: `ImageOptimizationService` resizes and compresses images before upload. Animated images (GIF, APNG, animated WebP: more than one frame, detected from the bytes by `App\Infrastructure\Images\AnimatedImageDetector`, whatever MIME type is claimed) are stored with their original bytes. An image that cannot be read or cleaned, or with too many pixels, is refused with `UploadedImageRefusedException`, never stored as uploaded (core#1096, `UploadedImageCleaner`)
+- **Avatars**: stored by `App\Infrastructure\Images\AvatarPath` (under `avatars/<Y>/<m>/`, from the profile and the panel alike, with nothing of the account in the address) as `<uuid>.<ext>`, or `<uuid>-animated.<ext>` when animated, with the extension of the stored bytes. The marker is part of the public id and has no dot, which a delivery URL would read as a format. `buildAvatarUrl()` adds `fl_animated` only to marked avatars: `f_auto` alone serves a still JPEG XL to browsers that accept it, and with the flag `f_auto` may turn a still image into a video. Before 3.10.1 the profile stored `users/<id>/<uuid>.jpg` and the panel `avatars/<Y>/<m>/<uuid>.<extension sent by the browser>`, whatever the bytes; only the animated ones are renamed, by `users:mark-animated-avatars` (static ones keep their name, which points at the same public id). Until core#1176 the profile stored under `users/<user id>/`; `users:move-profile-pictures` moves those pictures, and `AvatarMediaSource` claims both folders
+- **Cleanup**: the `DeletesCloudinaryImages` trait lets go of the images of a model deleted for good or updated, once committed (see [below](#deletescloudinaryimages))
 - **URLs**: Direct URL generation without Cloudinary Admin API calls
 
 ### Resend/SES (email)
@@ -1159,7 +1161,7 @@ The `DeletesCloudinaryImages` trait automates image management:
 
 - **On model deletion**: Lets go of all associated images once the deletion is committed. A soft delete keeps them, since the record can be restored; deleting it for good lets go of them
 - **On image field update**: Lets go of the previous image once the new value is committed
-- **Shared images**: Released through `MediaFileReleaserInterface`, which deletes a file only if nobody uses it. Avatars are never shared and are deleted directly
+- **Shared images**: Released through `MediaFileReleaserInterface`, which deletes a file only if nobody uses it. Profile pictures are never shared: `ProfilePictureReleaser` queues `DeleteProfilePictureJob`, tried again for some hours while the store fails, and then told in the panel's «Errores» and left among the failed jobs while they are kept; it keeps a picture some account uses again
 - **Configuration**: The model defines `$cloudinaryImageFields` with the image fields
 
 ### Event-driven patterns (domain events)

@@ -10,6 +10,7 @@ use App\Application\Spreadsheets\Enums\SpreadsheetFormat;
 use App\Domain\Spreadsheets\Exceptions\SpreadsheetReadException;
 use App\Domain\Spreadsheets\SpreadsheetReadFailure;
 use App\Infrastructure\Spreadsheets\OpenSpoutSpreadsheetReader;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
 
@@ -204,6 +205,166 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
         $this->assertFailure(SpreadsheetReadFailure::TooManyColumns, $this->workbook([
             'xl/worksheets/sheet1.xml' => $this->sheetXml('<row r="1">'.str_repeat('<c/>', 16_385).'</row>'),
         ]));
+    }
+
+    /**
+     * openspout 4 fills the row up to its "spans" before reading a single cell, with or without a
+     * dimension (GHSA-84qc-g7hh-cwgg). The values stay small, so that without the check these
+     * tests fail instead of ending the whole run out of memory.
+     */
+    #[DataProvider('spansBeyondTheLastColumn')]
+    public function test_row_spans_beyond_the_last_spreadsheet_column_are_refused_before_reading(string $spans, string $dimension): void
+    {
+        $this->assertBoundedFailure(SpreadsheetReadFailure::TooManyColumns, $this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows($spans), $dimension),
+        ]));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function spansBeyondTheLastColumn(): array
+    {
+        return [
+            'without a dimension' => ['1:16385', ''],
+            'with a dimension' => ['1:16385', '<dimension ref="A1:B2"/>'],
+            'in scientific notation, as PHP casts it' => ['1:2e4', ''],
+            'followed by another range' => ['1:16385 2:3', ''],
+        ];
+    }
+
+    #[DataProvider('spansWithinTheSheet')]
+    public function test_row_spans_within_the_sheet_are_read(string $spans): void
+    {
+        $sheet = $this->reader->read($this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows($spans)),
+        ]));
+
+        $this->assertSame(['Nombre'], $sheet->headers);
+        $this->assertSame('Ana', $sheet->rows[0]->value('Nombre'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function spansWithinTheSheet(): array
+    {
+        return [
+            'one range' => ['1:5'],
+            'several ranges' => ['1:3 5:9'],
+            'the last column' => ['1:16384'],
+            'empty' => [''],
+        ];
+    }
+
+    #[DataProvider('malformedSpans')]
+    public function test_malformed_row_spans_are_unreadable(string $spans): void
+    {
+        $this->assertFailure(SpreadsheetReadFailure::Unreadable, $this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows($spans)),
+        ]));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function malformedSpans(): array
+    {
+        return [
+            'negative' => ['1:-5'],
+            'no range' => ['5'],
+        ];
+    }
+
+    /**
+     * openspout hands a row over at its closing tag only: rows without one are built all the same,
+     * and the reader never sees them to count their cells.
+     */
+    #[DataProvider('rowsBuiltButNeverHandedOver')]
+    public function test_rows_openspout_builds_but_never_hands_over_are_bounded(string $rows, string $dimension): void
+    {
+        $this->assertBoundedFailure(SpreadsheetReadFailure::TooManyRows, $this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($rows, $dimension),
+        ]));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function rowsBuiltButNeverHandedOver(): array
+    {
+        return [
+            'as wide as their spans' => [str_repeat('<row spans="1:16384"/>', 2_000), ''],
+            'as wide as the dimension' => [str_repeat('<row/>', 2_000), '<dimension ref="A1:XFD9"/>'],
+            'with empty spans' => [str_repeat('<row spans=""/>', 2_000), '<dimension ref="A1:XFD9"/>'],
+        ];
+    }
+
+    /**
+     * openspout hands over an empty row instead of one whose number does not go up: its cells would
+     * be built without being counted, and its data lost without a word.
+     */
+    #[DataProvider('rowsOutOfOrder')]
+    public function test_rows_out_of_order_or_inside_another_are_unreadable(string $rows): void
+    {
+        $this->assertBoundedFailure(SpreadsheetReadFailure::Unreadable, $this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:1').$rows),
+        ]));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function rowsOutOfOrder(): array
+    {
+        return [
+            'repeated, with wide spans' => [str_repeat('<row r="2" spans="1:16384"></row>', 1_000)],
+            'repeated, with a far-away cell' => [str_repeat('<row r="2"><c r="XFD2"/></row>', 1_000)],
+            'going back' => ['<row r="5"></row><row r="4"></row>'],
+            'number zero' => ['<row r="0"></row>'],
+            'back after a self-closed one' => ['<row r="5"/><row r="3"></row>'],
+            'one inside another' => ['<row r="3"><row r="4"></row><c r="XFD3"/></row>'],
+            'a self-closed one inside another' => ['<row r="3"><row r="4"/></row>'],
+        ];
+    }
+
+    public function test_rows_with_gaps_and_without_numbers_are_read(): void
+    {
+        $sheet = $this->reader->read($this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:1')
+                .'<row r="5"/><row><c t="inlineStr"><is><t>Eva</t></is></c></row>'
+                .'<row r="9"><c r="A9" t="inlineStr"><is><t>Luz</t></is></c></row>'),
+        ]));
+
+        $this->assertSame([2, 6, 9], $this->rowNumbers($sheet));
+    }
+
+    public function test_a_dimension_beyond_the_last_spreadsheet_column_is_refused_before_reading(): void
+    {
+        $this->assertFailure(SpreadsheetReadFailure::TooManyColumns, $this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:1'), '<dimension ref="A1:XFE2"/>'),
+        ]));
+    }
+
+    public function test_many_empty_rows_with_only_a_format_are_read(): void
+    {
+        $formatted = str_repeat('<row spans="1:50" ht="20" customHeight="1"/>', 20_000);
+
+        $sheet = $this->reader->read($this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:50').$formatted, '<dimension ref="A1:AX20002"/>'),
+        ]));
+
+        $this->assertCount(1, $sheet->rows);
+    }
+
+    public function test_a_large_sheet_after_the_first_one_does_not_count(): void
+    {
+        $sheet = $this->reader->read($this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:1')),
+            'xl/worksheets/sheet2.xml' => $this->sheetXml(str_repeat('<row spans="1:16384"><c><v>1</v></c></row>', 2_000), '<dimension ref="A1:XFD2000"/>'),
+        ]));
+
+        $this->assertCount(1, $sheet->rows);
     }
 
     public function test_it_stops_when_far_away_empty_cells_add_up_beyond_the_cell_budget(): void
@@ -513,10 +674,16 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
         return $contents;
     }
 
-    private function sheetXml(string $rows): string
+    private function spannedRows(string $spans): string
+    {
+        return '<row r="1" spans="'.$spans.'"><c r="A1" t="inlineStr"><is><t>Nombre</t></is></c></row>'
+            .'<row r="2" spans="'.$spans.'"><c r="A2" t="inlineStr"><is><t>Ana</t></is></c></row>';
+    }
+
+    private function sheetXml(string $rows, string $beforeRows = ''): string
     {
         return '<?xml version="1.0" encoding="UTF-8"?>'
-            .'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+            .'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'.$beforeRows.'<sheetData>'
             .$rows.'</sheetData></worksheet>';
     }
 

@@ -7,6 +7,7 @@ namespace App\Infrastructure\Authorization\Services;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\BaseRoleRule;
 use App\Domain\Authorization\Exceptions\RoleHolderLimitReachedException;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,7 +43,7 @@ final readonly class RoleHolderLimitGuard
         if ($holders->count() >= $locked->max_holders) {
             throw RoleHolderLimitReachedException::forRole(
                 $this->roleDisplayName($locked),
-                array_values($holders->map(static fn (UserModel $holder): string => $holder->display_name ?? $holder->name)->all()),
+                array_values($holders->map(static fn (UserModel $holder): string => PublicName::orAccountName($holder->display_name, $holder->name))->all()),
             );
         }
     }

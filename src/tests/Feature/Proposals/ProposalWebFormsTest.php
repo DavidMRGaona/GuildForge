@@ -20,6 +20,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -406,6 +407,21 @@ final class ProposalWebFormsTest extends TestCase
 
         $panelEvent = EventModel::factory()->published()->create();
         $this->get("/eventos/{$panelEvent->slug}")->assertInertia(fn (Assert $page) => $page->where('proposedBy', null));
+    }
+
+    #[TestWith([null])]
+    #[TestWith([''])]
+    #[TestWith(["\u{00A0} "])]
+    public function test_an_event_never_shows_the_account_name_of_a_proposer_without_a_public_name(?string $publicName): void
+    {
+        $proposer = UserModel::factory()->create(['name' => 'Cuenta de prueba', 'display_name' => $publicName]);
+        $event = EventModel::factory()->proposal(ProposalStatus::Approved, $proposer)->create(['is_published' => true]);
+        $this->configure(showProposer: true);
+
+        $this->get("/eventos/{$event->slug}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('proposedBy', null))
+            ->assertDontSee('Cuenta de prueba');
     }
 
     // ---- editor image uploads ----
