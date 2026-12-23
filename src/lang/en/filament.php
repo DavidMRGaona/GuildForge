@@ -285,7 +285,7 @@ return [
         ],
         'auth' => [
             'section_public' => 'Public access',
-            'section_public_description' => 'Control whether visitors can register and log in to the site.',
+            'section_public_description' => 'Control whether visitors can register and sign in to the site.',
             'section_security' => 'Security',
             'section_security_description' => 'Additional security options for user authentication.',
             'section_gdpr' => 'Privacy (GDPR)',
@@ -293,7 +293,7 @@ return [
             'registration_enabled' => 'Allow registration',
             'registration_enabled_help' => 'If disabled, new users will not be able to register on the site.',
             'login_enabled' => 'Allow login',
-            'login_enabled_help' => 'If disabled, users will not be able to log in (except in the admin panel).',
+            'login_enabled_help' => 'If disabled, users will not be able to sign in (except in the admin panel).',
             'email_verification_required' => 'Require email verification',
             'email_verification_required_help' => 'Accounts created since the update to version 3.8 must verify their email before using the pages that require signing in. Older accounts are not affected.',
             'anonymized_user_name' => 'Anonymized user name',
@@ -642,7 +642,7 @@ return [
             'inactiveRoles' => 'With inactive roles',
             'inactiveReasons' => [
                 'any' => 'For any reason',
-                'membership' => 'For not being a member',
+                'membership' => 'For not being an association member',
                 'two_factor' => 'For not having two-factor authentication',
             ],
             'twoFactor' => [
@@ -652,9 +652,9 @@ return [
             ],
         ],
         'roleBadges' => [
-            'requiresMember' => 'Requires membership',
+            'requiresMember' => 'Requires association membership',
             'maxHolders' => 'Max. :n',
-            'inactive' => 'Inactive: not a member',
+            'inactive' => 'Inactive: not an association member',
             'requiresTwoFactor' => 'Requires two-factor authentication',
             'pausedTwoFactor' => 'Paused: no two-factor authentication',
             'withoutTwoFactor' => 'No two-factor authentication',
@@ -664,7 +664,7 @@ return [
             'person' => 'Person',
             'roles' => 'Inactive roles',
             'reasons' => [
-                'membership' => ':role: not a member',
+                'membership' => ':role: not an association member',
                 'two_factor' => ':role: no two-factor authentication',
             ],
         ],
@@ -798,7 +798,7 @@ return [
             'public' => 'Public',
             'authenticated' => 'Signed-in people only',
             'guests' => 'Guests only',
-            'members' => 'Members only',
+            'members' => 'Association members only',
             'permission' => 'By permission',
             'unknown' => 'Unknown visibility',
             'unknown_help' => 'This version does not recognize the stored visibility, so nobody sees the link. Choose one.',
@@ -807,7 +807,7 @@ return [
     'roles' => [
         'notifications' => [
             'permissionsBeyondYours' => 'You cannot add or remove permissions you do not hold.',
-            'adminOnlyPermissions' => 'Installing modules and applying updates are permissions of the administration alone: no other role can hold them.',
+            'adminOnlyPermissions' => 'Installing modules and applying updates are permissions of the administrator role alone: no other role can hold them.',
             'associationRoleNoPanel' => 'The association member role and the base role cannot have access to the admin panel.',
             'unknownPermission' => 'Some of the permissions sent do not exist.',
         ],
@@ -869,10 +869,10 @@ return [
             'associationMemberRoleHint' => 'This is the association member role set in Site settings: it cannot be renamed or deleted.',
             'baseRoleHint' => 'This is the base role of every account: it cannot be renamed or deleted, but its permissions can be changed.',
             'requiresAssociationMember' => 'Requires association membership',
-            'requiresAssociationMemberShort' => 'Requires membership',
-            'requiresAssociationMemberHelp' => 'Whoever holds this role without being a member will have it inactive until they are.',
+            'requiresAssociationMemberShort' => 'Requires association membership',
+            'requiresAssociationMemberHelp' => 'Whoever holds this role without being an association member will have it inactive until they are.',
             'restrictionLockedHint' => 'This role accepts neither requirements nor a maximum number of people.',
-            'requirementImpact' => '{1} :count person will be left with this role inactive until they are a member.|[2,*] :count people will be left with this role inactive until they are members.',
+            'requirementImpact' => '{1} :count person will be left with this role inactive until they are an association member.|[2,*] :count people will be left with this role inactive until they are association members.',
             'requiresTwoFactor' => 'Requires two-factor authentication',
             'requiresTwoFactorShort' => 'Two-factor',
             'requiresTwoFactorHelp' => 'Whoever holds this role without two-factor authentication on will have it paused until they turn it on in Account settings.',
@@ -885,7 +885,7 @@ return [
             'maxHoldersOverLimit' => '{1} Now held by :count person: nobody loses it, but it cannot be given to anyone else until fewer than :max hold it.|[2,*] Now held by :count people: nobody loses it, but it cannot be given to anyone else until fewer than :max hold it.',
             'permissions' => 'Permissions',
             'suggestedForRole' => 'Suggested for this role',
-            'adminOnlyPermission' => 'Administration only',
+            'adminOnlyPermission' => 'Administrators only',
             'panelAccess' => 'Can enter the panel',
             'panelAccessHelp' => 'Whoever holds this role can enter the admin panel and use the ticked permissions in it.',
             'panelAccessLockedHint' => 'The association member role and the base role cannot enter the panel.',
@@ -1267,7 +1267,7 @@ return [
         ],
         'membership' => [
             'any' => 'Everybody',
-            'members' => 'Members only',
+            'members' => 'Association members only',
             'non_members' => 'Non-members only',
         ],
         'sources' => [
@@ -1400,12 +1400,12 @@ return [
         'hidden_preview' => [
             'alt' => 'Hidden image',
             'tooltip' => 'The library does not show this image.',
-            'notice' => 'The library does not show this image: its source does not display it here or is out of date, or one of its uses hides it. Its status and its deletion do not change.',
+            'notice' => 'The library does not show this image: its source does not display it here or is out of date, or one of its uses hides it. This changes neither its status nor whether it can be deleted.',
         ],
         'private_file' => [
             'alt' => 'Private document',
             'tooltip' => 'Private document: it only opens from the page that publishes it.',
-            'notice' => 'This file is private: the library neither shows it nor gives its address, and it only opens from the page that publishes it. Its status and its deletion do not change.',
+            'notice' => 'This file is private: the library neither shows it nor gives its address, and it only opens from the page that publishes it. This changes neither its status nor whether it can be deleted.',
         ],
         'uploaded_on' => ':origin · uploaded on :date',
         'select_unused' => 'Select the unused ones',
@@ -1436,7 +1436,7 @@ return [
         'actions' => [
             'refresh' => 'Refresh',
             'deletions' => 'Deleted files',
-            'view_details' => 'View file',
+            'view_details' => 'File details',
             'previous' => 'Previous file',
             'next' => 'Next file',
             'open_original' => 'Open original',
