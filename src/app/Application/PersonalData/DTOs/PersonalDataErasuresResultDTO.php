@@ -50,7 +50,8 @@ final readonly class PersonalDataErasuresResultDTO
     }
 
     /**
-     * What the law makes the site keep, with until when and why.
+     * What the site keeps, with why and until when; `$erasure->retainedUntil` is null for what is kept
+     * without an end (core#1236).
      *
      * @return list<PersonalDataSourceErasureDTO>
      */
@@ -59,6 +60,19 @@ final readonly class PersonalDataErasuresResultDTO
         return array_values(array_filter(
             $this->erasures,
             static fn (PersonalDataSourceErasureDTO $source): bool => $source->erasure->outcome === PersonalDataErasureOutcome::RetainedByLaw,
+        ));
+    }
+
+    /**
+     * Of what the site keeps, what has no day to be erased (core#1236).
+     *
+     * @return list<PersonalDataSourceErasureDTO>
+     */
+    public function retainedIndefinitely(): array
+    {
+        return array_values(array_filter(
+            $this->erasures,
+            static fn (PersonalDataSourceErasureDTO $source): bool => $source->erasure->isRetainedIndefinitely(),
         ));
     }
 

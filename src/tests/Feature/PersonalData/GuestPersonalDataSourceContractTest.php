@@ -103,6 +103,18 @@ final class GuestPersonalDataSourceContractTest extends TestCase
         $this->assertSame(1, DB::table('personal_data_guests')->count(), 'What is retained stays.');
     }
 
+    /** core#1236: no day to give, but always why; what it keeps is still only the columns it declares */
+    public function test_a_source_may_keep_something_without_an_end(): void
+    {
+        $this->erase = (static fn (Builder $rows): PersonalDataErasureDTO => $rows->update(['user_id' => null, 'email' => null]) > 0
+            ? PersonalDataErasureDTO::retainedIndefinitely('Consta en el acta de la junta.')
+            : PersonalDataErasureDTO::erased());
+
+        $this->test_personal_data_erasure_can_run_twice();
+
+        $this->assertSame(1, DB::table('personal_data_guests')->count(), 'What is retained stays.');
+    }
+
     public function test_saving_again_what_a_row_already_held_is_no_change(): void
     {
         $this->erase = static function (Builder $rows): PersonalDataErasureDTO {

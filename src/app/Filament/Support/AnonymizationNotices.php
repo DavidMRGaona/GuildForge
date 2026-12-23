@@ -77,6 +77,10 @@ final class AnonymizationNotices
 
         $left = [];
 
+        foreach ($result->retainedIndefinitely as $kept) {
+            $left[] = __('filament.users.actions.anonymizedKeepingIndefinitely', ['source' => $kept->label, 'reason' => $kept->erasure->retentionReason]);
+        }
+
         if ($result->inactiveModules !== []) {
             $left[] = __('filament.users.actions.anonymizedWithInactiveModules', ['modules' => implode(', ', $result->inactiveModules)]);
         }

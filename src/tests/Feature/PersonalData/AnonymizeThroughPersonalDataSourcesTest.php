@@ -216,6 +216,33 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         $this->assertNotNull($user->refresh()->anonymized_at);
     }
 
+    /** core#1236: nobody else will ever tell them that it is still there */
+    public function test_the_panel_says_what_is_kept_without_an_end_and_why(): void
+    {
+        $this->moduleSource(static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedIndefinitely('La asociación conserva el nombre de quienes han sido socios.'));
+        $user = $this->deactivatedAccountInThePanel();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize')
+            ->assertNotified(Notification::make()
+                ->title('Usuario anonimizado')
+                ->body('Se conservan datos sin fecha de fin en "Datos de prueba". Motivo: La asociación conserva el nombre de quienes han sido socios.')
+                ->warning()
+                ->persistent());
+
+        $this->assertNotNull($user->refresh()->anonymized_at);
+    }
+
+    public function test_what_is_kept_until_a_day_is_told_as_before(): void
+    {
+        $this->moduleSource(static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(now()->addYears(6), 'Ley'));
+        $user = $this->deactivatedAccountInThePanel();
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize')
+            ->assertNotified(Notification::make()->title('Usuario anonimizado')->success());
+    }
+
     private function deactivatedAccountInThePanel(): UserModel
     {
         Filament::setCurrentPanel('admin');

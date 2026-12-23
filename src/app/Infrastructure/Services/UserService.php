@@ -75,7 +75,7 @@ final readonly class UserService implements UserServiceInterface
         $this->authService->invalidateCacheFor($userModel);
         $this->announceAnonymized((string) $userModel->id);
 
-        return new AnonymizationResultDTO($erasure->inactiveModules, $addressUnreadable, $erasure->undeclaredModules);
+        return new AnonymizationResultDTO($erasure->inactiveModules, $addressUnreadable, $erasure->undeclaredModules, $erasure->retainedIndefinitely());
     }
 
     public function isAdmin(string $userId): bool
@@ -124,7 +124,7 @@ final readonly class UserService implements UserServiceInterface
         $this->authService->invalidateCacheFor($userModel);
         $this->announceAnonymized((string) $userModel->id);
 
-        return new AnonymizationResultDTO($erasure->inactiveModules, $addressUnreadable, $erasure->undeclaredModules);
+        return new AnonymizationResultDTO($erasure->inactiveModules, $addressUnreadable, $erasure->undeclaredModules, $erasure->retainedIndefinitely());
     }
 
     /**

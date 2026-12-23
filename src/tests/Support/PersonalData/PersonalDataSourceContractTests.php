@@ -82,7 +82,7 @@ trait PersonalDataSourceContractTests
 
     /**
      * Columns that keep naming the person when eraseFor() answers RetainedByLaw (the members'
-     * register), table => columns. Every other column of every declared table is still checked.
+     * register), until a day or without an end, table => columns. Every other column of every declared table is still checked.
      *
      * @return array<string, list<string>>
      */
@@ -317,8 +317,11 @@ trait PersonalDataSourceContractTests
             return;
         }
 
-        $this->assertNotNull($erasure->retainedUntil, 'RetainedByLaw needs the date until which it is kept.');
-        $this->assertTrue($erasure->retainedUntil->isFuture(), 'RetainedByLaw is kept until a day still to come.');
+        // Without an end (retainedIndefinitely(), core#1236) there is no date to check
+        if (! $erasure->isRetainedIndefinitely()) {
+            $this->assertTrue($erasure->retainedUntil?->isFuture(), 'RetainedByLaw is kept until a day still to come.');
+        }
+
         $this->assertNotSame('', trim((string) $erasure->retentionReason), 'RetainedByLaw needs the reason the person is told.');
     }
 
