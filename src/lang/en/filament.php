@@ -788,7 +788,7 @@ return [
             'footer' => 'Footer',
             'footer_numbered' => 'Footer :number',
             'unknown' => 'Unknown location',
-            'unknown_help' => 'This version does not recognise the stored location, so the link is in no menu. Choose one.',
+            'unknown_help' => 'This version does not recognize the stored location, so the link is in no menu. Choose one.',
         ],
         'targets' => [
             'self' => 'Same tab',
@@ -801,7 +801,7 @@ return [
             'members' => 'Members only',
             'permission' => 'By permission',
             'unknown' => 'Unknown visibility',
-            'unknown_help' => 'This version does not recognise the stored visibility, so nobody sees the link. Choose one.',
+            'unknown_help' => 'This version does not recognize the stored visibility, so nobody sees the link. Choose one.',
         ],
     ],
     'roles' => [
@@ -1491,7 +1491,7 @@ return [
         'refusals' => [
             'not_indexed' => 'it is no longer in the library',
             'hidden' => 'it is from a source that is not shown (avatars)',
-            'unclaimed' => 'no active source recognises its folder',
+            'unclaimed' => 'no active source recognizes its folder',
             'in_use' => 'a record uses it',
             'used_by_inactive_source' => 'it was used by a module that is not enabled now',
             'recent' => 'it was uploaded less than :days days ago',
