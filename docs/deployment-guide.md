@@ -688,6 +688,22 @@ The command checks every user with an avatar and renames only the animated ones.
 - It downloads every avatar that is not marked yet (one Admin API call and one download each), `--dry-run` included and on every run, since static avatars are never marked. On a site with many avatars, mind the Admin API rate limit of the image service plan.
 - It exits with an error when an avatar cannot be read or copied (those users keep their avatar as it was) or when an old file cannot be deleted (the user already has the copy; the old file is listed and left unused).
 
+### Profile pictures without the account id (core#1176)
+
+The address of a picture uploaded from the profile page used to contain the id of the account (`users/<id>/<file>`), and it reached whoever saw the picture. New ones are stored under `avatars/<Y>/<m>/` with a random name. The existing ones keep working until they are moved. Once after deploying, on each site:
+
+```bash
+php artisan users:move-profile-pictures --dry-run   # lists "<user id>: <old path>", reads and changes nothing
+php artisan users:move-profile-pictures
+```
+
+For each picture it stores a copy of the original bytes under a new address, points the account at it and then deletes the old file. Deactivated accounts and bots are included, and an account whose picture changes meanwhile keeps the new one. It can be run again: pictures already moved are not looked at.
+
+- Run it once per site, never two at a time. It is isolated by default: a second run started while one is going stops at once with an error.
+- Every picture is downloaded and uploaded again. On a site with many, mind the Admin API rate limit of the image service plan. If it stops half way, run it again.
+- It exits with an error when a picture cannot be read or copied (that account keeps the one it had) or when a file nobody uses cannot be deleted (it is listed).
+- A page already open that shows the old address loses the picture until it is loaded again.
+
 ### Production PHP configuration
 
 The `docker/prod/php.ini` file sets:

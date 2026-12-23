@@ -95,7 +95,7 @@ interface AuthServiceInterface
     /**
      * Upload and optimize a user avatar.
      *
-     * @param  string  $userId  The user ID
+     * @param  string  $userId  The user ID, never part of the address of the picture
      * @param  string  $contents  The raw file contents
      * @param  string  $mimeType  The file MIME type
      * @return string|null The avatar public ID, or null if upload failed
