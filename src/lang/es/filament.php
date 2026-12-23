@@ -1040,6 +1040,8 @@ return [
         ],
         'slug_hint' => 'Se genera con el título.',
         'deactivated_author' => ':name (cuenta desactivada)',
+        'anonymized_author' => ':name (cuenta anonimizada)',
+        'bot_author' => ':name (bot)',
         'author_hint' => 'Es quien firma el artículo en la web, con su nombre público. Si no tiene, o si se desactiva su cuenta, firma la asociación.',
         'status' => [
             'draft' => 'Devuelta',

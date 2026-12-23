@@ -36,7 +36,7 @@ class RecentArticlesWidget extends TableWidget
         return $table
             ->query(
                 ArticleModel::query()
-                    ->withAuthorEvenIfGone()
+                    ->withAnyAuthor()
                     ->where('is_published', true)
                     ->orderedByPublication()
                     ->limit($limit)
@@ -50,7 +50,7 @@ class RecentArticlesWidget extends TableWidget
                         : null)
                     ->wrap(),
                 TextColumn::make('author.display_name')
-                    ->getStateUsing(fn (ArticleModel $record): ?string => $record->author->display_name ?? $record->author?->name)
+                    ->getStateUsing(fn (ArticleModel $record): ?string => ArticleResource::authorName($record->author))
                     ->label(__('Autor'))
                     ->visibleFrom('sm'),
                 TextColumn::make('published_at')
