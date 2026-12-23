@@ -257,7 +257,8 @@ final class TwoFactorSessionSealTest extends TestCase
 
                 throw new RuntimeException('Rolled back');
             });
-        } catch (RuntimeException) {
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Rolled back', $exception->getMessage());
         }
 
         $this->assertNull($this->fresh($user)->session_seal);

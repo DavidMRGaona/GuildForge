@@ -94,9 +94,11 @@ final class ModuleLoaderAnnouncedContentSourcesTest extends TestCase
         try {
             $this->app->make(ModuleLoader::class)->bootModule($this->module());
             $this->fail('The module breaks.');
-        } catch (RuntimeException) {
-            $this->assertSame(AnnouncedContentStatus::Announceable, $this->outcome());
+        } catch (RuntimeException $exception) {
+            $this->assertSame('broken', $exception->getMessage());
         }
+
+        $this->assertSame(AnnouncedContentStatus::Announceable, $this->outcome());
     }
 
     /** A provider whose constructor throws never gets to its hook */
@@ -112,9 +114,11 @@ final class ModuleLoaderAnnouncedContentSourcesTest extends TestCase
         try {
             $loader->bootModule($this->module());
             $this->fail('The module breaks.');
-        } catch (RuntimeException) {
-            $this->assertSame(AnnouncedContentStatus::Failed, $this->outcome());
+        } catch (RuntimeException $exception) {
+            $this->assertSame('broken', $exception->getMessage());
         }
+
+        $this->assertSame(AnnouncedContentStatus::Failed, $this->outcome());
     }
 
     public function test_a_disabled_module_is_missing(): void
