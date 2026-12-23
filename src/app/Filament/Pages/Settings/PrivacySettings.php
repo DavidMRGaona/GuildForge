@@ -70,6 +70,8 @@ final class PrivacySettings extends Page implements HasForms, HasTable
 
     private const string BOTH = 'both';
 
+    private const string REACTIVATE = 'reactivate';
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
 
     protected static ?string $cluster = SettingsCluster::class;
@@ -186,11 +188,11 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             ->hidden(fn (): bool => $this->unreadable)
             // Only what cannot be undone asks first; otherwise it saves at once
             ->modalHidden(fn (): bool => $this->risk() === null)
-            ->modalHeading(fn (): string => __('filament.privacy_settings.risk.'.($this->risk() ?? self::SHORTEN).'.heading'))
+            ->modalHeading(fn (): string => __('filament.privacy_settings.risk.'.$this->riskWording().'.heading'))
             ->modalDescription(fn (): string => $this->riskDescription())
             ->modalIcon('heroicon-o-exclamation-triangle')
             ->modalIconColor('danger')
-            ->modalSubmitActionLabel(fn (): string => __('filament.privacy_settings.risk.'.($this->risk() ?? self::SHORTEN).'.submit'))
+            ->modalSubmitActionLabel(fn (): string => __('filament.privacy_settings.risk.'.$this->riskWording().'.submit'))
             // Red in the dialog only: the page's own button keeps its colour
             ->modalSubmitAction(static fn (Action $action): Action => $action->color('danger'))
             ->schema(fn (): array => $this->risk() === null ? [] : [
@@ -452,6 +454,25 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             $disables => self::DISABLE,
             $shortens => self::SHORTEN,
             default => null,
+        };
+    }
+
+    /**
+     * Which title and button the dialog has. A period switched back on erases like a shorter one, so
+     * what is accepted is the same, but nobody is shortening anything (core#1247).
+     *
+     * @return self::DISABLE|self::SHORTEN|self::BOTH|self::REACTIVATE
+     */
+    private function riskWording(): string
+    {
+        $risk = $this->risk() ?? self::SHORTEN;
+        $shortened = array_keys($this->periodsBeingShortened());
+        $backOn = array_filter($shortened, fn (string $value): bool => ! $this->loaded[$value]['enabled']);
+
+        return match (true) {
+            $risk !== self::SHORTEN || $backOn === [] => $risk,
+            count($backOn) === count($shortened) => self::REACTIVATE,
+            default => self::BOTH,
         };
     }
 

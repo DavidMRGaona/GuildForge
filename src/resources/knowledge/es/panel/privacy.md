@@ -45,7 +45,7 @@ Mientras nadie cambie nada, valen los valores por defecto. Cada sitio guarda los
 
 Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo.
 
-Alargar un plazo se guarda sin preguntar. **Acortarlo**, o volver a activar uno que estaba desactivado, abre un diálogo que dice qué plazo cambia y de cuánto a cuánto. Marca **Entiendo que los datos que queden fuera se perderán y no se podrán recuperar** y pulsa **Acortar y guardar**.
+Alargar un plazo se guarda sin preguntar. **Acortarlo**, o volver a activar uno que estaba desactivado, abre un diálogo que dice qué plazo cambia y de cuánto a cuánto. Marca **Entiendo que los datos que queden fuera se perderán y no se podrán recuperar** y pulsa **Acortar y guardar** o, si lo vuelves a activar, **Volver a activar y guardar**.
 
 > [!WARNING]
 > Lo que quede fuera se anonimiza o se borra de golpe a partir de la siguiente revisión, que puede ser esa misma noche, y no se puede recuperar. Por ejemplo, si bajas el **Registro de correos enviados** de 90 a 31 días, esa noche se borran los correos de más de 31 días.
