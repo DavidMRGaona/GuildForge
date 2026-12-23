@@ -554,8 +554,13 @@ final class InactiveAccountsTest extends TestCase
         $this->assertCount(1, $notices);
         $this->assertSame([2, 0, 0], [$notices[0]->deactivated, $notices[0]->failed, $notices[0]->unreachable]);
         $this->assertCount(1, $notices[0]->inactiveModules);
-        $text = implode(' ', array_map(strval(...), $notices[0]->toMail($this->admin)->introLines));
-        $this->assertStringContainsString('Se han desactivado 2 cuentas que nadie usaba. Sus datos se borrarán el 24/03/2028.', $text);
+        $lines = array_map(strval(...), $notices[0]->toMail($this->admin)->introLines);
+        // Each thing with what to do about it next to it; the bell only says what happened
+        $this->assertCount(4, $lines);
+        $this->assertSame('Se han desactivado 2 cuentas que nadie usaba. Sus datos se borrarán el 24/03/2028.', $lines[0]);
+        $this->assertStringStartsWith('Cada persona ha recibido un correo', $lines[1]);
+        $this->assertStringContainsString('surveys', $lines[2]);
+        $this->assertSame($lines[0].' '.$lines[2], $notices[0]->toSiteNotification($this->admin)->body);
         $this->assertSame([], $this->mailsTo($this->admin, ModulesToBeLeftOutNotification::class));
     }
 

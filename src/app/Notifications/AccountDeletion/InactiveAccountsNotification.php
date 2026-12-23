@@ -54,23 +54,33 @@ final class InactiveAccountsNotification extends AccountDeletionsNotification
 
     protected function facts(): array
     {
-        $date = $this->firstDue === null ? '' : app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($this->firstDue), 'd/m/Y');
-
-        return [
-            ...($this->deactivated === 0 ? [] : [$this->line('deactivated', $this->deactivated, ['date' => $date])]),
-            ...$this->aboutModules(''),
-            ...($this->failed === 0 ? [] : [$this->line($this->sources === [] ? 'failed' : 'failed_sources', $this->failed, ['sources' => implode(', ', $this->sources)])]),
-            ...($this->unreachable === 0 ? [] : [$this->line('unreachable', $this->unreachable)]),
-        ];
+        return array_column($this->factsWithWhatToDo(), 0);
     }
 
     protected function whatToDo(): array
     {
+        return array_column($this->factsWithWhatToDo(), 1);
+    }
+
+    /** They may be several, about different accounts: each with how to put it right next to it */
+    protected function mailLines(): array
+    {
+        return array_merge(...$this->factsWithWhatToDo());
+    }
+
+    /**
+     * @return list<array{string, string}>
+     */
+    private function factsWithWhatToDo(): array
+    {
+        $date = $this->firstDue === null ? '' : app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($this->firstDue), 'd/m/Y');
+        $failed = $this->sources === [] ? 'failed' : 'failed_sources';
+
         return [
-            ...($this->deactivated === 0 ? [] : [$this->line('deactivated_what_to_do', $this->deactivated)]),
-            ...$this->aboutModules('_what_to_do'),
-            ...($this->failed === 0 ? [] : [$this->line($this->sources === [] ? 'failed_what_to_do' : 'failed_sources_what_to_do', $this->failed)]),
-            ...($this->unreachable === 0 ? [] : [$this->line('unreachable_what_to_do', $this->unreachable)]),
+            ...($this->deactivated === 0 ? [] : [$this->pair('deactivated', $this->deactivated, ['date' => $date])]),
+            ...$this->aboutModules(),
+            ...($this->failed === 0 ? [] : [$this->pair($failed, $this->failed, ['sources' => implode(', ', $this->sources)])]),
+            ...($this->unreachable === 0 ? [] : [$this->pair('unreachable', $this->unreachable)]),
         ];
     }
 
@@ -86,19 +96,22 @@ final class InactiveAccountsNotification extends AccountDeletionsNotification
 
     private function isAboutModules(): bool
     {
-        return $this->sources !== [] || $this->aboutModules('') !== [];
+        return $this->sources !== [] || $this->aboutModules() !== [];
     }
 
     /**
-     * @return list<string>
+     * @return list<array{string, string}>
      */
-    private function aboutModules(string $suffix): array
+    private function aboutModules(): array
     {
         $lines = [];
 
         foreach (['inactive' => $this->inactiveModules, 'uninstalled' => $this->uninstalledModules, 'undeclared' => $this->undeclaredModules] as $kind => $modules) {
             if ($modules !== []) {
-                $lines[] = (string) __(self::MODULES.$kind.$suffix, [$kind => implode(', ', $modules)]);
+                $lines[] = [
+                    (string) __(self::MODULES.$kind, [$kind => implode(', ', $modules)]),
+                    (string) __(self::MODULES.$kind.'_what_to_do'),
+                ];
             }
         }
 
@@ -106,10 +119,16 @@ final class InactiveAccountsNotification extends AccountDeletionsNotification
     }
 
     /**
+     * What happened and what to do about it.
+     *
      * @param  array<string, string>  $values
+     * @return array{string, string}
      */
-    private function line(string $key, int $count, array $values = []): string
+    private function pair(string $key, int $count, array $values = []): array
     {
-        return trans_choice('account_deletion.notices.'.$this->type().'.'.$key, $count, ['count' => $count, ...$values]);
+        $key = 'account_deletion.notices.'.$this->type().'.'.$key;
+        $values = ['count' => $count, ...$values];
+
+        return [trans_choice($key, $count, $values), trans_choice($key.'_what_to_do', $count, $values)];
     }
 }
