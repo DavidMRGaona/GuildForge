@@ -25,7 +25,7 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 | Inactividad de una cuenta | 2 años | 1 año | 10 años | Sí |
 | Antelación del aviso por inactividad | 30 días | 7 días | 90 días | No |
 | Plazo de gracia de la baja | 14 días | 7 días | 30 días | No |
-| Conservación de exsocios | 6 años | 1 año | 15 años | No |
+| Conservación de exsocios | 6 años | 1 año | 15 años | Sí |
 | Registro de correos enviados | 90 días | 31 días | 730 días | No |
 | Registro de cookies | 3 años | 1 año | 6 años | No |
 
@@ -54,7 +54,7 @@ Hay dos plazos que se acortan sin diálogo, porque no borran nada de lo que ya h
 
 ## Desactivar un plazo
 
-Solo se pueden desactivar **Anonimizar a los invitados tras la actividad** e **Inactividad de una cuenta**. Los demás siempre están en marcha: unos protegen a la persona (el aviso y el plazo para arrepentirse), otros los pide la ley, y los de los correos y las cookies evitan guardar datos más tiempo del necesario.
+Solo se pueden desactivar **Anonimizar a los invitados tras la actividad**, **Inactividad de una cuenta** y **Conservación de exsocios**. Los demás siempre están en marcha: unos protegen a la persona (el aviso y el plazo para arrepentirse), y los de los correos y las cookies evitan guardar datos más tiempo del necesario.
 
 1. Apaga **Activo** en el plazo.
 2. Pulsa **Guardar**.
@@ -64,6 +64,17 @@ Solo se pueden desactivar **Anonimizar a los invitados tras la actividad** e **I
 > Con un plazo desactivado, esos datos se guardan sin límite de tiempo, y la responsabilidad es de quien lo desactiva. Revisa que la política de privacidad lo diga. Mientras siga desactivado, la página lo recuerda con un aviso arriba.
 
 El valor que tenía el plazo se guarda: al volver a activarlo, empieza desde ese valor.
+
+### No borrar nunca las fichas de exsocios
+
+Si la asociación quiere conservar el nombre de todas las personas que han pasado por su libro de socios, desactiva **Conservación de exsocios**. Antes, ten en cuenta que:
+
+- Guardas datos personales de quienes ya no son socios sin fecha de fin. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace.
+- Si alguien pide que se borren los suyos, hay que atenderlo igualmente.
+- El módulo de socios tiene que estar actualizado. Con una versión que no entienda el plazo desactivado, no se podrá borrar ninguna cuenta.
+
+> [!WARNING]
+> Si lo vuelves a activar, esa misma noche se vacían las fichas de quienes dejaron de ser socios hace más tiempo que el plazo: pierden el nombre y los datos de contacto, y no se puede deshacer. Por eso también pide confirmación.
 
 ## Historial de cambios
 
