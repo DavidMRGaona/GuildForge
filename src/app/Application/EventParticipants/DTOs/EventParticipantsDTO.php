@@ -8,7 +8,9 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Who takes part in an event through one source: accounts by user id, plus guests.
+ * Who takes part in an event through one source: accounts by user id, plus guests. And how many
+ * people more took part whom the source can no longer name (core#1173): guests whose email address
+ * was erased once their retention period was over. They only count, nobody can reach them.
  */
 final readonly class EventParticipantsDTO
 {
@@ -23,9 +25,14 @@ final readonly class EventParticipantsDTO
      *
      * @param  list<string>  $userIds
      * @param  list<EventGuestDTO>  $guests
+     * @param  int  $unidentified  people the source would have named before their data was erased; never an account
      */
-    public function __construct(array $userIds = [], array $guests = [])
+    public function __construct(array $userIds = [], array $guests = [], public int $unidentified = 0)
     {
+        if ($unidentified < 0) {
+            throw new InvalidArgumentException('The event participants nobody can identify cannot be a negative number.');
+        }
+
         foreach ($userIds as $userId) {
             if (! Str::isUuid($userId)) {
                 throw new InvalidArgumentException('Event participants are accounts by their UUID.');
