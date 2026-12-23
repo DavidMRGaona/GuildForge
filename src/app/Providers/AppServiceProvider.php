@@ -120,6 +120,7 @@ use App\Domain\Repositories\PhotoRepositoryInterface;
 use App\Domain\Repositories\SlugRedirectRepositoryInterface;
 use App\Domain\Repositories\UserRepositoryInterface;
 use App\Domain\TwoFactor\TwoFactorChallengeRule;
+use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\PanelSelects;
@@ -865,6 +866,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->preserveFilamentV3Defaults();
         $this->centreIconColumns();
+        RowDetailsAction::hideMenusLeftEmpty();
         $this->refuseImagesTheSiteCannotClean();
         PanelSelects::apply();
         $this->showFilamentDatesInDisplayTimezone();
