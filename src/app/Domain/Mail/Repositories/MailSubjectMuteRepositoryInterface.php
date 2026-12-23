@@ -24,14 +24,14 @@ interface MailSubjectMuteRepositoryInterface
     /**
      * Mute a thing, or refresh the names stored for it.
      *
-     * @param  string|null  $label  Null when its title cannot be read: one stored before goes too.
+     * @param  string|null  $label  Null when there is none to store: one stored before goes too.
      */
     public function mute(UserId $userId, string $type, string $id, ?string $label, ?string $typeLabel): void;
 
     /**
-     * Change the title stored with a mute. Nothing when the thing is not muted.
+     * Empty every title stored, of everybody's mutes; the things stay muted (core#1228).
      */
-    public function rename(UserId $userId, string $type, string $id, string $label): void;
+    public function forgetTitles(): void;
 
     /**
      * The mute removed, or null when the thing was not muted.

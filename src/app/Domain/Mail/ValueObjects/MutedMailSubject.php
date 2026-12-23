@@ -7,12 +7,12 @@ namespace App\Domain\Mail\ValueObjects;
 use DateTimeImmutable;
 
 /**
- * One thing a person muted, with the names it had when they muted it.
+ * One thing a person muted.
  */
 final readonly class MutedMailSubject
 {
     /**
-     * @param  string|null  $label  Null when its title could not be read when it was muted (core#1206).
+     * @param  string|null  $label  Its title now, or the one stored when it was muted if the core cannot read titles of its type; null without either (core#1228).
      * @param  string|null  $typeLabel  Translation key of the kind of thing, as the module gave it.
      */
     public function __construct(
@@ -22,4 +22,9 @@ final readonly class MutedMailSubject
         public ?string $typeLabel,
         public DateTimeImmutable $mutedAt,
     ) {}
+
+    public function titled(?string $label): self
+    {
+        return new self($this->type, $this->id, $label, $this->typeLabel, $this->mutedAt);
+    }
 }
