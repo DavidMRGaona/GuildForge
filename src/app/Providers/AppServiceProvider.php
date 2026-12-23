@@ -124,6 +124,7 @@ use App\Domain\TwoFactor\TwoFactorChallengeRule;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
+use App\Filament\Support\ModalHeadings;
 use App\Filament\Support\PanelSelects;
 use App\Filament\Support\PlainLabel;
 use App\Filament\Support\SentenceCase;
@@ -291,7 +292,6 @@ use App\Policies\RolePolicy;
 use App\Policies\TagPolicy;
 use App\Policies\UserPolicy;
 use Cloudinary\Cloudinary;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Field;
@@ -872,7 +872,7 @@ class AppServiceProvider extends ServiceProvider
         $this->refuseImagesTheSiteCannotClean();
         PanelSelects::apply();
         $this->showFilamentDatesInDisplayTimezone();
-        $this->keepSentenceCaseInBulkDeleteHeadings();
+        ModalHeadings::apply();
         $this->keepAcronymsInValidationMessages();
 
         // Cloudinary driver of the "images" disk (App\Infrastructure\Storage\Cloudinary):
@@ -946,18 +946,6 @@ class AppServiceProvider extends ServiceProvider
         FilamentTimezone::set($zone);
         TextColumn::configureUsing(fn (TextColumn $column): TextColumn => $column->timezone($zone));
         TextEntry::configureUsing(fn (TextEntry $entry): TextEntry => $entry->timezone($zone));
-    }
-
-    /**
-     * Spanish sentence case: the bulk delete heading title-cases the plural label, which BaseResource cannot reach.
-     */
-    private function keepSentenceCaseInBulkDeleteHeadings(): void
-    {
-        DeleteBulkAction::configureUsing(fn (DeleteBulkAction $action): DeleteBulkAction => $action
-            ->modalHeading(fn (DeleteBulkAction $action): string => __(
-                'filament-actions::delete.multiple.modal.heading',
-                ['label' => SentenceCase::lowerFirst((string) $action->getPluralModelLabel())],
-            )));
     }
 
     /**
