@@ -276,8 +276,8 @@ final class XlsxPreflight
 
     /**
      * openspout 4 fills the row with as many empty cells as its "spans" say before reading any, with
-     * no limit of its own (GHSA-84qc-g7hh-cwgg, fixed only in openspout 5). The number is taken here
-     * just as it takes it: the text after the first colon, cast to int.
+     * no limit of its own (GHSA-84qc-g7hh-cwgg). The number is taken here just as it takes it: the
+     * text after the first colon, cast to int.
      */
     private function assertRowSpans(string $spans, SpreadsheetLimitsDTO $limits, int $maxColumns): void
     {

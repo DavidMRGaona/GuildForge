@@ -119,7 +119,7 @@
             "ignore": {
                 "GHSA-84qc-g7hh-cwgg": {
                     "apply": "all",
-                    "reason": "Fixed only in openspout 5, which Filament 5 does not allow. XlsxPreflight refuses the crafted row spans before openspout opens the file, and ODS files are never read. Remove it with openspout 5."
+                    "reason": "No openspout version that Filament 5 allows has the fix yet. XlsxPreflight refuses the crafted files before openspout opens them, and ODS files are never read. Remove it once a fixed version, 4.x or 5, can be installed."
                 }
             }
         }
