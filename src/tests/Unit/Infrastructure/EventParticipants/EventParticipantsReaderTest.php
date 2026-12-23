@@ -116,6 +116,66 @@ final class EventParticipantsReaderTest extends TestCase
         $this->assertSame([$active], $this->reader()->participantsOf(self::EVENT)->userIds);
     }
 
+    public function test_whoever_can_no_longer_be_reached_still_counts_in_the_total(): void
+    {
+        [$active, $anonymized, $deactivated] = $this->accounts(3);
+        $gone = (string) Str::uuid7();
+        $this->register('game-tables', new EventParticipantsDTO([$active, $anonymized, $deactivated, $gone]));
+        $before = $this->reader()->participantsOf(self::EVENT);
+
+        UserModel::query()->whereKey($anonymized)->update(['anonymized_at' => now()]);
+        UserModel::query()->whereKey($deactivated)->firstOrFail()->delete();
+        $after = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertSame([3, 1, 4], [$before->count(), $before->unidentified, $before->totalCount()]);
+        $this->assertSame([1, 3, 4], [$after->count(), $after->unidentified, $after->totalCount()]);
+    }
+
+    public function test_an_account_nobody_can_reach_counts_once_whatever_the_sources_naming_it(): void
+    {
+        [$anonymized] = $this->accounts(1);
+        UserModel::query()->whereKey($anonymized)->update(['anonymized_at' => now()]);
+        $this->register('event-registrations', new EventParticipantsDTO([$anonymized]));
+        $this->register('game-tables', new EventParticipantsDTO([strtoupper($anonymized)]));
+
+        $this->assertSame(1, $this->reader()->participantsOf(self::EVENT)->totalCount());
+    }
+
+    public function test_a_bot_never_counts_not_even_a_deactivated_one(): void
+    {
+        [$bot, $retired] = $this->accounts(2);
+        DB::table('users')->where('id', $bot)->update(['bot_key' => 'example.helper']);
+        DB::table('users')->where('id', $retired)->update(['bot_key' => 'example.retired', 'deleted_at' => now()]);
+        $this->register('game-tables', new EventParticipantsDTO([$bot, $retired]));
+
+        $this->assertSame(0, $this->reader()->participantsOf(self::EVENT)->totalCount());
+    }
+
+    public function test_guests_whose_data_a_source_erased_add_up(): void
+    {
+        [$ana] = $this->accounts(1);
+        $this->register('tournaments', new EventParticipantsDTO([$ana], unidentified: 2));
+        $this->register('game-tables', new EventParticipantsDTO(guests: [new EventGuestDTO('8', 'Luis', 'luis@example.test')], unidentified: 1));
+
+        $result = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertSame([2, 3, 5], [$result->count(), $result->unidentified, $result->totalCount()]);
+    }
+
+    public function test_a_guest_with_the_address_of_a_deactivated_account_is_one_person(): void
+    {
+        [$ana] = $this->accounts(1);
+        $account = UserModel::query()->whereKey($ana)->firstOrFail();
+        $account->delete();
+        $this->register('event-registrations', new EventParticipantsDTO([$ana]));
+        $this->register('game-tables', new EventParticipantsDTO(guests: [new EventGuestDTO('7', 'Ana', strtoupper($account->email))]));
+
+        $result = $this->reader()->participantsOf(self::EVENT);
+
+        $this->assertCount(1, $result->guests);
+        $this->assertSame([0, 1], [$result->unidentified, $result->totalCount()]);
+    }
+
     public function test_guests_are_kept_once_by_email_whatever_its_capitals_with_the_module_in_their_reference(): void
     {
         $this->register('game-tables', new EventParticipantsDTO(guests: [
@@ -151,7 +211,7 @@ final class EventParticipantsReaderTest extends TestCase
         $result = $this->reader()->participantsOf(self::EVENT);
 
         $this->assertSame(EventParticipantsOutcome::Failed, $result->outcome);
-        $this->assertSame(0, $result->count());
+        $this->assertSame(0, $result->totalCount());
         $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context['module'] === 'game-tables'
                 && $context['reason'] === 'threw'
