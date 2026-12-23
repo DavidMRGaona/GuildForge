@@ -14,6 +14,7 @@ use App\Infrastructure\Persistence\Eloquent\Concerns\DeletesCloudinaryImages;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use App\Infrastructure\Persistence\Eloquent\Scopes\WithoutBots;
 use App\Infrastructure\Seo\CloudinaryImageUrlBuilder;
+use App\Infrastructure\Support\Announcement;
 use App\Notifications\Contracts\NamesMailRecipient;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
@@ -32,9 +33,6 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /**
  * @property string $id
@@ -81,14 +79,14 @@ class UserModel extends Authenticatable implements FilamentUser, HasAvatar, Must
 
             $userId = (string) $user->getKey();
             DB::afterCommit(static function () use ($userId): void {
-                Event::dispatch(new UserDeactivated($userId));
+                Announcement::aboutUser(new UserDeactivated($userId), $userId);
             });
         });
 
         static::restored(static function (self $user): void {
             $userId = (string) $user->getKey();
             DB::afterCommit(static function () use ($userId): void {
-                Event::dispatch(new UserRestored($userId));
+                Announcement::aboutUser(new UserRestored($userId), $userId);
             });
         });
 
@@ -100,26 +98,9 @@ class UserModel extends Authenticatable implements FilamentUser, HasAvatar, Must
 
             $userId = (string) $user->getKey();
             DB::afterCommit(static function () use ($userId): void {
-                self::announceVerifiedAddress($userId);
+                Announcement::aboutUser(new UserEmailVerified($userId), $userId);
             });
         });
-    }
-
-    /**
-     * Listeners are the modules' and run while the person follows the link or somebody creates the account:
-     * one that throws is logged, by its class alone since the message may carry the address, and never
-     * undoes nor hides the verification.
-     */
-    private static function announceVerifiedAddress(string $userId): void
-    {
-        try {
-            Event::dispatch(new UserEmailVerified($userId));
-        } catch (Throwable $exception) {
-            Log::error('A listener of UserEmailVerified failed', [
-                'user_id' => $userId,
-                'exception' => $exception::class,
-            ]);
-        }
     }
 
     /**

@@ -176,6 +176,7 @@ final readonly class UserService implements UserServiceInterface
     private function announceAnonymized(string $userId): void
     {
         DB::afterCommit(static function () use ($userId): void {
+            // Not through Announcement: a module that could not erase its copy must not go unnoticed
             Event::dispatch(new UserAnonymized($userId));
         });
     }

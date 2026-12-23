@@ -19,6 +19,7 @@ use App\Filament\Support\AnonymizationNotices;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
+use App\Infrastructure\Support\Announcement;
 use App\Notifications\VerifyPendingEmailNotification;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -34,7 +35,6 @@ use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Locked;
 
@@ -167,7 +167,7 @@ class EditUser extends EditRecord
             if ($record->wasChanged(self::PROFILE_FIELDS)) {
                 $userId = (string) $record->getKey();
                 DB::afterCommit(static function () use ($userId): void {
-                    Event::dispatch(new UserProfileUpdated($userId));
+                    Announcement::aboutUser(new UserProfileUpdated($userId), $userId);
                 });
             }
 

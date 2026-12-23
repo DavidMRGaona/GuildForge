@@ -32,6 +32,7 @@ use App\Infrastructure\Images\AvatarPath;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
+use App\Infrastructure\Support\Announcement;
 use App\Notifications\VerifyPendingEmailNotification;
 use App\Notifications\WelcomeNotification;
 use Closure;
@@ -78,7 +79,7 @@ final readonly class AuthService implements AuthServiceInterface
         event(new Registered($userModel));
         // The link Registered sent is the first of the account's allowance (core#1032)
         $this->recordVerificationLink($user->id()->value);
-        Event::dispatch(new UserRegistered($user->id()->value, $user->email()));
+        Announcement::aboutUser(new UserRegistered($user->id()->value, $user->email()), $user->id()->value);
         $this->announceRegistrationFields($user->id()->value, $registrationFields);
         $this->usage->record('core.account.registered');
 
@@ -117,7 +118,7 @@ final readonly class AuthService implements AuthServiceInterface
         }
 
         $guard->login($user, $remember);
-        Event::dispatch(new UserLoggedIn($userId, $user->email));
+        Announcement::aboutUser(new UserLoggedIn($userId, $user->email), $userId);
 
         return LoginAttemptDTO::signedIn($userId);
     }
@@ -128,7 +129,7 @@ final readonly class AuthService implements AuthServiceInterface
         $user = Auth::user();
 
         if ($user !== null) {
-            Event::dispatch(new UserLoggedOut((string) $user->id));
+            Announcement::aboutUser(new UserLoggedOut((string) $user->id), (string) $user->id);
         }
 
         Auth::guard('web')->logout();
@@ -220,7 +221,7 @@ final readonly class AuthService implements AuthServiceInterface
             $userModel->notify(new VerifyPendingEmailNotification($dto->email));
         }
 
-        Event::dispatch(new UserProfileUpdated((string) $userModel->id));
+        Announcement::aboutUser(new UserProfileUpdated((string) $userModel->id), (string) $userModel->id);
 
         /** @var UserModel $freshUser */
         $freshUser = $userModel->fresh();
@@ -239,7 +240,7 @@ final readonly class AuthService implements AuthServiceInterface
         );
 
         if ($chosen) {
-            Event::dispatch(new UserProfileUpdated($userId));
+            Announcement::aboutUser(new UserProfileUpdated($userId), $userId);
         }
 
         return $chosen;
@@ -252,7 +253,7 @@ final readonly class AuthService implements AuthServiceInterface
             $userModel->update(['avatar_public_id' => $avatarPublicId]);
         });
 
-        Event::dispatch(new UserProfileUpdated((string) $userModel->id));
+        Announcement::aboutUser(new UserProfileUpdated((string) $userModel->id), (string) $userModel->id);
 
         /** @var UserModel $freshUser */
         $freshUser = $userModel->fresh();
@@ -269,7 +270,7 @@ final readonly class AuthService implements AuthServiceInterface
         );
 
         if ($changed) {
-            Event::dispatch(new UserPasswordChanged($userId));
+            Announcement::aboutUser(new UserPasswordChanged($userId), $userId);
         }
 
         return $changed;
