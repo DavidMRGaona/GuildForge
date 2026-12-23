@@ -78,7 +78,8 @@ class UserResource extends BaseResource
      */
     private const string NARROW_NAME = '[overflow-wrap:anywhere] min-w-36';
 
-    private const string NARROW_EMAIL = '[overflow-wrap:anywhere] min-w-56';
+    /** From `sm`, where the table shows it: on a phone «Ver detalles» leaves it less room */
+    private const string NARROW_EMAIL = '[overflow-wrap:anywhere] sm:min-w-56';
 
     /** Values of the «Con roles inactivos» filter: any reason, not a member, two-factor off (core#772) */
     public const string INACTIVE_ANY = 'any';

@@ -342,7 +342,7 @@ final class PanelTablesFitTest extends TestCase
         $classes = explode(' ', (string) ($this->column(ListUsers::class, $column)->getExtraAttributes()['class'] ?? ''));
 
         $this->assertContains('[overflow-wrap:anywhere]', $classes);
-        $this->assertNotEmpty(preg_grep('/^min-w-\d+$/', $classes));
+        $this->assertNotEmpty(preg_grep('/^(?:sm:)?min-w-\d+$/', $classes));
     }
 
     /**
