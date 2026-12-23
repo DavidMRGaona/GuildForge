@@ -184,6 +184,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             // Red in the dialog only: the page's own button keeps its colour
             ->modalSubmitAction(static fn (Action $action): Action => $action->color('danger'))
             ->schema(fn (): array => $this->risk() === null ? [] : [
+                ...$this->formerMembersWarning(),
                 Checkbox::make('confirmation')
                     ->label(__('filament.privacy_settings.risk.'.$this->risk().'.confirmation'))
                     ->accepted()
@@ -461,6 +462,38 @@ final class PrivacySettings extends Page implements HasForms, HasTable
         }
 
         return implode(' ', $sentences);
+    }
+
+    /**
+     * What only the former members' period needs to say (core#1236): it keeps the names of people who
+     * left, which the association must be able to justify, and an older members module does not
+     * understand it; switched back on, it empties at once whatever was waiting.
+     *
+     * @return list<Component>
+     */
+    private function formerMembersWarning(): array
+    {
+        $period = RetentionPeriodKey::FormerMembers;
+
+        if (in_array($period->value, $this->periodsBeingSwitchedOff(), true)) {
+            return [
+                Callout::make(__('filament.privacy_settings.risk.former_members.off.heading'))
+                    ->description(__('filament.privacy_settings.risk.former_members.off.description'))
+                    ->warning(),
+            ];
+        }
+
+        $new = $this->periodsBeingShortened()[$period->value] ?? null;
+
+        if ($new instanceof RetentionSetting && ! $this->loaded[$period->value]['enabled']) {
+            return [
+                Callout::make(__('filament.privacy_settings.risk.former_members.back_on.heading'))
+                    ->description(__('filament.privacy_settings.risk.former_members.back_on.description', ['amount' => self::amount($period->unit(), $new->amount)]))
+                    ->danger(),
+            ];
+        }
+
+        return [];
     }
 
     private function notifyUnreadable(): void

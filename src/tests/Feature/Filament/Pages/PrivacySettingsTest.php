@@ -79,6 +79,7 @@ final class PrivacySettingsTest extends TestCase
             'account_inactivity_amount' => 2,
             'inactivity_notice_amount' => 30,
             'deletion_grace_amount' => 14,
+            'former_members_enabled' => true,
             'former_members_amount' => 6,
             'email_log_amount' => 90,
             'cookie_consent_log_amount' => 3,
@@ -129,13 +130,14 @@ final class PrivacySettingsTest extends TestCase
         $this->assertSame(3, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::CookieConsentLog)?->amount);
     }
 
-    public function test_only_guests_and_inactivity_offer_a_switch(): void
+    public function test_only_the_periods_that_may_be_off_offer_a_switch(): void
     {
         $page = $this->page()
             ->assertFormFieldExists('guest_anonymization_enabled')
-            ->assertFormFieldExists('account_inactivity_enabled');
+            ->assertFormFieldExists('account_inactivity_enabled')
+            ->assertFormFieldExists('former_members_enabled');
 
-        foreach (['inactivity_notice', 'deletion_grace', 'former_members', 'email_log', 'cookie_consent_log'] as $key) {
+        foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log'] as $key) {
             $page->assertFormFieldDoesNotExist($key.'_enabled');
         }
     }
@@ -159,6 +161,73 @@ final class PrivacySettingsTest extends TestCase
             ->assertSee(__('filament.privacy_settings.disabled_warning.heading'))
             ->assertSee('Anonimizar a los invitados tras la actividad')
             ->assertSee('90 días → Desactivado');
+    }
+
+    /** core#1236 */
+    public function test_keeping_former_members_for_ever_says_what_it_means_and_needs_the_box(): void
+    {
+        $this->page()
+            ->fillForm(['former_members_enabled' => false])
+            ->mountAction('save')
+            ->assertMountedActionModalSee([
+                'Vas a desactivar: "Conservación de exsocios"',
+                'sin fecha de fin',
+                'más tiempo del necesario',
+                'poder justificar',
+                'pide que se borren los suyos',
+                'módulo de socios',
+            ])
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+        $this->assertNotNull(app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::FormerMembers));
+
+        $this->page()
+            ->fillForm(['former_members_enabled' => false])
+            ->callAction('save', data: ['confirmation' => true])
+            ->assertHasNoActionErrors()
+            ->assertNotified(__('filament.privacy_settings.saved'));
+
+        $this->assertNull(app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::FormerMembers));
+        $this->page()
+            ->assertSee(__('filament.privacy_settings.disabled_warning.heading'))
+            ->assertSee('Desactivados: "Conservación de exsocios"')
+            ->assertSee('6 años → Desactivado')
+            ->assertSee('Laura');
+    }
+
+    public function test_only_former_members_bring_their_own_warning(): void
+    {
+        $this->page()
+            ->fillForm(['guest_anonymization_enabled' => false])
+            ->mountAction('save')
+            ->assertMountedActionModalSee('Vas a desactivar')
+            ->assertMountedActionModalDontSee('módulo de socios');
+
+        // Shortened while on: the usual dialog, which already says that it may be tonight
+        $this->page()
+            ->fillForm(['former_members_amount' => 4])
+            ->mountAction('save')
+            ->assertMountedActionModalSee('de 6 años a 4 años')
+            ->assertMountedActionModalDontSee(__('filament.privacy_settings.risk.former_members.back_on.heading'));
+    }
+
+    public function test_switching_former_members_back_on_says_that_records_are_emptied_that_night(): void
+    {
+        $this->otherAdminSaves(['former_members' => new RetentionSetting(6, false)], riskAccepted: true);
+
+        $this->page()
+            ->fillForm(['former_members_enabled' => true, 'former_members_amount' => 8])
+            ->mountAction('save')
+            ->assertMountedActionModalSee(['de guardarse sin plazo a 8 años', 'Esta misma noche', 'hace más de 8 años'])
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+        $this->assertNull(app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::FormerMembers));
+
+        $this->page()
+            ->fillForm(['former_members_enabled' => true, 'former_members_amount' => 8])
+            ->callAction('save', data: ['confirmation' => true])
+            ->assertHasNoActionErrors();
+        $this->assertSame(8, app(RetentionPolicyInterface::class)->formerMembers()->amount);
     }
 
     public function test_shortening_a_period_needs_the_box_and_says_what_is_lost(): void
