@@ -1279,6 +1279,10 @@ export default {
                     since: 'Since {date}',
                     unmute: 'Receive again',
                     unmuteLabel: 'Receive notices about "{subject}" again',
+                    untitled: 'Something without a name',
+                    sinceTime: 'Since {date} at {time}',
+                    unmuteUntitledLabel:
+                        'Receive again the notices about "{subject}" muted on {date} at {time}',
                     error: 'It could not be undone. Try again.',
                 },
             },

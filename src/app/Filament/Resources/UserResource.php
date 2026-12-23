@@ -466,7 +466,7 @@ class UserResource extends BaseResource
                         ->icon('heroicon-o-eye-slash')
                         ->color('danger')
                         ->visible(fn (UserModel $record): bool => $record->trashed() && $record->anonymized_at === null && $record->id !== Auth::id())
-                        ->modalHeading(fn (UserModel $record): string => __('filament.users.actions.anonymizeModal.heading', ['name' => $record->display_name ?? $record->name]))
+                        ->modalHeading(fn (UserModel $record): string => __('filament.users.actions.anonymizeModal.heading', ['name' => PublicName::orAccountName($record->display_name, $record->name)]))
                         ->modalDescription(function (UserModel $record): string {
                             $userService = app(UserServiceInterface::class);
                             $contentCounts = $userService->countUserContent($record->id);

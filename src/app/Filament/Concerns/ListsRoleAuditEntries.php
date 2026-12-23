@@ -8,6 +8,7 @@ use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Authorization\Enums\RoleAuditEvent;
 use App\Domain\Authorization\Enums\RoleAuditSource;
+use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleAuditEntryModel;
@@ -160,7 +161,7 @@ trait ListsRoleAuditEntries
 
         $displayName = $account->getAttribute('display_name');
 
-        return is_string($displayName) && $displayName !== '' ? $displayName : (string) $account->getAttribute('name');
+        return PublicName::orAccountName(is_string($displayName) ? $displayName : null, (string) $account->getAttribute('name'));
     }
 
     /**

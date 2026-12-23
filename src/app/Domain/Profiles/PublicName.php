@@ -33,6 +33,16 @@ final class PublicName
     }
 
     /**
+     * How to name an account to whoever may see account names (the panel, the notices to its team, the
+     * person themselves): its public name, or its account name when it has none (core#1232). Never for
+     * anybody else: the site shows no name at all then.
+     */
+    public static function orAccountName(?string $publicName, string $accountName): string
+    {
+        return $publicName === null || self::isMissing($publicName) ? $accountName : $publicName;
+    }
+
+    /**
      * Only the first word of the account name, '' when it has none. Never more: further words are
      * usually surnames, and the person has not agreed to show them.
      */

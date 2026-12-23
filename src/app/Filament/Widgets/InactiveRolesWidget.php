@@ -7,6 +7,7 @@ namespace App\Filament\Widgets;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Authorization\Services\RoleGrantPolicy;
 use App\Application\Services\DashboardWidgetConfigServiceInterface;
+use App\Domain\Profiles\PublicName;
 use App\Filament\Resources\UserResource;
 use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
@@ -82,7 +83,7 @@ class InactiveRolesWidget extends TableWidget
             ->columns([
                 TextColumn::make('display_name')
                     ->label(__('filament.users.inactiveWidget.person'))
-                    ->state(static fn (UserModel $record): string => $record->display_name ?? $record->name)
+                    ->state(static fn (UserModel $record): string => PublicName::orAccountName($record->display_name, $record->name))
                     ->url(static fn (UserModel $record): ?string => UserResource::canEdit($record)
                         ? UserResource::getUrl('edit', ['record' => $record])
                         : null)

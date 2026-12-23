@@ -46,6 +46,56 @@ function mutedOn(subject: MutedMailSubject): string | null {
     return dateFormat.value.format(new Date(`${day}T00:00:00Z`));
 }
 
+/** Its name, or its kind when it was muted without one. */
+const nameOf = (subject: MutedMailSubject): string =>
+    subject.label ?? subject.typeLabel ?? t('auth.profile.mail.muted.untitled');
+
+/**
+ * «16:04»: what tells apart two things muted without a name on the same day (core#1206). With
+ * the seconds when another one of the same kind was muted within that minute.
+ */
+function mutedAtTime(subject: MutedMailSubject): string | null {
+    const at = subject.mutedAt;
+    if (subject.label !== null || at === null || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(at)) {
+        return null;
+    }
+
+    const minute = at.slice(0, 16);
+    const alike = props.subjects.filter(
+        (other) =>
+            other.label === null &&
+            nameOf(other) === nameOf(subject) &&
+            other.mutedAt?.slice(0, 16) === minute
+    );
+
+    return at.slice(11, alike.length > 1 ? 19 : 16);
+}
+
+function sinceText(subject: MutedMailSubject): string | null {
+    const date = mutedOn(subject);
+    const time = mutedAtTime(subject);
+    if (date === null) {
+        return null;
+    }
+
+    return time === null
+        ? t('auth.profile.mail.muted.since', { date })
+        : t('auth.profile.mail.muted.sinceTime', { date, time });
+}
+
+function unmuteLabel(subject: MutedMailSubject): string {
+    const date = mutedOn(subject);
+    const time = mutedAtTime(subject);
+
+    return date === null || time === null
+        ? t('auth.profile.mail.muted.unmuteLabel', { subject: nameOf(subject) })
+        : t('auth.profile.mail.muted.unmuteUntitledLabel', {
+              subject: nameOf(subject),
+              date,
+              time,
+          });
+}
+
 function unmute(subject: MutedMailSubject): void {
     if (pending.value !== null || props.blocked) {
         return;
@@ -99,16 +149,16 @@ function unmute(subject: MutedMailSubject): void {
             >
                 <div class="min-w-0">
                     <p
-                        v-if="subject.typeLabel"
+                        v-if="subject.label !== null && subject.typeLabel"
                         class="text-xs font-medium uppercase tracking-wide text-base-secondary"
                     >
                         {{ subject.typeLabel }}
                     </p>
                     <p class="break-words text-sm font-medium text-base-primary">
-                        {{ subject.label }}
+                        {{ nameOf(subject) }}
                     </p>
-                    <p v-if="mutedOn(subject)" class="mt-0.5 text-xs text-base-secondary">
-                        {{ t('auth.profile.mail.muted.since', { date: mutedOn(subject) }) }}
+                    <p v-if="sinceText(subject)" class="mt-0.5 text-xs text-base-secondary">
+                        {{ sinceText(subject) }}
                     </p>
                 </div>
                 <BaseButton
@@ -118,9 +168,7 @@ function unmute(subject: MutedMailSubject): void {
                     class="w-full shrink-0 sm:w-auto"
                     :loading="pending === keyOf(subject)"
                     :disabled="blocked || (pending !== null && pending !== keyOf(subject))"
-                    :aria-label="
-                        t('auth.profile.mail.muted.unmuteLabel', { subject: subject.label })
-                    "
+                    :aria-label="unmuteLabel(subject)"
                     @click="unmute(subject)"
                 >
                     {{ t('auth.profile.mail.muted.unmute') }}

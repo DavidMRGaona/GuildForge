@@ -14,6 +14,7 @@ use App\Application\Authorization\Services\RoleRestrictionRule;
 use App\Domain\Authorization\Enums\RoleAuditEvent;
 use App\Domain\Authorization\ValueObjects\RoleName;
 use App\Domain\Enums\UserRole;
+use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\RoleResource\Pages\CreateRole;
 use App\Filament\Resources\RoleResource\Pages\EditRole;
@@ -389,7 +390,7 @@ class RoleResource extends BaseResource
         $holder = $record->users()->whereNull('users.anonymized_at')->orderBy('users.name')->first();
 
         return $holder instanceof UserModel
-            ? $help.' '.__('filament.roles.fields.maxHoldersCurrent', ['name' => $holder->display_name ?? $holder->name])
+            ? $help.' '.__('filament.roles.fields.maxHoldersCurrent', ['name' => PublicName::orAccountName($holder->display_name, $holder->name)])
             : $help;
     }
 
