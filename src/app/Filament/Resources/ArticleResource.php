@@ -18,6 +18,7 @@ use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Persistence\Eloquent\Scopes\WithoutBots;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
@@ -36,6 +37,7 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -159,8 +161,8 @@ class ArticleResource extends BaseResource
                         }),
                     Select::make('author_id')
                         ->label(__('Autor'))
-                        ->relationship('author', 'display_name')
-                        ->getOptionLabelFromRecordUsing(fn (UserModel $record): string => $record->display_name ?? $record->name)
+                        ->relationship('author', 'display_name', self::selectableAuthors(...))
+                        ->getOptionLabelFromRecordUsing(self::authorLabel(...))
                         // The label falls back to the name, so the search looks there too: most proposers have no display name
                         ->searchable(['display_name', 'name'])
                         ->preload()
@@ -203,7 +205,13 @@ class ArticleResource extends BaseResource
                     // A bot is no author the panel can load: nobody to name then, never an error (core#1164)
                     ->getStateUsing(fn (ArticleModel $record): ?string => $record->author->display_name ?? $record->author?->name)
                     ->label(__('Autor'))
-                    ->sortable()
+                    // By the name shown, deactivated accounts included
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(
+                        UserModel::query()->withTrashed()
+                            ->selectRaw('coalesce(display_name, name)')
+                            ->whereColumn('users.id', 'articles.author_id'),
+                        $direction === 'desc' ? 'desc' : 'asc',
+                    ))
                     ->wrap()
                     ->visibleFrom('xl'),
                 IconColumn::make('is_published')
@@ -239,6 +247,33 @@ class ArticleResource extends BaseResource
                 RowDetailsAction::makeIconButton(),
             ])
             ->defaultSort('created_at', 'desc');
+    }
+
+    /**
+     * The people who may sign, and whoever already signs this article even when the account is
+     * deactivated or a bot, so saving anything else keeps the byline (core#1178).
+     *
+     * @param  Builder<UserModel>  $query
+     * @return Builder<UserModel>
+     */
+    private static function selectableAuthors(Builder $query, ?Model $record): Builder
+    {
+        $current = $record instanceof ArticleModel ? $record->getOriginal('author_id') : null;
+
+        return $query
+            ->withoutGlobalScopes([SoftDeletingScope::class, WithoutBots::class])
+            ->where(static fn (Builder $selectable): Builder => $selectable
+                ->where(static fn (Builder $active): Builder => $active
+                    ->whereNull('users.deleted_at')
+                    ->whereNull('users.'.WithoutBots::COLUMN))
+                ->when($current !== null, static fn (Builder $kept): Builder => $kept->orWhere('users.id', $current)));
+    }
+
+    private static function authorLabel(UserModel $record): string
+    {
+        $name = $record->display_name ?? $record->name;
+
+        return $record->trashed() ? __('filament.proposals.deactivated_author', ['name' => $name]) : $name;
     }
 
     public static function getPages(): array
