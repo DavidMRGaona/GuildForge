@@ -153,20 +153,20 @@ final readonly class AuthService implements AuthServiceInterface
 
     public function resetPassword(string $token, string $email, string $password): bool
     {
+        $saved = false;
+
         $status = Password::reset(
             [
                 'email' => $email,
                 'password' => $password,
                 'token' => $token,
             ],
-            static function (UserModel $user, string $password): void {
-                $user->update([
-                    'password' => $password,
-                ]);
+            function (UserModel $user, string $password) use (&$saved): void {
+                $saved = $this->changingAccount((string) $user->id, static fn (UserModel $userModel): bool => $userModel->update(['password' => $password]));
             }
         );
 
-        return $status === Password::PASSWORD_RESET;
+        return $status === Password::PASSWORD_RESET && $saved;
     }
 
     public function sendEmailVerificationNotification(string $userId): void
@@ -190,19 +190,13 @@ final readonly class AuthService implements AuthServiceInterface
 
     public function verifyEmail(string $userId, string $hash): bool
     {
-        $userModel = $this->getUserModelOrFail($userId);
+        return $this->changingAccount($userId, static function (UserModel $userModel) use ($hash): bool {
+            if (! hash_equals(sha1($userModel->getEmailForVerification()), $hash)) {
+                return false;
+            }
 
-        if (! hash_equals(sha1($userModel->getEmailForVerification()), $hash)) {
-            return false;
-        }
-
-        if ($userModel->hasVerifiedEmail()) {
-            return true;
-        }
-
-        $userModel->markEmailAsVerified();
-
-        return true;
+            return $userModel->hasVerifiedEmail() || $userModel->markEmailAsVerified();
+        });
     }
 
     public function updateProfile(string $userId, UpdateUserDTO $dto): UserResponseDTO
@@ -236,23 +230,13 @@ final readonly class AuthService implements AuthServiceInterface
 
     public function choosePublicName(string $userId, string $publicName): bool
     {
-        $chosen = DB::transaction(function () use ($userId, $publicName): bool {
-            // Locked: two tabs sending the screen at once must not both write it
-            $userModel = UserModel::query()->whereKey($userId)->lockForUpdate()->first();
-
-            if (! $userModel instanceof UserModel) {
-                throw UserNotFoundException::withId($userId);
-            }
-
-            if (! PublicName::isMissing($userModel->display_name)) {
-                return false;
-            }
-
+        // The row is held: two tabs sending the screen at once must not both write it
+        $chosen = $this->changingAccount(
+            $userId,
             // Through the model: UserProfileObserver moves the profile address to follow it
-            $userModel->update(['display_name' => $publicName]);
-
-            return true;
-        });
+            static fn (UserModel $userModel): bool => PublicName::isMissing($userModel->display_name)
+                && $userModel->update(['display_name' => $publicName]),
+        );
 
         if ($chosen) {
             Event::dispatch(new UserProfileUpdated($userId));
@@ -278,42 +262,34 @@ final readonly class AuthService implements AuthServiceInterface
 
     public function changePassword(string $userId, string $currentPassword, string $newPassword): bool
     {
-        $userModel = $this->getUserModelOrFail($userId);
+        $changed = $this->changingAccount(
+            $userId,
+            static fn (UserModel $userModel): bool => Hash::check($currentPassword, $userModel->password)
+                && $userModel->update(['password' => $newPassword]),
+        );
 
-        if (! Hash::check($currentPassword, $userModel->password)) {
-            return false;
+        if ($changed) {
+            Event::dispatch(new UserPasswordChanged($userId));
         }
 
-        $userModel->update([
-            'password' => $newPassword,
-        ]);
-
-        Event::dispatch(new UserPasswordChanged((string) $userModel->id));
-
-        return true;
+        return $changed;
     }
 
     public function verifyPendingEmail(string $userId, string $hash): bool
     {
-        $userModel = $this->getUserModelOrFail($userId);
+        return $this->changingAccount($userId, static function (UserModel $userModel) use ($hash): bool {
+            if ($userModel->pending_email === null || ! hash_equals(sha1($userModel->pending_email), $hash)) {
+                return false;
+            }
 
-        if ($userModel->pending_email === null) {
-            return false;
-        }
-
-        if (! hash_equals(sha1($userModel->pending_email), $hash)) {
-            return false;
-        }
-
-        // The signed link reached the new address, so it is verified as well. Not mass
-        // assignable on purpose: forceFill, like markEmailAsVerified()
-        $userModel->forceFill([
-            'email' => $userModel->pending_email,
-            'pending_email' => null,
-            'email_verified_at' => $userModel->email_verified_at ?? now(),
-        ])->save();
-
-        return true;
+            // The signed link reached the new address, so it is verified as well. Not mass
+            // assignable on purpose: forceFill, like markEmailAsVerified()
+            return $userModel->forceFill([
+                'email' => $userModel->pending_email,
+                'pending_email' => null,
+                'email_verified_at' => $userModel->email_verified_at ?? now(),
+            ])->save();
+        });
     }
 
     public function uploadAvatar(string $userId, string $contents, string $mimeType): string
@@ -376,12 +352,7 @@ final readonly class AuthService implements AuthServiceInterface
     {
         try {
             return DB::transaction(function () use ($userId, $save): UserModel {
-                AccountRowLock::hold($userId);
-                $userModel = $this->getUserModelOrFail($userId);
-
-                if ($userModel->anonymized_at !== null) {
-                    throw UserNotFoundException::withId($userId);
-                }
+                $userModel = $this->heldAccount($userId) ?? throw UserNotFoundException::withId($userId);
 
                 $save($userModel);
 
@@ -392,6 +363,33 @@ final readonly class AuthService implements AuthServiceInterface
 
             throw $exception;
         }
+    }
+
+    /**
+     * Changes an account with its row held (core#1192). False, and nothing saved, when it is gone.
+     *
+     * @param  Closure(UserModel): bool  $change
+     */
+    private function changingAccount(string $userId, Closure $change): bool
+    {
+        return DB::transaction(function () use ($userId, $change): bool {
+            $userModel = $this->heldAccount($userId);
+
+            return $userModel instanceof UserModel && $change($userModel);
+        });
+    }
+
+    /**
+     * The account, read once its row is held: anonymizing it at the same moment either waits and erases
+     * what is written here, or came first and counts as gone, so nothing of the person comes back.
+     * Must run inside a transaction.
+     */
+    private function heldAccount(string $userId): ?UserModel
+    {
+        AccountRowLock::hold($userId);
+        $userModel = $this->userModelQuery->findModelById(UserId::fromString($userId));
+
+        return $userModel instanceof UserModel && $userModel->anonymized_at === null ? $userModel : null;
     }
 
     private function recordVerificationLink(string $userId): void
