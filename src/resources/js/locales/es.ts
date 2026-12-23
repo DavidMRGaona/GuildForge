@@ -1139,7 +1139,7 @@ export default {
                 ready: 'Tu copia está lista desde el {date}.',
                 until: 'Puedes descargarla hasta el {date}. Después se borra.',
                 leavesOut:
-                    'No incluye los datos de estas partes de la web, que estaban desactivadas: {modules}. Si los quieres, pídeselos a la administración del sitio.',
+                    'No incluye los datos de estas partes de la web, que no estaban activas: {modules}. Si los quieres, pídeselos a la administración del sitio.',
                 mayLack:
                     'Estas partes de la web no indicaban qué datos personales guardan: {modules}. Si tienen alguno tuyo, no está en la copia. Si quieres saberlo, pregunta a la administración del sitio.',
                 download: 'Descargar la copia (ZIP)',
@@ -1150,7 +1150,7 @@ export default {
                     introWithCode:
                         'Confirma que eres tú con tu contraseña y un código. Prepararemos la copia y te escribiremos cuando esté lista. Solo puedes pedir una cada 24 horas.',
                     missing:
-                        'La copia no incluirá los datos de estas partes de la web, que están desactivadas ahora mismo: {modules}.',
+                        'La copia no incluirá los datos de estas partes de la web, que no están activas: {modules}.',
                     undeclared:
                         'Estas partes de la web no indican qué datos personales guardan: {modules}. Si tienen alguno tuyo, no estará en la copia.',
                     submit: 'Pedir mi copia',

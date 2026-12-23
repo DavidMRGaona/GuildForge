@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature\PersonalData\Exports;
 
 use App\Application\PersonalData\DTOs\PersonalDataArchiveDTO;
+use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataArchiveException;
+use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use DOMDocument;
 use DOMNode;
@@ -175,6 +177,36 @@ final class PersonalDataArchiveBuilderTest extends TestCase
         $page = $this->entry('index.html');
         $this->assertStringContainsString('game-tables', $page);
         $this->assertStringContainsString('surveys', $page);
+    }
+
+    /** Each module writes its texts as a sentence or not, and here they go in one line */
+    public function test_a_text_that_ends_in_a_full_stop_does_not_get_another(): void
+    {
+        $this->offerPersonalData(new FakePersonalDataSource('core.account', describe: static fn (): array => [
+            new PersonalDataCategoryDTO('Tus retos.', 'Contar el total. Y dar la recompensa.', PersonalDataLegalBasis::Consent),
+        ]));
+
+        $this->build();
+
+        $this->assertSame(
+            'Tus retos. Para qué: Contar el total. Y dar la recompensa. Base legal: Consentimiento.',
+            trim((string) $this->nodes($this->xpath(), '//section//li')[0]->textContent),
+        );
+    }
+
+    /** Its data stays although nothing of it is left: the words must be true of it too (core#1070) */
+    public function test_it_names_a_module_uninstalled_with_its_data_by_the_name_people_read(): void
+    {
+        $this->offerPersonalData(new FakePersonalDataSource('core.account'));
+        $this->withInactiveModules(['surveys'], uninstalled: ['Mesas de juego']);
+
+        $result = $this->build();
+
+        $this->assertSame(['surveys', 'Mesas de juego'], $result->inactiveModules);
+        $note = (string) $this->nodes($this->xpath(), '//div[@class="note"]')[0]->textContent;
+        $this->assertStringContainsString('Mesas de juego', $note);
+        $this->assertStringContainsString('no estaban activas', $note);
+        $this->assertStringNotContainsString('desactivad', $note);
     }
 
     /** Not the same as left out: nobody knows whether they keep anything of the person */

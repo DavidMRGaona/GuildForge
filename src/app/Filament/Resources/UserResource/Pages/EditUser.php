@@ -176,7 +176,7 @@ class EditUser extends EditRecord
             if ($record->wasChanged('password')) {
                 $userId = (string) $record->getKey();
                 DB::afterCommit(static function () use ($userId): void {
-                    Event::dispatch(new UserPasswordChanged($userId));
+                    Announcement::aboutUser(new UserPasswordChanged($userId), $userId);
                 });
             }
 

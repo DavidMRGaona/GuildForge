@@ -76,7 +76,7 @@ final class DataExportMailsTest extends TestCase
         $this->assertSame(DataExportLinks::download(self::ID, new CarbonImmutable('2027-01-17T10:00:00+00:00')), $mail->actionUrl);
         $lines = implode(' ', array_map(strval(...), $mail->introLines));
         $this->assertStringContainsString('17/01/2027 11:00', $lines);
-        $this->assertStringNotContainsString('desactivadas', $lines);
+        $this->assertStringNotContainsString('activas', $lines);
         $this->assertStringNotContainsString('no indican', $lines);
     }
 
@@ -84,7 +84,7 @@ final class DataExportMailsTest extends TestCase
     {
         $mail = (new DataExportReadyNotification('Ejemplo', self::ID, '2027-01-17T10:00:00+00:00', ['game-tables', 'surveys'], []))->toMail(new UserModel);
 
-        $this->assertStringContainsString('desactivadas ahora mismo: game-tables, surveys.', html_entity_decode((string) $mail->render()));
+        $this->assertStringContainsString('que no estaban activas: game-tables, surveys.', html_entity_decode((string) $mail->render()));
     }
 
     public function test_the_ready_one_names_the_modules_that_did_not_say_what_they_keep(): void
@@ -94,7 +94,7 @@ final class DataExportMailsTest extends TestCase
         $text = html_entity_decode((string) $mail->render());
         $this->assertStringContainsString('no indican qué datos personales guardan', $text);
         $this->assertStringContainsString('tournaments', $text);
-        $this->assertStringNotContainsString('desactivadas', $text);
+        $this->assertStringNotContainsString('activas', $text);
     }
 
     public function test_english_has_every_text(): void

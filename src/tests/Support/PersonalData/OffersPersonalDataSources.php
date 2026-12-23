@@ -39,11 +39,13 @@ trait OffersPersonalDataSources
 
     /**
      * @param  list<string>  $modules
+     * @param  list<string>  $uninstalled  by the name people read, left with their data
      */
-    protected function withInactiveModules(array $modules): void
+    protected function withInactiveModules(array $modules, array $uninstalled = []): void
     {
+        $modules = [...$modules, ...$uninstalled];
         $inactive = Mockery::mock(InactiveModulesInterface::class);
-        $inactive->shouldReceive('read')->andReturn(new ModulesNotRunningDTO($modules, []));
+        $inactive->shouldReceive('read')->andReturn(new ModulesNotRunningDTO($modules, [], $uninstalled));
         $inactive->shouldReceive('names')->andReturn($modules);
         $this->app->instance(InactiveModulesInterface::class, $inactive);
         $this->app->forgetInstance(PersonalDataReaderInterface::class);

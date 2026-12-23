@@ -81,6 +81,34 @@ final class AccountSavedWhileAnonymizedTest extends TestCase
     }
 
     /**
+     * The password broker says the link was good whatever happened to the account meanwhile (core#1058).
+     */
+    public function test_a_password_set_with_a_link_is_announced_only_once_saved(): void
+    {
+        Event::fake([UserPasswordChanged::class]);
+        $auth = app(AuthServiceInterface::class);
+        $user = $this->account();
+
+        $this->assertTrue($auth->resetPassword(Password::createToken($user), 'ana@example.com', 'another-password'));
+        Event::assertDispatchedTimes(UserPasswordChanged::class, 1);
+        Event::assertDispatched(static fn (UserPasswordChanged $event): bool => $event->userId === (string) $user->id);
+
+        // It leaves right after the broker has read it
+        $token = Password::createToken($user);
+        $gone = false;
+        UserModel::retrieved(static function (UserModel $read) use ($user, &$gone): void {
+            if (! $gone && $read->is($user)) {
+                $gone = true;
+                UserModel::query()->whereKey($user->id)->toBase()->update(['deleted_at' => now()]);
+            }
+        });
+
+        $this->assertFalse($auth->resetPassword($token, 'ana@example.com', 'a-third-password'));
+        $this->assertTrue($gone);
+        Event::assertDispatchedTimes(UserPasswordChanged::class, 1);
+    }
+
+    /**
      * @return iterable<string, array{Closure(AuthServiceInterface, UserModel): bool}>
      */
     public static function changes(): iterable

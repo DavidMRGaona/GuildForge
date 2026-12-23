@@ -99,7 +99,7 @@ describe('DataExportCard', () => {
         );
         const text = wrapper.get('[data-testid="data-export-copy"]').text();
         expect(text).toContain('17 de enero de 2027');
-        expect(text).toContain('Encuestas y Mesas');
+        expect(text).toContain('que no estaban activas: Encuestas y Mesas');
     });
 
     it('tells apart the modules that did not say what they keep', () => {
@@ -112,7 +112,7 @@ describe('DataExportCard', () => {
         const text = wrapper.get('[data-testid="data-export-copy"]').text();
         expect(text).toContain('no indicaban qué datos personales guardan');
         expect(text).toContain('Torneos');
-        expect(text).not.toContain('desactivadas');
+        expect(text).not.toContain('no estaban activas');
         expect(wrapper.getComponent(DataExportDialog).props('undeclaredModules')).toEqual([
             'Torneos',
         ]);

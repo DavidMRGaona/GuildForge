@@ -47,7 +47,7 @@ Los datos guardados con tu email, por ejemplo una inscripción que hiciste antes
 
 ## Si falta algo
 
-Si alguna parte de la web está desactivada, sus datos no entran en la copia. La web te dice cuáles son antes de pedirla, en el correo y al principio de **index.html**. Si quieres esos datos, pídeselos a la administración.
+Si alguna parte de la web no está activa, porque se ha desactivado o se ha quitado, sus datos no entran en la copia. La web te dice cuáles son antes de pedirla, en el correo y al principio de **index.html**. Si quieres esos datos, pídeselos a la administración.
 
 También puede haber partes de la web que no indiquen qué datos personales guardan. La web las nombra aparte, en los mismos sitios: si tienen algún dato tuyo, no está en la copia. Pregunta a la administración si quieres saberlo.
 

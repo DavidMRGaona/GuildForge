@@ -132,7 +132,9 @@ describe('DataExportDialog', () => {
     it('tells before asking which modules the copy leaves out', async () => {
         const wrapper = await openDialog({ missingModules: ['Encuestas'] });
 
-        expect(wrapper.get('[data-testid="data-export-missing"]').text()).toContain('Encuestas');
+        expect(wrapper.get('[data-testid="data-export-missing"]').text()).toContain(
+            'que no están activas: Encuestas'
+        );
     });
 
     it('tells before asking which modules did not say what they keep', async () => {
