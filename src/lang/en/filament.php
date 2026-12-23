@@ -1592,6 +1592,10 @@ return [
                 'label' => 'Log of cookie choices',
                 'description' => 'What each visitor chose in the cookie banner, to be able to prove it: date, browser, an identifier and an encrypted fingerprint of the IP address. It counts from the day the choice expires, not from the day it was made. It only applies if the site uses the cookie banner.',
             ],
+            'archived_contacts' => [
+                'label' => 'Contact people of archived organizations',
+                'description' => 'The name, position, email, phone number and notes of whoever dealt with the association at another organization (a shop, a supplier, an institution). They are deleted this long after the organization is archived or after the last note in its history, whichever is later. The organization and its agreements are kept. It only applies if the site keeps a register of contacts.',
+            ],
         ],
         'fields' => [
             'enabled' => 'On',

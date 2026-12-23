@@ -86,6 +86,7 @@ final class PrivacySettingsTest extends TestCase
             'former_members_amount' => 6,
             'email_log_amount' => 90,
             'cookie_consent_log_amount' => 3,
+            'archived_contacts_amount' => 2,
         ]);
     }
 
@@ -156,6 +157,26 @@ final class PrivacySettingsTest extends TestCase
         $this->assertSame(3, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::CookieConsentLog)?->amount);
     }
 
+    /** The module that keeps them may not be installed (core#1194) */
+    public function test_the_contacts_of_archived_organizations_say_whom_they_are_and_when_it_applies(): void
+    {
+        $this->page()
+            ->assertSee('Personas de contacto de organizaciones archivadas')
+            ->assertSee('Solo se aplica si el sitio lleva un registro de contactos.');
+    }
+
+    public function test_shortening_the_archived_contacts_needs_the_box(): void
+    {
+        $this->page()
+            ->fillForm(['archived_contacts_amount' => 1])
+            ->mountAction('save')
+            ->assertMountedActionModalSee('"Personas de contacto de organizaciones archivadas", de 2 años a 1 año')
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+
+        $this->assertSame(2, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::ArchivedContacts)?->amount);
+    }
+
     public function test_only_the_periods_that_may_be_off_offer_a_switch(): void
     {
         $page = $this->page()
@@ -163,7 +184,7 @@ final class PrivacySettingsTest extends TestCase
             ->assertFormFieldExists('account_inactivity_enabled')
             ->assertFormFieldExists('former_members_enabled');
 
-        foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log'] as $key) {
+        foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log', 'archived_contacts'] as $key) {
             $page->assertFormFieldDoesNotExist($key.'_enabled');
         }
     }

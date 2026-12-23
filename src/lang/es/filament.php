@@ -1592,6 +1592,10 @@ return [
                 'label' => 'Registro de cookies',
                 'description' => 'Lo que cada visitante eligió en el banner de cookies, para poder demostrarlo: fecha, navegador, un identificador y una huella cifrada de la IP. Se cuenta desde que caduca la elección, no desde que se da. Solo se aplica si el sitio usa el banner de cookies.',
             ],
+            'archived_contacts' => [
+                'label' => 'Personas de contacto de organizaciones archivadas',
+                'description' => 'El nombre, el cargo, el email, el teléfono y las notas de quien atendía a la asociación en otra organización (una tienda, un proveedor, una institución). Se borran este tiempo después de archivar la organización o de la última anotación de su historial, lo que sea más reciente. La organización y sus acuerdos se conservan. Solo se aplica si el sitio lleva un registro de contactos.',
+            ],
         ],
         'fields' => [
             'enabled' => 'Activo',
