@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * One module request of an event proposal (core#581). Written only through
- * EventProposalRequestServiceInterface.
+ * EventProposalRequestServiceInterface; ProposalRequestTexts only empties its texts (core#1198).
  *
  * @property string $id
  * @property string $event_id

@@ -172,8 +172,9 @@ return [
         'proposals' => [
             'label' => 'Proposals',
             'record' => 'Proposal',
+            'request_record' => 'Request of a proposal',
             'categories' => [
-                'proposals' => 'Events and articles you proposed and your notes for the review',
+                'proposals' => 'Events and articles you proposed, your notes for the review and what you wrote when asking for something with them',
                 'proposals_purpose' => 'Reviewing and publishing what you propose',
             ],
             'fields' => [
@@ -183,6 +184,10 @@ return [
                 'note' => 'Your note',
                 'submitted_at' => 'Sent on',
                 'reviewed_at' => 'Reviewed on',
+                'request' => 'Request',
+                'request_unknown' => 'Request of a part of the site that is not active',
+                'request_text' => 'Text',
+                'request_approved' => ':field (when approved)',
             ],
             'statuses' => [
                 'draft' => 'Returned',
