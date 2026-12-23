@@ -19,9 +19,9 @@ use ZipArchive;
  * - the entries openspout parses (every sheet the workbook points to, whatever its name, those in
  *   xl/worksheets/ and the shared strings) are read with XMLReader as openspout reads them
  *   (elements matched by local name, whatever their namespace): no row may reach past the last
- *   spreadsheet column, by a cell reference or by its number of cells, no row number may pass the
- *   last spreadsheet row, and no entry may hold more elements than the limits can need. Other
- *   entries only count for the inflated bytes.
+ *   spreadsheet column, by a cell reference, by its number of cells or by its "spans", no row
+ *   number may pass the last spreadsheet row, and no entry may hold more elements than the limits
+ *   can need. Other entries only count for the inflated bytes.
  *
  * Anything that cannot be scanned is unreadable: it fails closed.
  */
@@ -234,6 +234,8 @@ final class XlsxPreflight
                     $this->assertRowNumber($number, $limits);
                 }
 
+                $this->assertRowSpans((string) $xml->getAttribute('spans'), $limits, $maxColumns);
+
                 return;
             }
 
@@ -269,6 +271,28 @@ final class XlsxPreflight
 
         if (strlen($number) > 7 || (int) $number > self::MAX_SHEET_ROWS) {
             throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
+        }
+    }
+
+    /**
+     * openspout 4 fills the row with as many empty cells as its "spans" say before reading any, with
+     * no limit of its own (GHSA-84qc-g7hh-cwgg, fixed only in openspout 5). The number is taken here
+     * just as it takes it: the text after the first colon, cast to int.
+     */
+    private function assertRowSpans(string $spans, SpreadsheetLimitsDTO $limits, int $maxColumns): void
+    {
+        if ($spans === '') {
+            return;
+        }
+
+        $parts = explode(':', $spans);
+
+        if (! isset($parts[1]) || (int) $parts[1] < 0) {
+            throw new SpreadsheetReadException(SpreadsheetReadFailure::Unreadable);
+        }
+
+        if ((int) $parts[1] > $maxColumns) {
+            throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyColumns, limit: $limits->maxColumns);
         }
     }
 

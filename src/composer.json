@@ -21,7 +21,7 @@
         "laravel/reverb": "^1.13",
         "laravel/scout": "^11.9",
         "laravel/tinker": "^3.0",
-        "league/commonmark": "^2.10",
+        "league/commonmark": "^2.11.1",
         "meilisearch/meilisearch-php": "^1.17",
         "mews/purifier": "^3.4",
         "minishlink/web-push": "^11.0",
@@ -114,6 +114,14 @@
         "sort-packages": true,
         "allow-plugins": {
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": {
+                "GHSA-84qc-g7hh-cwgg": {
+                    "apply": "all",
+                    "reason": "Fixed only in openspout 5, which Filament 5 does not allow. XlsxPreflight refuses the crafted row spans before openspout opens the file, and ODS files are never read. Remove it with openspout 5."
+                }
+            }
         }
     },
     "minimum-stability": "stable",
