@@ -18,7 +18,8 @@ final class EloquentMailSubjectMuteRepository implements MailSubjectMuteReposito
         $rows = UserMailSubjectMuteModel::query()
             ->where('user_id', $userId->value())
             ->orderByDesc('created_at')
-            ->orderBy('label')
+            ->orderBy('subject_type')
+            ->orderBy('subject_id')
             ->get()
             ->all();
 
@@ -38,9 +39,14 @@ final class EloquentMailSubjectMuteRepository implements MailSubjectMuteReposito
         );
     }
 
-    public function rename(UserId $userId, string $type, string $id, string $label): void
+    public function forgetTitles(): void
     {
-        $this->subject($userId, $type, $id)->update(['label' => $label]);
+        // Locked in one order, so two erasures at once wait for each other instead of deadlocking
+        $ids = UserMailSubjectMuteModel::query()->whereNotNull('label')->orderBy('id')->lockForUpdate()->pluck('id');
+
+        foreach ($ids->chunk(1000) as $chunk) {
+            UserMailSubjectMuteModel::query()->whereKey($chunk->values()->all())->update(['label' => null]);
+        }
     }
 
     public function unmute(UserId $userId, string $type, string $id): ?MutedMailSubject

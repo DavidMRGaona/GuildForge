@@ -28,7 +28,7 @@ use Tests\TestCase;
 
 /**
  * The link of an old mail carries the title a thing had then, which may name somebody whose data
- * was erased since (core#1206): muting from it stores the title of now, or none, never that text.
+ * was erased since (core#1206): the list names the thing as it is now, or not at all, and never with that text.
  */
 final class MuteFromLinkKeepsTheCurrentTitleTest extends TestCase
 {
@@ -47,14 +47,14 @@ final class MuteFromLinkKeepsTheCurrentTitleTest extends TestCase
         $this->user = UserModel::factory()->create();
     }
 
-    public function test_an_event_is_stored_with_its_title_of_now(): void
+    public function test_an_event_shows_its_title_of_now(): void
     {
         $event = EventModel::factory()->create(['title' => 'Homenaje', 'is_published' => true]);
 
         $this->assertSame('Homenaje', $this->muteFromLink('core.event', $event->id)->label);
     }
 
-    public function test_an_event_that_is_no_longer_published_is_stored_without_title(): void
+    public function test_an_event_that_is_no_longer_published_shows_no_title(): void
     {
         $event = EventModel::factory()->create(['title' => 'Homenaje', 'is_published' => false]);
 
@@ -105,7 +105,7 @@ final class MuteFromLinkKeepsTheCurrentTitleTest extends TestCase
         $this->assertSame([[[$id], $this->user->id]], $asked);
     }
 
-    public function test_what_the_module_does_not_show_the_person_is_stored_without_title(): void
+    public function test_what_the_module_does_not_show_the_person_has_no_title(): void
     {
         $this->moduleDescribes(static fn (): array => []);
 
@@ -135,7 +135,7 @@ final class MuteFromLinkKeepsTheCurrentTitleTest extends TestCase
         $this->assertSame('example-subjects.campaign', $muted->typeLabel);
     }
 
-    public function test_muting_again_replaces_a_stored_title_that_is_no_longer_true(): void
+    public function test_muting_again_takes_away_a_stored_title(): void
     {
         $event = EventModel::factory()->create(['title' => 'Homenaje', 'is_published' => true]);
         $this->mutes()->mute($this->user, new MailSubjectDTO('core.event', $event->id, self::OLD_TITLE));
@@ -157,33 +157,17 @@ final class MuteFromLinkKeepsTheCurrentTitleTest extends TestCase
     public function test_a_failing_check_does_not_stop_the_mute_and_logs_only_the_class(): void
     {
         $log = Log::spy();
-        $event = EventModel::factory()->create(['title' => 'Homenaje', 'is_published' => true]);
+        $event = EventModel::factory()->create(['title' => 'Homenaje', 'is_published' => false, 'proposed_by' => $this->user->id, 'proposal_status' => ProposalStatus::Rejected]);
         EventModel::retrieved(static fn () => throw new RuntimeException(self::OLD_TITLE));
 
         try {
-            $this->assertNull($this->muteFromLink('core.event', $event->id)->label);
+            $this->assertNull($this->muteFromLink('core.proposal', $event->id)->label);
         } finally {
             EventModel::flushEventListeners();
         }
 
-        $log->shouldHaveReceived('warning')->once()->withArgs(static fn (string $message, array $context): bool => $context === ['type' => 'core.event', 'exception' => RuntimeException::class]);
+        $log->shouldHaveReceived('warning')->once()->withArgs(static fn (string $message, array $context): bool => $context === ['type' => 'core.proposal', 'exception' => RuntimeException::class]);
         $this->assertNothingPersonalLogged($log);
-    }
-
-    /**
-     * The thing is erased (and its mutes forgotten) between reading its title and storing it.
-     */
-    public function test_a_mute_forgotten_meanwhile_does_not_come_back_with_the_old_title(): void
-    {
-        $this->moduleDescribes(function (array $ids): array {
-            $this->mutes()->forgetSubject('example-module.thing', $ids[0]);
-
-            return DescribingActivitySource::titled($ids[0], self::OLD_TITLE);
-        });
-
-        $this->post($this->link('example-module.thing', 'c-1'))->assertRedirect();
-
-        $this->assertDatabaseMissing('user_mail_subject_mutes', ['subject_id' => 'c-1']);
     }
 
     /**
@@ -198,7 +182,8 @@ final class MuteFromLinkKeepsTheCurrentTitleTest extends TestCase
     private function muteFromLink(string $type, string $id): MutedMailSubject
     {
         $this->post($this->link($type, $id))->assertRedirect();
-        $this->assertDatabaseMissing('user_mail_subject_mutes', ['label' => self::OLD_TITLE]);
+        // Read when shown (core#1228), never stored
+        $this->assertDatabaseHas('user_mail_subject_mutes', ['user_id' => $this->user->id, 'subject_type' => $type, 'subject_id' => $id, 'label' => null]);
 
         $found = array_values(array_filter($this->mutes()->mutedFor($this->user), static fn (MutedMailSubject $muted): bool => $muted->type === $type && $muted->id === $id));
         $this->assertCount(1, $found);
