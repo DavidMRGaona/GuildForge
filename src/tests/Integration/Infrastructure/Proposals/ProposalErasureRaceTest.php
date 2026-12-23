@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Infrastructure\Proposals;
 
+use App\Application\Proposals\DTOs\ArticleProposalDataDTO;
+use App\Application\Proposals\DTOs\EventProposalDataDTO;
+use App\Application\Proposals\DTOs\ProposalEligibilityDTO;
 use App\Application\Proposals\DTOs\ProposalSettingsDTO;
+use App\Application\Proposals\DTOs\ProposalTypeSettingsDTO;
 use App\Application\Proposals\Services\ProposalServiceInterface;
 use App\Application\Proposals\Services\ProposalSettingsServiceInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Domain\Proposals\Enums\ProposalType;
+use App\Domain\Proposals\Exceptions\ProposalNotAllowedException;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use ArrayObject;
 use Closure;
+use DateTimeImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -98,7 +104,7 @@ final class ProposalErasureRaceTest extends TestCase
     {
         $approved = $this->proposal($type, ProposalStatus::PendingReview);
         $draft = $this->proposal($type, ProposalStatus::Draft);
-        $this->onceListed($type, fn () => $this->app->make(ProposalServiceInterface::class)->approve($this->reviewer->id, $type, $approved));
+        $this->onceRead($type->value, fn () => $this->app->make(ProposalServiceInterface::class)->approve($this->reviewer->id, $type, $approved));
 
         $deleted = $this->app->make(ProposalServiceInterface::class)->deleteUnpublishedOf($this->proposer->id);
 
@@ -111,7 +117,7 @@ final class ProposalErasureRaceTest extends TestCase
     {
         $gone = $this->proposal(ProposalType::Event, ProposalStatus::Draft);
         $this->proposal(ProposalType::Event, ProposalStatus::Draft);
-        $this->onceListed(ProposalType::Event, fn () => $this->app->make(ProposalServiceInterface::class)->delete($this->proposer->id, ProposalType::Event, $gone));
+        $this->onceRead(ProposalType::Event->value, fn () => $this->app->make(ProposalServiceInterface::class)->delete($this->proposer->id, ProposalType::Event, $gone));
 
         $this->assertSame(1, $this->app->make(ProposalServiceInterface::class)->deleteUnpublishedOf($this->proposer->id));
     }
@@ -122,7 +128,7 @@ final class ProposalErasureRaceTest extends TestCase
         $this->app->make(ProposalSettingsServiceInterface::class)->save(new ProposalSettingsDTO(rejectedRetentionDays: 30));
         $reopened = $this->proposal($type, ProposalStatus::Rejected, ['reviewed_at' => now()->subDays(31)]);
         $old = $this->proposal($type, ProposalStatus::Rejected, ['reviewed_at' => now()->subDays(31)]);
-        $this->onceListed($type, fn () => DB::table($type->value)->where('id', $reopened)->update(['proposal_status' => ProposalStatus::Approved->value]));
+        $this->onceRead($type->value, fn () => DB::table($type->value)->where('id', $reopened)->update(['proposal_status' => ProposalStatus::Approved->value]));
 
         $this->assertSame(1, $this->app->make(ProposalServiceInterface::class)->purgeRejected());
 
@@ -155,6 +161,75 @@ final class ProposalErasureRaceTest extends TestCase
     }
 
     /**
+     * @return array<string, array{ProposalType, string}>
+     */
+    public static function typesAndWaysToGo(): array
+    {
+        return [
+            'event, anonymized' => [ProposalType::Event, 'anonymize'],
+            'article, anonymized' => [ProposalType::Article, 'anonymize'],
+            'event, deactivated' => [ProposalType::Event, 'delete'],
+            'article, deactivated' => [ProposalType::Article, 'delete'],
+        ];
+    }
+
+    #[DataProvider('typesAndWaysToGo')]
+    public function test_a_draft_is_not_saved_for_an_account_that_goes_once_it_was_allowed(ProposalType $type, string $going): void
+    {
+        $this->allowProposals();
+        $this->onceRead('users', fn () => $going === 'anonymize'
+            ? $this->app->make(UserServiceInterface::class)->anonymize($this->proposer->id)
+            : UserModel::query()->findOrFail($this->proposer->id)->delete());
+
+        try {
+            $this->create($type);
+            $this->fail('The account was gone');
+        } catch (ProposalNotAllowedException $refused) {
+            $this->assertSame(ProposalEligibilityDTO::ACCOUNT_INACTIVE, $refused->reason);
+        }
+
+        $this->assertSame(0, DB::table($type->value)->where('proposed_by', $this->proposer->id)->count());
+    }
+
+    #[DataProvider('types')]
+    public function test_saving_a_draft_waits_for_the_anonymization(ProposalType $type): void
+    {
+        $this->allowProposals();
+        DB::beginTransaction();
+        $this->app->make(UserServiceInterface::class)->anonymize($this->proposer->id);
+
+        try {
+            $this->onSecond(fn () => $this->create($type));
+            $this->fail('It did not wait for the anonymization');
+        } catch (QueryException $exception) {
+            $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
+            $this->assertStringContainsString('from "users"', $exception->getSql());
+        }
+    }
+
+    private function allowProposals(): void
+    {
+        $this->app->make(ProposalSettingsServiceInterface::class)->save(new ProposalSettingsDTO(
+            events: new ProposalTypeSettingsDTO(enabled: true),
+            articles: new ProposalTypeSettingsDTO(enabled: true),
+        ));
+    }
+
+    private function create(ProposalType $type): string
+    {
+        $service = $this->app->make(ProposalServiceInterface::class);
+
+        return $type === ProposalType::Event
+            ? $service->createEvent($this->proposer->id, new EventProposalDataDTO(
+                title: 'Jornada',
+                description: '<p>Mi teléfono es 600123456</p>',
+                startDate: new DateTimeImmutable('+10 days'),
+                endDate: new DateTimeImmutable('+11 days'),
+            ))
+            : $service->createArticle($this->proposer->id, new ArticleProposalDataDTO(title: 'Crónica', content: '<p>Mi teléfono es 600123456</p>'));
+    }
+
+    /**
      * @param  array<string, mixed>  $attributes
      */
     private function proposal(ProposalType $type, ProposalStatus $status, array $attributes = []): string
@@ -174,19 +249,19 @@ final class ProposalErasureRaceTest extends TestCase
     }
 
     /**
-     * Runs something on the second connection, committed, right after the first one read the
-     * proposals it is about to delete.
+     * Runs something on the second connection, committed, right after the first one read a table: the
+     * proposals it is about to delete, or the account it is about to save a draft for.
      *
      * @param  Closure(): mixed  $meanwhile
      */
-    private function onceListed(ProposalType $type, Closure $meanwhile): void
+    private function onceRead(string $table, Closure $meanwhile): void
     {
         /** @var ArrayObject<int, true> $done */
         $done = new ArrayObject;
         $this->beforeApplicationDestroyed(function () use ($done): void {
-            $this->assertCount(1, $done, 'The proposals were never listed');
+            $this->assertCount(1, $done, 'The table was never read');
         });
-        $table = '"'.$type->value.'"';
+        $table = '"'.$table.'"';
         Event::listen(QueryExecuted::class, function (QueryExecuted $query) use ($done, $table, $meanwhile): void {
             if ($done->count() > 0 || $query->connectionName !== $this->first || ! str_starts_with($query->sql, 'select') || ! str_contains($query->sql, 'from '.$table)) {
                 return;
