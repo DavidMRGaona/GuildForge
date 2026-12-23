@@ -6,16 +6,21 @@ namespace Tests\Feature\Authorization;
 
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Domain\Events\UserEmailVerified;
+use App\Domain\Events\UserRolesChanged;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Resources\UserResource\Pages\CreateUser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Notifications\WelcomeNotification;
 use ArrayObject;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
+use Mockery\LegacyMockInterface;
+use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
@@ -144,6 +149,62 @@ final class EmailVerifiedEventTest extends TestCase
         $this->assertSame([$user->id], $dispatched->getArrayCopy());
     }
 
+    public function test_a_listener_that_fails_never_breaks_following_the_link(): void
+    {
+        $user = UserModel::factory()->unverified()->create();
+        $this->actingAs($user);
+        $this->failOnTheEvent();
+        $log = Log::spy();
+
+        $this->get($this->verificationLink($user))->assertRedirect()->assertSessionHas('success');
+
+        $this->assertNotNull(UserModel::query()->findOrFail($user->id)->email_verified_at);
+        $this->assertFailureLogged($log, $user->id);
+    }
+
+    public function test_a_listener_that_fails_never_breaks_confirming_a_new_address(): void
+    {
+        $user = UserModel::factory()->create(['pending_email' => 'new@example.com']);
+        $this->actingAs($user);
+        $this->failOnTheEvent();
+        $log = Log::spy();
+
+        $this->get($this->pendingEmailLink($user))->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame('new@example.com', UserModel::query()->findOrFail($user->id)->email);
+        $this->assertFailureLogged($log, $user->id);
+    }
+
+    public function test_a_listener_that_fails_never_breaks_creating_the_account_from_the_panel(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $this->failOnTheEvent();
+        Event::fake([UserRolesChanged::class]);
+        $log = Log::spy();
+
+        $this->createFromThePanel(markVerified: true);
+
+        $user = UserModel::query()->where('email', 'created@example.com')->firstOrFail();
+        // What waited for the same commit, and what the page does afterwards, still happen
+        Event::assertDispatched(UserRolesChanged::class, static fn (UserRolesChanged $event): bool => $event->userId === $user->id);
+        Notification::assertSentTo($user, WelcomeNotification::class);
+        $this->assertFailureLogged($log, $user->id);
+    }
+
+    public function test_two_requests_that_read_the_account_before_it_was_verified_both_announce_it(): void
+    {
+        // Documented, so listeners expect it: nothing tells the second one that the first got there before
+        $user = UserModel::factory()->unverified()->create();
+        $first = UserModel::query()->findOrFail($user->id);
+        $second = UserModel::query()->findOrFail($user->id);
+        Event::fake([UserEmailVerified::class]);
+
+        $first->markEmailAsVerified();
+        $second->markEmailAsVerified();
+
+        Event::assertDispatchedTimes(UserEmailVerified::class, 2);
+    }
+
     /**
      * @return array<string, array{ImpersonationMode}>
      */
@@ -168,6 +229,23 @@ final class EmailVerifiedEventTest extends TestCase
 
         Event::assertNotDispatched(UserEmailVerified::class);
         $this->assertNull(UserModel::query()->findOrFail($user->id)->email_verified_at);
+    }
+
+    private function failOnTheEvent(): void
+    {
+        Event::listen(UserEmailVerified::class, static function (): never {
+            throw new RuntimeException('new@example.com could not be subscribed');
+        });
+    }
+
+    /**
+     * Who and what kind of failure, never the message: it may carry the address.
+     */
+    private function assertFailureLogged(LegacyMockInterface&MockInterface $log, string $userId): void
+    {
+        $log->shouldHaveReceived('error')
+            ->with('A listener of UserEmailVerified failed', ['user_id' => $userId, 'exception' => RuntimeException::class])
+            ->once();
     }
 
     private function assertDispatchedOnceFor(UserModel $user): void

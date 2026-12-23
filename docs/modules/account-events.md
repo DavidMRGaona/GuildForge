@@ -8,7 +8,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 
 - All live in `App\Domain\Events`, are `final readonly` and carry only ids and names (no personal data).
 - Dispatched with `DB::afterCommit()`: a rolled back change dispatches nothing, and inside a transaction they fire when the outermost one commits.
-- Once per change, and only when something really changed: assigning a role already held, saving a form without changes or syncing the same permissions dispatches nothing.
+- Once per change, and only when something really changed: assigning a role already held, saving a form without changes or syncing the same permissions dispatches nothing. The exception is `UserEmailVerified`: two requests at once for the same link may each announce it.
 - They only announce what already happens: no event changes the roles logic, the authorization cache or the role history.
 - Authorization cache: the cache is invalidated before the event, except in `users:assign-member-role`, which invalidates once at the end of the run. Take roles and permissions from the payload, not from the cache.
 - Listen with an ordinary listener (`Event::listen()` in the provider, or `make:module-listener`); queue it when the work leaves the request.
@@ -39,11 +39,12 @@ Role lists are role **names**, sorted, and are the roles stored for the account,
 
 ## Waiting for a verified address
 
-Anything a module does with an address on the person's behalf (subscribing it to a list, sending it to another service) waits until the person has proved it is theirs. `UserEmailVerified` says when:
+Anything a module does with an address on the person's behalf (subscribing it to a list, sending it to another service) waits until the address counts as verified. `UserEmailVerified` says when. Nearly always the person has followed a link sent to that address, which proves it is theirs. The one exception is an account created from the panel with «Marcar el correo como verificado» ticked: there somebody of the administration says so, and nobody has proved anything.
 
-- It carries no address. Read the account when the listener runs and use the address it has then: it may have changed again, or the account may be gone.
-- An account can verify more than one address over time, so the event can come again for the same account, and two requests at once for the same link may both announce it. The listener must do nothing the second time.
-- It never comes for an account whose person does not follow any link. A site that does not require verification keeps such accounts working, so what waits for this event may wait for ever.
+- It carries no address. Read the account when the listener runs and use the address it has then: it may have changed again, or the account may be deactivated, gone or anonymized. An anonymized account keeps `email_verified_at`, so check that `anonymized_at` is null and never use the made-up address it has.
+- It can come more than once for the same account, for two different reasons. The person verified another address: that is a real change, and the listener acts on the new one. Or two requests at once for the same link both announced it: nothing changed. So the listener is idempotent for the address the account has now, not for the account.
+- A listener that fails never undoes the verification nor shows the person an error: the failure is logged with the account's id and the event is not sent again. A synchronous listener that throws also stops the ones after it. Queue the work, so that it is tried again.
+- It never comes for an account whose person follows no link, unless the panel created it as verified. A site that does not require verification keeps such accounts working, so what waits for this event may wait for ever.
 - Like the rest, it is not dispatched while impersonating: the change is undone with the request.
 
 ## Example
