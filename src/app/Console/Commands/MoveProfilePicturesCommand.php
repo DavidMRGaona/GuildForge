@@ -28,12 +28,17 @@ use Throwable;
  * accounts and bots are moved as well; anonymized ones have no picture, and are counted if they name one.
  *
  * Isolated by default (a second run at the same time stops at once). Whatever fails, an account always
- * points at a file that exists. A run killed half way leaves at most one file nobody uses, so the folder
- * is looked at once it ends (docs/deployment-guide.md).
+ * points at a file that exists. The deletion of each file is queued for an hour later before it can be left
+ * without an owner, so a run killed half way leaves none for good: the job keeps the one the account has.
  */
 final class MoveProfilePicturesCommand extends Command implements Isolatable
 {
     private const string OLD_FOLDER = 'users/';
+
+    private const int CLEAN_UP_AFTER_MINUTES = 60;
+
+    /** Well before the clean up: past it, the copy may be going away, and no account is pointed at it */
+    private const int POINT_WITHIN_MINUTES = 30;
 
     protected $signature = 'users:move-profile-pictures
                             {--dry-run : List the pictures that would be moved without reading or changing anything}';
@@ -49,12 +54,14 @@ final class MoveProfilePicturesCommand extends Command implements Isolatable
 
     private int $failed = 0;
 
+    private int $leftBehind = 0;
+
     public function handle(AvatarPath $paths, ProfilePictureReleaser $pictures): int
     {
         $dryRun = (bool) $this->option('dry-run');
         $disk = Storage::disk('images');
         // The same instance serves every call within a process
-        $this->moved = $this->failed = 0;
+        $this->moved = $this->failed = $this->leftBehind = 0;
 
         $accounts = $this->withOldPicture()
             ->whereNull('anonymized_at')
@@ -76,10 +83,10 @@ final class MoveProfilePicturesCommand extends Command implements Isolatable
 
         $this->components->info($dryRun
             ? "{$this->moved} picture(s) would be moved."
-            : "{$this->moved} picture(s) moved, {$this->failed} failed. The old files are deleted by the queue.");
+            : "{$this->moved} picture(s) moved, {$this->failed} failed. The old files go once the queue runs.");
         $this->reportAnonymized();
 
-        return $this->failed > 0 ? self::FAILURE : self::SUCCESS;
+        return $this->failed + $this->leftBehind > 0 ? self::FAILURE : self::SUCCESS;
     }
 
     private function move(Filesystem $disk, AvatarPath $paths, ProfilePictureReleaser $pictures, string $userId, string $old): void
@@ -93,11 +100,34 @@ final class MoveProfilePicturesCommand extends Command implements Isolatable
         }
 
         $new = $paths->forAccount($contents);
+        $startedAt = now()->toImmutable();
+        $cleanUpAt = $startedAt->addMinutes(self::CLEAN_UP_AFTER_MINUTES);
+
+        if (! $pictures->queueDeletion($new, $cleanUpAt)) {
+            $this->reportFailure("{$userId}: the clean up of the copy could not be queued; left as it is.");
+
+            return;
+        }
+
         $refused = $this->store($disk, $new, $contents);
 
         if ($refused !== null) {
             $this->reportFailure("{$userId}: the copy could not be stored ({$refused}); left as it is.");
             // It may have been kept all the same, and only its answer lost (core#1095)
+            $pictures->release($new);
+
+            return;
+        }
+
+        if (! $pictures->queueDeletion($old, $cleanUpAt)) {
+            $this->reportFailure("{$userId}: the deletion of the old file could not be queued; left as it is.");
+            $pictures->release($new);
+
+            return;
+        }
+
+        if (now()->greaterThan($startedAt->addMinutes(self::POINT_WITHIN_MINUTES))) {
+            $this->reportFailure("{$userId}: it took too long; left as it is.");
             $pictures->release($new);
 
             return;
@@ -131,7 +161,12 @@ final class MoveProfilePicturesCommand extends Command implements Isolatable
         // The id alone: next to the new address it would say what moving it hides
         $this->line("  {$userId}: moved");
         $this->moved++;
-        $pictures->release($old);
+
+        if (! $pictures->queueDeletion($old)) {
+            $this->leftBehind++;
+            $this->components->error("{$userId}: moved, but the old file may still be published: its deletion failed or could not be queued.");
+        }
+
         $this->announce($userId);
     }
 

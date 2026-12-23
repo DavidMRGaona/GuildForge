@@ -14,6 +14,7 @@ use Cloudinary\Api\Admin\AdminApi;
 use Cloudinary\Api\ApiResponse;
 use Cloudinary\Api\Upload\UploadApi;
 use Cloudinary\Cloudinary;
+use DateTimeInterface;
 use Illuminate\Console\CacheCommandMutex;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Kernel;
@@ -186,7 +187,6 @@ final class MoveProfilePicturesCommandTest extends TestCase
     public function test_a_picture_replaced_meanwhile_wins_and_the_copy_is_deleted(): void
     {
         $user = $this->userWithPicture(ImageFixtures::jpeg());
-        $old = (string) $user->avatar_public_id;
         $this->disk->put('avatars/2026/12/fresh.png', ImageFixtures::png());
         $this->replaceDisk(afterPut: static function () use ($user): void {
             UserModel::query()->whereKey($user->id)->update(['avatar_public_id' => 'avatars/2026/12/fresh.png']);
@@ -198,14 +198,13 @@ final class MoveProfilePicturesCommandTest extends TestCase
             ->assertSuccessful();
 
         $this->assertSame('avatars/2026/12/fresh.png', $user->refresh()->avatar_public_id);
-        // Whoever replaced the picture deletes the old one; this run only takes its own copy away
-        $this->assertEqualsCanonicalizing(['avatars/2026/12/fresh.png', $old], $this->disk->allFiles());
+        // Nobody has the old one any more either, so the deletion queued beforehand takes it away
+        $this->assertSame(['avatars/2026/12/fresh.png'], $this->disk->allFiles());
     }
 
     public function test_an_account_anonymized_meanwhile_gets_nothing_back(): void
     {
         $user = $this->userWithPicture(ImageFixtures::jpeg());
-        $old = (string) $user->avatar_public_id;
         $this->replaceDisk(afterPut: static function () use ($user): void {
             UserModel::query()->whereKey($user->id)->update(['avatar_public_id' => null, 'anonymized_at' => now()]);
         });
@@ -213,7 +212,7 @@ final class MoveProfilePicturesCommandTest extends TestCase
         $this->artisanCommand(self::COMMAND)->assertSuccessful();
 
         $this->assertNull($user->refresh()->avatar_public_id);
-        $this->assertSame([$old], $this->disk->allFiles());
+        $this->assertSame([], $this->disk->allFiles());
     }
 
     public function test_a_copy_the_disk_refuses_leaves_the_account_as_it_was(): void
@@ -293,16 +292,91 @@ final class MoveProfilePicturesCommandTest extends TestCase
         $this->assertSame('users/u1/0d1c2b3a.jpg', $user->refresh()->avatar_public_id);
     }
 
-    public function test_the_old_file_goes_through_the_job_that_tries_again(): void
+    public function test_a_run_killed_at_any_point_leaves_the_file_nobody_uses_to_the_queue(): void
     {
+        $this->freezeSecond();
         Bus::fake([DeleteProfilePictureJob::class]);
         $user = $this->userWithPicture(ImageFixtures::jpeg());
         $old = (string) $user->avatar_public_id;
+        $beforeTheCopy = $beforePointing = [];
+        $this->replaceDisk(beforePut: function () use (&$beforeTheCopy): void {
+            $beforeTheCopy = $this->queuedDeletions();
+        });
+        DB::beforeExecuting(function (string $query) use (&$beforePointing): void {
+            if (str_starts_with($query, 'update "users"')) {
+                $beforePointing = $this->queuedDeletions();
+            }
+        });
 
         $this->artisanCommand(self::COMMAND)->assertSuccessful();
 
-        Bus::assertDispatchedTimes(DeleteProfilePictureJob::class, 1);
-        Bus::assertDispatched(DeleteProfilePictureJob::class, static fn (DeleteProfilePictureJob $job): bool => $job->storedPath === $old);
+        $new = (string) $user->refresh()->avatar_public_id;
+        $inAnHour = now()->addHour()->toDateTimeString();
+        $this->assertSame([[$new, $inAnHour]], $beforeTheCopy);
+        $this->assertSame([[$new, $inAnHour], [$old, $inAnHour]], $beforePointing);
+        // The usual end does not wait for them
+        $this->assertSame([[$new, $inAnHour], [$old, $inAnHour], [$old, null]], $this->queuedDeletions());
+    }
+
+    public function test_an_account_is_never_pointed_at_a_copy_the_queue_may_be_deleting(): void
+    {
+        $user = $this->userWithPicture(ImageFixtures::jpeg());
+        $old = (string) $user->avatar_public_id;
+        // As when the machine sleeps half way
+        $this->replaceDisk(afterPut: fn () => $this->travel(31)->minutes());
+
+        $this->artisanCommand(self::COMMAND)
+            ->expectsOutputToContain('it took too long')
+            ->expectsOutputToContain('0 picture(s) moved, 1 failed')
+            ->assertFailed();
+
+        $this->assertSame($old, $user->refresh()->avatar_public_id);
+        $this->assertSame([$old], $this->disk->allFiles());
+    }
+
+    public function test_the_deletion_queued_beforehand_keeps_the_picture_the_account_has(): void
+    {
+        config(['queue.default' => 'database']);
+        $user = $this->userWithPicture(ImageFixtures::jpeg());
+        $this->artisanCommand(self::COMMAND)->assertSuccessful();
+
+        $this->travel(61)->minutes();
+        $this->artisanCommand('queue:work', ['--stop-when-empty' => true, '--sleep' => 0])->assertSuccessful();
+
+        $this->assertDatabaseEmpty('jobs');
+        $this->assertSame([$user->refresh()->avatar_public_id], $this->disk->allFiles());
+    }
+
+    public function test_nothing_is_copied_while_the_queue_takes_no_deletions(): void
+    {
+        Exceptions::fake();
+        config(['queue.default' => 'missing']);
+        $user = $this->userWithPicture(ImageFixtures::jpeg());
+        $old = (string) $user->avatar_public_id;
+
+        $this->artisanCommand(self::COMMAND)
+            ->expectsOutputToContain('could not be queued')
+            ->expectsOutputToContain('0 picture(s) moved, 1 failed')
+            ->assertFailed();
+
+        $this->assertSame($old, $user->refresh()->avatar_public_id);
+        $this->assertSame([$old], $this->disk->allFiles());
+    }
+
+    public function test_an_old_file_that_may_stay_published_is_not_a_success(): void
+    {
+        $user = $this->userWithPicture(ImageFixtures::jpeg());
+        $old = (string) $user->avatar_public_id;
+        // The sync queue runs it right there, with no later tries
+        $this->replaceDisk(keeps: 'users/');
+
+        $this->artisanCommand(self::COMMAND)
+            ->expectsOutputToContain('the old file may still be published')
+            ->expectsOutputToContain('1 picture(s) moved, 0 failed')
+            ->assertFailed();
+
+        $this->assertStringStartsWith('avatars/', (string) $user->refresh()->avatar_public_id);
+        $this->disk->assertExists($old);
     }
 
     public function test_an_account_that_cannot_be_pointed_at_the_copy_keeps_its_picture(): void
@@ -391,21 +465,25 @@ final class MoveProfilePicturesCommandTest extends TestCase
     }
 
     /**
-     * Puts a disk over the fake one that can refuse writes, give the copy back as something else, or run
+     * Puts a disk over the fake one that can refuse writes or deletions, give the copy back as something else, or run
      * code right after a write (as another process would between this run's copy and its update).
      */
-    private function replaceDisk(?Closure $afterPut = null, bool $putResult = true, ?Closure $copyReadAs = null): void
+    private function replaceDisk(?Closure $afterPut = null, bool $putResult = true, ?Closure $copyReadAs = null, ?Closure $beforePut = null, ?string $keeps = null): void
     {
         $fake = $this->disk;
-        Storage::set('images', new class($fake, $afterPut, $putResult, $copyReadAs) extends FilesystemAdapter
+        Storage::set('images', new class($fake, $afterPut, $putResult, $copyReadAs, $beforePut, $keeps) extends FilesystemAdapter
         {
-            public function __construct(FilesystemAdapter $fake, private readonly ?Closure $afterPut, private readonly bool $putResult, private readonly ?Closure $copyReadAs)
+            public function __construct(FilesystemAdapter $fake, private readonly ?Closure $afterPut, private readonly bool $putResult, private readonly ?Closure $copyReadAs, private readonly ?Closure $beforePut, private readonly ?string $keeps)
             {
                 parent::__construct($fake->getDriver(), $fake->getAdapter(), $fake->getConfig());
             }
 
             public function put($path, $contents, $options = [])
             {
+                if ($this->beforePut instanceof Closure) {
+                    ($this->beforePut)();
+                }
+
                 if (! $this->putResult) {
                     return false;
                 }
@@ -419,11 +497,29 @@ final class MoveProfilePicturesCommandTest extends TestCase
                 return $stored;
             }
 
+            /** @param  string|array<int, string>  $paths */
+            public function delete($paths)
+            {
+                return ! ($this->keeps !== null && is_string($paths) && str_starts_with($paths, $this->keeps)) && parent::delete($paths);
+            }
+
             public function get($path)
             {
                 return $this->copyReadAs instanceof Closure && str_starts_with($path, 'avatars/') ? ($this->copyReadAs)() : parent::get($path);
             }
         });
+    }
+
+    /**
+     * @return list<array{string, string|null}> each path and when its deletion is due, null right away
+     */
+    private function queuedDeletions(): array
+    {
+        return array_values(Bus::dispatched(DeleteProfilePictureJob::class)
+            ->map(static fn (DeleteProfilePictureJob $job): array => [
+                $job->storedPath,
+                $job->delay instanceof DateTimeInterface ? $job->delay->format('Y-m-d H:i:s') : null,
+            ])->all());
     }
 
     private function userWithPicture(string $contents, string $name = '0d1c2b3a.jpg'): UserModel

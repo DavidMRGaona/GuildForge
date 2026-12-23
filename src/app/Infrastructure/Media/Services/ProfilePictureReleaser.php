@@ -8,6 +8,9 @@ use App\Application\Media\Services\MediaFileReleaserInterface;
 use App\Infrastructure\Media\Exceptions\ProfilePictureNotDeletedException;
 use App\Infrastructure\Media\Jobs\DeleteProfilePictureJob;
 use App\Infrastructure\Media\Sources\AvatarMediaSource;
+use Closure;
+use DateTimeInterface;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -35,23 +38,50 @@ final readonly class ProfilePictureReleaser
         }
 
         DB::afterCommit(function () use ($storedPath): void {
-            try {
-                if ($this->isProfilePicture($storedPath)) {
-                    DeleteProfilePictureJob::dispatch($storedPath);
-                } else {
-                    $this->sharedFiles->release($storedPath);
-                }
-            } catch (ProfilePictureNotDeletedException) {
-                // The sync queue ran it right here: the job itself has already said so
-            } catch (Throwable $exception) {
-                // No failed job will tell: «Errores» does, and the log says which file (the path holds ids only)
-                report($exception);
-                Log::error('[Media] The deletion of a profile picture could not be queued; it is still published.', [
-                    'path' => $storedPath,
-                    'exception' => $exception::class,
-                ]);
+            if ($this->isProfilePicture($storedPath)) {
+                $this->queueDeletion($storedPath);
+
+                return;
             }
+
+            $this->guarded($storedPath, fn () => $this->sharedFiles->release($storedPath));
         });
+    }
+
+    /**
+     * Queues the deletion of a file in the folders of profile pictures without waiting for any commit. With a
+     * time, it is what cleans up after whoever stops half way: the job keeps the file if some account has it by
+     * then, so whoever is still at work must be done with it well before.
+     *
+     * @return bool false when it could not be queued, or when the sync queue ran it and the file is still there
+     */
+    public function queueDeletion(string $storedPath, ?DateTimeInterface $at = null): bool
+    {
+        return $this->isProfilePicture($storedPath)
+            && $this->guarded($storedPath, static fn () => Bus::dispatch(new DeleteProfilePictureJob($storedPath)->delay($at)));
+    }
+
+    /**
+     * @param  Closure(): mixed  $letGo
+     */
+    private function guarded(string $storedPath, Closure $letGo): bool
+    {
+        try {
+            $letGo();
+
+            return true;
+        } catch (ProfilePictureNotDeletedException) {
+            // The sync queue ran it right here: the job itself has already said so
+        } catch (Throwable $exception) {
+            // No failed job will tell: «Errores» does, and the log says which file (the path holds ids only)
+            report($exception);
+            Log::error('[Media] The deletion of a profile picture could not be queued; it is still published.', [
+                'path' => $storedPath,
+                'exception' => $exception::class,
+            ]);
+        }
+
+        return false;
     }
 
     private function isProfilePicture(string $storedPath): bool
