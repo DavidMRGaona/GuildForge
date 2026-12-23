@@ -1431,7 +1431,13 @@ bg-page, bg-surface, bg-elevated, bg-muted, bg-primary, bg-primary-light
 text-base-primary, text-base-secondary, text-base-muted, text-base-inverted, text-primary
 
 /* Borders */
-border-default, border-strong, border-primary
+border-default, border-strong, border-primary, hover:border-primary
+
+/* Rings, which need a width of their own: `ring-2 ring-primary` */
+ring-primary
+
+/* Focus, with `focus:` or `focus-visible:` (they need a width of their own: `focus:ring-2 focus:ring-primary`) */
+ring-primary, border-primary, outline-primary, ring-error, border-error (these two win over the primary ones)
 
 /* Status colors */
 bg-success, bg-error, bg-warning, bg-info
