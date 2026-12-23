@@ -178,7 +178,7 @@ final class SeoMetadataFactoryTest extends TestCase
             featuredImage: 'articles/cronica.jpg',
             isPublished: true,
             publishedAt: new DateTimeImmutable('2026-02-01T09:00:00Z'),
-            author: new AuthorResponseDTO('u1', 'Ana López', 'Ana', null),
+            author: new AuthorResponseDTO('u1', 'Ana', null),
             createdAt: null,
             updatedAt: new DateTimeImmutable('2026-02-03T09:00:00Z'),
         ));

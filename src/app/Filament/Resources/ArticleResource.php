@@ -185,6 +185,8 @@ class ArticleResource extends BaseResource
     public static function table(Table $table): Table
     {
         return $table
+            // Deactivated accounts still name their articles
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->scopes('withAuthorEvenIfGone'))
             ->columns([
                 ImageColumn::make('featured_image_public_id')
                     ->label(__('Imagen'))
@@ -198,7 +200,8 @@ class ArticleResource extends BaseResource
                     ->limit(50)
                     ->wrap(),
                 TextColumn::make('author.display_name')
-                    ->getStateUsing(fn (ArticleModel $record): string => $record->author->display_name ?? $record->author->name)
+                    // A bot is no author the panel can load: nobody to name then, never an error (core#1164)
+                    ->getStateUsing(fn (ArticleModel $record): ?string => $record->author->display_name ?? $record->author?->name)
                     ->label(__('Autor'))
                     ->sortable()
                     ->wrap()

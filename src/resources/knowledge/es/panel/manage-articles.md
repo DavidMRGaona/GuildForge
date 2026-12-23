@@ -21,7 +21,7 @@ Los artículos salen en la sección de artículos de la web cuando están public
 4. Si quieres, escribe un **Extracto**: un resumen corto del artículo.
 5. Escribe el texto en **Contenido**. La barra del editor te deja poner negritas, listas, enlaces y otros formatos.
 6. Si quieres, sube una **Imagen destacada** y añade **Etiquetas adicionales**.
-7. Elige la **Categoría** y el **Autor**, que es quien firma el artículo en la web.
+7. Elige la **Categoría** y el **Autor**, que es quien firma el artículo en la web con su nombre público. Si no tiene nombre público, o si se desactiva su cuenta, firma la asociación.
 8. Activa **Publicado** si ya quieres que se vea. Aparece **Fecha de publicación**: es la fecha que muestra el artículo, y los artículos se ordenan por ella.
 9. Pulsa **Crear**.
 

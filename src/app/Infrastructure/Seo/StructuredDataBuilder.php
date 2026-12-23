@@ -124,11 +124,11 @@ final readonly class StructuredDataBuilder
             'datePublished' => $this->date($article->publishedAt),
             'dateModified' => $this->date($article->modifiedAt ?? $article->publishedAt),
             'publisher' => $publisher,
+            // Without a public name to sign it, the site does (core#1164)
+            'author' => $article->authorName !== null && $article->authorName !== ''
+                ? ['@type' => 'Person', 'name' => $article->authorName]
+                : ['@type' => 'Organization', 'name' => $site->name, 'url' => $site->url],
         ];
-
-        if ($article->authorName !== null && $article->authorName !== '') {
-            $data['author'] = ['@type' => 'Person', 'name' => $article->authorName];
-        }
 
         if ($image instanceof SeoImage) {
             $data['image'] = [$image->url];
