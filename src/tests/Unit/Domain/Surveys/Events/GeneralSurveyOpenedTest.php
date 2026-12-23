@@ -78,4 +78,20 @@ final class GeneralSurveyOpenedTest extends TestCase
             'no host' => ['https:///encuestas/x'],
         ];
     }
+
+    public function test_it_may_say_who_tells_whether_it_can_still_be_announced(): void
+    {
+        $this->assertNull(new GeneralSurveyOpened(self::SURVEY_ID, 'Horario', null, false, null, 'https://example.com/encuestas/x')->sourceType);
+        $this->assertSame(
+            'surveys.survey',
+            new GeneralSurveyOpened(self::SURVEY_ID, 'Horario', null, false, null, 'https://example.com/encuestas/x', 'surveys.survey')->sourceType,
+        );
+    }
+
+    public function test_an_invalid_announced_content_type_is_refused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new GeneralSurveyOpened(self::SURVEY_ID, 'Horario', null, false, null, 'https://example.com/encuestas/x', 'survey');
+    }
 }

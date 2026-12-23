@@ -7,6 +7,7 @@ namespace App\Modules;
 use App\Application\Activity\Contracts\ActivitySourceInterface;
 use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
 use App\Application\Analytics\DTOs\UsageFilterDTO;
+use App\Application\AnnouncedContent\Contracts\AnnouncedContentSourceInterface;
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
@@ -324,6 +325,20 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<EventParticipantSourceInterface>>
      */
     public function registerEventParticipantSources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the announced content sources this module offers (core#1169): whether something it
+     * announced (a survey, a forum discussion) can still be announced, asked by whoever sends the
+     * announcement right before each send, through AnnouncedContentInterface. Each type starts with
+     * the module name and a dot (`<module>.discussion`) and goes in the event that announces it. See
+     * docs/modules/announced-content.md.
+     *
+     * @return array<class-string<AnnouncedContentSourceInterface>>
+     */
+    public function registerAnnouncedContentSources(): array
     {
         return [];
     }

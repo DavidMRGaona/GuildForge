@@ -8,6 +8,7 @@ use App\Application\Activity\Services\ActivitySourceRegistryInterface;
 use App\Application\Analytics\Services\PublicMiddlewareRegistryInterface;
 use App\Application\Analytics\Services\UsageEventCatalogInterface;
 use App\Application\Analytics\Services\UsageFilterRegistryInterface;
+use App\Application\AnnouncedContent\Services\AnnouncedContentSourceRegistryInterface;
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
@@ -122,6 +123,8 @@ final class ModuleLoader
         $this->registerProviderSingleProviders($provider, $module->name()->value);
         // The same for the activities it held (core#1021): a report never takes them for none
         $this->registerProviderPeriodActivitySources($provider, $module->name()->value);
+        // The same for what it announced (core#1169): an announcement waits for a broken module
+        $this->registerProviderAnnouncedContentSources($provider, $module->name()->value);
         // The same for what it keeps about people (core#1055): never forgotten because it broke later
         $undeclared = $this->registerProviderPersonalDataSources($provider, $module->name()->value);
 
@@ -381,6 +384,25 @@ final class ModuleLoader
 
         try {
             $registry->registerMany($provider->registerPeriodActivitySources(), $moduleName);
+        } catch (Throwable) {
+            // Warned by the reader, once a day; the module goes on without its sources
+            $registry->markUnreadable($moduleName);
+        }
+    }
+
+    /**
+     * Register announced content sources from a module provider (core#1169).
+     */
+    private function registerProviderAnnouncedContentSources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        if (! $this->app->bound(AnnouncedContentSourceRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(AnnouncedContentSourceRegistryInterface::class);
+
+        try {
+            $registry->registerMany($provider->registerAnnouncedContentSources(), $moduleName);
         } catch (Throwable) {
             // Warned by the reader, once a day; the module goes on without its sources
             $registry->markUnreadable($moduleName);
