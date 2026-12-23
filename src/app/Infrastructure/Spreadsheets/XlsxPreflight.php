@@ -20,10 +20,10 @@ use ZipArchive;
  *   xl/worksheets/ and the shared strings) are read with XMLReader as openspout reads them
  *   (elements matched by local name, whatever their namespace): no row may reach past the last
  *   spreadsheet column, by a cell reference, by its number of cells, by its "spans" or by the
- *   sheet's dimension, no row number may pass the last spreadsheet row, and no entry may hold more
- *   elements than the limits can need. The cells of rows openspout builds without handing them over
- *   are counted here, since the reader never sees them. Other entries only count for the inflated
- *   bytes.
+ *   sheet's dimension, row numbers must go up and stay within the last spreadsheet row, no row may
+ *   hold another, and no entry may hold more elements than the limits can need. The cells of rows
+ *   openspout builds without handing them over are counted here, since the reader never sees them.
+ *   Other entries only count for the inflated bytes.
  *
  * Anything that cannot be scanned is unreadable: it fails closed.
  */
@@ -226,10 +226,11 @@ final class XlsxPreflight
         $rowWidth = 0;
         $elements = 0;
         $sheetWidth = 0;
-        $openRowCells = 0;
+        $rowNumber = 0;
+        $insideRow = false;
         $wastedCells = 0;
 
-        $visit = function (XMLReader $xml) use (&$rowWidth, &$elements, &$sheetWidth, &$openRowCells, &$wastedCells, $limits, $maxColumns, $maxElements): void {
+        $visit = function (XMLReader $xml) use (&$rowWidth, &$elements, &$sheetWidth, &$rowNumber, &$insideRow, &$wastedCells, $limits, $maxColumns, $maxElements): void {
             if (++$elements > $maxElements) {
                 throw new SpreadsheetReadException(SpreadsheetReadFailure::TooLarge, limit: $limits->maxBytes);
             }
@@ -241,21 +242,30 @@ final class XlsxPreflight
             }
 
             if ($xml->localName === 'row') {
-                // The previous row had no closing tag before this one: built, but never handed over.
-                $wastedCells += $openRowCells;
-
-                if ($wastedCells > $maxElements) {
-                    throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
-                }
-
                 $rowWidth = 0;
+                $previousNumber = $rowNumber;
                 $number = $xml->getAttribute('r');
 
-                if ($number !== null) {
+                if ($number === null) {
+                    $rowNumber++;
+                } else {
                     $this->assertRowNumber($number, $limits);
+                    $rowNumber = (int) $number;
                 }
 
-                $openRowCells = $this->spansWidth((string) $xml->getAttribute('spans'), $limits, $maxColumns) ?? $sheetWidth;
+                // openspout replaces a row whose number does not go up with an empty one, and mixes
+                // up rows inside others: cells built that the reader never sees. No program writes it.
+                if ($insideRow || $rowNumber <= $previousNumber) {
+                    throw new SpreadsheetReadException(SpreadsheetReadFailure::Unreadable);
+                }
+
+                $cells = $this->spansWidth((string) $xml->getAttribute('spans'), $limits, $maxColumns) ?? $sheetWidth;
+                $insideRow = ! $xml->isEmptyElement;
+
+                // A row is handed over at its closing tag: a self-closed one is built and dropped.
+                if (! $insideRow && ($wastedCells += $cells) > $maxElements) {
+                    throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
+                }
 
                 return;
             }
@@ -283,10 +293,9 @@ final class XlsxPreflight
             }
         };
 
-        $this->each($uri, $visit, function (XMLReader $xml) use (&$openRowCells): void {
+        $this->each($uri, $visit, function (XMLReader $xml) use (&$insideRow): void {
             if ($xml->localName === 'row') {
-                // Handed over at its closing tag: the reader counts its cells from there on.
-                $openRowCells = 0;
+                $insideRow = false;
             }
         });
     }

@@ -297,8 +297,46 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
             'as wide as their spans' => [str_repeat('<row spans="1:16384"/>', 2_000), ''],
             'as wide as the dimension' => [str_repeat('<row/>', 2_000), '<dimension ref="A1:XFD9"/>'],
             'with empty spans' => [str_repeat('<row spans=""/>', 2_000), '<dimension ref="A1:XFD9"/>'],
-            'one inside another' => [str_repeat(str_repeat('<row spans="1:16384">', 200).str_repeat('</row>', 200), 5), ''],
         ];
+    }
+
+    /**
+     * openspout hands over an empty row instead of one whose number does not go up: its cells would
+     * be built without being counted, and its data lost without a word.
+     */
+    #[DataProvider('rowsOutOfOrder')]
+    public function test_rows_out_of_order_or_inside_another_are_unreadable(string $rows): void
+    {
+        $this->assertBoundedFailure(SpreadsheetReadFailure::Unreadable, $this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:1').$rows),
+        ]));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function rowsOutOfOrder(): array
+    {
+        return [
+            'repeated, with wide spans' => [str_repeat('<row r="2" spans="1:16384"></row>', 1_000)],
+            'repeated, with a far-away cell' => [str_repeat('<row r="2"><c r="XFD2"/></row>', 1_000)],
+            'going back' => ['<row r="5"></row><row r="4"></row>'],
+            'number zero' => ['<row r="0"></row>'],
+            'back after a self-closed one' => ['<row r="5"/><row r="3"></row>'],
+            'one inside another' => ['<row r="3"><row r="4"></row><c r="XFD3"/></row>'],
+            'a self-closed one inside another' => ['<row r="3"><row r="4"/></row>'],
+        ];
+    }
+
+    public function test_rows_with_gaps_and_without_numbers_are_read(): void
+    {
+        $sheet = $this->reader->read($this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:1')
+                .'<row r="5"/><row><c t="inlineStr"><is><t>Eva</t></is></c></row>'
+                .'<row r="9"><c r="A9" t="inlineStr"><is><t>Luz</t></is></c></row>'),
+        ]));
+
+        $this->assertSame([2, 6, 9], $this->rowNumbers($sheet));
     }
 
     public function test_a_dimension_beyond_the_last_spreadsheet_column_is_refused_before_reading(): void
