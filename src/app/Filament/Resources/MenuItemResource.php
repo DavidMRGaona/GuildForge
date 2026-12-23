@@ -238,7 +238,8 @@ class MenuItemResource extends BaseResource
 
                 TextColumn::make('route')
                     ->label(__('filament.menu_items.fields.link'))
-                    ->formatStateUsing(function (MenuItemModel $record): string {
+                    // Not formatStateUsing(): it is never asked about a link without a page (core#1240)
+                    ->state(function (MenuItemModel $record): string {
                         if ($record->route) {
                             $routes = resolve(RouteRegistryInterface::class)->getAvailableRoutes();
                             $key = $record->route;

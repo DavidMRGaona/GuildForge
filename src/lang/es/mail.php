@@ -90,6 +90,13 @@ return [
         'open' => 'Ver',
         'more' => '{1} Y 1 aviso más, el más antiguo, que no cabe en este resumen.|[2,*] Y :count avisos más, los más antiguos, que no caben en este resumen.',
     ],
+    // In the mail statistics and in the copy of one's data
+    'statuses' => [
+        'sent' => 'Enviado',
+        'failed' => 'Fallido',
+        'bounced' => 'Rebotado',
+        'complained' => 'Queja',
+    ],
     'failures' => [
         'timed_out' => 'El servicio de correo no ha respondido a tiempo.',
     ],
