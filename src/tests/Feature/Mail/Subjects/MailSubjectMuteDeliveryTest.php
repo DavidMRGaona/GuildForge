@@ -154,7 +154,7 @@ final class MailSubjectMuteDeliveryTest extends TestCase
         $this->service()->mute($user, $this->campaign(id: 'second', label: 'Segunda'));
 
         $this->assertSame(['Segunda', 'Primera'], array_map(
-            static fn ($muted): string => $muted->label,
+            static fn ($muted): ?string => $muted->label,
             $this->service()->mutedFor($user),
         ));
     }
