@@ -1039,6 +1039,9 @@ return [
             'description' => 'Quien propone no ve estos campos.',
         ],
         'slug_hint' => 'Se genera con el título.',
+        'deactivated_author' => ':name (cuenta desactivada)',
+        'anonymized_author' => ':name (cuenta anonimizada)',
+        'bot_author' => ':name (bot)',
         'author_hint' => 'Es quien firma el artículo en la web, con su nombre público. Si no tiene, o si se desactiva su cuenta, firma la asociación.',
         'status' => [
             'draft' => 'Devuelta',
@@ -1149,7 +1152,7 @@ return [
             'roles' => 'Roles',
             'roles_help' => 'Basta con tener uno de ellos. El rol de socio es uno más.',
             'show_proposer' => 'Mostrar "Propuesto por" en la ficha',
-            'show_proposer_help' => 'El nombre de quien lo propuso aparece en la ficha pública del evento publicado.',
+            'show_proposer_help' => 'El nombre público de quien lo propuso aparece en la ficha del evento publicado. Si no tiene, no se muestra nada.',
             'max_pending' => 'Máximo de propuestas en revisión',
             'max_pending_help' => 'Las aprobadas no cuentan.',
             'max_open_drafts' => 'Máximo de borradores abiertos',
