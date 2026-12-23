@@ -27,6 +27,7 @@ use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\TestCase;
@@ -176,6 +177,7 @@ final class PrivacySettingsTest extends TestCase
                 'poder justificar',
                 'pide que se borren los suyos',
                 'módulo de socios',
+                'quien tenga ficha de socio',
             ])
             ->callMountedAction()
             ->assertHasActionErrors(['confirmation']);
@@ -218,7 +220,7 @@ final class PrivacySettingsTest extends TestCase
         $this->page()
             ->fillForm(['former_members_enabled' => true, 'former_members_amount' => 8])
             ->mountAction('save')
-            ->assertMountedActionModalSee(['de guardarse sin plazo a 8 años', 'Esta misma noche', 'hace más de 8 años'])
+            ->assertMountedActionModalSee(['de guardarse sin plazo a 8 años', 'Esta misma noche', 'hace más de 8 años', 'la fecha de nacimiento', 'las notas'])
             ->callMountedAction()
             ->assertHasActionErrors(['confirmation']);
         $this->assertNull(app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::FormerMembers));
@@ -397,6 +399,66 @@ final class PrivacySettingsTest extends TestCase
         $page->assertFormSet(['guest_anonymization_enabled' => false, 'inactivity_notice_amount' => 45]);
     }
 
+    /**
+     * @return array<string, array{RetentionPeriodKey}>
+     */
+    public static function periodsThatMayBeOff(): array
+    {
+        $periods = [];
+        foreach (RetentionPeriodKey::cases() as $key) {
+            if ($key->canBeDisabled()) {
+                $periods[$key->value] = [$key];
+            }
+        }
+
+        return $periods;
+    }
+
+    /**
+     * A page opened before the version that lets a period be off has no switch for it (core#1236): its
+     * missing value is a period nobody touched, never one switched off without the dialog saying so.
+     */
+    #[DataProvider('periodsThatMayBeOff')]
+    public function test_a_page_without_the_switch_of_a_period_never_switches_it_off(RetentionPeriodKey $key): void
+    {
+        // With the box: only what the dialog said is saved
+        $this->pageWithoutTheSwitchOf($key)
+            ->set('data.email_log_amount', 31)
+            ->mountAction('save')
+            ->assertMountedActionModalSee('"Registro de correos enviados", de 90 días a 31 días')
+            ->assertMountedActionModalDontSee('Vas a desactivar')
+            ->setActionData(['confirmation' => true])
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertNotified(__('filament.privacy_settings.saved'));
+
+        $this->assertNotNull(app(RetentionPolicyInterface::class)->period($key));
+        $this->assertSame(['email_log'], PrivacyRetentionChangeModel::query()->pluck('period')->all());
+
+        // Without it: what was changed is saved, not refused for something nobody asked for
+        $this->pageWithoutTheSwitchOf($key)
+            ->set('data.deletion_grace_amount', 21)
+            ->callAction('save')
+            ->assertNotified(__('filament.privacy_settings.saved'));
+
+        $this->assertNotNull(app(RetentionPolicyInterface::class)->period($key));
+        $this->assertSame(21, app(RetentionPolicyInterface::class)->deletionGrace()->amount);
+    }
+
+    #[DataProvider('periodsThatMayBeOff')]
+    public function test_a_page_without_the_switch_of_a_period_that_is_off_leaves_it_off(RetentionPeriodKey $key): void
+    {
+        $this->otherAdminSaves([$key->value => new RetentionSetting($key->defaultAmount(), false)], riskAccepted: true);
+
+        $this->pageWithoutTheSwitchOf($key)
+            ->set('data.deletion_grace_amount', 21)
+            ->callAction('save')
+            ->assertNotified(__('filament.privacy_settings.saved'));
+
+        $this->assertNull(app(RetentionPolicyInterface::class)->period($key));
+        $this->assertSame(21, app(RetentionPolicyInterface::class)->deletionGrace()->amount);
+    }
+
     public function test_a_period_changed_by_somebody_else_meanwhile_is_not_saved_over(): void
     {
         $page = $this->page();
@@ -453,6 +515,18 @@ final class PrivacySettingsTest extends TestCase
     {
         $service = app(RetentionPolicySettingsInterface::class);
         $service->save($settings, (string) UserModel::factory()->admin()->create()->id, $riskAccepted, $service->current());
+    }
+
+    /**
+     * @return Testable<PrivacySettings>
+     */
+    private function pageWithoutTheSwitchOf(RetentionPeriodKey $key): Testable
+    {
+        $page = $this->page();
+        $data = $page->instance()->data ?? [];
+        unset($data[$key->value.'_enabled']);
+
+        return $page->set('data', $data);
     }
 
     /**

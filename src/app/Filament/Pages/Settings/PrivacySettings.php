@@ -213,7 +213,13 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             return;
         }
 
-        [$settings, $expected] = $this->changesFrom($this->form->getState());
+        // The changes the dialog told, never the form's own state; the form only validates what was typed
+        $this->form->validate();
+        $settings = $this->changes();
+        $expected = [];
+        foreach (array_keys($settings) as $period) {
+            $expected[$period] = $this->loadedSetting($period);
+        }
 
         if ($settings === []) {
             Notification::make()
@@ -330,38 +336,30 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     }
 
     /**
-     * Only the periods the person changed from what the page loaded, with what it loaded of each:
-     * a period nobody touched is never sent, so it is never switched back on or overwritten.
+     * The periods the person changed from what the page loaded, with their new value. The one answer to
+     * what the form asks for: the dialog tells it and saving sends it, so nothing is ever saved that the
+     * dialog did not say. A period nobody touched is not in it, so it is never switched back on or
+     * overwritten; one whose value cannot be saved is not either (its error is told first).
      *
-     * @param  array<string, mixed>  $state
-     * @return array{array<string, RetentionSetting>, array<string, RetentionSetting>}
+     * @return array<string, RetentionSetting>
      */
-    private function changesFrom(array $state): array
+    private function changes(): array
     {
-        $settings = [];
-        $expected = [];
+        $changes = [];
         foreach (RetentionPeriodKey::cases() as $key) {
-            $loaded = $this->loaded[$key->value] ?? null;
-            if ($loaded === null) {
+            if (! isset($this->loaded[$key->value])) {
                 continue;
             }
 
-            $enabled = $key->canBeDisabled()
-                ? ($state[$key->value.'_enabled'] ?? $loaded['enabled']) !== false
-                : true;
-            $amount = $state[$key->value.'_amount'] ?? null;
-            // A disabled field is not sent: its amount waits, unchanged, for the period to come back
-            $amount = is_numeric($amount) ? (int) $amount : $loaded['amount'];
+            $loaded = $this->loadedSetting($key->value);
+            $entered = $this->enteredSetting($key);
 
-            if ($enabled === $loaded['enabled'] && (! $enabled || $amount === $loaded['amount'])) {
-                continue;
+            if ($entered instanceof RetentionSetting && $entered->effectiveAmount() !== $loaded->effectiveAmount()) {
+                $changes[$key->value] = $entered;
             }
-
-            $settings[$key->value] = new RetentionSetting($amount, $enabled);
-            $expected[$key->value] = new RetentionSetting($loaded['amount'], $loaded['enabled']);
         }
 
-        return [$settings, $expected];
+        return $changes;
     }
 
     /**
@@ -371,16 +369,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
      */
     private function periodsBeingSwitchedOff(): array
     {
-        $periods = [];
-        foreach (RetentionPeriodKey::cases() as $key) {
-            if ($key->canBeDisabled()
-                && ! in_array($key->value, $this->disabledPeriods, true)
-                && ($this->data[$key->value.'_enabled'] ?? true) === false) {
-                $periods[] = $key->value;
-            }
-        }
-
-        return $periods;
+        return array_keys(array_filter($this->changes(), static fn (RetentionSetting $new): bool => ! $new->enabled));
     }
 
     /**
@@ -390,29 +379,46 @@ final class PrivacySettings extends Page implements HasForms, HasTable
      */
     private function periodsBeingShortened(): array
     {
-        $periods = [];
-        foreach ($this->loaded as $value => $loaded) {
-            $key = RetentionPeriodKey::from($value);
-            $new = $this->enteredSetting($key);
-
-            if ($new instanceof RetentionSetting && $key->shorteningErases() && $new->isShorterThan(new RetentionSetting($loaded['amount'], $loaded['enabled']))) {
-                $periods[$value] = $new;
-            }
-        }
-
-        return $periods;
+        return array_filter(
+            $this->changes(),
+            fn (RetentionSetting $new, string $value): bool => RetentionPeriodKey::from($value)->shorteningErases() && $new->isShorterThan($this->loadedSetting($value)),
+            ARRAY_FILTER_USE_BOTH,
+        );
     }
 
-    /** What the form holds of a period before being validated; null when it could not be saved */
+    /** What the page read of a period when it loaded it */
+    private function loadedSetting(string $period): RetentionSetting
+    {
+        return new RetentionSetting($this->loaded[$period]['amount'], $this->loaded[$period]['enabled']);
+    }
+
+    /** What the form holds of a period; null when it could not be saved */
     private function enteredSetting(RetentionPeriodKey $key): ?RetentionSetting
     {
-        if ($key->canBeDisabled() && ($this->data[$key->value.'_enabled'] ?? true) === false) {
+        // While off its amount waits, unchanged, for the period to come back
+        if (! $this->isEnteredOn($key)) {
             return new RetentionSetting($this->loaded[$key->value]['amount'], false);
         }
 
         $amount = filter_var($this->data[$key->value.'_amount'] ?? null, FILTER_VALIDATE_INT);
 
         return is_int($amount) && $key->allows($amount) ? new RetentionSetting($amount, true) : null;
+    }
+
+    /**
+     * The switch, read from what the browser holds and never from the form's own state, which gives a
+     * missing switch as off: a page opened before the version that brought it does not have it
+     * (core#1236), and then nobody touched that period.
+     */
+    private function isEnteredOn(RetentionPeriodKey $key): bool
+    {
+        if (! $key->canBeDisabled()) {
+            return true;
+        }
+
+        $switch = $this->data[$key->value.'_enabled'] ?? null;
+
+        return is_bool($switch) ? $switch : $this->loaded[$key->value]['enabled'];
     }
 
     /**
