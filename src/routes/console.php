@@ -92,6 +92,11 @@ Schedule::command('mail:prune-log')
     ->daily()
     ->withoutOverlapping();
 
+// Links to reset a password (core#1204): the expired ones go, and with them the address each was asked for
+Schedule::command('auth:clear-resets')
+    ->daily()
+    ->withoutOverlapping();
+
 // Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them
 Schedule::command('proposals:purge-rejected')
     ->daily()
