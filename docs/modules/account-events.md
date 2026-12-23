@@ -12,6 +12,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 - They only announce what already happens: no event changes the roles logic, the authorization cache or the role history.
 - Authorization cache: the cache is invalidated before the event, except in `users:assign-member-role`, which invalidates once at the end of the run. Take roles and permissions from the payload, not from the cache.
 - Listen with an ordinary listener (`Event::listen()` in the provider, or `make:module-listener`); queue it when the work leaves the request.
+- A listener that fails never undoes the change nor shows anybody an error: the failure is logged with the account's or role's id and its class, never its message, and the event is not sent again. A synchronous listener that throws also stops the ones after it, so queue the work: then it is tried again. `UserAnonymized` is the exception: whoever anonymizes the account gets the error, since a module may still keep a copy of the person's data. The account is already anonymized by then.
 
 ## The events
 
@@ -43,7 +44,6 @@ Anything a module does with an address on the person's behalf (subscribing it to
 
 - It carries no address. Read the account when the listener runs and use the address it has then: it may have changed again, or the account may be deactivated, gone or anonymized. An anonymized account keeps `email_verified_at`, so check that `anonymized_at` is null and never use the made-up address it has.
 - It can come more than once for the same account, for two different reasons. The person verified another address: that is a real change, and the listener acts on the new one. Or two requests at once for the same link both announced it: nothing changed. So the listener is idempotent for the address the account has now, not for the account.
-- A listener that fails never undoes the verification nor shows the person an error: the failure is logged with the account's id and the event is not sent again. A synchronous listener that throws also stops the ones after it. Queue the work, so that it is tried again.
 - It never comes for an account whose person follows no link, unless the panel created it as verified. A site that does not require verification keeps such accounts working, so what waits for this event may wait for ever.
 - Like the rest, it is not dispatched while impersonating: the change is undone with the request.
 

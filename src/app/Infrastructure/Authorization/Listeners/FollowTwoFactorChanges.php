@@ -14,7 +14,7 @@ use App\Domain\TwoFactor\Events\TwoFactorEnabled;
 use App\Domain\TwoFactor\Events\TwoFactorReset;
 use App\Infrastructure\Authorization\Services\ActiveRoleResolver;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
-use Illuminate\Support\Facades\Event;
+use App\Infrastructure\Support\Announcement;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -40,7 +40,7 @@ final readonly class FollowTwoFactorChanges
     {
         $this->follow($event->userId, function (UserModel $user) use ($event): void {
             if (($names = $this->rolesRequiringIt($user)) !== []) {
-                Event::dispatch(new UserActiveRolesChanged($event->userId, $names, []));
+                Announcement::aboutUser(new UserActiveRolesChanged($event->userId, $names, []), $event->userId);
             }
         });
     }
@@ -110,8 +110,8 @@ final readonly class FollowTwoFactorChanges
         }
 
         $userId = (string) $user->getKey();
-        Event::dispatch(new UserActiveRolesChanged($userId, [], $names));
-        Event::dispatch(new TwoFactorRolesPaused($userId, $names));
+        Announcement::aboutUser(new UserActiveRolesChanged($userId, [], $names), $userId);
+        Announcement::aboutUser(new TwoFactorRolesPaused($userId, $names), $userId);
     }
 
     /**
