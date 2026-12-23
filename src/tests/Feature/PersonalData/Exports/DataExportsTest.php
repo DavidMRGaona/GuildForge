@@ -26,6 +26,7 @@ use App\Infrastructure\PersonalData\Exports\DataExports;
 use App\Notifications\PersonalData\DataExportFailedNotification;
 use App\Notifications\PersonalData\DataExportReadyNotification;
 use App\Notifications\PersonalData\DataExportRequestedNotification;
+use ArrayObject;
 use Closure;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -229,10 +230,8 @@ final class DataExportsTest extends TestCase
     public function test_the_second_factor_is_proved_only_once_nothing_else_refuses(): void
     {
         $user = UserModel::factory()->create();
-        $proved = 0;
-        $prove = static function () use (&$proved): void {
-            $proved++;
-        };
+        $proved = new ArrayObject;
+        $prove = static fn () => $proved->append(true);
         $ask = fn (string $mark): ?DataExportRefusal => rescue(function () use ($user, $mark, $prove): null {
             $this->dataExports()->request((string) $user->id, $mark, $prove);
 
@@ -241,11 +240,11 @@ final class DataExportsTest extends TestCase
         $mark = $this->passwordMark($user);
 
         $this->assertSame(DataExportRefusal::PasswordChanged, $ask(str_repeat('0', 64)));
-        $this->assertSame(0, $proved);
+        $this->assertCount(0, $proved);
         $this->assertNull($ask($mark));
-        $this->assertSame(1, $proved);
+        $this->assertCount(1, $proved);
         $this->assertSame(DataExportRefusal::TooSoon, $ask($mark));
-        $this->assertSame(1, $proved);
+        $this->assertCount(1, $proved);
     }
 
     public function test_a_second_factor_not_proved_registers_nothing(): void
