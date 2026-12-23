@@ -16,6 +16,7 @@ use App\Infrastructure\PersonalData\Sources\ProposalsPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceContractTests;
 use Tests\Support\Proposals\FixtureEventProposalRequest;
@@ -95,6 +96,20 @@ final class ProposalsPersonalDataSourceTest extends TestCase
         $this->assertNull($row->approved_values);
     }
 
+    public function test_a_list_keeps_only_an_option_it_offers_or_an_id(): void
+    {
+        $gone = 'f3b1c1de-6f0b-4a51-9d0a-2f6a3a0c1b11';
+        $row = $this->request(['mode' => 'Ana López 600123456'], ['mode' => 'members']);
+        $withId = $this->request(['mode' => $gone]);
+
+        $this->erase($row);
+        $this->erase($withId);
+
+        $this->assertSame(['mode' => null], $row->refresh()->requested_values);
+        $this->assertSame(['mode' => 'members'], $row->approved_values);
+        $this->assertSame(['mode' => $gone], $withId->refresh()->requested_values);
+    }
+
     public function test_without_its_module_everything_but_a_yes_or_no_counts_as_text(): void
     {
         $row = $this->request(['capacity' => 20, 'waitlist' => true, 'mode' => 'members', 'note' => 'Llamad al 600123456']);
@@ -169,6 +184,66 @@ final class ProposalsPersonalDataSourceTest extends TestCase
     }
 
     /**
+     * @return array<string, array{bool, array<string, mixed>, string}>
+     */
+    public static function valuesNobodyCanTell(): array
+    {
+        return [
+            'the request is not offered now' => [false, ['capacity' => 20, 'note' => 'Texto'], 'capacity, note'],
+            'a field that is gone' => [true, ['gone' => 'Texto', 'note' => 'Texto'], 'gone'],
+            'an option that is gone' => [true, ['mode' => 'old', 'note' => 'Texto'], 'mode'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    #[DataProvider('valuesNobodyCanTell')]
+    public function test_the_command_refuses_everything_while_a_value_cannot_be_told_apart(bool $offered, array $values, string $listed): void
+    {
+        $known = $this->goneRequest(['note' => 'Llamad al 600123456'], 'fixture.other');
+        $row = $this->goneRequest($values);
+        $registry = $this->app->make(EventProposalRequestRegistryInterface::class);
+        if (! $offered) {
+            $registry->clear();
+        }
+
+        foreach ([true, false] as $dryRun) {
+            $output = $this->forgetTexts($dryRun, exitCode: 1, retired: ['fixture.other']);
+
+            $this->assertStringContainsString(FixtureEventProposalRequest::KEY.': '.$listed, $output);
+            $this->assertStringNotContainsString('Texto', $output);
+            $this->assertStringNotContainsString('fixture.other', $output);
+        }
+        $this->assertSame($values, $row->refresh()->requested_values);
+        $this->assertSame(['note' => 'Llamad al 600123456'], $known->refresh()->requested_values);
+
+        $this->assertSame('Emptied: 2', $this->forgetTexts(retired: ['fixture.other', FixtureEventProposalRequest::KEY]));
+        $this->assertSame(array_fill_keys(array_keys($values), null), $row->refresh()->requested_values);
+    }
+
+    public function test_the_command_does_not_mind_the_requests_of_accounts_that_are_still_there(): void
+    {
+        $row = $this->request(['capacity' => 20, 'note' => 'Sigo aquí']);
+        $this->app->make(EventProposalRequestRegistryInterface::class)->clear();
+
+        $this->assertSame('Emptied: 0', $this->forgetTexts());
+        $this->assertSame(['capacity' => 20, 'note' => 'Sigo aquí'], $row->refresh()->requested_values);
+    }
+
+    /**
+     * @param  array<string, mixed>  $requested
+     */
+    private function goneRequest(array $requested, string $key = FixtureEventProposalRequest::KEY): EventProposalRequestModel
+    {
+        $row = $this->request($requested);
+        $row->update(['request_key' => $key]);
+        EventModel::query()->whereKey($row->event_id)->update(['proposed_by' => null]);
+
+        return $row;
+    }
+
+    /**
      * @param  array<string, mixed>  $requested
      * @param  array<string, mixed>|null  $approved
      */
@@ -197,9 +272,12 @@ final class ProposalsPersonalDataSourceTest extends TestCase
         $this->personalDataSource()->eraseFor($this->proposerOf($request));
     }
 
-    private function forgetTexts(bool $dryRun = false): string
+    /**
+     * @param  list<string>  $retired
+     */
+    private function forgetTexts(bool $dryRun = false, int $exitCode = 0, array $retired = []): string
     {
-        $this->assertSame(0, Artisan::call('proposals:forget-request-texts', ['--dry-run' => $dryRun]));
+        $this->assertSame($exitCode, Artisan::call('proposals:forget-request-texts', ['--dry-run' => $dryRun, '--retired' => $retired]));
 
         return trim(Artisan::output());
     }

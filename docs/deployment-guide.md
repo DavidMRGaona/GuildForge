@@ -697,7 +697,8 @@ php artisan proposals:forget-request-texts --dry-run   # counts only, e.g. "Woul
 php artisan proposals:forget-request-texts
 ```
 
-- Run it with **every module that takes requests installed and running**. Without its module the core cannot tell a text from an option or a number, so that request loses what was asked for too, and it cannot be undone.
+- It **refuses to change anything**, `--dry-run` included, while any of those requests holds a value it cannot tell from a text: it lists the request and its fields and exits with an error. That happens when the module is not running, when it offers no fields for now (venue-bookings without an active space, tournaments without game profiles), or when a field or an option is gone. Emptying those values would lose the space or the places asked for, and it cannot be undone. Enable the module, or give it back what its fields need, and run it again.
+- Only for a module, a field or an option that is gone for good: `--retired=<request key>` (repeatable) accepts losing them in the requests with that key.
 - It covers event proposals whose proposer is anonymized or no longer exists, and never those of an active or deactivated account. A second run changes nothing.
 
 ### Production PHP configuration

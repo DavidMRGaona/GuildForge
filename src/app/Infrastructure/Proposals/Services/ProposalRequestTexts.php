@@ -21,8 +21,9 @@ use Throwable;
  * What people wrote in the module requests of their event proposals (core#1198), to hand it over
  * and to take it away. The type each module declares for a field decides: a yes or no, a number and
  * an option of a list say what was asked for and stay, a text may say anything. Whatever cannot be
- * recognised (its module is not running, a field that is gone, a type added later, a value that is
- * not of its type) counts as text: better to lose what was asked for than to keep a phone number.
+ * recognised (its module is not running or offers no fields now, a field or an option that is gone,
+ * a type added later, a value that is not of its type) counts as text: better to lose what was asked
+ * for than to keep a phone number.
  */
 final readonly class ProposalRequestTexts
 {
@@ -76,6 +77,40 @@ final readonly class ProposalRequestTexts
             });
 
         return $forgotten;
+    }
+
+    /**
+     * What forget() would empty without knowing it to be a text, by request key: the names of the
+     * fields, never what they hold. It may be the space or the places somebody asked for.
+     *
+     * @param  Builder<EventModel>  $events
+     * @return array<string, list<string>>
+     */
+    public function unrecognisedIn(Builder $events): array
+    {
+        $unrecognised = [];
+
+        EventProposalRequestModel::query()
+            ->whereIn('event_id', $events->select('id'))
+            ->chunkById(self::CHUNK, function (iterable $rows) use (&$unrecognised): void {
+                foreach ($rows as $row) {
+                    $fields = $this->fieldsOf($this->registry->request($row->request_key));
+
+                    foreach ([$row->requested_values, $row->approved_values ?? []] as $values) {
+                        foreach ($values as $name => $value) {
+                            $field = $fields[$name] ?? null;
+
+                            if ($field?->type !== ProposalRequestFieldType::Text && $this->mayBeText($field, $value)) {
+                                $unrecognised[$row->request_key][$name] = (string) $name;
+                            }
+                        }
+                    }
+                }
+            });
+
+        ksort($unrecognised);
+
+        return array_map(array_values(...), $unrecognised);
     }
 
     private function forgetOne(string $id, bool $dryRun): bool
@@ -153,7 +188,8 @@ final readonly class ProposalRequestTexts
 
         return match ($field?->type) {
             ProposalRequestFieldType::Number => ! is_int($value),
-            ProposalRequestFieldType::Select => ! is_string($value),
+            // An id outlives its option (a space that closed) and tells nothing of anybody
+            ProposalRequestFieldType::Select => ! is_string($value) || (! array_key_exists($value, $field->options) && ! Str::isUuid($value)),
             default => true,
         };
     }
