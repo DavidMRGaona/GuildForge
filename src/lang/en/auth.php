@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 return [
+    'failed' => 'These credentials do not match our records.',
+    'password' => 'The password is incorrect.',
+    'throttle' => 'Too many sign-in attempts. Please try again in :seconds seconds.',
     'registered' => 'You have successfully registered.',
     'verification_failed' => 'The verification link is invalid.',
     'email_verified' => 'Your email has been verified.',
@@ -28,7 +31,7 @@ return [
     // Email notification for pending email change
     'verify_email_change_subject' => 'Verify your new email address',
     'verify_email_change_line1' => 'You have requested to change your email address. Click the button below to verify your new address.',
-    'verify_email_change_action' => 'Verify Email Address',
+    'verify_email_change_action' => 'Verify email address',
     'verify_email_change_line2' => 'If you did not request this change, you can ignore this email.',
 
     // Welcome email notification
