@@ -1039,6 +1039,9 @@ return [
             'description' => 'Whoever proposes does not see these fields.',
         ],
         'slug_hint' => 'Generated from the title.',
+        'deactivated_author' => ':name (deactivated account)',
+        'anonymized_author' => ':name (anonymized account)',
+        'bot_author' => ':name (bot)',
         'author_hint' => 'This is who signs the article on the site, with their public name. If they have none, or if their account is deactivated, the association signs it.',
         'status' => [
             'draft' => 'Returned',
@@ -1149,7 +1152,7 @@ return [
             'roles' => 'Roles',
             'roles_help' => 'Having one of them is enough. The association member role counts as one.',
             'show_proposer' => 'Show "Proposed by" on the event page',
-            'show_proposer_help' => 'The name of whoever proposed it shows on the public page of the published event.',
+            'show_proposer_help' => 'The public name of whoever proposed it shows on the page of the published event. If they have none, nothing is shown.',
             'max_pending' => 'Maximum number of proposals in review',
             'max_pending_help' => 'Approved ones do not count.',
             'max_open_drafts' => 'Maximum number of open drafts',
