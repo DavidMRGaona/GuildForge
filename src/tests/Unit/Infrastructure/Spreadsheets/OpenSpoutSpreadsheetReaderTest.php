@@ -276,6 +276,59 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
         ];
     }
 
+    /**
+     * openspout hands a row over at its closing tag only: rows without one are built all the same,
+     * and the reader never sees them to count their cells.
+     */
+    #[DataProvider('rowsBuiltButNeverHandedOver')]
+    public function test_rows_openspout_builds_but_never_hands_over_are_bounded(string $rows, string $dimension): void
+    {
+        $this->assertBoundedFailure(SpreadsheetReadFailure::TooManyRows, $this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($rows, $dimension),
+        ]));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function rowsBuiltButNeverHandedOver(): array
+    {
+        return [
+            'as wide as their spans' => [str_repeat('<row spans="1:16384"/>', 2_000), ''],
+            'as wide as the dimension' => [str_repeat('<row/>', 2_000), '<dimension ref="A1:XFD9"/>'],
+            'with empty spans' => [str_repeat('<row spans=""/>', 2_000), '<dimension ref="A1:XFD9"/>'],
+            'one inside another' => [str_repeat(str_repeat('<row spans="1:16384">', 200).str_repeat('</row>', 200), 5), ''],
+        ];
+    }
+
+    public function test_a_dimension_beyond_the_last_spreadsheet_column_is_refused_before_reading(): void
+    {
+        $this->assertFailure(SpreadsheetReadFailure::TooManyColumns, $this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:1'), '<dimension ref="A1:XFE2"/>'),
+        ]));
+    }
+
+    public function test_many_empty_rows_with_only_a_format_are_read(): void
+    {
+        $formatted = str_repeat('<row spans="1:50" ht="20" customHeight="1"/>', 20_000);
+
+        $sheet = $this->reader->read($this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:50').$formatted, '<dimension ref="A1:AX20002"/>'),
+        ]));
+
+        $this->assertCount(1, $sheet->rows);
+    }
+
+    public function test_a_large_sheet_after_the_first_one_does_not_count(): void
+    {
+        $sheet = $this->reader->read($this->workbook([
+            'xl/worksheets/sheet1.xml' => $this->sheetXml($this->spannedRows('1:1')),
+            'xl/worksheets/sheet2.xml' => $this->sheetXml(str_repeat('<row spans="1:16384"><c><v>1</v></c></row>', 2_000), '<dimension ref="A1:XFD2000"/>'),
+        ]));
+
+        $this->assertCount(1, $sheet->rows);
+    }
+
     public function test_it_stops_when_far_away_empty_cells_add_up_beyond_the_cell_budget(): void
     {
         $rows = '<row r="1"><c r="A1" t="inlineStr"><is><t>Nombre</t></is></c></row>';
