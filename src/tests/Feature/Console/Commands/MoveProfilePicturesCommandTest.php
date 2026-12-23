@@ -5,15 +5,28 @@ declare(strict_types=1);
 namespace Tests\Feature\Console\Commands;
 
 use App\Domain\Events\UserProfileUpdated;
+use App\Infrastructure\Media\Jobs\DeleteProfilePictureJob;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Storage\Cloudinary\CloudinaryPathMapper;
+use App\Infrastructure\Storage\Cloudinary\CloudinaryStorageAdapter;
 use Closure;
+use Cloudinary\Api\Admin\AdminApi;
+use Cloudinary\Api\ApiResponse;
+use Cloudinary\Api\Upload\UploadApi;
+use Cloudinary\Cloudinary;
 use Illuminate\Console\CacheCommandMutex;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\Filesystem;
 use RuntimeException;
 use Tests\Support\Images\ImageFixtures;
 use Tests\TestCase;
@@ -48,6 +61,8 @@ final class MoveProfilePicturesCommandTest extends TestCase
 
         $this->artisanCommand(self::COMMAND)
             ->expectsOutputToContain('1 picture(s) moved, 0 failed')
+            // Next to the id, the new address would say what moving it hides
+            ->doesntExpectOutputToContain('avatars/')
             ->assertSuccessful();
 
         $new = (string) $user->refresh()->avatar_public_id;
@@ -160,7 +175,7 @@ final class MoveProfilePicturesCommandTest extends TestCase
         $user = $this->userWithPicture(ImageFixtures::jpeg());
 
         $this->artisanCommand(self::COMMAND)
-            ->expectsOutputToContain('users/u1/gone.jpg could not be read')
+            ->expectsOutputToContain('could not be read whole')
             ->expectsOutputToContain('1 picture(s) moved, 1 failed')
             ->assertFailed();
 
@@ -232,20 +247,132 @@ final class MoveProfilePicturesCommandTest extends TestCase
         $this->assertSame([$old], $this->disk->allFiles());
     }
 
-    public function test_an_old_file_that_cannot_be_deleted_is_reported(): void
+    public function test_a_copy_that_cannot_be_read_back_whole_keeps_the_original(): void
+    {
+        $picture = ImageFixtures::jpeg();
+        $user = $this->userWithPicture($picture);
+        $old = (string) $user->avatar_public_id;
+
+        // Missing, or anything but a picture
+        foreach ([null, 'not a picture'] as $copy) {
+            $this->replaceDisk(copyReadAs: static fn (): ?string => $copy);
+
+            $this->artisanCommand(self::COMMAND)
+                ->expectsOutputToContain('the copy could not be stored')
+                ->expectsOutputToContain('0 picture(s) moved, 1 failed')
+                ->assertFailed();
+
+            $this->assertSame($old, $user->refresh()->avatar_public_id);
+            $this->assertSame([$old], $this->disk->allFiles());
+            $this->assertSame($picture, $this->disk->get($old));
+        }
+    }
+
+    public function test_a_picture_that_arrives_cut_short_is_not_moved(): void
+    {
+        // The real disk, over a store whose answer ends before the length it announced
+        $user = UserModel::factory()->create(['avatar_public_id' => 'users/u1/0d1c2b3a.jpg']);
+        $picture = ImageFixtures::jpeg();
+        $admin = $this->createStub(AdminApi::class);
+        $admin->method('asset')->willReturn(new ApiResponse(['secure_url' => 'https://res.cloudinary.com/test-cloud/a', 'bytes' => strlen($picture)], []));
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method($this->anything());
+        $cloudinary = $this->createStub(Cloudinary::class);
+        $cloudinary->method('adminApi')->willReturn($admin);
+        $cloudinary->method('uploadApi')->willReturn($upload);
+        $http = new Factory;
+        $http->fake(['*' => Factory::response(substr($picture, 0, -100), 200, ['Content-Length' => (string) strlen($picture)])]);
+        $adapter = new CloudinaryStorageAdapter($cloudinary, new CloudinaryPathMapper('site'), null, $http);
+        Storage::set('images', new FilesystemAdapter(new Filesystem($adapter), $adapter, []));
+
+        $this->artisanCommand(self::COMMAND)
+            ->expectsOutputToContain('could not be read whole')
+            ->expectsOutputToContain('0 picture(s) moved, 1 failed')
+            ->assertFailed();
+
+        $this->assertSame('users/u1/0d1c2b3a.jpg', $user->refresh()->avatar_public_id);
+    }
+
+    public function test_the_old_file_goes_through_the_job_that_tries_again(): void
+    {
+        Bus::fake([DeleteProfilePictureJob::class]);
+        $user = $this->userWithPicture(ImageFixtures::jpeg());
+        $old = (string) $user->avatar_public_id;
+
+        $this->artisanCommand(self::COMMAND)->assertSuccessful();
+
+        Bus::assertDispatchedTimes(DeleteProfilePictureJob::class, 1);
+        Bus::assertDispatched(DeleteProfilePictureJob::class, static fn (DeleteProfilePictureJob $job): bool => $job->storedPath === $old);
+    }
+
+    public function test_an_account_that_cannot_be_pointed_at_the_copy_keeps_its_picture(): void
     {
         $user = $this->userWithPicture(ImageFixtures::jpeg());
         $old = (string) $user->avatar_public_id;
-        $this->replaceDisk(deleteResult: false);
+        DB::beforeExecuting(static function (string $query): void {
+            if (str_starts_with($query, 'update "users"')) {
+                throw new RuntimeException('the database is gone');
+            }
+        });
 
         $this->artisanCommand(self::COMMAND)
-            ->expectsOutputToContain($old.' could not be deleted (the disk refused it)')
-            ->expectsOutputToContain('1 picture(s) moved, 0 failed, 1 unused file(s) left behind')
+            ->expectsOutputToContain('could not be pointed at the copy (RuntimeException)')
+            ->expectsOutputToContain('0 picture(s) moved, 1 failed')
             ->assertFailed();
+
+        $this->assertSame($old, $user->refresh()->avatar_public_id);
+        $this->assertSame([$old], $this->disk->allFiles());
+    }
+
+    public function test_an_account_pointed_at_the_copy_whose_answer_was_lost_keeps_the_copy(): void
+    {
+        $user = $this->userWithPicture(ImageFixtures::jpeg());
+        DB::listen(static function (QueryExecuted $query): void {
+            if (str_starts_with($query->sql, 'update "users"')) {
+                throw new RuntimeException('the answer was lost');
+            }
+        });
+
+        $this->artisanCommand(self::COMMAND)->assertFailed();
 
         $new = (string) $user->refresh()->avatar_public_id;
         $this->assertStringStartsWith('avatars/', $new);
-        $this->disk->assertExists($new);
+        $this->assertSame([$new], $this->disk->allFiles());
+    }
+
+    public function test_a_listener_that_fails_never_stops_the_rest(): void
+    {
+        Exceptions::fake();
+        $users = [$this->userWithPicture(ImageFixtures::jpeg()), $this->userWithPicture(ImageFixtures::jpeg())];
+        Event::listen(UserProfileUpdated::class, static function (): never {
+            throw new RuntimeException('the module failed');
+        });
+
+        $this->artisanCommand(self::COMMAND)
+            ->expectsOutputToContain('a listener of the change failed (RuntimeException)')
+            ->expectsOutputToContain('2 picture(s) moved, 0 failed')
+            ->assertSuccessful();
+
+        $paths = array_map(static fn (UserModel $user): string => (string) $user->refresh()->avatar_public_id, $users);
+        $this->assertEqualsCanonicalizing($paths, $this->disk->allFiles());
+        Exceptions::assertReportedCount(2);
+    }
+
+    public function test_an_anonymized_account_that_still_names_a_picture_is_counted_and_left_alone(): void
+    {
+        $user = $this->userWithPicture(ImageFixtures::jpeg());
+        $old = (string) $user->avatar_public_id;
+        $user->update(['anonymized_at' => now()]);
+
+        foreach ([[], ['--dry-run' => true]] as $options) {
+            $this->artisanCommand(self::COMMAND, $options)
+                ->expectsOutputToContain('0 picture(s)')
+                ->expectsOutputToContain('1 anonymized account(s) still name a picture')
+                ->assertSuccessful();
+        }
+
+        $this->assertSame($old, $user->refresh()->avatar_public_id);
+        $this->disk->assertExists($old);
     }
 
     public function test_a_file_another_account_still_uses_is_kept_until_that_one_is_moved(): void
@@ -264,15 +391,15 @@ final class MoveProfilePicturesCommandTest extends TestCase
     }
 
     /**
-     * Puts a disk over the fake one that can refuse writes and deletes, or run code right after a
-     * write (as another process would between this run's copy and its update).
+     * Puts a disk over the fake one that can refuse writes, give the copy back as something else, or run
+     * code right after a write (as another process would between this run's copy and its update).
      */
-    private function replaceDisk(?Closure $afterPut = null, bool $putResult = true, bool $deleteResult = true): void
+    private function replaceDisk(?Closure $afterPut = null, bool $putResult = true, ?Closure $copyReadAs = null): void
     {
         $fake = $this->disk;
-        Storage::set('images', new class($fake, $afterPut, $putResult, $deleteResult) extends FilesystemAdapter
+        Storage::set('images', new class($fake, $afterPut, $putResult, $copyReadAs) extends FilesystemAdapter
         {
-            public function __construct(FilesystemAdapter $fake, private readonly ?Closure $afterPut, private readonly bool $putResult, private readonly bool $deleteResult)
+            public function __construct(FilesystemAdapter $fake, private readonly ?Closure $afterPut, private readonly bool $putResult, private readonly ?Closure $copyReadAs)
             {
                 parent::__construct($fake->getDriver(), $fake->getAdapter(), $fake->getConfig());
             }
@@ -292,12 +419,9 @@ final class MoveProfilePicturesCommandTest extends TestCase
                 return $stored;
             }
 
-            /**
-             * @param  string|array<mixed>  $paths
-             */
-            public function delete($paths)
+            public function get($path)
             {
-                return $this->deleteResult && parent::delete($paths);
+                return $this->copyReadAs instanceof Closure && str_starts_with($path, 'avatars/') ? ($this->copyReadAs)() : parent::get($path);
             }
         });
     }

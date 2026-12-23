@@ -6,10 +6,12 @@ namespace App\Console\Commands;
 
 use App\Domain\Events\UserProfileUpdated;
 use App\Infrastructure\Images\AvatarPath;
+use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Isolatable;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -19,13 +21,15 @@ use Throwable;
  * whoever saw the picture, to the random addresses new ones get (core#1176, AvatarPath). Run once by
  * hand after deploying; it can be run again: a picture already moved is no longer under that folder.
  *
- * The picture is copied (original bytes, never re-encoded), the account is pointed at the copy, only if
- * it still has the old picture, and only then the old file is deleted. The copy gets a new name too: the
- * old one would tie the new address to the id. Deactivated accounts and bots are moved as well.
+ * The picture is copied, the copy read back, the account pointed at it, only if it still has the old
+ * picture, and only then the old file let go of (ProfilePictureReleaser: a queued job, tried for hours,
+ * which keeps any file some account has). The copy is stored like any upload, so a large one may be
+ * compressed again. It gets a new name too: the old one would tie the new address to the id. Deactivated
+ * accounts and bots are moved as well; anonymized ones have no picture, and are counted if they name one.
  *
- * Isolated by default (a second run at the same time stops at once). No file an account uses is ever
- * deleted, so an account always points at one that exists. A run killed between the copy and the update
- * leaves that copy unused, and the account as it was.
+ * Isolated by default (a second run at the same time stops at once). Whatever fails, an account always
+ * points at a file that exists. A run killed half way leaves at most one file nobody uses, so the folder
+ * is looked at once it ends (docs/deployment-guide.md).
  */
 final class MoveProfilePicturesCommand extends Command implements Isolatable
 {
@@ -45,18 +49,15 @@ final class MoveProfilePicturesCommand extends Command implements Isolatable
 
     private int $failed = 0;
 
-    private int $leftBehind = 0;
-
-    public function handle(AvatarPath $paths): int
+    public function handle(AvatarPath $paths, ProfilePictureReleaser $pictures): int
     {
         $dryRun = (bool) $this->option('dry-run');
         $disk = Storage::disk('images');
         // The same instance serves every call within a process
-        $this->moved = $this->failed = $this->leftBehind = 0;
+        $this->moved = $this->failed = 0;
 
-        $accounts = UserModel::query()->withBots()->withTrashed()
+        $accounts = $this->withOldPicture()
             ->whereNull('anonymized_at')
-            ->where('avatar_public_id', 'like', self::OLD_FOLDER.'%')
             ->select(['id', 'avatar_public_id'])
             ->lazyById(100);
 
@@ -70,42 +71,34 @@ final class MoveProfilePicturesCommand extends Command implements Isolatable
                 continue;
             }
 
-            $this->move($disk, $paths, (string) $account->id, $old);
+            $this->move($disk, $paths, $pictures, (string) $account->id, $old);
         }
 
-        if ($dryRun) {
-            $this->components->info("{$this->moved} picture(s) would be moved.");
+        $this->components->info($dryRun
+            ? "{$this->moved} picture(s) would be moved."
+            : "{$this->moved} picture(s) moved, {$this->failed} failed. The old files are deleted by the queue.");
+        $this->reportAnonymized();
 
-            return self::SUCCESS;
-        }
-
-        $this->components->info("{$this->moved} picture(s) moved, {$this->failed} failed, {$this->leftBehind} unused file(s) left behind.");
-
-        return $this->failed > 0 || $this->leftBehind > 0 ? self::FAILURE : self::SUCCESS;
+        return $this->failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 
-    private function move(Filesystem $disk, AvatarPath $paths, string $userId, string $old): void
+    private function move(Filesystem $disk, AvatarPath $paths, ProfilePictureReleaser $pictures, string $userId, string $old): void
     {
         $contents = $this->read($disk, $old);
 
         if ($contents === null) {
-            $this->reportFailure("{$userId}: {$old} could not be read; left as it is.");
+            $this->reportFailure("{$userId}: the picture could not be read whole; left as it is.");
 
             return;
         }
 
         $new = $paths->forAccount($contents);
-
-        try {
-            $refused = $disk->put($new, $contents) === false ? 'the disk refused it' : null;
-        } catch (Throwable $exception) {
-            $refused = $exception::class;
-        }
+        $refused = $this->store($disk, $new, $contents);
 
         if ($refused !== null) {
-            $this->reportFailure("{$userId}: the copy of {$old} could not be stored ({$refused}); left as it is.");
+            $this->reportFailure("{$userId}: the copy could not be stored ({$refused}); left as it is.");
             // It may have been kept all the same, and only its answer lost (core#1095)
-            $this->deleteUnused($disk, $userId, $new);
+            $pictures->release($new);
 
             return;
         }
@@ -113,14 +106,16 @@ final class MoveProfilePicturesCommand extends Command implements Isolatable
         try {
             // Query builder: no model events, so nothing lets go of the old picture before the account
             // points at the copy. Guarded on the old value in case the picture changed meanwhile
-            $pointed = UserModel::query()->withBots()->withTrashed()
+            $pointed = $this->withOldPicture()
                 ->whereKey($userId)
                 ->whereNull('anonymized_at')
                 ->where('avatar_public_id', $old)
                 ->update(['avatar_public_id' => $new]) > 0;
         } catch (Throwable $exception) {
-            $this->reportFailure("{$userId}: the account could not be pointed at the copy of {$old} (".$exception::class.').');
-            $this->deleteUnused($disk, $userId, $new);
+            $this->reportFailure("{$userId}: the account could not be pointed at the copy (".$exception::class.').');
+            // It may have been, and only the answer lost: whichever file the account has is kept
+            $pictures->release($new);
+            $pictures->release($old);
 
             return;
         }
@@ -128,45 +123,77 @@ final class MoveProfilePicturesCommand extends Command implements Isolatable
         if (! $pointed) {
             // Nothing left to do: whoever replaced or took away the picture lets go of the old file
             $this->components->warn("{$userId}: the picture changed meanwhile; the account keeps its current one.");
-            $this->deleteUnused($disk, $userId, $new);
+            $pictures->release($new);
 
             return;
         }
 
-        $this->line("  {$userId}: {$old} -> {$new}");
+        // The id alone: next to the new address it would say what moving it hides
+        $this->line("  {$userId}: moved");
         $this->moved++;
-        $this->deleteUnused($disk, $userId, $old);
+        $pictures->release($old);
         $this->announce($userId);
+    }
+
+    /**
+     * Stores the copy and reads it back: the original goes afterwards, so its word is not enough.
+     *
+     * @return string|null why there is no copy to rely on, null when there is
+     */
+    private function store(Filesystem $disk, string $path, string $contents): ?string
+    {
+        try {
+            if ($disk->put($path, $contents) === false) {
+                return 'the disk refused it';
+            }
+        } catch (Throwable $exception) {
+            return $exception::class;
+        }
+
+        $copy = $this->read($disk, $path);
+
+        if ($copy === null) {
+            return 'it could not be read back';
+        }
+
+        // Not byte by byte: a large picture is compressed again when stored
+        return $this->isPicture($contents) && ! $this->isPicture($copy) ? 'it is not a picture' : null;
     }
 
     private function read(Filesystem $disk, string $path): ?string
     {
         try {
-            return $disk->get($path);
+            $contents = $disk->get($path);
         } catch (Throwable) {
             return null;
         }
+
+        return $contents === '' ? null : $contents;
+    }
+
+    private function isPicture(string $contents): bool
+    {
+        return @getimagesizefromstring($contents) !== false;
     }
 
     /**
-     * Never a file some account has: another one with the same picture still needs it. Not knowing is no
-     * reason to delete.
+     * @return Builder<UserModel>
      */
-    private function deleteUnused(Filesystem $disk, string $userId, string $path): void
+    private function withOldPicture(): Builder
     {
-        try {
-            if (UserModel::query()->withBots()->withTrashed()->where('avatar_public_id', $path)->exists()) {
-                return;
-            }
+        return UserModel::query()->withBots()->withTrashed()->where('avatar_public_id', 'like', self::OLD_FOLDER.'%');
+    }
 
-            $refused = $disk->delete($path) ? null : 'the disk refused it';
-        } catch (Throwable $exception) {
-            $refused = $exception::class;
-        }
+    /**
+     * An anonymized account has no picture, so one it still names is no copy to make but a leftover: its
+     * file may still be published, and nothing else looks for it.
+     */
+    private function reportAnonymized(): void
+    {
+        $anonymized = $this->withOldPicture()->whereNotNull('anonymized_at')->count();
 
-        if ($refused !== null) {
-            $this->leftBehind++;
-            $this->components->warn("{$userId}: {$path} could not be deleted ({$refused}); it is no longer used.");
+        if ($anonymized > 0) {
+            $this->components->warn("{$anonymized} anonymized account(s) still name a picture under ".self::OLD_FOLDER.'. They are left as they are: look for those files in the image service.');
         }
     }
 
