@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Pages\Settings;
 
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
+use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Enums\RetentionUnit;
 use App\Domain\Privacy\Exceptions\InvalidRetentionSettingException;
@@ -15,6 +16,7 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
+use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -34,6 +36,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 
 /**
@@ -151,7 +154,11 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                 TextColumn::make('period')
                     ->label(__('filament.privacy_settings.history.period'))
                     ->formatStateUsing(static fn (string $state): string => self::label($state))
-                    ->description(static fn (PrivacyRetentionChangeModel $record): string => self::change($record))
+                    // When and who, where they have no column of their own (core#1238)
+                    ->description(static fn (PrivacyRetentionChangeModel $record): HtmlString => new HtmlString(e(self::change($record)).NarrowTable::until('xl', [
+                        app(TimezoneServiceInterface::class)->format($record->created_at, 'd/m/Y H:i'),
+                        __('filament.privacy_settings.history.actor') => self::actorName($record) ?? '—',
+                    ])->toHtml()))
                     ->wrap(),
                 TextColumn::make('created_at')
                     ->label(__('filament.privacy_settings.history.created_at'))
@@ -161,8 +168,10 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ->visibleFrom('xl'),
                 TextColumn::make('actor_name')
                     ->label(__('filament.privacy_settings.history.actor'))
-                    ->state(static fn (PrivacyRetentionChangeModel $record): ?string => $record->actor === null ? null : PublicName::orAccountName($record->actor->display_name, $record->actor->name))
+                    ->state(self::actorName(...))
                     ->placeholder('—')
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::NAME])
                     ->visibleFrom('xl'),
             ])
             ->recordActions([RowDetailsAction::makeIconButton()])
@@ -525,6 +534,11 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     private function labels(array $periods): string
     {
         return implode(', ', array_map(static fn (string $period): string => '"'.self::label($period).'"', $periods));
+    }
+
+    private static function actorName(PrivacyRetentionChangeModel $record): ?string
+    {
+        return $record->actor === null ? null : PublicName::orAccountName($record->actor->display_name, $record->actor->name);
     }
 
     private static function change(PrivacyRetentionChangeModel $record): string

@@ -58,8 +58,9 @@ final class MailStatisticsPage extends Page implements HasTable
                 TextColumn::make('recipient')
                     ->label(__('filament.mail_statistics.table.recipient'))
                     ->searchable()
-                    // Emptied when the person's data was erased (core#1140)
-                    ->placeholder('—')
+                    // Emptied when the person's data was erased (core#1140). Not a placeholder: under
+                    // one Filament draws no description, and the row would lose its date below xl
+                    ->state(static fn (EmailLogModel $record): string => ($record->recipient ?? '') === '' ? '—' : $record->recipient)
                     // What and when, where they have no column of their own: the settings menu sits
                     // beside the page from md and leaves 320 px at 1024 (core#1238)
                     ->description(static fn (EmailLogModel $record): HtmlString => NarrowTable::until('xl', [
