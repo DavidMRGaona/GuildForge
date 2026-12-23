@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence\Eloquent\Models;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Domain\Enums\UserRole;
 use App\Domain\Events\UserDeactivated;
+use App\Domain\Events\UserEmailVerified;
 use App\Domain\Events\UserRestored;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Concerns\DeletesCloudinaryImages;
@@ -64,8 +65,8 @@ class UserModel extends Authenticatable implements FilamentUser, HasAvatar, Must
     private const int PANEL_AVATAR_SIZE = 64;
 
     /**
-     * Deactivating (soft deleting) and restoring tell the modules after the commit, wherever
-     * they happen: panel, commands or code. A permanent deletion does not.
+     * Deactivating (soft deleting), restoring and verifying the address tell the modules after the
+     * commit, wherever they happen: site, panel, commands or code. A permanent deletion does not.
      */
     protected static function booted(): void
     {
@@ -88,6 +89,41 @@ class UserModel extends Authenticatable implements FilamentUser, HasAvatar, Must
                 Event::dispatch(new UserRestored($userId));
             });
         });
+
+        // On saved, not updated: the panel also creates accounts already verified
+        static::saved(static function (self $user): void {
+            if (! $user->justVerifiedItsAddress()) {
+                return;
+            }
+
+            $userId = (string) $user->getKey();
+            DB::afterCommit(static function () use ($userId): void {
+                Event::dispatch(new UserEmailVerified($userId));
+            });
+        });
+    }
+
+    /**
+     * Whether the save being announced verified the address the account has now: it had none verified, or
+     * the pending one was confirmed and took its place. Reads the values before the save, so it only
+     * answers inside a `saved` listener.
+     */
+    private function justVerifiedItsAddress(): bool
+    {
+        if ($this->email_verified_at === null) {
+            return false;
+        }
+
+        if ($this->getOriginal('email_verified_at') === null) {
+            return true;
+        }
+
+        $confirmed = $this->getOriginal('pending_email');
+
+        return is_string($confirmed)
+            && $this->pending_email === null
+            && $this->isDirty('email')
+            && $this->email === strtolower($confirmed);
     }
 
     /** @var array<string> */

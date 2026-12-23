@@ -2,7 +2,7 @@
 
 A module that mirrors accounts in another system (the forum bridge is the first) has to hear about account and role changes as they happen, not at the next sign-in. The core publishes them as domain events. For the rest of the module SDK, see the [module development guide](./README.md).
 
-Requirement: set `requires.core` in `module.json` to the core release that introduces them (the one with core#461; `RoleDeleted` and `UserActiveRolesChanged` come with core#466, a later one). An older core only has `UserProfileUpdated` (from the person's own profile), `UserLoggedIn`, `UserLoggedOut` and `AssociationRoleLost`.
+Requirement: set `requires.core` in `module.json` to the core release that introduces them (the one with core#461; `RoleDeleted` and `UserActiveRolesChanged` come with core#466, a later one, and `UserEmailVerified` after core 3.120.0). An older core only has `UserProfileUpdated` (from the person's own profile), `UserLoggedIn`, `UserLoggedOut` and `AssociationRoleLost`.
 
 ## Guarantees
 
@@ -24,6 +24,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 | `UserActiveRolesChanged` | `userId`, `rolesActivated`, `rolesPaused` | Roles turn on or off for an account without being granted or taken away. Roles that require the association member role: the association member role setting changes (accounts that stop or start being members), or a role gains or loses «Requiere ser socio» (its holders who are not members). Roles that require two-factor authentication (core#772): the account turns it on or off or the administration resets it, or a role gains or loses «Requiere doble factor» (its holders who have it off). A role that also waits for the other requirement is not announced, since it did not really turn on or off. One event per affected live account, only when something really turned on or off. The roles stored for the account do not change, so there is no `UserRolesChanged`. |
 | `UserDeactivated` | `userId` | An account is deactivated (soft deleted), from wherever. A permanent deletion does not dispatch it. |
 | `UserRestored` | `userId` | A deactivated account is restored. Roles dropped because they filled up meanwhile come afterwards as a `UserRolesChanged`. |
+| `UserEmailVerified` | `userId` | The address the account has now has just been verified: the link sent on registering (or sent again) was followed, the link sent to a new address was followed (also when the account was already verified at the old one), or the panel created the account marked as verified. Never for an address that already was verified, nor for a rolled back change. See [Waiting for a verified address](#waiting-for-a-verified-address). |
 | `UserProfileUpdated` | `userId` | Already existing. Now also when the panel's user form changes `name`, `display_name`, `email` or `avatar_public_id`; saving only roles, a password or nothing does not dispatch it. |
 
 Role lists are role **names**, sorted, and are the roles stored for the account, inactive ones included (the same view as the role history). An inactive role (one that requires the association member role) still counts. Permission lists are permission keys, sorted.
@@ -35,6 +36,15 @@ Role lists are role **names**, sorted, and are the roles stored for the account,
 - Deleting a role: it comes as one `RoleDeleted`, not as a `UserRolesChanged` per holder.
 - Changing the association member role, a role's requirement or one's two-factor authentication: it comes as `UserActiveRolesChanged`, not as `UserRolesChanged`, because the stored roles stay the same. Changes made outside the panel (a seeder, tinker, a migration that writes `roles.requires_association_member` or `roles.requires_two_factor`) are not announced.
 - Creating an account from the panel: it dispatches `UserRolesChanged` (it gets `member`), not `UserProfileUpdated`.
+
+## Waiting for a verified address
+
+Anything a module does with an address on the person's behalf (subscribing it to a list, sending it to another service) waits until the person has proved it is theirs. `UserEmailVerified` says when:
+
+- It carries no address. Read the account when the listener runs and use the address it has then: it may have changed again, or the account may be gone.
+- An account can verify more than one address over time, so the event can come again for the same account, and two requests at once for the same link may both announce it. The listener must do nothing the second time.
+- It never comes for an account whose person does not follow any link. A site that does not require verification keeps such accounts working, so what waits for this event may wait for ever.
+- Like the rest, it is not dispatched while impersonating: the change is undone with the request.
 
 ## Example
 
