@@ -12,12 +12,13 @@ use DateTimeImmutable;
 final readonly class MutedMailSubject
 {
     /**
+     * @param  string|null  $label  Null when its title could not be read when it was muted (core#1206).
      * @param  string|null  $typeLabel  Translation key of the kind of thing, as the module gave it.
      */
     public function __construct(
         public string $type,
         public string $id,
-        public string $label,
+        public ?string $label,
         public ?string $typeLabel,
         public DateTimeImmutable $mutedAt,
     ) {}

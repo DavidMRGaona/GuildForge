@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Proposals\Listeners;
 
 use App\Application\Proposals\Services\EventProposalRequestServiceInterface;
+use App\Domain\Profiles\PublicName;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Domain\Proposals\Events\ProposalSubmitted;
 use App\Infrastructure\Authorization\Services\PermissionHolderFinder;
@@ -39,7 +40,7 @@ final readonly class NotifyProposalReviewers
             return;
         }
 
-        $authorName = $author->display_name ?? $author->name;
+        $authorName = PublicName::orAccountName($author->display_name, $author->name);
         $requestLines = $event->type === ProposalType::Event ? $this->requestLines($event->id) : [];
 
         $this->holders

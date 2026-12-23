@@ -33,6 +33,8 @@ final class MutedMailSubjectsController extends Controller
             return back();
         }
 
-        return back()->with('success', __('mail.mute_subject.unmuted', ['subject' => $removed->label]));
+        return back()->with('success', $removed->label === null
+            ? __('mail.mute_subject.unmuted_untitled')
+            : __('mail.mute_subject.unmuted', ['subject' => $removed->label]));
     }
 }

@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Infrastructure\Impersonation\ImpersonatedName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Illuminate\Http\Request;
@@ -76,7 +77,7 @@ final readonly class BlockSiteWritesWhenImpersonatingReadOnly
         $target = $this->context->target();
 
         if ($target instanceof UserModel) {
-            return $target->display_name ?? $target->name;
+            return ImpersonatedName::of($target);
         }
 
         return __('impersonation.unknown_account');

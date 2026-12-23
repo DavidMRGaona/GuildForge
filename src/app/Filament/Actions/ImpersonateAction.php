@@ -8,6 +8,7 @@ use App\Application\Impersonation\Services\ImpersonationEligibilityRule;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Impersonation\Exceptions\ImpersonationNotAllowedException;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -47,7 +48,7 @@ final class ImpersonateAction
                     && app(ImpersonationEligibilityRule::class)->mayStart($actor, $target);
             })
             ->modalHeading(static fn (Action $action): string => __('filament.impersonation.action.heading', [
-                'name' => ($target = $resolve($action)) instanceof UserModel ? ($target->display_name ?: $target->name) : '',
+                'name' => ($target = $resolve($action)) instanceof UserModel ? PublicName::orAccountName($target->display_name, $target->name) : '',
             ]))
             ->modalDescription(__('filament.impersonation.action.description'))
             ->modalIcon('heroicon-o-user-circle')

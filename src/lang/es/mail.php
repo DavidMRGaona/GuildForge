@@ -82,6 +82,7 @@ return [
     ],
     'mute_subject' => [
         'unmuted' => 'Vuelves a recibir avisos de ":subject".',
+        'unmuted_untitled' => 'Vuelves a recibir esos avisos.',
     ],
     'digest' => [
         'subject' => '{1} Tu resumen diario: 1 aviso|[2,*] Tu resumen diario: :count avisos',

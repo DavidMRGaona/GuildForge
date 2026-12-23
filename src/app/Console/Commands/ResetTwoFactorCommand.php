@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Application\TwoFactor\Services\TwoFactorResetInterface;
 use App\Console\Concerns\ReadsTypedInput;
+use App\Domain\Profiles\PublicName;
 use App\Domain\TwoFactor\Exceptions\TwoFactorException;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Console\Command;
@@ -54,7 +55,7 @@ final class ResetTwoFactorCommand extends Command
 
         if (! $this->flag('force') && ! $this->components->confirm((string) __('two_factor.command.confirm', [
             'email' => $email,
-            'name' => $user->display_name ?: $user->name,
+            'name' => PublicName::orAccountName($user->display_name, $user->name),
             'id' => (string) $user->getKey(),
         ]))) {
             $this->components->warn((string) __('two_factor.command.cancelled'));

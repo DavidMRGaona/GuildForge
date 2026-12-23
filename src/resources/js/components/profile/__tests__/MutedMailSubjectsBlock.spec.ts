@@ -84,6 +84,58 @@ describe('MutedMailSubjectsBlock', () => {
         );
     });
 
+    describe('things muted without a name', () => {
+        const survey = (id: string, mutedAt: string): MutedMailSubject => ({
+            type: 'surveys.survey',
+            id,
+            label: null,
+            typeLabel: 'Encuesta',
+            mutedAt,
+        });
+        const labels = (wrapper: VueWrapper): (string | undefined)[] =>
+            wrapper.findAll('li button').map((button) => button.attributes('aria-label'));
+
+        it('shows the kind once, as the name, with the display time it was muted', () => {
+            const row = mountBlock([survey('s-1', '2026-12-23T16:04:09+01:00')]).find('li');
+
+            expect(row.findAll('p').map((line) => line.text())).toEqual([
+                'Encuesta',
+                'Desde el 23 de diciembre de 2026 a las 16:04',
+            ]);
+        });
+
+        it('tells the buttons of two of a kind muted on the same day apart', () => {
+            const wrapper = mountBlock([
+                survey('s-1', '2026-12-23T16:04:09+01:00'),
+                survey('s-2', '2026-12-23T09:30:00+01:00'),
+            ]);
+
+            expect(labels(wrapper)).toEqual([
+                'Volver a recibir los avisos de "Encuesta" silenciados el 23 de diciembre de 2026 a las 16:04',
+                'Volver a recibir los avisos de "Encuesta" silenciados el 23 de diciembre de 2026 a las 09:30',
+            ]);
+        });
+
+        it('adds the seconds when both were muted within a minute', () => {
+            const wrapper = mountBlock([
+                survey('s-1', '2026-12-23T16:04:09+01:00'),
+                survey('s-2', '2026-12-23T16:04:31+01:00'),
+            ]);
+
+            expect(new Set(labels(wrapper)).size).toBe(2);
+            expect(wrapper.findAll('li')[0]?.text()).toContain('a las 16:04:09');
+            expect(wrapper.findAll('li')[1]?.text()).toContain('a las 16:04:31');
+        });
+
+        it('says so when its module no longer names the kind either', () => {
+            const wrapper = mountBlock([
+                { ...survey('s-1', '2026-12-23T16:04:09+01:00'), typeLabel: null },
+            ]);
+
+            expect(wrapper.find('li').text()).toContain('Algo sin nombre');
+        });
+    });
+
     it('unmutes the thing of the row it was asked from', async () => {
         const wrapper = mountBlock();
 

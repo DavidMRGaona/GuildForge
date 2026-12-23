@@ -66,8 +66,8 @@ export interface MutedMailSubject {
     /** `<module>.<kind>`, sent back with `id` to unmute it. */
     type: string;
     id: string;
-    /** Name stored when it was muted: it stays even once the thing is gone. */
-    label: string;
+    /** Name stored when it was muted: it stays even once the thing is gone. Null when it could not be read then. */
+    label: string | null;
     /** Kind of thing («Campaña»); null when its module no longer translates it. */
     typeLabel: string | null;
     /** Instant it was muted, ISO 8601 in the display zone. */

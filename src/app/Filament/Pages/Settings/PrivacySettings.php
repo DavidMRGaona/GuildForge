@@ -10,6 +10,7 @@ use App\Domain\Privacy\Enums\RetentionUnit;
 use App\Domain\Privacy\Exceptions\InvalidRetentionSettingException;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Domain\Privacy\ValueObjects\RetentionSetting;
+use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
@@ -160,7 +161,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ->visibleFrom('xl'),
                 TextColumn::make('actor_name')
                     ->label(__('filament.privacy_settings.history.actor'))
-                    ->state(static fn (PrivacyRetentionChangeModel $record): ?string => $record->actor?->display_name ?: $record->actor?->name)
+                    ->state(static fn (PrivacyRetentionChangeModel $record): ?string => $record->actor === null ? null : PublicName::orAccountName($record->actor->display_name, $record->actor->name))
                     ->placeholder('—')
                     ->visibleFrom('xl'),
             ])
