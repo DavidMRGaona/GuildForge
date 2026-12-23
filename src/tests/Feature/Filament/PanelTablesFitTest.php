@@ -9,6 +9,7 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Pages\BotsPage;
 use App\Filament\Pages\MediaLibraryPage;
 use App\Filament\Pages\Settings\MailStatisticsPage;
+use App\Filament\Pages\Settings\PrivacySettings;
 use App\Filament\Resources\ArticleResource\Pages\ListArticles;
 use App\Filament\Resources\EventResource\Pages\ListEvents;
 use App\Filament\Resources\GalleryResource\Pages\ListGalleries;
@@ -29,6 +30,7 @@ use App\Filament\Widgets\MailOptOutWidget;
 use App\Filament\Widgets\RecentArticlesWidget;
 use App\Filament\Widgets\SearchMissesWidget;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
+use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleAuditEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -151,6 +153,7 @@ final class PanelTablesFitTest extends TestCase
             'recent articles' => [RecentArticlesWidget::class],
             'mail opt-outs' => [MailOptOutWidget::class],
             'email log' => [MailStatisticsPage::class],
+            'privacy history' => [PrivacySettings::class],
             'history of a role' => [RoleHistory::class],
             'role history of an account' => [AccountRoleHistory::class],
             'impersonations of an account' => [ImpersonationsAsTargetRelationManager::class],
@@ -326,6 +329,10 @@ final class PanelTablesFitTest extends TestCase
             'email log mailer' => [MailStatisticsPage::class, 'mailer', '2xl'],
             'email log error' => [MailStatisticsPage::class, 'error_message', '2xl'],
 
+            'privacy history period' => [PrivacySettings::class, 'period', null],
+            'privacy history date' => [PrivacySettings::class, 'created_at', 'xl'],
+            'privacy history actor' => [PrivacySettings::class, 'actor_name', 'xl'],
+
             'history of a role date' => [RoleHistory::class, 'created_at', null],
             'history of a role event' => [RoleHistory::class, 'event', null],
             'history of a role account' => [RoleHistory::class, 'user_id', 'md'],
@@ -384,6 +391,8 @@ final class PanelTablesFitTest extends TestCase
             'email log recipient' => [MailStatisticsPage::class, 'recipient'],
             'email log subject' => [MailStatisticsPage::class, 'subject'],
             'email log error' => [MailStatisticsPage::class, 'error_message'],
+            'privacy history' => [PrivacySettings::class, 'period'],
+            'privacy history actor' => [PrivacySettings::class, 'actor_name'],
             'history of a role' => [RoleHistory::class, 'event'],
             'history of a role account' => [RoleHistory::class, 'user_id'],
             'history of a role actor' => [RoleHistory::class, 'actor_id'],
@@ -430,6 +439,7 @@ final class PanelTablesFitTest extends TestCase
             'email log recipient' => [MailStatisticsPage::class, 'recipient'],
             'email log subject' => [MailStatisticsPage::class, 'subject'],
             'email log error' => [MailStatisticsPage::class, 'error_message'],
+            'privacy history actor' => [PrivacySettings::class, 'actor_name'],
             'history of a role account' => [RoleHistory::class, 'user_id'],
             'history of a role actor' => [RoleHistory::class, 'actor_id'],
             'role history of an account role' => [AccountRoleHistory::class, 'role_name'],
@@ -485,6 +495,38 @@ final class PanelTablesFitTest extends TestCase
     /**
      * «Ver detalles» draws the column itself, so a text the table cuts would be cut there too.
      */
+    /**
+     * Filament draws no description under a placeholder, so a row without recipient (its person's
+     * data was erased) would lose the date below xl.
+     */
+    public function test_an_erased_recipient_keeps_the_subject_and_the_date_in_sight(): void
+    {
+        $email = EmailLogModel::factory()->create(['recipient' => '', 'subject' => 'Bienvenida', 'created_at' => '2026-12-01 10:30:00']);
+
+        // As the cell is drawn, not what the column would say under a value
+        $recipient = $this->table(MailStatisticsPage::class)->getColumn('recipient');
+        $this->assertInstanceOf(TextColumn::class, $recipient);
+        $html = $recipient->record($email)->toEmbeddedHtml();
+
+        $this->assertStringContainsString('—', $html);
+        $this->assertStringContainsString('Bienvenida', $html);
+        $this->assertStringContainsString('01/12/2026', $html);
+    }
+
+    public function test_a_narrow_privacy_history_keeps_who_what_and_when_in_sight(): void
+    {
+        $actor = UserModel::factory()->create(['display_name' => 'Ana <b>']);
+        $change = PrivacyRetentionChangeModel::query()->create(['period' => 'email_log', 'previous_amount' => 90, 'new_amount' => 60, 'actor_id' => $actor->id]);
+        $change->forceFill(['created_at' => '2026-12-01 10:30:00'])->save();
+
+        $html = $this->under(PrivacySettings::class, 'period', $change->refresh());
+
+        $this->assertStringContainsString('90', $html);
+        $this->assertStringContainsString('01/12/2026', $html);
+        $this->assertStringContainsString('Quién: Ana &lt;b&gt;', $html);
+        $this->assertStringContainsString('xl:hidden', $html);
+    }
+
     public function test_long_texts_are_not_cut_where_they_are_read_in_full(): void
     {
         $subject = str_repeat('Asunto muy largo ', 12).'final';
