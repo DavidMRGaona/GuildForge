@@ -437,7 +437,7 @@ return [
             'section' => 'Section',
             'opted_out' => 'Unsubscribed',
             'eligible' => 'Can receive it',
-            'percentage' => 'Percentage',
+            'percentage' => '% opted out',
             'in_digest' => 'In the daily digest',
         ],
         'empty' => 'There are no optional mail categories',

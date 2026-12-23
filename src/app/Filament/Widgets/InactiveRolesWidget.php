@@ -9,6 +9,7 @@ use App\Application\Authorization\Services\RoleGrantPolicy;
 use App\Application\Services\DashboardWidgetConfigServiceInterface;
 use App\Domain\Profiles\PublicName;
 use App\Filament\Resources\UserResource;
+use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -85,7 +86,9 @@ class InactiveRolesWidget extends TableWidget
                     ->state(static fn (UserModel $record): string => PublicName::orAccountName($record->display_name, $record->name))
                     ->url(static fn (UserModel $record): ?string => UserResource::canEdit($record)
                         ? UserResource::getUrl('edit', ['record' => $record])
-                        : null),
+                        : null)
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::NAME]),
                 TextColumn::make('inactive_roles')
                     ->label(__('filament.users.inactiveWidget.roles'))
                     ->state(static function (UserModel $record) use ($grantable, $associationRole, $lacksTwoFactor): array {
@@ -112,7 +115,9 @@ class InactiveRolesWidget extends TableWidget
                         return $states;
                     })
                     ->badge()
-                    ->color('gray'),
+                    ->color('gray')
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::BADGES]),
             ])
             ->paginated(false);
     }

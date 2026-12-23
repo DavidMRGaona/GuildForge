@@ -24,6 +24,7 @@ use App\Filament\Resources\UserResource\RelationManagers\ImpersonationsAsImperso
 use App\Filament\Resources\UserResource\RelationManagers\ImpersonationsAsTargetRelationManager;
 use App\Filament\Resources\UserResource\RelationManagers\RoleAuditRelationManager;
 use App\Filament\Support\AnonymizationNotices;
+use App\Filament\Support\NarrowTable;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Filament\Support\UploadedProfilePictures;
 use App\Http\Rules\PublicNameIsFilled;
@@ -71,15 +72,6 @@ class UserResource extends BaseResource
 {
     /** The create form's choice to count the address as verified without its link */
     public const string MARK_EMAIL_VERIFIED_FIELD = 'mark_email_verified';
-
-    /**
-     * Names and emails without spaces would set the width of the table (core#1226): they break
-     * anywhere, but only past a width where an ordinary one stays whole.
-     */
-    private const string NARROW_NAME = '[overflow-wrap:anywhere] min-w-36';
-
-    /** From `sm`, where the table shows it: on a phone «Ver detalles» leaves it less room */
-    private const string NARROW_EMAIL = '[overflow-wrap:anywhere] sm:min-w-56';
 
     /** Values of the «Con roles inactivos» filter: any reason, not a member, two-factor off (core#772) */
     public const string INACTIVE_ANY = 'any';
@@ -279,28 +271,28 @@ class UserResource extends BaseResource
                     ->sortable()
                     ->wrap()
                     ->wrapHeader()
-                    ->extraAttributes(['class' => self::NARROW_NAME]),
+                    ->extraAttributes(['class' => NarrowTable::NAME]),
                 TextColumn::make('display_name')
                     ->label(__('filament.users.fields.publicName'))
                     ->searchable()
                     ->sortable()
                     ->wrap()
                     ->wrapHeader()
-                    ->extraAttributes(['class' => self::NARROW_NAME])
+                    ->extraAttributes(['class' => NarrowTable::NAME])
                     ->visibleFrom('2xl'),
                 TextColumn::make('email')
                     ->label(__('Correo electrónico'))
                     ->searchable()
                     ->sortable()
                     ->wrap()
-                    ->extraAttributes(['class' => self::NARROW_EMAIL])
+                    ->extraAttributes(['class' => NarrowTable::EMAIL])
                     ->visibleFrom('sm'),
                 TextColumn::make('roles.display_name')
                     ->label(__('filament.users.fields.roles'))
                     ->badge()
                     // One role per line where they do not fit side by side, and a long one on two lines
                     ->wrap()
-                    ->extraAttributes(['class' => '[&_.fi-badge]:whitespace-normal!'])
+                    ->extraAttributes(['class' => NarrowTable::BADGES])
                     ->separator(', ')
                     ->color(fn (string $state, UserModel $record, HasTable $livewire): string => match (true) {
                         array_key_exists($state, $inactiveRoles($record, $livewire)) => 'gray',

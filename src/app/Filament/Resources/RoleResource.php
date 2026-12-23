@@ -25,6 +25,7 @@ use App\Filament\Resources\RoleResource\PermissionSection;
 use App\Filament\Resources\RoleResource\PermissionTab;
 use App\Filament\Resources\RoleResource\RelationManagers\RoleAuditRelationManager;
 use App\Filament\Resources\RoleResource\RoleRequirementImpact;
+use App\Filament\Support\NarrowTable;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Authorization\Services\RoleChangeAnnouncer;
 use App\Infrastructure\Authorization\Services\RoleHolderLimitGuard;
@@ -222,12 +223,16 @@ class RoleResource extends BaseResource
                     ->label(__('filament.roles.fields.displayName'))
                     ->searchable()
                     ->sortable()
-                    ->wrap(),
+                    ->wrap()
+                    ->wrapHeader()
+                    ->extraAttributes(['class' => NarrowTable::NAME]),
                 TextColumn::make('name')
                     ->label(__('filament.roles.fields.name'))
                     ->searchable()
                     ->badge()
                     ->color('gray')
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::BADGES])
                     ->visibleFrom('md'),
                 TextColumn::make('permissions_count')
                     ->label(__('filament.roles.fields.permissionsCount'))
@@ -262,6 +267,9 @@ class RoleResource extends BaseResource
                     ->label(__('filament.roles.fields.createdAt'))
                     ->dateTime('d/m/Y H:i')
                     ->sortable()
+                    ->wrap()
+                    ->wrapHeader()
+                    ->visibleFrom('2xl')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('display_name')

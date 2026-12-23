@@ -19,6 +19,7 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Forms\ImageUploads;
+use App\Filament\Support\NarrowTable;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Images\AvatarPath;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -118,7 +119,8 @@ final class BotsPage extends Page implements HasTable
                     ->state(fn (UserModel $record): string => $this->describe($record)->name ?? '')
                     // The label its module gives, or the one stored when the module no longer offers it
                     ->description(fn (UserModel $record): string => $this->definition($record)->label ?? (string) $record->name)
-                    ->wrap(),
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::NAME]),
                 TextColumn::make('module')
                     ->label(__('filament.bots.fields.module'))
                     ->state(fn (UserModel $record): string => $this->modules()[$this->moduleOf($record)]['name'] ?? $this->moduleOf($record))
