@@ -6,6 +6,8 @@ namespace Tests\Feature\PersonalData\Sources;
 
 use App\Application\Mail\Services\MailSubjectLinkMuteInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataSourceExportDTO;
+use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Sources\MailSubjectMutesPersonalDataSource;
@@ -33,6 +35,20 @@ final class MailSubjectMutesPersonalDataSourceTest extends TestCase
 
         $this->assertNull($export->data['mutes'][0]['label']);
         $this->assertContains(__('personal_data.values.none'), $export->records[0]->fields);
+    }
+
+    /**
+     * One source that fails leaves the person without any of their data, not only without that part.
+     */
+    public function test_a_mute_without_title_does_not_cost_the_whole_copy(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->app->make(MailSubjectLinkMuteInterface::class)->mute($user, 'surveys.survey', 's-1', null);
+
+        $copy = $this->app->make(PersonalDataReaderInterface::class)->exportFor(PersonalDataSubject::forAccount($user->id));
+
+        $this->assertSame([], $copy->failedSources);
+        $this->assertContains('core.mail-subject-mutes', array_map(static fn (PersonalDataSourceExportDTO $source): string => $source->key, $copy->exports));
     }
 
     protected function personalDataSource(): PersonalDataSourceInterface
