@@ -10,6 +10,7 @@ use App\Application\Spreadsheets\Enums\SpreadsheetFormat;
 use App\Domain\Spreadsheets\Exceptions\SpreadsheetReadException;
 use App\Domain\Spreadsheets\SpreadsheetReadFailure;
 use App\Infrastructure\Spreadsheets\OpenSpoutSpreadsheetReader;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
 
@@ -204,6 +205,48 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
         $this->assertFailure(SpreadsheetReadFailure::TooManyColumns, $this->workbook([
             'xl/worksheets/sheet1.xml' => $this->sheetXml('<row r="1">'.str_repeat('<c/>', 16_385).'</row>'),
         ]));
+    }
+
+    #[DataProvider('spansNoSpreadsheetHas')]
+    public function test_a_row_that_announces_columns_no_spreadsheet_has_is_refused_before_reading(string $spans, SpreadsheetReadFailure $reason): void
+    {
+        $this->assertFailure($reason, $this->workbook(['xl/worksheets/sheet1.xml' => $this->sheetWithSpans($spans)]));
+    }
+
+    /**
+     * Kept small on purpose, or one of those openspout would refuse by itself: a failure here must not end
+     * the whole suite for lack of memory.
+     *
+     * @return iterable<string, array{string, SpreadsheetReadFailure}>
+     */
+    public static function spansNoSpreadsheetHas(): iterable
+    {
+        yield 'one column too many' => ['1:16385', SpreadsheetReadFailure::TooManyColumns];
+        yield 'a number no integer holds' => ['1:99999999999999999999', SpreadsheetReadFailure::TooManyColumns];
+        yield 'after a usual one' => ['1:3 5:16385', SpreadsheetReadFailure::TooManyColumns];
+        yield 'a negative one' => ['1:-5', SpreadsheetReadFailure::Unreadable];
+        yield 'a number written another way' => ['1:1e4', SpreadsheetReadFailure::Unreadable];
+        yield 'no range' => ['5', SpreadsheetReadFailure::Unreadable];
+        yield 'text' => ['a:b', SpreadsheetReadFailure::Unreadable];
+    }
+
+    #[DataProvider('spansOfARealSpreadsheet')]
+    public function test_the_columns_a_real_spreadsheet_announces_are_read(string $spans): void
+    {
+        $sheet = $this->reader->read($this->workbook(['xl/worksheets/sheet1.xml' => $this->sheetWithSpans($spans)]));
+
+        $this->assertSame(['Nombre' => 'Ana'], $sheet->rows[0]->values);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function spansOfARealSpreadsheet(): iterable
+    {
+        yield 'one range' => ['1:5'];
+        yield 'several' => ['1:3 5:8'];
+        yield 'up to the last column' => ['1:16384'];
+        yield 'empty' => [''];
     }
 
     public function test_it_stops_when_far_away_empty_cells_add_up_beyond_the_cell_budget(): void
@@ -511,6 +554,12 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
         $zip->close();
 
         return $contents;
+    }
+
+    private function sheetWithSpans(string $spans): string
+    {
+        return $this->sheetXml('<row r="1" spans="'.$spans.'"><c r="A1" t="inlineStr"><is><t>Nombre</t></is></c></row>'
+            .'<row r="2"><c r="A2" t="inlineStr"><is><t>Ana</t></is></c></row>');
     }
 
     private function sheetXml(string $rows): string

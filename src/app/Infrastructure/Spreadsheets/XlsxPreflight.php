@@ -19,7 +19,8 @@ use ZipArchive;
  * - the entries openspout parses (every sheet the workbook points to, whatever its name, those in
  *   xl/worksheets/ and the shared strings) are read with XMLReader as openspout reads them
  *   (elements matched by local name, whatever their namespace): no row may reach past the last
- *   spreadsheet column, by a cell reference or by its number of cells, no row number may pass the
+ *   spreadsheet column, by a cell reference, by its number of cells or by the columns the row says
+ *   it has (openspout 4 builds them all before reading any cell, core#1215), no row number may pass the
  *   last spreadsheet row, and no entry may hold more elements than the limits can need. Other
  *   entries only count for the inflated bytes.
  *
@@ -54,6 +55,9 @@ final class XlsxPreflight
     private const string RELATIONSHIPS_NAMESPACE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
     private const string CELL_REFERENCE = '/^([A-Za-z]{1,8})(\d{1,9})$/';
+
+    /** «1:5», or several of them separated by spaces */
+    private const string ROW_SPANS = '/^\s*\d+:\d+(?:\s+\d+:\d+)*\s*$/D';
 
     public function check(string $path, SpreadsheetLimitsDTO $limits): void
     {
@@ -234,6 +238,8 @@ final class XlsxPreflight
                     $this->assertRowNumber($number, $limits);
                 }
 
+                $this->assertSpans((string) $xml->getAttribute('spans'), $limits, $maxColumns);
+
                 return;
             }
 
@@ -269,6 +275,27 @@ final class XlsxPreflight
 
         if (strlen($number) > 7 || (int) $number > self::MAX_SHEET_ROWS) {
             throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
+        }
+    }
+
+    /**
+     * Every number of the attribute, not only the one openspout takes, and nothing written another way.
+     */
+    private function assertSpans(string $spans, SpreadsheetLimitsDTO $limits, int $maxColumns): void
+    {
+        if ($spans === '') {
+            return;
+        }
+
+        if (preg_match(self::ROW_SPANS, $spans) !== 1 || preg_match_all('/\d+/', $spans, $columns) === false) {
+            throw new SpreadsheetReadException(SpreadsheetReadFailure::Unreadable);
+        }
+
+        foreach ($columns[0] as $column) {
+            // One no integer holds becomes the largest there is
+            if ((int) $column > $maxColumns) {
+                throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyColumns, limit: $limits->maxColumns);
+            }
         }
     }
 
