@@ -78,7 +78,11 @@ return $status->mayGoOut();
 
 `Failed` covers a source that throws, does not build, is not a source, has an invalid type or shares it with another one, a hook that threw, an enabled and compatible module that is not loaded, and modules that cannot be read. None of them is taken for `Missing`, since a passing failure would lose the announcement.
 
-**An event without a `sourceType`** comes from a module released before this contract. Nobody can be asked, so it goes out unchecked, as it did before. The same goes for jobs queued by an earlier version of the sender.
+### Events without a type
+
+An event without a `sourceType` comes from a module released before this contract. Nobody can be asked, so it goes out unchecked, as it did before, and so does a job queued by an earlier version of the sender. This way nobody loses announcements, whichever module is updated first.
+
+**That is the only case that goes out unchecked, and it depends on the event alone.** Once an event carries a type, the answer is required: with nobody to give it (`Missing`), because the module was disabled after announcing or never registered its source, nothing is sent. Never take `Missing` for an old module, and never leave the type out of a new event to skip the check.
 
 ## Problems in the log
 
