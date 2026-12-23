@@ -75,6 +75,7 @@ final readonly class ProposalService implements ProposalServiceInterface
 
         return DB::transaction(function () use ($userId, $attributes, $tagIds, $categoryId, $data): string {
             $this->lockAccount($userId);
+            $this->assertEligible(ProposalType::Event, $userId);
             $this->assertDraftsBelowCap($userId);
 
             $event = new EventModel;
@@ -117,6 +118,7 @@ final readonly class ProposalService implements ProposalServiceInterface
 
         return DB::transaction(function () use ($userId, $attributes, $tagIds, $categoryId): string {
             $this->lockAccount($userId);
+            $this->assertEligible(ProposalType::Article, $userId);
             $this->assertDraftsBelowCap($userId);
 
             $article = new ArticleModel;
@@ -507,7 +509,9 @@ final readonly class ProposalService implements ProposalServiceInterface
     }
 
     /**
-     * Serializes the caps of one person: concurrent requests cannot both pass a count.
+     * Serializes the caps of one person: concurrent requests cannot both pass a count. An erasure
+     * holds the account too, so whether they may propose is asked again after this: checked only
+     * before, a draft would be left in an account already erased (core#1208).
      */
     private function lockAccount(string $userId): void
     {
