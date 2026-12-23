@@ -429,7 +429,8 @@ final class BotAdoptionTest extends TestCase
         try {
             $this->bots()->adopt(self::KEY, $id);
             $this->fail('The cache failure should reach the caller');
-        } catch (RuntimeException) {
+        } catch (RuntimeException $exception) {
+            $this->assertSame('cache down', $exception->getMessage());
         }
 
         $this->assertContains([AccountActivitySource::TYPE, $id], $this->publisher->calls);

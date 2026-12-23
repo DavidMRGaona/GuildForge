@@ -1592,6 +1592,10 @@ return [
                 'label' => 'Registro de cookies',
                 'description' => 'Lo que cada visitante eligió en el banner de cookies, para poder demostrarlo: fecha, navegador, un identificador y una huella cifrada de la IP. Se cuenta desde que caduca la elección, no desde que se da. Solo se aplica si el sitio usa el banner de cookies.',
             ],
+            'archived_contacts' => [
+                'label' => 'Personas de contacto de organizaciones archivadas',
+                'description' => 'El nombre, el cargo, el email, el teléfono y las notas de quien atendía a la asociación en otra organización (una tienda, un proveedor, una institución). Se borran, también del historial de la organización y de los demás textos que las nombran, este tiempo después de archivarla, de la última anotación o de la última persona añadida, lo que sea más reciente. La organización y sus acuerdos se conservan. Solo se aplica si el sitio lleva un registro de contactos.',
+            ],
         ],
         'fields' => [
             'enabled' => 'Activo',
@@ -1660,6 +1664,7 @@ return [
         'saved' => 'Plazos guardados',
         'not_accepted' => 'No se ha guardado nada: hay que aceptar las consecuencias en el diálogo.',
         'changed_meanwhile' => '":period" ha cambiado mientras tenías la página abierta y no se ha guardado nada. Revisa el valor actual y vuelve a guardar.',
+        'outdated' => 'La web se ha actualizado mientras tenías la página abierta y no se ha guardado nada. Revisa los plazos y vuelve a guardar.',
         'refused' => 'No se ha guardado nada: ":period" no admite ese valor.',
         'history' => [
             'heading' => 'Historial de cambios',

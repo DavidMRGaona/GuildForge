@@ -32,10 +32,16 @@ enum RetentionPeriodKey: string
     /** How long a cookie choice is kept once it expired, not since it was made (core#1141) */
     case CookieConsentLog = 'cookie_consent_log';
 
+    /**
+     * How long the contact people of an archived organization are kept, since it was archived, since the last
+     * note in its history or since the last of them was added, whichever is later (core#1194)
+     */
+    case ArchivedContacts = 'archived_contacts';
+
     public function unit(): RetentionUnit
     {
         return match ($this) {
-            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog => RetentionUnit::Years,
+            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts => RetentionUnit::Years,
             default => RetentionUnit::Days,
         };
     }
@@ -50,6 +56,7 @@ enum RetentionPeriodKey: string
             self::FormerMembers => 6,
             self::EmailLog => 90,
             self::CookieConsentLog => 3,
+            self::ArchivedContacts => 2,
         };
     }
 
@@ -57,7 +64,7 @@ enum RetentionPeriodKey: string
     {
         return match ($this) {
             self::GuestAnonymization => 30,
-            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog => 1,
+            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts => 1,
             self::InactivityNotice, self::DeletionGrace => 7,
             // The quota and the statistics count the current month
             self::EmailLog => 31,
@@ -72,7 +79,7 @@ enum RetentionPeriodKey: string
             self::InactivityNotice => 90,
             self::DeletionGrace => 30,
             self::FormerMembers => 15,
-            self::CookieConsentLog => 6,
+            self::CookieConsentLog, self::ArchivedContacts => 6,
         };
     }
 

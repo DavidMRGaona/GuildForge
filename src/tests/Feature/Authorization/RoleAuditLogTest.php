@@ -20,6 +20,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\DeleteAction;
 use Filament\Facades\Filament;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -29,7 +30,6 @@ use Livewire\LivewireManager;
 use Tests\Support\Authorization\FillsRolePermissionTabs;
 use Tests\Support\Filament\AdminPanel;
 use Tests\TestCase;
-use Throwable;
 
 /**
  * Every role assignment and removal, and every change to a role's definition, leaves an entry
@@ -285,8 +285,9 @@ final class RoleAuditLogTest extends TestCase
         try {
             $this->authorization->assignRole($target, 'game-master');
             $this->fail('A change that cannot be logged must not be applied.');
-        } catch (Throwable) {
+        } catch (QueryException $exception) {
             // The history table is gone
+            $this->assertStringContainsString('role_audit_log', $exception->getMessage());
         }
 
         $this->assertSame([], $target->roles()->pluck('roles.name')->all());
@@ -305,8 +306,9 @@ final class RoleAuditLogTest extends TestCase
                 ->set('data.max_holders', 3)
                 ->call('save');
             $this->fail('A role change that cannot be logged must not be saved.');
-        } catch (Throwable) {
+        } catch (QueryException $exception) {
             // The history table is gone
+            $this->assertStringContainsString('role_audit_log', $exception->getMessage());
         }
 
         $this->assertSame(['events.view_any'], $role->permissions()->pluck('permissions.key')->all());
