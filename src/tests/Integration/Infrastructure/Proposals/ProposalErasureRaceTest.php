@@ -136,6 +136,42 @@ final class ProposalErasureRaceTest extends TestCase
         $this->assertNull($this->statusOf($type, $old));
     }
 
+    #[DataProvider('types')]
+    public function test_the_purge_of_an_anonymized_account_keeps_a_proposal_approved_once_it_was_listed(ProposalType $type): void
+    {
+        $approved = $this->proposal($type, ProposalStatus::PendingReview);
+        $draft = $this->proposal($type, ProposalStatus::Draft);
+        DB::table('users')->where('id', $this->proposer->id)->update(['anonymized_at' => now()]);
+        $this->onceRead($type->value, fn () => DB::table($type->value)->where('id', $approved)->update(['proposal_status' => ProposalStatus::Approved->value]), 'select "id" from "'.$type->value.'"');
+
+        $this->assertSame(1, $this->app->make(ProposalServiceInterface::class)->purgeOfAnonymizedAccounts());
+
+        $this->assertSame(ProposalStatus::Approved, $this->statusOf($type, $approved));
+        $this->assertNull($this->statusOf($type, $draft));
+    }
+
+    public function test_the_purge_takes_the_account_before_the_proposal(): void
+    {
+        $id = $this->proposal(ProposalType::Event, ProposalStatus::Draft);
+        DB::table('users')->where('id', $this->proposer->id)->update(['anonymized_at' => now()]);
+        $purge = fn () => $this->app->make(ProposalServiceInterface::class)->purgeOfAnonymizedAccounts();
+        // Both are held: it stops at the first one it asks for
+        DB::beginTransaction();
+        DB::table('events')->where('id', $id)->lockForUpdate()->get();
+        DB::table('users')->where('id', $this->proposer->id)->lockForUpdate()->get();
+
+        try {
+            $this->onSecond($purge);
+            $this->fail('It did not wait');
+        } catch (QueryException $exception) {
+            $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
+            $this->assertStringContainsString('from "users"', $exception->getSql());
+        }
+
+        DB::rollBack();
+        $this->assertSame(1, $this->onSecond($purge));
+    }
+
     /**
      * The same order as the anonymization, the account first: an approval that held the proposal
      * while a module asks for the account would block it for good, and be blocked by it.
@@ -254,7 +290,7 @@ final class ProposalErasureRaceTest extends TestCase
      *
      * @param  Closure(): mixed  $meanwhile
      */
-    private function onceRead(string $table, Closure $meanwhile): void
+    private function onceRead(string $table, Closure $meanwhile, string $startingWith = 'select'): void
     {
         /** @var ArrayObject<int, true> $done */
         $done = new ArrayObject;
@@ -262,8 +298,8 @@ final class ProposalErasureRaceTest extends TestCase
             $this->assertCount(1, $done, 'The table was never read');
         });
         $table = '"'.$table.'"';
-        Event::listen(QueryExecuted::class, function (QueryExecuted $query) use ($done, $table, $meanwhile): void {
-            if ($done->count() > 0 || $query->connectionName !== $this->first || ! str_starts_with($query->sql, 'select') || ! str_contains($query->sql, 'from '.$table)) {
+        Event::listen(QueryExecuted::class, function (QueryExecuted $query) use ($done, $table, $meanwhile, $startingWith): void {
+            if ($done->count() > 0 || $query->connectionName !== $this->first || ! str_starts_with($query->sql, $startingWith) || ! str_contains($query->sql, 'from '.$table)) {
                 return;
             }
 

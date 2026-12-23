@@ -285,6 +285,31 @@ final readonly class ProposalService implements ProposalServiceInterface
         return $deleted;
     }
 
+    public function purgeOfAnonymizedAccounts(): int
+    {
+        $anonymized = static fn (): Builder => UserModel::query()->withTrashed()->whereNotNull('anonymized_at');
+        $accounts = [];
+
+        foreach (ProposalType::cases() as $type) {
+            foreach ($this->query($type)->unapprovedProposals()->whereIn('proposed_by', $anonymized()->select('id'))->distinct()->pluck('proposed_by') as $userId) {
+                $accounts[(string) $userId] = true;
+            }
+        }
+
+        $deleted = 0;
+
+        foreach (array_keys($accounts) as $userId) {
+            // The account before its proposals, as the anonymization takes them
+            $deleted += DB::transaction(function () use ($userId, $anonymized): int {
+                AccountRowLock::hold($userId);
+
+                return $anonymized()->whereKey($userId)->exists() ? $this->deleteUnpublishedOf($userId) : 0;
+            });
+        }
+
+        return $deleted;
+    }
+
     /**
      * Deletes one proposal, read again with its row held, only while it is still what it was when
      * it was listed: a review may have been committed in between, and what was approved is the
