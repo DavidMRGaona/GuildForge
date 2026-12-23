@@ -97,7 +97,8 @@ Schedule::command('auth:clear-resets')
     ->daily()
     ->withoutOverlapping();
 
-// Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them
+// Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them,
+// and unapproved ones left in anonymized accounts go at once (core#1221)
 Schedule::command('proposals:purge-rejected')
     ->daily()
     ->withoutOverlapping();
