@@ -15,6 +15,12 @@ final class PublicName
     /** Length of the `display_name` column */
     public const int MAX_LENGTH = 255;
 
+    /**
+     * Every character of BLANKS, for a query that has to agree with isMissing(): `trim(display_name, ?)` takes
+     * them in PostgreSQL and SQLite alike, while SQL's plain trim() only takes ordinary spaces.
+     */
+    public const string BLANK_CHARACTERS = "\t\n\v\f\r \u{0085}\u{00A0}\u{1680}\u{180E}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}";
+
     /** Spaces of any kind (no-break and wide ones included), tabs and line breaks */
     private const string BLANKS = '[\s\p{Z}]';
 
