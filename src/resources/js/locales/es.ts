@@ -1283,6 +1283,10 @@ export default {
                     since: 'Desde el {date}',
                     unmute: 'Volver a recibir',
                     unmuteLabel: 'Volver a recibir avisos de "{subject}"',
+                    untitled: 'Algo sin nombre',
+                    sinceTime: 'Desde el {date} a las {time}',
+                    unmuteUntitledLabel:
+                        'Volver a recibir los avisos de "{subject}" silenciados el {date} a las {time}',
                     error: 'No se ha podido deshacer. Inténtalo de nuevo.',
                 },
             },

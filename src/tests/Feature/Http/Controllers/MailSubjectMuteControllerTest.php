@@ -77,7 +77,8 @@ final class MailSubjectMuteControllerTest extends TestCase
         $this->assertSame([], $this->mutedIds($other));
         $muted = $this->service()->mutedFor($user)[0];
         $this->assertSame('example.campaign', $muted->type);
-        $this->assertSame('La tumba', $muted->label);
+        // Nobody names an «example.campaign»: the text of the link is not kept (core#1206)
+        $this->assertNull($muted->label);
         $this->assertSame('example-subjects.campaign', $muted->typeLabel);
         $this->assertGuest();
     }

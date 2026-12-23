@@ -30,12 +30,17 @@ final class EloquentMailSubjectMuteRepository implements MailSubjectMuteReposito
         return $this->subject($userId, $type, $id)->exists();
     }
 
-    public function mute(UserId $userId, string $type, string $id, string $label, ?string $typeLabel): void
+    public function mute(UserId $userId, string $type, string $id, ?string $label, ?string $typeLabel): void
     {
         UserMailSubjectMuteModel::query()->updateOrCreate(
             ['user_id' => $userId->value(), 'subject_type' => $type, 'subject_id' => $id],
             ['label' => $label, 'type_label' => $typeLabel],
         );
+    }
+
+    public function rename(UserId $userId, string $type, string $id, string $label): void
+    {
+        $this->subject($userId, $type, $id)->update(['label' => $label]);
     }
 
     public function unmute(UserId $userId, string $type, string $id): ?MutedMailSubject
