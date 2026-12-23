@@ -172,8 +172,9 @@ return [
         'proposals' => [
             'label' => 'Propuestas',
             'record' => 'Propuesta',
+            'request_record' => 'Petición de una propuesta',
             'categories' => [
-                'proposals' => 'Eventos y artículos que has propuesto y tus notas para la revisión',
+                'proposals' => 'Eventos y artículos que has propuesto, tus notas para la revisión y lo que escribiste al pedir algo con ellos',
                 'proposals_purpose' => 'Revisar y publicar lo que propones',
             ],
             'fields' => [
@@ -183,6 +184,10 @@ return [
                 'note' => 'Tu nota',
                 'submitted_at' => 'Enviada el',
                 'reviewed_at' => 'Revisada el',
+                'request' => 'Petición',
+                'request_unknown' => 'Petición de una parte de la web que no está activa',
+                'request_text' => 'Texto',
+                'request_approved' => ':field (al aprobar)',
             ],
             'statuses' => [
                 'draft' => 'Devuelta',

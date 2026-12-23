@@ -646,6 +646,9 @@
     .border-primary {
         border-color: var(--color-primary);
     }
+    .ring-primary {
+        --tw-ring-color: var(--color-primary);
+    }
 
     /* Status text utilities */
     .text-success {
@@ -699,9 +702,37 @@
         .group:hover .group-hover\:text-primary {
             color: var(--color-primary-link, var(--color-primary));
         }
+        .hover\:border-primary:hover {
+            border-color: var(--color-primary);
+        }
     }
     .focus\:text-primary:focus {
         color: var(--color-primary-link, var(--color-primary));
+    }
+    /* Module sheets cannot generate these either, and a focus ring or outline without its colour takes
+       the text's, black or white. Every module page loads this sheet, so they reach modules as they are
+       (core#1185) */
+    .focus\:ring-primary:focus,
+    .focus-visible\:ring-primary:focus-visible {
+        --tw-ring-color: var(--color-primary);
+    }
+    .focus\:border-primary:focus,
+    .focus-visible\:border-primary:focus-visible {
+        border-color: var(--color-primary);
+    }
+    .focus\:outline-primary:focus,
+    .focus-visible\:outline-primary:focus-visible {
+        outline-color: var(--color-primary);
+    }
+    /* After every primary one, the generated `-500` included: a field with an error that has the focus
+       carries both, equally specific, and the error is what must show */
+    .focus\:ring-error:focus,
+    .focus-visible\:ring-error:focus-visible {
+        --tw-ring-color: var(--color-error);
+    }
+    .focus\:border-error:focus,
+    .focus-visible\:border-error:focus-visible {
+        border-color: var(--color-error);
     }
 }
 
