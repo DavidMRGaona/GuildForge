@@ -24,18 +24,21 @@ use App\Notifications\Messaging\MessageReportedNotification;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Throwable;
 
 /**
  * The titles muted things have now, as the person may read them (core#1206, core#1228): read when
  * they are shown, since a stored one may name somebody whose data was erased since. The core names
- * its own things, each with the rule of the page it belongs to; a module's come from its activity
- * source of the same type, which decides for the person too. Nothing here knows a module by name:
- * a type nobody registers has only the title stored when it was muted.
+ * its own things, each with the rule of the page it belongs to; a module's come from its source of
+ * titles (core#1229) or, without one for the type, from its activity source of the same type, and
+ * both decide for the person too. What a source of titles leaves out is not asked for elsewhere.
+ * Nothing here knows a module by name: a type nobody registers has only the title stored when it
+ * was muted.
  */
 final readonly class CurrentMailSubjectTitles
 {
-    /** The core's own types; a module's are asked to the activity sources */
+    /** The core's own types; a module's are asked to its sources */
     private const array CORE_TYPES = [
         EventMailSubject::TYPE,
         ResolveProposalReviewNotices::SUBJECT_TYPE,
@@ -49,6 +52,7 @@ final readonly class CurrentMailSubjectTitles
         private AuthorizationServiceInterface $authorization,
         private ConversationReaders $conversationReaders,
         private ConversationMailSubject $conversationSubjects,
+        private ModuleMailSubjectTitles $modules,
         private ActivityReaderInterface $activity,
         private ActivitySourceRegistryInterface $activitySources,
         Container $container,
@@ -63,6 +67,7 @@ final readonly class CurrentMailSubjectTitles
     public function reads(string $type): bool
     {
         return in_array($type, self::CORE_TYPES, true)
+            || $this->modules->answersFor($type)
             || $this->activitySources->find($type) instanceof ActivitySourceRegistrationDTO
             || $this->activitySources->isUnavailable($type);
     }
@@ -106,7 +111,9 @@ final readonly class CurrentMailSubjectTitles
                 ResolveProposalReviewNotices::SUBJECT_TYPE => $this->proposals($user, $ids),
                 ConversationMailSubject::TYPE => $this->conversations($user, $ids),
                 MessageReportedNotification::SUBJECT_TYPE => array_fill_keys($ids, (string) __('messaging.reports.subject_label')),
-                default => $this->described($user, $type, $ids),
+                default => $this->modules->answersFor($type)
+                    ? $this->modules->read($type, $ids, $user)
+                    : $this->described($user, $type, $ids),
             };
         } catch (Throwable $exception) {
             // The class alone: the message may carry a title or somebody's data
@@ -118,11 +125,22 @@ final readonly class CurrentMailSubjectTitles
             return [];
         }
 
-        // On one line and cut, as any other title of a subject
-        return array_map(
-            static fn (string $title): string => (new MailSubjectDTO($type, 'title', $title))->label,
-            array_filter($titles, static fn (string $title): bool => trim($title) !== ''),
+        return array_filter(
+            array_map(fn (string $title): ?string => $this->label($type, $title), $titles),
+            static fn (?string $label): bool => $label !== null,
         );
+    }
+
+    /**
+     * On one line and cut, as any other title of a subject; null when nothing of it can be shown.
+     */
+    private function label(string $type, string $title): ?string
+    {
+        try {
+            return (new MailSubjectDTO($type, 'title', $title))->label;
+        } catch (InvalidArgumentException) {
+            return null;
+        }
     }
 
     /**

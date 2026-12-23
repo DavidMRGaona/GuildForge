@@ -19,6 +19,7 @@ use App\Application\EventParticipants\Contracts\EventParticipantSourceInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
 use App\Application\Linking\Contracts\LinkableRecordSourceInterface;
 use App\Application\Mail\Content\Contracts\EditableMailInterface;
+use App\Application\Mail\Contracts\MailSubjectTitleSourceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
 use App\Application\Messaging\Contracts\ConversationContextInterface;
@@ -339,6 +340,19 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<AnnouncedContentSourceInterface>>
      */
     public function registerAnnouncedContentSources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the sources that say what the things this module tells people about are called now
+     * (core#1229), for the list of what each person muted: one per type of its mail subjects
+     * (MailSubjectDTO). Without one, the core shows the title of the activity source of the same type
+     * or the one stored when the thing was muted. See docs/modules/mail-categories.md.
+     *
+     * @return array<class-string<MailSubjectTitleSourceInterface>>
+     */
+    public function registerMailSubjectTitleSources(): array
     {
         return [];
     }

@@ -23,6 +23,7 @@ use App\Application\Knowledge\Services\KnowledgeCapabilityRegistryInterface;
 use App\Application\Linking\Services\LinkableRecordSourceRegistryInterface;
 use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
+use App\Application\Mail\Services\MailSubjectTitleSourceRegistryInterface;
 use App\Application\Media\Services\MediaSourceRegistryInterface;
 use App\Application\Messaging\Services\ConversationContextRegistryInterface;
 use App\Application\Messaging\Services\ConversationPartyRegistryInterface;
@@ -127,6 +128,8 @@ final class ModuleLoader
         $this->registerProviderEventParticipantSources($provider, $module->name()->value);
         // The same for what it announced (core#1169): an announcement waits for a broken module
         $this->registerProviderAnnouncedContentSources($provider, $module->name()->value);
+        // The same for what the things it tells about are called (core#1229): never an old title instead
+        $this->registerProviderMailSubjectTitleSources($provider, $module->name()->value);
         // The same for what it keeps about people (core#1055): never forgotten because it broke later
         $undeclared = $this->registerProviderPersonalDataSources($provider, $module->name()->value);
 
@@ -414,6 +417,25 @@ final class ModuleLoader
             $registry->registerMany($provider->registerAnnouncedContentSources(), $moduleName);
         } catch (Throwable) {
             // Warned by the reader, once a day; the module goes on without its sources
+            $registry->markUnreadable($moduleName);
+        }
+    }
+
+    /**
+     * Register the sources of titles of muted things from a module provider (core#1229).
+     */
+    private function registerProviderMailSubjectTitleSources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        if (! $this->app->bound(MailSubjectTitleSourceRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(MailSubjectTitleSourceRegistryInterface::class);
+
+        try {
+            $registry->registerMany($provider->registerMailSubjectTitleSources(), $moduleName);
+        } catch (Throwable) {
+            // Warned when a title is asked for, once a day; the module goes on without its sources
             $registry->markUnreadable($moduleName);
         }
     }
