@@ -112,6 +112,19 @@ describe('AccountDeletionDialog', () => {
         );
     });
 
+    it('says the copy of the data goes too, with the names the account page gives', async () => {
+        fetchMock.mockResolvedValueOnce(answer(PREVIEW));
+
+        const wrapper = await openDialog();
+
+        const copy = wrapper.get('[data-testid="account-deletion-copy"]').text();
+        expect(copy).toContain(`"${es.auth.profile.dataExport.request}"`);
+        expect(copy).toContain('se borra la que tengas y no podrás pedir otra');
+        expect(en.auth.profile.deletion.dialog.copy).toContain(
+            `"${en.auth.profile.dataExport.request}"`
+        );
+    });
+
     it('leaves out what does not apply', async () => {
         fetchMock.mockResolvedValueOnce(
             answer({

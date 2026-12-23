@@ -1200,6 +1200,7 @@ export default {
                         'What you published for everybody, such as articles, may stay on the site without your name.',
                     activities:
                         'Deleting your account may cancel your sign-ups for upcoming activities. If you change your mind and keep the account, you will have to sign up again.',
+                    copy: 'If you want a copy of your data, ask for it and download it first with "Download my data", in the "Account" tab. Deleting your account deletes the copy you have, and you cannot ask for another one unless you keep the account.',
                     retained: 'We keep this for a while',
                     date: 'Approximate date: {date}.',
                     withoutEnd: 'No end date.',

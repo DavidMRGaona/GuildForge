@@ -6,7 +6,7 @@ category: account
 audience: site
 order: 24
 keywords: [descargar mis datos, copia de mis datos, mis datos, datos personales, exportar, exportar mis datos, privacidad, protección de datos, rgpd, gdpr, derecho de acceso, portabilidad, zip, json]
-related: [core.account.complete-profile, core.site.two-factor]
+related: [core.account.complete-profile, core.site.two-factor, core.site.delete-account]
 ---
 Puedes descargar una copia de tus datos personales en {{site_name}}: tu cuenta, tu perfil, los mensajes que has escrito y los datos tuyos de otras partes de la web. No tienes que pedírselo a nadie.
 
@@ -31,7 +31,7 @@ Puedes pedir una copia cada 24 horas. La tarjeta te dice a partir de cuándo pue
 
 Pulsa el botón del correo o **Descargar la copia (ZIP)** en la tarjeta **Tus datos**. El enlace solo funciona si has iniciado sesión en la cuenta que la pidió: a cualquier otra persona no le sirve de nada.
 
-Puedes descargarla durante **7 días**. Después se borra del servidor y tendrás que pedir otra. Cuando una copia nueva está lista, la anterior se borra. También se borran si cambias la contraseña, pero esa petición sigue contando para las 24 horas.
+Puedes descargarla durante **7 días**. Después se borra del servidor y tendrás que pedir otra. Cuando una copia nueva está lista, la anterior se borra. También se borran si cambias la contraseña, pero esa petición sigue contando para las 24 horas. Y si te das de baja: descarga la copia antes, porque después no podrás pedir otra salvo que canceles la baja.
 
 ## Qué trae el archivo
 

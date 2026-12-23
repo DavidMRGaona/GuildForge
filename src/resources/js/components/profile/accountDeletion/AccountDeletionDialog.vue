@@ -298,6 +298,10 @@ const inputClasses =
                         {{ t('auth.profile.deletion.dialog.activities') }}
                     </p>
 
+                    <p class="text-sm text-base-secondary" data-testid="account-deletion-copy">
+                        {{ t('auth.profile.deletion.dialog.copy') }}
+                    </p>
+
                     <section
                         v-if="preview.retained.length > 0"
                         class="rounded-md border border-default p-3 text-sm"

@@ -1201,6 +1201,7 @@ export default {
                         'Lo que hayas publicado para todo el mundo, como los artículos, puede seguir en la web sin tu nombre.',
                     activities:
                         'Al darte de baja pueden cancelarse tus inscripciones a actividades próximas. Si luego cambias de idea y cancelas la baja, tendrás que volver a apuntarte.',
+                    copy: 'Si quieres una copia de tus datos, pídela y descárgala antes con "Descargar mis datos", en la pestaña "Cuenta". Al darte de baja se borra la que tengas y no podrás pedir otra, salvo que canceles la baja.',
                     retained: 'Esto lo conservamos un tiempo',
                     date: 'Fecha orientativa: {date}.',
                     withoutEnd: 'Sin fecha de fin.',

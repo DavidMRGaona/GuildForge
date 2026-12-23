@@ -6,7 +6,7 @@ category: account
 audience: site
 order: 60
 keywords: [baja, darme de baja, darse de baja, borrar cuenta, eliminar cuenta, cerrar cuenta, borrar mis datos, derecho de supresión, derecho al olvido, rgpd, cancelar la baja, recuperar cuenta, plazo de gracia, cuenta desactivada]
-related: [core.account.change-email, core.account.mail-preferences, core.site.two-factor]
+related: [core.site.download-my-data, core.account.change-email, core.account.mail-preferences, core.site.two-factor]
 ---
 Puedes borrar tu cuenta cuando quieras, sin pedírselo a nadie. Primero se desactiva y, pasado un plazo para que puedas arrepentirte, se borran tus datos.
 
@@ -14,6 +14,9 @@ Si lo que quieres es recibir menos correos, no hace falta que te des de baja: el
 
 > [!IMPORTANT]
 > Esto cierra tu cuenta en la web. No es la baja de la asociación: si eres {{association_role}} y quieres dejar de serlo, escribe a la asociación.
+
+> [!IMPORTANT]
+> Si quieres una copia de tus datos, pídela y descárgala antes con **Descargar mis datos**, en la pestaña **Cuenta**. Al darte de baja se borra la copia que tengas, también la que se esté preparando, y no podrás pedir otra salvo que canceles la baja.
 
 ## Darte de baja
 
@@ -40,6 +43,7 @@ El correo de confirmación tiene un enlace, **Cancelar la baja**, que sirve hast
 Recuperas la cuenta, pero no todo vuelve:
 
 - **Actividades próximas**: al darte de baja pueden haberse cancelado tus inscripciones, para que otra persona use la plaza. Revísalas y vuelve a apuntarte a las que quieras.
+- **Copia de tus datos**: si tenías una, se borró. Puedes pedir otra en ese momento.
 - **Avisos en el navegador**: actívalos otra vez en cada dispositivo.
 - **Roles con un número máximo de personas**: si alguien ha ocupado tu puesto mientras tanto, la cuenta vuelve sin ese rol.
 
