@@ -78,11 +78,16 @@ enum RetentionPeriodKey: string
 
     /**
      * Only these may be switched off, at the risk of whoever does it: the data is then kept
-     * without a limit. The others protect the person (a notice, a grace period) or follow the law.
+     * without a limit. An association may want to keep the name of everybody who was in its members'
+     * register (core#1236). The others protect the person (a notice, a grace period) or are logs nobody
+     * needs for ever.
      */
     public function canBeDisabled(): bool
     {
-        return $this === self::GuestAnonymization || $this === self::AccountInactivity;
+        return match ($this) {
+            self::GuestAnonymization, self::AccountInactivity, self::FormerMembers => true,
+            default => false,
+        };
     }
 
     /**

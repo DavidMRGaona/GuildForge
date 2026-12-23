@@ -25,7 +25,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'inactivity' => [RetentionPeriodKey::AccountInactivity, RetentionUnit::Years, 2, 1, 10, true],
             'inactivity notice' => [RetentionPeriodKey::InactivityNotice, RetentionUnit::Days, 30, 7, 90, false],
             'deletion grace' => [RetentionPeriodKey::DeletionGrace, RetentionUnit::Days, 14, 7, 30, false],
-            'former members' => [RetentionPeriodKey::FormerMembers, RetentionUnit::Years, 6, 1, 15, false],
+            'former members' => [RetentionPeriodKey::FormerMembers, RetentionUnit::Years, 6, 1, 15, true],
             'log of mails sent' => [RetentionPeriodKey::EmailLog, RetentionUnit::Days, 90, 31, 730, false],
             'log of cookie choices' => [RetentionPeriodKey::CookieConsentLog, RetentionUnit::Years, 3, 1, 6, false],
         ];

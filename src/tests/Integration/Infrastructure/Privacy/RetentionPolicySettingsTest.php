@@ -21,7 +21,7 @@ use Tests\TestCase;
 
 /**
  * Changing the retention periods from «Privacidad» (core#1056): bounds checked on the server, only
- * two periods may be switched off and only once whoever does it accepts it, and every change is
+ * three periods may be switched off and only once whoever does it accepts it, and every change is
  * kept with who made it.
  */
 final class RetentionPolicySettingsTest extends TestCase
@@ -93,9 +93,9 @@ final class RetentionPolicySettingsTest extends TestCase
         $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
     }
 
-    public function test_only_guests_and_inactivity_may_be_switched_off(): void
+    public function test_the_periods_that_protect_the_person_may_not_be_switched_off(): void
     {
-        foreach ([RetentionPeriodKey::InactivityNotice, RetentionPeriodKey::DeletionGrace, RetentionPeriodKey::FormerMembers] as $key) {
+        foreach ([RetentionPeriodKey::InactivityNotice, RetentionPeriodKey::DeletionGrace, RetentionPeriodKey::EmailLog, RetentionPeriodKey::CookieConsentLog] as $key) {
             try {
                 $this->save([$key->value => new RetentionSetting($key->defaultAmount(), false)], $this->actorId, true);
                 $this->fail("{$key->value} was switched off");
@@ -124,6 +124,28 @@ final class RetentionPolicySettingsTest extends TestCase
         $entry = PrivacyRetentionChangeModel::query()->sole();
         $this->assertSame(90, $entry->previous_amount);
         $this->assertNull($entry->new_amount);
+    }
+
+    /** core#1236 */
+    public function test_former_members_can_be_switched_off_and_back_on_only_accepting_it(): void
+    {
+        $off = ['former_members' => new RetentionSetting(6, false)];
+        $this->assertNotAccepted(RetentionPeriodKey::FormerMembers, $off);
+        $this->assertSame(6, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::FormerMembers)?->amount);
+
+        $this->assertSame([RetentionPeriodKey::FormerMembers], $this->save($off, $this->actorId, true));
+        $this->assertNull(app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::FormerMembers));
+
+        // Back on, even with the longest one: whoever left before it loses their record that night
+        $this->assertNotAccepted(RetentionPeriodKey::FormerMembers, ['former_members' => new RetentionSetting(15, true)]);
+        $this->assertNull(app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::FormerMembers));
+
+        $this->save(['former_members' => new RetentionSetting(15, true)], $this->actorId, true);
+        $this->assertSame(15, app(RetentionPolicyInterface::class)->formerMembers()->amount);
+        $this->assertSame(
+            [[6, null, $this->actorId], [null, 15, $this->actorId]],
+            PrivacyRetentionChangeModel::query()->orderBy('id')->get()->map(static fn (PrivacyRetentionChangeModel $entry): array => [$entry->previous_amount, $entry->new_amount, $entry->actor_id])->all(),
+        );
     }
 
     public function test_shortening_a_period_that_erases_needs_it_accepted(): void

@@ -55,7 +55,8 @@ final readonly class RetentionPolicy implements RetentionPolicyInterface
 
     public function formerMembers(): RetentionPeriod
     {
-        return $this->required(RetentionPeriodKey::FormerMembers);
+        // Off on purpose: no failure, so nothing is warned
+        return $this->period(RetentionPeriodKey::FormerMembers) ?? throw RetentionPolicyUnavailableException::switchedOff();
     }
 
     private function required(RetentionPeriodKey $key): RetentionPeriod

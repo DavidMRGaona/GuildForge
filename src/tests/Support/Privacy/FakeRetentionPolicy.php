@@ -97,7 +97,8 @@ final class FakeRetentionPolicy implements RetentionPolicyInterface
 
     public function formerMembers(): RetentionPeriod
     {
-        return $this->required(RetentionPeriodKey::FormerMembers);
+        // As on a site: only period() can say that it is off
+        return $this->period(RetentionPeriodKey::FormerMembers) ?? throw RetentionPolicyUnavailableException::switchedOff();
     }
 
     private function required(RetentionPeriodKey $key): RetentionPeriod
