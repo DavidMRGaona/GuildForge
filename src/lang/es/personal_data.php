@@ -89,6 +89,7 @@ return [
                 'created_at' => 'Alta',
                 'last_active_at' => 'Usada por última vez el',
                 'inactivity_notice_sent_at' => 'Aviso por falta de uso enviado el',
+                'inactivity_notice_undelivered_at' => 'El aviso por falta de uso no llegó, visto el',
                 'deactivated_at' => 'Desactivada el',
                 'deletion_due_at' => 'Fin del plazo de la baja',
                 'roles' => 'Roles',

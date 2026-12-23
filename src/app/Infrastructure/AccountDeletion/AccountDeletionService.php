@@ -320,7 +320,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
             // Queued, but what the mail settings stop is dropped later without an error
             if (! ($deletion->reason === AccountDeletionReason::Inactivity ? $this->mailAtOnce($user, $notification) : $this->mailLater($user, $notification))) {
                 $mailed = false;
-                Log::warning('The mail settings stop the mail of an account deletion; the administration can still restore the account.', [
+                Log::warning('The mail of an account deletion was stopped, by the mail settings or before leaving; the administration can still restore the account.', [
                     'user_id' => $deletion->userId,
                 ]);
             }
@@ -350,8 +350,8 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
 
     /**
      * The daily run deactivates many accounts in a row (core#1060): queued, their mails would not count yet
-     * towards the sending limit, and the ones past it would be dropped with nobody knowing. One that cannot
-     * be sent now is queued all the same, to be tried again.
+     * towards the sending limit, and the ones past it would be dropped with nobody knowing. One that does not
+     * leave now, with an error or without it, is queued all the same, to be tried again.
      */
     private function mailAtOnce(UserModel $user, AccountDeletionRequestedNotification $notification): bool
     {
@@ -361,15 +361,19 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
             return false;
         }
 
+        $sent = false;
+
         try {
-            $user->notifyNow($notification);
-
-            return true;
-        } catch (Throwable $exception) {
-            $user->notify($notification);
-
-            throw $exception;
+            $user->notifyNow($notification->telling(static function () use (&$sent): void {
+                $sent = true;
+            }));
+        } finally {
+            if (! $sent) {
+                $user->notify($notification);
+            }
         }
+
+        return $sent;
     }
 
     private function tellOfModulesLeftOut(AccountDeletionDTO $deletion, ModulesLeftOutDTO $modules): void

@@ -25,6 +25,12 @@ final readonly class InactivityPeriods
         return $this->inactivity->after($lastUse) <= $this->notice->after($now);
     }
 
+    /** Whether nobody has used it for the whole period, warned or not */
+    public function isOver(DateTimeImmutable $lastUse, DateTimeImmutable $now): bool
+    {
+        return $now >= $this->inactivity->after($lastUse);
+    }
+
     /**
      * The last use of whoever is to be warned now, that moment or any before: for a query. It may leave
      * somebody for the next day around the 29th of February, never the other way round.
@@ -58,7 +64,7 @@ final readonly class InactivityPeriods
     public function dayHasCome(DateTimeImmutable $lastUse, InactivityNotice $notice, DateTimeImmutable $now): bool
     {
         return $now >= $notice->leavesAt
-            && $now >= $this->inactivity->after($lastUse)
+            && $this->isOver($lastUse, $now)
             && $now >= $this->notice->after($notice->sentAt);
     }
 

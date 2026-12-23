@@ -336,7 +336,7 @@ For a module this is nothing new: `UserDeactivated`, then either `UserRestored` 
 
 An account not used since this was deployed has no value, and no migration makes one up: it counts from the settings row `account_use_counted_since`, written by the first daily run, or from its creation if later. A row that is there is never written again. While it is missing (the run that writes it), unreadable, malformed or still to come, nobody is warned nor deactivated.
 
-**Who is left alone** (`InactiveAccountRule::isKept()`): current members of the association (by their role or, without it, by the members register a module keeps: `AssociationMemberHistoryInterface::membersOn()`, where unknown counts as a member), accounts with any stored role but `member` (paused ones too), bots, and deactivated or anonymized accounts. If anything cannot be read, that account is not touched.
+**Who is left alone** (`InactiveAccountRule::isKept()`): current members of the association (by their role or, without it, by the members register a module keeps: `AssociationMemberHistoryInterface::membersOn()`, where unknown counts as a member: see [below](#who-is-a-member)), accounts with any stored role but `member` (paused ones too), bots, and deactivated or anonymized accounts. If anything cannot be read, that account is not touched.
 
 **When it goes** (`InactivityPeriods`). Both must hold, and `AccountDeletionInterface::request()` checks them again with the account locked, refusing with `not_inactive` otherwise, so no caller gets around them:
 
@@ -355,7 +355,16 @@ An account not used since this was deployed has no value, and no migration makes
 | The period cannot be read, or no mail would leave now | Nothing is done, nothing is forgotten |
 | More than 100 mails in one run, deactivations first and then warnings, failed tries included | The rest wait for the next one, and the deactivation of whoever was not warned with them. All the accounts from before the deployment reach the end of the period on the same day, and would use up the site's mail quota |
 
-**The mail with the link to come back** is sent at once for this reason, not queued, so that each one counts towards the sending limit before the next account is deactivated. If it fails it is queued, and the administration is told that it may not arrive.
+### Who is a member
+
+An account of somebody who holds the association member role is always left alone. Without the role, it depends on the members register, and two cases must be known:
+
+- **A register that only counts today's members** (`AssociationMemberCountProviderInterface` without `AssociationMemberHistoryProviderInterface`) answers «unknown» for everybody. Nobody is warned nor deactivated while that module is enabled. Each run that leaves accounts past their period alone for this logs one warning with how many they are (`membershipUnknown` in the sweep), and none when there are none.
+- **When the module with the register is switched off or uninstalled**, only the role is left to tell. A member without the role is then no member for the site, and may be warned and, after the whole notice, deactivated. Give members the role, or switch the inactivity period off, before turning that module off for long.
+
+### Mails and notices
+
+**The mail with the link to come back** is sent at once for this reason, not queued, so that each one counts towards the sending limit before the next account is deactivated. If it does not leave, with an error or without one, it is queued, and the administration is told that it may not arrive.
 
 **The administration** gets one notice for the whole run (`InactiveAccountsNotification`, category `core.account-deletions`), never one per account: how many were deactivated and when their data goes, the modules that would not follow, how many failed and which sources stopped them, how many warnings bounced and how many may not get the link to come back. Never whose they are. Logs carry account ids and numbers only.
 

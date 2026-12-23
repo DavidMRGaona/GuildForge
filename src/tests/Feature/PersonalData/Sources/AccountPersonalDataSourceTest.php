@@ -55,8 +55,15 @@ final class AccountPersonalDataSourceTest extends TestCase
         DB::table('users')->where('id', $subject->userId())->update(['last_active_at' => '2026-01-15 10:00:00']);
         $this->warnForLackOfUse((string) $subject->userId());
 
+        $arrived = $this->personalDataSource()->exportFor($subject);
+        $this->assertNull($arrived->data['inactivity_notice_undelivered_at']);
+        $this->assertArrayNotHasKey(__('personal_data.sources.account.fields.inactivity_notice_undelivered_at'), $arrived->records[0]->fields);
+        DB::table('account_inactivity_notices')->update(['undelivered_at' => '2027-12-17 10:00:00']);
+
         $export = $this->personalDataSource()->exportFor($subject);
 
+        $this->assertStringStartsWith('2027-12-17', (string) $export->data['inactivity_notice_undelivered_at']);
+        $this->assertStringStartsWith('17/12/2027', $export->records[0]->fields[__('personal_data.sources.account.fields.inactivity_notice_undelivered_at')]);
         $this->assertStringStartsWith('2026-01-15', (string) $export->data['last_active_at']);
         $this->assertStringStartsWith('2027-12-16', (string) $export->data['inactivity_notice_sent_at']);
         $this->assertStringStartsWith('2028-01-15', (string) $export->data['inactivity_leaves_at']);

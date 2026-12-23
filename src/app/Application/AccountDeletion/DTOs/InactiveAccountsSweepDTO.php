@@ -29,9 +29,11 @@ final readonly class InactiveAccountsSweepDTO
         public int $unreachable = 0,
         /** Deactivated, but the mail with the link to come back may not reach them */
         public int $unmailed = 0,
+        /** Their period is over, but whether they are members of the association is not known: left alone */
+        public int $membershipUnknown = 0,
     ) {}
 
-    public function withWarnings(int $warned, int $notWarned): self
+    public function withWarnings(int $warned, int $notWarned, int $membershipUnknown): self
     {
         return new self(
             $warned,
@@ -43,6 +45,7 @@ final readonly class InactiveAccountsSweepDTO
             $this->failedSources,
             $this->unreachable,
             $this->unmailed,
+            $membershipUnknown,
         );
     }
 }

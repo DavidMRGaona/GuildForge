@@ -99,18 +99,38 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
         $modules = new ModulesLeftOutDTO;
 
         foreach ($this->warned() as $notice) {
+            // Until more is known, the day it was told
+            $owed = $notice->undelivered_at === null && ! $notice->leaves_at->isFuture();
+
             try {
-                $due = $this->isDue($notice, $periods);
+                $user = UserModel::query()->find($notice->user_id);
+
+                if (! $user instanceof UserModel) {
+                    $notice->delete();
+
+                    continue;
+                }
+
+                $now = Carbon::now()->toImmutable();
+                $lastUse = $this->use->lastUse($user);
+                $owed = $periods->mayLeave($lastUse, $notice->describe(), $now);
+
+                // It no longer counts
+                if (! $periods->stands($lastUse, $notice->describe(), $now) || $this->rule->isKept($user)) {
+                    $notice->delete();
+
+                    continue;
+                }
 
                 // Asked about every one, whatever its day: the mail log may have forgotten it by then
-                if ($notice->exists && ! $this->arrived($notice)) {
+                if (! $this->arrived($user, $notice)) {
                     $unreachable++;
 
                     continue;
                 }
 
                 // The mail with the link to come back goes with it: without it, tomorrow
-                if (! $due || $deactivated >= AccountDeletionRules::INACTIVITY_MAILS_PER_RUN || ! $this->mailLeaves()) {
+                if (! $owed || $deactivated >= AccountDeletionRules::INACTIVITY_MAILS_PER_RUN || ! $this->mailLeaves()) {
                     continue;
                 }
 
@@ -133,6 +153,16 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
                     'sources' => $refused->failedSources,
                 ]);
             } catch (Throwable $exception) {
+                // Something could not be read, but it was not to leave yet: nothing failed
+                if (! $owed) {
+                    Log::warning('An inactive account already warned could not be checked; it is tried again on the next run.', [
+                        'user_id' => $notice->user_id,
+                        'exception' => $exception::class,
+                    ]);
+
+                    continue;
+                }
+
                 $failed++;
                 Log::error('An inactive account could not be deactivated; it is tried again on the next run', [
                     'user_id' => $notice->user_id,
@@ -167,36 +197,17 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
     }
 
     /**
-     * Whether its day has come. A warning that no longer counts is forgotten here.
-     */
-    private function isDue(AccountInactivityNoticeModel $notice, InactivityPeriods $periods): bool
-    {
-        $user = UserModel::query()->find($notice->user_id);
-        $now = Carbon::now()->toImmutable();
-
-        if (! $user instanceof UserModel || $this->rule->isKept($user) || ! $periods->stands($this->use->lastUse($user), $notice->describe(), $now)) {
-            $notice->delete();
-
-            return false;
-        }
-
-        return $periods->mayLeave($this->use->lastUse($user), $notice->describe(), $now);
-    }
-
-    /**
      * False the first time it is found out that it did not: it warned nobody. It stays written down, so that
      * it is told once and the address is not written to every day, until it no longer counts and the account
      * is warned again.
      */
-    private function arrived(AccountInactivityNoticeModel $notice): bool
+    private function arrived(UserModel $user, AccountInactivityNoticeModel $notice): bool
     {
         if ($notice->undelivered_at !== null) {
             return true;
         }
 
-        $user = UserModel::query()->find($notice->user_id);
-
-        if ($user instanceof UserModel && $this->rule->didNotArrive($user, $notice)) {
+        if ($this->rule->didNotArrive($user, $notice)) {
             $notice->update(['undelivered_at' => Carbon::now()]);
             Log::info('An inactive account stays in use: its warning did not arrive.', ['user_id' => $notice->user_id]);
 
@@ -210,6 +221,7 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
     {
         $warned = 0;
         $notWarned = 0;
+        $membershipUnknown = 0;
 
         try {
             // In no order: the ones whose mail always fails would otherwise leave no room for the rest
@@ -221,7 +233,11 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
                 $userId = (string) $userId;
 
                 try {
-                    $warned += $this->warn($userId, $periods) ? 1 : 0;
+                    match ($this->warn($userId, $periods)) {
+                        InactiveAccountWarning::Sent => $warned++,
+                        InactiveAccountWarning::MembershipUnknown => $membershipUnknown++,
+                        InactiveAccountWarning::NotNeeded => null,
+                    };
                 } catch (Throwable $exception) {
                     $notWarned++;
                     Log::warning('An inactive account could not be warned; it is tried again on the next run.', [
@@ -234,7 +250,12 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
             Log::warning('The inactive accounts to warn could not be read; the rest wait for the next run.', ['exception' => $exception::class]);
         }
 
-        return $done->withWarnings($warned, $notWarned);
+        if ($membershipUnknown > 0) {
+            // Otherwise nobody would learn why accounts past their period are still there
+            Log::warning('Accounts past their period of inactivity were left alone: whether they are members of the association is not known.', ['accounts' => $membershipUnknown]);
+        }
+
+        return $done->withWarnings($warned, $notWarned, $membershipUnknown);
     }
 
     /**
@@ -243,25 +264,36 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
      *
      * @throws InactivityNoticeNotSentException
      */
-    private function warn(string $userId, InactivityPeriods $periods): bool
+    private function warn(string $userId, InactivityPeriods $periods): InactiveAccountWarning
     {
-        return DB::transaction(function () use ($userId, $periods): bool {
+        return DB::transaction(function () use ($userId, $periods): InactiveAccountWarning {
             AccountRowLock::hold($userId);
             $user = UserModel::query()->find($userId);
             $now = Carbon::now()->startOfSecond()->toImmutable();
 
-            if (! $user instanceof UserModel
-                || $this->rule->isKept($user)
-                || ! $periods->toBeWarned($this->use->lastUse($user), $now)
-                || AccountInactivityNoticeModel::query()->whereKey($userId)->exists()) {
-                return false;
+            if (! $user instanceof UserModel) {
+                return InactiveAccountWarning::NotNeeded;
             }
 
-            $leavesAt = $periods->leavesAt($this->use->lastUse($user), $now);
+            $lastUse = $this->use->lastUse($user);
+
+            if (! $periods->toBeWarned($lastUse, $now) || AccountInactivityNoticeModel::query()->whereKey($userId)->exists()) {
+                return InactiveAccountWarning::NotNeeded;
+            }
+
+            $standing = $this->rule->standingOf($user);
+
+            if ($standing !== InactiveAccountStanding::MayLeave) {
+                return $standing === InactiveAccountStanding::MembershipUnknown && $periods->isOver($lastUse, $now)
+                    ? InactiveAccountWarning::MembershipUnknown
+                    : InactiveAccountWarning::NotNeeded;
+            }
+
+            $leavesAt = $periods->leavesAt($lastUse, $now);
             AccountInactivityNoticeModel::query()->create(['user_id' => $userId, 'sent_at' => $now, 'leaves_at' => $leavesAt]);
             $this->send($user, $leavesAt);
 
-            return true;
+            return InactiveAccountWarning::Sent;
         });
     }
 

@@ -31,7 +31,7 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 | Personas de contacto de organizaciones archivadas | 2 años | 1 año | 6 años | No |
 
 - **Anonimizar a los invitados tras la actividad**: los datos de quien se apunta sin cuenta (nombre, email, teléfono) se anonimizan este tiempo después de que la actividad acabe o se cancele. Las plazas y las respuestas se quedan, a nombre de "Invitado/a".
-- **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo se da de baja, siempre con un aviso antes. Nunca las de los socios actuales, tengan o no su rol en la web, ni las que tienen algún rol además del básico. Lo explica **Cuentas que nadie usa**, más abajo.
+- **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo se da de baja, siempre con un aviso antes. Nunca las de los socios actuales ni las que tienen algún rol además del básico. Lo explica **Cuentas que nadie usa**, más abajo.
 - **Antelación del aviso por inactividad**: cuánto antes de esa baja se avisa a la cuenta. Cambiarla no adelanta ninguna baja.
 - **Plazo de gracia de la baja**: quien se da de baja deja de poder entrar al momento, pero sus datos esperan este tiempo antes de anonimizarse. Hasta entonces puede cancelar la baja desde el correo. El plazo se fija al pedir la baja: si lo cambias después, solo vale para las bajas nuevas.
 - **Conservación de exsocios**: la ficha de quien deja de ser socio se bloquea y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.
@@ -58,6 +58,15 @@ El plazo cuenta siempre desde el último uso, nunca desde el aviso, y nadie se v
 - Si el correo rebota, tampoco cuenta: la cuenta sigue activa y se la vuelve a avisar pasados unos 30 días de la fecha que decía el correo.
 - Si una cuenta avisada no se da de baja en los 30 días siguientes a su fecha, por ejemplo porque falla un módulo, el aviso caduca y se manda otro.
 - Mientras el inicio de sesión del sitio esté cerrado, no se avisa ni se da de baja a nadie: no podrían entrar para conservar la cuenta. Al abrirlo de nuevo, los avisos empiezan desde el principio.
+
+### Cómo se sabe quién es socio
+
+Las cuentas de los socios actuales no se tocan. El sitio los reconoce por su rol y, si no lo tienen, por el registro del módulo de socios. Hay dos casos que conviene conocer:
+
+- **El módulo de socios está activo, pero su versión no sabe decir quién es socio.** Entonces el sitio no avisa ni da de baja a nadie, por si acaso, y lo apunta en el registro del servidor. Se arregla al actualizar el módulo.
+- **El módulo de socios está desactivado.** Solo queda el rol. Quien es socio sin tener el rol pasa a ser una cuenta más: si no la usa, recibe el aviso y después la baja. Antes de desactivar el módulo por mucho tiempo, da el rol a los socios o desactiva la **Inactividad de una cuenta**.
+
+### Qué recibe la administración
 
 Cuando se desactiva alguna cuenta, no se ha podido o su aviso ha rebotado, la administración recibe un solo resumen de esa pasada, con cuántas son y nunca de quién. Lo que puedes hacer está en la guía **Gestionar usuarios**.
 

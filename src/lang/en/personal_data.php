@@ -89,6 +89,7 @@ return [
                 'created_at' => 'Joined',
                 'last_active_at' => 'Last used on',
                 'inactivity_notice_sent_at' => 'Warning for lack of use sent on',
+                'inactivity_notice_undelivered_at' => 'The warning for lack of use did not arrive, found out on',
                 'deactivated_at' => 'Deactivated on',
                 'deletion_due_at' => 'End of the deletion grace period',
                 'roles' => 'Roles',

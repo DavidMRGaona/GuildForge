@@ -70,23 +70,36 @@ final readonly class InactiveAccountRule
      */
     public function isKept(UserModel $user): bool
     {
+        return $this->standingOf($user) !== InactiveAccountStanding::MayLeave;
+    }
+
+    public function standingOf(UserModel $user): InactiveAccountStanding
+    {
         if ($user->trashed() || $user->anonymized_at !== null || $user->isBot()) {
-            return true;
+            return InactiveAccountStanding::Kept;
         }
 
         if ($user->roles()->where('roles.name', '!=', UserRole::Member->value)->exists()) {
-            return true;
+            return InactiveAccountStanding::Kept;
         }
 
         // Without a usable role in the settings nobody can be told not to be a member
-        if ($this->membership->roleName() === null || $this->members->among([(string) $user->id]) !== []) {
-            return true;
+        if ($this->membership->roleName() === null) {
+            return InactiveAccountStanding::MembershipUnknown;
+        }
+
+        if ($this->members->among([(string) $user->id]) !== []) {
+            return InactiveAccountStanding::Kept;
         }
 
         $today = MembershipDay::of($this->timezone->today());
 
-        // Unknown is not a no
-        return $this->register->membersOn($today, [(string) $user->id])->statusOf((string) $user->id) !== AssociationMembershipStatus::NotMember;
+        return match ($this->register->membersOn($today, [(string) $user->id])->statusOf((string) $user->id)) {
+            AssociationMembershipStatus::NotMember => InactiveAccountStanding::MayLeave,
+            AssociationMembershipStatus::Member => InactiveAccountStanding::Kept,
+            // Not a no: a members register that only counts, for instance, says it of everybody
+            AssociationMembershipStatus::Unknown => InactiveAccountStanding::MembershipUnknown,
+        };
     }
 
     public function mayLeave(UserModel $user): bool

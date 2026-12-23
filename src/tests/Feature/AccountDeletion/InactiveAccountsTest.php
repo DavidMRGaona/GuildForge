@@ -416,6 +416,44 @@ final class InactiveAccountsTest extends TestCase
         }];
     }
 
+    public function test_a_register_that_cannot_tell_who_is_a_member_is_told_once_a_run(): void
+    {
+        $log = Log::spy();
+        $this->unused();
+        $this->unused();
+        $message = 'Accounts past their period of inactivity were left alone: whether they are members of the association is not known.';
+        $this->app->instance(AssociationMemberHistoryInterface::class, new FakeAssociationMemberHistory(gap: MemberHistoryGap::RegisterWithoutHistory));
+
+        // To be warned, but their period is not over: nothing is late yet
+        $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn(self::WARNED));
+        $log->shouldNotHaveReceived('warning', static fn (string $line): bool => $line === $message);
+
+        $this->assertEquals(new InactiveAccountsSweepDTO(membershipUnknown: 2), $this->sweepOn(self::LEAVES));
+        $log->shouldHaveReceived('warning')->withArgs(static fn (string $line, array $context = []): bool => $line === $message && $context === ['accounts' => 2])->once();
+        $this->assertSame([], $this->notices());
+    }
+
+    public function test_a_failure_before_the_day_is_no_failed_deactivation(): void
+    {
+        $user = $this->unused();
+        $this->sweepOn(self::WARNED);
+        $down = new FakeAssociationMemberHistory(failure: new RuntimeException('down'));
+        $this->app->instance(AssociationMemberHistoryInterface::class, $down);
+
+        $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn('2028-03-01 10:00:00'));
+        $this->assertSame([], $this->notices());
+        $this->assertDatabaseCount('account_inactivity_notices', 1);
+
+        // On its day it is one
+        $this->assertSame(1, $this->sweepOn(self::LEAVES)->failed);
+        $this->assertCount(1, $this->notices());
+        $this->assertNotSoftDeleted($user);
+
+        // A longer period since: its day passed, but it is not to leave
+        $this->policy(FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::AccountInactivity, 3));
+        $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn('2028-03-11 10:00:00'));
+    }
+
     public function test_whoever_the_register_says_left_is_not_kept(): void
     {
         $user = $this->unused();
@@ -678,6 +716,22 @@ final class InactiveAccountsTest extends TestCase
             && $job->notification->unmailed === 1);
     }
 
+    public function test_a_mail_to_come_back_stopped_without_an_error_is_told_too(): void
+    {
+        $user = $this->unused();
+        $this->sweepOn(self::WARNED);
+        Event::listen(NotificationSending::class, static fn (NotificationSending $event): ?bool => $event->notification instanceof AccountDeletionRequestedNotification ? false : null);
+        Queue::fake();
+
+        $sweep = $this->sweepOn(self::LEAVES);
+
+        $this->assertSame([1, 1], [$sweep->deactivated, $sweep->unmailed]);
+        $this->assertSoftDeleted($user);
+        Queue::assertPushed(SendQueuedNotifications::class, static fn (SendQueuedNotifications $job): bool => $job->notification instanceof AccountDeletionRequestedNotification
+            // As the queue keeps it
+            && unserialize(serialize($job->notification)) instanceof AccountDeletionRequestedNotification);
+    }
+
     public function test_the_sending_limit_leaves_nobody_deactivated_without_the_link(): void
     {
         $this->unused();
@@ -731,7 +785,7 @@ final class InactiveAccountsTest extends TestCase
         Carbon::setTestNow(self::WARNED);
 
         $this->artisanCommand('accounts:sweep-inactive')
-            ->expectsOutput('Warned: 1, not warned: 0, deactivated: 0, failed: 0, unreachable: 0')
+            ->expectsOutput('Warned: 1, not warned: 0, deactivated: 0, failed: 0, unreachable: 0, membership unknown: 0')
             ->assertSuccessful();
     }
 

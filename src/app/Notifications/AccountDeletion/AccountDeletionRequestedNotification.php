@@ -30,6 +30,9 @@ final class AccountDeletionRequestedNotification extends Notification implements
 
     public const string CANCEL_ROUTE = 'account-deletion.cancel';
 
+    /** @var (Closure(): void)|null null in the queue, which cannot keep it */
+    private ?Closure $onSent = null;
+
     /**
      * @param  string  $dueAt  ISO 8601 instant its data goes, shown in the display zone
      * @param  bool  $associationMember  a member of the association, or it could not be told: they are told it does not end the membership
@@ -41,6 +44,27 @@ final class AccountDeletionRequestedNotification extends Notification implements
         public readonly string $dueAt,
         public readonly bool $associationMember,
     ) {}
+
+    /**
+     * One to send at once, never queued, that says when it has left.
+     *
+     * @param  Closure(): void  $onSent
+     */
+    public function telling(Closure $onSent): self
+    {
+        $notification = clone $this;
+        $notification->onSent = $onSent;
+
+        return $notification;
+    }
+
+    /** Laravel calls it once the channel has answered: no answer means no mail left */
+    public function afterSending(object $notifiable, string $channel, mixed $response): void
+    {
+        if ($response !== null && $this->onSent instanceof Closure) {
+            ($this->onSent)();
+        }
+    }
 
     /**
      * @return array<int, string>

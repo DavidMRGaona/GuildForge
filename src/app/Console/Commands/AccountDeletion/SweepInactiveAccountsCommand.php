@@ -21,12 +21,13 @@ final class SweepInactiveAccountsCommand extends Command
         $sweep = $accounts->sweep();
 
         $this->info(sprintf(
-            'Warned: %d, not warned: %d, deactivated: %d, failed: %d, unreachable: %d',
+            'Warned: %d, not warned: %d, deactivated: %d, failed: %d, unreachable: %d, membership unknown: %d',
             $sweep->warned,
             $sweep->notWarned,
             $sweep->deactivated,
             $sweep->failed,
             $sweep->unreachable,
+            $sweep->membershipUnknown,
         ));
 
         // Tried again tomorrow, and the administration already knows
