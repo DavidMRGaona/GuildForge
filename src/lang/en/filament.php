@@ -602,7 +602,6 @@ return [
             'restored' => 'User restored',
             'restoredWithoutRoles' => 'Account restored without these roles, which already have their maximum number of people: :roles.',
             'anonymize' => 'Anonymize (GDPR)',
-            'anonymizeConfirm' => 'Are you sure you want to anonymize this user? This action is IRREVERSIBLE. Their personal data will be deleted or anonymized, except what must be kept for some time, by law or for another justified reason, and that of modules that are not running. Their content will be kept.',
             'anonymized' => 'User anonymized',
             'anonymizedKeepingIndefinitely' => 'Data is kept without an end date in ":source". Reason: :reason',
             'anonymizedWithInactiveModules' => 'These modules are not running or were uninstalled, and they keep their data: :modules. Write it down to deal with it by hand: it can no longer be repeated from here.',
@@ -629,7 +628,6 @@ return [
                 'keepAnonymized' => 'Keep as "Anonymous"',
                 'transferTo' => 'Transfer to',
                 'confirm' => 'Continue',
-                'warning' => 'This action is IRREVERSIBLE. Their personal data will be deleted or anonymized, except what must be kept for some time, by law or for another justified reason, and that of modules that are not running.',
             ],
         ],
         'status' => [
@@ -1635,11 +1633,11 @@ return [
             'former_members' => [
                 'off' => [
                     'heading' => 'What never deleting the records of former members means',
-                    'description' => 'Personal data of people who are no longer members will be kept without an end date. Data protection asks not to keep it longer than needed, so the association must be able to justify why it does. If somebody asks for theirs to be deleted, it must be dealt with all the same. Before switching it off, update the members module: with a version that does not understand it, no account can be deleted.',
+                    'description' => 'Personal data of people who are no longer members will be kept without an end date. Data protection asks not to keep it longer than needed, so the association must be able to justify why it does. If somebody asks for theirs to be deleted, it must be dealt with all the same. Before switching it off, update the members module: with a version that does not understand it, the account of anybody with a member record, current or former, cannot be deleted.',
                 ],
                 'back_on' => [
                     'heading' => 'Records already past the period will be emptied',
-                    'description' => 'Tonight, the records of whoever stopped being a member more than :amount ago will lose their name and contact details. It cannot be undone.',
+                    'description' => 'Tonight, the records of whoever stopped being a member more than :amount ago will lose their name, contact details, address, birth date and notes. It cannot be undone.',
                 ],
             ],
         ],

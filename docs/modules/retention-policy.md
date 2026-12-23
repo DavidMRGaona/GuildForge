@@ -51,7 +51,7 @@ The period of former members can be switched off since core#1236, for an associa
 | Off on purpose | `null`: keep the records, erase nothing | throws `RetentionPolicyUnavailableException`, reason `switched_off` |
 | Cannot be read | throws, reason `unreadable` or `malformed` | the same |
 
-`formerMembers()` stays only for modules released before the period could be off: its return type has no room for `null`, and they rely on it. They already stop at that exception and erase nothing, so no record is lost. But whoever reads the period to erase an account fails too, so **no account can be deleted until the members module reads `period()`**: the page says so before switching it off. Being off is not a failure: the core logs no warning for it.
+`formerMembers()` stays only for modules released before the period could be off: its return type has no room for `null`, and they rely on it. They already stop at that exception and erase nothing, so no record is lost. But erasing an account reads the period too when the account has a member record, current or former, so **the accounts of members and former members cannot be deleted until the members module reads `period()`** (the others can): the page says so before switching it off. Being off is not a failure: the core logs no warning for it.
 
 When somebody's data is erased while the period is off, their record is kept with no day to give: answer [`PersonalDataErasureDTO::retainedIndefinitely($reason)`](./personal-data.md#erasing). Switched back on, the period applies from the next run to every record already past it.
 

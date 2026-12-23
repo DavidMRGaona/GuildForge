@@ -71,10 +71,10 @@ Si la asociación quiere conservar el nombre de todas las personas que han pasad
 
 - Guardas datos personales de quienes ya no son socios sin fecha de fin. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace.
 - Si alguien pide que se borren los suyos, hay que atenderlo igualmente.
-- El módulo de socios tiene que estar actualizado. Con una versión que no entienda el plazo desactivado, no se podrá borrar ninguna cuenta.
+- El módulo de socios tiene que estar actualizado. Con una versión que no entienda el plazo desactivado, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.
 
 > [!WARNING]
-> Si lo vuelves a activar, esa misma noche se vacían las fichas de quienes dejaron de ser socios hace más tiempo que el plazo: pierden el nombre y los datos de contacto, y no se puede deshacer. Por eso también pide confirmación.
+> Si lo vuelves a activar, esa misma noche se vacían las fichas de quienes dejaron de ser socios hace más tiempo que el plazo: pierden el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas, y no se puede deshacer. Por eso también pide confirmación.
 
 ## Historial de cambios
 

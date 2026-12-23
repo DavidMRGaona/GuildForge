@@ -602,7 +602,6 @@ return [
             'restored' => 'Usuario restaurado',
             'restoredWithoutRoles' => 'Cuenta restaurada sin estos roles, que ya tienen el máximo de personas: :roles.',
             'anonymize' => 'Anonimizar (GDPR)',
-            'anonymizeConfirm' => '¿Estás seguro de que deseas anonimizar este usuario? Esta acción es IRREVERSIBLE. Se borrarán o anonimizarán sus datos personales, salvo los que haya que conservar un tiempo, por ley o por otro motivo justificado, y los de módulos que no estén en marcha, y se mantendrá su contenido.',
             'anonymized' => 'Usuario anonimizado',
             'anonymizedKeepingIndefinitely' => 'Se conservan datos sin fecha de fin en ":source". Motivo: :reason',
             'anonymizedWithInactiveModules' => 'Estos módulos no están en marcha o se desinstalaron, y conservan sus datos: :modules. Apúntalo para tratarlo a mano: ya no se puede repetir desde aquí.',
@@ -629,7 +628,6 @@ return [
                 'keepAnonymized' => 'Mantener como "Anónimo"',
                 'transferTo' => 'Transferir a',
                 'confirm' => 'Continuar',
-                'warning' => 'Esta acción es IRREVERSIBLE. Se borrarán o anonimizarán sus datos personales, salvo los que haya que conservar un tiempo, por ley o por otro motivo justificado, y los de módulos que no estén en marcha.',
             ],
         ],
         'status' => [
@@ -1635,11 +1633,11 @@ return [
             'former_members' => [
                 'off' => [
                     'heading' => 'Qué supone no borrar nunca las fichas de exsocios',
-                    'description' => 'Se guardarán sin fecha de fin datos personales de quienes ya no son socios. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace. Si alguien pide que se borren los suyos, habrá que atenderlo igualmente. Antes de desactivarlo, actualiza el módulo de socios: con una versión que no lo entienda, no se podrá borrar ninguna cuenta.',
+                    'description' => 'Se guardarán sin fecha de fin datos personales de quienes ya no son socios. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace. Si alguien pide que se borren los suyos, habrá que atenderlo igualmente. Antes de desactivarlo, actualiza el módulo de socios: con una versión que no lo entienda, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.',
                 ],
                 'back_on' => [
                     'heading' => 'Las fichas que ya superen el plazo se vaciarán',
-                    'description' => 'Esta misma noche, las fichas de quienes dejaron de ser socios hace más de :amount perderán el nombre y los datos de contacto. No se podrá deshacer.',
+                    'description' => 'Esta misma noche, las fichas de quienes dejaron de ser socios hace más de :amount perderán el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas. No se podrá deshacer.',
                 ],
             ],
         ],
