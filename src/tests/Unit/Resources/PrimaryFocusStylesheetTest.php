@@ -24,10 +24,14 @@ final class PrimaryFocusStylesheetTest extends TestCase
             yield "{$state}:border-primary" => [".{$state}\\:border-primary:{$state}", 'border-color'];
             yield "{$state}:outline-primary" => [".{$state}\\:outline-primary:{$state}", 'outline-color'];
         }
+
+        // Without a state, and under the pointer (core#1195)
+        yield 'ring-primary' => ['.ring-primary', '--tw-ring-color'];
+        yield 'hover:border-primary' => ['.hover\\:border-primary:hover', 'border-color'];
     }
 
     #[DataProvider('utilities')]
-    public function test_the_primary_colour_marks_the_focus(string $selector, string $property): void
+    public function test_the_primary_colour_is_written_by_hand(string $selector, string $property): void
     {
         $this->assertSame([$property => 'var(--color-primary)'], $this->declarationsOf($selector));
     }
