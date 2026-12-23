@@ -29,6 +29,12 @@ final class PublicNameTest extends TestCase
         $this->assertSame($missing, PublicName::isMissing($value));
     }
 
+    #[DataProvider('values')]
+    public function test_an_account_without_a_public_name_goes_by_its_account_name(?string $value, bool $missing): void
+    {
+        $this->assertSame($missing ? 'cuenta-de-ana' : $value, PublicName::orAccountName($value, 'cuenta-de-ana'));
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */

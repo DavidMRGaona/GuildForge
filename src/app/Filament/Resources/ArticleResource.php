@@ -282,7 +282,7 @@ class ArticleResource extends BaseResource
             return null;
         }
 
-        return PublicName::isMissing($author->display_name) ? $author->name : $author->display_name;
+        return PublicName::orAccountName($author->display_name, $author->name);
     }
 
     private static function authorLabel(UserModel $record): string
