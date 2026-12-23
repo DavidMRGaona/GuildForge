@@ -9,8 +9,9 @@ use InvalidArgumentException;
 
 /**
  * Who takes part in an event through one source: accounts by user id, plus guests. And how many
- * people more took part whom the source can no longer name (core#1173): guests whose email address
- * was erased once their retention period was over. They only count, nobody can reach them.
+ * people more took part whom the source cannot hand over (core#1173): guests with a confirmed place
+ * and no address anybody may write to, whether it was erased once their retention period was over,
+ * was never confirmed or was never given. They only count, nobody can reach them.
  */
 final readonly class EventParticipantsDTO
 {
@@ -25,7 +26,7 @@ final readonly class EventParticipantsDTO
      *
      * @param  list<string>  $userIds
      * @param  list<EventGuestDTO>  $guests
-     * @param  int  $unidentified  people the source would have named before their data was erased; never an account
+     * @param  int  $unidentified  guests with a confirmed place who cannot be in `$guests`, from the start and not only once erased; never an account
      */
     public function __construct(array $userIds = [], array $guests = [], public int $unidentified = 0)
     {

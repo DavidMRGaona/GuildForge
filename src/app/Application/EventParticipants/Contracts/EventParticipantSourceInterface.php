@@ -23,8 +23,9 @@ interface EventParticipantSourceInterface
     /**
      * Accounts by user id (UUID) and guests without an account whose email address was confirmed.
      * The event id comes in lower case. Accounts are named whatever their state (the reader sorts
-     * them out), and the guests who would be here had their data not been erased go as a number
-     * (`unidentified`), so the event's figure of attendance stays the same.
+     * them out), and the guests with a confirmed place but no address anybody may write to go as a
+     * number (`unidentified`), so the event's figure of attendance is the same before and after
+     * their data is erased.
      */
     public function participantsOf(string $eventId): EventParticipantsDTO;
 }
