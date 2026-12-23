@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Avatars;
 
+use App\Application\Media\Services\MediaFileIdResolverInterface;
+use App\Application\Media\Services\MediaSourceRegistryInterface;
+use App\Application\Services\AuthServiceInterface;
+use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Filament\Resources\UserResource\Pages\EditUser;
+use App\Infrastructure\Media\Sources\AvatarMediaSource;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use finfo;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -77,7 +82,8 @@ final class AvatarUploadTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $path = (string) $user->refresh()->avatar_public_id;
-        $this->assertMatchesRegularExpression('#^users/'.$user->id.'/'.self::UUID.'-animated\.'.$extension.'$#', $path);
+        $this->assertMatchesRegularExpression('#^avatars/\d{4}/\d{2}/'.self::UUID.'-animated\.'.$extension.'$#', $path);
+        $this->assertStringNotContainsString($user->id, $path);
         $this->assertSame($contents, Storage::disk('images')->get($path));
     }
 
@@ -94,8 +100,52 @@ final class AvatarUploadTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $path = (string) $user->refresh()->avatar_public_id;
-        $this->assertMatchesRegularExpression('#^users/'.$user->id.'/'.self::UUID.'\.'.$extension.'$#', $path);
+        $this->assertMatchesRegularExpression('#^avatars/\d{4}/\d{2}/'.self::UUID.'\.'.$extension.'$#', $path);
+        $this->assertStringNotContainsString($user->id, $path);
         $this->assertStoredAs($extension, $path);
+    }
+
+    public function test_the_library_claims_and_hides_a_picture_uploaded_from_the_profile(): void
+    {
+        $user = UserModel::factory()->create();
+        $path = app(AuthServiceInterface::class)->uploadAvatar($user->id, ImageFixtures::jpeg(), 'image/jpeg');
+
+        $file = app(MediaFileIdResolverInterface::class)->fromStoredPath((string) $path);
+        $this->assertInstanceOf(MediaFileId::class, $file);
+        $source = app(MediaSourceRegistryInterface::class)->claimingSource($file);
+        $this->assertInstanceOf(AvatarMediaSource::class, $source);
+        $this->assertTrue($source->hidden());
+    }
+
+    public function test_replacing_a_picture_still_under_the_account_folder_deletes_it(): void
+    {
+        $user = UserModel::factory()->create();
+        $old = 'users/'.$user->id.'/0d1c2b3a.jpg';
+        Storage::disk('images')->put($old, ImageFixtures::jpeg());
+        $user->update(['avatar_public_id' => $old]);
+
+        $this->actingAs($user)->post(route('profile.update'), [
+            'avatar' => UploadedFile::fake()->createWithContent('avatar.jpg', ImageFixtures::jpeg()),
+            'name' => $user->name,
+            'display_name' => $user->display_name,
+            'email' => $user->email,
+        ])->assertSessionHasNoErrors();
+
+        Storage::disk('images')->assertMissing($old);
+        Storage::disk('images')->assertExists((string) $user->refresh()->avatar_public_id);
+    }
+
+    public function test_deleting_the_account_deletes_a_picture_uploaded_from_the_profile(): void
+    {
+        $user = UserModel::factory()->create();
+        $service = app(AuthServiceInterface::class);
+        $path = (string) $service->uploadAvatar($user->id, ImageFixtures::jpeg(), 'image/jpeg');
+        $service->updateAvatar($user->id, $path);
+        Storage::disk('images')->assertExists($path);
+
+        $user->refresh()->forceDelete();
+
+        Storage::disk('images')->assertMissing($path);
     }
 
     #[DataProvider('animatedAvatars')]

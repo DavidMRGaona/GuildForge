@@ -25,7 +25,7 @@ Requirement: set `requires.core` in `module.json` to the core release that intro
 | `UserDeactivated` | `userId` | An account is deactivated (soft deleted), from wherever. A permanent deletion does not dispatch it. |
 | `UserRestored` | `userId` | A deactivated account is restored. Roles dropped because they filled up meanwhile come afterwards as a `UserRolesChanged`. |
 | `UserEmailVerified` | `userId` | The address the account has now has just been verified: the link sent on registering (or sent again) was followed, the link sent to a new address was followed (also when the account was already verified at the old one), or the panel created the account marked as verified. Never for an address that already was verified, nor for a rolled back change. See [Waiting for a verified address](#waiting-for-a-verified-address). |
-| `UserProfileUpdated` | `userId` | Already existing. Now also when the panel's user form changes `name`, `display_name`, `email` or `avatar_public_id`; saving only roles, a password or nothing does not dispatch it. |
+| `UserProfileUpdated` | `userId` | Already existing. Now also when the panel's user form changes `name`, `display_name`, `email` or `avatar_public_id`; saving only roles, a password or nothing does not dispatch it. `users:move-profile-pictures` dispatches it too, for each account whose picture it moves to another address. |
 
 Role lists are role **names**, sorted, and are the roles stored for the account, inactive ones included (the same view as the role history). An inactive role (one that requires the association member role) still counts. Permission lists are permission keys, sorted.
 

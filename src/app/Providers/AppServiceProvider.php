@@ -309,6 +309,7 @@ use Filament\Tables\Table;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
@@ -878,7 +879,7 @@ class AppServiceProvider extends ServiceProvider
 
             $cloudinary = new Cloudinary($cloudinaryUrl);
             $imageOptimization = $app->make(ImageOptimizationServiceInterface::class);
-            $adapter = new CloudinaryStorageAdapter($cloudinary, new CloudinaryPathMapper($prefix), $imageOptimization);
+            $adapter = new CloudinaryStorageAdapter($cloudinary, new CloudinaryPathMapper($prefix), $imageOptimization, $app->make(HttpFactory::class));
 
             return new FilesystemAdapter(
                 new Filesystem($adapter),

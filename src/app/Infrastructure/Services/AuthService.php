@@ -307,8 +307,8 @@ final readonly class AuthService implements AuthServiceInterface
             $avatarSettings
         );
 
-        // Named after the stored bytes; animated avatars are marked for animated delivery
-        $fullPath = $this->avatarPaths->forUpload('users/'.$userId, $optimizedContents);
+        // Never named after the account: whoever sees the picture sees its address (core#1176)
+        $fullPath = $this->avatarPaths->forAccount($optimizedContents);
 
         try {
             if (Storage::disk('images')->put($fullPath, $optimizedContents) === false) {

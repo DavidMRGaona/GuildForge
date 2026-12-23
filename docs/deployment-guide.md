@@ -688,6 +688,26 @@ The command checks every user with an avatar and renames only the animated ones.
 - It downloads every avatar that is not marked yet (one Admin API call and one download each), `--dry-run` included and on every run, since static avatars are never marked. On a site with many avatars, mind the Admin API rate limit of the image service plan.
 - It exits with an error when an avatar cannot be read or copied (those users keep their avatar as it was) or when an old file cannot be deleted (the user already has the copy; the old file is listed and left unused).
 
+### Profile pictures without the account id (core#1176)
+
+The address of a picture uploaded from the profile page used to contain the id of the account (`users/<id>/<file>`), and it reached whoever saw the picture. New ones are stored under `avatars/<Y>/<m>/` with a random name. The existing ones keep working until they are moved. Once after deploying, on each site:
+
+```bash
+php artisan users:move-profile-pictures --dry-run   # lists "<user id>: <old path>", reads and changes nothing
+php artisan users:move-profile-pictures
+```
+
+For each picture it stores a copy under a new address, reads the copy back, points the account at it and then lets the queue delete the old file. **The queue worker must be running before you start.** The command also queues each deletion for an hour later beforehand, so a run killed half way leaves no file behind. That job keeps the file if an account has it. A picture that does not arrive whole counts as not read, and stays as it is. The copy is stored like any upload, so one of more than 50 KB may be compressed again. Deactivated accounts and bots are included, and an account whose picture changes meanwhile keeps the new one. It can be run again: pictures already moved are not looked at.
+
+- **Never run it on a copy of the site** (staging, a developer's machine) that shares the image service account and prefix with the real one: it would delete the pictures of the real site, whose accounts still point at them.
+- Run it once per site, never two at a time. It is isolated by default: a second run started while one is going stops at once with an error. If the process is killed, that lock can last up to an hour, and until then the command says it is already running.
+- Every picture is downloaded, uploaded and downloaded again: two Admin API requests each. On a site with many, mind the rate limit of the image service plan. If it stops half way, run it again.
+- It exits with an error when a picture cannot be read or copied, or when the queue does not take a deletion: that account keeps the one it had. Run it again for those. It also does when an account was moved but its old file may still be published, and names the account.
+- Anonymized accounts are not moved. If any still names a picture under `users/`, the command says how many: those files may still be published.
+- A page already open that shows the old address loses the picture until it is loaded again.
+
+**Check it at the end.** The queue deletes the old files and tries again for some hours if the image service fails (what it gives up on shows in the panel's «Errores» and among the failed jobs). Once it is idle, and at least an hour after the command ended, look at the folder `<prefix>/users` in the image service: it must be empty. A file left there is one the queue gave up on, or belongs to an anonymized account. Nothing else looks for it and it is still published, so delete it by hand after checking that no account names it.
+
 ### Production PHP configuration
 
 The `docker/prod/php.ini` file sets:
