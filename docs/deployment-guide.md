@@ -688,6 +688,18 @@ The command checks every user with an avatar and renames only the animated ones.
 - It downloads every avatar that is not marked yet (one Admin API call and one download each), `--dry-run` included and on every run, since static avatars are never marked. On a site with many avatars, mind the Admin API rate limit of the image service plan.
 - It exits with an error when an avatar cannot be read or copied (those users keep their avatar as it was) or when an old file cannot be deleted (the user already has the copy; the old file is listed and left unused).
 
+### Texts in the requests of event proposals (core#1198)
+
+Erasing an account now empties what the person wrote in the module requests of their event proposals. Accounts anonymized or deleted before that keep those texts until this runs, once per site:
+
+```bash
+php artisan proposals:forget-request-texts --dry-run   # counts only, e.g. "Would empty: 3"
+php artisan proposals:forget-request-texts
+```
+
+- Run it with **every module that takes requests installed and running**. Without its module the core cannot tell a text from an option or a number, so that request loses what was asked for too, and it cannot be undone.
+- It covers event proposals whose proposer is anonymized or no longer exists, and never those of an active or deactivated account. A second run changes nothing.
+
 ### Production PHP configuration
 
 The `docker/prod/php.ini` file sets:
