@@ -83,4 +83,14 @@ final class ScheduleTest extends TestCase
                 && $event->expression === '0 0 * * *'
         ));
     }
+
+    public function test_expired_links_to_reset_a_password_are_cleared_daily(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+
+        $this->assertTrue($events->contains(
+            fn (Event $event): bool => str_contains($event->command ?? '', 'auth:clear-resets')
+                && $event->expression === '0 0 * * *'
+        ));
+    }
 }

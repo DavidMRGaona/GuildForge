@@ -25,6 +25,8 @@ return [
                 'identity_purpose' => 'Identificarte en la web y escribirte sobre tu cuenta',
                 'roles' => 'Roles en la web',
                 'roles_purpose' => 'Decidir qué puedes hacer en la web',
+                'password_reset' => 'Petición de un enlace para restablecer la contraseña',
+                'password_reset_purpose' => 'Dejarte entrar si olvidas la contraseña',
             ],
             'fields' => [
                 'name' => 'Nombre',
@@ -36,6 +38,7 @@ return [
                 'created_at' => 'Alta',
                 'deactivated_at' => 'Desactivada el',
                 'roles' => 'Roles',
+                'password_reset_requested_at' => 'Enlace para restablecer la contraseña pedido el',
             ],
         ],
         'public_profile' => [

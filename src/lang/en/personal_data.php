@@ -25,6 +25,8 @@ return [
                 'identity_purpose' => 'Identifying you on the site and writing to you about your account',
                 'roles' => 'Roles on the site',
                 'roles_purpose' => 'Deciding what you may do on the site',
+                'password_reset' => 'Request for a link to reset the password',
+                'password_reset_purpose' => 'Letting you in if you forget the password',
             ],
             'fields' => [
                 'name' => 'Name',
@@ -36,6 +38,7 @@ return [
                 'created_at' => 'Joined',
                 'deactivated_at' => 'Deactivated on',
                 'roles' => 'Roles',
+                'password_reset_requested_at' => 'Link to reset the password asked for on',
             ],
         ],
         'public_profile' => [
