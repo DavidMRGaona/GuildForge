@@ -40,6 +40,7 @@ use App\Application\Mail\Services\MailStatisticsServiceInterface;
 use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\HostEnvironmentProviderInterface;
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\Modules\Services\ModuleCompatibilityChecker;
 use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleContextServiceInterface;
@@ -517,6 +518,7 @@ class AppServiceProvider extends ServiceProvider
             $app->make(EventParticipantSourceRegistryInterface::class),
             $app,
             new DailyWarnings(EventParticipantsReader::WARNING_PREFIX, static fn () => Cache::store()),
+            $app->make(InactiveModulesInterface::class),
         ));
 
         // Contracts one module at most may offer, each read through its own reader (core#1018)

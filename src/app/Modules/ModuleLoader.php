@@ -123,6 +123,8 @@ final class ModuleLoader
         $this->registerProviderSingleProviders($provider, $module->name()->value);
         // The same for the activities it held (core#1021): a report never takes them for none
         $this->registerProviderPeriodActivitySources($provider, $module->name()->value);
+        // The same for who took part in an event through it (core#1202): never a list without them
+        $this->registerProviderEventParticipantSources($provider, $module->name()->value);
         // The same for what it announced (core#1169): an announcement waits for a broken module
         $this->registerProviderAnnouncedContentSources($provider, $module->name()->value);
         // The same for what it keeps about people (core#1055): never forgotten because it broke later
@@ -155,9 +157,6 @@ final class ModuleLoader
 
         // Register calendar attendance sources from the provider
         $this->registerProviderCalendarAttendanceSources($provider, $module->name()->value);
-
-        // Register event participant sources from the provider
-        $this->registerProviderEventParticipantSources($provider, $module->name()->value);
 
         // Register indexed search sources from the provider
         $this->registerProviderSearchSources($provider, $module->name()->value);
@@ -356,18 +355,28 @@ final class ModuleLoader
     }
 
     /**
-     * Register event participant sources from a module provider.
+     * Register event participant sources from a module provider, or that it offers none, so one
+     * that breaks later is not taken for one whose people are missing (core#1202).
      */
     private function registerProviderEventParticipantSources(ModuleServiceProvider $provider, string $moduleName): void
     {
-        $sources = $provider->registerEventParticipantSources();
-
-        if ($sources === []) {
+        if (! $this->app->bound(EventParticipantSourceRegistryInterface::class)) {
             return;
         }
 
-        if ($this->app->bound(EventParticipantSourceRegistryInterface::class)) {
-            $this->app->make(EventParticipantSourceRegistryInterface::class)->registerMany($sources, $moduleName);
+        $registry = $this->app->make(EventParticipantSourceRegistryInterface::class);
+
+        try {
+            $sources = $provider->registerEventParticipantSources();
+
+            if ($sources === []) {
+                $registry->markWithoutSources($moduleName);
+            } else {
+                $registry->registerMany($sources, $moduleName);
+            }
+        } catch (Throwable) {
+            // Warned by the reader, once a day; the module goes on without its sources
+            $registry->markUnreadable($moduleName);
         }
     }
 

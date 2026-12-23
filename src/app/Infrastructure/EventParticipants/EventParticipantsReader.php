@@ -10,6 +10,7 @@ use App\Application\EventParticipants\DTOs\EventParticipantsDTO;
 use App\Application\EventParticipants\DTOs\EventParticipantsResultDTO;
 use App\Application\EventParticipants\Services\EventParticipantsInterface;
 use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Container\Container;
@@ -21,6 +22,11 @@ use Throwable;
  * source never keeps one request's state; any failure fails the whole read, since a partial list
  * would send a survey to some participants and not others, or treat an event as having nobody.
  *
+ * A module that should be running and is not (enabled and compatible, but not loaded) fails it too
+ * (core#1202), even when its sources were registered before it broke: half started, what they answer
+ * cannot be trusted. Only one that said it offers no source is let through; one whose hook was never
+ * read may have had people to name.
+ *
  * Whoever cannot be reached is left out of the lists but still counted (core#1173): an account
  * anonymized, deactivated or deleted for good while its source still names it, and the guests a
  * source erased. Bots were never people, so they count nowhere.
@@ -29,18 +35,25 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
 {
     public const string WARNING_PREFIX = 'event_participants:warned:';
 
+    private const string WARNING_MESSAGE = 'Event participants could not be read';
+
     private const int ACCOUNT_CHUNK = 500;
 
     public function __construct(
         private EventParticipantSourceRegistryInterface $registry,
         private Container $container,
         private DailyWarnings $warnings,
+        private InactiveModulesInterface $modules,
     ) {}
 
     public function participantsOf(string $eventId): EventParticipantsResultDTO
     {
         if (! Str::isUuid($eventId)) {
             return EventParticipantsResultDTO::read([], []);
+        }
+
+        if ($this->isAnyModuleMissing()) {
+            return EventParticipantsResultDTO::failed();
         }
 
         $eventId = strtolower($eventId);
@@ -86,6 +99,34 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
         ));
 
         return EventParticipantsResultDTO::read($accounts['ids'], $guests, $erased + $this->unreachable($accounts, $guests));
+    }
+
+    /** Whether a module that may have people to name is not there to be asked, or nobody can tell (warned) */
+    private function isAnyModuleMissing(): bool
+    {
+        $missing = false;
+
+        foreach ($this->registry->unreadableModules() as $module) {
+            $this->warnAboutModule($module, 'unreadable_hook');
+            $missing = true;
+        }
+
+        try {
+            $broken = $this->modules->read()->broken;
+        } catch (Throwable $exception) {
+            $this->warnings->warn('modules_unreadable', self::WARNING_MESSAGE, ['reason' => 'modules_unreadable', 'exception' => $exception::class]);
+
+            return true;
+        }
+
+        foreach ($broken as $module) {
+            if (! $this->registry->isWithoutSources($module)) {
+                $this->warnAboutModule($module, 'module_not_loaded');
+                $missing = true;
+            }
+        }
+
+        return $missing;
     }
 
     /**
@@ -182,11 +223,16 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
         return $accounts;
     }
 
+    private function warnAboutModule(string $module, string $reason): void
+    {
+        $this->warnings->warn($module.'|'.$reason, self::WARNING_MESSAGE, ['module' => $module, 'reason' => $reason]);
+    }
+
     private function warn(string $class, ?string $module, string $reason, ?Throwable $exception = null): void
     {
         $this->warnings->warn(
             $class.'|'.$reason,
-            'Event participants could not be read',
+            self::WARNING_MESSAGE,
             array_filter([
                 'source' => $class,
                 'module' => $module ?? 'core',
