@@ -341,7 +341,8 @@ final class MoveProfilePicturesCommandTest extends TestCase
         $this->artisanCommand(self::COMMAND)->assertSuccessful();
 
         $this->travel(61)->minutes();
-        $this->artisanCommand('queue:work', ['--stop-when-empty' => true, '--sleep' => 0])->assertSuccessful();
+        // The whole suite runs in this process: past the worker's usual limit it would stop with the jobs untouched
+        $this->artisanCommand('queue:work', ['--stop-when-empty' => true, '--sleep' => 0, '--memory' => 4096])->assertSuccessful();
 
         $this->assertDatabaseEmpty('jobs');
         $this->assertSame([$user->refresh()->avatar_public_id], $this->disk->allFiles());
