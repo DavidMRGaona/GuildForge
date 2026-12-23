@@ -564,7 +564,8 @@ final class ProposalActivitySourceTest extends TestCase
         $log = Log::spy();
         $this->fakeActivityEvents();
         DB::listen(static function (QueryExecuted $query): void {
-            if (str_contains($query->sql, 'select "id" from') && str_contains($query->sql, 'proposal_status')) {
+            // The approved ones, to publish them: the erasure lists the unapproved ones and must not fail here
+            if (str_contains($query->sql, 'select "id" from') && str_contains($query->sql, '"proposal_status" = ?')) {
                 throw new RuntimeException('The proposals cannot be read.');
             }
         });
