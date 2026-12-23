@@ -437,7 +437,7 @@ return [
             'section' => 'Sección',
             'opted_out' => 'Bajas',
             'eligible' => 'Pueden recibirla',
-            'percentage' => 'Porcentaje',
+            'percentage' => '% de bajas',
             'in_digest' => 'En resumen diario',
         ],
         'empty' => 'No hay categorías de correo optativas',

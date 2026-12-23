@@ -70,24 +70,29 @@ class MailOptOutWidget extends TableWidget
                     ->wrap(),
                 TextColumn::make('section')
                     ->label(__('filament.mail_opt_outs.columns.section'))
-                    ->visibleFrom('md'),
+                    ->wrap()
+                    ->visibleFrom('2xl'),
                 TextColumn::make('opted_out')
                     ->label(__('filament.mail_opt_outs.columns.opted_out'))
                     ->alignCenter(),
                 TextColumn::make('eligible')
                     ->label(__('filament.mail_opt_outs.columns.eligible'))
                     ->alignCenter()
-                    ->visibleFrom('sm'),
+                    ->wrapHeader()
+                    // The settings menu sits beside the page from md: 320 px are left at 1024 (core#1238)
+                    ->visibleFrom('xl'),
                 TextColumn::make('percentage')
                     ->label(__('filament.mail_opt_outs.columns.percentage'))
                     ->formatStateUsing(static fn (float $state): string => Number::format($state, maxPrecision: 1, locale: 'es').' %')
-                    ->alignCenter(),
+                    ->alignCenter()
+                    ->wrapHeader(),
                 // Only digestible categories offer it (core#333); the others show a dash
                 TextColumn::make('in_digest')
                     ->label(__('filament.mail_opt_outs.columns.in_digest'))
                     ->placeholder('—')
                     ->alignCenter()
-                    ->visibleFrom('xl'),
+                    ->wrapHeader()
+                    ->visibleFrom('2xl'),
             ])
             ->recordActions([
                 RowDetailsAction::makeIconButton(),
