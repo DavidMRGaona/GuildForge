@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The notices of the bell (core#1055, core#491): the person's own, with what they read, and their
- * choices. Erasing also deletes the notices other people got because of this account (they name
+ * choices. Never the text under the title nor where it leads: it may quote what somebody else wrote. Erasing also deletes the notices other people got because of this account (they name
  * it, core#537) and the mark of what the person last looked at.
  */
 final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDataSource
@@ -29,6 +29,7 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
         private readonly SiteNotificationRepositoryInterface $notices,
         private readonly NoticesNamingPeopleInterface $naming,
         private readonly SiteNotificationPreferenceRepositoryInterface $preferences,
+        private readonly NoticeCategoryNames $categories,
         private readonly PersonalDataValues $values,
     ) {}
 
@@ -75,16 +76,12 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
             $data['notices'][] = [
                 'category' => $notice->category,
                 'title' => $notice->title,
-                'body' => $notice->body,
-                'url' => $notice->url,
                 'notified_at' => $this->values->iso($notice->notified_at),
                 'read_at' => $this->values->iso($notice->read_at),
                 'hidden_at' => $this->values->iso($notice->hidden_at),
             ];
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.site_notifications.record'), [
                 $field('title') => $notice->title,
-                $field('body') => $this->values->text($notice->body),
-                $field('url') => $notice->url,
                 $field('notified_at') => $this->values->when($notice->notified_at),
                 $field('read_at') => $this->values->when($notice->read_at),
             ]);
@@ -97,7 +94,7 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
         }
 
         if ($fields !== []) {
-            $records[] = new PersonalDataRecordDTO(__('personal_data.sources.site_notifications.preferences_record'), $fields);
+            $records[] = new PersonalDataRecordDTO(__('personal_data.sources.site_notifications.preferences_record'), $this->categories->fields($fields));
         }
 
         return new PersonalDataExportDTO($data, $records);

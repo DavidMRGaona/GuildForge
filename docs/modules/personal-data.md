@@ -14,8 +14,9 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 6. [Erasing](#erasing)
 7. [Reading sources](#reading-sources)
 8. [Failing closed](#failing-closed)
-9. [Testing](#testing)
-10. [The core's own sources](#the-cores-own-sources)
+9. [Handing a copy over](#handing-a-copy-over)
+10. [Testing](#testing)
+11. [The core's own sources](#the-cores-own-sources)
 
 ## Pieces
 
@@ -103,11 +104,11 @@ The person sees it in their export and the administration in the panel; the priv
 `exportFor($subject)` returns everything the source keeps of the subject, twice:
 
 - `data`: for the JSON file (portability, art. 20 GDPR). Named keys at the top, machine-readable values: ids, ISO 8601 dates (`TimezoneServiceInterface::iso()`), enum values. Only arrays, strings, numbers, booleans and null: the DTO refuses objects and anything that does not encode as JSON.
-- `records`: for the readable page (access, art. 15). One `PersonalDataRecordDTO` per thing, with a translated title and its fields as text, label → value, dates in the display zone (`TimezoneServiceInterface::format()`). The page draws them as text, never HTML.
+- `records`: for the readable page (access, art. 15). One `PersonalDataRecordDTO` per thing, with a translated title and its fields as text, label → value, dates in the display zone (`TimezoneServiceInterface::format()`). Everything here is for people: names of roles, categories and states as the site shows them, never the stored value or a translation key (those belong in `data`). The page draws them as text, never HTML.
 
 Return `PersonalDataExportDTO::nothing()` when the source keeps nothing of the subject; never throw for an unknown one.
 
-Hand over what the person gave or what is about them. Never secrets (passwords, keys, tokens, endpoints), and never other people's personal data: what others wrote to the person, who else signed up, who did something to the person's record when that is the staff's own data.
+Hand over what the person gave or what is about them. Never secrets (passwords, keys, tokens, endpoints), and never other people's personal data: what others wrote to the person (also quoted in a notice or an excerpt), who else signed up, who did something to the person's record when that is the staff's own data.
 
 ## Erasing
 
@@ -182,6 +183,36 @@ Offering sources and returning `true` is a contradiction, a `keepsNoPersonalData
 
 **Known limit.** Modules uninstalled before core#1070, and those taken away by hand (their folder and their row deleted without the panel), left no note, so **no answer names them**. Nor is there one when tables of an earlier version outlive a deletion asked for with a version that no longer ships their migrations: a module with no note from before (it was never uninstalled, or has been turned on since) leaves none even if that version undid nothing, and one that undid only some leaves none for the rest. A module that drops a table does it in a migration, and never takes away one that ran.
 
+## Handing a copy over
+
+Since core#1058 a person downloads a copy of their own data from their account settings. Three pieces, apart on purpose:
+
+| Piece | Where | What it does |
+|---|---|---|
+| `PersonalDataArchiveBuilderInterface` | `App\Application\PersonalData\Services` | `build(PersonalDataSubject, $destination)` writes the ZIP, for an account or an address alike, and answers a `PersonalDataArchiveDTO` (`written`, `bytes`, `failedSources`, `inactiveModules`, `undeclaredModules`) |
+| `DataExportsInterface` | `App\Application\PersonalData\Services` | The person's requests: one a day, the queued work, the file, who gets it, when it goes |
+| `SecondFactorProof` | `App\Application\TwoFactor\Services` | `isRequired()` and `accepts()`: a code of the app or a recovery code, asked after the password |
+
+**The ZIP** holds `index.html` (what is kept, why and on what legal basis, then each record as text) and `datos/<source key>.json` per source, empty ones included. Your source's `label()`, `describe()` and `records` are what the person reads; `data` goes to the JSON file as it is. The page stands alone: no scripts, nothing loaded from anywhere, every value escaped. A label and a purpose go in one line, so a full stop at their end is dropped. The modules left out (turned off, incompatible or uninstalled leaving their data, all told as «not active») and the ones that did not say what they keep are named apart, before asking for a copy, in the mail, next to the download and at the top of the page, so a module that keeps nothing says so (`keepsNoPersonalData()`). A source whose `exportFor()` throws leaves no file at all.
+
+The page never says until when something is kept, since `exportFor()` does not tell it. A source that keeps something of whoever left says it in that record, as the member record does: why, and until which day, or that there is no date when the administration switched its period off.
+
+**Memory.** Sources are read one by one, written to disk and let go, so what counts is the largest one. A source that may hold many thousands of rows reads them in chunks and hands over plain values, never models.
+
+**The builder** writes in a folder of its own next to the destination and moves the ZIP into place once whole, with mode `0600`. The caller chooses a destination no web server serves, decides who may ask and hands the file over. `PersonalDataArchiveException` never carries the person's data: it names sources by key, or an unexpected exception by class and place.
+
+**The person's own copies** (`DataExportsInterface`):
+
+- Asked for with the password and, with two-factor authentication on, a code, on the limiter `two-factor-manage` that every route taking a code shares.
+- One every 24 hours per account, decided holding its `users` row (`AccountRowLock`). A failed one, or one whose file the server lost, does not count. Still under that lock, `request()` compares the password the request was checked with (its `AccountPasswordMark`) with the one the account has now, and only then, last of all, proves the second factor: a password changed meanwhile refuses the request, and a refused request uses up no code.
+- The mail that a copy was asked for is queued before the work, so it is read before there is anything to download; when the work cannot be queued, a second mail says there will be no copy.
+- Kept 7 days on the disk `personal_data_exports` (`storage/app/personal-data-exports`), under a random name. That folder must be the same for the web and the queue workers and survive restarts; when a file is gone the page says so and another copy can be asked for at once.
+- Handed over only with a signed address **and** the session of the account that asked. Anybody else, an administrator impersonating it included, gets the 404 of a copy that does not exist.
+- `personal-data:prune-exports` runs every hour: it deletes what expired, gives up requests whose job was lost and cleans leftovers. Copies, ready or being prepared, also go when the account is deactivated or anonymized and when its password changes (`UserPasswordChanged`: from the profile, with the link of a forgotten one or from the panel), so whoever followed the mail's advice takes them from an intruder with a session open. In that last case the request stays as `withdrawn` and still counts for the 24 hours, except for a copy that had already lost its file. Each request keeps a keyed fingerprint of the password it was asked for with (`AccountPasswordMark`): with another password the copy can no longer be downloaded or handed over, even when taking it away failed, and the cleaning finishes it. A hash stored again at sign-in after changing the hashing cost counts as another password.
+- When a source fails, the person is told without details and the panel page «Privacidad» names the failing sources by key.
+
+Modules do nothing for this beyond their source.
+
 ## Testing
 
 Extend `Tests\Support\PersonalData\PersonalDataSourceTestCase`, set `$moduleName` and say how to build the source, how to store a person's data and in which tables it ends up:
@@ -219,6 +250,7 @@ Account subjects come with an account of the person (name, public name and verif
 - `personalDataTables()` is not empty and its tables exist, and what `seedPersonalData()` stored shows up in them (a name, the address, the phone or the account id): a seed that writes elsewhere fails instead of passing an empty scan;
 - the key starts with the module, the source is registered and the core reads it;
 - `describe()` returns categories;
+- the readable version (`label()`, `describe()` and `records`) shows no translation key, mail category key or stored value in snake case (`pending_review`): the person reads it. A stored value of one word (`draft`) cannot be told from any other word, so test those yourself;
 - the export of a seeded person holds data and records and encodes as JSON, and never holds anything of another person;
 - after `eraseFor()` none of the person's first name, last name, email or phone digits is left in any column of `personalDataTables()`, except the columns listed in `retainedPersonalDataColumns()` (table → columns) when the answer is `RetainedByLaw` (with its reason, and a date in the future unless it is kept without an end); whole tables cannot be exempted; an `Erased` source exports nothing afterwards, an `Anonymized` one nothing that names the person; another person's data stays;
 - `eraseFor()` can run twice: the second call does not fail and leaves every row of `personalDataTables()` as the first one left it, every date included. It runs one day later; only `updated_at` may move, since a row may be saved again with what it already held. It may answer `erased()` where the first one said `retainedByLaw()`, never the other way round;
@@ -227,7 +259,7 @@ Account subjects come with an account of the person (name, public name and verif
 
 Columns cast as `encrypted` hold ciphertext, so the scan never finds anything in them: a module that keeps personal data in one checks in its own test that `eraseFor()` empties it.
 
-A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
+A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. For whoever consumes the sources, `Tests\Support\PersonalData\OffersPersonalDataSources` chooses which ones the core offers (`offerPersonalData()`), which modules are not running or were uninstalled (`withInactiveModules()`) and which did not say what they keep (`withUndeclaredModules()`). Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
 
 ### A module that keeps no personal data
 
@@ -270,6 +302,7 @@ Any of these with personal data means the module offers a source for it instead.
 | `core.private-messages` | Private messages the person wrote, who may write to them, whom they blocked (public name) and their reports (reason and note, never the copy) | `MessagingErasureInterface::forget()` |
 | `core.proposals` | Proposed events and articles, notes for the review, texts written in the module requests of an event (core#1198) | Unpublished ones deleted, notes and request texts taken away (Anonymized). The daily `proposals:purge-rejected` deletes any unapproved one left in an anonymized account (core#1221) |
 | `core.impersonations` | When the account was impersonated: dates, mode, how it ended (never who, nor their address or browser); for an administrator, the impersonations they did with their address and browser (never whom) | Kept as the security log (Anonymized): it names the target by id only; the administrator's address and browser are emptied |
+| `core.data-exports` | When the person asked for a copy of their data (never the copy nor where it is) | Deleted, the files after the commit |
 | `core.two-factor` | Whether it is on, since when, recovery codes left (never the secret or the codes) | Deleted, `users` held first |
 | `core.email-log` | Mails the site sent to the address (core#1140): date, subject and status. Found by the address alone, so an account only by its verified one | Anonymized: address, subject, error and the provider's identifier emptied, status and dates kept for the quota and the statistics. The address is also taken from `sender` |
 

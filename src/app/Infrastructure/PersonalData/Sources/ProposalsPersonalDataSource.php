@@ -74,7 +74,7 @@ final class ProposalsPersonalDataSource extends AccountScopedPersonalDataSource
                 $records[] = new PersonalDataRecordDTO(__('personal_data.sources.proposals.record'), [
                     $field('type') => __('personal_data.sources.proposals.types.'.$type),
                     $field('title') => (string) $proposal->getAttribute('title'),
-                    $field('status') => __('personal_data.sources.proposals.statuses.'.$status),
+                    $field('status') => $status === '' ? $this->values->text(null) : __('personal_data.sources.proposals.statuses.'.$status),
                     $field('note') => $this->values->text($proposal->getAttribute('proposal_note')),
                     $field('submitted_at') => $this->values->when($proposal->getAttribute('submitted_at')),
                     $field('reviewed_at') => $this->values->when($proposal->getAttribute('reviewed_at')),

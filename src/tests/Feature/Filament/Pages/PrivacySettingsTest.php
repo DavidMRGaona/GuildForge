@@ -9,12 +9,14 @@ use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\ValueObjects\RetentionSetting;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Pages\Settings\PrivacySettings;
 use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -85,6 +87,29 @@ final class PrivacySettingsTest extends TestCase
             'email_log_amount' => 90,
             'cookie_consent_log_amount' => 3,
         ]);
+    }
+
+    public function test_it_tells_which_sources_keep_people_from_their_copy_and_never_whose(): void
+    {
+        $this->page()->assertDontSee('Descargar mis datos');
+
+        $person = UserModel::factory()->create(['name' => 'Bruno Ejemplo', 'email' => 'bruno@example.com']);
+        foreach ([['game-tables.participants'], ['forum.posts', 'game-tables.participants']] as $sources) {
+            PersonalDataExportModel::query()->create(['user_id' => $person->id, 'status' => DataExportStatus::Failed, 'requested_at' => now(), 'failed_sources' => $sources]);
+        }
+
+        $this->page()
+            ->assertSee('Hay copias de "Descargar mis datos" que no se han podido preparar')
+            ->assertSee('forum.posts, game-tables.participants')
+            ->assertDontSee('Bruno')
+            ->assertDontSee('bruno@example.com');
+    }
+
+    public function test_a_copy_that_failed_with_no_source_to_blame_points_to_the_server(): void
+    {
+        PersonalDataExportModel::query()->create(['user_id' => UserModel::factory()->create()->id, 'status' => DataExportStatus::Failed, 'requested_at' => now(), 'failed_sources' => []]);
+
+        $this->page()->assertSee('No ha fallado ninguna fuente de datos');
     }
 
     public function test_saving_changes_a_period_and_shows_the_change_in_the_history(): void

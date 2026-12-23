@@ -12,6 +12,7 @@ use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Persistence\Eloquent\Models\UserWebPushPreferenceModel;
 use App\Infrastructure\Persistence\Eloquent\Models\WebPushSubscriptionModel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * Browser push (core#1055, core#803): which browsers get notices and which kinds the person wants
@@ -19,7 +20,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class WebPushPersonalDataSource extends AccountScopedPersonalDataSource
 {
-    public function __construct(private readonly PersonalDataValues $values) {}
+    public function __construct(
+        private readonly NoticeCategoryNames $categories,
+        private readonly PersonalDataValues $values,
+    ) {}
 
     public function key(): string
     {
@@ -62,8 +66,8 @@ final class WebPushPersonalDataSource extends AccountScopedPersonalDataSource
                 'last_used_at' => $this->values->iso($subscription->last_used_at),
             ];
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.web_push.record'), [
-                $field('browser') => $subscription->browser,
-                $field('platform') => $subscription->platform,
+                $field('browser') => $this->name('browsers', $subscription->browser),
+                $field('platform') => $this->name('platforms', $subscription->platform),
                 $field('created_at') => $this->values->when($subscription->created_at),
                 $field('last_used_at') => $this->values->when($subscription->last_used_at),
             ]);
@@ -71,7 +75,7 @@ final class WebPushPersonalDataSource extends AccountScopedPersonalDataSource
 
         if ($categories !== []) {
             $records[] = new PersonalDataRecordDTO(__('personal_data.sources.web_push.preferences_record'), [
-                $field('categories') => implode(', ', $categories),
+                $field('categories') => implode(', ', array_map($this->categories->of(...), $categories)),
             ]);
         }
 
@@ -86,5 +90,13 @@ final class WebPushPersonalDataSource extends AccountScopedPersonalDataSource
         });
 
         return PersonalDataErasureDTO::erased();
+    }
+
+    /** The browser families and systems of UserAgentDevice; any other value reads as another one */
+    private function name(string $list, string $value): string
+    {
+        $key = 'personal_data.sources.web_push.'.$list.'.';
+
+        return Lang::has($key.$value) ? __($key.$value) : __($key.'other');
     }
 }

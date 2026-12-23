@@ -5,7 +5,7 @@ summary: Elige cuánto tiempo se guardan los datos de invitados, cuentas inactiv
 category: site-settings
 audience: panel
 order: 45
-keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, cookies, registro de cookies, consentimiento, desactivar plazo]
+keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, cookies, registro de cookies, consentimiento, desactivar plazo, descargar mis datos, copia de datos, fuente de datos]
 related: [core.panel.legal-pages, core.panel.manage-users, core.panel.roles-and-permissions]
 conditions:
   permissions:
@@ -79,6 +79,17 @@ Si la asociación quiere conservar el nombre de todas las personas que han pasad
 ## Historial de cambios
 
 Debajo de los plazos, **Historial de cambios** muestra cada cambio, el más reciente primero: qué plazo, el valor antes y después ("Desactivado" si estaba o quedó desactivado), cuándo y quién lo hizo. En pantallas estrechas, el icono del ojo muestra todas las columnas de una fila.
+
+## Si fallan las copias de "Descargar mis datos"
+
+Cualquier persona puede descargar una copia de sus datos desde los ajustes de su cuenta. Si una parte de la web no puede dar los suyos, no se entrega ninguna copia, para no dar una incompleta que parezca entera.
+
+Cuando pasa, esta página lo dice arriba, con la fecha de la última petición que falló y las **fuentes de datos** que fallan, por ejemplo `game-tables.participants`: la primera parte es el módulo. Nunca dice de quién era la copia.
+
+- Si nombra una fuente, actualiza ese módulo o avisa a quien lo mantiene. Mientras falle, nadie puede descargar sus datos y tampoco se puede anonimizar ninguna cuenta.
+- Si no nombra ninguna, mira en **Sistema → Errores** y avisa a quien administra el servidor: puede faltar espacio en el disco, estar parada la cola de trabajos o tener la cuenta tantos datos que la copia agote la memoria o el tiempo.
+
+El aviso desaparece cuando esas personas consiguen su copia, o a los 7 días.
 
 ## Si la página no puede leer los plazos
 

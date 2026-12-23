@@ -1123,6 +1123,39 @@ export default {
                 error: 'No se ha podido completar la operación. Inténtalo de nuevo.',
                 tooMany: 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.',
             },
+            dataExport: {
+                title: 'Tus datos',
+                intro: 'Descarga una copia de tus datos personales: una página para leer y los mismos datos en un formato que otras aplicaciones pueden abrir.',
+                request: 'Descargar mis datos',
+                requestAnother: 'Pedir otra copia',
+                requested: 'Petición registrada. Te escribiremos cuando tu copia esté lista.',
+                pending:
+                    'Estamos preparando la copia que pediste el {date}. Te escribiremos cuando esté lista.',
+                failed: 'No hemos podido preparar tu última copia. Puede ser un fallo pasajero o que tu cuenta tenga demasiados datos para prepararlos de una vez. Vuelve a pedirla. Si falla otra vez, avisa a la administración del sitio.',
+                withdrawn:
+                    'Borramos tu última copia por seguridad. Ocurre, por ejemplo, al cambiar la contraseña de tu cuenta.',
+                fileGone:
+                    'Tu última copia ya no está en el servidor. Puedes pedir otra ahora mismo.',
+                ready: 'Tu copia está lista desde el {date}.',
+                until: 'Puedes descargarla hasta el {date}. Después se borra.',
+                leavesOut:
+                    'No incluye los datos de estas partes de la web, que no estaban activas: {modules}. Si los quieres, pídeselos a la administración del sitio.',
+                mayLack:
+                    'Estas partes de la web no indicaban qué datos personales guardan: {modules}. Si tienen alguno tuyo, no está en la copia. Si quieres saberlo, pregunta a la administración del sitio.',
+                download: 'Descargar la copia (ZIP)',
+                availableAt: 'Podrás pedir otra copia a partir del {date}.',
+                dialog: {
+                    title: 'Descargar mis datos',
+                    intro: 'Confirma que eres tú con tu contraseña. Prepararemos la copia y te escribiremos cuando esté lista. Solo puedes pedir una cada 24 horas.',
+                    introWithCode:
+                        'Confirma que eres tú con tu contraseña y un código. Prepararemos la copia y te escribiremos cuando esté lista. Solo puedes pedir una cada 24 horas.',
+                    missing:
+                        'La copia no incluirá los datos de estas partes de la web, que no están activas: {modules}.',
+                    undeclared:
+                        'Estas partes de la web no indican qué datos personales guardan: {modules}. Si tienen alguno tuyo, no estará en la copia.',
+                    submit: 'Pedir mi copia',
+                },
+            },
             calendarFeed: {
                 title: 'Mi calendario',
                 intro: 'Suscríbete una sola vez desde Google Calendar, Apple Calendar, Outlook u otra aplicación de calendario y verás ahí todo aquello en lo que estás inscrito o que diriges. Se actualiza solo con las nuevas inscripciones, los cambios de hora y las cancelaciones.',
