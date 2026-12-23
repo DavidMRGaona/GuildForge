@@ -10,8 +10,8 @@ use InvalidArgumentException;
 /**
  * Who takes part in an event through one source: accounts by user id, plus guests. And how many
  * people more took part whom the source cannot hand over (core#1173): guests with a confirmed place
- * and no address anybody may write to, whether it was erased once their retention period was over,
- * was never confirmed or was never given. They only count, nobody can reach them.
+ * and no address anybody may write to, whether it was never given, was mistyped or was erased once
+ * their retention period was over. They only count, nobody can reach them.
  */
 final readonly class EventParticipantsDTO
 {
