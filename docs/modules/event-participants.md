@@ -7,7 +7,7 @@ An event is a core record, but people take part in it through modules: they regi
 | `EventParticipantSourceInterface` | `registerEventParticipantSources()` | Who takes part in an event through the module |
 | `EventParticipantsInterface` (to use, not to implement) | — | Everybody who took part, every source joined, failing closed |
 
-Consumers in the core: the end surveys of an event and, since core#1027, the notice that tells whoever goes when an event's date, time or place change (`EventScheduleChangedNotification`). That notice reaches the accounts only, never the guests, and a `Failed` result sends nobody anything: the change stays pending and goes in the notice of the event's next change, never by itself.
+Consumers in the core: the end surveys of an event and, since core#1027, the notice that tells whoever goes when an event's date, time or place change (`EventScheduleChangedNotification`). That notice reaches the accounts only, never the guests, and a `Failed` result sends nobody anything: it is tried again for about a week (core#1231, see [The core's event changes](./site-notifications.md#the-cores-event-changes)).
 
 The contract lives in `App\Application\EventParticipants\Contracts`, its DTOs in `App\Application\EventParticipants\DTOs` and the services in `App\Application\EventParticipants\Services`. A module never asks another module who took part: it asks the reader.
 
