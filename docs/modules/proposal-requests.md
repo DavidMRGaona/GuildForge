@@ -59,7 +59,7 @@ An invalid field (a name that is not snake_case, an empty label, a minimum above
 
 ## `apply()`
 
-- Runs inside the approval transaction. Create the module's configuration for the event **from scratch** with the values; leave the rest at the module's defaults, for the administration to adjust in the module's tab once the event is approved.
+- Runs inside the approval transaction, with the proposer's account and then the event already held (core#1197). It may ask for that account's row again, never for another account's: that could block an anonymization and be blocked by it. Create the module's configuration for the event **from scratch** with the values; leave the rest at the module's defaults, for the administration to adjust in the module's tab once the event is approved.
 - **Throw when it cannot be done, and also when the event already has the module's configuration.** Never overwrite or merge: since the module's tabs are hidden until approval, existing configuration can only come from an error or from data changed by hand.
 - Anything thrown rolls the whole approval back. Throw `App\Domain\Proposals\Exceptions\ProposalRequestRefusedException::because(__('…'))` with a translated message when the reviewer can do something about it («El espacio ya no está libre el 5 de diciembre»): the panel shows that message. Any other exception is reported and shown as a generic failure.
 - Read the event through the core if you need its dates or place; never trust anything else the proposal holds.

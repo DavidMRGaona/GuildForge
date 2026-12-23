@@ -720,6 +720,21 @@
     }
 }
 
+/* High contrast (forced colours) drops every shadow, and with it the ring that marks the focus, while
+   `outline-none` has taken the outline away: nothing would be left. It comes back here, for modules too,
+   on what has the focus and on what draws the ring for it: the box next to a hidden checkbox or radio
+   (peer), or the one around a field. Outside any layer, so it beats the utilities */
+@media (forced-colors: active) {
+    :focus-visible,
+    .peer:focus-visible ~ [class*='peer-focus'],
+    [class*='focus-within:ring']:focus-within,
+    [class*='has-focus-visible:ring']:has(:focus-visible),
+    [class*='has-[:focus-visible]:ring']:has(:focus-visible) {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+}
+
 /* Fix for Chrome hover on HeadlessUI Listbox buttons
    Chrome loses hover tracking after aria-expanded interactions;
    targeting data-headlessui-state forces recalculation */

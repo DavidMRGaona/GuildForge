@@ -20,6 +20,10 @@ use Throwable;
  * Joins every participant source for an event (core#1004). Sources are built per call, so a
  * source never keeps one request's state; any failure fails the whole read, since a partial list
  * would send a survey to some participants and not others, or treat an event as having nobody.
+ *
+ * Whoever cannot be reached is left out of the lists but still counted (core#1173): an account
+ * anonymized, deactivated or deleted for good while its source still names it, and the guests a
+ * source erased. Bots were never people, so they count nowhere.
  */
 final readonly class EventParticipantsReader implements EventParticipantsInterface
 {
@@ -45,12 +49,15 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
         /** @var array<string, true> $emails */
         $emails = [];
         $guests = [];
+        $erased = 0;
 
         foreach ($this->registry->all() as $class => $module) {
             $participants = $this->ask($class, $module, $eventId);
             if (! $participants instanceof EventParticipantsDTO) {
                 return EventParticipantsResultDTO::failed();
             }
+
+            $erased += $participants->unidentified;
 
             foreach ($participants->userIds as $userId) {
                 $userIds[strtolower($userId)] = true;
@@ -67,18 +74,38 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
             }
         }
 
-        $active = $this->activeAccounts(array_keys($userIds));
-        if ($active === null) {
+        $accounts = $this->accounts(array_keys($userIds));
+        if ($accounts === null) {
             return EventParticipantsResultDTO::failed();
         }
 
         // Someone who is a guest in one module and has an account in another is reached once, by the account
         $guests = array_values(array_filter(
             $guests,
-            static fn (EventGuestDTO $guest): bool => ! isset($active['emails'][mb_strtolower($guest->email)]),
+            static fn (EventGuestDTO $guest): bool => ! isset($accounts['emails'][mb_strtolower($guest->email)]),
         ));
 
-        return EventParticipantsResultDTO::read($active['ids'], $guests);
+        return EventParticipantsResultDTO::read($accounts['ids'], $guests, $erased + $this->unreachable($accounts, $guests));
+    }
+
+    /**
+     * How many accounts took part and cannot be reached. A deactivated one whose address is that of
+     * a guest is the same person, already counted as the guest.
+     *
+     * @param  array{ids: list<string>, emails: array<string, true>, deactivated: array<string, string>, gone: int}  $accounts
+     * @param  list<EventGuestDTO>  $guests
+     */
+    private function unreachable(array $accounts, array $guests): int
+    {
+        $guestEmails = [];
+        foreach ($guests as $guest) {
+            $guestEmails[mb_strtolower($guest->email)] = true;
+        }
+
+        return $accounts['gone'] + count(array_filter(
+            $accounts['deactivated'],
+            static fn (string $email): bool => ! isset($guestEmails[$email]),
+        ));
     }
 
     private function ask(string $class, ?string $module, string $eventId): ?EventParticipantsDTO
@@ -108,28 +135,25 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
     }
 
     /**
-     * The accounts that can still take part in anything, in the order given, with their email
-     * addresses in lower case: anonymized ones, deactivated ones (soft deleted) and bots (global
-     * scope) are left out. Null when they cannot be read.
+     * What each account is now. `ids` are the ones that can still be reached, in the order given, with
+     * their addresses in lower case (`emails`). The rest took part and only count: `deactivated` ones
+     * (soft deleted) by their address, and `gone`, how many are anonymized or no longer exist. Bots
+     * are in none. Null when they cannot be read.
      *
      * @param  list<string>  $userIds
-     * @return array{ids: list<string>, emails: array<string, true>}|null
+     * @return array{ids: list<string>, emails: array<string, true>, deactivated: array<string, string>, gone: int}|null
      */
-    private function activeAccounts(array $userIds): ?array
+    private function accounts(array $userIds): ?array
     {
-        if ($userIds === []) {
-            return ['ids' => [], 'emails' => []];
-        }
-
+        $accounts = ['ids' => [], 'emails' => [], 'deactivated' => [], 'gone' => 0];
+        /** @var array<string, UserModel> $found */
         $found = [];
-        $emails = [];
 
         try {
             foreach (array_chunk($userIds, self::ACCOUNT_CHUNK) as $chunk) {
-                $accounts = UserModel::query()->whereIn('id', $chunk)->whereNull('anonymized_at')->pluck('email', 'id');
-                foreach ($accounts as $id => $email) {
-                    $found[strtolower((string) $id)] = true;
-                    $emails[mb_strtolower((string) $email)] = true;
+                $rows = UserModel::query()->withBots()->withTrashed()->whereIn('id', $chunk)->get(['id', 'email', 'bot_key', 'anonymized_at', 'deleted_at']);
+                foreach ($rows as $account) {
+                    $found[strtolower((string) $account->id)] = $account;
                 }
             }
         } catch (Throwable $exception) {
@@ -138,10 +162,24 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
             return null;
         }
 
-        return [
-            'ids' => array_values(array_filter($userIds, static fn (string $id): bool => isset($found[$id]))),
-            'emails' => $emails,
-        ];
+        foreach ($userIds as $userId) {
+            $account = $found[$userId] ?? null;
+
+            if ($account?->isBot() === true) {
+                continue;
+            }
+
+            if (! $account instanceof UserModel || $account->anonymized_at !== null) {
+                $accounts['gone']++;
+            } elseif ($account->trashed()) {
+                $accounts['deactivated'][$userId] = mb_strtolower($account->email);
+            } else {
+                $accounts['ids'][] = $userId;
+                $accounts['emails'][mb_strtolower($account->email)] = true;
+            }
+        }
+
+        return $accounts;
     }
 
     private function warn(string $class, ?string $module, string $reason, ?Throwable $exception = null): void
