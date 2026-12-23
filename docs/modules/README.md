@@ -1431,6 +1431,9 @@ text-base-primary, text-base-secondary, text-base-muted, text-base-inverted, tex
 /* Borders */
 border-default, border-strong, border-primary
 
+/* Focus, with `focus:` or `focus-visible:` (they need a width of their own: `focus:ring-2 focus:ring-primary`) */
+ring-primary, border-primary, outline-primary
+
 /* Status colors */
 bg-success, bg-error, bg-warning, bg-info
 text-success, text-error, text-warning, text-info

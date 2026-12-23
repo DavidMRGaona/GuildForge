@@ -703,6 +703,21 @@
     .focus\:text-primary:focus {
         color: var(--color-primary-link, var(--color-primary));
     }
+    /* Module sheets cannot generate these either, and a focus ring or outline without its colour takes
+       the text's, black or white. Every module page loads this sheet, so they reach modules as they are
+       (core#1185) */
+    .focus\:ring-primary:focus,
+    .focus-visible\:ring-primary:focus-visible {
+        --tw-ring-color: var(--color-primary);
+    }
+    .focus\:border-primary:focus,
+    .focus-visible\:border-primary:focus-visible {
+        border-color: var(--color-primary);
+    }
+    .focus\:outline-primary:focus,
+    .focus-visible\:outline-primary:focus-visible {
+        outline-color: var(--color-primary);
+    }
 }
 
 /* Fix for Chrome hover on HeadlessUI Listbox buttons
