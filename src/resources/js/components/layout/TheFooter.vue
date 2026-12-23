@@ -98,7 +98,7 @@ const hasSocialLinks = computed(() => {
 </script>
 
 <template>
-    <footer v-if="configured" class="bg-neutral-800 dark:bg-neutral-900">
+    <footer v-if="configured" class="site-footer bg-neutral-800 dark:bg-neutral-900">
         <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
             <div
                 v-if="configured.columns.length > 0"
@@ -149,7 +149,7 @@ const hasSocialLinks = computed(() => {
             </div>
         </div>
     </footer>
-    <footer v-else class="bg-neutral-800 dark:bg-neutral-900">
+    <footer v-else class="site-footer bg-neutral-800 dark:bg-neutral-900">
         <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
             <div class="md:flex md:items-center md:justify-between">
                 <!-- Footer links -->

@@ -698,10 +698,6 @@
         border-color: var(--color-border-strong);
     }
     @media (hover: hover) {
-        .hover\:text-primary:hover,
-        .group:hover .group-hover\:text-primary {
-            color: var(--color-primary-link, var(--color-primary));
-        }
         .hover\:border-primary:hover {
             border-color: var(--color-primary);
         }
@@ -734,6 +730,27 @@
     .focus-visible\:border-error:focus-visible {
         border-color: var(--color-error);
     }
+}
+
+/* Outside any layer: the sheets of modules have none, so their `bg-surface` or `text-base-primary` on the
+   same element, which they carry at rest, would win over a hover written in one (core#1195) */
+@media (hover: hover) {
+    .hover\:text-primary:hover,
+    .group:hover .group-hover\:text-primary,
+    /* The links of a rich text whose HTML carries no classes (the text block of the footer) */
+    .\[\&_a\:hover\]\:text-primary a:hover {
+        color: var(--color-primary-link, var(--color-primary));
+    }
+    .hover\:bg-primary-light:hover {
+        background-color: var(--color-primary-light);
+    }
+}
+
+/* The site's footer is dark in both colour schemes. In the light one the primary link colour is made for
+   light backgrounds and could not be read there (core#1195): a light shade takes its place, for the
+   blocks of modules too. In the dark one the site's own already reads */
+:root:not(.dark) .site-footer {
+    --color-primary-link: var(--color-primary-300, #fcd34d);
 }
 
 /* High contrast (forced colours) drops every shadow, and with it the ring that marks the focus, while
