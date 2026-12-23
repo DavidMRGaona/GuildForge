@@ -1621,9 +1621,13 @@ return [
                 'heading' => 'Shorten a retention period',
                 'change' => '":period", from :previous to :new',
                 'no_limit' => 'being kept without a limit',
-                'description' => 'You are shortening: :changes. Whatever falls outside will be deleted or anonymized from the next run on, which may be tonight, and cannot be recovered.',
+                'description' => 'You are changing: :changes. Whatever falls outside will be deleted or anonymized from the next run on, which may be tonight, and cannot be recovered.',
                 'confirmation' => 'I understand that the data left outside will be lost and cannot be recovered',
                 'submit' => 'Shorten and save',
+            ],
+            'reactivate' => [
+                'heading' => 'Switch a retention period back on',
+                'submit' => 'Switch back on and save',
             ],
             'both' => [
                 'heading' => 'Change the retention periods',

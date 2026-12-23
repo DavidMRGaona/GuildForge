@@ -237,7 +237,7 @@ final class PrivacySettingsTest extends TestCase
         $page = $this->page()->fillForm(['email_log_amount' => 31])->mountAction('save');
         $page->assertActionMounted('save')
             ->assertMountedActionModalSee('"Registro de correos enviados", de 90 días a 31 días')
-            ->assertMountedActionModalSee('no se podrá recuperar')
+            ->assertMountedActionModalSee(['no se podrá recuperar', 'Acortar un plazo de conservación', 'Acortar y guardar'])
             ->callMountedAction()
             ->assertHasActionErrors(['confirmation']);
         $this->assertSame(90, app(RetentionPolicyInterface::class)->period(RetentionPeriodKey::EmailLog)?->amount);
@@ -272,9 +272,31 @@ final class PrivacySettingsTest extends TestCase
         $this->page()
             ->fillForm(['guest_anonymization_enabled' => true])
             ->mountAction('save')
-            ->assertMountedActionModalSee('de guardarse sin plazo a 90 días');
+            ->assertMountedActionModalSee('de guardarse sin plazo a 90 días')
+            // Nobody is shortening anything (core#1247)
+            ->assertMountedActionModalSee(['Volver a activar un plazo de conservación', 'Volver a activar y guardar'])
+            ->assertMountedActionModalDontSee(['Acortar', 'acortar']);
 
         $this->assertNull(app(RetentionPolicyInterface::class)->guestAnonymization());
+    }
+
+    /** core#1247 */
+    public function test_the_title_covers_shortening_and_switching_back_on_at_once(): void
+    {
+        $this->otherAdminSaves(['guest_anonymization' => new RetentionSetting(90, false)], riskAccepted: true);
+
+        $this->page()
+            ->fillForm(['guest_anonymization_enabled' => true, 'email_log_amount' => 31])
+            ->mountAction('save')
+            ->assertMountedActionModalSee([
+                'Cambiar los plazos de conservación',
+                'de guardarse sin plazo a 90 días',
+                'de 90 días a 31 días',
+                // Nothing is kept without a limit here, so it is not what gets accepted
+                __('filament.privacy_settings.risk.shorten.confirmation'),
+                'Cambiar y guardar',
+            ])
+            ->assertMountedActionModalDontSee(['Volver a activar un plazo', 'Acortar']);
     }
 
     public function test_lengthening_and_what_erases_nothing_kept_save_at_once(): void

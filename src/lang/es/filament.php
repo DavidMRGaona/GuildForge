@@ -1621,9 +1621,13 @@ return [
                 'heading' => 'Acortar un plazo de conservación',
                 'change' => '":period", de :previous a :new',
                 'no_limit' => 'guardarse sin plazo',
-                'description' => 'Vas a acortar: :changes. Lo que quede fuera se borrará o se anonimizará a partir de la siguiente revisión, que puede ser esta misma noche, y no se podrá recuperar.',
+                'description' => 'Vas a cambiar: :changes. Lo que quede fuera se borrará o se anonimizará a partir de la siguiente revisión, que puede ser esta misma noche, y no se podrá recuperar.',
                 'confirmation' => 'Entiendo que los datos que queden fuera se perderán y no se podrán recuperar',
                 'submit' => 'Acortar y guardar',
+            ],
+            'reactivate' => [
+                'heading' => 'Volver a activar un plazo de conservación',
+                'submit' => 'Volver a activar y guardar',
             ],
             'both' => [
                 'heading' => 'Cambiar los plazos de conservación',
