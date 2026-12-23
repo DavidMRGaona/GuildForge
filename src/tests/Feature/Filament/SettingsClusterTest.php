@@ -114,6 +114,23 @@ final class SettingsClusterTest extends TestCase
             ->assertSee("const label = 'Sistema'", false);
     }
 
+    /**
+     * The collapsed groups are kept by Filament in the browser, under a key it once changed without the
+     * panel noticing (core#1250): the script read another one and never opened anything.
+     */
+    public function test_the_script_reads_the_collapsed_groups_where_filament_keeps_them(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        $html = (string) $this->get(MailSettings::getUrl())->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/collapsedGroups = JSON\.parse\(\s*localStorage\.getItem\(\'([^\']+)\'\)/', $html, $filament), 'Filament no longer reads its collapsed groups as expected: look at its sidebar.blade.php');
+        $this->assertSame(1, preg_match('/<script data-expand-active-navigation-group>.*?<\/script>/s', $html, $script));
+
+        $this->assertStringContainsString("const key = '{$filament[1]}'", $script[0]);
+        // Its store, in the published script, is the one that draws them once the page has loaded
+        $this->assertStringContainsString("\"{$filament[1]}\"", (string) file_get_contents(public_path('js/filament/filament/app.js')));
+    }
+
     public function test_an_ungrouped_page_opens_no_group(): void
     {
         $this->actingAs(UserModel::factory()->admin()->create());
