@@ -85,10 +85,14 @@ final class ModuleLoaderMailSubjectTitleSourcesTest extends TestCase
 
         try {
             $this->app->make(ModuleLoader::class)->bootModule($this->module());
-            $this->fail('The module breaks.');
-        } catch (RuntimeException) {
+        } catch (RuntimeException $exception) {
+            $this->assertSame('broken', $exception->getMessage());
             $this->assertSame('Los ecos', $this->title());
+
+            return;
         }
+
+        $this->fail('The module breaks.');
     }
 
     private function title(): ?string

@@ -6,7 +6,9 @@ namespace Tests\Support\Mail;
 
 use App\Application\Mail\Contracts\MailSubjectTitleSourceInterface;
 use App\Application\Mail\DTOs\MailSubjectDTO;
+use App\Application\Mail\DTOs\MailSubjectTitleSourceRegistrationDTO;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
+use App\Application\Mail\Services\MailSubjectTitleSourceRegistryInterface;
 use App\Domain\Mail\ValueObjects\MutedMailSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\Auth;
@@ -72,6 +74,17 @@ trait MailSubjectTitleSourceContractTests
         $this->assertStringStartsWith($this->mailSubjectTitleSourceOwner().'.', $type, 'The type must start with the module that registers it.');
     }
 
+    /** Without it, an activity source of the same type may answer for some things and hide the oversight */
+    public function test_mail_subject_title_source_is_registered_by_its_module(): void
+    {
+        $registered = array_map(
+            static fn (MailSubjectTitleSourceRegistrationDTO $registration): string => $registration->class,
+            $this->app->make(MailSubjectTitleSourceRegistryInterface::class)->ofOwner($this->mailSubjectTitleSourceOwner()),
+        );
+
+        $this->assertContains($this->mailSubjectTitleSource()::class, $registered, 'Return the class from registerMailSubjectTitleSources().');
+    }
+
     public function test_mail_subject_title_shown_is_the_one_of_now_and_none_is_stored(): void
     {
         $account = UserModel::factory()->create();
@@ -84,7 +97,7 @@ trait MailSubjectTitleSourceContractTests
         $this->assertSame(
             $title,
             $this->mailSubjectTitleFor($account, $id),
-            'Return the class from registerMailSubjectTitleSources(); if you do, see the warning in the log.',
+            'See the warning in the log.',
         );
         $this->assertNull(DB::table('user_mail_subject_mutes')->where('user_id', $account->id)->value('label'));
     }
@@ -95,10 +108,7 @@ trait MailSubjectTitleSourceContractTests
         $shown = $this->createTitledSubject($account);
         $hidden = $this->createTitledSubjectHiddenFrom($account);
 
-        $titles = $this->mailSubjectTitleSource()->titles([$shown, $hidden], $account);
-
-        $this->assertArrayHasKey($shown, $titles);
-        $this->assertArrayNotHasKey($hidden, $titles);
+        $this->assertSame([$shown], $this->idsTitled([$shown, $hidden], $account));
     }
 
     /** The copy of somebody's data is made in a queued job, where nobody is signed in */
@@ -109,10 +119,10 @@ trait MailSubjectTitleSourceContractTests
         $hidden = $this->createTitledSubjectHiddenFrom($account);
 
         Auth::logout();
-        $this->assertSame([$shown], array_keys($this->mailSubjectTitleSource()->titles([$shown, $hidden], $account)));
+        $this->assertSame([$shown], $this->idsTitled([$shown, $hidden], $account));
 
         $this->actingAs(UserModel::factory()->admin()->create());
-        $this->assertSame([$shown], array_keys($this->mailSubjectTitleSource()->titles([$shown, $hidden], $account)));
+        $this->assertSame([$shown], $this->idsTitled([$shown, $hidden], $account));
     }
 
     /** On PostgreSQL an id that is not a UUID fails in the query: check it before */
@@ -121,9 +131,7 @@ trait MailSubjectTitleSourceContractTests
         $account = UserModel::factory()->create();
         $id = $this->createTitledSubject($account);
 
-        $titles = $this->mailSubjectTitleSource()->titles([(string) Str::uuid7(), 'not-an-id', '7', $id], $account);
-
-        $this->assertSame([$id], array_keys($titles));
+        $this->assertSame([$id], $this->idsTitled([(string) Str::uuid7(), 'not-an-id', '0', $id], $account));
     }
 
     public function test_mail_subject_titles_are_read_together(): void
@@ -155,6 +163,15 @@ trait MailSubjectTitleSourceContractTests
         $this->assertCount(1, $muted);
 
         return $muted[0]->label;
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return list<string> those the source names; PHP turns the keys that are numbers into int
+     */
+    private function idsTitled(array $ids, UserModel $account): array
+    {
+        return array_map(strval(...), array_keys($this->mailSubjectTitleSource()->titles($ids, $account)));
     }
 
     /**

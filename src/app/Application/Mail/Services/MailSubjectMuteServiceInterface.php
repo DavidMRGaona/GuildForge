@@ -16,8 +16,8 @@ interface MailSubjectMuteServiceInterface
 {
     /**
      * What the person muted, newest first, each with the title it has now as the person may read it;
-     * without one when it cannot be read. Only a type nobody can read (no activity source of the
-     * same type) shows the title stored when it was muted (core#1228).
+     * without one when it cannot be read. Only a type nobody can read (neither a source of titles,
+     * core#1229, nor an activity source of the same type) shows the title stored when it was muted (core#1228).
      *
      * @return list<MutedMailSubject>
      */

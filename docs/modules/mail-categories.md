@@ -179,7 +179,7 @@ public function registerMailSubjectTitleSources(): array
 
 Test it by extending `Tests\Support\Mail\MailSubjectTitleSourceTestCase`, and add a case for each way an account may or may not read the title with `mailSubjectTitleFor($account, $id)`.
 
-A module that supports a core without the contract cannot offer it: require the first core version that has it.
+An older core never calls the method, so a module may offer its sources without raising the core version it requires.
 
 ## Daily digest
 
