@@ -87,6 +87,11 @@ Schedule::command('messages:prune')
     ->daily()
     ->withoutOverlapping();
 
+// Leaving the site (core#1057): accounts whose grace period ended are anonymized; one that fails waits for tomorrow
+Schedule::command('accounts:complete-deletions')
+    ->daily()
+    ->withoutOverlapping();
+
 // Copies of people's data (core#1058): the file and its row go a week after it was ready
 Schedule::command('personal-data:prune-exports')
     ->hourly()

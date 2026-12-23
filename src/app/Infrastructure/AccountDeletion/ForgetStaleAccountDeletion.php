@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\AccountDeletion;
+
+use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Observes accounts (core#1057), in the same transaction as the change: one that comes back is no
+ * longer on its way out, and one deactivated now has nothing to do with an earlier request that
+ * outlived its return (restored around the model's events, say). Without it the daily run would
+ * anonymize an account the administration only deactivated. AccountDeletionService writes its own row
+ * after deactivating.
+ */
+final class ForgetStaleAccountDeletion
+{
+    public function restored(UserModel $user): void
+    {
+        $this->requestsOf($user)->delete();
+    }
+
+    public function deleting(UserModel $user): void
+    {
+        // Only while the account is still active: deactivated again when already on its way out, the
+        // request stands, and so does its day. The deletion itself asks the database, never this copy,
+        // which may have been read before the owner asked for it
+        $this->requestsOf($user)
+            ->whereIn('user_id', UserModel::query()->withBots()->select('id')->whereKey($user->getKey()))
+            ->delete();
+    }
+
+    /**
+     * @return Builder<AccountDeletionModel>
+     */
+    private function requestsOf(UserModel $user): Builder
+    {
+        return AccountDeletionModel::query()->where('user_id', (string) $user->getKey());
+    }
+}

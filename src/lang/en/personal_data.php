@@ -86,6 +86,7 @@ return [
                 'avatar' => 'Profile picture',
                 'created_at' => 'Joined',
                 'deactivated_at' => 'Deactivated on',
+                'deletion_due_at' => 'End of the deletion grace period',
                 'roles' => 'Roles',
                 'password_reset_requested_at' => 'Link to reset the password asked for on',
             ],

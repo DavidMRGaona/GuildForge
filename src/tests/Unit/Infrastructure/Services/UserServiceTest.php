@@ -141,7 +141,7 @@ final class UserServiceTest extends TestCase
     public function test_it_anonymizes_user_data(): void
     {
         $userId = UserId::generate();
-        $userModel = Mockery::mock(UserModel::class)->makePartial();
+        $userModel = Mockery::mock(UserModel::class.'[roles]');
         $userModel->id = $userId->value();
         $userModel->email = 'Ana@Example.org';
         $userModel->email_verified_at = now();
@@ -255,7 +255,7 @@ final class UserServiceTest extends TestCase
 
     private function anonymizableUser(UserId $userId): UserModel&MockInterface
     {
-        $userModel = Mockery::mock(UserModel::class)->makePartial();
+        $userModel = Mockery::mock(UserModel::class.'[roles]');
         $userModel->id = $userId->value();
         $userModel->email = 'ana@example.org';
         $userModel->email_verified_at = now();

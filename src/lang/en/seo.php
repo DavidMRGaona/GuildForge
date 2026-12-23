@@ -32,6 +32,7 @@ return [
         'notifications' => 'Notifications',
         'public_profile' => '@:handle\'s profile',
         'mail_unsubscribe' => 'Unsubscribe from a kind of email',
+        'cancel_account_deletion' => 'Keep my account',
         'mail_mute_subject' => 'Stop notices about one thing',
         'maintenance' => "We're under maintenance",
     ],

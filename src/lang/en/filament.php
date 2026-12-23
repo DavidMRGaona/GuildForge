@@ -599,6 +599,7 @@ return [
             'deactivated' => 'User deactivated',
             'restore' => 'Restore',
             'restoreConfirm' => 'Are you sure you want to restore this user?',
+            'restoreConfirmLeaving' => 'This account is waiting to be erased. Restoring it cancels the deletion and the person can sign in again. Do you want to restore it?',
             'restored' => 'User restored',
             'restoredWithoutRoles' => 'Account restored without these roles, which already have their maximum number of people: :roles.',
             'anonymize' => 'Anonymize (GDPR)',
@@ -633,7 +634,12 @@ return [
         'status' => [
             'active' => 'Active',
             'deactivated' => 'Deactivated',
+            'leaving' => 'Being deleted',
             'anonymized' => 'Anonymized',
+        ],
+        'deletion' => [
+            'self' => 'The person asked for their account to be deleted: their data will be erased on :date, unless they cancel it.',
+            'inactive' => 'Deleted for lack of use: their data will be erased on :date, unless the person cancels it.',
         ],
         'filters' => [
             'status' => 'Status',

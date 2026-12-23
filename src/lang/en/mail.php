@@ -27,7 +27,7 @@ return [
             ],
             'account_security' => [
                 'label' => 'Account security',
-                'description' => 'Two-factor authentication turned on or off, recovery codes used or generated again, and copies of your data requested.',
+                'description' => 'Two-factor authentication turned on or off, recovery codes used or generated again, copies of your data requested, and your account being deleted.',
                 'reason' => 'Security notices about your account: if it was not you, this is how you find out in time.',
             ],
             'role_management' => [
@@ -53,6 +53,10 @@ return [
             'system_errors' => [
                 'label' => 'Server errors',
                 'description' => 'A notice when a new server error appears or one marked as resolved comes back, and a daily summary of those still happening. Never with the error\'s text.',
+            ],
+            'account_deletions' => [
+                'label' => 'Accounts being deleted',
+                'description' => 'Notice when an account deletion cannot be asked for or completed, or might leave data in some module. It never says whose account it is.',
             ],
             'event_changes' => [
                 'label' => 'Changes to events you are going to',

@@ -32,6 +32,7 @@ return [
         'notifications' => 'Avisos',
         'public_profile' => 'Perfil de @:handle',
         'mail_unsubscribe' => 'Darte de baja de un tipo de correo',
+        'cancel_account_deletion' => 'Cancelar la baja de la cuenta',
         'mail_mute_subject' => 'Dejar de recibir avisos de algo concreto',
         'maintenance' => 'Estamos en mantenimiento',
     ],

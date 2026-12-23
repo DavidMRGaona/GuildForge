@@ -27,7 +27,7 @@ return [
             ],
             'account_security' => [
                 'label' => 'Seguridad de la cuenta',
-                'description' => 'Doble factor activado o desactivado, códigos de recuperación usados o generados de nuevo y copias de tus datos pedidas.',
+                'description' => 'Doble factor activado o desactivado, códigos de recuperación usados o generados de nuevo, copias de tus datos pedidas y baja de la cuenta.',
                 'reason' => 'Avisos de seguridad de tu cuenta: si no has sido tú, así te enteras a tiempo.',
             ],
             'role_management' => [
@@ -53,6 +53,10 @@ return [
             'system_errors' => [
                 'label' => 'Errores del servidor',
                 'description' => 'Aviso cuando aparece un error nuevo en el servidor o vuelve uno marcado como resuelto, y un resumen al día de los que siguen ocurriendo. Nunca lleva el texto del error.',
+            ],
+            'account_deletions' => [
+                'label' => 'Bajas de cuentas',
+                'description' => 'Aviso cuando una baja no se puede pedir o completar, o podría dejar datos en algún módulo. Nunca dice de quién es la cuenta.',
             ],
             'event_changes' => [
                 'label' => 'Cambios en eventos a los que vas',
