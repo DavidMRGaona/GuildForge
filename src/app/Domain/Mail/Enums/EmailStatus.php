@@ -24,11 +24,6 @@ enum EmailStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Sent => 'Enviado',
-            self::Failed => 'Fallido',
-            self::Bounced => 'Rebotado',
-            self::Complained => 'Queja',
-        };
+        return __('mail.statuses.'.$this->value);
     }
 }

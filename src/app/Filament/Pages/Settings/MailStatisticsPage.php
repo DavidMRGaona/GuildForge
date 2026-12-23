@@ -80,6 +80,7 @@ final class MailStatisticsPage extends Page implements HasTable
                 TextColumn::make('status')
                     ->label(__('filament.mail_statistics.table.status'))
                     ->badge()
+                    ->formatStateUsing(static fn (EmailStatus $state): string => $state->label())
                     ->color(fn (EmailStatus $state): string => match ($state) {
                         EmailStatus::Sent => 'success',
                         EmailStatus::Failed => 'danger',
