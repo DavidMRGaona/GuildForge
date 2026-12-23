@@ -198,12 +198,12 @@ A source can only report the rows it still has. In a module whose participations
 
 ### Without counting twice
 
-- **The attendance of an event is not here.** The core's source leaves it unknown; read it with [`EventParticipantsInterface`](./event-participants.md), which joins its registrations and tables without repeating anybody.
+- **The attendance of an event is not here.** The core's source leaves it unknown; read it with [`EventParticipantsInterface`](./event-participants.md), which joins its registrations and tables without repeating anybody. The figure is its `totalCount()`, never `count()`: the second one leaves out whoever cannot be reached any more, so it goes down when somebody deactivates their account or erases their data (core#1173). Its `unidentified` are «no data», like the ones here. A `Failed` read is an unknown attendance, never 0.
 - An activity with an `eventId` is part of that event, whose participants already include its own. When the event is not among the activities read (a draft, another period), it stands on its own.
 
 ## The core's own source
 
-`core.event`: the published events that start in the period, with their hours, place and price, open to everybody. The attendance is unknown (see above), and so are the volunteers, since an event does not record who organizes it. An end stored before the start is unknown too. An event without any price is free, as its page says. With a price only for non-members, members pay nothing; with a price only for members, the other one is unknown.
+`core.event`: the published events that start in the period, with their hours, place and price, open to everybody. The attendance is unknown on purpose (see above): there is one place to ask for it, so nobody adds it twice, and a report asks it event by event, so one that cannot be read is told apart from the rest. So are the volunteers, since an event does not record who organizes it. An end stored before the start is unknown too. An event without any price is free, as its page says. With a price only for non-members, members pay nothing; with a price only for members, the other one is unknown.
 
 ## Problems in the log
 

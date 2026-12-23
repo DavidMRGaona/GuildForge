@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Forum\Events;
 
+use App\Domain\AnnouncedContent\ValueObjects\AnnouncedContentType;
 use InvalidArgumentException;
 
 /**
@@ -16,6 +17,10 @@ use InvalidArgumentException;
  *
  * `$discussionId` identifies the discussion in the forum. `$url` is its public address.
  * `$excerpt` is plain text and may be empty. `$tags` are labels of its tags (their names or short names, as the forum module has them).
+ *
+ * `$sourceType` is the type of the announced content source (core#1169) that tells, by `$discussionId`,
+ * whether it can still be announced: ask AnnouncedContentInterface right before sending. Null from a
+ * module released before that contract: nobody can be asked, and it goes out unchecked.
  */
 final readonly class ForumDiscussionStarted
 {
@@ -28,6 +33,7 @@ final readonly class ForumDiscussionStarted
         public string $url,
         public string $excerpt = '',
         public array $tags = [],
+        public ?string $sourceType = null,
     ) {
         if (trim($discussionId) === '') {
             throw new InvalidArgumentException('A forum discussion announcement needs the discussion id.');
@@ -42,6 +48,10 @@ final readonly class ForumDiscussionStarted
 
         if (! in_array($scheme, ['http', 'https'], true) || ! is_string($host) || $host === '') {
             throw new InvalidArgumentException("Forum discussion '{$discussionId}' needs an absolute http(s) URL.");
+        }
+
+        if ($sourceType !== null && ! AnnouncedContentType::tryFrom($sourceType) instanceof AnnouncedContentType) {
+            throw new InvalidArgumentException("Forum discussion '{$discussionId}' has an invalid announced content type.");
         }
     }
 }
