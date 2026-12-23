@@ -7,6 +7,7 @@ namespace App\Infrastructure\Messaging\Services;
 use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Domain\Messaging\Enums\ConversationKind;
 use App\Domain\Messaging\Enums\ParticipantKind;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingConversationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingParticipantModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -45,11 +46,11 @@ final class ConversationMailSubject
                 ->where('kind', ParticipantKind::Account->value)
                 ->select('user_id'))
             ->whereNull('anonymized_at')
-            ->whereNotNull('display_name')
+            // PublicName::isMissing(), null included, so a blank one never takes the place of a name
+            ->whereRaw('trim(display_name, ?) <> ?', [PublicName::BLANK_CHARACTERS, ''])
             ->orderBy('display_name')
             ->limit(self::NAMES)
             ->pluck('display_name')
-            ->filter(static fn (mixed $name): bool => is_string($name) && trim($name) !== '')
             ->all();
 
         return $names === []

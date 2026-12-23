@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Impersonation;
 
+use App\Domain\Profiles\PublicName;
 use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
@@ -21,7 +22,7 @@ final class ImpersonatedName
 
         $displayName = $account->display_name ?? null;
 
-        if (is_string($displayName) && trim($displayName) !== '') {
+        if (is_string($displayName) && ! PublicName::isMissing($displayName)) {
             return $displayName;
         }
 

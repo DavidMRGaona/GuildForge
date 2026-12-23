@@ -115,18 +115,22 @@ final class ArticleAuthorFilterTest extends TestCase
             ->assertHasFormErrors(['author_id']);
     }
 
-    public function test_the_list_sorts_by_the_name_it_shows(): void
+    #[TestWith([' '])]
+    #[TestWith(["\u{00A0}"])]
+    public function test_the_list_sorts_by_the_name_it_shows(string $blank): void
     {
         $this->actingAs(UserModel::factory()->admin()->create());
         [$middle] = $this->articleOfAnAuthorWhoLeft();
-        $last = $this->article(UserModel::factory()->create(['name' => 'Zoe', 'display_name' => ' ']));
+        $last = $this->article(UserModel::factory()->create(['name' => 'Zoe', 'display_name' => $blank]));
         $first = $this->article(UserModel::factory()->create(['name' => 'Zacarías', 'display_name' => 'Aarón']));
+        // Two without a public name, on both sides of the rest: never one next to the other
+        $second = $this->article(UserModel::factory()->create(['name' => 'Abel', 'display_name' => $blank]));
 
         Livewire::test(ListArticles::class)
             ->sortTable('author.display_name')
-            ->assertCanSeeTableRecords([$first, $middle, $last], inOrder: true)
+            ->assertCanSeeTableRecords([$first, $second, $middle, $last], inOrder: true)
             ->sortTable('author.display_name', 'desc')
-            ->assertCanSeeTableRecords([$last, $middle, $first], inOrder: true);
+            ->assertCanSeeTableRecords([$last, $middle, $second, $first], inOrder: true);
     }
 
     #[TestWith([true])]

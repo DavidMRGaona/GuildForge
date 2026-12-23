@@ -293,6 +293,34 @@ final class ProfileCompletedActivitySourceTest extends TestCase
         $this->assertSame([], $this->activitySource()->facts((string) $user->id));
     }
 
+    public function test_a_public_name_that_does_not_complete_the_profile_publishes_only_the_account(): void
+    {
+        $user = UserModel::factory()->create(['display_name' => null, 'avatar_public_id' => null]);
+        $this->fakeActivityEvents();
+
+        $user->update(['display_name' => 'Ana']);
+
+        $this->assertActivityPublished('core.account', (string) $user->id);
+        $this->assertActivityPublishedTimes('core.profile-completed', (string) $user->id, 0);
+    }
+
+    /** Stamped before the rule knew of these blanks (core#1210): its date is still there */
+    public function test_a_profile_stamped_with_a_name_of_no_break_spaces_counts_only_once_it_has_a_name(): void
+    {
+        $user = $this->completeAccount();
+        UserModel::query()->whereKey($user->id)->toBase()->update(['display_name' => "\u{00A0}"]);
+        $user->refresh();
+
+        $this->assertSame([], $this->activitySource()->facts((string) $user->id));
+
+        $this->fakeActivityEvents();
+        $user->update(['display_name' => 'Ana']);
+
+        $this->assertProfilePublished($user);
+        $this->assertActivityPublished('core.account', (string) $user->id);
+        $this->assertCount(1, $this->activitySource()->facts((string) $user->id));
+    }
+
     public function test_a_change_that_leaves_the_profile_as_it_was_publishes_nothing(): void
     {
         $user = $this->completeAccount();
