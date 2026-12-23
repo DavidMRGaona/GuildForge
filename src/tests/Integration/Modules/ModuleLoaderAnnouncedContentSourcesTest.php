@@ -16,6 +16,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Modules\ModuleLoader;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -67,7 +68,12 @@ final class ModuleLoaderAnnouncedContentSourcesTest extends TestCase
         $this->app->make(ModuleLoader::class)->bootModule($this->module());
 
         $this->assertSame([], $this->app->make(AnnouncedContentSourceRegistryInterface::class)->ofOwner(self::MODULE));
+        $log = Log::spy();
         $this->assertSame(AnnouncedContentStatus::Missing, $this->outcome());
+        // It runs and sent a type it does not answer for: nothing of its would ever be announced
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            static fn (string $message, array $context): bool => $context === ['module' => self::MODULE, 'reason' => 'type_not_offered'],
+        );
     }
 
     public function test_a_hook_that_throws_leaves_the_module_unavailable_and_running(): void
@@ -116,12 +122,15 @@ final class ModuleLoaderAnnouncedContentSourcesTest extends TestCase
         $this->writeModule('return [ThingSource::class];');
         ModuleModel::query()->where('name', self::MODULE)->update(['status' => ModuleStatus::Disabled]);
 
+        $log = Log::spy();
+
         $this->assertSame(AnnouncedContentStatus::Missing, $this->outcome());
+        $log->shouldNotHaveReceived('warning');
     }
 
     private function outcome(): AnnouncedContentStatus
     {
-        return $this->app->make(AnnouncedContentInterface::class)->statusOf(self::TYPE, self::ID);
+        return $this->app->make(AnnouncedContentInterface::class)->statusOf(self::TYPE, self::ID, 'https://example.test/x');
     }
 
     private function module(): Module

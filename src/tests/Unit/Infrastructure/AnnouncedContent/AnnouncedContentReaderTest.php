@@ -11,6 +11,7 @@ use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Infrastructure\AnnouncedContent\AnnouncedContentReader;
 use App\Infrastructure\AnnouncedContent\AnnouncedContentSourceRegistry;
 use App\Infrastructure\Support\DailyWarnings;
+use App\Modules\ModuleLoader;
 use Closure;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
@@ -24,6 +25,8 @@ use Tests\TestCase;
 final class AnnouncedContentReaderTest extends TestCase
 {
     private const string TYPE = 'forum.discussion';
+
+    private const string URL = 'https://example.test/foro/t/7';
 
     private AnnouncedContentSourceRegistry $registry;
 
@@ -50,8 +53,42 @@ final class AnnouncedContentReaderTest extends TestCase
         $this->register('forum', new FakeAnnouncedContentSource(self::TYPE, ['7']));
         $this->register('forum', new FakeAnnouncedContentSource('forum.poll', ['8']));
 
-        $this->assertSame(AnnouncedContentStatus::Announceable, $this->reader()->statusOf(self::TYPE, '7'));
-        $this->assertSame(AnnouncedContentStatus::Withdrawn, $this->reader()->statusOf(self::TYPE, '8'));
+        $this->assertSame(AnnouncedContentStatus::Announceable, $this->reader()->statusOf(self::TYPE, '7', self::URL));
+        $this->assertSame(AnnouncedContentStatus::Withdrawn, $this->reader()->statusOf(self::TYPE, '8', self::URL));
+    }
+
+    public function test_the_source_is_told_the_address_about_to_be_sent(): void
+    {
+        $source = new FakeAnnouncedContentSource(self::TYPE, ['7']);
+        $this->register('forum', $source);
+
+        $this->reader()->statusOf(self::TYPE, '7', self::URL);
+
+        $this->assertSame([self::URL], $source->urls);
+    }
+
+    public function test_the_core_may_answer_for_its_own_content(): void
+    {
+        $this->register(null, new FakeAnnouncedContentSource('core.thing', ['7']));
+
+        $this->assertSame(AnnouncedContentStatus::Announceable, $this->reader()->statusOf('core.thing', '7', self::URL));
+    }
+
+    public function test_a_module_named_core_never_answers_for_the_core(): void
+    {
+        $this->register('core', new FakeAnnouncedContentSource('core.thing', ['7']));
+
+        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader()->statusOf('core.thing', '7', self::URL));
+    }
+
+    public function test_a_class_two_modules_register_answers_only_for_its_owner(): void
+    {
+        $this->app->bind('shared-source', static fn (): FakeAnnouncedContentSource => new FakeAnnouncedContentSource(self::TYPE, ['7']));
+        $this->registry->register('shared-source', 'forum');
+        $this->registry->register('shared-source', 'surveys');
+
+        $this->assertSame(AnnouncedContentStatus::Announceable, $this->reader()->statusOf(self::TYPE, '7', self::URL));
+        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader()->statusOf('surveys.survey', '7', self::URL));
     }
 
     public function test_only_announceable_content_may_go_out(): void
@@ -67,7 +104,7 @@ final class AnnouncedContentReaderTest extends TestCase
     {
         $this->register('forum', new FakeAnnouncedContentSource(self::TYPE, ['7']));
 
-        $this->assertSame(AnnouncedContentStatus::Missing, $this->reader()->statusOf($type, '7'));
+        $this->assertSame(AnnouncedContentStatus::Missing, $this->reader()->statusOf($type, '7', self::URL));
     }
 
     /**
@@ -87,8 +124,8 @@ final class AnnouncedContentReaderTest extends TestCase
         $log = Log::spy();
         $reader = $this->reader();
 
-        $this->assertSame(AnnouncedContentStatus::Failed, $reader->statusOf(self::TYPE, '7'));
-        $this->assertSame(AnnouncedContentStatus::Failed, $reader->statusOf(self::TYPE, '7'));
+        $this->assertSame(AnnouncedContentStatus::Failed, $reader->statusOf(self::TYPE, '7', self::URL));
+        $this->assertSame(AnnouncedContentStatus::Failed, $reader->statusOf(self::TYPE, '7', self::URL));
         $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context['module'] === 'forum'
                 && $context['reason'] === 'threw'
@@ -106,7 +143,7 @@ final class AnnouncedContentReaderTest extends TestCase
         $this->bindSource('forum', $build);
         $log = Log::spy();
 
-        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader()->statusOf(self::TYPE, '7'));
+        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader()->statusOf(self::TYPE, '7', self::URL));
         $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context['reason'] === $reason,
         );
@@ -120,6 +157,21 @@ final class AnnouncedContentReaderTest extends TestCase
         yield 'does not build' => [static fn (): never => throw new RuntimeException('no database'), 'unbuildable'];
         yield 'is not a source' => [static fn (): stdClass => new stdClass, 'not_a_source'];
         yield 'has no valid type' => [static fn (): FakeAnnouncedContentSource => new FakeAnnouncedContentSource('discussion'), 'invalid_type'];
+        yield 'cannot say its type' => [static fn (): FakeAnnouncedContentSource => new class extends FakeAnnouncedContentSource
+        {
+            public function type(): string
+            {
+                throw new RuntimeException('no database');
+            }
+        }, 'unbuildable'];
+        yield 'answers something else than yes or no' => [static fn (): FakeAnnouncedContentSource => new class('forum.discussion') extends FakeAnnouncedContentSource
+        {
+            public function isAnnounceable(string $id, string $url): bool
+            {
+                /** @phpstan-ignore return.type (what a careless source could answer) */
+                return 'yes';
+            }
+        }, 'threw'];
         yield 'answers for another module' => [static fn (): FakeAnnouncedContentSource => new FakeAnnouncedContentSource('surveys.survey'), 'invalid_type'];
     }
 
@@ -128,14 +180,14 @@ final class AnnouncedContentReaderTest extends TestCase
         $this->bindSource('forum', static fn (): stdClass => new stdClass);
         $this->register('forum', new FakeAnnouncedContentSource(self::TYPE, ['7']));
 
-        $this->assertSame(AnnouncedContentStatus::Announceable, $this->reader()->statusOf(self::TYPE, '7'));
+        $this->assertSame(AnnouncedContentStatus::Announceable, $this->reader()->statusOf(self::TYPE, '7', self::URL));
     }
 
     public function test_a_module_never_answers_for_another(): void
     {
         $this->register('surveys', new FakeAnnouncedContentSource(self::TYPE, ['7']));
 
-        $this->assertSame(AnnouncedContentStatus::Missing, $this->reader()->statusOf(self::TYPE, '7'));
+        $this->assertSame(AnnouncedContentStatus::Missing, $this->reader()->statusOf(self::TYPE, '7', self::URL));
     }
 
     public function test_two_sources_of_one_type_fail(): void
@@ -143,30 +195,30 @@ final class AnnouncedContentReaderTest extends TestCase
         $this->register('forum', new FakeAnnouncedContentSource(self::TYPE, ['7']));
         $this->register('forum', new FakeAnnouncedContentSource(self::TYPE, ['7']));
 
-        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader()->statusOf(self::TYPE, '7'));
+        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader()->statusOf(self::TYPE, '7', self::URL));
     }
 
     public function test_a_module_whose_hook_threw_fails(): void
     {
         $this->registry->markUnreadable('forum');
 
-        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader()->statusOf(self::TYPE, '7'));
-        $this->assertSame(AnnouncedContentStatus::Missing, $this->reader()->statusOf('surveys.survey', '7'));
+        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader()->statusOf(self::TYPE, '7', self::URL));
+        $this->assertSame(AnnouncedContentStatus::Missing, $this->reader()->statusOf('surveys.survey', '7', self::URL));
     }
 
     public function test_an_enabled_module_that_is_not_loaded_fails_and_a_disabled_one_is_missing(): void
     {
         $modules = new ModulesNotRunningDTO(inactive: ['surveys'], broken: ['forum']);
 
-        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader($modules)->statusOf(self::TYPE, '7'));
-        $this->assertSame(AnnouncedContentStatus::Missing, $this->reader($modules)->statusOf('surveys.survey', '7'));
+        $this->assertSame(AnnouncedContentStatus::Failed, $this->reader($modules)->statusOf(self::TYPE, '7', self::URL));
+        $this->assertSame(AnnouncedContentStatus::Missing, $this->reader($modules)->statusOf('surveys.survey', '7', self::URL));
     }
 
     public function test_modules_that_cannot_be_read_fail(): void
     {
         $this->assertSame(
             AnnouncedContentStatus::Failed,
-            $this->reader(new RuntimeException('no database'))->statusOf(self::TYPE, '7'),
+            $this->reader(new RuntimeException('no database'))->statusOf(self::TYPE, '7', self::URL),
         );
     }
 
@@ -197,6 +249,7 @@ final class AnnouncedContentReaderTest extends TestCase
             $this->app,
             new DailyWarnings(AnnouncedContentReader::WARNING_PREFIX, static fn (): Repository => new Repository(new ArrayStore)),
             $inactive,
+            $this->app->make(ModuleLoader::class),
         );
     }
 }

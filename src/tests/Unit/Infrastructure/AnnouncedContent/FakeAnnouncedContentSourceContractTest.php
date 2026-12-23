@@ -20,6 +20,8 @@ final class FakeAnnouncedContentSourceContractTest extends TestCase
     use AnnouncedContentSourceContractTests;
     use LazilyRefreshDatabase;
 
+    private const string URL = 'https://example.test/x';
+
     private FakeAnnouncedContentSource $source;
 
     protected function setUp(): void
@@ -36,9 +38,9 @@ final class FakeAnnouncedContentSourceContractTest extends TestCase
         $content = new FakeAnnouncedContent;
         $content->set('forum.discussion', '7', AnnouncedContentStatus::Failed);
 
-        $this->assertSame(AnnouncedContentStatus::Failed, $content->statusOf('forum.discussion', '7'));
-        $this->assertSame(AnnouncedContentStatus::Missing, $content->statusOf('forum.discussion', '8'));
-        $this->assertSame([['forum.discussion', '7'], ['forum.discussion', '8']], $content->asked);
+        $this->assertSame(AnnouncedContentStatus::Failed, $content->statusOf('forum.discussion', '7', self::URL));
+        $this->assertSame(AnnouncedContentStatus::Missing, $content->statusOf('forum.discussion', '8', self::URL));
+        $this->assertSame([['forum.discussion', '7', self::URL], ['forum.discussion', '8', self::URL]], $content->asked);
     }
 
     protected function announcedContentSource(): AnnouncedContentSourceInterface
@@ -57,6 +59,11 @@ final class FakeAnnouncedContentSourceContractTest extends TestCase
         $this->source->add($id);
 
         return $id;
+    }
+
+    protected function announcedContentUrl(string $id): string
+    {
+        return self::URL;
     }
 
     protected function withdrawAnnounceableContent(string $id): void

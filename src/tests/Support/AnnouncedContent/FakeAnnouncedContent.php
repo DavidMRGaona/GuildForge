@@ -14,7 +14,7 @@ use App\Application\AnnouncedContent\Services\AnnouncedContentInterface;
  */
 final class FakeAnnouncedContent implements AnnouncedContentInterface
 {
-    /** @var list<array{string, string}> type and id, in the order they were asked */
+    /** @var list<array{string, string, string}> type, id and address, in the order they were asked */
     public array $asked = [];
 
     /** @var array<string, AnnouncedContentStatus> */
@@ -25,9 +25,9 @@ final class FakeAnnouncedContent implements AnnouncedContentInterface
         $this->statuses[$type.'|'.$id] = $status;
     }
 
-    public function statusOf(string $type, string $id): AnnouncedContentStatus
+    public function statusOf(string $type, string $id, string $url): AnnouncedContentStatus
     {
-        $this->asked[] = [$type, $id];
+        $this->asked[] = [$type, $id, $url];
 
         return $this->statuses[$type.'|'.$id] ?? AnnouncedContentStatus::Missing;
     }

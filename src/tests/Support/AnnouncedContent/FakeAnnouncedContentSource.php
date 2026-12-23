@@ -14,6 +14,9 @@ use Throwable;
  */
 class FakeAnnouncedContentSource implements AnnouncedContentSourceInterface
 {
+    /** @var list<string> the addresses it was asked about */
+    public array $urls = [];
+
     /**
      * @param  list<string>  $announceable
      */
@@ -38,8 +41,10 @@ class FakeAnnouncedContentSource implements AnnouncedContentSourceInterface
         return $this->type;
     }
 
-    public function isAnnounceable(string $id): bool
+    public function isAnnounceable(string $id, string $url): bool
     {
+        $this->urls[] = $url;
+
         if ($this->failure instanceof Throwable) {
             throw $this->failure;
         }

@@ -9,7 +9,9 @@ use App\Application\AnnouncedContent\DTOs\AnnouncedContentSourceRegistrationDTO;
 /**
  * The announced content source classes the core and the modules registered (core#1169), never
  * instances: the reader builds and checks each one when it is asked, so no source carries one job's
- * state into another and a passing failure does not last until a worker restarts.
+ * state into another, and one that fails to build is built again the next time. A hook that threw
+ * is different: it is read once, when the module boots, so its module stays unreadable until the
+ * process starts again.
  */
 interface AnnouncedContentSourceRegistryInterface
 {

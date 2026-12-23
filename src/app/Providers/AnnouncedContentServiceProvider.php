@@ -10,6 +10,7 @@ use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Infrastructure\AnnouncedContent\AnnouncedContentReader;
 use App\Infrastructure\AnnouncedContent\AnnouncedContentSourceRegistry;
 use App\Infrastructure\Support\DailyWarnings;
+use App\Modules\ModuleLoader;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\ServiceProvider;
 
@@ -29,6 +30,7 @@ final class AnnouncedContentServiceProvider extends ServiceProvider
             $app,
             new DailyWarnings(AnnouncedContentReader::WARNING_PREFIX, static fn () => Cache::store()),
             $app->make(InactiveModulesInterface::class),
+            $app->make(ModuleLoader::class),
         ));
     }
 }

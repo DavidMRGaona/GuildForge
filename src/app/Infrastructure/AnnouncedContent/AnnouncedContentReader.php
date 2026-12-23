@@ -12,6 +12,7 @@ use App\Application\AnnouncedContent\Services\AnnouncedContentSourceRegistryInte
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Domain\AnnouncedContent\ValueObjects\AnnouncedContentType;
 use App\Infrastructure\Support\DailyWarnings;
+use App\Modules\ModuleLoader;
 use Illuminate\Contracts\Container\Container;
 use Throwable;
 
@@ -20,8 +21,9 @@ use Throwable;
  * Only the sources of the type's owner are built, once per call, so none keeps one job's state.
  *
  * Nobody answering is told apart from not being able to ask: `Missing` drops the announcement for
- * good, so it is only for a module that is disabled, incompatible, uninstalled or does not offer the
- * type. While something of its owner is broken (a source, its hook, or the whole module: enabled,
+ * good, so it is only for a module that is disabled, incompatible (one whose module.json is missing
+ * or unreadable included), uninstalled or does not offer the type, which is warned about while the
+ * module runs. While something of its owner is broken (a source, its hook, or the whole module: enabled,
  * compatible and not loaded) the answer is `Failed`, since it may be the one that knows.
  */
 final readonly class AnnouncedContentReader implements AnnouncedContentInterface
@@ -33,9 +35,10 @@ final readonly class AnnouncedContentReader implements AnnouncedContentInterface
         private Container $container,
         private DailyWarnings $warnings,
         private InactiveModulesInterface $modules,
+        private ModuleLoader $loader,
     ) {}
 
-    public function statusOf(string $type, string $id): AnnouncedContentStatus
+    public function statusOf(string $type, string $id, string $url): AnnouncedContentStatus
     {
         $parsed = AnnouncedContentType::tryFrom($type);
 
@@ -68,13 +71,22 @@ final readonly class AnnouncedContentReader implements AnnouncedContentInterface
         }
 
         if ($found === []) {
-            return $broken || $this->isOwnerBroken($parsed->owner()) ? AnnouncedContentStatus::Failed : AnnouncedContentStatus::Missing;
+            if ($broken || $this->isOwnerBroken($parsed->owner())) {
+                return AnnouncedContentStatus::Failed;
+            }
+
+            // It announced something and answers for nothing of the kind: every announcement of its is dropped
+            if ($this->loader->isLoaded($parsed->owner())) {
+                $this->warnAboutModule($parsed->owner(), 'type_not_offered');
+            }
+
+            return AnnouncedContentStatus::Missing;
         }
 
         [$registration, $source] = $found[0];
 
         try {
-            return $source->isAnnounceable($id) ? AnnouncedContentStatus::Announceable : AnnouncedContentStatus::Withdrawn;
+            return $source->isAnnounceable($id, $url) ? AnnouncedContentStatus::Announceable : AnnouncedContentStatus::Withdrawn;
         } catch (Throwable $exception) {
             $this->warn($registration, 'threw', $exception);
 
