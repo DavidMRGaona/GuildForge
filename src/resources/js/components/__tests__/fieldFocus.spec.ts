@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(import.meta.dirname, '../..');
 const NOT_TYPED_IN = /\btype="(?:checkbox|radio|hidden|file|range)"/;
 
+const WITHOUT_OUTLINE = /\bfocus(?:-visible)?:outline-(?:none|hidden)\b/;
+
 /** Fields inside a box that draws the ring for them (`focus-within`). */
 const RING_ON_THE_BOX = [
     'components/form/FormTagsInput.vue',
@@ -61,7 +63,7 @@ describe('fields being typed in', () => {
     });
 
     it.each(marked)("$path:$line leaves out the browser's outline", ({ classes }) => {
-        expect(classes).toMatch(/\bfocus(?:-visible)?:outline-none\b/);
+        expect(classes).toMatch(WITHOUT_OUTLINE);
     });
 
     it.each(marked.filter(({ path }) => !RING_ON_THE_BOX.includes(path)))(
@@ -70,6 +72,22 @@ describe('fields being typed in', () => {
             expect(classes).toMatch(/\bfocus(?:-visible)?:ring-2\b/);
         }
     );
+
+    it('leaves the skip link one border too', () => {
+        const layout = readFileSync(join(ROOT, 'layouts/DefaultLayout.vue'), 'utf8');
+        const link = /<a\s+href="#main-content"[^>]*>/.exec(layout)?.[0] ?? '';
+
+        expect(link).toMatch(/\bfocus:ring-2\b/);
+        expect(link).toMatch(WITHOUT_OUTLINE);
+    });
+
+    it('gives the outline back in high contrast, which draws no rings', () => {
+        const css = readFileSync(join(ROOT, '../css/app.css'), 'utf8');
+        const [, rule = ''] = /@media \(forced-colors: active\) \{([\s\S]*?)\n\}/.exec(css) ?? [];
+
+        expect(rule).toMatch(/^\s*:focus-visible,/);
+        expect(rule).toContain('outline: 2px solid');
+    });
 
     it.each(RING_ON_THE_BOX)('%s draws the ring on its box', (path) => {
         expect(readFileSync(join(ROOT, path), 'utf8')).toContain('focus-within:ring-2');
