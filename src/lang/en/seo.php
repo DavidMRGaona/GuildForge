@@ -19,6 +19,7 @@ return [
         'gallery' => 'Gallery',
         'calendar' => 'Event calendar',
         'search' => 'Search',
+        'knowledge' => 'Help centre',
         'about' => 'About :name',
         'login' => 'Sign in',
         'two_factor_challenge' => 'Two-step verification',
