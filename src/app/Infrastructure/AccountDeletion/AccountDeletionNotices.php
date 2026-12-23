@@ -91,6 +91,7 @@ final readonly class AccountDeletionNotices
             $sweep->failed,
             $sweep->failedSources,
             $sweep->unreachable,
+            $sweep->unmailed,
         ));
     }
 

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AccountDeletion;
 
+use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\Authorization\Services\AssociationMembersAmongInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
+use App\Domain\Authorization\Enums\AssociationMembershipStatus;
+use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Enums\UserRole;
 use App\Domain\Mail\Enums\EmailStatus;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
@@ -33,6 +36,7 @@ final readonly class InactiveAccountRule
         private SettingsServiceInterface $settings,
         private AssociationMembershipServiceInterface $membership,
         private AssociationMembersAmongInterface $members,
+        private AssociationMemberHistoryInterface $register,
         private AccountUse $use,
         private TimezoneServiceInterface $timezone,
     ) {}
@@ -60,7 +64,8 @@ final readonly class InactiveAccountRule
 
     /**
      * Accounts nobody uses never touched: deactivated (on their way out too), anonymized, of members of the
-     * association and with any role but the base one, as stored: a role paused for want of two-factor
+     * association, by their role or by the members register (a module may keep it without giving the role),
+     * and with any role but the base one, as stored: a role paused for want of two-factor
      * authentication counts. Bots never get here (WithoutBots).
      */
     public function isKept(UserModel $user): bool
@@ -74,8 +79,14 @@ final readonly class InactiveAccountRule
         }
 
         // Without a usable role in the settings nobody can be told not to be a member
-        return $this->membership->roleName() === null
-            || $this->members->among([(string) $user->id]) !== [];
+        if ($this->membership->roleName() === null || $this->members->among([(string) $user->id]) !== []) {
+            return true;
+        }
+
+        $today = MembershipDay::of($this->timezone->today());
+
+        // Unknown is not a no
+        return $this->register->membersOn($today, [(string) $user->id])->statusOf((string) $user->id) !== AssociationMembershipStatus::NotMember;
     }
 
     public function mayLeave(UserModel $user): bool
@@ -95,7 +106,8 @@ final readonly class InactiveAccountRule
 
     /**
      * Whether the provider said that a mail to that address did not arrive, that one or any later. It says so
-     * after taking it, so it is only known afterwards. A mail log emptied meanwhile says nothing.
+     * after taking it, so it is only known afterwards. The mail log forgets after a while, perhaps before the
+     * day comes: each run asks about every warning (InactiveAccounts) and keeps the answer.
      */
     public function didNotArrive(UserModel $user, AccountInactivityNoticeModel $notice): bool
     {

@@ -21,6 +21,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
 use App\Notifications\AccountDeletion\AccountInactivityNotification;
 use DateTimeImmutable;
+use Generator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -30,6 +31,8 @@ use Throwable;
  * Warnings first come true or are forgotten, then new ones go out. A warning only counts while nothing has
  * changed since: each run forgets the one of an account that is used again, joined the association, got a
  * role or has a longer period now, so whatever happens later, it is warned again from the start.
+ *
+ * Both send mail, to the same limit per run: the deactivations first, since theirs brings the link back.
  */
 final readonly class InactiveAccounts implements InactiveAccountsInterface
 {
@@ -90,29 +93,30 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
         $deactivated = 0;
         $failed = 0;
         $unreachable = 0;
+        $unmailed = 0;
         $firstDue = null;
         $sources = [];
         $modules = new ModulesLeftOutDTO;
 
-        foreach (AccountInactivityNoticeModel::query()->lazyById(self::CHUNK, 'user_id') as $notice) {
+        foreach ($this->warned() as $notice) {
             try {
-                if (! $this->isDue($notice, $periods)) {
-                    continue;
-                }
+                $due = $this->isDue($notice, $periods);
 
-                if (! $this->arrived($notice)) {
+                // Asked about every one, whatever its day: the mail log may have forgotten it by then
+                if ($notice->exists && ! $this->arrived($notice)) {
                     $unreachable++;
 
                     continue;
                 }
 
-                // The mail with the link to come back goes at once: without it, tomorrow
-                if (! $this->mailLeaves()) {
+                // The mail with the link to come back goes with it: without it, tomorrow
+                if (! $due || $deactivated >= AccountDeletionRules::INACTIVITY_MAILS_PER_RUN || ! $this->mailLeaves()) {
                     continue;
                 }
 
                 $requested = $this->deletions->request($notice->user_id, AccountDeletionReason::Inactivity);
                 $deactivated++;
+                $unmailed += $requested->mailFailed ? 1 : 0;
                 $firstDue ??= $requested->deletion->dueAt;
                 $modules = $modules->with($requested->modulesLeftOut);
             } catch (AccountDeletionRefusedException $refused) {
@@ -144,7 +148,22 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
             failed: $failed,
             failedSources: array_values(array_unique($sources)),
             unreachable: $unreachable,
+            unmailed: $unmailed,
         );
+    }
+
+    /**
+     * Those that cannot be read wait for the next run: what was done with the others still has to be told.
+     *
+     * @return Generator<AccountInactivityNoticeModel>
+     */
+    private function warned(): Generator
+    {
+        try {
+            yield from AccountInactivityNoticeModel::query()->lazyById(self::CHUNK, 'user_id');
+        } catch (Throwable $exception) {
+            Log::warning('The inactive accounts already warned could not be read; the rest wait for the next run.', ['exception' => $exception::class]);
+        }
     }
 
     /**
@@ -165,11 +184,16 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
     }
 
     /**
-     * One that did not arrive warned nobody. It stays written down, so that it is told once and the address is
-     * not written to every day, until it no longer counts and the account is warned again.
+     * False the first time it is found out that it did not: it warned nobody. It stays written down, so that
+     * it is told once and the address is not written to every day, until it no longer counts and the account
+     * is warned again.
      */
     private function arrived(AccountInactivityNoticeModel $notice): bool
     {
+        if ($notice->undelivered_at !== null) {
+            return true;
+        }
+
         $user = UserModel::query()->find($notice->user_id);
 
         if ($user instanceof UserModel && $this->rule->didNotArrive($user, $notice)) {
@@ -188,12 +212,13 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
         $notWarned = 0;
 
         try {
-            foreach ($this->rule->toWarn($periods)->select('id')->lazyById(self::CHUNK) as $candidate) {
-                if ($warned >= AccountDeletionRules::INACTIVITY_NOTICES_PER_RUN || ! $this->mailLeaves()) {
+            // In no order: the ones whose mail always fails would otherwise leave no room for the rest
+            foreach ($this->rule->toWarn($periods)->pluck('id')->shuffle() as $userId) {
+                if ($done->deactivated + $warned + $notWarned >= AccountDeletionRules::INACTIVITY_MAILS_PER_RUN || ! $this->mailLeaves()) {
                     break;
                 }
 
-                $userId = (string) $candidate->id;
+                $userId = (string) $userId;
 
                 try {
                     $warned += $this->warn($userId, $periods) ? 1 : 0;
@@ -265,6 +290,7 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
 
     private function mailLeaves(): bool
     {
-        return $this->mail->whyMailWouldNotLeave() === null;
+        // The `log` mailer writes mails down and sends none, but answers as if it did
+        return config('mail.default') !== 'log' && $this->mail->whyMailWouldNotLeave() === null;
     }
 }

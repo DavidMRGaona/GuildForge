@@ -7,6 +7,7 @@ namespace Tests\Feature\AccountDeletion;
 use App\Application\AccountDeletion\DTOs\InactiveAccountsSweepDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\InactiveAccountsInterface;
+use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\Authorization\Services\AssociationMembersAmongInterface;
 use App\Application\Mail\Services\EmailQuotaServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
@@ -16,6 +17,8 @@ use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
 use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
+use App\Domain\Authorization\Enums\MemberHistoryGap;
+use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Mail\Enums\EmailStatus;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
@@ -36,11 +39,13 @@ use Closure;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -48,6 +53,9 @@ use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Tests\Support\Authorization\FakeAssociationMemberHistory;
+use Tests\Support\Authorization\FakeRegisterMember;
+use Tests\Support\Authorization\FakesAssociationMemberHistoryProvider;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\OffersPersonalDataSources;
 use Tests\Support\Privacy\FakeRetentionPolicy;
@@ -59,6 +67,7 @@ use Tests\TestCase;
  */
 final class InactiveAccountsTest extends TestCase
 {
+    use FakesAssociationMemberHistoryProvider;
     use LazilyRefreshDatabase;
     use OffersPersonalDataSources;
 
@@ -258,6 +267,9 @@ final class InactiveAccountsTest extends TestCase
         yield 'mail switched off' => [static function (self $test): void {
             $test->app->make(SettingsServiceInterface::class)->set('mail_enabled', '0');
         }, 0];
+        yield 'a mailer that only writes them down' => [static function (): void {
+            config(['mail.default' => 'log']);
+        }, 0];
         yield 'the transport fails' => [static fn (self $test) => $test->refuseMailTo(null), 1];
         yield 'stopped without an error by the mailer' => [static function (self $test): void {
             // The limit is reached by another mail right after it was asked
@@ -276,11 +288,13 @@ final class InactiveAccountsTest extends TestCase
         $this->sweepOn(self::WARNED);
         EmailLogModel::query()->where('recipient', $user->email)->update(['status' => EmailStatus::Bounced]);
 
-        $sweep = $this->sweepOn(self::LEAVES);
-
-        $this->assertSame([0, 1], [$sweep->deactivated, $sweep->unreachable]);
-        $this->assertNotSoftDeleted($user);
+        $this->assertSame(1, $this->sweepOn('2028-02-10 10:00:00')->unreachable);
         $this->assertSame(1, $this->notices()[0]->unreachable);
+
+        // Found out at once: by the day it was told, the mail log may have forgotten it
+        EmailLogModel::query()->delete();
+        $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn(self::LEAVES));
+        $this->assertNotSoftDeleted($user);
 
         // Told once, and the address is left in peace for a while
         $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn('2028-03-11 10:00:00'));
@@ -363,7 +377,13 @@ final class InactiveAccountsTest extends TestCase
     public static function accountsThatAreKept(): iterable
     {
         yield 'a member of the association' => [static fn (self $test, UserModel $user) => $test->giveRole($user, 'socio')];
-        yield 'one its register says is a member, whatever its roles' => [static function (self $test, UserModel $user): void {
+        yield 'in the members register, without the role' => [static function (self $test, UserModel $user): void {
+            $test->fakeAssociationMemberHistoryProvider()->members[] = new FakeRegisterMember(MembershipDay::fromString('2026-01-01'), accountId: (string) $user->id);
+        }];
+        yield 'nothing known of its membership' => [static function (self $test): void {
+            $test->app->instance(AssociationMemberHistoryInterface::class, new FakeAssociationMemberHistory(gap: MemberHistoryGap::RegisterWithoutHistory));
+        }];
+        yield 'one the batch says is a member, whatever its roles' => [static function (self $test, UserModel $user): void {
             $test->app->instance(AssociationMembersAmongInterface::class, new readonly class((string) $user->id) implements AssociationMembersAmongInterface
             {
                 public function __construct(private string $member) {}
@@ -396,6 +416,25 @@ final class InactiveAccountsTest extends TestCase
         }];
     }
 
+    public function test_whoever_the_register_says_left_is_not_kept(): void
+    {
+        $user = $this->unused();
+        $this->fakeAssociationMemberHistoryProvider()->members[] = new FakeRegisterMember(MembershipDay::fromString('2026-01-01'), MembershipDay::fromString('2026-12-31'), (string) $user->id);
+
+        $this->assertSame(1, $this->sweepOn(self::WARNED)->warned);
+        $this->assertSame(1, $this->sweepOn(self::LEAVES)->deactivated);
+    }
+
+    public function test_when_the_register_cannot_be_read_nobody_is_touched(): void
+    {
+        $user = $this->unused();
+        $this->sweepOn(self::WARNED);
+        $this->app->instance(AssociationMemberHistoryInterface::class, new FakeAssociationMemberHistory(failure: new RuntimeException('down')));
+
+        $this->assertSame([0, 1], [($sweep = $this->sweepOn(self::LEAVES))->deactivated, $sweep->failed]);
+        $this->assertNotSoftDeleted($user);
+    }
+
     public function test_when_the_members_cannot_be_read_nobody_is_touched(): void
     {
         $user = $this->unused();
@@ -422,7 +461,7 @@ final class InactiveAccountsTest extends TestCase
 
         // The first run after deploying: nobody is inactive all at once
         $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn('2027-01-15 10:00:00'));
-        $this->assertSame('2027-01-15T10:00:00Z', $this->storedDay());
+        $this->assertStoredDay('2027-01-15 10:00:00');
         $this->assertNull($old->refresh()->last_active_at);
 
         $this->assertSame(0, $this->sweepOn('2028-12-15 10:00:00')->warned);
@@ -487,20 +526,20 @@ final class InactiveAccountsTest extends TestCase
     {
         $user = $this->unused();
         $this->sweepOn(self::WARNED);
-        $this->assertSame('2026-01-01T10:00:00Z', $this->storedDay());
+        $this->assertStoredDay('2026-01-01 10:00:00');
 
         // Lost: that run touches nobody, and the accounts never used start again from it
         SettingModel::query()->where('key', AccountUse::COUNTED_SINCE)->delete();
         $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn(self::LEAVES));
         $this->assertNotSoftDeleted($user);
-        $this->assertSame('2028-03-10T10:00:00Z', $this->storedDay());
+        $this->assertStoredDay(self::LEAVES);
     }
 
     public function test_when_the_limit_of_a_run_delays_the_warning_it_delays_the_deactivation(): void
     {
-        $this->unusedInBulk(AccountDeletionRules::INACTIVITY_NOTICES_PER_RUN + 1);
+        $this->unusedInBulk(AccountDeletionRules::INACTIVITY_MAILS_PER_RUN + 1);
         // The day the period ends, already: the ones left out are warned later than it
-        $this->assertSame(AccountDeletionRules::INACTIVITY_NOTICES_PER_RUN, $this->sweepOn(self::LEAVES)->warned);
+        $this->assertSame(AccountDeletionRules::INACTIVITY_MAILS_PER_RUN, $this->sweepOn(self::LEAVES)->warned);
         $leftOut = UserModel::query()->where('last_active_at', '=', self::LAST_USE)
             ->whereNotIn('id', AccountInactivityNoticeModel::query()->select('user_id'))->sole();
         $this->assertSame([1, 0], [($sweep = $this->sweepOn('2028-03-15 10:00:00'))->warned, $sweep->deactivated]);
@@ -558,7 +597,7 @@ final class InactiveAccountsTest extends TestCase
         // Each thing with what to do about it next to it; the bell only says what happened
         $this->assertCount(4, $lines);
         $this->assertSame('Se han desactivado 2 cuentas que nadie usaba. Sus datos se borrarán el 24/03/2028.', $lines[0]);
-        $this->assertStringStartsWith('Cada persona ha recibido un correo', $lines[1]);
+        $this->assertStringStartsWith('Cada persona recibe un correo', $lines[1]);
         $this->assertStringContainsString('surveys', $lines[2]);
         $this->assertSame($lines[0].' '.$lines[2], $notices[0]->toSiteNotification($this->admin)->body);
         $this->assertSame([], $this->mailsTo($this->admin, ModulesToBeLeftOutNotification::class));
@@ -621,11 +660,66 @@ final class InactiveAccountsTest extends TestCase
         $this->assertSame(1, $this->sweepOn('2028-03-11 10:00:00')->deactivated);
     }
 
+    public function test_the_mail_to_come_back_is_sent_before_going_on_and_when_it_fails_the_administration_knows(): void
+    {
+        app()->setLocale('es');
+        $user = $this->unused();
+        $this->sweepOn(self::WARNED);
+        $this->refuseMailTo($user->email);
+        Queue::fake();
+
+        $sweep = $this->sweepOn(self::LEAVES);
+
+        $this->assertSame([1, 1], [$sweep->deactivated, $sweep->unmailed]);
+        $this->assertSoftDeleted($user);
+        // Left in the queue to be tried again
+        Queue::assertPushed(SendQueuedNotifications::class, static fn (SendQueuedNotifications $job): bool => $job->notification instanceof AccountDeletionRequestedNotification);
+        Queue::assertPushed(SendQueuedNotifications::class, static fn (SendQueuedNotifications $job): bool => $job->notification instanceof InactiveAccountsNotification
+            && $job->notification->unmailed === 1);
+    }
+
+    public function test_the_sending_limit_leaves_nobody_deactivated_without_the_link(): void
+    {
+        $this->unused();
+        $this->unused();
+        $this->unused();
+        $this->sweepOn(self::WARNED);
+        // Room for two more, on a worker that has not run: each mail counts before the next account
+        $quota = Mockery::mock(EmailQuotaServiceInterface::class);
+        $quota->allows('canSendEmail')->andReturnUsing(static fn (): bool => EmailLogModel::query()->where('created_at', '>=', self::LEAVES)->count() < 2);
+        $this->app->instance(EmailQuotaServiceInterface::class, $quota);
+        Queue::fake();
+
+        $sweep = $this->sweepOn(self::LEAVES);
+
+        $this->assertSame([2, 0], [$sweep->deactivated, $sweep->unmailed]);
+        $this->assertSame(1, AccountInactivityNoticeModel::query()->count());
+    }
+
+    public function test_tries_that_fail_count_towards_the_limit_of_a_run(): void
+    {
+        $this->unusedInBulk(AccountDeletionRules::INACTIVITY_MAILS_PER_RUN + 5);
+        $this->refuseMailTo(null);
+
+        $this->assertSame(AccountDeletionRules::INACTIVITY_MAILS_PER_RUN, $this->sweepOn(self::WARNED)->notWarned);
+    }
+
+    public function test_deactivations_and_warnings_share_the_limit_of_a_run(): void
+    {
+        $this->unused();
+        $this->sweepOn(self::WARNED);
+        $this->unusedInBulk(AccountDeletionRules::INACTIVITY_MAILS_PER_RUN);
+
+        $sweep = $this->sweepOn(self::LEAVES);
+
+        $this->assertSame([1, AccountDeletionRules::INACTIVITY_MAILS_PER_RUN - 1], [$sweep->deactivated, $sweep->warned]);
+    }
+
     public function test_many_accounts_are_warned_little_by_little(): void
     {
-        $this->unusedInBulk(AccountDeletionRules::INACTIVITY_NOTICES_PER_RUN + 2);
+        $this->unusedInBulk(AccountDeletionRules::INACTIVITY_MAILS_PER_RUN + 2);
 
-        $this->assertSame(AccountDeletionRules::INACTIVITY_NOTICES_PER_RUN, $this->sweepOn(self::WARNED)->warned);
+        $this->assertSame(AccountDeletionRules::INACTIVITY_MAILS_PER_RUN, $this->sweepOn(self::WARNED)->warned);
         $this->assertSame(2, $this->sweepOn('2028-02-10 10:00:00')->warned);
         // Both warned a day late: the whole notice all the same
         $this->assertSame(2, AccountInactivityNoticeModel::query()->where('leaves_at', '>=', '2028-03-11 00:00:00')->count());
@@ -700,9 +794,13 @@ final class InactiveAccountsTest extends TestCase
         return $this->app->make(InactiveAccountsInterface::class)->sweep();
     }
 
-    private function storedDay(): mixed
+    /** Always kept in UTC, whatever the storage zone these tests write their moments in */
+    private function assertStoredDay(string $moment): void
     {
-        return SettingModel::query()->where('key', AccountUse::COUNTED_SINCE)->value('value');
+        $this->assertSame(
+            Carbon::parse($moment)->utc()->format('Y-m-d\TH:i:s\Z'),
+            SettingModel::query()->where('key', AccountUse::COUNTED_SINCE)->value('value'),
+        );
     }
 
     private function unusedInBulk(int $count): void

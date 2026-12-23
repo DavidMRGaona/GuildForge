@@ -13,10 +13,11 @@ final class AccountDeletionRules
     public const string INACTIVITY_RUN_TIME = '09:30';
 
     /**
-     * Accounts warned in one run at most. The ones that existed when the use of accounts began to be written
-     * down stop counting on the same day: all at once they would use up the site's mail quota.
+     * Mails of one run at most, between deactivations and warnings, tries that fail included. The accounts
+     * that existed when their use began to be written down reach the end of the period on the same day: all
+     * at once they would use up the site's mail quota.
      */
-    public const int INACTIVITY_NOTICES_PER_RUN = 100;
+    public const int INACTIVITY_MAILS_PER_RUN = 100;
 
     /** Days after the day it named that a warning still counts; past them, the account is warned again */
     public const int INACTIVITY_NOTICE_COUNTS_FOR_DAYS = 30;

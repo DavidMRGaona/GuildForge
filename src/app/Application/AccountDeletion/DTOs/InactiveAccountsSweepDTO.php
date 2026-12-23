@@ -25,8 +25,10 @@ final readonly class InactiveAccountsSweepDTO
         /** Their day came and they could not be deactivated: they stay in use */
         public int $failed = 0,
         public array $failedSources = [],
-        /** Their day came, but the warning did not arrive: they stay in use, and are warned again later */
+        /** Found out now that the warning did not arrive: they stay in use, and are warned again later */
         public int $unreachable = 0,
+        /** Deactivated, but the mail with the link to come back may not reach them */
+        public int $unmailed = 0,
     ) {}
 
     public function withWarnings(int $warned, int $notWarned): self
@@ -40,6 +42,7 @@ final readonly class InactiveAccountsSweepDTO
             $this->failed,
             $this->failedSources,
             $this->unreachable,
+            $this->unmailed,
         );
     }
 }

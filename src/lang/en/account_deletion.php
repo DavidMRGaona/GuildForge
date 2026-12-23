@@ -45,7 +45,9 @@ return [
         'inactive_accounts' => [
             'subject' => 'Accounts nobody uses: today\'s summary',
             'deactivated' => '{1} An account nobody used was deactivated. Its data will be erased on :date.|[2,*] :count accounts nobody used were deactivated. Their data will be erased on :date.',
-            'deactivated_what_to_do' => '{1} Its owner got a mail to recover it. You can also restore it before that date in People → Users, where it shows as "Being deleted".|[2,*] Each person got a mail to recover theirs. You can also restore them before that date in People → Users, where they show as "Being deleted".',
+            'deactivated_what_to_do' => '{1} Its owner gets a mail to recover it. You can also restore it before that date in People → Users, where it shows as "Being deleted".|[2,*] Each person gets a mail to recover theirs. You can also restore them before that date in People → Users, where they show as "Being deleted".',
+            'unmailed' => '{1} The mail to recover it may not reach one of them.|[2,*] The mail to recover them may not reach :count of them.',
+            'unmailed_what_to_do' => 'Check the mail settings. If those people write to you, restore their account before that date.',
             'failed' => '{1} An account nobody uses could not be deactivated and stays active.|[2,*] :count accounts nobody uses could not be deactivated and stay active.',
             'failed_what_to_do' => 'It will be tried again tomorrow. The server log has the detail.',
             'failed_sources' => '{1} An account nobody uses could not be deactivated because this fails: :sources. It stays active.|[2,*] :count accounts nobody uses could not be deactivated because this fails: :sources. They stay active.',

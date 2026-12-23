@@ -45,7 +45,9 @@ return [
         'inactive_accounts' => [
             'subject' => 'Cuentas que nadie usa: resumen de hoy',
             'deactivated' => '{1} Se ha desactivado una cuenta que nadie usaba. Sus datos se borrarán el :date.|[2,*] Se han desactivado :count cuentas que nadie usaba. Sus datos se borrarán el :date.',
-            'deactivated_what_to_do' => '{1} La persona ha recibido un correo para recuperarla. También puedes restaurarla tú antes de esa fecha en Personas → Usuarios, donde sale como "Baja pedida".|[2,*] Cada persona ha recibido un correo para recuperar la suya. También puedes restaurarlas tú antes de esa fecha en Personas → Usuarios, donde salen como "Baja pedida".',
+            'deactivated_what_to_do' => '{1} La persona recibe un correo para recuperarla. También puedes restaurarla tú antes de esa fecha en Personas → Usuarios, donde sale como "Baja pedida".|[2,*] Cada persona recibe un correo para recuperar la suya. También puedes restaurarlas tú antes de esa fecha en Personas → Usuarios, donde salen como "Baja pedida".',
+            'unmailed' => '{1} A una de ellas quizá no le llegue el correo para recuperarla.|[2,*] A :count de ellas quizá no les llegue el correo para recuperarlas.',
+            'unmailed_what_to_do' => 'Revisa el envío de correos en los ajustes. Si esas personas te escriben, restaura su cuenta antes de la fecha.',
             'failed' => '{1} Una cuenta que nadie usa no se ha podido desactivar y sigue activa.|[2,*] :count cuentas que nadie usa no se han podido desactivar y siguen activas.',
             'failed_what_to_do' => 'Se volverá a intentar mañana. El detalle está en el registro del servidor.',
             'failed_sources' => '{1} Una cuenta que nadie usa no se ha podido desactivar porque esto falla: :sources. Sigue activa.|[2,*] :count cuentas que nadie usa no se han podido desactivar porque esto falla: :sources. Siguen activas.',

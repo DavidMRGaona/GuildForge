@@ -25,6 +25,7 @@ final class InactiveAccountsNotification extends AccountDeletionsNotification
      * @param  int  $failed  could not be deactivated
      * @param  list<string>  $sources  personal data sources (or modules) that stopped them; empty when it was something else
      * @param  int  $unreachable  their warning did not arrive
+     * @param  int  $unmailed  deactivated without the mail to come back
      */
     public function __construct(
         public readonly int $deactivated,
@@ -35,6 +36,7 @@ final class InactiveAccountsNotification extends AccountDeletionsNotification
         public readonly int $failed,
         public readonly array $sources,
         public readonly int $unreachable,
+        public readonly int $unmailed = 0,
     ) {}
 
     protected function type(): string
@@ -78,6 +80,7 @@ final class InactiveAccountsNotification extends AccountDeletionsNotification
 
         return [
             ...($this->deactivated === 0 ? [] : [$this->pair('deactivated', $this->deactivated, ['date' => $date])]),
+            ...($this->unmailed === 0 ? [] : [$this->pair('unmailed', $this->unmailed)]),
             ...$this->aboutModules(),
             ...($this->failed === 0 ? [] : [$this->pair($failed, $this->failed, ['sources' => implode(', ', $this->sources)])]),
             ...($this->unreachable === 0 ? [] : [$this->pair('unreachable', $this->unreachable)]),

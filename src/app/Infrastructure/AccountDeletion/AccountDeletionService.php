@@ -309,16 +309,16 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         $mailed = true;
 
         try {
-            $user->notify(new AccountDeletionRequestedNotification(
+            $notification = new AccountDeletionRequestedNotification(
                 $this->branding->siteName(),
                 $deletion->id,
                 $deletion->reason,
                 (string) $this->timezone->iso($deletion->dueAt),
                 $preview->associationMember,
-            ));
+            );
 
             // Queued, but what the mail settings stop is dropped later without an error
-            if ($this->mail->whyMailWouldNotLeave() !== null) {
+            if (! ($deletion->reason === AccountDeletionReason::Inactivity ? $this->mailAtOnce($user, $notification) : $this->mailLater($user, $notification))) {
                 $mailed = false;
                 Log::warning('The mail settings stop the mail of an account deletion; the administration can still restore the account.', [
                     'user_id' => $deletion->userId,
@@ -338,6 +338,38 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         }
 
         return $mailed;
+    }
+
+    /** Whether it will leave, as far as it can be told now */
+    private function mailLater(UserModel $user, AccountDeletionRequestedNotification $notification): bool
+    {
+        $user->notify($notification);
+
+        return $this->mail->whyMailWouldNotLeave() === null;
+    }
+
+    /**
+     * The daily run deactivates many accounts in a row (core#1060): queued, their mails would not count yet
+     * towards the sending limit, and the ones past it would be dropped with nobody knowing. One that cannot
+     * be sent now is queued all the same, to be tried again.
+     */
+    private function mailAtOnce(UserModel $user, AccountDeletionRequestedNotification $notification): bool
+    {
+        if ($this->mail->whyMailWouldNotLeave() !== null) {
+            $user->notify($notification);
+
+            return false;
+        }
+
+        try {
+            $user->notifyNow($notification);
+
+            return true;
+        } catch (Throwable $exception) {
+            $user->notify($notification);
+
+            throw $exception;
+        }
     }
 
     private function tellOfModulesLeftOut(AccountDeletionDTO $deletion, ModulesLeftOutDTO $modules): void

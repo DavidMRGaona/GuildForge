@@ -30,7 +30,7 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 | Registro de cookies | 3 años | 1 año | 6 años | No |
 
 - **Anonimizar a los invitados tras la actividad**: los datos de quien se apunta sin cuenta (nombre, email, teléfono) se anonimizan este tiempo después de que la actividad acabe o se cancele. Las plazas y las respuestas se quedan, a nombre de "Invitado/a".
-- **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo se da de baja, siempre con un aviso antes. Nunca las de los socios actuales ni las que tienen algún rol además del básico. Lo explica **Cuentas que nadie usa**, más abajo.
+- **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo se da de baja, siempre con un aviso antes. Nunca las de los socios actuales, tengan o no su rol en la web, ni las que tienen algún rol además del básico. Lo explica **Cuentas que nadie usa**, más abajo.
 - **Antelación del aviso por inactividad**: cuánto antes de esa baja se avisa a la cuenta. Cambiarla no adelanta ninguna baja.
 - **Plazo de gracia de la baja**: quien se da de baja deja de poder entrar al momento, pero sus datos esperan este tiempo antes de anonimizarse. Hasta entonces puede cancelar la baja desde el correo. El plazo se fija al pedir la baja: si lo cambias después, solo vale para las bajas nuevas.
 - **Conservación de exsocios**: la ficha de quien deja de ser socio se bloquea y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.
@@ -51,7 +51,7 @@ El sitio apunta cuándo se usó cada cuenta por última vez: al iniciar sesión 
 El plazo cuenta siempre desde el último uso, nunca desde el aviso, y nadie se va sin haber tenido la antelación completa:
 
 - Si acortas la **Inactividad de una cuenta** o la vuelves a activar, las cuentas que queden fuera reciben primero el aviso. Ninguna se da de baja esa noche.
-- En cada pasada salen 100 avisos como mucho, para no gastar el límite de correos del sitio. Las demás esperan al día siguiente, y su baja se retrasa lo mismo que su aviso.
+- En cada pasada salen 100 correos como mucho, primero los de las bajas y después los avisos, para no gastar el límite de correos del sitio. Las demás cuentas esperan al día siguiente, y su baja se retrasa lo mismo que su aviso.
 - Si el correo no sale, no cuenta como aviso y se vuelve a intentar al día siguiente.
 - Si el correo rebota, tampoco cuenta: la cuenta sigue activa y se la vuelve a avisar pasados unos 30 días de la fecha que decía el correo.
 - Si una cuenta avisada no se da de baja en los 30 días siguientes a su fecha, por ejemplo porque falla un módulo, el aviso caduca y se manda otro.
