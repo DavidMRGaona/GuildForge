@@ -8,6 +8,7 @@ return [
         'unknown_account' => 'No hemos encontrado tu cuenta. Vuelve a iniciar sesión.',
         'last_administrator' => 'Eres la única persona con el rol de administración. Antes de darte de baja, dale ese rol a otra persona: en el panel, abre Personas → Usuarios, entra en su cuenta, marca el rol de administración y guarda. Sin nadie con ese rol, el sitio se queda sin quien lo atienda.',
         'grace_period_unavailable' => 'Ahora no podemos decirte cuándo se borrarían tus datos, así que no podemos tramitar la baja. No ha cambiado nada en tu cuenta: inténtalo más tarde o escribe a la administración.',
+        'not_inactive' => 'Esta cuenta se ha usado hace poco o todavía no se le ha avisado con tiempo, así que sigue activa.',
         'personal_data_unavailable' => 'Ahora no podemos comprobar qué pasaría con tus datos, así que no podemos tramitar la baja. No ha cambiado nada en tu cuenta: inténtalo más tarde o escribe a la administración.',
     ],
     'validation' => [
@@ -29,9 +30,29 @@ return [
             'closing' => 'Si ya no la necesitas, no tienes que hacer nada.',
         ],
     ],
+    'inactivity' => [
+        'subject' => 'Inicia sesión para conservar tu cuenta en :site',
+        'body' => 'Hace mucho que no usas tu cuenta de :site, y no guardamos los datos de las cuentas que nadie usa.',
+        'until' => 'Si quieres conservarla, inicia sesión antes del :when. Con eso basta. Si no, la desactivaremos y, unos días después, borraremos tus datos.',
+        'action' => 'Iniciar sesión',
+        'password' => 'Si no recuerdas la contraseña, puedes pedir otra desde esa misma página.',
+        'closing' => 'Si ya no la necesitas, no tienes que hacer nada.',
+    ],
     'notices' => [
         'action' => 'Ir a los módulos',
         'privacy_action' => 'Ir a Privacidad',
+        'users_action' => 'Ir a los usuarios',
+        'inactive_accounts' => [
+            'subject' => 'Cuentas que nadie usa: resumen de hoy',
+            'deactivated' => '{1} Se ha desactivado una cuenta que nadie usaba. Sus datos se borrarán el :date.|[2,*] Se han desactivado :count cuentas que nadie usaba. Sus datos se borrarán el :date.',
+            'deactivated_what_to_do' => '{1} La persona ha recibido un correo para recuperarla. También puedes restaurarla tú antes de esa fecha en Personas → Usuarios, donde sale como "Baja pedida".|[2,*] Cada persona ha recibido un correo para recuperar la suya. También puedes restaurarlas tú antes de esa fecha en Personas → Usuarios, donde salen como "Baja pedida".',
+            'failed' => '{1} Una cuenta que nadie usa no se ha podido desactivar y sigue activa.|[2,*] :count cuentas que nadie usa no se han podido desactivar y siguen activas.',
+            'failed_what_to_do' => 'Se volverá a intentar mañana. El detalle está en el registro del servidor.',
+            'failed_sources' => '{1} Una cuenta que nadie usa no se ha podido desactivar porque esto falla: :sources. Sigue activa.|[2,*] :count cuentas que nadie usa no se han podido desactivar porque esto falla: :sources. Siguen activas.',
+            'failed_sources_what_to_do' => 'Se volverá a intentar mañana. Revisa o actualiza el módulo que falla.',
+            'unreachable' => '{1} A una cuenta que nadie usa no le ha llegado el aviso, así que sigue activa.|[2,*] A :count cuentas que nadie usa no les ha llegado el aviso, así que siguen activas.',
+            'unreachable_what_to_do' => 'Volveremos a avisar más adelante. En "Estadísticas de correo" puedes ver qué direcciones han rebotado. Si alguna cuenta ya no hace falta, desactívala y anonimízala en Personas → Usuarios.',
+        ],
         'modules_to_be_left_out' => [
             'subject' => '{1} Una baja pendiente dejaría datos en algunos módulos|[2,*] :count bajas pendientes dejarían datos en algunos módulos',
             'body' => '{1} Hay una cuenta pendiente de borrar el :date.|[2,*] Hay :count cuentas pendientes de borrar, la primera el :date.',

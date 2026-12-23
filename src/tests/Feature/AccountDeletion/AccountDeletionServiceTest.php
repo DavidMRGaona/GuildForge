@@ -19,7 +19,9 @@ use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
 use App\Domain\Events\UserDeactivated;
 use App\Domain\Events\UserRestored;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use App\Infrastructure\AccountDeletion\AccountUse;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
@@ -96,7 +98,7 @@ final class AccountDeletionServiceTest extends TestCase
     {
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::DeletionGrace, 7));
 
-        $deletion = $this->service()->request((string) UserModel::factory()->create()->id, AccountDeletionReason::Inactivity)->deletion;
+        $deletion = $this->service()->request((string) $this->unusedAndWarned()->id, AccountDeletionReason::Inactivity)->deletion;
 
         $this->assertSame('2026-12-29', $deletion->dueAt->format('Y-m-d'));
         $this->assertSame(AccountDeletionReason::Inactivity, $deletion->reason);
@@ -532,7 +534,7 @@ final class AccountDeletionServiceTest extends TestCase
     {
         Notification::fake();
         UserModel::factory()->admin()->create();
-        $user = UserModel::factory()->create();
+        $user = $this->unusedAndWarned();
         $this->withInactiveModules(['surveys']);
 
         $this->service()->request((string) $user->id, AccountDeletionReason::Inactivity);
@@ -695,6 +697,17 @@ final class AccountDeletionServiceTest extends TestCase
 
         $this->assertSame([(string) $waiting->id], array_keys($pending));
         $this->assertSame([], $this->service()->pendingAmong([]));
+    }
+
+    /** Only such an account leaves for lack of use (core#1060) */
+    private function unusedAndWarned(): UserModel
+    {
+        $this->app->make(AccountUse::class)->startCounting();
+        $user = UserModel::factory()->create();
+        DB::table('users')->where('id', $user->id)->update(['last_active_at' => '2024-01-01 10:00:00']);
+        AccountInactivityNoticeModel::query()->create(['user_id' => $user->id, 'sent_at' => '2026-11-20 10:00:00', 'leaves_at' => '2026-12-20 10:00:00']);
+
+        return $user;
     }
 
     private function service(): AccountDeletionInterface

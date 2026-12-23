@@ -12,6 +12,7 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\PasswordResetLinks;
 use Illuminate\Support\Carbon;
@@ -59,6 +60,11 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 PersonalDataLegalBasis::Contract,
             ),
             new PersonalDataCategoryDTO(
+                __('personal_data.sources.account.categories.use'),
+                __('personal_data.sources.account.categories.use_purpose'),
+                PersonalDataLegalBasis::LegalObligation,
+            ),
+            new PersonalDataCategoryDTO(
                 __('personal_data.sources.account.categories.password_reset'),
                 __('personal_data.sources.account.categories.password_reset_purpose'),
                 PersonalDataLegalBasis::Contract,
@@ -78,6 +84,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
         $roles = $user->roles()->orderBy('roles.name')->pluck('roles.display_name', 'roles.name')->all();
         $roleNames = array_map(static fn (string $name, ?string $displayName): string => trim((string) $displayName) !== '' ? (string) $displayName : $name, array_keys($roles), $roles);
         $deletion = AccountDeletionModel::query()->where('user_id', (string) $user->id)->first();
+        $notice = AccountInactivityNoticeModel::query()->find((string) $user->id);
         $resetRequestedAt = $this->resetLinks->requestedAt($user->email);
         $field = static fn (string $name): string => __('personal_data.sources.account.fields.'.$name);
 
@@ -91,6 +98,9 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'email_verified_at' => $this->values->iso($user->email_verified_at),
                 'avatar_public_id' => $user->avatar_public_id,
                 'created_at' => $this->values->iso($user->created_at),
+                'last_active_at' => $this->values->iso($user->last_active_at),
+                'inactivity_notice_sent_at' => $this->values->iso($notice?->sent_at),
+                'inactivity_leaves_at' => $this->values->iso($notice?->leaves_at),
                 'deactivated_at' => $this->values->iso($user->deleted_at),
                 'deletion_requested_at' => $this->values->iso($deletion?->requested_at),
                 'deletion_due_at' => $this->values->iso($deletion?->due_at),
@@ -106,6 +116,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $field('email_verified_at') => $this->values->when($user->email_verified_at),
                 $field('avatar') => $this->values->yesNo($user->avatar_public_id !== null && $user->avatar_public_id !== ''),
                 $field('created_at') => $this->values->when($user->created_at),
+                $field('last_active_at') => $this->values->when($user->last_active_at),
+                ...($notice instanceof AccountInactivityNoticeModel ? [$field('inactivity_notice_sent_at') => $this->values->when($notice->sent_at)] : []),
                 $field('deactivated_at') => $this->values->when($user->deleted_at),
                 $field('deletion_due_at') => $this->values->when($deletion?->due_at),
                 $field('roles') => $this->values->text(implode(', ', $roleNames)),
@@ -147,6 +159,10 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $this->pictures->release($avatar);
             }
         }
+
+        // When it was last used (core#1060) goes too, without the model's events
+        UserModel::query()->withTrashed()->whereKey($user->id)->update(['last_active_at' => null]);
+        AccountInactivityNoticeModel::query()->whereKey((string) $user->id)->delete();
 
         // On its way out (core#1057): nothing is left to wait for, nor to cancel
         AccountDeletionModel::query()->where('user_id', (string) $user->id)->delete();

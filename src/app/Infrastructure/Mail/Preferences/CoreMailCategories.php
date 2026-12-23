@@ -28,7 +28,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 final class CoreMailCategories
 {
     /**
-     * Verification, password reset, email change, welcome and inactive roles: always sent.
+     * Verification, password reset, email change, welcome, inactive roles and the warning to an account
+     * nobody uses (core#1060): always sent.
      * Only the inactive roles notice also goes to the bell (core#583).
      */
     public const string ACCOUNT = 'core.account';

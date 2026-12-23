@@ -15,5 +15,7 @@ final readonly class RequestedAccountDeletionDTO
          * mail waits for that commit.
          */
         public bool $mailFailed = false,
+        /** Modules an erasure would not cover now */
+        public ModulesLeftOutDTO $modulesLeftOut = new ModulesLeftOutDTO,
     ) {}
 }

@@ -32,6 +32,7 @@ use App\Filament\View\ReadablePrimaryShades;
 use App\Http\Middleware\ApplyImpersonation;
 use App\Http\Middleware\AuthenticatePanel;
 use App\Http\Middleware\EnsureSessionPassedTwoFactor;
+use App\Http\Middleware\RecordAccountUse;
 use App\Http\Middleware\RedirectImpersonatedAccountWithoutPanelAccess;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Analytics\AnalyticsBrowserConfig;
@@ -144,6 +145,8 @@ class AdminPanelProvider extends PanelProvider
                 RedirectImpersonatedAccountWithoutPanelAccess::class,
                 // Resolves to AuthenticatePanelImpersonatorSession (ImpersonationServiceProvider)
                 AuthenticateSession::class,
+                // Once the session is known to be good and whose it really is (core#1060)
+                RecordAccountUse::class,
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,
                 SubstituteBindings::class,

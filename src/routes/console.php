@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\SystemErrors\SystemErrorRules;
 use App\Infrastructure\Updates\Jobs\CheckModuleUpdatesJob;
 use Illuminate\Foundation\Inspiring;
@@ -90,6 +91,13 @@ Schedule::command('messages:prune')
 // Leaving the site (core#1057): accounts whose grace period ended are anonymized; one that fails waits for tomorrow
 Schedule::command('accounts:complete-deletions')
     ->daily()
+    ->withoutOverlapping();
+
+// Accounts nobody uses (core#1060): warned and, once their period is over, deactivated. Both send mail, so it
+// runs at a reasonable hour of the display zone
+Schedule::command('accounts:sweep-inactive')
+    ->dailyAt(AccountDeletionRules::INACTIVITY_RUN_TIME)
+    ->timezone((string) config('app.display_timezone'))
     ->withoutOverlapping();
 
 // Copies of people's data (core#1058): the file and its row go a week after it was ready

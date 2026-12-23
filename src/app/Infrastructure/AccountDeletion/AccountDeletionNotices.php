@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AccountDeletion;
 
+use App\Application\AccountDeletion\DTOs\InactiveAccountsSweepDTO;
 use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Infrastructure\Authorization\Services\PermissionHolderFinder;
@@ -11,6 +12,7 @@ use App\Infrastructure\PersonalData\ModuleLabels;
 use App\Notifications\AccountDeletion\AccountDeletionsNotification;
 use App\Notifications\AccountDeletion\DeletionsBlockedNotification;
 use App\Notifications\AccountDeletion\DeletionsFailedNotification;
+use App\Notifications\AccountDeletion\InactiveAccountsNotification;
 use App\Notifications\AccountDeletion\ModulesLeftOutNotification;
 use App\Notifications\AccountDeletion\ModulesToBeLeftOutNotification;
 use Closure;
@@ -73,6 +75,23 @@ final readonly class AccountDeletionNotices
     public function failed(int $accounts, array $sources): void
     {
         $this->tell(static fn (): DeletionsFailedNotification => new DeletionsFailedNotification($accounts, $sources));
+    }
+
+    /**
+     * One for the whole run over the accounts nobody uses (core#1060), whatever happened to each.
+     */
+    public function inactiveAccounts(InactiveAccountsSweepDTO $sweep): void
+    {
+        $this->tell(fn (): InactiveAccountsNotification => new InactiveAccountsNotification(
+            $sweep->deactivated,
+            $this->timezone->iso($sweep->firstDue),
+            $this->labels->of($sweep->modulesLeftOut->inactive),
+            $this->labels->of($sweep->modulesLeftOut->undeclared),
+            $sweep->modulesLeftOut->uninstalled,
+            $sweep->failed,
+            $sweep->failedSources,
+            $sweep->unreachable,
+        ));
     }
 
     /**

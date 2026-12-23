@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\AccountDeletion;
 
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -14,12 +15,16 @@ use Illuminate\Database\Eloquent\Builder;
  * outlived its return (restored around the model's events, say). Without it the daily run would
  * anonymize an account the administration only deactivated. AccountDeletionService writes its own row
  * after deactivating.
+ *
+ * The warning for lack of use (core#1060) goes both times too: deactivated, its owner could not sign in to
+ * keep the account, so once back it is owed a whole new one.
  */
 final class ForgetStaleAccountDeletion
 {
     public function restored(UserModel $user): void
     {
         $this->requestsOf($user)->delete();
+        $this->forgetInactivityNotice($user);
     }
 
     public function deleting(UserModel $user): void
@@ -30,6 +35,12 @@ final class ForgetStaleAccountDeletion
         $this->requestsOf($user)
             ->whereIn('user_id', UserModel::query()->withBots()->select('id')->whereKey($user->getKey()))
             ->delete();
+        $this->forgetInactivityNotice($user);
+    }
+
+    private function forgetInactivityNotice(UserModel $user): void
+    {
+        AccountInactivityNoticeModel::query()->whereKey($user->getKey())->delete();
     }
 
     /**

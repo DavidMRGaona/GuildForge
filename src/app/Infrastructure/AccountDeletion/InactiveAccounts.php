@@ -1,0 +1,270 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\AccountDeletion;
+
+use App\Application\AccountDeletion\DTOs\InactiveAccountsSweepDTO;
+use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
+use App\Application\AccountDeletion\Services\AccountDeletionInterface;
+use App\Application\AccountDeletion\Services\InactiveAccountsInterface;
+use App\Application\Mail\Services\MailTestServiceInterface;
+use App\Application\Services\SiteBrandingServiceInterface;
+use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\AccountDeletion\AccountDeletionRules;
+use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
+use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
+use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
+use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountRowLock;
+use App\Notifications\AccountDeletion\AccountInactivityNotification;
+use DateTimeImmutable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Warnings first come true or are forgotten, then new ones go out. A warning only counts while nothing has
+ * changed since: each run forgets the one of an account that is used again, joined the association, got a
+ * role or has a longer period now, so whatever happens later, it is warned again from the start.
+ */
+final readonly class InactiveAccounts implements InactiveAccountsInterface
+{
+    private const int CHUNK = 100;
+
+    public function __construct(
+        private InactiveAccountRule $rule,
+        private AccountUse $use,
+        private AccountDeletionInterface $deletions,
+        private AccountDeletionNotices $notices,
+        private MailTestServiceInterface $mail,
+        private SiteBrandingServiceInterface $branding,
+        private TimezoneServiceInterface $timezone,
+    ) {}
+
+    public function sweep(): InactiveAccountsSweepDTO
+    {
+        try {
+            // Also while the period is switched off: accounts count from when use began to be written down
+            $begins = $this->use->startCounting();
+            $periods = $this->rule->periods();
+
+            if (! $periods instanceof InactivityPeriods) {
+                // Told of a day that no longer holds: switched on again, everybody is warned from the start
+                AccountInactivityNoticeModel::query()->delete();
+
+                return new InactiveAccountsSweepDTO;
+            }
+
+            // It is the first run, or the day to count from was lost: whoever is left with one is warned tomorrow
+            if ($begins) {
+                return new InactiveAccountsSweepDTO;
+            }
+
+            // Neither the warning nor the link to come back would reach anybody
+            if (! $this->mailLeaves()) {
+                Log::info('Inactive accounts were not looked for: no mail would leave now.');
+
+                return new InactiveAccountsSweepDTO;
+            }
+        } catch (Throwable $exception) {
+            Log::warning('Inactive accounts could not be looked for; nothing was done this time.', ['exception' => $exception::class]);
+
+            return new InactiveAccountsSweepDTO;
+        }
+
+        $sweep = $this->deactivate($periods);
+
+        if ($sweep->deactivated + $sweep->failed + $sweep->unreachable > 0) {
+            $this->notices->inactiveAccounts($sweep);
+        }
+
+        return $this->warnNext($periods, $sweep);
+    }
+
+    private function deactivate(InactivityPeriods $periods): InactiveAccountsSweepDTO
+    {
+        $deactivated = 0;
+        $failed = 0;
+        $unreachable = 0;
+        $firstDue = null;
+        $sources = [];
+        $modules = new ModulesLeftOutDTO;
+
+        foreach (AccountInactivityNoticeModel::query()->lazyById(self::CHUNK, 'user_id') as $notice) {
+            try {
+                if (! $this->isDue($notice, $periods)) {
+                    continue;
+                }
+
+                if (! $this->arrived($notice)) {
+                    $unreachable++;
+
+                    continue;
+                }
+
+                // The mail with the link to come back goes at once: without it, tomorrow
+                if (! $this->mailLeaves()) {
+                    continue;
+                }
+
+                $requested = $this->deletions->request($notice->user_id, AccountDeletionReason::Inactivity);
+                $deactivated++;
+                $firstDue ??= $requested->deletion->dueAt;
+                $modules = $modules->with($requested->modulesLeftOut);
+            } catch (AccountDeletionRefusedException $refused) {
+                // Used, or deactivated by somebody else, since it was read here
+                if (in_array($refused->reason, [AccountDeletionRefusal::NotInactive, AccountDeletionRefusal::UnknownAccount], true)) {
+                    continue;
+                }
+
+                $failed++;
+                $sources = [...$sources, ...$refused->failedSources];
+                Log::error('An inactive account could not be deactivated; it is tried again on the next run', [
+                    'user_id' => $notice->user_id,
+                    'reason' => $refused->reason->value,
+                    'sources' => $refused->failedSources,
+                ]);
+            } catch (Throwable $exception) {
+                $failed++;
+                Log::error('An inactive account could not be deactivated; it is tried again on the next run', [
+                    'user_id' => $notice->user_id,
+                    'exception' => $exception::class,
+                ]);
+            }
+        }
+
+        return new InactiveAccountsSweepDTO(
+            deactivated: $deactivated,
+            firstDue: $firstDue,
+            modulesLeftOut: $modules,
+            failed: $failed,
+            failedSources: array_values(array_unique($sources)),
+            unreachable: $unreachable,
+        );
+    }
+
+    /**
+     * Whether its day has come. A warning that no longer counts is forgotten here.
+     */
+    private function isDue(AccountInactivityNoticeModel $notice, InactivityPeriods $periods): bool
+    {
+        $user = UserModel::query()->find($notice->user_id);
+        $now = Carbon::now()->toImmutable();
+
+        if (! $user instanceof UserModel || $this->rule->isKept($user) || ! $periods->stands($this->use->lastUse($user), $notice->describe(), $now)) {
+            $notice->delete();
+
+            return false;
+        }
+
+        return $periods->mayLeave($this->use->lastUse($user), $notice->describe(), $now);
+    }
+
+    /**
+     * One that did not arrive warned nobody. It stays written down, so that it is told once and the address is
+     * not written to every day, until it no longer counts and the account is warned again.
+     */
+    private function arrived(AccountInactivityNoticeModel $notice): bool
+    {
+        $user = UserModel::query()->find($notice->user_id);
+
+        if ($user instanceof UserModel && $this->rule->didNotArrive($user, $notice)) {
+            $notice->update(['undelivered_at' => Carbon::now()]);
+            Log::info('An inactive account stays in use: its warning did not arrive.', ['user_id' => $notice->user_id]);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function warnNext(InactivityPeriods $periods, InactiveAccountsSweepDTO $done): InactiveAccountsSweepDTO
+    {
+        $warned = 0;
+        $notWarned = 0;
+
+        try {
+            foreach ($this->rule->toWarn($periods)->select('id')->lazyById(self::CHUNK) as $candidate) {
+                if ($warned >= AccountDeletionRules::INACTIVITY_NOTICES_PER_RUN || ! $this->mailLeaves()) {
+                    break;
+                }
+
+                $userId = (string) $candidate->id;
+
+                try {
+                    $warned += $this->warn($userId, $periods) ? 1 : 0;
+                } catch (Throwable $exception) {
+                    $notWarned++;
+                    Log::warning('An inactive account could not be warned; it is tried again on the next run.', [
+                        'user_id' => $userId,
+                        'exception' => $exception::class,
+                    ]);
+                }
+            }
+        } catch (Throwable $exception) {
+            Log::warning('The inactive accounts to warn could not be read; the rest wait for the next run.', ['exception' => $exception::class]);
+        }
+
+        return $done->withWarnings($warned, $notWarned);
+    }
+
+    /**
+     * Sent inside the transaction that writes it down, so that only a mail that left counts as a warning.
+     * One that left and could not be written down goes again tomorrow.
+     *
+     * @throws InactivityNoticeNotSentException
+     */
+    private function warn(string $userId, InactivityPeriods $periods): bool
+    {
+        return DB::transaction(function () use ($userId, $periods): bool {
+            AccountRowLock::hold($userId);
+            $user = UserModel::query()->find($userId);
+            $now = Carbon::now()->startOfSecond()->toImmutable();
+
+            if (! $user instanceof UserModel
+                || $this->rule->isKept($user)
+                || ! $periods->toBeWarned($this->use->lastUse($user), $now)
+                || AccountInactivityNoticeModel::query()->whereKey($userId)->exists()) {
+                return false;
+            }
+
+            $leavesAt = $periods->leavesAt($this->use->lastUse($user), $now);
+            AccountInactivityNoticeModel::query()->create(['user_id' => $userId, 'sent_at' => $now, 'leaves_at' => $leavesAt]);
+            $this->send($user, $leavesAt);
+
+            return true;
+        });
+    }
+
+    /**
+     * Not queued: whether it left has to be known here. A mail stopped by the mail settings or by a listener
+     * ends without an error, and then nothing says it was sent.
+     *
+     * @throws InactivityNoticeNotSentException
+     */
+    private function send(UserModel $user, DateTimeImmutable $leavesAt): void
+    {
+        $sent = false;
+
+        $user->notifyNow(new AccountInactivityNotification(
+            $this->branding->siteName(),
+            (string) $this->timezone->iso($leavesAt),
+            static function () use (&$sent): void {
+                $sent = true;
+            },
+        ));
+
+        if (! $sent) {
+            throw new InactivityNoticeNotSentException('The warning was stopped before it was sent.');
+        }
+    }
+
+    private function mailLeaves(): bool
+    {
+        return $this->mail->whyMailWouldNotLeave() === null;
+    }
+}

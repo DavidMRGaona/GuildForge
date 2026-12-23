@@ -22,7 +22,7 @@ return [
         'categories' => [
             'account' => [
                 'label' => 'Your account',
-                'description' => 'Email verification, password or email change, welcome and notices about your roles.',
+                'description' => 'Email verification, password or email change, welcome, notices about your roles and a warning if you have not used the account for a long time.',
                 'reason' => 'Always sent: it confirms something you did, tells you about a change to your account or asks you to act.',
             ],
             'account_security' => [
@@ -56,7 +56,7 @@ return [
             ],
             'account_deletions' => [
                 'label' => 'Accounts being deleted',
-                'description' => 'Notice when an account deletion cannot be asked for or completed, or might leave data in some module. It never says whose account it is.',
+                'description' => 'Notice when an account deletion cannot be asked for or completed, or might leave data in some module, and a summary when accounts nobody uses are deactivated. It never says whose account it is.',
             ],
             'event_changes' => [
                 'label' => 'Changes to events you are going to',
