@@ -17,6 +17,7 @@ use App\Infrastructure\PersonalData\Requests\AddressMark;
 use App\Infrastructure\PersonalData\Requests\PersonalDataRequestLog;
 use App\Infrastructure\PersonalData\Sources\DataRequestsPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceContractTests;
@@ -156,7 +157,7 @@ final class DataRequestsPersonalDataSourceTest extends TestCase
         $this->handedOver(PersonalDataSubject::forEmail('nueva@example.org'));
         $this->travelTo('2029-12-25 12:00:00');
 
-        $this->artisan('personal-data:prune-requests')->assertSuccessful();
+        $this->assertSame(0, Artisan::call('personal-data:prune-requests'));
 
         $this->assertDatabaseCount('personal_data_requests', 1);
         $this->assertTrue($this->personalDataSource()->exportFor(PersonalDataSubject::forEmail('antigua@example.org'))->isEmpty());
@@ -168,7 +169,7 @@ final class DataRequestsPersonalDataSourceTest extends TestCase
         $this->handedOver(PersonalDataSubject::forEmail('antigua@example.org'));
         $this->travel(20)->years();
 
-        $this->artisan('personal-data:prune-requests')->assertSuccessful();
+        $this->assertSame(0, Artisan::call('personal-data:prune-requests'));
 
         $this->assertDatabaseCount('personal_data_requests', 1);
     }

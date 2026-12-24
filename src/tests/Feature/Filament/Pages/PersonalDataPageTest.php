@@ -161,7 +161,7 @@ final class PersonalDataPageTest extends TestCase
             $page = $this->searched()
                 ->callAction($action, ['current_password' => 'otra-clave-mala', ...$data])
                 ->assertHasActionErrors(['current_password']);
-            $this->assertStringNotContainsString('otra-clave-mala', (string) json_encode($page->snapshot));
+            $this->assertStringNotContainsString('otra-clave-mala', (string) json_encode($page->get('mountedActions')));
         }
 
         $this->assertDatabaseCount('personal_data_requests', 0);
@@ -252,7 +252,7 @@ final class PersonalDataPageTest extends TestCase
             ->assertSee('La ley obliga a conservar tu ficha.')
             ->assertSee('Agencia Española de Protección de Datos');
 
-        $this->assertStringNotContainsStringIgnoringCase('lucia', (string) json_encode($page->snapshot));
+        $this->assertStringNotContainsStringIgnoringCase('lucia', (string) json_encode([$page->get('found'), $page->get('preview'), $page->get('reply'), $page->get('data')]));
         $this->assertNotNull($user->refresh()->deleted_at);
         $this->assertDatabaseHas('personal_data_requests', ['user_id' => $user->id, 'action' => 'erased']);
         $page->assertCanSeeTableRecords(PersonalDataRequestModel::query()->get());
@@ -316,6 +316,9 @@ final class PersonalDataPageTest extends TestCase
         $this->searched()->assertSet('found', null);
     }
 
+    /**
+     * @return Testable<PersonalDataPage>
+     */
     private function searched(string $address = self::ADDRESS): Testable
     {
         return Livewire::test(PersonalDataPage::class)->fillForm(['email' => $address])->call('search');

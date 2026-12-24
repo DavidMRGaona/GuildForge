@@ -233,7 +233,7 @@ final class PersonalDataPage extends Page implements HasTable
             ])
             ->action(function (array $data, Action $action): ?StreamedResponse {
                 $this->prove($data, $action);
-                $copy = $this->attempt(fn (): PersonalDataCopyDTO => $this->requests()->export($this->actorId(), $this->target(), ($data['tell'] ?? false) === true));
+                $copy = $this->unlessRefused(fn (): PersonalDataCopyDTO => $this->requests()->export($this->actorId(), $this->target(), ($data['tell'] ?? false) === true));
 
                 if (! $copy instanceof PersonalDataCopyDTO) {
                     return null;
@@ -276,7 +276,7 @@ final class PersonalDataPage extends Page implements HasTable
             ])
             ->action(function (array $data, Action $action): void {
                 $this->prove($data, $action);
-                $erased = $this->attempt(fn (): PersonalDataErasedDTO => $this->requests()->erase(
+                $erased = $this->unlessRefused(fn (): PersonalDataErasedDTO => $this->requests()->erase(
                     $this->actorId(),
                     $this->target(),
                     $this->preview['acceptance'] ?? '',
@@ -364,7 +364,7 @@ final class PersonalDataPage extends Page implements HasTable
             return;
         }
 
-        $this->attempt(function () use ($locate): bool {
+        $this->unlessRefused(function () use ($locate): bool {
             $target = $locate();
             $findings = $this->requests()->find($this->actorId(), $target);
             $this->found = [
@@ -395,7 +395,7 @@ final class PersonalDataPage extends Page implements HasTable
             $action->cancel();
         }
 
-        $this->attempt(function (): bool {
+        $this->unlessRefused(function (): bool {
             $preview = $this->requests()->previewErasure($this->actorId(), $this->target());
             $kept = array_map(static fn (PersonalDataSourceErasureDTO $source): string => $source->key, $preview->kept);
             $this->preview = [
@@ -443,7 +443,7 @@ final class PersonalDataPage extends Page implements HasTable
      * @param  Closure(): T  $do
      * @return T|null null when it was refused, already told
      */
-    private function attempt(Closure $do): mixed
+    private function unlessRefused(Closure $do): mixed
     {
         try {
             return $do();
@@ -530,7 +530,9 @@ final class PersonalDataPage extends Page implements HasTable
     {
         $key = 'personal-data-lookup:'.$this->actorId();
 
-        if (RateLimiter::attempt($key, self::LOOKUPS_PER_MINUTE, static fn (): bool => true)) {
+        if (! RateLimiter::tooManyAttempts($key, self::LOOKUPS_PER_MINUTE)) {
+            RateLimiter::hit($key);
+
             return true;
         }
 
