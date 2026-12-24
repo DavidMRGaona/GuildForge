@@ -11,7 +11,9 @@ use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\KeepDeactivatedAccountAction;
 use App\Filament\Actions\ResetPublicProfileAction;
 use App\Filament\Actions\ResetTwoFactorAction;
+use App\Filament\Actions\RestoreAccountAction;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
+use App\Filament\Concerns\TellsOfAccountsNotRestored;
 use App\Filament\Pages\PersonalDataPage;
 use App\Filament\Resources\UserResource;
 use App\Filament\Resources\UserResource\Concerns\LetsGoOfUnsavedPictures;
@@ -24,7 +26,6 @@ use App\Notifications\VerifyPendingEmailNotification;
 use DateTimeImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Actions\RestoreAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
@@ -41,6 +42,7 @@ class EditUser extends EditRecord
     use HasKnowledgeGuideAction;
     use LetsGoOfUnsavedPictures;
     use SavesRolesThroughTheGrantRule;
+    use TellsOfAccountsNotRestored;
 
     protected static string $resource = UserResource::class;
 
@@ -206,6 +208,11 @@ class EditUser extends EditRecord
         return $saved;
     }
 
+    protected function accountOfMountedAction(array $mounted): string
+    {
+        return (string) $this->getRecord()->getKey();
+    }
+
     private function isAnonymized(): bool
     {
         return $this->record instanceof UserModel && $this->record->anonymized_at !== null;
@@ -340,13 +347,7 @@ class EditUser extends EditRecord
                     $this->redirect(UserResource::getUrl('index'));
                 }),
             KeepDeactivatedAccountAction::make(static fn (): bool => UserResource::keptUntil($record) instanceof DateTimeImmutable, static fn (): UserModel => $record),
-            RestoreAction::make()
-                ->label(__('filament.users.actions.restore'))
-                ->visible(fn (): bool => $record->trashed() && $record->anonymized_at === null)
-                ->modalHeading(__('filament.users.actions.restore'))
-                ->modalDescription(static fn (UserModel $record): string => UserResource::restoreConfirmation($record))
-                ->successNotificationTitle(__('filament.users.actions.restored'))
-                ->after(fn (UserModel $record) => UserResource::dropRolesOverLimitAfterRestore($record)),
+            RestoreAccountAction::make(),
             AnonymizeAccountAction::make(static fn (): UserModel => $record),
             ...array_filter([$this->knowledgeGuideAction('core.panel.impersonation')]),
         ];

@@ -18,6 +18,7 @@ use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\AnonymizeAccountAction;
 use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\KeepDeactivatedAccountAction;
+use App\Filament\Actions\RestoreAccountAction;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Resources\UserResource\Pages\CreateUser;
@@ -31,7 +32,6 @@ use App\Filament\Support\PanelNavigationGroup;
 use App\Filament\Support\UploadedProfilePictures;
 use App\Http\Rules\PublicNameIsFilled;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
-use App\Infrastructure\Authorization\Services\RoleHolderLimitGuard;
 use App\Infrastructure\Authorization\Services\TwoFactorHolders;
 use App\Infrastructure\Images\AvatarPath;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
@@ -42,7 +42,6 @@ use DateTimeImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
-use Filament\Actions\RestoreAction;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
@@ -507,13 +506,7 @@ class UserResource extends BaseResource
                         ->after(static function () use (&$keptUntilOf): void {
                             $keptUntilOf = null;
                         }),
-                    RestoreAction::make()
-                        ->label(__('filament.users.actions.restore'))
-                        ->visible(fn (UserModel $record): bool => $record->trashed() && $record->anonymized_at === null)
-                        ->modalHeading(__('filament.users.actions.restore'))
-                        ->modalDescription(static fn (UserModel $record): string => self::restoreConfirmation($record))
-                        ->successNotificationTitle(__('filament.users.actions.restored'))
-                        ->after(fn (UserModel $record) => self::dropRolesOverLimitAfterRestore($record)),
+                    RestoreAccountAction::make(),
                     AnonymizeAccountAction::make(),
                 ])->icon('heroicon-m-ellipsis-vertical'),
             ])
@@ -612,25 +605,6 @@ class UserResource extends BaseResource
         return self::pendingDeletionOf($record) instanceof AccountDeletionDTO
             ? __('filament.users.actions.restoreConfirmLeaving')
             : __('filament.users.actions.restoreConfirm');
-    }
-
-    /**
-     * A restored account comes back without the roles that filled up while it was away
-     * (holder limit); the person restoring it is told which ones.
-     */
-    public static function dropRolesOverLimitAfterRestore(UserModel $record): void
-    {
-        $dropped = app(RoleHolderLimitGuard::class)->dropRolesOverLimit($record);
-
-        if ($dropped === []) {
-            return;
-        }
-
-        Notification::make()
-            ->title(__('filament.users.actions.restoredWithoutRoles', ['roles' => implode(', ', $dropped)]))
-            ->warning()
-            ->persistent()
-            ->send();
     }
 
     /**

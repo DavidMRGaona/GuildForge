@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature\AccountDeletion;
 
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
+use App\Application\AccountDeletion\Services\AccountRestorationInterface;
 use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
+use App\Domain\AccountDeletion\Enums\AccountRestorationOutcome;
 use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountNoticeModel;
@@ -157,6 +159,66 @@ final class AccountDeletionRaceTest extends TestCase
         $this->assertNotNull(DeactivatedAccountModel::query()->findOrFail($user->id)->kept_at);
     }
 
+    public function test_an_account_being_anonymized_is_not_restored(): void
+    {
+        $leaving = UserModel::factory()->create();
+        $this->users = [$leaving];
+        $this->service()->request((string) $leaving->id, AccountDeletionReason::OwnRequest);
+        Carbon::setTestNow(Carbon::now()->addDays(15));
+
+        $this->whileOpen(
+            fn () => $this->assertSame(1, $this->app->make(DueAccountDeletionsInterface::class)->complete()->completed),
+            fn () => $this->assertRestoringWaits($leaving),
+        );
+
+        $this->assertSame(AccountRestorationOutcome::Anonymized, $this->restoration()->restore((string) $leaving->id)->outcome);
+        $this->assertSoftDeleted($leaving);
+    }
+
+    public function test_a_deactivated_account_being_anonymized_is_not_restored(): void
+    {
+        $user = $this->deactivatedLongAgo(told: true);
+
+        $this->whileOpen(
+            fn () => $this->assertSame(1, $this->app->make(DeactivatedAccountsInterface::class)->sweep()->anonymized),
+            fn () => $this->assertRestoringWaits($user),
+        );
+
+        $this->assertSame(AccountRestorationOutcome::Anonymized, $this->restoration()->restore((string) $user->id)->outcome);
+        $this->assertSoftDeleted($user);
+    }
+
+    public function test_an_account_restored_meanwhile_is_not_anonymized(): void
+    {
+        $leaving = UserModel::factory()->create();
+        $this->users[] = $leaving;
+        $this->service()->request((string) $leaving->id, AccountDeletionReason::OwnRequest);
+        $user = $this->deactivatedLongAgo(told: true);
+        Carbon::setTestNow(Carbon::now()->addDays(15));
+        $due = fn (): DueAccountDeletionsInterface => $this->app->make(DueAccountDeletionsInterface::class);
+        $deactivated = fn (): DeactivatedAccountsInterface => $this->app->make(DeactivatedAccountsInterface::class);
+
+        $this->whileOpen(
+            function () use ($leaving, $user): void {
+                $this->assertTrue($this->restoration()->restore((string) $leaving->id)->isRestored());
+                $this->assertTrue($this->restoration()->restore((string) $user->id)->isRestored());
+            },
+            function () use ($due, $deactivated): void {
+                // Both runs wait, give up and leave it for the next one
+                $sweep = $due()->complete();
+                $this->assertSame([0, 1], [$sweep->completed, $sweep->failed]);
+                $sweep = $deactivated()->sweep();
+                $this->assertSame([0, 1], [$sweep->anonymized, $sweep->failed]);
+            },
+        );
+
+        $this->assertSame([0, 0], [$due()->complete()->completed, $deactivated()->sweep()->anonymized]);
+        foreach ([$leaving, $user] as $restored) {
+            $this->assertNotSoftDeleted($restored);
+            $this->assertNull($restored->refresh()->anonymized_at);
+        }
+    }
+
     public function test_an_account_another_run_is_telling_of_is_not_told_of_twice(): void
     {
         $user = $this->deactivatedLongAgo(told: false);
@@ -220,6 +282,21 @@ final class AccountDeletionRaceTest extends TestCase
             DB::setDefaultConnection($default);
             DB::connection($default)->commit();
         }
+    }
+
+    private function assertRestoringWaits(UserModel $user): void
+    {
+        try {
+            $this->restoration()->restore((string) $user->id);
+            $this->fail('Restoring did not wait for the account to be anonymized.');
+        } catch (QueryException $exception) {
+            $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
+        }
+    }
+
+    private function restoration(): AccountRestorationInterface
+    {
+        return $this->app->make(AccountRestorationInterface::class);
     }
 
     private function service(): AccountDeletionInterface

@@ -74,7 +74,7 @@ Están en el mismo menú **⋯** de la fila del usuario:
 
 - **Desactivar**: la persona ya no puede iniciar sesión. No puedes desactivar tu propia cuenta. Sus datos no se guardan para siempre: lo explica **Cuánto se guarda una cuenta desactivada**, más abajo.
 - **Conservar**: solo en cuentas desactivadas. Vuelve a empezar el plazo para borrar sus datos, sin reactivar la cuenta.
-- **Restaurar**: reactiva una cuenta desactivada. Si alguno de sus roles ya está al máximo de personas, la cuenta vuelve sin ese rol y te lo avisa.
+- **Restaurar**: reactiva una cuenta desactivada. Si alguno de sus roles ya está al máximo de personas, la cuenta vuelve sin ese rol y te lo avisa. Una cuenta anonimizada no se puede restaurar: si sus datos se borran justo cuando la estás restaurando, no cambia nada y te lo avisa.
 - **Anonimizar (GDPR)**: solo en cuentas desactivadas. Borra o anonimiza sus datos personales y conserva su contenido. No borra lo que haya que conservar, un tiempo o sin fecha de fin, por ley o por otro motivo justificado (por ejemplo, el historial de quien ha formado parte de la junta), ni los datos de los módulos que no están en marcha o que no declaran qué guardan. El diálogo nombra esos módulos antes de confirmar: reactívalos o actualízalos primero, porque la anonimización no se puede repetir. Si algo se conserva sin fecha de fin, el aviso que sale al terminar dice qué y por qué. Si tiene artículos, eliges entre **Transferir a otro usuario** o **Mantener como "Anónimo"**.
 
 > [!WARNING]

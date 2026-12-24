@@ -645,6 +645,20 @@ return [
             'restoreConfirmLeaving' => 'This account is waiting to be erased. Restoring it cancels the deletion and the person can sign in again. Do you want to restore it?',
             'restored' => 'User restored',
             'restoredWithoutRoles' => 'Account restored without these roles, which already have their maximum number of people: :roles.',
+            'notRestored' => [
+                'anonymized' => [
+                    'title' => 'The account was not restored',
+                    'body' => 'Its data has already been erased and cannot be recovered. If the person wants to come back, they have to create a new account.',
+                ],
+                'already_active' => [
+                    'title' => 'This account was already active',
+                    'body' => 'Somebody restored it before. There is nothing else to do.',
+                ],
+                'unknown_account' => [
+                    'title' => 'The account was not restored',
+                    'body' => 'This account no longer exists.',
+                ],
+            ],
             'anonymize' => 'Anonymize (GDPR)',
             'anonymized' => 'User anonymized',
             'personalData' => 'Personal data',
