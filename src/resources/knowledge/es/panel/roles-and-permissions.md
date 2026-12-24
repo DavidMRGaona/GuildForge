@@ -87,7 +87,7 @@ Abre el rol, pulsa **Borrar** y confirma. Las personas que lo tenían pierden su
 
 ## Historial de roles
 
-Al final de cada rol, **Historial de roles** muestra los cambios de permisos y a quién se dio o quitó.
+Al final de cada rol, **Historial de roles** muestra los cambios de permisos y a quién se dio o quitó. Las entradas antiguas se borran pasado el plazo **Registros internos de la administración** de **Sistema → Configuración → Privacidad**.
 
 [[action:filament.admin.resources.roles.create|Crear un rol|if=roles.create]]
 [[action:filament.admin.resources.roles.index|Ver los roles]]

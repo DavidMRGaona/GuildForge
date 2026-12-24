@@ -70,7 +70,7 @@ Pulsa **Volver a mi cuenta** en la banda, en el sitio o en el panel: vuelves a l
 
 ## Historial
 
-Cada impersonación queda registrada: quién, a quién, en qué modo, cuándo empezó y cuándo terminó. Lo ves en la ficha de la cuenta, en **Impersonaciones de esta cuenta** (las que ha recibido) y en **Impersonaciones hechas por esta cuenta**. Solo lo ve quien puede impersonar. Una fila "Sin cierre registrado" es una sesión que caducó sin volver.
+Cada impersonación queda registrada: quién, a quién, en qué modo, cuándo empezó y cuándo terminó. Lo ves en la ficha de la cuenta, en **Impersonaciones de esta cuenta** (las que ha recibido) y en **Impersonaciones hechas por esta cuenta**. Solo lo ve quien puede impersonar. Una fila "Sin cierre registrado" es una sesión que caducó sin volver. Cada una se borra pasado el plazo **Registros internos de la administración** de **Sistema → Configuración → Privacidad**.
 
 ## Aviso para la administración
 

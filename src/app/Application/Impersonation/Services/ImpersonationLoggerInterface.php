@@ -10,7 +10,8 @@ use App\Domain\Impersonation\Enums\ImpersonationMode;
 
 /**
  * Writes the impersonation log (table impersonation_log): who impersonated whom, in which
- * mode, from where, when it started and when and why it ended. Entries are never deleted.
+ * mode, from where, when it started and when and why it ended. Entries stay until their period ends
+ * (`internal-logs:prune`, core#1266).
  *
  * Call it outside any transaction a request rolls back, or the entry is lost with it.
  */

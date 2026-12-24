@@ -41,10 +41,16 @@ enum RetentionPeriodKey: string
     /** How long it is kept that the administration answered somebody about their personal data (core#1059) */
     case DataRequests = 'data_requests';
 
+    /**
+     * How long the records of what the administration does keep each entry: the role history, the
+     * impersonations (core#1266) and the ones modules keep of their own administration
+     */
+    case InternalLogs = 'internal_logs';
+
     public function unit(): RetentionUnit
     {
         return match ($this) {
-            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts, self::DataRequests => RetentionUnit::Years,
+            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts, self::DataRequests, self::InternalLogs => RetentionUnit::Years,
             default => RetentionUnit::Days,
         };
     }
@@ -62,6 +68,7 @@ enum RetentionPeriodKey: string
             self::ArchivedContacts => 2,
             // What the law gives to claim that a right was not attended (LOPDGDD, art. 72.1.k)
             self::DataRequests => 3,
+            self::InternalLogs => 3,
         };
     }
 
@@ -69,7 +76,7 @@ enum RetentionPeriodKey: string
     {
         return match ($this) {
             self::GuestAnonymization => 30,
-            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts, self::DataRequests => 1,
+            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts, self::DataRequests, self::InternalLogs => 1,
             self::InactivityNotice, self::DeletionGrace => 7,
             // The quota and the statistics count the current month
             self::EmailLog => 31,
@@ -84,20 +91,20 @@ enum RetentionPeriodKey: string
             self::InactivityNotice => 90,
             self::DeletionGrace => 30,
             self::FormerMembers => 15,
-            self::CookieConsentLog, self::ArchivedContacts, self::DataRequests => 6,
+            self::CookieConsentLog, self::ArchivedContacts, self::DataRequests, self::InternalLogs => 6,
         };
     }
 
     /**
      * Only these may be switched off, at the risk of whoever does it: the data is then kept
      * without a limit. An association may want to keep the name of everybody who was in its members'
-     * register (core#1236). The others protect the person (a notice, a grace period) or are logs nobody
+     * register (core#1236), or who was given each role and by whom (core#1266). The others protect the person (a notice, a grace period) or are logs nobody
      * needs for ever.
      */
     public function canBeDisabled(): bool
     {
         return match ($this) {
-            self::GuestAnonymization, self::AccountInactivity, self::FormerMembers => true,
+            self::GuestAnonymization, self::AccountInactivity, self::FormerMembers, self::InternalLogs => true,
             default => false,
         };
     }

@@ -71,9 +71,11 @@ The reader uses the configured association member role and the role history (`ro
 
 It knows a day when that day ends after the latest of these three moments:
 
-- the first entry of the whole role history,
+- the first entry of the whole role history or, once old entries were deleted from it, the moment written down for the role (`roles.history_known_since`, see below),
 - the creation of the role (one deleted and created again is another role),
 - the last time another role was chosen in the settings, since nothing keeps which it was before. Renaming the role counts too: the setting names it, so it has to change with it. When the setting holds another role than the default and has no dates, only today is known.
+
+**Old entries are deleted** after the period `internal_logs` of the [retention policy](./retention-policy.md#internal-logs), except the last one that explains a role still held. What they said becomes unknown (`BeforeHistory`), for every account alike: a kept entry older than that does not make its days known again. The rest of the answers stay as they were. The moment is usually the last role given or taken that was deleted. It is later when a deleted entry left days unknown after it, as with a role taken by hand: without the entry those days would pass for days without the role.
 
 Today is always known. From then on:
 

@@ -110,6 +110,11 @@ Schedule::command('personal-data:prune-requests')
     ->daily()
     ->withoutOverlapping();
 
+// Role history and impersonations (core#1266): each entry goes after the period set in the privacy settings
+Schedule::command('internal-logs:prune')
+    ->daily()
+    ->withoutOverlapping();
+
 // Log of mails sent (core#1140): each one goes after the period set in the privacy settings
 Schedule::command('mail:prune-log')
     ->daily()
