@@ -127,6 +127,19 @@ final class RetentionLabelsTest extends TestCase
     }
 
     #[Test]
+    public function the_internal_logs_clause_has_a_period_none_and_an_unreadable_form(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $this->assertSame('durante 3 años desde la fecha de cada entrada', $this->resolve('{{plazo_registros}}'));
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::InternalLogs));
+        $this->assertSame('sin fecha de fin', $this->resolve('{{plazo_registros}}'));
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing());
+        $this->assertSame('durante el plazo que la asociación tiene establecido', $this->resolve('{{plazo_registros}}'));
+    }
+
+    #[Test]
     public function unreadable_periods_never_show_a_number_or_the_label(): void
     {
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing(RetentionPolicyUnavailableException::malformed()));

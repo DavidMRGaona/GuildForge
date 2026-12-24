@@ -35,6 +35,9 @@ enum RetentionLabel: string
     /** How long it is kept that the administration answered somebody about their personal data, as an amount («3 años») */
     case DataRequests = 'plazo_peticiones';
 
+    /** A whole clause: how long the records of what the administration does are kept (changes when the period is off) */
+    case InternalLogs = 'plazo_registros';
+
     public function token(): string
     {
         return '{{'.$this->value.'}}';
@@ -42,7 +45,7 @@ enum RetentionLabel: string
 
     public function isClause(): bool
     {
-        return in_array($this, [self::AccountInactivity, self::GuestAnonymization, self::FormerMembers], true);
+        return in_array($this, [self::AccountInactivity, self::GuestAnonymization, self::FormerMembers, self::InternalLogs], true);
     }
 
     /**

@@ -21,6 +21,8 @@ return [
         'guests_off' => 'they are kept until their deletion is requested',
         'former_members_on' => 'for :period. When that period ends, the record is anonymized: the member number and type, the dates of joining and leaving, the periods and the fees stay, without data that identifies the person',
         'former_members_off' => 'the record, already blocked, is kept with no end date',
+        'internal_logs_on' => 'for :period from the date of each entry',
+        'internal_logs_off' => 'with no end date',
         'unavailable' => [
             'plazo_socios' => 'for the period the association has set',
             'plazo_baja' => 'the period the association has set',
@@ -28,6 +30,7 @@ return [
             'plazo_cookies' => 'the period the association has set',
             'plazo_contactos' => 'the period the association has set',
             'plazo_peticiones' => 'the period the association has set',
+            'plazo_registros' => 'for the period the association has set',
             'plazo_inactividad' => 'while the account is active and for the inactivity period the association has set',
             'plazo_invitados' => 'for the period the association has set for them',
         ],

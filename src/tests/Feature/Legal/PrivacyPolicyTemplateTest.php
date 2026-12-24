@@ -477,7 +477,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
     {
         $content = $this->template->content();
 
-        foreach (['Logros', 'Portal de transparencia', 'Propuestas y ventanas emergentes', 'Convivencia y moderación', 'Gestión interna de la web'] as $title) {
+        foreach (['Logros', 'Portal de transparencia', 'Propuestas y ventanas emergentes', 'Convivencia y moderación', 'Historial de roles y accesos de la administración', 'Quién gestiona cada cosa'] as $title) {
             $this->assertStringContainsString('<h3>'.$title.'</h3>', $content);
         }
         $this->assertStringContainsString('se cancelan sus plazas en eventos, mesas y torneos que no han empezado, y recuperar la cuenta no las devuelve.', $content);
@@ -522,5 +522,19 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('salvo que la asociación haya desactivado ese plazo', $content);
         $this->assertStringContainsString('quién de la administración lo atendió', $content);
         $this->assertStringContainsString('Conversaciones de mensajes privados ligadas a una actividad: se borran 180 días después de cerrarse.', $content);
+    }
+
+    #[Test]
+    public function the_internal_logs_are_split_and_follow_the_common_period(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('<h3>Historial de roles y accesos de la administración</h3>', $content);
+        $this->assertStringContainsString('<h3>Quién gestiona cada cosa</h3>', $content);
+        $this->assertStringContainsString('Historial de roles, accesos de la administración como otra cuenta y registro de la moderación del foro: {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan.', $content);
+        $this->assertStringContainsString('Una suspensión en vigor o un contenido que sigue oculto conservan lo necesario.', $content);
+        $this->assertStringContainsString('mientras exista lo que se gestiona', $content);
+        $this->assertStringNotContainsString('de momento sin plazo', strtolower($content));
+        $this->assertStringNotContainsString('sin plazo de borrado', $content);
     }
 }

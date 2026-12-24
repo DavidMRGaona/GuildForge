@@ -24,6 +24,8 @@ return [
         'guests_off' => 'se conservan hasta que se solicite su supresión',
         'former_members_on' => 'durante :period. Al terminar ese plazo, la ficha se anonimiza: quedan el número y el tipo de socio, las fechas de alta y baja, los periodos y las cuotas, sin datos que identifiquen a la persona',
         'former_members_off' => 'la ficha, ya bloqueada, se conserva sin fecha de fin',
+        'internal_logs_on' => 'durante :period desde la fecha de cada entrada',
+        'internal_logs_off' => 'sin fecha de fin',
         'unavailable' => [
             'plazo_socios' => 'durante el plazo que la asociación tiene establecido',
             'plazo_baja' => 'el plazo que la asociación tiene establecido',
@@ -31,6 +33,7 @@ return [
             'plazo_cookies' => 'el plazo que la asociación tiene establecido',
             'plazo_contactos' => 'el plazo que la asociación tiene establecido',
             'plazo_peticiones' => 'el plazo que la asociación tiene establecido',
+            'plazo_registros' => 'durante el plazo que la asociación tiene establecido',
             'plazo_inactividad' => 'mientras la cuenta esté activa y durante el plazo de inactividad que la asociación tenga establecido',
             'plazo_invitados' => 'durante el plazo que la asociación tenga establecido para ellos',
         ],

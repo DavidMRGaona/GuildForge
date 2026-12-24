@@ -51,6 +51,7 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
                 RetentionLabel::CookieConsentLog => $this->amount($this->required($policy, RetentionPeriodKey::CookieConsentLog)),
                 RetentionLabel::ArchivedContacts => $this->amount($this->required($policy, RetentionPeriodKey::ArchivedContacts)),
                 RetentionLabel::DataRequests => $this->amount($this->required($policy, RetentionPeriodKey::DataRequests)),
+                RetentionLabel::InternalLogs => $this->internalLogs($policy),
                 RetentionLabel::AccountInactivity => $this->inactivity($policy),
                 RetentionLabel::GuestAnonymization => $this->guests($policy),
             };
@@ -82,6 +83,20 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
         }
 
         return (string) __('legal.retention.former_members_on', ['period' => $this->amount($period)]);
+    }
+
+    /**
+     * Read with period(): the period can be switched off, and then the records have no end date
+     */
+    private function internalLogs(RetentionPolicyInterface $policy): string
+    {
+        $period = $policy->period(RetentionPeriodKey::InternalLogs);
+
+        if (! $period instanceof RetentionPeriod) {
+            return (string) __('legal.retention.internal_logs_off');
+        }
+
+        return (string) __('legal.retention.internal_logs_on', ['period' => $this->amount($period)]);
     }
 
     private function inactivity(RetentionPolicyInterface $policy): string

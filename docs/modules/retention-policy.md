@@ -103,6 +103,7 @@ The default privacy policy does not carry numbers: it holds labels that the publ
 | `{{plazo_cookies}}` | how long the record of a cookie choice is kept once the choice expired, as an amount ("3 años") |
 | `{{plazo_contactos}}` | how long the contact people of an archived organization are kept, as an amount ("2 años") |
 | `{{plazo_peticiones}}` | how long it is kept that the administration answered somebody about their personal data, as an amount ("3 años") |
+| `{{plazo_registros}}` | a whole clause about the records of what the administration does (role history, impersonations and the forum's moderation log): the period counted from the date of each entry, or "sin fecha de fin" when it is switched off. Read with `period()` |
 
 - `LegalPageServiceInterface::getPublishedPage()` fills them in (through `RetentionLabelsInterface`) before the placeholders like `{{nombre}}` and before the HTML is cleaned; the value is escaped. The search index reads the page through the same service, and the four legal texts (privacy, legal notice, cookies and terms, since a label may sit in any of them) are refreshed in the search index when the periods are saved. Code that shows `legal_*_content` any other way must call `RetentionLabelsInterface::resolve()`.
 - The policy is read only when the text holds a label. If it cannot be read (`RetentionPolicyUnavailableException`, or any other failure) each label becomes a sentence with no number ("el que la asociación tiene establecido"…); the page keeps working and never shows the label as written.
