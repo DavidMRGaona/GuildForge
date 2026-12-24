@@ -10,6 +10,7 @@ use App\Application\Authorization\Services\AssociationMembershipServiceInterface
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\AccountDeletion\ValueObjects\InactivityNotice;
 use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
 use App\Domain\Authorization\Enums\AssociationMembershipStatus;
 use App\Domain\Authorization\ValueObjects\MembershipDay;
@@ -110,20 +111,30 @@ final readonly class InactiveAccountRule
         }
 
         $notice = AccountInactivityNoticeModel::query()->find($user->id);
+        $told = $notice?->told();
 
         return $notice instanceof AccountInactivityNoticeModel
-            && $periods->mayLeave($this->use->lastUse($user), $notice->describe(), Carbon::now()->toImmutable())
-            && ! $this->didNotArrive($user, $notice);
+            && $told instanceof InactivityNotice
+            && $periods->mayLeave($this->use->lastUse($user), $told, Carbon::now()->toImmutable())
+            && $this->arrived($user, $notice);
     }
 
     /**
-     * Whether the provider said that a mail to that address did not arrive, that one or any later. It says so
-     * after taking it, so it is only known afterwards. The mail log forgets after a while, perhaps before the
-     * day comes: each run asks about every warning (InactiveAccounts) and keeps the answer.
+     * Whether a warning is known to have arrived: its mail is in the log and did not bounce, or some days passed
+     * like that. Not finding a bounce is not enough (core#1270): one may have come before there was a row to
+     * write it in. A mail to that address that bounced since, that one or any later, undoes it all the same.
+     *
+     * The mail log forgets after a while, perhaps before the day comes: each run asks about every warning
+     * (InactiveAccounts) and keeps the answer.
      */
-    public function didNotArrive(UserModel $user, AccountInactivityNoticeModel $notice): bool
+    public function arrived(UserModel $user, AccountInactivityNoticeModel $notice): bool
     {
-        return $this->mail->didNotArrive($user->email, $notice->sent_at);
+        // Without the first, nobody can say from when a bounce counts
+        return $notice->created_at !== null
+            && $notice->sent_at !== null
+            && $notice->undelivered_at === null
+            && ($notice->arrived_at !== null || $this->mail->anyArrived(array_filter([$notice->mail_id])))
+            && ! $this->mail->didNotArrive($user->email, $notice->created_at);
     }
 
     /**

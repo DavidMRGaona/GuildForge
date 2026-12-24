@@ -52,7 +52,7 @@ return [
             'failed_what_to_do' => 'It will be tried again tomorrow. The server log has the detail.',
             'failed_sources' => '{1} An account nobody uses could not be deactivated because this fails: :sources. It stays active.|[2,*] :count accounts nobody uses could not be deactivated because this fails: :sources. They stay active.',
             'failed_sources_what_to_do' => 'It will be tried again tomorrow. Check or update the module that fails.',
-            'unreachable' => '{1} The warning did not reach an account nobody uses, so it stays active.|[2,*] The warning did not reach :count accounts nobody uses, so they stay active.',
+            'unreachable' => '{1} We cannot confirm that the warning reached an account nobody uses, so it stays active.|[2,*] We cannot confirm that the warning reached :count accounts nobody uses, so they stay active.',
             'unreachable_what_to_do' => 'We will warn again later on. The mail statistics page shows which addresses bounced. If an account is no longer needed, deactivate it and anonymize it in People → Users.',
         ],
         'deactivated_accounts' => [

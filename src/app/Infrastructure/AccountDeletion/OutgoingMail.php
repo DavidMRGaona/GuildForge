@@ -6,11 +6,18 @@ namespace App\Infrastructure\AccountDeletion;
 
 use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\Mail\Enums\EmailStatus;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use DateTimeInterface;
+use Illuminate\Support\Carbon;
 
-/** What can be known of whether a warning sent by mail reached anybody (core#1060) */
+/**
+ * What can be known of whether a warning sent by mail reached anybody (core#1060). The provider says that one
+ * bounced after taking it, perhaps at once: send it with no transaction open, or its row in the mail log is not
+ * there for the bounce to find until the commit, and write down which row it is. Still, the row is written once
+ * the provider has taken the mail: a bounce that came before that instant would be lost.
+ */
 final readonly class OutgoingMail
 {
     public function __construct(
@@ -29,6 +36,29 @@ final readonly class OutgoingMail
     public function lastTo(string $address, DateTimeInterface $since): ?string
     {
         return EmailLogModel::query()->where('recipient', $address)->where('created_at', '>=', $this->timezone->toStorage($since))->latest()->orderByDesc('id')->value('id');
+    }
+
+    /**
+     * Whether any of those mails, by their rows in the mail log, is known not to have bounced. A row that is no
+     * longer there, or never was, shows nothing. Nor does one without the provider's identifier: a bounce finds
+     * its row by it. Every mailer gives one, so it is missing only once the address was erased from the log
+     * (EmailLogPersonalDataSource), which leaves the row as sent whatever comes later.
+     *
+     * @param  list<string>  $mails
+     */
+    public function anyArrived(array $mails): bool
+    {
+        return $mails !== [] && EmailLogModel::query()
+            ->whereKey($mails)
+            ->whereNotNull('message_id')
+            ->whereNotIn('status', [EmailStatus::Bounced, EmailStatus::Failed])
+            ->exists();
+    }
+
+    /** Whether a bounce of a mail sent then would be known by now: one without it has arrived, whatever the mail log keeps later */
+    public function bounceWouldBeKnown(DateTimeInterface $sentAt): bool
+    {
+        return Carbon::instance($sentAt)->addDays(AccountDeletionRules::NOTICE_ARRIVED_AFTER_DAYS)->lte(Carbon::now()->startOfSecond());
     }
 
     /**

@@ -52,7 +52,7 @@ return [
             'failed_what_to_do' => 'Se volverá a intentar mañana. El detalle está en el registro del servidor.',
             'failed_sources' => '{1} Una cuenta que nadie usa no se ha podido desactivar porque esto falla: :sources. Sigue activa.|[2,*] :count cuentas que nadie usa no se han podido desactivar porque esto falla: :sources. Siguen activas.',
             'failed_sources_what_to_do' => 'Se volverá a intentar mañana. Revisa o actualiza el módulo que falla.',
-            'unreachable' => '{1} A una cuenta que nadie usa no le ha llegado el aviso, así que sigue activa.|[2,*] A :count cuentas que nadie usa no les ha llegado el aviso, así que siguen activas.',
+            'unreachable' => '{1} No consta que el aviso haya llegado a una cuenta que nadie usa, así que sigue activa.|[2,*] No consta que el aviso haya llegado a :count cuentas que nadie usa, así que siguen activas.',
             'unreachable_what_to_do' => 'Volveremos a avisar más adelante. En "Estadísticas de correo" puedes ver qué direcciones han rebotado. Si alguna cuenta ya no hace falta, desactívala y anonimízala en Personas → Usuarios.',
         ],
         'deactivated_accounts' => [

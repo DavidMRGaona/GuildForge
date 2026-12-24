@@ -11,6 +11,7 @@ use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\Authorization\Services\AssociationMembersAmongInterface;
 use App\Application\Mail\Services\EmailQuotaServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\AccountDeletion\AccountDeletionRules;
@@ -20,6 +21,7 @@ use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
 use App\Domain\Authorization\Enums\MemberHistoryGap;
 use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Mail\Enums\EmailStatus;
+use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Infrastructure\AccountDeletion\AccountUse;
@@ -301,6 +303,210 @@ final class InactiveAccountsTest extends TestCase
         $this->assertCount(1, $this->notices());
         $again = $this->sweepOn('2028-04-11 10:00:00');
         $this->assertSame([1, 0], [$again->warned, $again->deactivated]);
+    }
+
+    /** A bounce that comes back at once finds the mail in the log: nothing of the warning is pending while it is sent */
+    public function test_the_warning_is_written_down_and_in_the_mail_log_for_good_as_soon_as_it_leaves(): void
+    {
+        $user = $this->unused();
+        $level = DB::transactionLevel();
+        $seen = [];
+        Event::listen(NotificationSent::class, static function () use (&$seen, $user): void {
+            $notice = AccountInactivityNoticeModel::query()->find($user->id);
+            $seen[] = [DB::transactionLevel(), $notice instanceof AccountInactivityNoticeModel, $notice?->sent_at];
+        });
+
+        $this->sweepOn(self::WARNED);
+
+        $this->assertSame([[$level, true, null]], $seen);
+        $notice = AccountInactivityNoticeModel::query()->sole();
+        $this->assertNotNull($notice->sent_at);
+        $this->assertSame(EmailLogModel::query()->where('recipient', $user->email)->sole()->id, $notice->mail_id);
+    }
+
+    public function test_a_warning_that_bounces_while_the_run_goes_on_does_not_count(): void
+    {
+        $user = $this->unused();
+        Event::listen(NotificationSent::class, static function () use ($user): void {
+            EmailLogModel::query()->where('recipient', $user->email)->update(['status' => EmailStatus::Bounced]);
+        });
+
+        $this->assertSame(1, $this->sweepOn(self::WARNED)->warned);
+
+        $this->assertSame([0, 1], [($sweep = $this->sweepOn(self::LEAVES))->deactivated, $sweep->unreachable]);
+        $this->assertNotSoftDeleted($user);
+    }
+
+    /**
+     * @param  Closure(self): void  $lose
+     */
+    #[DataProvider('waysToLoseTheMail')]
+    public function test_a_warning_nobody_can_say_arrived_does_not_count(Closure $lose): void
+    {
+        $user = $this->unused();
+        $lose($this);
+
+        // Found out late: the account stays, the administration is told once, and it is warned again later
+        $this->assertSame([0, 1], [($sweep = $this->sweepOn(self::LEAVES))->deactivated, $sweep->unreachable]);
+        $this->assertNotSoftDeleted($user);
+        $this->assertCount(1, $this->notices());
+        $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn('2028-03-11 10:00:00'));
+
+        $this->assertSame([1, 0], [($again = $this->sweepOn('2028-04-11 10:00:00'))->warned, $again->deactivated]);
+        $this->assertSame(0, $this->sweepOn('2028-05-10 10:00:00')->deactivated);
+        $this->assertSame(1, $this->sweepOn('2028-05-11 10:00:00')->deactivated);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(self): void}>
+     */
+    public static function waysToLoseTheMail(): iterable
+    {
+        yield 'the mail log was emptied before anybody looked' => [static function (self $test): void {
+            $test->sweepOn(self::WARNED);
+            EmailLogModel::query()->delete();
+        }];
+        yield 'it could not be written down in the mail log' => [static function (self $test): void {
+            EmailLogModel::saving(static function (): void {
+                throw new RuntimeException('down');
+            });
+            $test->assertSame(1, $test->sweepOn(self::WARNED)->warned);
+            EmailLogModel::flushEventListeners();
+        }];
+    }
+
+    /** Erased from the mail log, its row stays as sent, but no bounce finds it any more */
+    public function test_a_warning_whose_mail_was_erased_from_the_log_does_not_count(): void
+    {
+        $user = $this->unused(['email' => 'ana@example.org', 'email_verified_at' => null]);
+        $this->sweepOn(self::WARNED);
+        $messageId = (string) EmailLogModel::query()->where('recipient', $user->email)->sole()->message_id;
+        $this->assertNotSame('', $messageId);
+
+        // Somebody asked for that address to be forgotten: nothing says the account is theirs, so it stays
+        $this->assertTrue($this->app->make(PersonalDataReaderInterface::class)->eraseFor(PersonalDataSubject::forEmail('ana@example.org'))->isRead());
+        $this->app->make(EmailLogRepositoryInterface::class)->updateStatusByMessageId($messageId, EmailStatus::Bounced, ['ana@example.org']);
+
+        $this->assertSame([0, 1], [($sweep = $this->sweepOn(self::LEAVES))->deactivated, $sweep->unreachable]);
+        $this->assertNotSoftDeleted($user);
+        // Not stuck: warned again, and this time its mail can be followed
+        $this->assertSame(1, $this->sweepOn('2028-04-11 10:00:00')->warned);
+        $this->assertSame(1, $this->sweepOn('2028-05-11 10:00:00')->deactivated);
+    }
+
+    public function test_once_some_days_pass_without_a_bounce_the_mail_log_is_not_needed(): void
+    {
+        $this->unused();
+        $this->sweepOn(self::WARNED);
+        $this->sweepOn('2028-02-11 10:00:00');
+        $this->assertNull(AccountInactivityNoticeModel::query()->sole()->arrived_at);
+        $this->sweepOn('2028-02-12 10:00:00');
+        $this->assertNotNull(AccountInactivityNoticeModel::query()->sole()->arrived_at);
+        EmailLogModel::query()->delete();
+
+        $this->assertSame(1, $this->sweepOn(self::LEAVES)->deactivated);
+    }
+
+    /** The provider may still tell after those days */
+    public function test_a_late_bounce_undoes_a_warning_taken_as_arrived(): void
+    {
+        $user = $this->unused();
+        $this->sweepOn(self::WARNED);
+        $this->sweepOn('2028-02-12 10:00:00');
+        EmailLogModel::query()->where('recipient', $user->email)->update(['status' => EmailStatus::Bounced]);
+
+        $this->assertSame([0, 1], [($sweep = $this->sweepOn(self::LEAVES))->deactivated, $sweep->unreachable]);
+        $this->assertNotSoftDeleted($user);
+    }
+
+    public function test_a_run_cut_short_while_sending_warned_nobody_and_is_done_again(): void
+    {
+        $user = $this->unused();
+        Carbon::setTestNow(self::WARNED);
+        AccountInactivityNoticeModel::query()->create(['user_id' => $user->id, 'created_at' => self::WARNED, 'leaves_at' => self::LEAVES]);
+
+        // Another run may still be sending it
+        $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn('2028-02-09 10:30:00'));
+        $this->assertDatabaseCount('account_inactivity_notices', 1);
+
+        $this->assertSame(1, $this->sweepOn('2028-02-10 10:00:00')->warned);
+        $this->assertCount(1, $this->mailsTo($user, AccountInactivityNotification::class));
+        // The whole notice counts from the mail that left
+        $this->assertSame(0, $this->sweepOn(self::LEAVES)->deactivated);
+        $this->assertSame(1, $this->sweepOn('2028-03-11 10:00:00')->deactivated);
+    }
+
+    public function test_a_run_cut_short_deactivates_nobody_even_when_the_next_one_comes_past_the_day(): void
+    {
+        $user = $this->unused();
+        AccountInactivityNoticeModel::query()->create(['user_id' => $user->id, 'created_at' => self::WARNED, 'leaves_at' => self::LEAVES]);
+        Carbon::setTestNow('2028-03-20 10:00:00');
+
+        try {
+            $this->app->make(AccountDeletionInterface::class)->request((string) $user->id, AccountDeletionReason::Inactivity);
+            $this->fail('Nothing says that it was warned.');
+        } catch (AccountDeletionRefusedException $refused) {
+            $this->assertSame(AccountDeletionRefusal::NotInactive, $refused->reason);
+        }
+
+        $this->assertSame([1, 0], [($sweep = $this->sweepOn('2028-03-20 10:00:00'))->warned, $sweep->deactivated]);
+        $this->assertNotSoftDeleted($user);
+    }
+
+    /** Sent inside its transaction, by a version that did not keep which mail it was: a bounce may have been lost */
+    public function test_a_warning_from_before_mails_were_followed_is_given_again(): void
+    {
+        $user = $this->unused();
+        EmailLogModel::factory()->create(['recipient' => $user->email, 'status' => EmailStatus::Sent, 'created_at' => self::WARNED]);
+        AccountInactivityNoticeModel::query()->create(['user_id' => $user->id, 'sent_at' => self::WARNED, 'leaves_at' => self::LEAVES]);
+
+        $sweep = $this->sweepOn(self::LEAVES);
+
+        // At once, and with the whole notice again; nobody is told that it did not arrive
+        $this->assertSame([1, 0, 0], [$sweep->warned, $sweep->deactivated, $sweep->unreachable]);
+        $this->assertNotSoftDeleted($user);
+        $this->assertSame(0, $this->sweepOn('2028-04-08 10:00:00')->deactivated);
+        $this->assertSame(1, $this->sweepOn('2028-04-09 10:00:00')->deactivated);
+    }
+
+    public function test_one_from_before_that_bounced_still_waits_before_the_next(): void
+    {
+        $user = $this->unused();
+        AccountInactivityNoticeModel::query()->create(['user_id' => $user->id, 'sent_at' => self::WARNED, 'leaves_at' => self::LEAVES, 'undelivered_at' => '2028-02-10 10:00:00']);
+
+        $this->assertEquals(new InactiveAccountsSweepDTO, $this->sweepOn(self::LEAVES));
+        $this->assertSame(1, $this->sweepOn('2028-04-11 10:00:00')->warned);
+    }
+
+    public function test_two_runs_at_once_warn_once(): void
+    {
+        $user = $this->unused();
+        $second = null;
+        // The second one comes while the first one is sending
+        Event::listen(NotificationSending::class, function () use (&$second): void {
+            $second ??= $this->app->make(InactiveAccountsInterface::class)->sweep();
+        });
+
+        $this->assertSame(1, $this->sweepOn(self::WARNED)->warned);
+
+        $this->assertEquals(new InactiveAccountsSweepDTO, $second);
+        $this->assertCount(1, $this->mailsTo($user, AccountInactivityNotification::class));
+        $this->assertSame(1, $this->sweepOn(self::LEAVES)->deactivated);
+    }
+
+    /** Deactivated and brought back while its mail leaves: what is written down afterwards must not bring the warning back */
+    public function test_an_account_that_changes_while_it_is_warned_is_not_left_warned(): void
+    {
+        $user = $this->unused();
+        Event::listen(NotificationSending::class, static function () use ($user): void {
+            $user->refresh()->delete();
+            $user->restore();
+        });
+
+        $this->sweepOn(self::WARNED);
+
+        $this->assertDatabaseCount('account_inactivity_notices', 0);
+        $this->assertNotSoftDeleted($user);
     }
 
     public function test_a_bounce_before_the_warning_or_a_complaint_do_not_undo_it(): void

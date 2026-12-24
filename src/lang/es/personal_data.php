@@ -141,7 +141,7 @@ return [
                 'created_at' => 'Alta',
                 'last_active_at' => 'Usada por última vez el',
                 'inactivity_notice_sent_at' => 'Aviso por falta de uso enviado el',
-                'inactivity_notice_undelivered_at' => 'El aviso por falta de uso no llegó, visto el',
+                'inactivity_notice_undelivered_at' => 'No consta que llegara el aviso por falta de uso, visto el',
                 'deactivated_at' => 'Desactivada el',
                 'deactivated_kept_at' => 'Desactivada, pero conservada por la administración el',
                 'anonymized_from' => 'Sus datos se borrarán a partir del',

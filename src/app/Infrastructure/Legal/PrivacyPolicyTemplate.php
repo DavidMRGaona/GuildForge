@@ -18,7 +18,7 @@ namespace App\Infrastructure\Legal;
  */
 final class PrivacyPolicyTemplate
 {
-    public const int VERSION = 1;
+    public const int VERSION = 2;
 
     public static function content(): string
     {

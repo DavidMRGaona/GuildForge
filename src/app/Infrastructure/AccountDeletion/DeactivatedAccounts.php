@@ -9,7 +9,6 @@ use App\Application\AccountDeletion\DTOs\DeactivatedAccountsSweepDTO;
 use App\Application\AccountDeletion\DTOs\DeactivatedAccountsWaitingDTO;
 use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
-use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\AccountDeletion\ValueObjects\InactivityNotice;
 use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
@@ -44,6 +43,7 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
         private ModulesThatWouldStay $modules,
         private AccountDeletionNotices $notices,
         private ImpersonationContextInterface $impersonation,
+        private OutgoingMail $mail,
     ) {}
 
     public function sweep(): DeactivatedAccountsSweepDTO
@@ -222,7 +222,7 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
             return false;
         }
 
-        if ($notice->arrived_at === null && $notice->sent_at?->copy()->addDays(AccountDeletionRules::NOTICE_ARRIVED_AFTER_DAYS)->lte($now)) {
+        if ($notice->arrived_at === null && $notice->sent_at !== null && $this->mail->bounceWouldBeKnown($notice->sent_at)) {
             $notice->update(['arrived_at' => $now]);
         }
 

@@ -119,7 +119,7 @@ Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, si
 - **Ahora nadie puede darse de baja**: no se pueden leer los plazos de la página **Privacidad**.
 - **No se ha podido completar una baja**: el aviso dice qué falla. La cuenta sigue desactivada y el sitio lo vuelve a intentar cada día.
 
-- **Cuentas que nadie usa: resumen de hoy**: el sitio ha desactivado cuentas que llevaban demasiado tiempo sin usarse, no ha podido hacerlo o su aviso ha rebotado.
+- **Cuentas que nadie usa: resumen de hoy**: el sitio ha desactivado cuentas que llevaban demasiado tiempo sin usarse, no ha podido hacerlo o no consta que les haya llegado el aviso.
 - **Cuentas desactivadas que se van a anonimizar**: cuántas son y desde qué día. Usa **Conservar** en las que quieras guardar más tiempo.
 - **Cuentas desactivadas: resumen de hoy**: ha terminado el plazo de alguna, pero no se han podido borrar sus datos o han quedado algunos en un módulo.
 
@@ -128,7 +128,7 @@ Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, si
 El sitio da de baja las cuentas que nadie usa durante el tiempo elegido en **Privacidad**, después de avisarlas por correo. Nunca las de los socios actuales ni las que tienen algún rol además del básico. En la lista salen como **Baja pedida**, y al abrirlas pone que es por falta de uso.
 
 - **Para que una cuenta siga**: usa **Restaurar** antes de la fecha en que se borran sus datos. Si después nadie entra en ella, el sitio volverá a avisarla y a darla de baja.
-- **Si el aviso no les llega**: la cuenta sigue activa. Mira qué direcciones han rebotado en **Sistema → Configuración → Estadísticas de correo**. Si alguna cuenta ya no hace falta, desactívala y usa **Anonimizar (GDPR)**.
+- **Si el aviso no les llega, o no se puede comprobar**: la cuenta sigue activa y se la volverá a avisar más adelante. Mira qué direcciones han rebotado en **Sistema → Configuración → Estadísticas de correo**. Si alguna cuenta ya no hace falta, desactívala y usa **Anonimizar (GDPR)**.
 
 La única persona con el rol `admin` no puede darse de baja hasta que otra cuenta activa tenga ese rol.
 

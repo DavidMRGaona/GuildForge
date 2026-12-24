@@ -128,7 +128,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $field('avatar') => $this->values->yesNo($user->avatar_public_id !== null && $user->avatar_public_id !== ''),
                 $field('created_at') => $this->values->when($user->created_at),
                 $field('last_active_at') => $this->values->when($user->last_active_at),
-                ...($notice instanceof AccountInactivityNoticeModel ? [$field('inactivity_notice_sent_at') => $this->values->when($notice->sent_at)] : []),
+                ...($notice?->sent_at instanceof Carbon ? [$field('inactivity_notice_sent_at') => $this->values->when($notice->sent_at)] : []),
                 ...($notice?->undelivered_at instanceof Carbon ? [$field('inactivity_notice_undelivered_at') => $this->values->when($notice->undelivered_at)] : []),
                 $field('deactivated_at') => $this->values->when($user->deleted_at),
                 ...($deactivated?->kept_at instanceof Carbon ? [$field('deactivated_kept_at') => $this->values->when($deactivated->kept_at)] : []),

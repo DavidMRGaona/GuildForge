@@ -14,6 +14,7 @@ use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
 use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
+use App\Domain\AccountDeletion\ValueObjects\InactivityNotice;
 use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -21,6 +22,7 @@ use App\Infrastructure\PersonalData\AccountRowLock;
 use App\Notifications\AccountDeletion\AccountInactivityNotification;
 use DateTimeImmutable;
 use Generator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -30,6 +32,10 @@ use Throwable;
  * Warnings first come true or are forgotten, then new ones go out. A warning only counts while nothing has
  * changed since: each run forgets the one of an account that is used again, joined the association, got a
  * role or has a longer period now, so whatever happens later, it is warned again from the start.
+ *
+ * A warning is written down and committed first, then sent with nothing pending, and counts only once it is
+ * written down that it left and nothing says that it bounced (core#1270), as the notices about deactivated
+ * accounts do (DeactivatedAccounts).
  *
  * Both send mail, to the same limit per run: the deactivations first, since theirs brings the link back.
  */
@@ -72,6 +78,8 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
 
                 return new InactiveAccountsSweepDTO;
             }
+
+            $this->forgetWarningsThatProveNothing();
         } catch (Throwable $exception) {
             Log::warning('Inactive accounts could not be looked for; nothing was done this time.', ['exception' => $exception::class]);
 
@@ -103,20 +111,21 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
 
             try {
                 $user = UserModel::query()->find($notice->user_id);
+                $told = $notice->told();
 
-                if (! $user instanceof UserModel) {
-                    $notice->delete();
+                if (! $user instanceof UserModel || ! $told instanceof InactivityNotice) {
+                    $this->asRead($notice)->delete();
 
                     continue;
                 }
 
                 $now = Carbon::now()->toImmutable();
                 $lastUse = $this->use->lastUse($user);
-                $owed = $periods->mayLeave($lastUse, $notice->describe(), $now);
+                $owed = $periods->mayLeave($lastUse, $told, $now);
 
                 // It no longer counts
-                if (! $periods->stands($lastUse, $notice->describe(), $now) || $this->rule->isKept($user)) {
-                    $notice->delete();
+                if (! $periods->stands($lastUse, $told, $now) || $this->rule->isKept($user)) {
+                    $this->asRead($notice)->delete();
 
                     continue;
                 }
@@ -182,23 +191,51 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
     }
 
     /**
-     * Those that cannot be read wait for the next run: what was done with the others still has to be told.
+     * The ones of a run that died while sending: whether they left is not known, so they go again. Not one just
+     * begun, which another run may be sending. And the ones from before the mail log was followed (core#1270),
+     * whose bounce may have been lost: nobody leaves with one of those, and waiting for them to expire would
+     * only delay the one that counts.
+     */
+    private function forgetWarningsThatProveNothing(): void
+    {
+        AccountInactivityNoticeModel::query()
+            ->whereNull('undelivered_at')
+            ->where(static fn (Builder $notices): Builder => $notices
+                ->whereNull('created_at')
+                ->orWhere(static fn (Builder $cut): Builder => $cut->whereNull('sent_at')->where('created_at', '<', Carbon::now()->subHour())))
+            ->delete();
+    }
+
+    /**
+     * The warning while it is still the one that was read: the account may have been warned again since, in the
+     * same row.
+     *
+     * @return Builder<AccountInactivityNoticeModel>
+     */
+    private function asRead(AccountInactivityNoticeModel $notice): Builder
+    {
+        return AccountInactivityNoticeModel::query()->whereKey($notice->user_id)->where('created_at', $notice->getRawOriginal('created_at'));
+    }
+
+    /**
+     * Not the ones being sent now by another run. Those that cannot be read wait for the next run: what was done
+     * with the others still has to be told.
      *
      * @return Generator<AccountInactivityNoticeModel>
      */
     private function warned(): Generator
     {
         try {
-            yield from AccountInactivityNoticeModel::query()->lazyById(self::CHUNK, 'user_id');
+            yield from AccountInactivityNoticeModel::query()->whereNotNull('sent_at')->lazyById(self::CHUNK, 'user_id');
         } catch (Throwable $exception) {
             Log::warning('The inactive accounts already warned could not be read; the rest wait for the next run.', ['exception' => $exception::class]);
         }
     }
 
     /**
-     * False the first time it is found out that it did not: it warned nobody. It stays written down, so that
-     * it is told once and the address is not written to every day, until it no longer counts and the account
-     * is warned again.
+     * False the first time it is found out that it did not, or that nothing shows it did: it warned nobody. It
+     * stays written down, so that it is told once and the address is not written to every day, until it no
+     * longer counts and the account is warned again.
      */
     private function arrived(UserModel $user, AccountInactivityNoticeModel $notice): bool
     {
@@ -206,11 +243,15 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
             return true;
         }
 
-        if ($this->rule->didNotArrive($user, $notice)) {
-            $notice->update(['undelivered_at' => Carbon::now()]);
-            Log::info('An inactive account stays in use: its warning did not arrive.', ['user_id' => $notice->user_id]);
+        if (! $this->rule->arrived($user, $notice)) {
+            $this->asRead($notice)->update(['undelivered_at' => Carbon::now()]);
+            Log::info('An inactive account stays in use: its warning is not known to have arrived.', ['user_id' => $notice->user_id]);
 
             return false;
+        }
+
+        if ($notice->arrived_at === null && $notice->sent_at !== null && $this->mail->bounceWouldBeKnown($notice->sent_at)) {
+            $this->asRead($notice)->update(['arrived_at' => Carbon::now()]);
         }
 
         return true;
@@ -258,14 +299,59 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
     }
 
     /**
-     * Sent inside the transaction that writes it down, so that only a mail that left counts as a warning.
-     * One that left and could not be written down goes again tomorrow.
+     * Written down first, so that of two runs at once only one warns, and sent with nothing locked nor pending: a
+     * mail that bounces at once finds its row in the mail log. One that left and could not be written down as
+     * sent goes again tomorrow.
      *
      * @throws InactivityNoticeNotSentException
      */
     private function warn(string $userId, InactivityPeriods $periods): InactiveAccountWarning
     {
-        return DB::transaction(function () use ($userId, $periods): InactiveAccountWarning {
+        $claimed = $this->claim($userId, $periods);
+
+        if ($claimed instanceof InactiveAccountWarning) {
+            return $claimed;
+        }
+
+        [$user, $notice] = $claimed;
+
+        $since = Carbon::now()->startOfSecond();
+
+        try {
+            $this->send($user, $notice->leaves_at->toImmutable());
+            // No row to write on when the account was deactivated or erased, or the period switched off, meanwhile
+            $this->asRead($notice)->update([
+                'sent_at' => Carbon::now()->startOfSecond(),
+                'mail_id' => $this->mail->lastTo($user->email, $since),
+            ]);
+        } catch (Throwable $exception) {
+            $this->release($notice);
+
+            throw $exception;
+        }
+
+        return InactiveAccountWarning::Sent;
+    }
+
+    /** It did not leave: tried again on the next run. If this fails too, forgetWarningsThatProveNothing() does it */
+    private function release(AccountInactivityNoticeModel $notice): void
+    {
+        try {
+            $this->asRead($notice)->delete();
+        } catch (Throwable $exception) {
+            Log::warning('The warning of an inactive account that did not leave could not be forgotten yet.', [
+                'user_id' => $notice->user_id,
+                'exception' => $exception::class,
+            ]);
+        }
+    }
+
+    /**
+     * @return array{UserModel, AccountInactivityNoticeModel}|InactiveAccountWarning the warning to send, or why there is none
+     */
+    private function claim(string $userId, InactivityPeriods $periods): array|InactiveAccountWarning
+    {
+        return DB::transaction(function () use ($userId, $periods): array|InactiveAccountWarning {
             AccountRowLock::hold($userId);
             $user = UserModel::query()->find($userId);
             $now = Carbon::now()->startOfSecond()->toImmutable();
@@ -288,11 +374,7 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
                     : InactiveAccountWarning::NotNeeded;
             }
 
-            $leavesAt = $periods->leavesAt($lastUse, $now);
-            AccountInactivityNoticeModel::query()->create(['user_id' => $userId, 'sent_at' => $now, 'leaves_at' => $leavesAt]);
-            $this->send($user, $leavesAt);
-
-            return InactiveAccountWarning::Sent;
+            return [$user, AccountInactivityNoticeModel::query()->create(['user_id' => $userId, 'created_at' => $now, 'leaves_at' => $periods->leavesAt($lastUse, $now)])];
         });
     }
 

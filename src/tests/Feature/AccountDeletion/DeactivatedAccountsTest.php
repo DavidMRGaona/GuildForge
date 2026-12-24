@@ -10,6 +10,7 @@ use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationPreferenceServiceInterface;
@@ -17,6 +18,7 @@ use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\Mail\Enums\EmailStatus;
 use App\Domain\Mail\Enums\MailPauseDuration;
+use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Domain\Mail\Repositories\MailPauseRepositoryInterface;
 use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
@@ -510,6 +512,24 @@ final class DeactivatedAccountsTest extends TestCase
         $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::ENDS)));
         $this->assertNotAnonymized($user);
         $this->assertNothingDone($this->sweepOn('2028-04-08 10:00:00'));
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-04-09 10:00:00')));
+    }
+
+    /** Erased from the mail log, its row stays as sent, but no bounce finds it any more */
+    public function test_a_notice_whose_mail_was_erased_from_the_log_does_not_count(): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        $address = $this->admin->email;
+        $messageId = (string) EmailLogModel::query()->where('recipient', $address)->sole()->message_id;
+        $this->assertNotSame('', $messageId);
+
+        $this->assertTrue($this->app->make(PersonalDataReaderInterface::class)->eraseFor(PersonalDataSubject::forEmail($address))->isRead());
+        $this->app->make(EmailLogRepositoryInterface::class)->updateStatusByMessageId($messageId, EmailStatus::Bounced, [$address]);
+
+        // Found out late: another one goes at once, and its whole term starts now
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::ENDS)));
+        $this->assertNotAnonymized($user);
         $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-04-09 10:00:00')));
     }
 

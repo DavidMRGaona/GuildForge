@@ -58,7 +58,7 @@ final class RetentionLabelsTest extends TestCase
         $this->assertStringContainsString('si no vuelve a iniciar sesión', $text);
         $this->assertStringNotContainsString('si no responde', $text);
         $this->assertStringContainsString('se anonimizará al terminar el plazo de gracia de esa baja (14 días)', $text);
-        $this->assertStringContainsString('Si el aviso no le llega, la cuenta no se da de baja por inactividad', $text);
+        $this->assertStringContainsString('Si el aviso rebota o no consta que saliera, la cuenta no se da de baja por inactividad', $text);
         $this->assertStringContainsString('no se aplica a las personas que en ese momento sean socias', $text);
         $this->assertStringContainsString('Las cuentas que desactiva la administración se conservan 2 años desde que se desactivan, o desde la última vez que la administración decide conservarlas, y después se anonimizan', $text);
         $this->assertStringContainsString('algún rol o función', $text);
