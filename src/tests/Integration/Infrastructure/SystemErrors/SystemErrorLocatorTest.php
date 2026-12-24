@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Infrastructure\SystemErrors;
 
+use App\Infrastructure\Database\DiscreetPostgresConnection;
+use App\Infrastructure\Mail\Failures\FailureNotingMailer;
 use App\Infrastructure\SystemErrors\SystemErrorLocator;
+use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionClass;
 use ReflectionProperty;
 use RuntimeException;
 use Tests\TestCase;
@@ -84,6 +88,49 @@ final class SystemErrorLocatorTest extends TestCase
         $this->assertSame('Lib.php', $fingerprint->file);
         $this->assertSame(5, $fingerprint->line);
         $this->assertNull($fingerprint->originFile);
+    }
+
+    /**
+     * What only wraps the library (core#1291) is in the trace of every query and every mail: taken for
+     * where it happened, all of them would be one error.
+     *
+     * @param  class-string  $wrapper
+     */
+    #[DataProvider('wrappers')]
+    public function test_what_only_wraps_the_library_is_skipped(string $wrapper, string $function): void
+    {
+        $file = (new ReflectionClass($wrapper))->getFileName();
+        $exception = $this->thrownFrom(base_path('vendor/acme/lib/src/Thing.php'), 7, [
+            ['file' => $file, 'line' => 30, 'function' => $function],
+            ['file' => base_path('app/Http/Controllers/ExampleController.php'), 'line' => 21, 'function' => 'get'],
+        ]);
+
+        $fingerprint = $this->app->make(SystemErrorLocator::class)->locate($exception);
+
+        $this->assertSame('app/Http/Controllers/ExampleController.php', $fingerprint->file);
+        $this->assertSame(21, $fingerprint->line);
+        $this->assertSame('vendor/acme/lib/src/Thing.php', $fingerprint->originFile);
+    }
+
+    /**
+     * @return iterable<string, array{class-string, string}>
+     */
+    public static function wrappers(): iterable
+    {
+        yield 'a query' => [DiscreetPostgresConnection::class, 'run'];
+        yield 'a mail' => [FailureNotingMailer::class, 'send'];
+    }
+
+    public function test_the_mailer_is_still_where_a_mail_that_did_not_leave_failed(): void
+    {
+        $exception = $this->thrownFrom(base_path('vendor/acme/lib/src/Thing.php'), 7, [
+            ['file' => (new ReflectionClass(FailureNotingMailer::class))->getFileName(), 'line' => 30, 'function' => 'sendSymfonyMessage'],
+        ]);
+
+        $this->assertSame(
+            'app/Infrastructure/Mail/Failures/FailureNotingMailer.php',
+            $this->app->make(SystemErrorLocator::class)->locate($exception)->file,
+        );
     }
 
     /**
