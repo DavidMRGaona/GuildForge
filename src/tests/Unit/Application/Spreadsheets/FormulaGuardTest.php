@@ -46,9 +46,7 @@ final class FormulaGuardTest extends TestCase
             'name' => ['Árbol de Navidad'],
             'equals later' => ['Mesa = 2 m'],
             'hyphen and plus inside words' => ['a-b, c+d'],
-            'amount after a comma' => ['Luz, -5 €'],
-            'dash after a comma' => ['Luz, - enero'],
-            'call before the sign' => ['Luz (enero), -5 €'],
+            'dash after a word' => ['Luz - enero, febrero'],
             'email' => ['ana@example.test'],
             'date' => ['24/12/2026 18:00'],
         ];
@@ -77,6 +75,8 @@ final class FormulaGuardTest extends TestCase
             'after a space' => ['x; =1+1', "x; '=1+1"],
             'quoted after a space' => ['x, "=1"', 'x, "\'=1"'],
             'space at the start' => [' @SUM(A1)', " '@SUM(A1)"],
+            'amount after a space' => ['Luz, -5 €', "Luz, '-5 €"],
+            'sign with nothing behind it' => ['x, +', "x, '+"],
             'sign with a call after a space' => ['x, +2+cmd|calc!A0', "x, '+2+cmd|calc!A0"],
             'sign with its call past a separator' => [' +1,5+HYPERLINK("x")', ' \'+1,5+HYPERLINK("x")'],
             'sign with its call on another line' => [" +1\n+cmd|calc!A0", " '+1\n'+cmd|calc!A0"],
@@ -102,7 +102,7 @@ final class FormulaGuardTest extends TestCase
 
                 while (is_array($row = fgetcsv($file, separator: $read, escape: ''))) {
                     foreach ($row as $cell) {
-                        $this->assertDoesNotMatchRegularExpression('/^(?:"*[=+\-@]|[ "]*[=@]|[ "]*[+\-].*[(|!=])/s', (string) $cell);
+                        $this->assertDoesNotMatchRegularExpression('/^[ "]*[=+\-@]/', (string) $cell);
                     }
                 }
             }
@@ -113,15 +113,26 @@ final class FormulaGuardTest extends TestCase
     }
 
     /**
-     * Looking ahead from every sign to the end took 16 seconds with this text
+     * Split by commas, the second column goes on with the cell the first one started: +";"&cmd|...
+     */
+    public function test_two_columns_do_not_make_a_formula_together(): void
+    {
+        $file = $this->file();
+        fputcsv($file, ['Ana', ...array_map(FormulaGuard::neutraliseInCsv(...), ['x, +', "&cmd|'/C calc'!A0,fin"])], separator: ';', escape: '');
+        rewind($file);
+
+        $this->assertSame(['Ana;"x', " '+\";\"&cmd|'/C calc'!A0", 'fin"'], fgetcsv($file, separator: ',', escape: ''));
+    }
+
+    /**
+     * Looking ahead from every sign to the end took 16 seconds with a text like this
      */
     public function test_a_very_long_text_takes_no_longer_than_reading_it(): void
     {
         $text = str_repeat(', +', 70_000);
         $start = hrtime(true);
 
-        $this->assertSame($text, FormulaGuard::neutraliseInCsv($text));
-        $this->assertSame(str_repeat(", '+", 70_000).'(', FormulaGuard::neutraliseInCsv($text.'('));
+        $this->assertSame(str_repeat(", '+", 70_000), FormulaGuard::neutraliseInCsv($text));
         $this->assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
     }
 

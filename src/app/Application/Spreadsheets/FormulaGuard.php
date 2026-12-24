@@ -13,8 +13,8 @@ use RuntimeException;
  */
 final class FormulaGuard
 {
-    /** Where a cell may start, the spaces and quotes some programs skip there, and what could make a formula of it. */
-    private const string CELL_START = '/(?:^|[,;\t\r\n])([ "\']*+)([=+\-@])/';
+    /** Where a cell may start, with the spaces and quotes some programs skip there, before what a formula starts with. */
+    private const string CELL_START = '/(?:^|[,;\t\r\n])[ "\']*+(?=[=+\-@])/';
 
     /** A text in a cell of its own, as in a workbook. */
     public static function neutralise(string $text): string
@@ -25,25 +25,13 @@ final class FormulaGuard
     /**
      * A text in a CSV. Whoever opens the file may split it by another separator than the one it was
      * written with, so what follows a comma, a semicolon, a tab or a line break inside the text is
-     * guarded as the start of a cell. After a space, a sign with no call behind it is an amount or a
-     * dash («Luz, -5 €») and stays as it is.
+     * guarded as the start of a cell. A sign is guarded whatever comes behind it, an amount too: split
+     * that way, the next column goes on with the same cell and may make a formula of it.
      */
     public static function neutraliseInCsv(string $text): string
     {
-        // Found once for the whole text: looking ahead from each sign would take the square of its length.
-        $lastCall = strlen($text) - strcspn(strrev($text), '(|!=') - 1;
-
-        $guarded = preg_replace_callback(
-            self::CELL_START,
-            static function (array $match) use ($lastCall): string {
-                [$sign, $position] = $match[2];
-                $runs = ! str_contains($match[1][0], ' ') || $sign === '=' || $sign === '@' || $position < $lastCall;
-
-                return $runs ? substr($match[0][0], 0, -1)."'".$sign : $match[0][0];
-            },
-            $text,
-            flags: PREG_OFFSET_CAPTURE,
-        ) ?? throw new RuntimeException('A text could not be guarded against formulas');
+        $guarded = preg_replace(self::CELL_START, "$0'", $text)
+            ?? throw new RuntimeException('A text could not be guarded against formulas');
 
         return preg_match('/^[\t\r]/', $guarded) === 1 ? "'".$guarded : $guarded;
     }
