@@ -562,7 +562,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
     {
         $content = $this->template->content();
 
-        $this->assertStringContainsString('Guardamos quién respondió cada una, y solo lo ve quien gestiona el portal.', $content);
+        $this->assertStringContainsString('Guardamos quién respondió cada solicitud o propuesta, y solo lo ve quien gestiona el portal.', $content);
         $this->assertStringContainsString('en los mensajes privados pierden el texto al momento', $content);
         $this->assertStringContainsString('Los correos opcionales se envían por el interés legítimo de la asociación en informarle de lo que le puede interesar (art. 6.1.f), y puede desactivarlos cuando quiera.', $content);
         $this->assertStringContainsString('Sus preferencias se guardan para prestarle el servicio como usted lo elige (art. 6.1.b).', $content);
