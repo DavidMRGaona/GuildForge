@@ -21,7 +21,7 @@ final class InactiveAccountsNotification extends AccountsRunNotification
      * @param  list<string>  $uninstalledModules  as the panel named them
      * @param  int  $failed  could not be deactivated
      * @param  list<string>  $sources  personal data sources (or modules) that stopped them; empty when it was something else
-     * @param  int  $unreachable  their warning did not arrive
+     * @param  int  $unreachable  their warning is not known to have arrived
      * @param  int  $unmailed  deactivated without the mail to come back
      */
     public function __construct(

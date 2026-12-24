@@ -59,7 +59,7 @@ El plazo cuenta siempre desde el último uso, nunca desde el aviso, y nadie se v
 - Si acortas la **Inactividad de una cuenta** o la vuelves a activar, las cuentas que queden fuera reciben primero el aviso. Ninguna se da de baja esa noche.
 - En cada pasada salen 100 correos como mucho, primero los de las bajas y después los avisos, para no gastar el límite de correos del sitio. Las demás cuentas esperan al día siguiente, y su baja se retrasa lo mismo que su aviso.
 - Si el correo no sale, no cuenta como aviso y se vuelve a intentar al día siguiente.
-- Si el correo rebota, tampoco cuenta: la cuenta sigue activa y se la vuelve a avisar pasados unos 30 días de la fecha que decía el correo.
+- Si el correo rebota, o no se puede comprobar que haya llegado, tampoco cuenta: la cuenta sigue activa y se la vuelve a avisar pasados unos 30 días de la fecha que decía el correo.
 - Si una cuenta avisada no se da de baja en los 30 días siguientes a su fecha, por ejemplo porque falla un módulo, el aviso caduca y se manda otro.
 - Mientras el inicio de sesión del sitio esté cerrado, no se avisa ni se da de baja a nadie: no podrían entrar para conservar la cuenta. Al abrirlo de nuevo, los avisos empiezan desde el principio.
 
@@ -72,7 +72,7 @@ Las cuentas de los socios actuales no se tocan. El sitio los reconoce por su rol
 
 ### Qué recibe la administración
 
-Cuando se desactiva alguna cuenta, no se ha podido o su aviso ha rebotado, la administración recibe un solo resumen de esa pasada, con cuántas son y nunca de quién. Lo que puedes hacer está en la guía **Gestionar usuarios**.
+Cuando se desactiva alguna cuenta, no se ha podido o no consta que le haya llegado el aviso, la administración recibe un solo resumen de esa pasada, con cuántas son y nunca de quién. Lo que puedes hacer está en la guía **Gestionar usuarios**.
 
 ## Cuentas desactivadas desde el panel
 

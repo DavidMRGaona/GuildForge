@@ -9,13 +9,11 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\AccountDeletion\ValueObjects\InactivityNotice;
 use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
-use App\Domain\Mail\Enums\EmailStatus;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Domain\Privacy\ValueObjects\RetentionPeriod;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountNoticeModel;
-use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use DateTimeImmutable;
@@ -31,6 +29,7 @@ final readonly class DeactivatedAccountRule
     public function __construct(
         private RetentionPolicyInterface $retention,
         private TimezoneServiceInterface $timezone,
+        private OutgoingMail $mail,
     ) {}
 
     /**
@@ -79,10 +78,7 @@ final readonly class DeactivatedAccountRule
      */
     public function reachedSomebody(DeactivatedAccountNoticeModel $notice): bool
     {
-        return $notice->undelivered_at === null && ($notice->arrived_at !== null || EmailLogModel::query()
-            ->whereKey($notice->mails ?? [])
-            ->whereNotIn('status', [EmailStatus::Bounced, EmailStatus::Failed])
-            ->exists());
+        return $notice->undelivered_at === null && ($notice->arrived_at !== null || $this->mail->anyArrived($notice->mails ?? []));
     }
 
     /**

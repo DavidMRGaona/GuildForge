@@ -140,7 +140,7 @@ return [
                 'created_at' => 'Joined',
                 'last_active_at' => 'Last used on',
                 'inactivity_notice_sent_at' => 'Warning for lack of use sent on',
-                'inactivity_notice_undelivered_at' => 'The warning for lack of use did not arrive, found out on',
+                'inactivity_notice_undelivered_at' => 'The warning for lack of use is not known to have arrived, found out on',
                 'deactivated_at' => 'Deactivated on',
                 'deactivated_kept_at' => 'Deactivated, but kept by the administration on',
                 'anonymized_from' => 'Its data will be erased from',

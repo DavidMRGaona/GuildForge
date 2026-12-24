@@ -4,21 +4,34 @@ declare(strict_types=1);
 
 namespace Tests\Feature\AccountDeletion;
 
+use App\Application\AccountDeletion\DTOs\InactiveAccountsSweepDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
+use App\Application\AccountDeletion\Services\InactiveAccountsInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
 use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
+use App\Domain\Mail\Enums\EmailStatus;
+use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
+use App\Infrastructure\AccountDeletion\AccountUse;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountNoticeModel;
+use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Notifications\AccountDeletion\AccountInactivityNotification;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\ChannelManager;
+use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -42,6 +55,11 @@ final class AccountDeletionRaceTest extends TestCase
     private array $notices = [];
 
     private bool $adminRoleExisted = true;
+
+    /** @var list<string>|null null when the test sent no mail */
+    private ?array $mailsBefore = null;
+
+    private ?string $countedSinceBefore = null;
 
     /** @var list<string> */
     private array $handlesBefore = [];
@@ -81,6 +99,13 @@ final class AccountDeletionRaceTest extends TestCase
         DB::table('user_profile_handles')->whereNotIn('handle_hash', $this->handlesBefore)->delete();
         if (! $this->adminRoleExisted) {
             RoleModel::query()->where('name', 'admin')->delete();
+        }
+        if ($this->mailsBefore !== null) {
+            EmailLogModel::query()->whereNotIn('id', $this->mailsBefore)->delete();
+            SettingModel::query()->where('key', AccountUse::COUNTED_SINCE)->delete();
+            if ($this->countedSinceBefore !== null) {
+                SettingModel::query()->create(['key' => AccountUse::COUNTED_SINCE, 'value' => $this->countedSinceBefore]);
+            }
         }
         DB::purge(self::SECOND);
         Carbon::setTestNow();
@@ -174,6 +199,89 @@ final class AccountDeletionRaceTest extends TestCase
 
         $this->assertSame([0, 0, 0, 0], [$sweep->anonymized, $sweep->failed, $sweep->told, $sweep->notTold]);
         Notification::assertNothingSent();
+    }
+
+    /** The provider's answer comes in another request: it only sees what is committed (core#1270) */
+    public function test_a_warning_that_bounces_before_the_run_goes_on_is_known_to_have_bounced(): void
+    {
+        $this->sendsRealMails();
+        $user = $this->unusedLongAgo();
+        $bounced = null;
+        Event::listen(NotificationSent::class, function (NotificationSent $event) use ($user, &$bounced): void {
+            if ($event->notification instanceof AccountInactivityNotification) {
+                $messageId = (string) EmailLogModel::query()->where('recipient', $user->email)->sole()->message_id;
+                $this->onTheSecondConnection(function () use ($user, $messageId, &$bounced): void {
+                    $this->app->make(EmailLogRepositoryInterface::class)->updateStatusByMessageId($messageId, EmailStatus::Bounced, [$user->email]);
+                    $bounced = EmailLogModel::query()->where('message_id', $messageId)->value('status');
+                });
+            }
+        });
+
+        $this->assertGreaterThanOrEqual(1, $this->app->make(InactiveAccountsInterface::class)->sweep()->warned);
+        $this->assertSame(EmailStatus::Bounced, $bounced, 'The bounce finds the mail in the log.');
+
+        Carbon::setTestNow(Carbon::now()->addDays(31));
+        $sweep = $this->app->make(InactiveAccountsInterface::class)->sweep();
+
+        $this->assertSame([0, 1], [$sweep->deactivated, $sweep->unreachable]);
+        $this->assertNotSoftDeleted($user);
+    }
+
+    public function test_an_account_another_run_is_warning_is_not_warned_twice(): void
+    {
+        $this->sendsRealMails();
+        $user = $this->unusedLongAgo();
+        $second = null;
+        Event::listen(NotificationSending::class, function (NotificationSending $event) use (&$second): void {
+            if ($event->notification instanceof AccountInactivityNotification && ! $second instanceof InactiveAccountsSweepDTO) {
+                $this->onTheSecondConnection(function () use (&$second): void {
+                    $second = $this->app->make(InactiveAccountsInterface::class)->sweep();
+                });
+            }
+        });
+
+        $first = $this->app->make(InactiveAccountsInterface::class)->sweep();
+
+        $this->assertInstanceOf(InactiveAccountsSweepDTO::class, $second);
+        // It neither waits for the first one, which holds nothing while it sends, nor warns again
+        $this->assertSame([1, 0, 0], [$first->warned, $second->warned, $second->notWarned]);
+        $this->assertSame(1, EmailLogModel::query()->where('recipient', $user->email)->count());
+        $this->assertNotNull(AccountInactivityNoticeModel::query()->findOrFail($user->id)->sent_at);
+    }
+
+    /** Setting up fakes the notifications: here whether a mail leaves is what matters */
+    private function sendsRealMails(): void
+    {
+        $this->app->forgetInstance(ChannelManager::class);
+        Notification::swap($this->app->make(ChannelManager::class));
+        $this->countedSinceBefore = SettingModel::query()->where('key', AccountUse::COUNTED_SINCE)->value('value');
+        SettingModel::query()->updateOrCreate(['key' => AccountUse::COUNTED_SINCE], ['value' => '2020-01-01T10:00:00Z']);
+        $this->mailsBefore = array_values(EmailLogModel::query()->pluck('id')->all());
+    }
+
+    private function unusedLongAgo(): UserModel
+    {
+        $user = UserModel::factory()->create();
+        $this->users[] = $user;
+        DB::table('users')->where('id', $user->id)->update(['last_active_at' => Carbon::now()->subYears(5)]);
+
+        return $user->refresh();
+    }
+
+    /**
+     * @param  Closure(): void  $callback
+     */
+    private function onTheSecondConnection(Closure $callback): void
+    {
+        $default = (string) config('database.default');
+        DB::setDefaultConnection(self::SECOND);
+        DB::connection(self::SECOND)->statement("SET lock_timeout = '300ms'");
+
+        try {
+            $callback();
+        } finally {
+            DB::setDefaultConnection($default);
+        }
     }
 
     private function deactivatedLongAgo(bool $told): UserModel

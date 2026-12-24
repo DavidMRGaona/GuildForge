@@ -348,12 +348,15 @@ An account not used since this was deployed has no value, and no migration makes
 - `account_inactivity` is over, counted from the last use, never from the warning.
 - It was warned with the whole `inactivity_notice`: the day named in the mail has come, and that is never earlier than the notice counted from when the mail left. Whoever is warned late (a shorter period, one switched on again, a run that was missed, the limit below) goes later by as much.
 
-**The warning** (`AccountInactivityNotification`, mandatory category `core.account`) is sent inside the transaction that writes it down in `account_inactivity_notices`, never queued, so only a mail that left counts. These rules decide the rest:
+**The warning** (`AccountInactivityNotification`, mandatory category `core.account`) is written down in `account_inactivity_notices` and committed first, and only then sent, never queued and with nothing pending, so a mail that bounces at once finds its row in the mail log (core#1270). It counts only with proof: it left, and the row of the mail log that is its own (`mail_id`) did not bounce. After three days like that it has arrived for good (`arrived_at`), whatever the mail log keeps later, unless a mail to that address bounces before the day comes. `OutgoingMail` answers this for these warnings and for the notices about [deactivated accounts](#accounts-the-administration-deactivated). These rules decide the rest:
 
 | Case | What happens |
 |---|---|
 | The mail could not be sent, or was stopped | Not a warning: tried again on the next run |
-| The provider says later that it bounced (mail log) | Not a warning either: found out by the next run, whatever the day (the mail log may be emptied before it comes), the account stays, the administration is told once, and it is warned again once this warning expires |
+| The provider says that it bounced, at once or later, or the mail log does not say what became of it (it could not be written down there, or was emptied before anybody looked) | Not a warning either: found out by the next run, whatever the day, the account stays, the administration is told once, and it is warned again once this warning expires |
+| The run dies while sending it | Not a warning, even if the mail left: another one goes on the first run an hour later or more, with the whole notice |
+| It was given by a version that did not keep which mail it was | Not a warning: the first run forgets it and gives another one, with the whole notice. One known to have bounced waits as above |
+| Two runs at once | The second one finds the account taken and does not warn it again |
 | 30 days after the day it named, and the account is still there | The warning expires and another one goes. It would be unfair to act on a day that went by long ago |
 | The account was used, deactivated or restored, joined the association, got a role, or the period is longer now | The warning is forgotten |
 | The period is switched off, or the site's sign-in is closed | Nobody is warned nor deactivated, and that run forgets the warnings: nobody could sign in to keep their account |
@@ -371,7 +374,7 @@ An account of somebody who holds the association member role is always left alon
 
 **The mail with the link to come back** is sent at once for this reason, not queued, so that each one counts towards the sending limit before the next account is deactivated. If it does not leave, with an error or without one, it is queued, and the administration is told that it may not arrive.
 
-**The administration** gets one notice for the whole run (`InactiveAccountsNotification`, category `core.account-deletions`), never one per account: how many were deactivated and when their data goes, the modules that would not follow, how many failed and which sources stopped them, how many warnings bounced and how many may not get the link to come back. Never whose they are. Logs carry account ids and numbers only.
+**The administration** gets one notice for the whole run (`InactiveAccountsNotification`, category `core.account-deletions`), never one per account: how many were deactivated and when their data goes, the modules that would not follow, how many failed and which sources stopped them, how many warnings bounced or are not known to have arrived and how many may not get the link to come back. Never whose they are. Logs carry account ids and numbers only.
 
 A module has nothing to do: it hears `UserDeactivated` and then `UserRestored` or `UserAnonymized`, as for any other account. When an account was last used is private: never show it, nor build anything on it.
 

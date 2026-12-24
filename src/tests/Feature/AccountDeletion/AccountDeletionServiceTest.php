@@ -705,7 +705,7 @@ final class AccountDeletionServiceTest extends TestCase
         $this->app->make(AccountUse::class)->startCounting();
         $user = UserModel::factory()->create();
         DB::table('users')->where('id', $user->id)->update(['last_active_at' => '2024-01-01 10:00:00']);
-        AccountInactivityNoticeModel::query()->create(['user_id' => $user->id, 'sent_at' => '2026-11-20 10:00:00', 'leaves_at' => '2026-12-20 10:00:00']);
+        AccountInactivityNoticeModel::query()->create(['user_id' => $user->id, 'created_at' => '2026-11-20 10:00:00', 'sent_at' => '2026-11-20 10:00:00', 'leaves_at' => '2026-12-20 10:00:00', 'arrived_at' => '2026-11-23 10:00:00']);
 
         return $user;
     }
