@@ -14,6 +14,7 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -79,7 +80,8 @@ final class {{ nameStudly }}RelationManager extends RelationManager
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
-            ->defaultSort('created_at', 'desc')
+            // Qualified: in a many-to-many relation the pivot may have the same column
+            ->defaultSort(fn (Builder $query): Builder => $query->orderByDesc($query->qualifyColumn('created_at')))
             ->filters([
                 //
             ])
