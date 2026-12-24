@@ -410,17 +410,51 @@ final class DeactivatedAccountsTest extends TestCase
 
         $this->assertNothingDone($this->sweepOn('2028-02-10 10:00:00'));
         $this->assertNotNull($this->notice($user)->undelivered_at);
-        // Not written to every day, and what the mail log forgets is remembered
+        // What the mail log forgets is remembered
         EmailLogModel::query()->delete();
-        $this->assertNothingDone($this->sweepOn(self::ENDS));
-        $this->assertNotAnonymized($user);
-        $this->assertCount(1, $this->mails);
-        $this->assertSame(1, $this->service()->waitingForANotice());
 
-        // Once it expires, told again from the start
-        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2028-04-10 10:00:00')));
+        // Not written to every day, but a week later, with the whole notice counted from the new one
+        $this->assertNothingDone($this->sweepOn('2028-02-15 10:00:00'));
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2028-02-16 10:00:00')));
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertNothingDone($this->sweepOn('2028-03-16 10:00:00'));
+        $this->assertNotAnonymized($user);
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-03-17 10:00:00')));
+    }
+
+    public function test_an_address_that_always_bounces_gets_one_notice_a_week_whatever_comes_due(): void
+    {
+        $user = $this->deactivated();
+        for ($day = 11; $day <= 31; $day++) {
+            $this->deactivated(on: "2026-03-{$day} 09:00:00");
+        }
+
+        for ($day = Carbon::parse(self::TOLD); $day->lt(Carbon::parse(self::TOLD)->addDays(21)); $day->addDay()) {
+            $this->sweepOn($day->format('Y-m-d H:i:s'));
+            EmailLogModel::query()->update(['status' => EmailStatus::Bounced]);
+        }
+
+        $this->assertCount(3, $this->mails);
+        $this->assertNotAnonymized($user);
+    }
+
+    public function test_what_a_bounced_notice_named_waits_for_another_from_the_moment_it_is_found_out(): void
+    {
+        $this->deactivated();
+        $this->sweepOn(self::TOLD);
         $this->assertSame(0, $this->service()->waitingForANotice());
-        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-05-10 10:00:00')));
+        $this->bounce($this->admin);
+        $this->sweepOn('2028-02-10 10:00:00');
+
+        // Long before its period is over, while there is time to put it right
+        $this->assertSame(1, $this->service()->waitingForANotice());
+        // And whatever comes due meanwhile, which is not told of either
+        $this->deactivated(on: '2026-03-11 09:00:00');
+        $this->sweepOn('2028-02-11 10:00:00');
+        $this->assertSame(2, $this->service()->waitingForANotice());
+
+        $this->assertSame([2, 0], $this->toldAndErased($this->sweepOn('2028-02-16 10:00:00')));
+        $this->assertSame(0, $this->service()->waitingForANotice());
     }
 
     /**
@@ -444,7 +478,8 @@ final class DeactivatedAccountsTest extends TestCase
         UserModel::factory()->admin()->create();
         $this->admin->update(['email' => 'new@example.org']);
 
-        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        // Found out late: another one goes at once, and its whole term starts now
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::ENDS)));
         $this->assertNotAnonymized($user);
     }
 
@@ -466,8 +501,11 @@ final class DeactivatedAccountsTest extends TestCase
         // The runs stopped, and the mail log was emptied before anybody looked
         EmailLogModel::query()->delete();
 
-        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        // Found out late: another one goes at once, and its whole term starts now
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::ENDS)));
         $this->assertNotAnonymized($user);
+        $this->assertNothingDone($this->sweepOn('2028-04-08 10:00:00'));
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-04-09 10:00:00')));
     }
 
     public function test_once_some_days_pass_without_a_bounce_the_mail_log_is_not_needed(): void

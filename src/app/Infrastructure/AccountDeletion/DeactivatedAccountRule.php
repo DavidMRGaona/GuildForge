@@ -6,6 +6,7 @@ namespace App\Infrastructure\AccountDeletion;
 
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\AccountDeletion\ValueObjects\InactivityNotice;
 use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
 use App\Domain\Mail\Enums\EmailStatus;
@@ -84,6 +85,32 @@ final readonly class DeactivatedAccountRule
             ->exists());
     }
 
+    /**
+     * Whether it is time to give another one instead of a notice that reached nobody. In days, whatever the
+     * hour: the run of the last one would otherwise come some seconds too early.
+     */
+    public function isTimeForAnother(DeactivatedAccountNoticeModel $failed): bool
+    {
+        return $failed->sent_at === null || $failed->sent_at->lt($this->lastFailedNoticeCountsSince());
+    }
+
+    /**
+     * Whether a notice reached nobody not long ago. Another one, whatever accounts it named, would most likely
+     * end the same way.
+     */
+    public function oneFailedNotLongAgo(): bool
+    {
+        return DeactivatedAccountNoticeModel::query()
+            ->whereNotNull('undelivered_at')
+            ->where('sent_at', '>=', $this->timezone->toStorage($this->lastFailedNoticeCountsSince()))
+            ->exists();
+    }
+
+    private function lastFailedNoticeCountsSince(): Carbon
+    {
+        return Carbon::now()->startOfDay()->subDays(AccountDeletionRules::BOUNCED_NOTICE_AGAIN_AFTER_DAYS - 1);
+    }
+
     /** Asked with the account locked, right before its data goes: nothing read earlier counts */
     public function mayBeErased(?UserModel $user): bool
     {
@@ -121,14 +148,20 @@ final readonly class DeactivatedAccountRule
     }
 
     /**
-     * The accounts still here with their period over because no notice about them reached anybody.
+     * The accounts kept because no notice about them reached anybody: the ones with their period over and, once
+     * a notice failed, every one that should have been told of by now, while there is time to put it right.
      *
      * @return Builder<UserModel>
      */
-    public function overdueAndNotToldOf(InactivityPeriods $periods): Builder
+    public function waitingForANotice(InactivityPeriods $periods): Builder
     {
+        $now = Carbon::now()->toImmutable();
+        $oneFailed = DeactivatedAccountModel::query()
+            ->whereHas('notice', static fn (Builder $notice): Builder => $notice->whereNotNull('undelivered_at'))
+            ->exists();
+
         return $this->whoseTimeRunsSince(
-            $periods->isOverForWhoeverStoppedBy(Carbon::now()->toImmutable()),
+            $oneFailed ? $periods->warnsWhoeverStoppedBy($now) : $periods->isOverForWhoeverStoppedBy($now),
             static fn (Builder $rows): Builder => $rows->whereHas('notice', static fn (Builder $notice): Builder => $notice->whereNotNull('sent_at')->whereNull('undelivered_at')),
         );
     }

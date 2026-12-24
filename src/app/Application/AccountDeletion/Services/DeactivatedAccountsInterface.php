@@ -38,8 +38,8 @@ interface DeactivatedAccountsInterface
     public function keptUntilAmong(array $userIds): array;
 
     /**
-     * How many are still here with their period over because the administration could not be told of them: no
-     * mail leaves, or nobody gets these notices. Zero while the period is switched off or cannot be read.
+     * How many are kept because the administration could not be told of them: with their period over, when no
+     * mail leaves or nobody gets these notices, and as soon as a notice bounces. Zero while the period is switched off or cannot be read.
      */
     public function waitingForANotice(): int;
 

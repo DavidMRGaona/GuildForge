@@ -9,6 +9,7 @@ use App\Application\PersonalData\DTOs\DataExportFailuresDTO;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Enums\RetentionUnit;
 use App\Domain\Privacy\Exceptions\InvalidRetentionSettingException;
@@ -154,7 +155,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ->danger()
                     ->visible(fn (): bool => $this->exportFailures() !== null),
                 Callout::make(__('filament.privacy_settings.deactivated_waiting.heading'))
-                    ->description(fn (): string => trans_choice('filament.privacy_settings.deactivated_waiting.description', $this->deactivatedWaiting()))
+                    ->description(fn (): string => trans_choice('filament.privacy_settings.deactivated_waiting.description', $this->deactivatedWaiting(), ['days' => AccountDeletionRules::BOUNCED_NOTICE_AGAIN_AFTER_DAYS]))
                     ->warning()
                     ->visible(fn (): bool => $this->deactivatedWaiting() > 0),
                 ...array_map($this->periodSection(...), RetentionPeriodKey::cases()),
@@ -430,7 +431,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             : __('filament.privacy_settings.export_failures.sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]);
     }
 
-    /** Deactivated accounts past their period that stay because no notice about them arrives (core#1265) */
+    /** Deactivated accounts that stay because no notice about them arrives (core#1265) */
     private function deactivatedWaiting(): int
     {
         return $this->deactivatedWaiting ??= app(DeactivatedAccountsInterface::class)->waitingForANotice();

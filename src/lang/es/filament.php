@@ -655,7 +655,7 @@ return [
             'inactive' => 'Baja por falta de uso: sus datos se borrarán el :date, salvo que la persona la cancele.',
         ],
         'retention' => [
-            'until' => 'Datos hasta :date',
+            'until' => 'Datos al menos hasta :date',
             'deactivated' => 'Cuenta desactivada: sus datos se conservan al menos hasta el :date. Después se borrarán, salvo que la restaures o la conserves.',
         ],
         'filters' => [
@@ -1759,8 +1759,8 @@ return [
             'bounds' => 'Por defecto, :default. Entre :minimum y :maximum.',
         ],
         'deactivated_waiting' => [
-            'heading' => 'Hay cuentas desactivadas que siguen guardadas aunque ha terminado su plazo',
-            'description' => '{1} Es :count cuenta. No se anonimiza hasta que la administración recibe el aviso con toda su antelación, y de momento no lo ha recibido. Se intenta una vez al día: si esto no desaparece mañana, revisa que el sitio envía correos y que alguien de la administración tiene activados los avisos de "Bajas de cuentas".|[2,*] Son :count cuentas. No se anonimizan hasta que la administración recibe el aviso con toda su antelación, y de momento no lo ha recibido. Se intenta una vez al día: si esto no desaparece mañana, revisa que el sitio envía correos y que alguien de la administración tiene activados los avisos de "Bajas de cuentas".',
+            'heading' => 'Hay cuentas desactivadas de las que la administración no ha recibido el aviso',
+            'description' => '{1} Es :count cuenta. Sus datos se guardan hasta que el aviso llegue y pase toda su antelación. Si el correo no sale, se vuelve a intentar al día siguiente, y a los :days días si rebota. Si esto no desaparece, revisa que el sitio envía correos, que la dirección de quien administra funciona y que alguien tiene activados los avisos de "Bajas de cuentas".|[2,*] Son :count cuentas. Sus datos se guardan hasta que el aviso llegue y pase toda su antelación. Si el correo no sale, se vuelve a intentar al día siguiente, y a los :days días si rebota. Si esto no desaparece, revisa que el sitio envía correos, que la dirección de quien administra funciona y que alguien tiene activados los avisos de "Bajas de cuentas".',
         ],
         'export_failures' => [
             'heading' => 'Hay copias de "Descargar mis datos" que no se han podido preparar',

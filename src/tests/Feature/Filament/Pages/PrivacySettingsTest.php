@@ -111,12 +111,12 @@ final class PrivacySettingsTest extends TestCase
     {
         $person = UserModel::factory()->create(['name' => 'Bruno Ejemplo']);
         $person->delete();
-        $heading = 'Hay cuentas desactivadas que siguen guardadas';
+        $heading = 'Hay cuentas desactivadas de las que la administración no ha recibido el aviso';
         $this->page()->assertDontSee($heading);
 
         UserModel::query()->withTrashed()->whereKey($person->id)->toBase()->update(['deleted_at' => now()->subYears(3)]);
 
-        $this->page()->assertSee($heading)->assertSee('Es 1 cuenta')->assertDontSee('Bruno');
+        $this->page()->assertSee($heading)->assertSee('Es 1 cuenta')->assertSee('a los 7 días si rebota')->assertDontSee('Bruno');
     }
 
     public function test_a_copy_that_failed_with_no_source_to_blame_points_to_the_server(): void

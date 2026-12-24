@@ -18,7 +18,7 @@ Todas las cuentas de {{site_name}} están en **Personas → Usuarios**. Los bots
 Usa el buscador o los filtros de la lista:
 
 - **Roles**: las cuentas con un rol concreto.
-- **A punto de anonimizarse**: las cuentas desactivadas de las que ya se ha avisado a la administración.
+- **A punto de anonimizarse**: las cuentas desactivadas de las que la administración ya ha recibido el aviso.
 - **Con roles inactivos**: las que tienen roles en pausa.
 - **Estado**: activas, desactivadas o todas. Las que tienen la baja pedida están entre las desactivadas.
 
@@ -90,12 +90,12 @@ La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya
 
 Cuando desactivas una cuenta, sus datos se guardan durante la **Inactividad de una cuenta** que hay en **Privacidad** (2 años si nadie la ha cambiado), contada desde el día en que la desactivaste. Después el sitio la anonimiza solo, igual que con **Anonimizar (GDPR)**, y no se puede deshacer.
 
-- **Hasta cuándo se guarda**: lo dice la lista, debajo de **Desactivado**, y también la ficha. Es la fecha más temprana posible, nunca se borra antes.
+- **Hasta cuándo se guarda**: lo dice la lista, debajo de **Desactivado**, y también la ficha. Es la fecha más temprana posible, nunca se borra antes. Mientras el aviso no llega, la fecha se retrasa.
 - **El aviso**: con la **Antelación del aviso por inactividad** (30 días si nadie la ha cambiado), quien tiene el rol `admin` recibe un aviso con cuántas cuentas son y desde qué día se borrarán. No dice de quién son: su botón abre la lista con el filtro **A punto de anonimizarse**.
 - **Para guardar una más tiempo**: usa **Conservar** en el menú **⋯** de la lista o en su ficha. El plazo vuelve a empezar ese día y la cuenta sigue desactivada. Puedes hacerlo las veces que haga falta, pero solo si hay un motivo para guardar esos datos.
 - **Para que la persona vuelva**: usa **Restaurar**. Si más adelante la desactivas otra vez, el plazo empieza de cero.
 
-Ninguna cuenta se anonimiza sin que ese aviso haya salido con toda su antelación, tampoco las que ya estaban desactivadas desde hace años. Si el correo no sale, o rebota para todas las personas que lo recibían, no cuenta. A quien ha quitado estos avisos del correo le basta con la campana, pero si nadie los recibe por ningún lado, no se anonimiza ninguna cuenta. Cuando hay cuentas esperando por esto, la página **Privacidad** lo dice arriba.
+Ninguna cuenta se anonimiza sin que ese aviso haya salido con toda su antelación, tampoco las que ya estaban desactivadas desde hace años. Si el correo no sale, o rebota para todas las personas que lo recibían, no cuenta: se manda otro al día siguiente si no salió, y a los 7 días si rebotó, y la antelación empieza de nuevo. A quien ha quitado estos avisos del correo le basta con la campana, pero si nadie los recibe por ningún lado, no se anonimiza ninguna cuenta. Cuando hay cuentas esperando por esto, la página **Privacidad** lo dice arriba.
 
 Si el plazo está desactivado en **Privacidad**, las cuentas desactivadas se guardan sin límite de tiempo, y ni la lista ni la ficha muestran una fecha.
 

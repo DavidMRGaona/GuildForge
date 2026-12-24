@@ -129,7 +129,7 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
     {
         $periods = $this->periodsToShow();
 
-        return $periods instanceof InactivityPeriods ? $this->rule->overdueAndNotToldOf($periods)->count() : 0;
+        return $periods instanceof InactivityPeriods ? $this->rule->waitingForANotice($periods)->count() : 0;
     }
 
     private function periodsToShow(): ?InactivityPeriods
@@ -181,6 +181,11 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
 
                 // Asked whatever the day: by then the mail log may have forgotten it
                 if (! ($reached[$row->notice->id] ??= $this->reachedSomebody($row->notice))) {
+                    // Told of again from the start: the whole notice counts from the new one
+                    if ($this->rule->isTimeForAnother($row->notice)) {
+                        $this->forgetNotice($row);
+                    }
+
                     continue;
                 }
 
@@ -266,6 +271,10 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
      */
     private function claim(InactivityPeriods $periods): array
     {
+        if ($this->rule->oneFailedNotLongAgo()) {
+            return [null, 0, null];
+        }
+
         // In one order, so that two runs at once never wait for each other
         $candidates = $this->rule->toTellOf($periods)->orderBy('id')->get(['id', 'deleted_at']);
 

@@ -655,7 +655,7 @@ return [
             'inactive' => 'Deleted for lack of use: their data will be erased on :date, unless the person cancels it.',
         ],
         'retention' => [
-            'until' => 'Data until :date',
+            'until' => 'Data at least until :date',
             'deactivated' => 'Deactivated account: its data is kept at least until :date. After that it will be erased, unless you restore or keep the account.',
         ],
         'filters' => [
@@ -1759,8 +1759,8 @@ return [
             'bounds' => 'By default, :default. Between :minimum and :maximum.',
         ],
         'deactivated_waiting' => [
-            'heading' => 'Some deactivated accounts are still kept although their period is over',
-            'description' => '{1} There is :count. It is not anonymized until the administration gets the notice with its whole term, and so far it has not. It is tried once a day: if this is still here tomorrow, check that the site sends mail and that somebody in the administration has the "Accounts being deleted" notices on.|[2,*] There are :count. They are not anonymized until the administration gets the notice with its whole term, and so far it has not. It is tried once a day: if this is still here tomorrow, check that the site sends mail and that somebody in the administration has the "Accounts being deleted" notices on.',
+            'heading' => 'The administration has not received the notice about some deactivated accounts',
+            'description' => '{1} It is :count account. Its data is kept until the notice arrives and its whole term goes by. If the mail does not leave, it is tried again the next day, and after :days days if it bounces. If this does not go away, check that the site sends mail, that the address of whoever runs it works and that somebody has the "Accounts being deleted" notices on.|[2,*] They are :count accounts. Their data is kept until the notice arrives and its whole term goes by. If the mail does not leave, it is tried again the next day, and after :days days if it bounces. If this does not go away, check that the site sends mail, that the address of whoever runs it works and that somebody has the "Accounts being deleted" notices on.',
         ],
         'export_failures' => [
             'heading' => 'Some copies of "Download my data" could not be prepared',

@@ -25,6 +25,9 @@ final class AccountDeletionRules
      */
     public const int NOTICE_ARRIVED_AFTER_DAYS = 3;
 
+    /** Days after a notice to the administration that reached nobody until another one goes (core#1265): an address that bounces is not written to every day */
+    public const int BOUNCED_NOTICE_AGAIN_AFTER_DAYS = 7;
+
     /** Days after the day it named that a warning still counts; past them, the account is warned again */
     public const int INACTIVITY_NOTICE_COUNTS_FOR_DAYS = 30;
 }

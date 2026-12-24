@@ -388,7 +388,7 @@ Its owner cannot sign in to keep it, so it is **the administration that is told*
 |---|---|
 | Nobody was reached: the mail did not leave, was stopped, or nobody holds `privacy.manage` | Not a notice, and it is not in the bell either. Tried again on the next run |
 | Nobody wants these notices, by mail nor in the bell | No account is anonymized |
-| It bounced for everybody who was told by mail, or the mail log no longer says what became of it | Not a notice: the accounts stay, and are told of again once this one expires. After three days without a bounce it has arrived for good |
+| It bounced for everybody who was told by mail, or the mail log no longer says what became of it | Not a notice: the accounts stay. No other notice goes for seven days, whatever comes due meanwhile, so that an address that bounces is not written to every day. Then all of them are told of in a new one, whose whole term starts again. After three days without a bounce a notice has arrived for good |
 | The run dies while sending it | Not a notice: told of again on the next run |
 | 30 days after the day it named, and the account is still there | The notice expires and another one is given |
 | Restored, kept, on its way out, or the period is longer now | The notice is forgotten |
@@ -397,7 +397,7 @@ Its owner cannot sign in to keep it, so it is **the administration that is told*
 | A source fails for one account | That account waits for the next run and the administration is told which source, in the same notice. The others go on |
 | Two runs at once | The second one waits for the rows of the first and finds them taken, or the account already anonymized |
 
-`waitingForANotice()` counts the accounts still here with their period over because no notice arrived: the page «Privacidad» says so, or nobody would learn it.
+`waitingForANotice()` counts the accounts kept because no notice arrived, or nobody would learn it: the ones with their period over and, as soon as a notice bounces, every one that should have been told of by now. The page «Privacidad» says so. The day the panel shows is the earliest one, and moves on while no notice arrives.
 
 Logs carry account ids and numbers only. A module has nothing to do: it hears `UserAnonymized`, as for any other account.
 
