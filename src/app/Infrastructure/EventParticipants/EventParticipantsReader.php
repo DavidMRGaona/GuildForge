@@ -8,12 +8,15 @@ use App\Application\EventParticipants\Contracts\EventParticipantSourceInterface;
 use App\Application\EventParticipants\DTOs\EventGuestDTO;
 use App\Application\EventParticipants\DTOs\EventParticipantsDTO;
 use App\Application\EventParticipants\DTOs\EventParticipantsResultDTO;
+use App\Application\EventParticipants\Services\ErasedEventGuestsInterface;
 use App\Application\EventParticipants\Services\EventParticipantsInterface;
 use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
 use App\Application\Modules\Services\InactiveModulesInterface;
+use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -30,8 +33,11 @@ use Throwable;
  * Whoever cannot be reached is left out of the lists but still counted (core#1173): an account
  * anonymized, deactivated or deleted for good while its source still names it, and the guests a
  * source erased. Bots were never people, so they count nowhere.
+ *
+ * It also tells the modules which of the guests they erase count already through somebody it still
+ * recognises (core#1281), by the very same rule: one address, one person.
  */
-final readonly class EventParticipantsReader implements EventParticipantsInterface
+final readonly class EventParticipantsReader implements ErasedEventGuestsInterface, EventParticipantsInterface
 {
     public const string WARNING_PREFIX = 'event_participants:warned:';
 
@@ -52,11 +58,115 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
             return EventParticipantsResultDTO::read([], []);
         }
 
-        if ($this->isAnyModuleMissing()) {
-            return EventParticipantsResultDTO::failed();
+        $people = $this->peopleOf(strtolower($eventId));
+
+        return $people === null
+            ? EventParticipantsResultDTO::failed()
+            : EventParticipantsResultDTO::read(
+                $people['accounts']['ids'],
+                $people['guests'],
+                $people['erased'] + $this->unreachable($people['accounts'], $people['guests']),
+            );
+    }
+
+    public function countedAlready(array $guests): array
+    {
+        $byEvent = [];
+        foreach ($guests as $guest) {
+            // One that was no address never told anybody apart: each registration counted on its own
+            if (Str::isUuid($guest->eventId) && filter_var($guest->email, FILTER_VALIDATE_EMAIL) !== false) {
+                $byEvent[strtolower($guest->eventId)][] = $guest;
+            }
         }
 
-        $eventId = strtolower($eventId);
+        // Always in the same order, so two calls at once seldom wait for each other
+        ksort($byEvent);
+
+        $counted = [];
+        foreach ($byEvent as $eventId => $erased) {
+            $emails = $this->emailsStillIn($eventId);
+
+            foreach ($erased as $guest) {
+                $email = mb_strtolower($guest->email);
+                if (isset($emails[$email])) {
+                    $counted[] = $guest->reference;
+                }
+
+                $emails[$email] = true;
+            }
+        }
+
+        return $counted;
+    }
+
+    /**
+     * The addresses that still tell somebody apart in an event, none when they cannot be read (warned).
+     *
+     * @return array<string, true>
+     */
+    private function emailsStillIn(string $eventId): array
+    {
+        if (! $this->holdEvent($eventId)) {
+            return [];
+        }
+
+        // Only reads, so it is always undone: a source whose query failed would otherwise leave the
+        // whole erasure aborted in PostgreSQL, even one that caught it. The event stays held
+        DB::beginTransaction();
+        try {
+            $people = $this->peopleOf($eventId);
+        } finally {
+            DB::rollBack();
+        }
+
+        if ($people === null) {
+            return [];
+        }
+
+        $emails = $people['accounts']['emails'] + array_fill_keys($people['accounts']['deactivated'], true);
+        foreach ($people['guests'] as $guest) {
+            $emails[mb_strtolower($guest->email)] = true;
+        }
+
+        return $emails;
+    }
+
+    /**
+     * Holds the event until the caller commits: two modules erasing the same person at once would
+     * otherwise each see the other's registration, and nobody would count them. When it cannot be
+     * held (two erasures waiting for each other), the caller's transaction goes on without it.
+     */
+    private function holdEvent(string $eventId): bool
+    {
+        DB::beginTransaction();
+
+        try {
+            EventModel::query()->withoutGlobalScopes()->whereKey($eventId)->lock('for no key update')->toBase()->value('id');
+        } catch (Throwable $exception) {
+            DB::rollBack();
+            $this->warnings->warn('event_not_held', self::WARNING_MESSAGE, ['reason' => 'event_not_held', 'exception' => $exception::class]);
+
+            return false;
+        }
+
+        // Inside the caller's transaction this keeps the row held
+        DB::commit();
+
+        return true;
+    }
+
+    /**
+     * Everybody the sources name, each once, and how many more they only count. Null when any of them
+     * cannot be read.
+     *
+     * @return array{accounts: array{ids: list<string>, emails: array<string, true>, deactivated: array<string, string>, gone: int}, guests: list<EventGuestDTO>, erased: int}|null
+     */
+    private function peopleOf(string $eventId): ?array
+    {
+        if ($this->isAnyModuleMissing()) {
+            return null;
+        }
+
         /** @var array<string, true> $userIds */
         $userIds = [];
         /** @var array<string, true> $emails */
@@ -67,7 +177,7 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
         foreach ($this->registry->all() as $class => $module) {
             $participants = $this->ask($class, $module, $eventId);
             if (! $participants instanceof EventParticipantsDTO) {
-                return EventParticipantsResultDTO::failed();
+                return null;
             }
 
             $erased += $participants->unidentified;
@@ -89,7 +199,7 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
 
         $accounts = $this->accounts(array_keys($userIds));
         if ($accounts === null) {
-            return EventParticipantsResultDTO::failed();
+            return null;
         }
 
         // Someone who is a guest in one module and has an account in another is reached once, by the account
@@ -98,7 +208,7 @@ final readonly class EventParticipantsReader implements EventParticipantsInterfa
             static fn (EventGuestDTO $guest): bool => ! isset($accounts['emails'][mb_strtolower($guest->email)]),
         ));
 
-        return EventParticipantsResultDTO::read($accounts['ids'], $guests, $erased + $this->unreachable($accounts, $guests));
+        return ['accounts' => $accounts, 'guests' => $guests, 'erased' => $erased];
     }
 
     /** Whether a module that may have people to name is not there to be asked, or nobody can tell (warned) */
