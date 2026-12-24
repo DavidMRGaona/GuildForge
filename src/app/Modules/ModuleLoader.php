@@ -20,6 +20,7 @@ use App\Application\Calendar\Services\CalendarSourceRegistryInterface;
 use App\Application\Content\Services\EditorTextSourceRegistryInterface;
 use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
 use App\Application\Knowledge\Services\KnowledgeCapabilityRegistryInterface;
+use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
 use App\Application\Linking\Services\LinkableRecordSourceRegistryInterface;
 use App\Application\Mail\Content\Services\EditableMailRegistryInterface;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
@@ -132,6 +133,8 @@ final class ModuleLoader
         $this->registerProviderMailSubjectTitleSources($provider, $module->name()->value);
         // The same for what it keeps about people (core#1055): never forgotten because it broke later
         $undeclared = $this->registerProviderPersonalDataSources($provider, $module->name()->value);
+        // And what it says about it in the privacy policy (core#1278): never a policy that forgets a broken module
+        $piecesUndeclared = $this->registerProviderPrivacyPolicyPieces($provider, $module->name()->value);
 
         $this->registerTranslationNamespace($provider->moduleName(), $modulePath.'/lang');
 
@@ -141,6 +144,10 @@ final class ModuleLoader
         // Only now: a module that broke above is broken, not running without saying what it keeps
         if ($undeclared) {
             $this->app->make(PersonalDataSourceRegistryInterface::class)->markUndeclared($module->name()->value);
+        }
+
+        if ($piecesUndeclared && $this->app->bound(PrivacyPolicyPiecesRegistryInterface::class)) {
+            $this->app->make(PrivacyPolicyPiecesRegistryInterface::class)->markUndeclared($module->name()->value);
         }
 
         // Register slots from the provider
@@ -695,6 +702,35 @@ final class ModuleLoader
             return $sources === [] && ! $keepsNone;
         } catch (Throwable) {
             // Warned by the registry; the module goes on, and every export and erasure fails
+            $registry->markUnreadable($moduleName);
+
+            return false;
+        }
+    }
+
+    /**
+     * Register privacy policy pieces from a module provider (core#1278). Answers whether it offers none
+     * and does not say it keeps nothing about people.
+     */
+    private function registerProviderPrivacyPolicyPieces(ModuleServiceProvider $provider, string $moduleName): bool
+    {
+        if (! $this->app->bound(PrivacyPolicyPiecesRegistryInterface::class)) {
+            return false;
+        }
+
+        $registry = $this->app->make(PrivacyPolicyPiecesRegistryInterface::class);
+
+        try {
+            $pieces = $provider->registerPrivacyPolicyPieces();
+            $registry->registerMany($pieces, $moduleName);
+            $keepsNone = $provider->keepsNoPersonalData();
+
+            if ($pieces !== [] && $keepsNone) {
+                $registry->markUnreadable($moduleName, 'contradiction');
+            }
+
+            return $pieces === [] && ! $keepsNone;
+        } catch (Throwable) {
             $registry->markUnreadable($moduleName);
 
             return false;

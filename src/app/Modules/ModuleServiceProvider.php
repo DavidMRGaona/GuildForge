@@ -17,6 +17,7 @@ use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;
 use App\Application\Content\Contracts\EditorTextSourceInterface;
 use App\Application\EventParticipants\Contracts\EventParticipantSourceInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
+use App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface;
 use App\Application\Linking\Contracts\LinkableRecordSourceInterface;
 use App\Application\Mail\Content\Contracts\EditableMailInterface;
 use App\Application\Mail\Contracts\MailSubjectTitleSourceInterface;
@@ -593,6 +594,21 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<PersonalDataSourceInterface>>
      */
     public function registerPersonalDataSources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register what this module says in the privacy policy about the personal data it keeps (core#1278):
+     * its uses, categories, retention periods, recipients, transfers and what happens when somebody leaves,
+     * and the phrases it adds to the core's lists. Classes implementing PrivacyPolicyPiecesInterface (extend
+     * AbstractPrivacyPolicyPieces). A module that keeps nothing about people offers none and says so with
+     * keepsNoPersonalData(): both at once is a contradiction and leaves the module unreadable. See
+     * docs/modules/privacy-policy-pieces.md.
+     *
+     * @return array<class-string<PrivacyPolicyPiecesInterface>>
+     */
+    public function registerPrivacyPolicyPieces(): array
     {
         return [];
     }

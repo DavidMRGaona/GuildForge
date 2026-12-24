@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Legal;
+
+use App\Application\Legal\DTOs\PolicyCategoryDTO;
+use App\Application\Legal\DTOs\PolicyLineDTO;
+use App\Application\Legal\DTOs\PolicyListItemDTO;
+use App\Application\Legal\DTOs\PolicyUseDTO;
+use App\Domain\Legal\Enums\PolicyListSlot;
+use App\Domain\PersonalData\PersonalDataLegalBasis;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+final class PolicyDtosTest extends TestCase
+{
+    #[Test]
+    public function a_use_needs_its_own_shaped_key_and_every_part(): void
+    {
+        $use = $this->use();
+
+        $this->assertSame('forum', $use->owner());
+
+        foreach (['key' => 'sin punto', 'title' => '', 'data' => '<p>no</p>', 'legalBasis' => '', 'mandatory' => '', 'retention' => '{{otra}}'] as $field => $value) {
+            try {
+                $this->use([$field => $value]);
+                $this->fail('A use with a bad '.$field.' was accepted.');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    #[Test]
+    public function a_use_names_the_legal_bases_it_relies_on(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->use(['legalBases' => []]);
+    }
+
+    #[Test]
+    public function the_lengths_are_the_ones_of_the_contract(): void
+    {
+        $this->assertSame(PolicyUseDTO::MAX_TITLE_LENGTH, mb_strlen($this->use(['title' => str_repeat('a', PolicyUseDTO::MAX_TITLE_LENGTH)])->title));
+        new PolicyLineDTO(str_repeat('a', PolicyLineDTO::MAX_LENGTH));
+        new PolicyListItemDTO(PolicyListSlot::Features, str_repeat('a', PolicyListItemDTO::MAX_LENGTH));
+        new PolicyCategoryDTO(str_repeat('a', PolicyCategoryDTO::MAX_LABEL_LENGTH), 'texto');
+
+        foreach ([
+            fn () => $this->use(['title' => str_repeat('a', PolicyUseDTO::MAX_TITLE_LENGTH + 1)]),
+            fn () => new PolicyLineDTO(str_repeat('a', PolicyLineDTO::MAX_LENGTH + 1)),
+            fn () => new PolicyListItemDTO(PolicyListSlot::Features, str_repeat('a', PolicyListItemDTO::MAX_LENGTH + 1)),
+            fn () => new PolicyCategoryDTO('etiqueta', str_repeat('a', PolicyCategoryDTO::MAX_TEXT_LENGTH + 1)),
+        ] as $build) {
+            try {
+                $build();
+                $this->fail('A text that is too long was accepted.');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $change
+     */
+    private function use(array $change = []): PolicyUseDTO
+    {
+        return new PolicyUseDTO(...[
+            'key' => 'forum.posts',
+            'title' => 'Foro',
+            'data' => 'lo que usted escribe.',
+            'legalBasis' => 'ejecución del servicio (art. 6.1.b RGPD).',
+            'legalBases' => [PersonalDataLegalBasis::Contract],
+            'mandatory' => 'no.',
+            'retention' => 'mientras la cuenta esté activa.',
+            ...$change,
+        ]);
+    }
+}
