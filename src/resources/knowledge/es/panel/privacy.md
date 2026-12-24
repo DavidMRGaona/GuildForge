@@ -76,7 +76,8 @@ Una cuenta que desactiva la administración se guarda durante la **Inactividad d
 
 - **Antes se avisa a la administración**, con la **Antelación del aviso por inactividad**: un solo aviso con cuántas son y desde qué día, nunca de quién. Desde ahí se puede conservar cualquiera, y su plazo vuelve a empezar. Está en la guía **Gestionar usuarios**.
 - **Ninguna se anonimiza sin ese aviso completo**: tampoco si acortas el plazo, si lo vuelves a activar o si la cuenta llevaba años desactivada.
-- **Si desactivas el plazo**, no se anonimiza ninguna. Las que ya se habían avisado se vuelven a avisar desde el principio cuando lo actives.
+- **Si desactivas el plazo**, no se anonimiza ninguna. A partir de la siguiente revisión diaria, los avisos ya dados dejan de valer: cuando lo actives, se avisa de nuevo desde el principio.
+- **Si el aviso no llega a nadie** (el correo no sale, rebota o nadie quiere recibirlo), las cuentas esperan y esta página lo dice arriba, con cuántas son. Revisa el envío de correos y los avisos de **Bajas de cuentas** en los ajustes de cuenta de quien administra el sitio.
 - **Si falla un módulo** al borrar los datos de una cuenta, esa cuenta espera al día siguiente y la administración recibe un aviso. Las demás siguen.
 
 Las bajas que pide cada persona y las que son por falta de uso no siguen este plazo, sino el **Plazo de gracia de la baja**.

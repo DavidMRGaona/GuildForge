@@ -12,6 +12,7 @@ use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceContractTests;
@@ -181,7 +182,9 @@ final class AccountPersonalDataSourceTest extends TestCase
 
     private function keepDeactivated(string $userId): void
     {
-        DB::table('deactivated_accounts')->insert(['user_id' => $userId, 'kept_at' => '2028-02-20 10:00:00', 'notice_sent_at' => '2030-01-21 10:00:00', 'erases_at' => '2030-02-20 10:00:00']);
+        $notice = (string) Str::uuid7();
+        DB::table('deactivated_account_notices')->insert(['id' => $notice, 'created_at' => '2030-01-21 10:00:00', 'sent_at' => '2030-01-21 10:00:00']);
+        DB::table('deactivated_accounts')->insert(['user_id' => $userId, 'kept_at' => '2028-02-20 10:00:00', 'notice_id' => $notice, 'erases_at' => '2030-02-20 10:00:00']);
     }
 
     private function askForResetLink(string $email): void

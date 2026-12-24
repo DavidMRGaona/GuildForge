@@ -6,12 +6,17 @@ namespace App\Infrastructure\AccountDeletion;
 
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\AccountDeletion\ValueObjects\InactivityNotice;
 use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
+use App\Domain\Mail\Enums\EmailStatus;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Domain\Privacy\ValueObjects\RetentionPeriod;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
+use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountNoticeModel;
+use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Closure;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -67,6 +72,18 @@ final readonly class DeactivatedAccountRule
         return $kept instanceof DateTimeImmutable ? max($deactivated, $kept) : $deactivated;
     }
 
+    /**
+     * Whether a notice that left may still count. Whoever wants these notices by mail is told by mail, so once
+     * every mail bounced, or the mail log no longer says what became of them, nobody is known to have it.
+     */
+    public function reachedSomebody(DeactivatedAccountNoticeModel $notice): bool
+    {
+        return $notice->undelivered_at === null && ($notice->arrived_at !== null || EmailLogModel::query()
+            ->whereKey($notice->mails ?? [])
+            ->whereNotIn('status', [EmailStatus::Bounced, EmailStatus::Failed])
+            ->exists());
+    }
+
     /** Asked with the account locked, right before its data goes: nothing read earlier counts */
     public function mayBeErased(?UserModel $user): bool
     {
@@ -75,22 +92,56 @@ final readonly class DeactivatedAccountRule
         }
 
         $row = DeactivatedAccountModel::query()->lockForUpdate()->find($user->id);
-        $notice = $row?->notice();
+
+        if (! $row instanceof DeactivatedAccountModel || ! $row->notice instanceof DeactivatedAccountNoticeModel) {
+            return false;
+        }
+
+        $told = $row->told();
         $periods = $this->periods();
 
-        return $notice !== null
+        return $told instanceof InactivityNotice
             && $periods instanceof InactivityPeriods
-            && $periods->mayLeave($this->countsFrom($user, $row), $notice, Carbon::now()->toImmutable());
+            && $periods->mayLeave($this->countsFrom($user, $row), $told, Carbon::now()->toImmutable())
+            && $this->reachedSomebody($row->notice);
     }
 
     /**
-     * The accounts to tell of now, to be checked again one by one.
+     * The accounts to tell of now, to be checked again one by one. Never one that a notice names already, also
+     * while another run is sending it.
      *
      * @return Builder<UserModel>
      */
     public function toTellOf(InactivityPeriods $periods): Builder
     {
-        $cutoff = $this->timezone->toStorage($periods->warnsWhoeverStoppedBy(Carbon::now()->toImmutable()));
+        return $this->whoseTimeRunsSince(
+            $periods->warnsWhoeverStoppedBy(Carbon::now()->toImmutable()),
+            static fn (Builder $rows): Builder => $rows->whereNotNull('notice_id'),
+        );
+    }
+
+    /**
+     * The accounts still here with their period over because no notice about them reached anybody.
+     *
+     * @return Builder<UserModel>
+     */
+    public function overdueAndNotToldOf(InactivityPeriods $periods): Builder
+    {
+        return $this->whoseTimeRunsSince(
+            $periods->isOverForWhoeverStoppedBy(Carbon::now()->toImmutable()),
+            static fn (Builder $rows): Builder => $rows->whereHas('notice', static fn (Builder $notice): Builder => $notice->whereNotNull('sent_at')->whereNull('undelivered_at')),
+        );
+    }
+
+    /**
+     * Accounts the administration deactivated by that moment, and that nobody kept since.
+     *
+     * @param  Closure(Builder<DeactivatedAccountModel>): Builder<DeactivatedAccountModel>  $except  rows to leave out besides
+     * @return Builder<UserModel>
+     */
+    private function whoseTimeRunsSince(DateTimeImmutable $moment, Closure $except): Builder
+    {
+        $cutoff = $this->timezone->toStorage($moment);
 
         return UserModel::query()
             ->onlyTrashed()
@@ -98,6 +149,6 @@ final readonly class DeactivatedAccountRule
             ->where('deleted_at', '<=', $cutoff)
             ->whereNotIn('id', AccountDeletionModel::query()->select('user_id'))
             ->whereNotIn('id', DeactivatedAccountModel::query()->select('user_id')
-                ->where(static fn (Builder $rows): Builder => $rows->whereNotNull('notice_sent_at')->orWhere('kept_at', '>', $cutoff)));
+                ->where(static fn (Builder $rows): Builder => $except($rows)->orWhere('kept_at', '>', $cutoff)));
     }
 }

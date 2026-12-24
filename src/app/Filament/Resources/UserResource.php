@@ -430,7 +430,7 @@ class UserResource extends BaseResource
                     ->query(static fn (Builder $query): Builder => $query
                         ->whereNotNull('users.deleted_at')
                         ->whereNull('users.anonymized_at')
-                        ->whereIn('users.id', DeactivatedAccountModel::query()->select('user_id')->whereNotNull('notice_sent_at'))),
+                        ->whereIn('users.id', DeactivatedAccountModel::query()->select('user_id')->whereHas('notice', static fn (Builder $notice): Builder => $notice->whereNotNull('sent_at')))),
                 TrashedFilter::make()
                     ->label(__('filament.users.filters.status'))
                     ->default('with'),

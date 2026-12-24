@@ -6,14 +6,15 @@ namespace App\Infrastructure\AccountDeletion;
 
 use App\Application\AccountDeletion\DTOs\AccountErasuresDTO;
 use App\Application\AccountDeletion\DTOs\DeactivatedAccountsSweepDTO;
-use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\AccountDeletion\ValueObjects\InactivityNotice;
 use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
+use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
 use DateTimeImmutable;
@@ -51,12 +52,13 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
 
             if (! $periods instanceof InactivityPeriods) {
                 // Told of a day that no longer holds: switched on again, everything is told from the start
-                DeactivatedAccountModel::query()->whereNull('kept_at')->delete();
-                DeactivatedAccountModel::query()->update($this->withoutNotice());
+                DeactivatedAccountNoticeModel::query()->delete();
+                $this->forgetRowsThatSayNothing();
 
                 return new DeactivatedAccountsSweepDTO;
             }
 
+            $this->forgetNoticesCutShort();
             $due = $this->due($periods);
         } catch (Throwable $exception) {
             Log::warning('Deactivated accounts could not be looked for; nothing was done this time.', ['exception' => $exception::class]);
@@ -83,7 +85,7 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
                 return false;
             }
 
-            DeactivatedAccountModel::query()->updateOrCreate(['user_id' => $userId], ['kept_at' => Carbon::now()->startOfSecond(), ...$this->withoutNotice()]);
+            DeactivatedAccountModel::query()->updateOrCreate(['user_id' => $userId], ['kept_at' => Carbon::now()->startOfSecond(), 'notice_id' => null, 'erases_at' => null]);
 
             return true;
         });
@@ -97,7 +99,7 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
             return [];
         }
 
-        $rows = DeactivatedAccountModel::query()->whereIn('user_id', $userIds)->get()->keyBy('user_id');
+        $rows = DeactivatedAccountModel::query()->with('notice')->whereIn('user_id', $userIds)->get()->keyBy('user_id');
         $now = Carbon::now()->toImmutable();
         $until = [];
 
@@ -110,7 +112,7 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
 
         foreach ($accounts as $user) {
             $row = $rows->get((string) $user->id);
-            $until[(string) $user->id] = $periods->earliestEnd($this->rule->countsFrom($user, $row), $row?->notice(), $now);
+            $until[(string) $user->id] = $periods->earliestEnd($this->rule->countsFrom($user, $row), $row?->told(), $now);
         }
 
         return $until;
@@ -121,6 +123,13 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
         $now = Carbon::now()->toImmutable();
 
         return $this->periodsToShow()?->earliestEnd($now, null, $now);
+    }
+
+    public function waitingForANotice(): int
+    {
+        $periods = $this->periodsToShow();
+
+        return $periods instanceof InactivityPeriods ? $this->rule->overdueAndNotToldOf($periods)->count() : 0;
     }
 
     private function periodsToShow(): ?InactivityPeriods
@@ -134,22 +143,26 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
     }
 
     /**
-     * The accounts whose day has come. Goes over every notice given: the ones that no longer count are
-     * forgotten, and the ones that reached nobody are marked, whatever their day, since by then the mail log
-     * may have forgotten it.
+     * The accounts whose day has come. Goes over every one told of: a notice that no longer counts is
+     * forgotten.
      *
      * @return list<string>
      */
     private function due(InactivityPeriods $periods): array
     {
         $due = [];
-        /** @var array<int, bool> $reached whether each notice reached somebody, by when it was sent */
+        /** @var array<string, bool> $reached by notice */
         $reached = [];
 
-        foreach (DeactivatedAccountModel::query()->whereNotNull('notice_sent_at')->lazyById(self::CHUNK, 'user_id') as $row) {
+        $rows = DeactivatedAccountModel::query()
+            ->with('notice')
+            ->whereHas('notice', static fn (Builder $notice): Builder => $notice->whereNotNull('sent_at'))
+            ->lazyById(self::CHUNK, 'user_id');
+
+        foreach ($rows as $row) {
             try {
                 $user = UserModel::query()->withTrashed()->find($row->user_id);
-                $notice = $row->notice();
+                $told = $row->told();
                 $now = Carbon::now()->toImmutable();
 
                 if (! $user instanceof UserModel || ! $this->rule->isOne($user)) {
@@ -160,20 +173,18 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
 
                 $from = $this->rule->countsFrom($user, $row);
 
-                if (! $notice instanceof InactivityNotice || ! $periods->stands($from, $notice, $now)) {
+                if (! $told instanceof InactivityNotice || ! $row->notice instanceof DeactivatedAccountNoticeModel || ! $periods->stands($from, $told, $now)) {
                     $this->forgetNotice($row);
 
                     continue;
                 }
 
-                if (! $notice->undelivered && ! ($reached[$notice->sentAt->getTimestamp()] ??= $this->notices->reachedSomebody($notice->sentAt))) {
-                    $this->asRead($row)->update(['notice_undelivered_at' => Carbon::now()->startOfSecond()]);
-                    Log::warning('A deactivated account is not anonymized: the notice to the administration reached nobody.', ['user_id' => $row->user_id]);
-
+                // Asked whatever the day: by then the mail log may have forgotten it
+                if (! ($reached[$row->notice->id] ??= $this->reachedSomebody($row->notice))) {
                     continue;
                 }
 
-                if ($periods->mayLeave($from, $notice, $now)) {
+                if ($periods->mayLeave($from, $told, $now)) {
                     $due[] = $row->user_id;
                 }
             } catch (Throwable $exception) {
@@ -187,75 +198,150 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
         return $due;
     }
 
+    /** Written down either way, so that it is found out once and does not depend on the mail log for ever */
+    private function reachedSomebody(DeactivatedAccountNoticeModel $notice): bool
+    {
+        if ($notice->undelivered_at !== null) {
+            return false;
+        }
+
+        $now = Carbon::now()->startOfSecond();
+
+        if (! $this->rule->reachedSomebody($notice)) {
+            $notice->update(['undelivered_at' => $now]);
+            Log::warning('Deactivated accounts are not anonymized: the notice to the administration is not known to have arrived.', ['notice_id' => $notice->id]);
+
+            return false;
+        }
+
+        if ($notice->arrived_at === null && $notice->sent_at?->copy()->addDays(AccountDeletionRules::NOTICE_ARRIVED_AFTER_DAYS)->lte($now)) {
+            $notice->update(['arrived_at' => $now]);
+        }
+
+        return true;
+    }
+
     /**
-     * One notice for the whole run. What it tells of is written down in the transaction that sends it, so that
-     * only a notice that reached somebody counts, and of two runs at once only one gives it: the other waits
-     * for these rows and finds them told.
+     * One notice for the whole run. The accounts it names are taken first, so that of two runs at once only
+     * one tells of them, and it is sent with nothing locked nor pending: a mail that bounces at once finds its
+     * row in the mail log. It counts only once it is written down that it left.
      */
     private function tell(InactivityPeriods $periods, AccountErasuresDTO $erasures): DeactivatedAccountsSweepDTO
     {
+        $notice = null;
         $claimed = 0;
 
         try {
-            return DB::transaction(function () use ($periods, $erasures, &$claimed): DeactivatedAccountsSweepDTO {
-                [$claimed, $firstErasesAt] = $this->claim($periods);
+            [$notice, $claimed, $firstErasesAt] = DB::transaction(fn (): array => $this->claim($periods));
+
+            if ($notice instanceof DeactivatedAccountNoticeModel) {
                 $sweep = $this->describe($erasures, $claimed, $firstErasesAt);
+                $given = $this->notices->deactivatedAccounts($sweep, $erasures, $this->modules->now());
 
-                if ($claimed === 0) {
-                    $this->tellOfErasures($erasures);
-
-                    return $sweep;
-                }
-
-                if (! $this->notices->deactivatedAccounts($sweep, $erasures, $this->modules->now())) {
+                if (! $given instanceof GivenNotice) {
                     throw new InactivityNoticeNotSentException('The notice reached nobody.');
                 }
 
+                $now = Carbon::now()->startOfSecond();
+                $notice->update(['sent_at' => $now, 'mails' => $given->mails, 'arrived_at' => $given->arrived ? $now : null]);
+
                 return $sweep;
-            });
+            }
         } catch (Throwable $exception) {
             Log::warning('The administration could not be told of deactivated accounts about to be anonymized; they are kept until it is.', [
                 'accounts' => $claimed,
                 'exception' => $exception::class,
             ]);
+            $this->release($notice);
         }
 
         // What already happened is told all the same
-        if ($claimed > 0) {
-            $this->tellOfErasures($erasures);
-        }
+        $this->tellOfErasures($erasures);
 
         return $this->describe($erasures, notTold: $claimed);
     }
 
     /**
-     * @return array{int, ?DateTimeImmutable} how many, and the first day any of them may be anonymized from
+     * @return array{?DeactivatedAccountNoticeModel, int, ?DateTimeImmutable} the notice to send, null with nothing to tell, how many it names and the first day any of them may be anonymized from
      */
     private function claim(InactivityPeriods $periods): array
     {
-        $now = Carbon::now()->startOfSecond()->toImmutable();
-        $claimed = 0;
-        $first = null;
-
         // In one order, so that two runs at once never wait for each other
-        foreach ($this->rule->toTellOf($periods)->orderBy('id')->get(['id', 'deleted_at']) as $user) {
-            $userId = (string) $user->id;
-            DeactivatedAccountModel::query()->insertOrIgnore(['user_id' => $userId]);
-            // Waits for whoever holds it: kept, or told of by another run, meanwhile
-            $row = DeactivatedAccountModel::query()->lockForUpdate()->findOrFail($userId);
-            $from = $this->rule->countsFrom($user, $row);
+        $candidates = $this->rule->toTellOf($periods)->orderBy('id')->get(['id', 'deleted_at']);
 
-            if ($row->notice_sent_at !== null || ! $periods->toBeWarned($from, $now)) {
-                continue;
-            }
-
-            $erasesAt = $periods->leavesAt($from, $now);
-            $row->update(['notice_sent_at' => $now, 'erases_at' => $erasesAt, 'notice_undelivered_at' => null]);
-            $claimed++;
-            $first = $first instanceof DateTimeImmutable ? min($first, $erasesAt) : $erasesAt;
+        if ($candidates->isEmpty()) {
+            return [null, 0, null];
         }
 
-        return [$claimed, $first];
+        $notice = DeactivatedAccountNoticeModel::query()->create();
+        $now = Carbon::now()->startOfSecond()->toImmutable();
+        $days = array_values(array_filter($candidates
+            ->map(fn (UserModel $user): ?DateTimeImmutable => $this->claimOne($user, $notice, $periods, $now))
+            ->all()));
+
+        if ($days === []) {
+            $notice->delete();
+
+            return [null, 0, null];
+        }
+
+        return [$notice, count($days), min($days)];
+    }
+
+    /**
+     * @return DateTimeImmutable|null the day it may be anonymized from; null when it is not to be told of any more
+     */
+    private function claimOne(UserModel $user, DeactivatedAccountNoticeModel $notice, InactivityPeriods $periods, DateTimeImmutable $now): ?DateTimeImmutable
+    {
+        $userId = (string) $user->id;
+        DeactivatedAccountModel::query()->insertOrIgnore(['user_id' => $userId]);
+        // Waits for whoever holds it: kept, restored or told of by another run meanwhile
+        $row = DeactivatedAccountModel::query()->lockForUpdate()->find($userId);
+
+        if (! $row instanceof DeactivatedAccountModel || $row->notice_id !== null) {
+            return null;
+        }
+
+        $from = $this->rule->countsFrom($user, $row);
+
+        if (! $periods->toBeWarned($from, $now)) {
+            return null;
+        }
+
+        $erasesAt = $periods->leavesAt($from, $now);
+        $row->update(['notice_id' => $notice->id, 'erases_at' => $erasesAt]);
+
+        return $erasesAt;
+    }
+
+    /** It did not leave: what it named is told of again on the next run. If this fails too, forgetNoticesCutShort() does it */
+    private function release(?DeactivatedAccountNoticeModel $notice): void
+    {
+        try {
+            $notice?->delete();
+            $this->forgetRowsThatSayNothing();
+        } catch (Throwable $exception) {
+            Log::warning('A notice about deactivated accounts that did not leave could not be forgotten yet.', ['exception' => $exception::class]);
+        }
+    }
+
+    /** The ones of a run that died while sending, and the ones that name nobody any more. Not one just begun: another run may be sending it */
+    private function forgetNoticesCutShort(): void
+    {
+        DeactivatedAccountNoticeModel::query()
+            ->where('created_at', '<', Carbon::now()->subHour())
+            ->where(static fn (Builder $notices): Builder => $notices
+                ->whereNull('sent_at')
+                ->orWhereNotIn('id', DeactivatedAccountModel::query()->select('notice_id')->whereNotNull('notice_id')))
+            ->delete();
+        $this->forgetRowsThatSayNothing();
+    }
+
+    /** Neither kept nor told of: the same as having no row */
+    private function forgetRowsThatSayNothing(): void
+    {
+        DeactivatedAccountModel::query()->whereNull('notice_id')->whereNull('kept_at')->delete();
+        DeactivatedAccountModel::query()->whereNull('notice_id')->whereNotNull('erases_at')->update(['erases_at' => null]);
     }
 
     /** With nothing about to go: only when there is something to put right */
@@ -265,7 +351,7 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
             return;
         }
 
-        if (! $this->notices->deactivatedAccounts($this->describe($erasures), $erasures, new ModulesLeftOutDTO) && $erasures->withModulesLeftOut > 0) {
+        if (! $this->notices->deactivatedAccountsErased($erasures) && $erasures->withModulesLeftOut > 0) {
             $this->eraser->logModulesNobodyWasToldOf($erasures);
         }
     }
@@ -273,7 +359,7 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
     private function forgetNotice(DeactivatedAccountModel $row): void
     {
         $this->asRead($row)->whereNull('kept_at')->delete();
-        $this->asRead($row)->update($this->withoutNotice());
+        $this->asRead($row)->update(['notice_id' => null, 'erases_at' => null]);
     }
 
     /**
@@ -284,19 +370,11 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
      */
     private function asRead(DeactivatedAccountModel $row): Builder
     {
-        return DeactivatedAccountModel::query()->whereKey($row->user_id)->where('notice_sent_at', $row->getRawOriginal('notice_sent_at'));
+        return DeactivatedAccountModel::query()->whereKey($row->user_id)->where('notice_id', $row->notice_id);
     }
 
     private function describe(AccountErasuresDTO $erasures, int $told = 0, ?DateTimeImmutable $firstErasesAt = null, int $notTold = 0): DeactivatedAccountsSweepDTO
     {
         return new DeactivatedAccountsSweepDTO($told, $firstErasesAt, $notTold, $erasures->completed, $erasures->failed, $erasures->failedSources);
-    }
-
-    /**
-     * @return array<string, null>
-     */
-    private function withoutNotice(): array
-    {
-        return ['notice_sent_at' => null, 'erases_at' => null, 'notice_undelivered_at' => null];
     }
 }

@@ -106,7 +106,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'inactivity_notice_undelivered_at' => $this->values->iso($notice?->undelivered_at),
                 'deactivated_at' => $this->values->iso($user->deleted_at),
                 'deactivated_kept_at' => $this->values->iso($deactivated?->kept_at),
-                'anonymization_notice_sent_at' => $this->values->iso($deactivated?->notice_sent_at),
+                'anonymization_notice_sent_at' => $this->values->iso($deactivated?->notice?->sent_at),
                 'anonymized_from' => $this->values->iso($deactivated?->erases_at),
                 'deletion_requested_at' => $this->values->iso($deletion?->requested_at),
                 'deletion_due_at' => $this->values->iso($deletion?->due_at),

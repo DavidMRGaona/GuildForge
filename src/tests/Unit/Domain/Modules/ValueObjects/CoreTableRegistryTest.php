@@ -15,7 +15,7 @@ final class CoreTableRegistryTest extends TestCase
 
         $tables = $registry->all();
 
-        $this->assertCount(38, $tables);
+        $this->assertCount(39, $tables);
     }
 
     public function test_modules_cannot_touch_the_two_factor_secrets(): void

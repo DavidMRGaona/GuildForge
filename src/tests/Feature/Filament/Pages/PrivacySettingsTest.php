@@ -106,6 +106,18 @@ final class PrivacySettingsTest extends TestCase
             ->assertDontSee('bruno@example.com');
     }
 
+    public function test_it_says_how_many_deactivated_accounts_wait_for_a_notice_that_does_not_arrive(): void
+    {
+        $person = UserModel::factory()->create(['name' => 'Bruno Ejemplo']);
+        $person->delete();
+        $heading = 'Hay cuentas desactivadas que siguen guardadas';
+        $this->page()->assertDontSee($heading);
+
+        UserModel::query()->withTrashed()->whereKey($person->id)->toBase()->update(['deleted_at' => now()->subYears(3)]);
+
+        $this->page()->assertSee($heading)->assertSee('Es 1 cuenta')->assertDontSee('Bruno');
+    }
+
     public function test_a_copy_that_failed_with_no_source_to_blame_points_to_the_server(): void
     {
         PersonalDataExportModel::query()->create(['user_id' => UserModel::factory()->create()->id, 'status' => DataExportStatus::Failed, 'requested_at' => now(), 'failed_sources' => []]);

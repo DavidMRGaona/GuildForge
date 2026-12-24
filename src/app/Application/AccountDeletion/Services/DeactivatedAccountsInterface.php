@@ -37,6 +37,12 @@ interface DeactivatedAccountsInterface
      */
     public function keptUntilAmong(array $userIds): array;
 
-    /** The same for an account deactivated, or kept, now */
+    /**
+     * How many are still here with their period over because the administration could not be told of them: no
+     * mail leaves, or nobody gets these notices. Zero while the period is switched off or cannot be read.
+     */
+    public function waitingForANotice(): int;
+
+    /** The same day for an account deactivated, or kept, now */
     public function keptUntilFromNow(): ?DateTimeImmutable;
 }

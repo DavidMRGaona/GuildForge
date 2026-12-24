@@ -19,6 +19,12 @@ final class AccountDeletionRules
      */
     public const int INACTIVITY_MAILS_PER_RUN = 100;
 
+    /**
+     * Days after a notice to the administration left without a bounce to take it as arrived (core#1265):
+     * providers tell within a couple of days, and the mail log may be emptied before the notice comes true
+     */
+    public const int NOTICE_ARRIVED_AFTER_DAYS = 3;
+
     /** Days after the day it named that a warning still counts; past them, the account is warned again */
     public const int INACTIVITY_NOTICE_COUNTS_FOR_DAYS = 30;
 }

@@ -25,6 +25,12 @@ final readonly class OutgoingMail
         return config('mail.default') !== 'log' && $this->mail->whyMailWouldNotLeave() === null;
     }
 
+    /** The row of the mail log with the last mail that left for that address since then: what becomes of it is told there. Null when it could not be written down */
+    public function lastTo(string $address, DateTimeInterface $since): ?string
+    {
+        return EmailLogModel::query()->where('recipient', $address)->where('created_at', '>=', $this->timezone->toStorage($since))->latest()->orderByDesc('id')->value('id');
+    }
+
     /**
      * Whether the provider said that a mail to that address did not arrive, the one sent then or any later.
      * It says so after taking it, so it is only known afterwards, and the mail log forgets after a while.

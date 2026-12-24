@@ -1618,6 +1618,10 @@ return [
             'amount' => 'Period',
             'bounds' => 'By default, :default. Between :minimum and :maximum.',
         ],
+        'deactivated_waiting' => [
+            'heading' => 'Some deactivated accounts are still kept although their period is over',
+            'description' => '{1} There is :count. It is not anonymized until the administration gets the notice with its whole term, and so far it has not. It is tried once a day: if this is still here tomorrow, check that the site sends mail and that somebody in the administration has the "Accounts being deleted" notices on.|[2,*] There are :count. They are not anonymized until the administration gets the notice with its whole term, and so far it has not. It is tried once a day: if this is still here tomorrow, check that the site sends mail and that somebody in the administration has the "Accounts being deleted" notices on.',
+        ],
         'export_failures' => [
             'heading' => 'Some copies of "Download my data" could not be prepared',
             'sources' => 'The last one was requested on :when. These personal data sources fail: :sources. While they do, nobody can download their data: the detail is in the server log.',

@@ -81,7 +81,7 @@ final class KeepDeactivatedAccountTest extends TestCase
         $this->assertSoftDeleted($this->deactivated);
         $row = DeactivatedAccountModel::query()->sole();
         $this->assertSame('2028-02-20', $row->kept_at?->format('Y-m-d'));
-        $this->assertNull($row->notice_sent_at);
+        $this->assertNull($row->notice_id);
         $log->shouldHaveReceived('info')->withArgs(fn (string $message, array $context = []): bool => $message === 'Deactivated account kept from the panel'
             && $context === ['actor_id' => (string) $this->admin->id, 'user_id' => (string) $this->deactivated->id])->once();
 

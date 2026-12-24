@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages\Settings;
 
+use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\PersonalData\DTOs\DataExportFailuresDTO;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
@@ -106,6 +107,9 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     #[Locked]
     public array $loaded = [];
 
+    /** Asked once per request */
+    private ?int $deactivatedWaiting = null;
+
     public static function getNavigationLabel(): string
     {
         return __('filament.privacy_settings.navigation');
@@ -149,6 +153,10 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ->description(fn (): string => $this->exportFailures() ?? '')
                     ->danger()
                     ->visible(fn (): bool => $this->exportFailures() !== null),
+                Callout::make(__('filament.privacy_settings.deactivated_waiting.heading'))
+                    ->description(fn (): string => trans_choice('filament.privacy_settings.deactivated_waiting.description', $this->deactivatedWaiting()))
+                    ->warning()
+                    ->visible(fn (): bool => $this->deactivatedWaiting() > 0),
                 ...array_map($this->periodSection(...), RetentionPeriodKey::cases()),
             ])
             ->statePath('data');
@@ -302,6 +310,8 @@ final class PrivacySettings extends Page implements HasForms, HasTable
 
     private function load(RetentionPolicySettingsInterface $settings): void
     {
+        $this->deactivatedWaiting = null;
+
         try {
             $current = $settings->current();
         } catch (RetentionPolicyUnavailableException) {
@@ -418,6 +428,12 @@ final class PrivacySettings extends Page implements HasForms, HasTable
         return $failures->sources === []
             ? __('filament.privacy_settings.export_failures.no_source', ['when' => $when])
             : __('filament.privacy_settings.export_failures.sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]);
+    }
+
+    /** Deactivated accounts past their period that stay because no notice about them arrives (core#1265) */
+    private function deactivatedWaiting(): int
+    {
+        return $this->deactivatedWaiting ??= app(DeactivatedAccountsInterface::class)->waitingForANotice();
     }
 
     /**

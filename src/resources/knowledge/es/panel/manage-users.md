@@ -93,7 +93,7 @@ Cuando desactivas una cuenta, sus datos se guardan durante la **Inactividad de u
 - **Para guardar una más tiempo**: usa **Conservar** en el menú **⋯** de la lista o en su ficha. El plazo vuelve a empezar ese día y la cuenta sigue desactivada. Puedes hacerlo las veces que haga falta, pero solo si hay un motivo para guardar esos datos.
 - **Para que la persona vuelva**: usa **Restaurar**. Si más adelante la desactivas otra vez, el plazo empieza de cero.
 
-Ninguna cuenta se anonimiza sin que ese aviso haya salido con toda su antelación, tampoco las que ya estaban desactivadas desde hace años. Si el correo no sale o rebota, no cuenta. A quien ha quitado estos avisos del correo le basta con la campana, pero si nadie los recibe por ningún lado, no se anonimiza ninguna cuenta.
+Ninguna cuenta se anonimiza sin que ese aviso haya salido con toda su antelación, tampoco las que ya estaban desactivadas desde hace años. Si el correo no sale, o rebota para todas las personas que lo recibían, no cuenta. A quien ha quitado estos avisos del correo le basta con la campana, pero si nadie los recibe por ningún lado, no se anonimiza ninguna cuenta. Cuando hay cuentas esperando por esto, la página **Privacidad** lo dice arriba.
 
 Si el plazo está desactivado en **Privacidad**, las cuentas desactivadas se guardan sin límite de tiempo, y ni la lista ni la ficha muestran una fecha.
 

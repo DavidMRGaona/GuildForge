@@ -43,6 +43,12 @@ final readonly class InactivityPeriods
         return $this->inactivity->before($this->notice->after($now));
     }
 
+    /** The last use of whoever has completed the period now, that moment or any before: for a query */
+    public function isOverForWhoeverStoppedBy(DateTimeImmutable $now): DateTimeImmutable
+    {
+        return $this->inactivity->before($now);
+    }
+
     /**
      * The day to tell somebody warned now: the end of the period or, for whoever is warned late (a shorter
      * period, one switched on again, runs that were missed), when the whole notice has passed.

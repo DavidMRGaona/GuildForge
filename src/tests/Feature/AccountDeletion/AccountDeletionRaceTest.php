@@ -11,6 +11,7 @@ use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
 use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
+use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
@@ -36,6 +37,9 @@ final class AccountDeletionRaceTest extends TestCase
 
     /** @var list<UserModel> */
     private array $users = [];
+
+    /** @var list<DeactivatedAccountNoticeModel> */
+    private array $notices = [];
 
     private bool $adminRoleExisted = true;
 
@@ -70,6 +74,9 @@ final class AccountDeletionRaceTest extends TestCase
         DB::setDefaultConnection((string) config('database.default'));
         foreach ($this->users as $user) {
             UserModel::query()->withTrashed()->find($user->id)?->forceDelete();
+        }
+        foreach ($this->notices as $notice) {
+            $notice->delete();
         }
         DB::table('user_profile_handles')->whereNotIn('handle_hash', $this->handlesBefore)->delete();
         if (! $this->adminRoleExisted) {
@@ -186,7 +193,9 @@ final class AccountDeletionRaceTest extends TestCase
 
     private function tellOf(UserModel $user, Carbon $sentAt): void
     {
-        DeactivatedAccountModel::query()->create(['user_id' => (string) $user->id, 'notice_sent_at' => $sentAt, 'erases_at' => $sentAt->copy()->addDays(30)]);
+        $notice = DeactivatedAccountNoticeModel::query()->create(['sent_at' => $sentAt, 'arrived_at' => $sentAt]);
+        $this->notices[] = $notice;
+        DeactivatedAccountModel::query()->create(['user_id' => (string) $user->id, 'notice_id' => $notice->id, 'erases_at' => $sentAt->copy()->addDays(30)]);
     }
 
     /**

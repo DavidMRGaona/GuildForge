@@ -20,6 +20,7 @@ use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
+use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SiteNotificationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -398,33 +399,131 @@ final class DeactivatedAccountsTest extends TestCase
         $this->assertSame(2, SiteNotificationModel::query()->count());
     }
 
-    public function test_a_notice_that_bounced_for_everybody_tells_nobody(): void
+    /** Also whoever has it in the bell besides: a person who wants these by mail is told by mail */
+    #[DataProvider('bells')]
+    public function test_a_notice_that_bounced_for_everybody_tells_nobody(bool $bell): void
     {
         $user = $this->deactivated();
-        $this->wants(mail: true, bell: false);
+        $this->wants(mail: true, bell: $bell);
         $this->sweepOn(self::TOLD);
         $this->bounce($this->admin);
 
         $this->assertNothingDone($this->sweepOn('2028-02-10 10:00:00'));
-        $this->assertNotNull($this->row($user)->notice_undelivered_at);
+        $this->assertNotNull($this->notice($user)->undelivered_at);
         // Not written to every day, and what the mail log forgets is remembered
         EmailLogModel::query()->delete();
         $this->assertNothingDone($this->sweepOn(self::ENDS));
         $this->assertNotAnonymized($user);
         $this->assertCount(1, $this->mails);
+        $this->assertSame(1, $this->service()->waitingForANotice());
 
         // Once it expires, told again from the start
         $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2028-04-10 10:00:00')));
+        $this->assertSame(0, $this->service()->waitingForANotice());
         $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-05-10 10:00:00')));
     }
 
-    public function test_a_mail_that_bounced_costs_nothing_to_whoever_has_it_in_the_bell(): void
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function bells(): iterable
     {
-        $this->deactivated();
+        yield 'with the bell off' => [false];
+        yield 'with the bell on' => [true];
+    }
+
+    /** Nobody who was not told makes up for the one whose mail bounced */
+    public function test_only_whoever_was_told_counts_when_it_bounces(): void
+    {
+        $user = $this->deactivated();
+        $muted = UserModel::factory()->admin()->create();
+        $this->wants(mail: false, bell: false, who: $muted);
         $this->sweepOn(self::TOLD);
+        $this->bounce($this->admin);
+        // Appointed later, and the one it bounced for has another address now
+        UserModel::factory()->admin()->create();
+        $this->admin->update(['email' => 'new@example.org']);
+
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertNotAnonymized($user);
+    }
+
+    public function test_one_mail_that_did_not_bounce_is_enough(): void
+    {
+        $user = $this->deactivated();
+        UserModel::factory()->admin()->create();
+        $this->sweepOn(self::TOLD);
+        $this->assertCount(2, $this->notice($user)->mails ?? []);
         $this->bounce($this->admin);
 
         $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn(self::ENDS)));
+    }
+
+    public function test_a_notice_nobody_can_say_arrived_does_not_count(): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        // The runs stopped, and the mail log was emptied before anybody looked
+        EmailLogModel::query()->delete();
+
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertNotAnonymized($user);
+    }
+
+    public function test_once_some_days_pass_without_a_bounce_the_mail_log_is_not_needed(): void
+    {
+        $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        $this->assertNothingDone($this->sweepOn('2028-02-12 10:00:00'));
+        EmailLogModel::query()->delete();
+
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn(self::ENDS)));
+    }
+
+    /** The provider answers while the other mails are still leaving: nothing of the notice is pending then */
+    public function test_a_mail_is_in_the_log_for_good_as_soon_as_it_leaves(): void
+    {
+        $this->deactivated();
+        $level = DB::transactionLevel();
+        $levels = [];
+        Event::listen(NotificationSent::class, static function () use (&$levels): void {
+            $levels[] = DB::transactionLevel();
+        });
+
+        $this->sweepOn(self::TOLD);
+
+        $this->assertSame([$level], array_values(array_unique($levels)));
+    }
+
+    public function test_a_run_cut_short_while_sending_counts_for_nothing_and_is_done_again(): void
+    {
+        $user = $this->deactivated();
+        Carbon::setTestNow(self::TOLD);
+        $cut = DeactivatedAccountNoticeModel::query()->create();
+        DeactivatedAccountModel::query()->create(['user_id' => (string) $user->id, 'notice_id' => $cut->id, 'erases_at' => self::ENDS]);
+
+        // Another run may still be sending it
+        $this->assertNothingDone($this->sweepOn('2028-02-09 10:30:00'));
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2028-02-10 10:00:00')));
+        $this->assertNotSame($cut->id, $this->notice($user)->id);
+        $this->assertDatabaseCount('deactivated_account_notices', 1);
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-03-11 10:00:00')));
+    }
+
+    public function test_how_many_wait_for_a_notice_is_known(): void
+    {
+        $this->deactivated();
+        Carbon::setTestNow('2028-03-09 08:00:00');
+        $this->assertSame(0, $this->service()->waitingForANotice());
+        $this->refuseMailTo(null);
+        $this->sweepOn(self::ENDS);
+        $this->assertSame(1, $this->service()->waitingForANotice());
+
+        foreach ([FakeRetentionPolicy::failing(), FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountInactivity)] as $policy) {
+            $this->policy($policy);
+            $this->assertSame(0, $this->service()->waitingForANotice());
+        }
     }
 
     public function test_kept_its_period_starts_again_and_it_stays_deactivated(): void
@@ -609,10 +708,11 @@ final class DeactivatedAccountsTest extends TestCase
         return UserModel::query()->withTrashed()->findOrFail($user->id);
     }
 
-    private function wants(bool $mail, bool $bell): void
+    private function wants(bool $mail, bool $bell, ?UserModel $who = null): void
     {
-        $this->app->make(MailPreferenceServiceInterface::class)->update($this->admin, [CoreMailCategories::ACCOUNT_DELETIONS => $mail]);
-        $this->app->make(SiteNotificationPreferenceServiceInterface::class)->update($this->admin, [CoreMailCategories::ACCOUNT_DELETIONS => $bell]);
+        $who ??= $this->admin;
+        $this->app->make(MailPreferenceServiceInterface::class)->update($who, [CoreMailCategories::ACCOUNT_DELETIONS => $mail]);
+        $this->app->make(SiteNotificationPreferenceServiceInterface::class)->update($who, [CoreMailCategories::ACCOUNT_DELETIONS => $bell]);
     }
 
     private function bounce(UserModel $user): void
@@ -671,6 +771,14 @@ final class DeactivatedAccountsTest extends TestCase
     private function row(UserModel $user): DeactivatedAccountModel
     {
         return DeactivatedAccountModel::query()->findOrFail($user->id);
+    }
+
+    private function notice(UserModel $user): DeactivatedAccountNoticeModel
+    {
+        $notice = $this->row($user)->notice;
+        $this->assertInstanceOf(DeactivatedAccountNoticeModel::class, $notice);
+
+        return $notice;
     }
 
     private function keptUntil(UserModel $user): ?string
