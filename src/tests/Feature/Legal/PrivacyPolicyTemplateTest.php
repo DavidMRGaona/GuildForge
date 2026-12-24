@@ -531,8 +531,8 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $this->assertStringContainsString('<h3>Historial de roles y accesos de la administración</h3>', $content);
         $this->assertStringContainsString('<h3>Quién gestiona cada cosa</h3>', $content);
-        $this->assertStringContainsString('Historial de roles, accesos de la administración como otra cuenta y registro de la moderación del foro (denuncias resueltas, desde que se resuelven, y suspensiones, desde que terminan): {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan.', $content);
-        $this->assertStringContainsString('Una suspensión en vigor o un contenido que sigue oculto conservan lo necesario.', $content);
+        $this->assertStringContainsString('Historial de roles, accesos de la administración como otra cuenta y registro de la moderación del foro: {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan. Las denuncias del foro, desde que se resuelven, y las suspensiones, desde que terminan.', $content);
+        $this->assertStringContainsString('Al anonimizar la cuenta se quitan los motivos de lo que se decidió sobre ella y queda qué se hizo y cuándo, sin su nombre.', $content);
         $this->assertStringContainsString('mientras exista lo que se gestiona', $content);
         $this->assertStringNotContainsString('de momento sin plazo', strtolower($content));
         $this->assertStringNotContainsString('sin plazo de borrado', $content);
@@ -567,7 +567,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Los correos opcionales se envían por el interés legítimo de la asociación en informarle de lo que le puede interesar (art. 6.1.f), y puede desactivarlos cuando quiera.', $content);
         $this->assertStringContainsString('Sus preferencias se guardan para prestarle el servicio como usted lo elige (art. 6.1.b).', $content);
         $this->assertStringContainsString('Si alguien denuncia un mensaje, la moderación ve una copia de ese mensaje y de los cercanos.', $content);
-        $this->assertStringContainsString('las denuncias resueltas y las suspensiones: {{plazo_registros}}. Las denuncias cuentan desde que se resuelven y las suspensiones desde que terminan.', $content);
+        $this->assertStringContainsString('El registro de la moderación del foro, {{plazo_registros}}. Las denuncias del foro cuentan desde que se resuelven y las suspensiones desde que terminan. No se borran una denuncia abierta, una suspensión en vigor ni la última entrada que explica por qué algo sigue oculto.', $content);
         $this->assertStringContainsString('Pueden publicarse también en los canales de la asociación en otras plataformas.', $content);
         $this->assertStringContainsString('en las rondas con sus resultados y en la clasificación', $content);
         $this->assertStringContainsString('y WhatsApp recibe además ese teléfono', $content);

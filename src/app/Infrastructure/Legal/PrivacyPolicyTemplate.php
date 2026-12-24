@@ -140,7 +140,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos y finalidad:</strong> las denuncias de mensajes privados o del foro, con su motivo y una nota (en los mensajes privados, también una copia del mensaje y de los cercanos), las retiradas temporales de la mensajería o del foro y las decisiones de la moderación con su motivo, para mantener la convivencia y poder revisar esas decisiones.</li>
 <li><strong>Base legal:</strong> interés legítimo en la convivencia del sitio (art. 6.1.f RGPD), también para las denuncias de mensajes privados.</li>
 <li><strong>Obligatorio:</strong> no. Solo si denuncia o si hay que moderar lo que hace.</li>
-<li><strong>Conservación:</strong> las denuncias de mensajes privados y las retiradas de la mensajería se borran 180 días después de resolverse o terminar. En el foro, el registro de la moderación, las denuncias resueltas y las suspensiones: {{plazo_registros}}. Las denuncias cuentan desde que se resuelven y las suspensiones desde que terminan. Una suspensión en vigor o un contenido que sigue oculto conservan lo necesario. Al anonimizar la cuenta se quitan los motivos y queda qué se hizo y cuándo, sin nombre.</li>
+<li><strong>Conservación:</strong> las denuncias de mensajes privados y las retiradas de la mensajería se borran 180 días después de resolverse o terminar. El registro de la moderación del foro, {{plazo_registros}}. Las denuncias del foro cuentan desde que se resuelven y las suspensiones desde que terminan. No se borran una denuncia abierta, una suspensión en vigor ni la última entrada que explica por qué algo sigue oculto. Al anonimizar la cuenta se quitan los motivos de lo que se decidió sobre ella y queda qué se hizo y cuándo, sin su nombre.</li>
 </ul>
 
 <h3>Peticiones sobre sus datos</h3>
@@ -255,7 +255,7 @@ Datos registrales: {{registro}}</p>
 <li>Datos fiscales y contables: los que la ley obliga a conservar, como mínimo 6 años conforme al Código de Comercio.</li>
 <li>Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas: mientras exista la cuenta. Las propuestas de eventos y artículos rechazadas se borran a los 90 días por defecto.</li>
 <li>Denuncias de mensajes privados y retiradas de la mensajería: 180 días después de resolverse o terminar. Quién creó o cambió cada cosa que se gestiona: mientras exista, sin su nombre tras anonimizar la cuenta.</li>
-<li>Historial de roles, accesos de la administración como otra cuenta y registro de la moderación del foro (denuncias resueltas, desde que se resuelven, y suspensiones, desde que terminan): {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan.</li>
+<li>Historial de roles, accesos de la administración como otra cuenta y registro de la moderación del foro: {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan. Las denuncias del foro, desde que se resuelven, y las suspensiones, desde que terminan.</li>
 <li>Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.</li>
 <li>Imágenes y fotografías: hasta que la persona retire su consentimiento, se oponga o pida que se retire la fotografía.</li>
 <li>Avisos en la web: se borran a los 90 días si están leídos y a los 180 si no lo están. La suscripción a las notificaciones del navegador se borra si no se usa durante 90 días.</li>
