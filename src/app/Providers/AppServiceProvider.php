@@ -33,6 +33,7 @@ use App\Application\Footer\Services\FooterLayoutServiceInterface;
 use App\Application\Footer\Services\FooterRendererInterface;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalMailNoticeServiceInterface;
+use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
@@ -173,6 +174,7 @@ use App\Infrastructure\Legal\LegalMailNoticeRegistry;
 use App\Infrastructure\Legal\LegalMailNoticeService;
 use App\Infrastructure\Legal\Pieces\PrivacyPolicyPiecesReader;
 use App\Infrastructure\Legal\Pieces\PrivacyPolicyPiecesRegistry;
+use App\Infrastructure\Legal\Policy\PrivacyPolicyAssembler;
 use App\Infrastructure\Legal\PrivacyPolicyTemplateService;
 use App\Infrastructure\Legal\RetentionLabels;
 use App\Infrastructure\Mail\Failures\FailedMails;
@@ -397,6 +399,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(PrivacyPolicyTemplateInterface::class, PrivacyPolicyTemplateService::class);
         $this->app->singleton(PrivacyPolicyPiecesRegistryInterface::class, PrivacyPolicyPiecesRegistry::class);
         $this->app->scoped(PrivacyPolicyPiecesReaderInterface::class, PrivacyPolicyPiecesReader::class);
+        $this->app->scoped(PrivacyPolicyAssemblerInterface::class, PrivacyPolicyAssembler::class);
         $this->app->singleton(ContactServiceInterface::class, ContactService::class);
 
         // Mail system bindings

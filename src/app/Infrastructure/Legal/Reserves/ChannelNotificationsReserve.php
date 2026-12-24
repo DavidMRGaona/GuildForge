@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Support\Legal\Pieces;
+namespace App\Infrastructure\Legal\Reserves;
 
 use App\Application\Legal\Contracts\AbstractPrivacyPolicyPieces;
 use App\Application\Legal\DTOs\PolicyLineDTO;
@@ -10,9 +10,11 @@ use App\Application\Legal\DTOs\PolicyUseDTO;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 
 /**
- * A module whose text holds the gap of what is announced (core#1278).
+ * Reserve for the announcements on other platforms (core#1285): the text the privacy policy had for the module, used while the module offers no pieces of its own.
+ *
+ * Delete this class and its line in PolicyReserves when the module publishes its pieces.
  */
-final class ChannelNotificationsPieces extends AbstractPrivacyPolicyPieces
+final class ChannelNotificationsReserve extends AbstractPrivacyPolicyPieces
 {
     public function uses(): array
     {

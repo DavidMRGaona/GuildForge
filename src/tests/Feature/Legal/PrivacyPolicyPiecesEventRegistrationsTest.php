@@ -8,7 +8,7 @@ use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
-use Tests\Support\Legal\Pieces\EventRegistrationsPieces;
+use App\Infrastructure\Legal\Reserves\EventRegistrationsReserve;
 use Tests\Support\Legal\PrivacyPolicyPiecesContractTests;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\TestCase;
@@ -25,7 +25,7 @@ final class PrivacyPolicyPiecesEventRegistrationsTest extends TestCase
     {
         parent::setUp();
 
-        $this->app->make(PrivacyPolicyPiecesRegistryInterface::class)->register(EventRegistrationsPieces::class, 'event-registrations');
+        $this->app->make(PrivacyPolicyPiecesRegistryInterface::class)->register(EventRegistrationsReserve::class, 'event-registrations');
         $this->app->bind('event-registrations.registrations-source', static fn (): FakePersonalDataSource => new FakePersonalDataSource(
             'event-registrations.registrations',
             describe: static fn (): array => [new PersonalDataCategoryDTO('Inscripciones', 'Gestionar la plaza', PersonalDataLegalBasis::Contract)],

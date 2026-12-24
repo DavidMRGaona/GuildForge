@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Support\Legal\Pieces;
+namespace App\Infrastructure\Legal\Reserves;
 
 use App\Application\Legal\Contracts\AbstractPrivacyPolicyPieces;
 use App\Application\Legal\DTOs\PolicyLineDTO;
@@ -10,10 +10,11 @@ use App\Application\Legal\DTOs\PolicyListItemDTO;
 use App\Domain\Legal\Enums\PolicyListSlot;
 
 /**
- * A module that only fills gaps of the shared block of registrations and bookings (core#1278), and says what
- * happens to its future bookings when somebody leaves.
+ * Reserve for venue bookings (core#1285): the text the privacy policy had for the module, used while the module offers no pieces of its own.
+ *
+ * Delete this class and its line in PolicyReserves when the module publishes its pieces.
  */
-final class VenueBookingsPieces extends AbstractPrivacyPolicyPieces
+final class VenueBookingsReserve extends AbstractPrivacyPolicyPieces
 {
     public function leaving(): array
     {

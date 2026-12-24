@@ -17,23 +17,23 @@ use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Legal\Pieces\PrivacyPolicyPiecesReader;
+use App\Infrastructure\Legal\Reserves\ChannelNotificationsReserve;
+use App\Infrastructure\Legal\Reserves\ContactsReserve;
+use App\Infrastructure\Legal\Reserves\CookieConsentReserve;
+use App\Infrastructure\Legal\Reserves\EventRegistrationsReserve;
+use App\Infrastructure\Legal\Reserves\ForumReserve;
+use App\Infrastructure\Legal\Reserves\GameTablesReserve;
+use App\Infrastructure\Legal\Reserves\MembershipsReserve;
+use App\Infrastructure\Legal\Reserves\NewsletterReserve;
+use App\Infrastructure\Legal\Reserves\SurveysReserve;
+use App\Infrastructure\Legal\Reserves\TournamentsReserve;
+use App\Infrastructure\Legal\Reserves\VenueBookingsReserve;
 use Illuminate\Support\Facades\Log;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use stdClass;
-use Tests\Support\Legal\Pieces\ChannelNotificationsPieces;
-use Tests\Support\Legal\Pieces\ContactsPieces;
-use Tests\Support\Legal\Pieces\CookieConsentPieces;
-use Tests\Support\Legal\Pieces\EventRegistrationsPieces;
-use Tests\Support\Legal\Pieces\ForumPieces;
-use Tests\Support\Legal\Pieces\GameTablesPieces;
-use Tests\Support\Legal\Pieces\MembershipsPieces;
-use Tests\Support\Legal\Pieces\NewsletterPieces;
-use Tests\Support\Legal\Pieces\SurveysPieces;
-use Tests\Support\Legal\Pieces\TournamentsPieces;
-use Tests\Support\Legal\Pieces\VenueBookingsPieces;
 use Tests\TestCase;
 
 /**
@@ -46,17 +46,17 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
 {
     /** @var array<string, class-string> */
     private const array EXAMPLES = [
-        'channel-notifications' => ChannelNotificationsPieces::class,
-        'contacts' => ContactsPieces::class,
-        'cookie-consent' => CookieConsentPieces::class,
-        'event-registrations' => EventRegistrationsPieces::class,
-        'forum' => ForumPieces::class,
-        'game-tables' => GameTablesPieces::class,
-        'memberships' => MembershipsPieces::class,
-        'newsletter' => NewsletterPieces::class,
-        'surveys' => SurveysPieces::class,
-        'tournaments' => TournamentsPieces::class,
-        'venue-bookings' => VenueBookingsPieces::class,
+        'channel-notifications' => ChannelNotificationsReserve::class,
+        'contacts' => ContactsReserve::class,
+        'cookie-consent' => CookieConsentReserve::class,
+        'event-registrations' => EventRegistrationsReserve::class,
+        'forum' => ForumReserve::class,
+        'game-tables' => GameTablesReserve::class,
+        'memberships' => MembershipsReserve::class,
+        'newsletter' => NewsletterReserve::class,
+        'surveys' => SurveysReserve::class,
+        'tournaments' => TournamentsReserve::class,
+        'venue-bookings' => VenueBookingsReserve::class,
     ];
 
     private PrivacyPolicyPiecesRegistryInterface $registry;
@@ -85,9 +85,9 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     #[Test]
     public function the_modules_that_say_something_are_read_sorted_by_name_and_each_orders_its_own(): void
     {
-        $this->registry->register(GameTablesPieces::class, 'game-tables');
-        $this->registry->register(ContactsPieces::class, 'contacts');
-        $this->registry->register(ForumPieces::class, 'forum');
+        $this->registry->register(GameTablesReserve::class, 'game-tables');
+        $this->registry->register(ContactsReserve::class, 'contacts');
+        $this->registry->register(ForumReserve::class, 'forum');
 
         $set = $this->read();
 
@@ -146,7 +146,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     #[Test]
     public function two_classes_of_one_module_are_merged_and_sorted(): void
     {
-        $this->registry->registerMany([ContactsPieces::class, ContactsExtraPieces::class], 'contacts');
+        $this->registry->registerMany([ContactsReserve::class, ContactsExtraPieces::class], 'contacts');
 
         $pieces = $this->read()->forModule('contacts');
 
@@ -178,7 +178,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     public function a_module_with_anything_wrong_says_nothing_and_is_unreadable_and_the_class_to_blame_is_named(string $class, string $reason): void
     {
         Log::shouldReceive('warning')->withArgs(static fn (string $message, array $context): bool => ($context['module'] ?? null) === 'forum' && ($context['reason'] ?? null) === $reason && ($context['class'] ?? null) === $class && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'secret detail'))->once();
-        $this->registry->register(ContactsPieces::class, 'contacts');
+        $this->registry->register(ContactsReserve::class, 'contacts');
         $this->registry->register($class, 'forum'); // @phpstan-ignore argument.type
 
         $set = $this->read();
@@ -196,7 +196,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     #[Test]
     public function the_class_to_blame_is_the_one_that_tips_a_repeated_key_or_a_limit(): void
     {
-        $this->registry->registerMany([ForumPieces::class, ForumRepeatsPieces::class], 'forum');
+        $this->registry->registerMany([ForumReserve::class, ForumRepeatsPieces::class], 'forum');
 
         $set = $this->read();
 
@@ -206,7 +206,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     #[Test]
     public function a_module_marked_unreadable_by_its_provider_is_unreadable_even_with_valid_pieces(): void
     {
-        $this->registry->register(ForumPieces::class, 'forum');
+        $this->registry->register(ForumReserve::class, 'forum');
         $this->registry->markUnreadable('forum', 'contradiction');
 
         $set = $this->read();
@@ -219,7 +219,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     #[Test]
     public function a_running_module_that_offers_nothing_and_does_not_say_it_keeps_nothing_is_named(): void
     {
-        $this->registry->register(ContactsPieces::class, 'contacts');
+        $this->registry->register(ContactsReserve::class, 'contacts');
         $this->registry->markUndeclared('inventory');
         $this->registry->markUndeclared('transparency');
 
@@ -244,7 +244,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     #[Test]
     public function an_enabled_module_that_did_not_load_makes_the_set_incomplete_and_is_named(): void
     {
-        $this->registry->register(ContactsPieces::class, 'contacts');
+        $this->registry->register(ContactsReserve::class, 'contacts');
         $this->useModules(new ModulesNotRunningDTO(['newsletter'], ['forum']));
 
         $set = $this->read();
@@ -272,7 +272,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     public function when_the_installed_modules_cannot_be_read_the_set_is_not_complete(): void
     {
         Log::shouldReceive('warning')->withArgs(static fn (string $message, array $context): bool => ($context['reason'] ?? null) === 'modules' && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'secret detail'))->once();
-        $this->registry->register(ContactsPieces::class, 'contacts');
+        $this->registry->register(ContactsReserve::class, 'contacts');
         $inactive = Mockery::mock(InactiveModulesInterface::class);
         $inactive->shouldReceive('read')->andThrow(new RuntimeException('secret detail'));
         // The scoped instances go first: forgetting them afterwards would take the mock too
@@ -288,7 +288,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     #[Test]
     public function a_module_that_goes_away_leaves_nothing_behind(): void
     {
-        $this->registry->register(ForumPieces::class, 'forum');
+        $this->registry->register(ForumReserve::class, 'forum');
         $this->registry->markUnreadable('forum');
         $this->registry->markUndeclared('forum');
 
@@ -303,8 +303,8 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     #[Test]
     public function two_modules_registering_one_class_make_the_second_unreadable(): void
     {
-        $this->registry->register(ContactsPieces::class, 'contacts');
-        $this->registry->register(ContactsPieces::class, 'inventory');
+        $this->registry->register(ContactsReserve::class, 'contacts');
+        $this->registry->register(ContactsReserve::class, 'inventory');
 
         $this->assertSame(['inventory'], $this->read()->unreadable);
     }
@@ -312,7 +312,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     #[Test]
     public function it_reads_once_per_scope_and_language_and_never_throws(): void
     {
-        $this->registry->register(ContactsPieces::class, 'contacts');
+        $this->registry->register(ContactsReserve::class, 'contacts');
         $reader = $this->app->make(PrivacyPolicyPiecesReaderInterface::class);
         $original = $this->app->getLocale();
 
