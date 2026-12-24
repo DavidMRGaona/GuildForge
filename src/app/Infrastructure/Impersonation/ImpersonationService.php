@@ -12,6 +12,7 @@ use App\Domain\Impersonation\Enums\ImpersonationEndReason;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Impersonation\Enums\ImpersonationRefusal;
 use App\Domain\Impersonation\Exceptions\ImpersonationNotAllowedException;
+use App\Infrastructure\Impersonation\SafetyNet\ImpersonationSafetyNet;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Session\Session;
@@ -106,7 +107,8 @@ final readonly class ImpersonationService implements ImpersonationServiceInterfa
                 $this->logger->ended($logId, $reason);
             }
         } finally {
-            $this->session->forget(ImpersonationSessionState::SESSION_KEY);
+            // With the panel's notices nobody asked for: they were about what the impersonation did
+            $this->session->forget([ImpersonationSessionState::SESSION_KEY, ImpersonationSafetyNet::PANEL_NOTICES]);
             $this->session->migrate(true);
             $this->context->clear();
 

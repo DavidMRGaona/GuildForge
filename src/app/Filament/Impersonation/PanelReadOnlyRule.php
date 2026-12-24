@@ -7,6 +7,7 @@ namespace App\Filament\Impersonation;
 use Filament\Actions\Action;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
+use Filament\Notifications\Livewire\Notifications;
 use Livewire\Component;
 use ReflectionMethod;
 use ReflectionProperty;
@@ -19,6 +20,8 @@ use ReflectionProperty;
  *
  * - Livewire's own calls and Filament's browsing (pages, sorting, filters, search, columns,
  *   deferred parts, getters of form fields and columns) run.
+ * - The panel's notices are handed to the browser (core#1275): refusing it would send a notice
+ *   about the refusal, which the browser would ask for again, without end.
  * - Mounting an action runs when it opens a modal or a slide-over (forms, confirmations,
  *   «Ver detalles»); an action that would run on click is refused unless ReadOnlyActions marks it.
  * - Running a mounted action (submitting its modal) is refused unless ReadOnlyActions marks it.
@@ -53,6 +56,9 @@ final readonly class PanelReadOnlyRule
         'callTableColumnMethod' => 2,
     ];
 
+    /** The browser asking for the notices waiting; only in the panel's notices component */
+    private const string PULL_NOTICES = 'pullNotifications';
+
     private const array MOUNTING_METHODS = ['mountAction', 'mountTableAction', 'mountTableBulkAction'];
 
     private const array RUNNING_METHODS = ['callMountedAction', 'callMountedTableAction', 'callMountedTableBulkAction'];
@@ -63,6 +69,10 @@ final readonly class PanelReadOnlyRule
     public function allows(Component $component, string $method, array $params): bool
     {
         if (in_array($method, self::BROWSING_METHODS, true)) {
+            return true;
+        }
+
+        if ($component instanceof Notifications && $method === self::PULL_NOTICES) {
             return true;
         }
 

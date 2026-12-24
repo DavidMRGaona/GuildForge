@@ -23,10 +23,11 @@ final class NoDataCacheFlushTest extends TestCase
 
     /**
      * Artisan clear commands, any static or instance flush()/flushdb()/flushall()
-     * (Cache facade, cache stores, Redis), and PSR-16 clear() on a cache store.
+     * (Cache facade, cache stores, Redis), and PSR-16 clear() on a cache store. Filament's
+     * NotificationMailbox is left out: its flush() stores the panel's pending notices (core#1275).
      */
     private const string PATTERN = '/[\'"](?:cache:clear|optimize:clear)[\'"]'
-        .'|(?:::|->)flush(?:db|all)?\s*\('
+        .'|(?<!NotificationMailbox::class\))(?:::|->)flush(?:db|all)?\s*\('
         .'|Cache::(?:store|driver)\([^;]*?\)->clear\s*\('
         .'|cache\(\)->clear\s*\(/i';
 
@@ -94,6 +95,7 @@ final class NoDataCacheFlushTest extends TestCase
             'framework cache commands constant' => ['Artisan::call(FrameworkCacheCommands::CLEAR);'],
             'config clear' => ["Artisan::call('config:clear');"],
             'cache forget' => ["Cache::forget('key');"],
+            'panel notices handed over' => ['$this->app->make(NotificationMailbox::class)->flush();'],
             'collection clear unrelated to cache' => ['$this->items->clear();'],
             'flush word in a name' => ['$this->flushMessages = true;'],
         ];
