@@ -25,6 +25,7 @@ use App\Application\Content\Services\RichTextSanitizerInterface;
 use App\Application\Content\Services\TrixContentMigratorInterface;
 use App\Application\Content\Services\TrixHtmlConverterInterface;
 use App\Application\Cookies\Services\CookieDeclarationRegistryInterface;
+use App\Application\EventParticipants\Services\ErasedEventGuestsInterface;
 use App\Application\EventParticipants\Services\EventParticipantsInterface;
 use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
 use App\Application\Factories\ResponseDTOFactoryInterface;
@@ -521,12 +522,15 @@ class AppServiceProvider extends ServiceProvider
 
         // Who took part in an event: modules say it, the reader joins them (core#1004)
         $this->app->singleton(EventParticipantSourceRegistryInterface::class, EventParticipantSourceRegistry::class);
-        $this->app->scoped(EventParticipantsInterface::class, static fn ($app): EventParticipantsReader => new EventParticipantsReader(
+        $this->app->scoped(EventParticipantsReader::class, static fn ($app): EventParticipantsReader => new EventParticipantsReader(
             $app->make(EventParticipantSourceRegistryInterface::class),
             $app,
             new DailyWarnings(EventParticipantsReader::WARNING_PREFIX, static fn () => Cache::store()),
             $app->make(InactiveModulesInterface::class),
         ));
+        $this->app->alias(EventParticipantsReader::class, EventParticipantsInterface::class);
+        // Which guests a module erases count already through another registration (core#1281)
+        $this->app->alias(EventParticipantsReader::class, ErasedEventGuestsInterface::class);
 
         // Contracts one module at most may offer, each read through its own reader (core#1018)
         $this->app->singleton(SingleProviderRegistryInterface::class, SingleProviderRegistry::class);
@@ -913,11 +917,11 @@ class AppServiceProvider extends ServiceProvider
      */
     private function preserveFilamentV3Defaults(): void
     {
-        // Filters applied on change, not behind an "Apply" button; no hidden key sort
-        // (UUID keys would shuffle rows); every page size, including "all"
+        // Filters applied on change, not behind an "Apply" button; every page size, including "all".
+        // The key sort stays on, as Filament has it: rows that share a value would otherwise be
+        // skipped or repeated from one page to the next (core#1282)
         Table::configureUsing(fn (Table $table): Table => $table
             ->deferFilters(false)
-            ->defaultKeySort(false)
             ->paginationPageOptions([5, 10, 25, 50, 'all']));
 
         // Layout components span the full width of their parent grid

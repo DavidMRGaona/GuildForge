@@ -23,4 +23,10 @@ final class FailureReason
 
         return $reason === '' ? null : mb_substr($reason, 0, self::LENGTH);
     }
+
+    /** The whole text, for the log. By bytes: a service may answer in any encoding. */
+    public static function withoutAddresses(string $text): string
+    {
+        return (string) preg_replace('/[^\s<>]+@[^\s<>"\',;:()\[\]]+(?<!\.)/', '…', $text);
+    }
 }

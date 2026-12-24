@@ -6,8 +6,11 @@ namespace App\Infrastructure\SystemErrors;
 
 use App\Domain\SystemErrors\SystemErrorRules;
 use App\Domain\SystemErrors\ValueObjects\SystemErrorFingerprint;
+use App\Infrastructure\Database\DiscreetPostgresConnection;
+use App\Infrastructure\Mail\Failures\FailureNotingMailer;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Foundation\Application;
+use ReflectionClass;
 use Throwable;
 
 /**
@@ -18,6 +21,17 @@ use Throwable;
  */
 final readonly class SystemErrorLocator
 {
+    /**
+     * Own code that only wraps the library's (core#1291), by the method it calls: in the trace of every
+     * query and every mail, it would make a single error of all of them.
+     *
+     * @var array<class-string, string>
+     */
+    private const array WRAPPERS = [
+        DiscreetPostgresConnection::class => 'run',
+        FailureNotingMailer::class => 'send',
+    ];
+
     public function __construct(
         private Application $app,
         private Config $config,
@@ -53,7 +67,7 @@ final readonly class SystemErrorLocator
 
         foreach ($frames as $frame) {
             $file = $frame['file'] ?? null;
-            if (is_string($file) && $this->isOwnCode($file, $root)) {
+            if (is_string($file) && $this->isOwnCode($file, $root) && ! $this->isWrapper($file, $frame['function'] ?? null)) {
                 return [$file, (int) ($frame['line'] ?? 0)];
             }
         }
@@ -70,6 +84,14 @@ final readonly class SystemErrorLocator
         $relative = '/'.substr($file, strlen($root));
 
         return ! str_contains($relative, '/vendor/') && ! str_contains($relative, '/node_modules/');
+    }
+
+    private function isWrapper(string $file, ?string $function): bool
+    {
+        return array_any(
+            self::WRAPPERS,
+            static fn (string $wrapped, string $class): bool => $wrapped === $function && new ReflectionClass($class)->getFileName() === $file,
+        );
     }
 
     private function module(string $file, string $modules): string

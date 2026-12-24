@@ -79,8 +79,7 @@ final readonly class SecurityHeadersMiddleware
             $this->scriptSrc($panel),
             $this->styleSrc(),
             $this->imgSrc(),
-            // The site serves its own fonts (resources/css/fonts.css, core#557)
-            "font-src 'self' data:",
+            $this->fontSrc(),
             $this->connectSrc($panel),
             $this->frameSrc($panel),
             $this->workerSrc($panel),
@@ -142,6 +141,21 @@ final readonly class SecurityHeadersMiddleware
         }
 
         return "img-src {$sources}";
+    }
+
+    /**
+     * The site serves its own fonts (resources/css/fonts.css, core#557). In development they come
+     * from Vite's server, like the scripts and styles that ask for them (core#1279).
+     */
+    private function fontSrc(): string
+    {
+        $sources = "'self' data:";
+
+        if (app()->environment('local')) {
+            $sources .= ' http://localhost:5173';
+        }
+
+        return "font-src {$sources}";
     }
 
     /**

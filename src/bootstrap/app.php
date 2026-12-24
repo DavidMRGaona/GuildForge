@@ -18,6 +18,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KeepOutOfSearchEngines;
 use App\Http\Middleware\RecordAccountUse;
 use App\Http\Middleware\SecurityHeadersMiddleware;
+use App\Infrastructure\Database\DiscreetPostgresConnection;
 use App\Infrastructure\Time\StorageTimezoneResolver;
 use App\Providers\ModulesServiceProvider;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -127,6 +128,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
 // Before any provider registers (framework, package or app), so no date is created before the
 // storage zone is known. The marker lives in the database, so its provider comes first.
 $app->afterBootstrapping(LoadConfiguration::class, function (Application $app): void {
+    DiscreetPostgresConnection::register();
     $app->register(DatabaseServiceProvider::class);
 
     (new StorageTimezoneResolver)->apply($app);

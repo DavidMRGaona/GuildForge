@@ -4,7 +4,7 @@ Server errors are kept in the site's own database, grouped by fingerprint, and w
 
 ## What is kept
 
-Every exception the application reports (through the exception handler, or `report()` by hand) and every queued job that fails for good is grouped by a fingerprint: the exception's class plus the first file and line of the site's own code it went through (the core or a module; files under any `vendor/` directory are skipped). When it was thrown outside that code (a library), the file and line where it was thrown count too, relative to the root (`vendor/...`): otherwise every library error would share the frame of the innermost middleware or of the entry script. The module is the one whose directory holds the first own file, `core` otherwise. An anonymous exception class is kept as `Parent@anonymous`, without the path PHP adds to its name.
+Every exception the application reports (through the exception handler, or `report()` by hand) and every queued job that fails for good is grouped by a fingerprint: the exception's class plus the first file and line of the site's own code it went through (the core or a module; files under any `vendor/` directory are skipped, and so are the core's wrappers around Laravel's queries and mailer, which are in the trace of all of them). When it was thrown outside that code (a library), the file and line where it was thrown count too, relative to the root (`vendor/...`): otherwise every library error would share the frame of the innermost middleware or of the entry script. The module is the one whose directory holds the first own file, `core` otherwise. An anonymous exception class is kept as `Parent@anonymous`, without the path PHP adds to its name.
 
 The same exception object reported twice (caught, reported and thrown again) counts once.
 
@@ -21,7 +21,7 @@ Each fingerprint is one row of `system_errors`:
 | `status` | `open`, `resolved` or `ignored` |
 | `pending_notice`, `notified_at`, `summarized_occurrences` | Bookkeeping of the notices |
 
-Never stored: the message, the trace (its arguments or anything else), the request, the session or the account. The message may carry personal data, SQL with its values or tokens.
+Never stored: the message, the trace (its arguments or anything else), the request, the session or the account. The message may carry personal data or tokens, though not the values of a query nor the addresses of a mail that failed: those are taken out where the error is born, so the log and `failed_jobs` do not keep them either (core#1291).
 
 What the exception handler does not log is not an error here either: validation errors, `abort()` (every HTTP exception, 404 and 403 included), authentication and authorization failures, missing models, CSRF token mismatches.
 

@@ -18,8 +18,8 @@ use Tests\TestCase;
 
 /**
  * Defaults the admin panel was built on: tables filter as soon as a filter changes and
- * offer every page size including "all" without a key sort, layout components take the
- * full width, and images on the "images" disk (Cloudinary) are public.
+ * offer every page size including "all", always with the key as the last sort (core#1282),
+ * layout components take the full width, and images on the "images" disk (Cloudinary) are public.
  */
 final class PanelDefaultsTest extends TestCase
 {
@@ -34,7 +34,7 @@ final class PanelDefaultsTest extends TestCase
         $table = $page->getTable();
 
         $this->assertFalse($table->hasDeferredFilters());
-        $this->assertFalse($table->hasDefaultKeySort());
+        $this->assertTrue($table->hasDefaultKeySort());
         $this->assertSame([5, 10, 25, 50, 'all'], $table->getPaginationPageOptions());
     }
 
