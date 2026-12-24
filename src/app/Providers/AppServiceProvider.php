@@ -913,11 +913,11 @@ class AppServiceProvider extends ServiceProvider
      */
     private function preserveFilamentV3Defaults(): void
     {
-        // Filters applied on change, not behind an "Apply" button; no hidden key sort
-        // (UUID keys would shuffle rows); every page size, including "all"
+        // Filters applied on change, not behind an "Apply" button; every page size, including "all".
+        // The key sort stays on, as Filament has it: rows that share a value would otherwise be
+        // skipped or repeated from one page to the next (core#1282)
         Table::configureUsing(fn (Table $table): Table => $table
             ->deferFilters(false)
-            ->defaultKeySort(false)
             ->paginationPageOptions([5, 10, 25, 50, 'all']));
 
         // Layout components span the full width of their parent grid
