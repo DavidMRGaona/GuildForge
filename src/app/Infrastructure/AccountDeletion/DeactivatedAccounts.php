@@ -359,12 +359,12 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
     /** With nothing about to go: only when there is something to put right */
     private function tellOfErasures(AccountErasuresDTO $erasures): void
     {
-        if ($erasures->failed + $erasures->withModulesLeftOut === 0) {
+        if ($erasures->failed + $erasures->leavingData === 0) {
             return;
         }
 
-        if (! $this->notices->deactivatedAccountsErased($erasures) && $erasures->withModulesLeftOut > 0) {
-            $this->eraser->logModulesNobodyWasToldOf($erasures);
+        if (! $this->notices->deactivatedAccountsErased($erasures) && $erasures->leavingData > 0) {
+            $this->eraser->logWhatNobodyWasToldOf($erasures);
         }
     }
 

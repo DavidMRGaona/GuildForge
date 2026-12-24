@@ -12,6 +12,8 @@ use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Filament\Pages\ModulesPage;
+use App\Filament\Pages\PersonalDataPage;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use App\Notifications\AccountDeletion\DeletionsFailedNotification;
@@ -74,7 +76,7 @@ final class DueAccountDeletionsTest extends TestCase
         $this->assertDatabaseMissing('account_deletions', ['user_id' => $due->id]);
         $this->assertDatabaseHas('account_deletions', ['user_id' => $waiting->id]);
         $log->shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $message === 'Account deletion completed'
-            && $context === ['user_id' => (string) $due->id, 'reason' => 'self', 'inactive_modules' => [], 'undeclared_modules' => [], 'uninstalled_modules' => []])->once();
+            && $context === ['user_id' => (string) $due->id, 'reason' => 'self', 'inactive_modules' => [], 'undeclared_modules' => [], 'uninstalled_modules' => [], 'to_review' => []])->once();
         Notification::assertNotSentTo($this->admin, DeletionsFailedNotification::class);
     }
 
@@ -236,7 +238,102 @@ final class DueAccountDeletionsTest extends TestCase
         $this->assertSame(1, $this->due()->complete()->completed);
 
         $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, 'nobody was told')
-            && $context === ['accounts' => 1, 'inactive_modules' => ['surveys'], 'undeclared_modules' => [], 'uninstalled_modules' => []])->once();
+            && $context === ['accounts' => 1, 'inactive_modules' => ['surveys'], 'undeclared_modules' => [], 'uninstalled_modules' => [], 'to_review' => []])->once();
+    }
+
+    /** Both who asked for it and who left for lack of use end here (core#1272) */
+    public function test_what_somebody_has_to_review_is_told_in_one_notice_with_numbers_only(): void
+    {
+        app()->setLocale('es');
+        $log = Log::spy();
+        $ana = UserModel::factory()->create(['name' => 'Ana Prueba', 'email' => 'ana@example.org']);
+        $this->leave($ana);
+        $this->leave(UserModel::factory()->create());
+        $this->leave(UserModel::factory()->create());
+        $review = static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(Carbon::now()->addMonth(), 'Hay dos fichas con el email de Ana Prueba');
+        $this->offerPersonalData(
+            $this->app->make(AccountPersonalDataSource::class),
+            new FakePersonalDataSource('contacts.people', erase: $review, label: 'Personas de contacto'),
+            new FakePersonalDataSource('memberships.members', erase: static fn (PersonalDataSubject $subject): PersonalDataErasureDTO => $subject->userId() === (string) $ana->id
+                ? $review()
+                // Kept, but nobody has to look into it
+                : PersonalDataErasureDTO::retainedByLaw(Carbon::now()->addYear(), 'Por ley'), label: 'Fichas de socio'),
+        );
+        $this->withInactiveModules([]);
+        Carbon::setTestNow('2027-01-06');
+
+        $sweep = $this->due()->complete();
+
+        $this->assertSame(3, $sweep->completed);
+        Notification::assertSentToTimes($this->admin, ModulesLeftOutNotification::class, 1);
+        $notice = Notification::sent($this->admin, ModulesLeftOutNotification::class)->sole();
+        $this->assertSame(3, $notice->accounts);
+        $told = implode(' ', array_map(strval(...), $notice->toMail($this->admin)->introLines));
+        $this->assertStringContainsString('Personas de contacto (3 cuentas), Fichas de socio (1 cuenta)', $told);
+        $this->assertStringContainsString('Personas de contacto (3 cuentas), Fichas de socio (1 cuenta)', $notice->toSiteNotification($this->admin)->body);
+        // Neither whose they were, nor what each module says of it, nor modules there are none of
+        foreach (['Ana', 'dos fichas', 'Por ley', (string) $ana->id, 'no funcionan'] as $never) {
+            $this->assertStringNotContainsString($never, $told);
+        }
+        $this->assertSame(PersonalDataPage::getUrl(), $notice->toMail($this->admin)->actionUrl);
+        $log->shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $message === 'Account deletion completed'
+            && $context['user_id'] === (string) $ana->id && $context['to_review'] === ['contacts.people', 'memberships.members'])->once();
+    }
+
+    /** One that leaves data in both ways is one account, and turning modules on comes first */
+    public function test_an_account_with_modules_left_out_and_something_to_review_counts_once(): void
+    {
+        $this->leave(UserModel::factory()->create());
+        $this->offerToReview();
+        $this->withInactiveModules(['surveys']);
+        Carbon::setTestNow('2027-01-06');
+
+        $this->due()->complete();
+
+        Notification::assertSentToTimes($this->admin, ModulesLeftOutNotification::class, 1);
+        $notice = Notification::sent($this->admin, ModulesLeftOutNotification::class)->sole();
+        $this->assertSame([1, ['surveys']], [$notice->accounts, $notice->inactiveModules]);
+        $this->assertCount(1, $notice->toReview);
+        $this->assertSame(ModulesPage::getUrl(), $notice->toMail($this->admin)->actionUrl);
+    }
+
+    public function test_what_is_to_review_leaves_a_record_when_nobody_was_told(): void
+    {
+        $this->leave(UserModel::factory()->create());
+        $this->leave(UserModel::factory()->create());
+        $this->offerToReview();
+        $this->withInactiveModules([]);
+        Carbon::setTestNow('2027-01-06');
+        $log = Log::spy();
+        Notification::shouldReceive('send')->andThrow(new RuntimeException('queue down'));
+
+        $this->assertSame(2, $this->due()->complete()->completed);
+
+        $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, 'nobody was told')
+            && $context === ['accounts' => 2, 'inactive_modules' => [], 'undeclared_modules' => [], 'uninstalled_modules' => [], 'to_review' => ['contacts.people' => 2]])->once();
+    }
+
+    public function test_with_nothing_left_nobody_is_told(): void
+    {
+        $this->leave(UserModel::factory()->create());
+        $this->offerPersonalData(
+            $this->app->make(AccountPersonalDataSource::class),
+            new FakePersonalDataSource('memberships.members', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(Carbon::now()->addYear(), 'Por ley')),
+        );
+        $this->withInactiveModules([]);
+        Carbon::setTestNow('2027-01-06');
+
+        $this->assertSame(1, $this->due()->complete()->completed);
+
+        Notification::assertNotSentTo($this->admin, ModulesLeftOutNotification::class);
+    }
+
+    private function offerToReview(): void
+    {
+        $this->offerPersonalData(
+            $this->app->make(AccountPersonalDataSource::class),
+            new FakePersonalDataSource('contacts.people', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(Carbon::now()->addMonth(), 'No se sabe de quién es'), label: 'Personas de contacto'),
+        );
     }
 
     private function leave(UserModel $user): AccountDeletionDTO

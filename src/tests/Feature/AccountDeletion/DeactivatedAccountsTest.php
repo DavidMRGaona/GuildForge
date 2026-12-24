@@ -24,6 +24,7 @@ use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationPreferenceRepositoryInterface;
+use App\Filament\Pages\PersonalDataPage;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
@@ -850,6 +851,51 @@ final class DeactivatedAccountsTest extends TestCase
         $this->sweepOn(self::ENDS);
         $after = implode(' ', array_map(strval(...), $this->mails[1]->toMail($this->admin)->introLines));
         $this->assertStringContainsString('newsletter', strtolower($after));
+    }
+
+    public function test_what_somebody_has_to_review_is_told_with_numbers_only(): void
+    {
+        app()->setLocale('es');
+        $this->deactivated();
+        $this->deactivated();
+        $this->withInactiveModules([]);
+        $this->offerPersonalData(
+            $this->app->make(AccountPersonalDataSource::class),
+            new FakePersonalDataSource('contacts.people', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(Carbon::now()->addMonth(), 'Hay dos fichas de Ana Prueba'), label: 'Personas de contacto'),
+        );
+        $this->sweepOn(self::TOLD);
+
+        $this->assertSame([0, 2], $this->toldAndErased($this->sweepOn(self::ENDS)));
+
+        $this->assertCount(2, $this->mails);
+        $mail = $this->mails[1]->toMail($this->admin);
+        $after = implode(' ', array_map(strval(...), $mail->introLines));
+        $this->assertStringContainsString('Se han borrado los datos de 2 cuentas desactivadas, salvo en algunos módulos.', $after);
+        $this->assertStringContainsString('Personas de contacto (2 cuentas)', $after);
+        $this->assertStringNotContainsString('Ana', $after);
+        $this->assertSame(PersonalDataPage::getUrl(), $mail->actionUrl);
+        $this->assertStringContainsString('Personas de contacto (2 cuentas)', (string) SiteNotificationModel::query()->orderByDesc('sort_key')->firstOrFail()->body);
+    }
+
+    /** Together with the accounts about to go, when both come on the same day */
+    public function test_what_is_to_review_goes_in_the_same_notice_as_the_ones_about_to_go(): void
+    {
+        app()->setLocale('es');
+        $this->deactivated();
+        $this->deactivated(on: '2026-04-05 09:00:00');
+        $this->withInactiveModules([]);
+        $this->offerPersonalData(
+            $this->app->make(AccountPersonalDataSource::class),
+            new FakePersonalDataSource('contacts.people', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(Carbon::now()->addMonth(), 'No se sabe'), label: 'Personas de contacto'),
+        );
+        $this->sweepOn(self::TOLD);
+
+        $this->assertSame([1, 1], $this->toldAndErased($this->sweepOn(self::ENDS)));
+
+        $this->assertCount(2, $this->mails);
+        $told = implode(' ', array_map(strval(...), $this->mails[1]->toMail($this->admin)->introLines));
+        $this->assertStringContainsString('Hay una cuenta desactivada hace mucho tiempo', $told);
+        $this->assertStringContainsString('Personas de contacto (1 cuenta)', $told);
     }
 
     public function test_two_runs_at_once_tell_and_anonymize_once(): void

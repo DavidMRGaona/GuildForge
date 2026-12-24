@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Notifications\AccountDeletion;
 
+use App\Application\AccountDeletion\DTOs\DataToReviewDTO;
 use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Filament\Pages\PersonalDataPage;
 use App\Filament\Resources\UserResource;
 use Closure;
 use DateTimeImmutable;
@@ -26,8 +28,9 @@ final class DeactivatedAccountsNotification extends AccountsRunNotification
      * @param  ModulesLeftOutDTO  $wouldStay  modules that would not follow then, as the panel names them
      * @param  int  $failed  could not be anonymized
      * @param  list<string>  $sources  personal data sources (or modules) that stopped them; empty when it was something else
-     * @param  int  $leavingData  anonymized, but with data left in some module
-     * @param  ModulesLeftOutDTO  $stayed  those modules, as the panel names them
+     * @param  int  $leavingData  anonymized, but with data left in some module, or to be reviewed
+     * @param  ModulesLeftOutDTO  $stayed  the modules that did not follow, as the panel names them
+     * @param  list<DataToReviewDTO>  $toReview  what somebody has to look into
      */
     public function __construct(
         public readonly int $upcoming,
@@ -37,6 +40,7 @@ final class DeactivatedAccountsNotification extends AccountsRunNotification
         public readonly array $sources,
         public readonly int $leavingData,
         public readonly ModulesLeftOutDTO $stayed,
+        public readonly array $toReview = [],
     ) {}
 
     /**
@@ -79,6 +83,7 @@ final class DeactivatedAccountsNotification extends AccountsRunNotification
     {
         $date = $this->firstErasesAt === null ? '' : app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($this->firstErasesAt), 'd/m/Y');
         $failed = $this->sources === [] ? 'failed' : 'failed_sources';
+        $review = $this->aboutDataToReview($this->toReview);
 
         return [
             ...($this->upcoming === 0 ? [] : [
@@ -89,19 +94,34 @@ final class DeactivatedAccountsNotification extends AccountsRunNotification
             ...($this->leavingData === 0 ? [] : [
                 $this->pair('leaving_data', $this->leavingData),
                 ...$this->aboutModules(self::MODULES_LEFT_OUT, $this->stayed),
+                ...($review === null ? [] : [$review]),
             ]),
         ];
     }
 
     protected function action(): string
     {
-        return $this->upcoming > 0 ? 'account_deletion.notices.deactivated_accounts.action' : parent::action();
+        return match (true) {
+            $this->upcoming > 0 => 'account_deletion.notices.deactivated_accounts.action',
+            $this->isOnlyToReview() => 'account_deletion.notices.data_action',
+            default => parent::action(),
+        };
     }
 
     /** What has a day comes first: which accounts they are */
     protected function path(): string
     {
-        return $this->upcoming > 0 ? UserResource::aboutToBeAnonymizedUrl() : parent::path();
+        return match (true) {
+            $this->upcoming > 0 => UserResource::aboutToBeAnonymizedUrl(),
+            $this->isOnlyToReview() => PersonalDataPage::getUrl(isAbsolute: false),
+            default => parent::path(),
+        };
+    }
+
+    /** Nothing to put right on the modules page */
+    private function isOnlyToReview(): bool
+    {
+        return $this->failed === 0 && $this->toReview !== [] && $this->stayed->isEmpty();
     }
 
     protected function isAboutModules(): bool
