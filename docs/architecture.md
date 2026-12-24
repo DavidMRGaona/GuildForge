@@ -1213,7 +1213,8 @@ Content-Security-Policy:
     img-src 'self' https://res.cloudinary.com https://*.tile.openstreetmap.org data: blob:
     font-src 'self' data:                -> the site serves its own fonts (resources/css/fonts.css, core#557)
                                             and the panel Filament's (/fonts/filament)
-    connect-src 'self'
+    connect-src 'self'                   -> the panel also https://res.cloudinary.com, where
+                                            Filament's file upload fetches the stored image
     frame-src 'self' + module origins    -> the panel also https://www.openstreetmap.org, the
                                             location preview of its «Nosotros» settings
     worker-src 'self'                    -> the service worker (core#802); the panel adds blob:,
