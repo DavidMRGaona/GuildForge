@@ -10,10 +10,15 @@ use App\Application\AccountDeletion\DTOs\InactiveAccountsSweepDTO;
 use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
-use App\Application\Mail\Services\MailPreferenceServiceInterface;
+use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
+use App\Application\SiteNotifications\Services\SiteNotificationPreferenceServiceInterface;
+use App\Domain\Mail\Enums\MailDelivery;
+use App\Domain\Mail\ValueObjects\MailPause;
 use App\Infrastructure\Authorization\Services\PermissionHolderFinder;
+use App\Infrastructure\Mail\Preferences\CoreMailCategories;
+use App\Infrastructure\Mail\Preferences\EffectiveMailDelivery;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\ModuleLabels;
 use App\Notifications\AccountDeletion\AccountDeletionsNotification;
@@ -47,7 +52,9 @@ final readonly class AccountDeletionNotices
         private TimezoneServiceInterface $timezone,
         private Cache $cache,
         private MailCategoryRegistryInterface $categories,
-        private MailPreferenceServiceInterface $preferences,
+        private EffectiveMailDelivery $deliveries,
+        private MailPauseServiceInterface $pauses,
+        private SiteNotificationPreferenceServiceInterface $bell,
         private OutgoingMail $mail,
     ) {}
 
@@ -111,43 +118,108 @@ final readonly class AccountDeletionNotices
      * to be anonymized. Sent at once: they only are once this left with the whole notice, so whether it did has
      * to be known here. Null when it reached nobody.
      *
-     * Whoever wants these notices by mail is told by mail: the bell does not make up for one that never
-     * leaves, and counts only for whoever chose not to get it. The mails go first, since a notice nobody got
-     * would otherwise be in the bell again every day.
+     * Each person is told the way they chose (NoticeWay). The bell does not make up for a mail that does not
+     * leave, paused ones included: it counts only for whoever chose it. Everybody else gets it in the bell
+     * besides once somebody was told, or a notice nobody got would be there again every day.
      *
      * @param  ModulesLeftOutDTO  $wouldStay  modules that would not follow in the ones about to go
      */
     public function deactivatedAccounts(DeactivatedAccountsSweepDTO $sweep, AccountErasuresDTO $erasures, ModulesLeftOutDTO $wouldStay): ?GivenNotice
     {
         $notice = $this->aboutDeactivatedAccounts($sweep, $erasures, $wouldStay);
-        $category = $this->categories->forNotification($notice);
-        $holders = $this->holders->usersWhoCan(AccountDeletionsNotification::PERMISSION);
         $since = Carbon::now()->startOfSecond();
         $left = false;
         $mails = [];
-        $onlyBell = [];
+        $inBell = false;
+        $besides = [];
 
-        foreach ($holders as $holder) {
-            if ($category instanceof MailCategoryDTO && ! $this->preferences->receives($holder, $category)) {
-                $onlyBell[(string) $holder->id] = true;
-            } elseif ($this->mail->leaves() && $this->delivers($holder, $notice, 'mail')) {
+        foreach ($this->holders->usersWhoCan(AccountDeletionsNotification::PERMISSION) as $holder) {
+            $way = $this->wayOf($holder);
+
+            if ($way === NoticeWay::Bell) {
+                $inBell = $this->delivers($holder, $notice, HasSiteNotification::CHANNEL) || $inBell;
+
+                continue;
+            }
+
+            $besides[] = $holder;
+
+            if ($way === NoticeWay::Mail && $this->mail->leaves() && $this->delivers($holder, $notice, 'mail')) {
                 $left = true;
                 $mails[] = $this->mail->lastTo($holder->email, $since);
             }
         }
 
-        if (! $left && $onlyBell === []) {
+        if (! $left && ! $inBell) {
             return null;
         }
 
-        $arrived = false;
-
-        foreach ($holders as $holder) {
-            $inBell = $this->delivers($holder, $notice, HasSiteNotification::CHANNEL);
-            $arrived = $arrived || ($inBell && isset($onlyBell[(string) $holder->id]));
+        foreach ($besides as $holder) {
+            $this->delivers($holder, $notice, HasSiteNotification::CHANNEL);
         }
 
-        return $left || $arrived ? new GivenNotice(array_values(array_filter($mails)), $arrived) : null;
+        return new GivenNotice(array_values(array_filter($mails)), $inBell);
+    }
+
+    /**
+     * Whether nobody can be told now of deactivated accounts because of a pause of the mails: somebody would
+     * be told without it.
+     */
+    public function onlyAPauseStopsThem(): bool
+    {
+        $paused = false;
+
+        foreach ($this->holders->usersWhoCan(AccountDeletionsNotification::PERMISSION) as $holder) {
+            $way = $this->wayOf($holder);
+
+            if ($way === NoticeWay::Mail || ($way === NoticeWay::Bell && $this->wantsTheBell($holder))) {
+                return false;
+            }
+
+            $paused = $paused || $way === NoticeWay::Paused;
+        }
+
+        return $paused;
+    }
+
+    /**
+     * Not asked to MailPreferenceServiceInterface::receives(), which gives one answer for everything that holds
+     * a mail back and lets it through when that cannot be read.
+     */
+    private function wayOf(UserModel $holder): NoticeWay
+    {
+        try {
+            $category = $this->category();
+
+            if (! $category instanceof MailCategoryDTO) {
+                return NoticeWay::Unknown;
+            }
+
+            if ($this->deliveries->forUser($holder, $category) === MailDelivery::None) {
+                return NoticeWay::Bell;
+            }
+
+            return $this->pauses->current($holder) instanceof MailPause ? NoticeWay::Paused : NoticeWay::Mail;
+        } catch (Throwable $exception) {
+            Log::warning('How somebody wants the notices about account deletions could not be read; they do not count as told.', [
+                'user_id' => (string) $holder->id,
+                'exception' => $exception::class,
+            ]);
+
+            return NoticeWay::Unknown;
+        }
+    }
+
+    private function wantsTheBell(UserModel $holder): bool
+    {
+        $category = $this->category();
+
+        return $category instanceof MailCategoryDTO && $this->bell->receives($holder, $category);
+    }
+
+    private function category(): ?MailCategoryDTO
+    {
+        return $this->categories->find(CoreMailCategories::ACCOUNT_DELETIONS);
     }
 
     /**

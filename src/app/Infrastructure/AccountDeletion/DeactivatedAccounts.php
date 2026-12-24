@@ -6,6 +6,7 @@ namespace App\Infrastructure\AccountDeletion;
 
 use App\Application\AccountDeletion\DTOs\AccountErasuresDTO;
 use App\Application\AccountDeletion\DTOs\DeactivatedAccountsSweepDTO;
+use App\Application\AccountDeletion\DTOs\DeactivatedAccountsWaitingDTO;
 use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Domain\AccountDeletion\AccountDeletionRules;
@@ -125,11 +126,13 @@ final readonly class DeactivatedAccounts implements DeactivatedAccountsInterface
         return $this->periodsToShow()?->earliestEnd($now, null, $now);
     }
 
-    public function waitingForANotice(): int
+    public function waitingForANotice(): DeactivatedAccountsWaitingDTO
     {
         $periods = $this->periodsToShow();
 
-        return $periods instanceof InactivityPeriods ? $this->rule->waitingForANotice($periods)->count() : 0;
+        $accounts = $periods instanceof InactivityPeriods ? $this->rule->waitingForANotice($periods)->count() : 0;
+
+        return new DeactivatedAccountsWaitingDTO($accounts, $accounts > 0 && $this->notices->onlyAPauseStopsThem());
     }
 
     private function periodsToShow(): ?InactivityPeriods

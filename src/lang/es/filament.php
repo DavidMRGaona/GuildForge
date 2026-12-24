@@ -1760,7 +1760,9 @@ return [
         ],
         'deactivated_waiting' => [
             'heading' => 'Hay cuentas desactivadas de las que la administración no ha recibido el aviso',
-            'description' => '{1} Es :count cuenta. Sus datos se guardan hasta que el aviso llegue y pase toda su antelación. Si el correo no sale, se vuelve a intentar al día siguiente, y a los :days días si rebota. Si esto no desaparece, revisa que el sitio envía correos, que la dirección de quien administra funciona y que alguien tiene activados los avisos de "Bajas de cuentas".|[2,*] Son :count cuentas. Sus datos se guardan hasta que el aviso llegue y pase toda su antelación. Si el correo no sale, se vuelve a intentar al día siguiente, y a los :days días si rebota. Si esto no desaparece, revisa que el sitio envía correos, que la dirección de quien administra funciona y que alguien tiene activados los avisos de "Bajas de cuentas".',
+            'accounts' => '{1} Es :count cuenta. Sus datos se guardan hasta que el aviso llegue y pase toda su antelación.|[2,*] Son :count cuentas. Sus datos se guardan hasta que el aviso llegue y pase toda su antelación.',
+            'paused' => 'No sale porque la administración tiene los correos en pausa. Para que el plazo siga, quita la pausa con "Reanudar ahora", en la pestaña "Avisos" de los ajustes de la cuenta que la tiene. Si prefieres mantenerla, apaga ahí el correo de "Bajas de cuentas" y deja encendida la campana. El aviso saldrá en la siguiente revisión diaria.',
+            'not_arriving' => 'Si el correo no sale, se vuelve a intentar al día siguiente, y a los :days días si rebota. Si esto no desaparece, revisa que el sitio envía correos, que la dirección de quien administra funciona y que alguien tiene activados los avisos de "Bajas de cuentas".',
         ],
         'export_failures' => [
             'heading' => 'Hay copias de "Descargar mis datos" que no se han podido preparar',

@@ -1760,7 +1760,9 @@ return [
         ],
         'deactivated_waiting' => [
             'heading' => 'The administration has not received the notice about some deactivated accounts',
-            'description' => '{1} It is :count account. Its data is kept until the notice arrives and its whole term goes by. If the mail does not leave, it is tried again the next day, and after :days days if it bounces. If this does not go away, check that the site sends mail, that the address of whoever runs it works and that somebody has the "Accounts being deleted" notices on.|[2,*] They are :count accounts. Their data is kept until the notice arrives and its whole term goes by. If the mail does not leave, it is tried again the next day, and after :days days if it bounces. If this does not go away, check that the site sends mail, that the address of whoever runs it works and that somebody has the "Accounts being deleted" notices on.',
+            'accounts' => '{1} It is :count account. Its data is kept until the notice arrives and its whole term goes by.|[2,*] They are :count accounts. Their data is kept until the notice arrives and its whole term goes by.',
+            'paused' => 'It does not leave because the administration has its mails paused. For the period to go on, end the pause with "Resume now", among the notices in the settings of the account that has it. If you would rather keep it, turn off the "Accounts being deleted" mail there and leave the bell on. The notice will go out in the next daily run.',
+            'not_arriving' => 'If the mail does not leave, it is tried again the next day, and after :days days if it bounces. If this does not go away, check that the site sends mail, that the address of whoever runs it works and that somebody has the "Accounts being deleted" notices on.',
         ],
         'export_failures' => [
             'heading' => 'Some copies of "Download my data" could not be prepared',

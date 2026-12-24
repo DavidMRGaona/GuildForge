@@ -148,20 +148,15 @@ final readonly class DeactivatedAccountRule
     }
 
     /**
-     * The accounts kept because no notice about them reached anybody: the ones with their period over and, once
-     * a notice failed, every one that should have been told of by now, while there is time to put it right.
+     * The accounts kept because no notice about them reached anybody: every one that some run should have told
+     * of by now, a day after it was time to, while there is still time to put it right.
      *
      * @return Builder<UserModel>
      */
     public function waitingForANotice(InactivityPeriods $periods): Builder
     {
-        $now = Carbon::now()->toImmutable();
-        $oneFailed = DeactivatedAccountModel::query()
-            ->whereHas('notice', static fn (Builder $notice): Builder => $notice->whereNotNull('undelivered_at'))
-            ->exists();
-
         return $this->whoseTimeRunsSince(
-            $oneFailed ? $periods->warnsWhoeverStoppedBy($now) : $periods->isOverForWhoeverStoppedBy($now),
+            $periods->warnsWhoeverStoppedBy(Carbon::now()->subDay()->toImmutable()),
             static fn (Builder $rows): Builder => $rows->whereHas('notice', static fn (Builder $notice): Builder => $notice->whereNotNull('sent_at')->whereNull('undelivered_at')),
         );
     }

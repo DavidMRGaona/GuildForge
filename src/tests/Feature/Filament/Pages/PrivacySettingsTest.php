@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament\Pages;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\Mail\Enums\MailPauseDuration;
 use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\ValueObjects\RetentionSetting;
@@ -117,6 +119,15 @@ final class PrivacySettingsTest extends TestCase
         UserModel::query()->withTrashed()->whereKey($person->id)->toBase()->update(['deleted_at' => now()->subYears(3)]);
 
         $this->page()->assertSee($heading)->assertSee('Es 1 cuenta')->assertSee('a los 7 días si rebota')->assertDontSee('Bruno');
+
+        // With the mails paused, that is why, and what to do about it
+        app(MailPauseServiceInterface::class)->pause($this->admin, MailPauseDuration::Indefinite);
+        $this->page()
+            ->assertSee($heading)
+            ->assertSee('la administración tiene los correos en pausa')
+            ->assertSee('quita la pausa')
+            ->assertDontSee('a los 7 días si rebota')
+            ->assertDontSee($this->admin->name);
     }
 
     public function test_a_copy_that_failed_with_no_source_to_blame_points_to_the_server(): void

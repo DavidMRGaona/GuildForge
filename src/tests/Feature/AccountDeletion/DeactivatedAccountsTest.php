@@ -7,6 +7,7 @@ namespace Tests\Feature\AccountDeletion;
 use App\Application\AccountDeletion\DTOs\DeactivatedAccountsSweepDTO;
 use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
@@ -15,6 +16,9 @@ use App\Application\SiteNotifications\Services\SiteNotificationPreferenceService
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\Mail\Enums\EmailStatus;
+use App\Domain\Mail\Enums\MailPauseDuration;
+use App\Domain\Mail\Repositories\MailPauseRepositoryInterface;
+use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
@@ -442,19 +446,19 @@ final class DeactivatedAccountsTest extends TestCase
     {
         $this->deactivated();
         $this->sweepOn(self::TOLD);
-        $this->assertSame(0, $this->service()->waitingForANotice());
+        $this->assertSame(0, $this->service()->waitingForANotice()->accounts);
         $this->bounce($this->admin);
         $this->sweepOn('2028-02-10 10:00:00');
 
         // Long before its period is over, while there is time to put it right
-        $this->assertSame(1, $this->service()->waitingForANotice());
+        $this->assertSame(1, $this->service()->waitingForANotice()->accounts);
         // And whatever comes due meanwhile, which is not told of either
         $this->deactivated(on: '2026-03-11 09:00:00');
         $this->sweepOn('2028-02-11 10:00:00');
-        $this->assertSame(2, $this->service()->waitingForANotice());
+        $this->assertSame(2, $this->service()->waitingForANotice()->accounts);
 
         $this->assertSame([2, 0], $this->toldAndErased($this->sweepOn('2028-02-16 10:00:00')));
-        $this->assertSame(0, $this->service()->waitingForANotice());
+        $this->assertSame(0, $this->service()->waitingForANotice()->accounts);
     }
 
     /**
@@ -552,16 +556,131 @@ final class DeactivatedAccountsTest extends TestCase
     public function test_how_many_wait_for_a_notice_is_known(): void
     {
         $this->deactivated();
-        Carbon::setTestNow('2028-03-09 08:00:00');
-        $this->assertSame(0, $this->service()->waitingForANotice());
+        // The next run has not come yet
+        Carbon::setTestNow('2028-02-09 20:00:00');
+        $this->assertSame(0, $this->service()->waitingForANotice()->accounts);
         $this->refuseMailTo(null);
         $this->sweepOn(self::ENDS);
-        $this->assertSame(1, $this->service()->waitingForANotice());
+        $this->assertSame(1, $this->service()->waitingForANotice()->accounts);
 
         foreach ([FakeRetentionPolicy::failing(), FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountInactivity)] as $policy) {
             $this->policy($policy);
-            $this->assertSame(0, $this->service()->waitingForANotice());
+            $this->assertSame(0, $this->service()->waitingForANotice()->accounts);
         }
+    }
+
+    /** While it lasts, the period waits: the bell does not make up for a mail that never leaves */
+    #[DataProvider('pauses')]
+    public function test_with_the_mails_paused_the_period_waits_until_the_notice_leaves(MailPauseDuration $duration, string $during, string $after): void
+    {
+        $user = $this->deactivated();
+        Carbon::setTestNow('2028-02-09 09:00:00');
+        $this->pause($this->admin, $duration);
+
+        foreach ([self::TOLD, '2028-02-10 10:00:00', $during] as $day) {
+            $sweep = $this->sweepOn($day);
+            $this->assertSame([0, 1, 0], [$sweep->told, $sweep->notTold, $sweep->anonymized]);
+        }
+        // Nor does it pile up in the bell
+        $this->assertDatabaseCount('site_notifications', 0);
+        $this->assertDatabaseCount('deactivated_accounts', 0);
+        $waiting = $this->service()->waitingForANotice();
+        $this->assertSame([1, true], [$waiting->accounts, $waiting->mailPaused]);
+
+        if ($duration === MailPauseDuration::Indefinite) {
+            $this->app->make(MailPauseServiceInterface::class)->resume($this->admin);
+        }
+
+        // Told on the next run, and the whole notice counts from it
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn($after)));
+        $this->assertCount(1, $this->mails);
+        $this->assertSame([0, false], [$this->service()->waitingForANotice()->accounts, $this->service()->waitingForANotice()->mailPaused]);
+        $end = Carbon::parse($after)->addDays(30);
+        $this->assertNothingDone($this->sweepOn($end->copy()->subDay()->format('Y-m-d H:i:s')));
+        $this->assertNotAnonymized($user);
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn($end->format('Y-m-d H:i:s'))));
+    }
+
+    /**
+     * @return iterable<string, array{MailPauseDuration, string, string}>
+     */
+    public static function pauses(): iterable
+    {
+        yield 'until a day' => [MailPauseDuration::Week, '2028-02-16 10:00:00', '2028-02-17 10:00:00'];
+        yield 'until it is resumed, long after the period ended' => [MailPauseDuration::Indefinite, '2028-05-01 10:00:00', '2028-05-02 10:00:00'];
+    }
+
+    public function test_whoever_chose_only_the_bell_is_told_there_also_with_the_mails_paused(): void
+    {
+        $user = $this->deactivated();
+        $this->wants(mail: false, bell: true);
+        Carbon::setTestNow('2028-02-09 09:00:00');
+        $this->pause($this->admin, MailPauseDuration::Indefinite);
+
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::TOLD)));
+        $this->assertDatabaseCount('site_notifications', 1);
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn(self::ENDS)));
+        $this->assertAnonymized($user);
+    }
+
+    public function test_with_one_of_two_administrators_paused_the_other_one_is_enough(): void
+    {
+        $user = $this->deactivated();
+        $paused = UserModel::factory()->admin()->create();
+        Carbon::setTestNow('2028-02-09 09:00:00');
+        $this->pause($paused, MailPauseDuration::Indefinite);
+
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::TOLD)));
+        $this->assertCount(1, $this->mails);
+        // Once for the paused one too, in the bell
+        $this->assertSame(1, SiteNotificationModel::query()->where('user_id', $paused->id)->count());
+        // Only the mail that left counts
+        $this->bounce($this->admin);
+        $this->assertNothingDone($this->sweepOn('2028-02-10 10:00:00'));
+        $this->assertNotNull($this->notice($user)->undelivered_at);
+    }
+
+    /** Somebody who turned everything off is not told, and must not have the paused one told every day */
+    public function test_nobody_reached_leaves_nothing_in_anybody_s_bell(): void
+    {
+        $this->deactivated();
+        $muted = UserModel::factory()->admin()->create();
+        $this->wants(mail: false, bell: false, who: $muted);
+        Carbon::setTestNow('2028-02-09 09:00:00');
+        $this->pause($this->admin, MailPauseDuration::Indefinite);
+
+        $this->assertSame(1, $this->sweepOn(self::TOLD)->notTold);
+        $this->assertSame(1, $this->sweepOn('2028-02-10 10:00:00')->notTold);
+        $this->assertDatabaseCount('site_notifications', 0);
+        $this->assertTrue($this->service()->waitingForANotice()->mailPaused);
+    }
+
+    /**
+     * @param  class-string  $repository
+     */
+    #[DataProvider('choicesThatCannotBeRead')]
+    public function test_a_choice_that_cannot_be_read_tells_nobody(string $repository, string $method): void
+    {
+        $user = $this->deactivated();
+        $broken = Mockery::mock($repository)->shouldIgnoreMissing();
+        $broken->allows($method)->andThrow(new RuntimeException('unreadable'));
+        $this->app->instance($repository, $broken);
+
+        $this->assertSame(1, $this->sweepOn(self::TOLD)->notTold);
+        $this->assertSame([], $this->mails);
+        $this->assertDatabaseCount('site_notifications', 0);
+        $this->assertNotAnonymized($user);
+        $waiting = $this->service()->waitingForANotice();
+        $this->assertFalse($waiting->mailPaused);
+    }
+
+    /**
+     * @return iterable<string, array{class-string, string}>
+     */
+    public static function choicesThatCannotBeRead(): iterable
+    {
+        yield 'the preference' => [MailPreferenceRepositoryInterface::class, 'choicesFor'];
+        yield 'the pause' => [MailPauseRepositoryInterface::class, 'find'];
     }
 
     public function test_kept_its_period_starts_again_and_it_stays_deactivated(): void
@@ -751,6 +870,11 @@ final class DeactivatedAccountsTest extends TestCase
         $who ??= $this->admin;
         $this->app->make(MailPreferenceServiceInterface::class)->update($who, [CoreMailCategories::ACCOUNT_DELETIONS => $mail]);
         $this->app->make(SiteNotificationPreferenceServiceInterface::class)->update($who, [CoreMailCategories::ACCOUNT_DELETIONS => $bell]);
+    }
+
+    private function pause(UserModel $who, MailPauseDuration $duration): void
+    {
+        $this->app->make(MailPauseServiceInterface::class)->pause($who, $duration);
     }
 
     private function bounce(UserModel $user): void

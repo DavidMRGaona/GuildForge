@@ -95,7 +95,12 @@ Cuando desactivas una cuenta, sus datos se guardan durante la **Inactividad de u
 - **Para guardar una más tiempo**: usa **Conservar** en el menú **⋯** de la lista o en su ficha. El plazo vuelve a empezar ese día y la cuenta sigue desactivada. Puedes hacerlo las veces que haga falta, pero solo si hay un motivo para guardar esos datos.
 - **Para que la persona vuelva**: usa **Restaurar**. Si más adelante la desactivas otra vez, el plazo empieza de cero.
 
-Ninguna cuenta se anonimiza sin que ese aviso haya salido con toda su antelación, tampoco las que ya estaban desactivadas desde hace años. Si el correo no sale, o rebota para todas las personas que lo recibían, no cuenta: se manda otro al día siguiente si no salió, y a los 7 días si rebotó, y la antelación empieza de nuevo. A quien ha quitado estos avisos del correo le basta con la campana, pero si nadie los recibe por ningún lado, no se anonimiza ninguna cuenta. Cuando hay cuentas esperando por esto, la página **Privacidad** lo dice arriba.
+Ninguna cuenta se anonimiza sin que ese aviso haya salido con toda su antelación, tampoco las que ya estaban desactivadas desde hace años. Si el correo no sale, o rebota para todas las personas que lo recibían, no cuenta: se manda otro al día siguiente si no salió, y a los 7 días si rebotó, y la antelación empieza de nuevo. Basta con que le llegue a una persona de la administración, por el medio que haya elegido:
+
+- **Por correo**, que es lo normal. Si esa persona tiene los correos en pausa, el plazo espera: el aviso sale en la revisión siguiente al final de la pausa y la antelación cuenta desde ese día.
+- **En la campana**, solo para quien ha apagado el correo de **Bajas de cuentas** en los ajustes de su cuenta. A esa persona la pausa no le afecta.
+
+Si nadie lo recibe por ningún lado, no se anonimiza ninguna cuenta. Cuando hay cuentas esperando por esto, la página **Privacidad** dice cuántas son y qué hacer.
 
 Si el plazo está desactivado en **Privacidad**, las cuentas desactivadas se guardan sin límite de tiempo, y ni la lista ni la ficha muestran una fecha.
 

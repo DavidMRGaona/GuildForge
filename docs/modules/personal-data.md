@@ -382,12 +382,14 @@ Its owner cannot sign in to keep it, so it is **the administration that is told*
 
 **Keeping one** (`keep()`, «Conservar» on the users list and page, for whoever could restore the account) starts its period again without reactivating it. Refused while impersonating. `keptUntilAmong()` gives the earliest day each one may be anonymized from, empty while the period is switched off or cannot be read. Table `deactivated_accounts`: when it was kept, which notice named it and the day it said. Restored or deactivated again, the row goes and it starts from zero. An account without a row counts all the same, also one deactivated before this existed.
 
-**The notice** (`DeactivatedAccountsNotification`, category `core.account-deletions`), one for the whole run at most, says how many and from which day, never whose, and leads to the list of users filtered by them. Its accounts are taken first, then it is sent at once, never queued and with nothing pending, and only then written down as sent (`deactivated_account_notices`). Each person is told the way they chose: by mail or, for whoever does not want these by mail, in the bell.
+**The notice** (`DeactivatedAccountsNotification`, category `core.account-deletions`), one for the whole run at most, says how many and from which day, never whose, and leads to the list of users filtered by them. Its accounts are taken first, then it is sent at once, never queued and with nothing pending, and only then written down as sent (`deactivated_account_notices`). Each person is told the way they chose: by mail or, for whoever turned these off by mail, in the bell. One person told is enough. The others get it in the bell besides.
 
 | Case | What happens |
 |---|---|
 | Nobody was reached: the mail did not leave, was stopped, or nobody holds `privacy.manage` | Not a notice, and it is not in the bell either. Tried again on the next run |
 | Nobody wants these notices, by mail nor in the bell | No account is anonymized |
+| Everybody who wants them by mail paused their mails | The period waits, and nothing goes into the bell: a pause is no choice of the bell. Told of on the first run after it ends, and the whole term counts from that notice |
+| What somebody chose, or their pause, cannot be read | That person does not count as told, and is sent nothing |
 | It bounced for everybody who was told by mail, or the mail log no longer says what became of it | Not a notice: the accounts stay. No other notice goes for seven days, whatever comes due meanwhile, so that an address that bounces is not written to every day. Then all of them are told of in a new one, whose whole term starts again. After three days without a bounce a notice has arrived for good |
 | The run dies while sending it | Not a notice: told of again on the next run |
 | 30 days after the day it named, and the account is still there | The notice expires and another one is given |
@@ -397,7 +399,7 @@ Its owner cannot sign in to keep it, so it is **the administration that is told*
 | A source fails for one account | That account waits for the next run and the administration is told which source, in the same notice. The others go on |
 | Two runs at once | The second one waits for the rows of the first and finds them taken, or the account already anonymized |
 
-`waitingForANotice()` counts the accounts kept because no notice arrived, or nobody would learn it: the ones with their period over and, as soon as a notice bounces, every one that should have been told of by now. The page «Privacidad» says so. The day the panel shows is the earliest one, and moves on while no notice arrives.
+`waitingForANotice()` counts the accounts kept because no notice arrived, or nobody would learn it: every one that should have been told of a day ago or more. `mailPaused` says that only a pause stops it. The page «Privacidad» says how many, why and what to do, never who paused. The day the panel shows is the earliest one, and moves on while no notice arrives.
 
 Logs carry account ids and numbers only. A module has nothing to do: it hears `UserAnonymized`, as for any other account.
 

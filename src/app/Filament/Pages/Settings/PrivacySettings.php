@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages\Settings;
 
+use App\Application\AccountDeletion\DTOs\DeactivatedAccountsWaitingDTO;
 use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\PersonalData\DTOs\DataExportFailuresDTO;
 use App\Application\PersonalData\Services\DataExportsInterface;
@@ -109,7 +110,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     public array $loaded = [];
 
     /** Asked once per request */
-    private ?int $deactivatedWaiting = null;
+    private ?DeactivatedAccountsWaitingDTO $deactivatedWaiting = null;
 
     public static function getNavigationLabel(): string
     {
@@ -155,9 +156,9 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ->danger()
                     ->visible(fn (): bool => $this->exportFailures() !== null),
                 Callout::make(__('filament.privacy_settings.deactivated_waiting.heading'))
-                    ->description(fn (): string => trans_choice('filament.privacy_settings.deactivated_waiting.description', $this->deactivatedWaiting(), ['days' => AccountDeletionRules::BOUNCED_NOTICE_AGAIN_AFTER_DAYS]))
+                    ->description(fn (): string => $this->whyDeactivatedWait())
                     ->warning()
-                    ->visible(fn (): bool => $this->deactivatedWaiting() > 0),
+                    ->visible(fn (): bool => $this->deactivatedWaiting()->accounts > 0),
                 ...array_map($this->periodSection(...), RetentionPeriodKey::cases()),
             ])
             ->statePath('data');
@@ -431,8 +432,18 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             : __('filament.privacy_settings.export_failures.sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]);
     }
 
+    private function whyDeactivatedWait(): string
+    {
+        $waiting = $this->deactivatedWaiting();
+
+        return implode(' ', [
+            trans_choice('filament.privacy_settings.deactivated_waiting.accounts', $waiting->accounts),
+            __('filament.privacy_settings.deactivated_waiting.'.($waiting->mailPaused ? 'paused' : 'not_arriving'), ['days' => AccountDeletionRules::BOUNCED_NOTICE_AGAIN_AFTER_DAYS]),
+        ]);
+    }
+
     /** Deactivated accounts that stay because no notice about them arrives (core#1265) */
-    private function deactivatedWaiting(): int
+    private function deactivatedWaiting(): DeactivatedAccountsWaitingDTO
     {
         return $this->deactivatedWaiting ??= app(DeactivatedAccountsInterface::class)->waitingForANotice();
     }
