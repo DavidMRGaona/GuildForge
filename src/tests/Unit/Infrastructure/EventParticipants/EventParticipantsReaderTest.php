@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Tests\Unit\Infrastructure\EventParticipants;
 
 use App\Application\EventParticipants\Contracts\EventParticipantSourceInterface;
+use App\Application\EventParticipants\DTOs\ErasedEventGuestDTO;
 use App\Application\EventParticipants\DTOs\EventGuestDTO;
 use App\Application\EventParticipants\DTOs\EventParticipantsDTO;
 use App\Application\EventParticipants\Enums\EventParticipantsOutcome;
+use App\Application\EventParticipants\Services\ErasedEventGuestsInterface;
 use App\Application\EventParticipants\Services\EventParticipantsInterface;
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
@@ -389,6 +391,116 @@ final class EventParticipantsReaderTest extends TestCase
         $log->shouldHaveReceived('warning')->once()->withArgs(
             static fn (string $message, array $context): bool => $context === ['reason' => 'modules_unreadable', 'exception' => RuntimeException::class],
         );
+    }
+
+    public function test_modules_ask_the_reader_itself_which_erased_guests_count_already(): void
+    {
+        $this->assertSame($this->app->make(EventParticipantsInterface::class), $this->app->make(ErasedEventGuestsInterface::class));
+    }
+
+    public function test_an_erased_guest_still_named_by_another_registration_counts_already(): void
+    {
+        $this->register('game-tables', new EventParticipantsDTO(guests: [new EventGuestDTO('8', 'Ana', 'Ana@Example.test')]));
+
+        $this->assertSame(['7'], $this->reader()->countedAlready([
+            new ErasedEventGuestDTO('7', self::EVENT, 'ana@example.test'),
+            new ErasedEventGuestDTO('9', self::EVENT, 'luis@example.test'),
+        ]));
+    }
+
+    public function test_an_erased_guest_who_also_came_with_an_account_counts_already_even_deactivated(): void
+    {
+        [$ana, $luis, $eva] = $this->accounts(3);
+        $emails = UserModel::query()->whereKey([$ana, $luis, $eva])->pluck('email', 'id');
+        $this->register('event-registrations', new EventParticipantsDTO([$ana, $luis]));
+        UserModel::query()->whereKey($luis)->firstOrFail()->delete();
+
+        // Eva has an account, but did not take part in the event with it
+        $this->assertSame(['1', '2'], $this->reader()->countedAlready([
+            new ErasedEventGuestDTO('1', self::EVENT, strtoupper((string) $emails[$ana])),
+            new ErasedEventGuestDTO('2', self::EVENT, (string) $emails[$luis]),
+            new ErasedEventGuestDTO('3', self::EVENT, (string) $emails[$eva]),
+        ]));
+    }
+
+    public function test_of_several_registrations_erased_at_once_the_first_of_each_person_and_event_counts(): void
+    {
+        $other = (string) Str::uuid7();
+
+        $this->assertSame(['2', '4'], $this->reader()->countedAlready([
+            new ErasedEventGuestDTO('1', self::EVENT, 'ana@example.test'),
+            new ErasedEventGuestDTO('2', strtoupper(self::EVENT), 'ANA@example.test'),
+            new ErasedEventGuestDTO('3', $other, 'ana@example.test'),
+            new ErasedEventGuestDTO('4', self::EVENT, 'ana@example.test'),
+            new ErasedEventGuestDTO('5', self::EVENT, 'luis@example.test'),
+        ]));
+    }
+
+    public function test_what_is_no_address_never_told_anybody_apart(): void
+    {
+        $this->assertSame([], $this->reader()->countedAlready([
+            new ErasedEventGuestDTO('1', self::EVENT, 'ana'),
+            new ErasedEventGuestDTO('2', self::EVENT, 'ana'),
+            new ErasedEventGuestDTO('3', 'not-an-event', 'ana@example.test'),
+            new ErasedEventGuestDTO('4', 'not-an-event', 'ana@example.test'),
+        ]));
+    }
+
+    public function test_with_participants_that_cannot_be_read_only_the_erased_ones_are_compared(): void
+    {
+        $this->register('game-tables', new EventParticipantsDTO(guests: [new EventGuestDTO('8', 'Ana', 'ana@example.test')]));
+        $this->bindSource('tournaments', static fn (): never => throw new RuntimeException('no database'));
+
+        $this->assertSame(['2'], $this->reader()->countedAlready([
+            new ErasedEventGuestDTO('1', self::EVENT, 'ana@example.test'),
+            new ErasedEventGuestDTO('2', self::EVENT, 'ana@example.test'),
+        ]));
+    }
+
+    public function test_a_source_whose_query_fails_does_not_stop_the_erasure(): void
+    {
+        [$ana] = $this->accounts(1);
+        $this->bindSource('game-tables', static fn (): EventParticipantSourceInterface => new class extends FakeEventParticipantSource
+        {
+            public function participantsOf(string $eventId): EventParticipantsDTO
+            {
+                DB::table('no_such_table')->get();
+
+                return new EventParticipantsDTO;
+            }
+        });
+
+        DB::transaction(function () use ($ana): void {
+            DB::table('users')->where('id', $ana)->update(['name' => 'Erased']);
+            $this->assertSame([], $this->reader()->countedAlready([new ErasedEventGuestDTO('1', self::EVENT, 'ana@example.test')]));
+            DB::table('users')->where('id', $ana)->update(['display_name' => null]);
+        });
+
+        $this->assertSame('Erased', DB::table('users')->where('id', $ana)->value('name'));
+    }
+
+    public function test_the_total_of_an_event_stays_the_same_while_two_modules_erase_the_same_guest(): void
+    {
+        $ana = static fn (string $reference): EventGuestDTO => new EventGuestDTO($reference, 'Ana', 'ana@example.test');
+        $tables = $this->register('game-tables', new EventParticipantsDTO(guests: [$ana('1'), $ana('2')]));
+        $tournaments = $this->register('tournaments', new EventParticipantsDTO(guests: [$ana('3')]));
+        $reader = $this->reader();
+        $totals = [$reader->participantsOf(self::EVENT)->totalCount()];
+
+        // Each module erases, asks, and leaves out of its number the ones it is answered
+        $steps = [
+            [$tables, new EventParticipantsDTO(guests: [$ana('2')]), ['1'], new EventParticipantsDTO(guests: [$ana('2')])],
+            [$tables, new EventParticipantsDTO, ['2'], new EventParticipantsDTO],
+            [$tournaments, new EventParticipantsDTO, [], new EventParticipantsDTO(unidentified: 1)],
+        ];
+        foreach ($steps as $step => [$source, $erased, $expected, $marked]) {
+            $source->set(self::EVENT, $erased);
+            $this->assertSame($expected, $reader->countedAlready([new ErasedEventGuestDTO((string) ($step + 1), self::EVENT, 'ana@example.test')]));
+            $source->set(self::EVENT, $marked);
+            $totals[] = $reader->participantsOf(self::EVENT)->totalCount();
+        }
+
+        $this->assertSame([1, 1, 1, 1], $totals);
     }
 
     /**

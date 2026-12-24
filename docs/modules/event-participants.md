@@ -6,6 +6,7 @@ An event is a core record, but people take part in it through modules: they regi
 |----------|------|---------------|
 | `EventParticipantSourceInterface` | `registerEventParticipantSources()` | Who takes part in an event through the module |
 | `EventParticipantsInterface` (to use, not to implement) | — | Everybody who took part, every source joined, failing closed |
+| `ErasedEventGuestsInterface` (to use, not to implement) | — | Which guests a module erases count already through another registration |
 
 Consumers in the core: the end surveys of an event and, since core#1027, the notice that tells whoever goes when an event's date, time or place change (`EventScheduleChangedNotification`). That notice reaches the accounts only, never the guests, and a `Failed` result sends nobody anything: it is tried again for about a week (core#1231, see [The core's event changes](./site-notifications.md#the-cores-event-changes)).
 
@@ -31,6 +32,26 @@ public function registerEventParticipantSources(): array
 - Answer the same for everybody: never read the signed-in user, the session or the request. The reader is asked from queued jobs and scheduled commands.
 - An event the module knows nothing about has nobody: return an empty DTO, never throw.
 
+### Erasing a guest's address
+
+Two registrations are known to be one person by their address. Once it is erased each would count as somebody else, so an event with the same guest at four tables would go from one person to four (core#1281). Whoever erases the address of guests asks `ErasedEventGuestsInterface::countedAlready()` which of them count already, and marks those rows:
+
+```php
+// In the transaction that erases them, with what their rows held before
+$guests = [new ErasedEventGuestDTO($participant->id, $eventId, $participant->email), /* … */];
+// 1. Empty the rows. 2. Ask. 3. Mark the ones it answers
+$counted = $this->erasedGuests->countedAlready($guests);
+ParticipantModel::query()->whereKey($counted)->update(['counted_elsewhere' => true]);
+```
+
+- Pass only guests that were in the source's `guests` until then: a confirmed place in something that is neither a draft nor cancelled, past or still to come, with an address. Whoever has no place counts nowhere, and one with no address, or a mistyped one, counted on its own from the start.
+- Ask **after** the rows are emptied, or each would find itself, and after giving up whatever places the erasure withdraws, or a place about to go would be taken for the one that counts.
+- Leave the marked rows out of `unidentified`. They still count in the module's own figures (the players of that table).
+- The mark is a yes or no. Never keep which other registration it was, nor anything that joins the rows of one person: they are nobody's any more.
+- It compares every source, so it also covers a guest of two modules and one who came with their account elsewhere. It holds the event's row until the transaction ends: two modules erasing at once wait for each other.
+- A figure never stops an erasure. When the participants cannot be read, or two erasures block each other, only the guests passed are compared. Whoever was also somewhere else then counts twice for good.
+- It needs the core release with #1281: raise `requires.core`.
+
 ## Reading participants
 
 Consumers inject `EventParticipantsInterface` and call `participantsOf($eventId)`. It never throws and returns an `EventParticipantsResultDTO`:
@@ -46,13 +67,14 @@ Consumers inject `EventParticipantsInterface` and call `participantsOf($eventId)
 | To | Use | Why |
 |---|---|---|
 | Tell, invite or survey people, or know whether there is anybody to do it for | `userIds`, `guests` and `count()` | Whoever cannot be reached is left out |
-| Say how many people an event had (a report, a statistic) | `totalCount()` | It does not go down when somebody deactivates their account, erases their data or a guest's period is over |
+| Say how many people an event had (a report, a statistic) | `totalCount()` | It does not change when somebody deactivates their account, erases their data or a guest's period is over |
 
 A figure split by kind of person keeps `unidentified` as «no data»: never add them to members nor to non-members. A deactivated account is among them here, unlike in [Period activities](./period-activities.md#the-people-a-consumer-gets), because this contract never hands over an id nobody may write to.
 
 What a total cannot know:
 
-- **It may count somebody twice.** Two records are taken for one person by their address or their account. Somebody who signed up as a guest at two tables, or as a guest in one module and with their account in another, counts once while the address is there and twice after it is erased, or from the start when it was never given. So the total of a past event may go up a little.
+- **It may count somebody twice.** Two records are taken for one person by their address or their account. A guest who never gave an address counts once per registration, from the start. So do the ones erased before their module marked them (core#1281), or while the participants could not be read: what they were cannot be known any more.
+- **It may lose somebody.** An erased guest counts through one registration, theirs or their account's. If it goes later (its table is deleted, cancelled or taken out of the event, or its module is turned off), the total goes down by one, though they also were at another.
 - **A source can only report the rows it still has.** Participations deleted along with an account leave the figure.
 - **A module turned off leaves its people out.** That is a `Read`, as said below. Whoever writes a report also looks at `inactiveModules` in the result of [`PeriodActivitiesInterface`](./period-activities.md#reading-activities), which names such modules, and says so next to the figure.
 
