@@ -27,7 +27,7 @@ final readonly class RoleHoldingTimeline
     ) {}
 
     /**
-     * @param  list<array{at: int, given: bool}>  $entries  given or taken, oldest first
+     * @param  list<array{at: int, given: bool, ...}>  $entries  given or taken, oldest first
      * @param  int|null  $heldSince  when the role held now was given, null when not held or not known
      * @param  int|null  $createdAt  when the account was created
      * @param  int|null  $endedAt  when the account was deactivated or anonymized, whichever came first
@@ -109,6 +109,28 @@ final readonly class RoleHoldingTimeline
         }
 
         return $status;
+    }
+
+    /**
+     * Since when it says the same as another one; null when it always does. Two that differ to this day
+     * say the same from now on at the earliest.
+     */
+    public function sameAsSince(self $other, int $now): ?int
+    {
+        if ($this->statusBefore(PHP_INT_MAX) !== $other->statusBefore(PHP_INT_MAX)) {
+            return $now;
+        }
+
+        $instants = array_unique([...array_column($this->changes, 0), ...array_column($other->changes, 0)]);
+        rsort($instants);
+
+        foreach ($instants as $at) {
+            if ($this->statusBefore($at) !== $other->statusBefore($at)) {
+                return $at;
+            }
+        }
+
+        return null;
     }
 
     /**

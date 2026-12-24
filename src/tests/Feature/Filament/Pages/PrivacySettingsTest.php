@@ -93,6 +93,8 @@ final class PrivacySettingsTest extends TestCase
             'cookie_consent_log_amount' => 3,
             'archived_contacts_amount' => 2,
             'data_requests_amount' => 3,
+            'internal_logs_enabled' => true,
+            'internal_logs_amount' => 3,
         ]);
     }
 
@@ -192,6 +194,33 @@ final class PrivacySettingsTest extends TestCase
             ->assertSee('Solo se aplica si el sitio lleva un registro de contactos.');
     }
 
+    public function test_the_internal_logs_can_be_switched_off_and_back_on_only_with_the_box(): void
+    {
+        $key = RetentionPeriodKey::InternalLogs;
+        $page = $this->page()
+            ->assertSee('salvo la que explica un rol que la persona sigue teniendo')
+            ->fillForm(['internal_logs_enabled' => false])
+            ->mountAction('save')
+            ->assertMountedActionModalSee('Registros internos de la administración')
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+        $this->assertNotNull(app(RetentionPolicyInterface::class)->period($key));
+
+        $page->setActionData(['confirmation' => true])
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertSee(__('filament.privacy_settings.disabled_warning.heading'));
+        $this->assertNull(app(RetentionPolicyInterface::class)->period($key));
+
+        // As the browser does it: right after an action, fillForm() still points at its dialog
+        $page->set('data.internal_logs_enabled', true)
+            ->mountAction('save')
+            ->assertMountedActionModalSee(__('filament.privacy_settings.risk.reactivate.heading'))
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+        $this->assertNull(app(RetentionPolicyInterface::class)->period($key));
+    }
+
     public function test_shortening_the_archived_contacts_needs_the_box(): void
     {
         $this->page()
@@ -209,7 +238,8 @@ final class PrivacySettingsTest extends TestCase
         $page = $this->page()
             ->assertFormFieldExists('guest_anonymization_enabled')
             ->assertFormFieldExists('account_inactivity_enabled')
-            ->assertFormFieldExists('former_members_enabled');
+            ->assertFormFieldExists('former_members_enabled')
+            ->assertFormFieldExists('internal_logs_enabled');
 
         foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log', 'archived_contacts', 'data_requests'] as $key) {
             $page->assertFormFieldDoesNotExist($key.'_enabled');

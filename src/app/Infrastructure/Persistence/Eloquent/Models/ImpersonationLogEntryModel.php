@@ -14,7 +14,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * One impersonation: who, whom, in which mode and from where, when it started and when and
- * why it ended. Written only through ImpersonationLoggerInterface; never deleted.
+ * why it ended. Written only through ImpersonationLoggerInterface; deleted by ImpersonationLogPruner once
+ * past its period (core#1266).
  *
  * @property string $id
  * @property string $impersonator_id

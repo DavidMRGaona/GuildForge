@@ -1784,6 +1784,10 @@ return [
                 'label' => 'Log of data requests',
                 'description' => 'Which copies of data and which deletions the administration has made, whose and when, to be able to prove that a request was answered. It does not keep the email, only an encrypted fingerprint. It counts from the day it was answered.',
             ],
+            'internal_logs' => [
+                'label' => 'Internal logs of the administration',
+                'description' => 'Who gave or took each role, which administrator saw the site as another account, and the other records the site keeps of what the administration does. Each entry is deleted this long after its date, except the one that explains a role the person still has. If the association tells its members by their role, who was one further back than this will not be known.',
+            ],
         ],
         'fields' => [
             'enabled' => 'On',

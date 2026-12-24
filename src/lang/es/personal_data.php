@@ -358,6 +358,32 @@ return [
                 'revoked' => 'Revocada',
             ],
         ],
+        'role_history' => [
+            'label' => 'Historial de roles',
+            'record' => 'Rol',
+            'performed_record' => 'Cambio de roles que hiciste',
+            'categories' => [
+                'roles' => 'Qué roles has tenido en la web y desde cuándo',
+                'roles_purpose' => 'Saber quién podía hacer cada cosa en cada momento',
+                'performed' => 'Los cambios de roles que hiciste al administrar la web',
+                'performed_purpose' => 'Dejar constancia de quién cambia los permisos',
+            ],
+            'fields' => [
+                'role' => 'Rol',
+                'event' => 'Qué pasó',
+                'when' => 'Cuándo',
+            ],
+            'events' => [
+                'assigned' => 'Lo recibiste',
+                'removed' => 'Dejaste de tenerlo',
+                'held' => 'Lo tienes desde entonces',
+                'performed_assigned' => 'Diste el rol',
+                'performed_removed' => 'Quitaste el rol',
+                'performed_role_created' => 'Creaste el rol',
+                'performed_role_updated' => 'Cambiaste el rol',
+                'performed_role_deleted' => 'Eliminaste el rol',
+            ],
+        ],
         'two_factor' => [
             'label' => 'Doble factor',
             'record' => 'Doble factor',

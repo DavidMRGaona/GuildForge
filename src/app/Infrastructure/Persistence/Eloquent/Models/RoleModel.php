@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $requires_association_member
  * @property int|null $max_holders
  * @property bool $requires_two_factor
+ * @property string|null $history_known_since since when the role history can tell of it, once old entries were deleted; written only by RoleHistoryPruner
  */
 final class RoleModel extends Model
 {

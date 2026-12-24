@@ -15,7 +15,8 @@ use App\Infrastructure\Persistence\Eloquent\Models\ImpersonationLogEntryModel;
  * When the administration saw the site as the person's account (core#1055, core#569): dates, mode and
  * how it ended. Who impersonated, and from which address and browser, are that administrator's data,
  * never handed over to the target; an administrator gets their own (when, how, address and browser,
- * never whom). The record is the association's security log and stays: as the target it keeps only
+ * never whom). The record is the association's security log and stays until its period ends
+ * (`internal_logs`, core#1266): as the target it keeps only
  * ids, which name nobody once the account is anonymized; as the one who impersonated it loses the
  * address and the browser. Erasing answers Anonymized.
  */
@@ -89,7 +90,7 @@ final class ImpersonationsPersonalDataSource extends AccountScopedPersonalDataSo
     }
 
     /**
-     * The log stays: as the target, it names an id that no longer leads to anybody; as the one who
+     * The log stays until its period ends: as the target, it names an id that no longer leads to anybody; as the one who
      * impersonated, the address and the browser go.
      */
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO

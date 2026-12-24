@@ -358,6 +358,32 @@ return [
                 'revoked' => 'Revoked',
             ],
         ],
+        'role_history' => [
+            'label' => 'Role history',
+            'record' => 'Role',
+            'performed_record' => 'Role change you made',
+            'categories' => [
+                'roles' => 'Which roles you have had on the site and since when',
+                'roles_purpose' => 'Knowing who could do what at each moment',
+                'performed' => 'The role changes you made while administering the site',
+                'performed_purpose' => 'Keeping a record of who changes the permissions',
+            ],
+            'fields' => [
+                'role' => 'Role',
+                'event' => 'What happened',
+                'when' => 'When',
+            ],
+            'events' => [
+                'assigned' => 'You were given it',
+                'removed' => 'You stopped having it',
+                'held' => 'You have had it since then',
+                'performed_assigned' => 'You gave the role',
+                'performed_removed' => 'You took the role away',
+                'performed_role_created' => 'You created the role',
+                'performed_role_updated' => 'You changed the role',
+                'performed_role_deleted' => 'You deleted the role',
+            ],
+        ],
         'two_factor' => [
             'label' => 'Two-factor authentication',
             'record' => 'Two-factor authentication',

@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One entry of the role history. Entries are only ever added: nothing updates or deletes
- * them. The ids are UUIDv7, so entries written in the same second keep their order by id.
+ * One entry of the role history. Entries are only ever added, never changed; only
+ * RoleHistoryPruner deletes them, once past their period (core#1266). The ids are UUIDv7, so entries written in the same second keep their order by id.
  *
  * @property string $id
  * @property string|null $user_id
