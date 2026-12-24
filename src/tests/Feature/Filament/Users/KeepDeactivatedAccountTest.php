@@ -70,12 +70,12 @@ final class KeepDeactivatedAccountTest extends TestCase
 
         Livewire::test(ListUsers::class)
             ->filterTable('trashed', true)
-            ->assertSee('Datos hasta el 21/03/2028')
+            ->assertSee('Datos hasta 21/03/2028')
             ->mountAction(TestAction::make(KeepDeactivatedAccountAction::NAME)->table($this->deactivated))
             ->assertMountedActionModalSee(['Conservar la cuenta de gone', 'no se borrarán antes del 20/02/2030'])
             ->callMountedAction()
             ->assertNotified('Cuenta conservada')
-            ->assertSee('Datos hasta el 20/02/2030')
+            ->assertSee('Datos hasta 20/02/2030')
             ->assertDontSee('21/03/2028');
 
         $this->assertSoftDeleted($this->deactivated);
@@ -104,7 +104,7 @@ final class KeepDeactivatedAccountTest extends TestCase
     {
         $list = Livewire::test(ListUsers::class)->filterTable('trashed', true);
 
-        $list->mountAction(TestAction::make(RowDetailsAction::NAME)->table($this->deactivated))->assertMountedActionModalSee('Datos hasta el 21/03/2028');
+        $list->mountAction(TestAction::make(RowDetailsAction::NAME)->table($this->deactivated))->assertMountedActionModalSee('Datos hasta 21/03/2028');
     }
 
     public function test_the_notice_leads_to_the_accounts_about_to_go_and_to_no_other(): void
@@ -119,7 +119,7 @@ final class KeepDeactivatedAccountTest extends TestCase
             ->assertCanNotSeeTableRecords([$recent, $this->admin])
             ->assertCountTableRecords(1);
 
-        $this->get(UserResource::aboutToBeAnonymizedUrl())->assertOk()->assertSee('Datos hasta el 21/03/2028');
+        $this->get(UserResource::aboutToBeAnonymizedUrl())->assertOk()->assertSee('Datos hasta 21/03/2028');
     }
 
     public function test_only_an_account_with_a_day_can_be_kept(): void

@@ -364,6 +364,8 @@ class UserResource extends BaseResource
                 TextColumn::make('status')
                     ->label(__('filament.users.fields.status'))
                     ->badge()
+                    // The day under it goes on two lines rather than widening the table
+                    ->wrap()
                     ->getStateUsing(function (UserModel $record, HasTable $livewire) use ($pendingDeletion): string {
                         if ($record->anonymized_at !== null) {
                             return __('filament.users.status.anonymized');

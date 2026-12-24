@@ -652,7 +652,7 @@ return [
             'inactive' => 'Baja por falta de uso: sus datos se borrarán el :date, salvo que la persona la cancele.',
         ],
         'retention' => [
-            'until' => 'Datos hasta el :date',
+            'until' => 'Datos hasta :date',
             'deactivated' => 'Cuenta desactivada: sus datos se conservan al menos hasta el :date. Después se borrarán, salvo que la restaures o la conserves.',
         ],
         'filters' => [
