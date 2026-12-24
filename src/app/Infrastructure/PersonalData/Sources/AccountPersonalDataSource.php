@@ -13,6 +13,7 @@ use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
+use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\PasswordResetLinks;
 use Illuminate\Support\Carbon;
@@ -85,6 +86,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
         $roleNames = array_map(static fn (string $name, ?string $displayName): string => trim((string) $displayName) !== '' ? (string) $displayName : $name, array_keys($roles), $roles);
         $deletion = AccountDeletionModel::query()->where('user_id', (string) $user->id)->first();
         $notice = AccountInactivityNoticeModel::query()->find((string) $user->id);
+        $deactivated = DeactivatedAccountModel::query()->find((string) $user->id);
         $resetRequestedAt = $this->resetLinks->requestedAt($user->email);
         $field = static fn (string $name): string => __('personal_data.sources.account.fields.'.$name);
 
@@ -103,6 +105,9 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'inactivity_leaves_at' => $this->values->iso($notice?->leaves_at),
                 'inactivity_notice_undelivered_at' => $this->values->iso($notice?->undelivered_at),
                 'deactivated_at' => $this->values->iso($user->deleted_at),
+                'deactivated_kept_at' => $this->values->iso($deactivated?->kept_at),
+                'anonymization_notice_sent_at' => $this->values->iso($deactivated?->notice_sent_at),
+                'anonymized_from' => $this->values->iso($deactivated?->erases_at),
                 'deletion_requested_at' => $this->values->iso($deletion?->requested_at),
                 'deletion_due_at' => $this->values->iso($deletion?->due_at),
                 'roles' => array_keys($roles),
@@ -121,6 +126,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 ...($notice instanceof AccountInactivityNoticeModel ? [$field('inactivity_notice_sent_at') => $this->values->when($notice->sent_at)] : []),
                 ...($notice?->undelivered_at instanceof Carbon ? [$field('inactivity_notice_undelivered_at') => $this->values->when($notice->undelivered_at)] : []),
                 $field('deactivated_at') => $this->values->when($user->deleted_at),
+                ...($deactivated?->kept_at instanceof Carbon ? [$field('deactivated_kept_at') => $this->values->when($deactivated->kept_at)] : []),
+                ...($deactivated?->erases_at instanceof Carbon ? [$field('anonymized_from') => $this->values->when($deactivated->erases_at)] : []),
                 $field('deletion_due_at') => $this->values->when($deletion?->due_at),
                 $field('roles') => $this->values->text(implode(', ', $roleNames)),
                 ...($resetRequestedAt instanceof Carbon ? [$field('password_reset_requested_at') => $this->values->when($resetRequestedAt)] : []),
@@ -165,6 +172,9 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
         // When it was last used (core#1060) goes too, without the model's events
         UserModel::query()->withTrashed()->whereKey($user->id)->update(['last_active_at' => null]);
         AccountInactivityNoticeModel::query()->whereKey((string) $user->id)->delete();
+
+        // Deactivated by the administration (core#1265): neither kept any longer nor about to go
+        DeactivatedAccountModel::query()->whereKey((string) $user->id)->delete();
 
         // On its way out (core#1057): nothing is left to wait for, nor to cancel
         AccountDeletionModel::query()->where('user_id', (string) $user->id)->delete();

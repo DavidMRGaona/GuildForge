@@ -14,11 +14,9 @@ use App\Domain\AccountDeletion\ValueObjects\InactivityPeriods;
 use App\Domain\Authorization\Enums\AssociationMembershipStatus;
 use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Enums\UserRole;
-use App\Domain\Mail\Enums\EmailStatus;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Domain\Privacy\ValueObjects\RetentionPeriod;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
-use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -39,6 +37,7 @@ final readonly class InactiveAccountRule
         private AssociationMemberHistoryInterface $register,
         private AccountUse $use,
         private TimezoneServiceInterface $timezone,
+        private OutgoingMail $mail,
     ) {}
 
     /**
@@ -124,11 +123,7 @@ final readonly class InactiveAccountRule
      */
     public function didNotArrive(UserModel $user, AccountInactivityNoticeModel $notice): bool
     {
-        return EmailLogModel::query()
-            ->where('recipient', $user->email)
-            ->whereIn('status', [EmailStatus::Bounced, EmailStatus::Failed])
-            ->where('created_at', '>=', $this->timezone->toStorage($notice->sent_at))
-            ->exists();
+        return $this->mail->didNotArrive($user->email, $notice->sent_at);
     }
 
     /**

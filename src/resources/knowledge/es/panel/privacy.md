@@ -5,7 +5,7 @@ summary: Elige cuánto tiempo se guardan los datos de invitados, cuentas inactiv
 category: site-settings
 audience: panel
 order: 45
-keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, cuentas sin uso, última actividad, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, cookies, registro de cookies, consentimiento, contactos, personas de contacto, organizaciones archivadas, proveedores, desactivar plazo, descargar mis datos, copia de datos, fuente de datos]
+keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, cuentas sin uso, cuentas desactivadas, última actividad, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, cookies, registro de cookies, consentimiento, contactos, personas de contacto, organizaciones archivadas, proveedores, desactivar plazo, descargar mis datos, copia de datos, fuente de datos]
 related: [core.panel.legal-pages, core.panel.manage-users, core.panel.roles-and-permissions]
 conditions:
   permissions:
@@ -31,8 +31,8 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 | Personas de contacto de organizaciones archivadas | 2 años | 1 año | 6 años | No |
 
 - **Anonimizar a los invitados tras la actividad**: los datos de quien se apunta sin cuenta (nombre, email, teléfono) se anonimizan este tiempo después de que la actividad acabe o se cancele. Las plazas y las respuestas se quedan, a nombre de "Invitado/a".
-- **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo se da de baja, siempre con un aviso antes. Nunca las de los socios actuales ni las que tienen algún rol además del básico. Lo explica **Cuentas que nadie usa**, más abajo.
-- **Antelación del aviso por inactividad**: cuánto antes de esa baja se avisa a la cuenta. Cambiarla no adelanta ninguna baja.
+- **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo se da de baja, siempre con un aviso antes. Nunca las de los socios actuales ni las que tienen algún rol además del básico. Lo explica **Cuentas que nadie usa**, más abajo. Es también el tiempo que se guardan las cuentas que desactivas en el panel: lo explica **Cuentas desactivadas desde el panel**.
+- **Antelación del aviso por inactividad**: cuánto antes de esa baja se avisa a la cuenta, y cuánto antes de anonimizar una cuenta desactivada se avisa a la administración. Cambiarla no adelanta nada.
 - **Plazo de gracia de la baja**: quien se da de baja deja de poder entrar al momento, pero sus datos esperan este tiempo antes de anonimizarse. Hasta entonces puede cancelar la baja desde el correo. El plazo se fija al pedir la baja: si lo cambias después, solo vale para las bajas nuevas.
 - **Conservación de exsocios**: la ficha de quien deja de ser socio se bloquea y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.
 - **Registro de correos enviados**: la web apunta a quién envía cada correo, con su asunto y si llegó. Cada noche borra los que superan este tiempo. Los límites y las estadísticas de correo solo cuentan el mes en curso, así que no cambian.
@@ -70,6 +70,17 @@ Las cuentas de los socios actuales no se tocan. El sitio los reconoce por su rol
 
 Cuando se desactiva alguna cuenta, no se ha podido o su aviso ha rebotado, la administración recibe un solo resumen de esa pasada, con cuántas son y nunca de quién. Lo que puedes hacer está en la guía **Gestionar usuarios**.
 
+## Cuentas desactivadas desde el panel
+
+Una cuenta que desactiva la administración se guarda durante la **Inactividad de una cuenta**, contada desde el día en que se desactivó. Al acabar, el sitio la anonimiza y ya no se puede recuperar. No importa si es de un socio o si tiene más roles: ya no se usa.
+
+- **Antes se avisa a la administración**, con la **Antelación del aviso por inactividad**: un solo aviso con cuántas son y desde qué día, nunca de quién. Desde ahí se puede conservar cualquiera, y su plazo vuelve a empezar. Está en la guía **Gestionar usuarios**.
+- **Ninguna se anonimiza sin ese aviso completo**: tampoco si acortas el plazo, si lo vuelves a activar o si la cuenta llevaba años desactivada.
+- **Si desactivas el plazo**, no se anonimiza ninguna. Las que ya se habían avisado se vuelven a avisar desde el principio cuando lo actives.
+- **Si falla un módulo** al borrar los datos de una cuenta, esa cuenta espera al día siguiente y la administración recibe un aviso. Las demás siguen.
+
+Las bajas que pide cada persona y las que son por falta de uso no siguen este plazo, sino el **Plazo de gracia de la baja**.
+
 ## Cambiar un plazo
 
 Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. Pasa lo mismo si la web se ha actualizado mientras tanto y trae un plazo nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo.
@@ -77,7 +88,7 @@ Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. 
 Alargar un plazo se guarda sin preguntar. **Acortarlo**, o volver a activar uno que estaba desactivado, abre un diálogo que dice qué plazo cambia y de cuánto a cuánto. Marca **Entiendo que los datos que queden fuera se perderán y no se podrán recuperar** y pulsa **Acortar y guardar** o, si lo vuelves a activar, **Volver a activar y guardar**.
 
 > [!WARNING]
-> Lo que quede fuera se anonimiza o se borra de golpe a partir de la siguiente revisión, que puede ser esa misma noche, y no se puede recuperar. Solo la **Inactividad de una cuenta** avisa antes a cada persona. Por ejemplo, si bajas el **Registro de correos enviados** de 90 a 31 días, esa noche se borran los correos de más de 31 días.
+> Lo que quede fuera se anonimiza o se borra de golpe a partir de la siguiente revisión, que puede ser esa misma noche, y no se puede recuperar. Solo la **Inactividad de una cuenta** avisa antes: a cada persona o, si la cuenta está desactivada, a la administración. Por ejemplo, si bajas el **Registro de correos enviados** de 90 a 31 días, esa noche se borran los correos de más de 31 días.
 
 Hay dos plazos que se acortan sin diálogo, porque no borran nada de lo que ya hay guardado: la **Antelación del aviso por inactividad** y el **Plazo de gracia de la baja**. Quien ya ha pedido la baja conserva la fecha que se le dio.
 

@@ -45,6 +45,14 @@ class UserPolicy
         return $this->authorize($user, 'users.delete') && $model->anonymized_at === null && $this->canManage($user, $model);
     }
 
+    /**
+     * «Conservar» a deactivated account, so that it is not anonymized yet (core#1265): whoever could restore it.
+     */
+    public function keepDeactivated(UserModel $user, UserModel $model): bool
+    {
+        return $model->trashed() && $this->restore($user, $model);
+    }
+
     public function forceDelete(UserModel $user, UserModel $model): bool
     {
         return $this->authorize($user, 'users.delete') && $user->id !== $model->id && $this->canManage($user, $model);

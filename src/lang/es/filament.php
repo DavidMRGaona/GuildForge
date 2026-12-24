@@ -597,6 +597,16 @@ return [
             'deactivate' => 'Desactivar',
             'deactivateConfirm' => '¿Estás seguro de que deseas desactivar este usuario? No podrá iniciar sesión.',
             'deactivated' => 'Usuario desactivado',
+            'deactivateConfirmPeriod' => 'Sus datos se borrarán a partir del :date, salvo que antes la restaures o la conserves.',
+            'keepDeactivated' => [
+                'label' => 'Conservar',
+                'heading' => 'Conservar la cuenta de :name',
+                'description' => 'El plazo para borrar sus datos vuelve a empezar: no se borrarán antes del :date. La cuenta sigue desactivada y la persona no puede entrar.',
+                'confirm' => 'Conservar',
+                'done' => 'Cuenta conservada',
+                'refused' => 'No se ha podido conservar la cuenta',
+                'refusedBody' => 'Puede que alguien la haya restaurado o que sus datos ya se hayan borrado. Recarga la página para verlo.',
+            ],
             'restore' => 'Restaurar',
             'restoreConfirm' => '¿Estás seguro de que deseas restaurar este usuario?',
             'restoreConfirmLeaving' => 'Esta cuenta está pendiente de borrar. Al restaurarla se cancela la baja y la persona puede volver a entrar. ¿Quieres restaurarla?',
@@ -641,9 +651,14 @@ return [
             'self' => 'La persona ha pedido la baja: sus datos se borrarán el :date, salvo que la cancele.',
             'inactive' => 'Baja por falta de uso: sus datos se borrarán el :date, salvo que la persona la cancele.',
         ],
+        'retention' => [
+            'until' => 'Datos hasta el :date',
+            'deactivated' => 'Cuenta desactivada: sus datos se conservan al menos hasta el :date. Después se borrarán, salvo que la restaures o la conserves.',
+        ],
         'filters' => [
             'status' => 'Estado',
             'withTrashed' => 'Incluir desactivados',
+            'aboutToBeAnonymized' => 'A punto de anonimizarse',
             'inactiveRoles' => 'Con roles inactivos',
             'inactiveReasons' => [
                 'any' => 'Por cualquier motivo',
@@ -1570,11 +1585,11 @@ return [
             ],
             'account_inactivity' => [
                 'label' => 'Inactividad de una cuenta',
-                'description' => 'Una cuenta sin actividad durante este tiempo recibe un aviso y, si no responde, se da de baja. Nunca las de los socios actuales ni las cuentas con algún rol además del básico.',
+                'description' => 'Una cuenta sin actividad durante este tiempo recibe un aviso y, si no responde, se da de baja. Nunca las de los socios actuales ni las cuentas con algún rol además del básico. Las cuentas que desactivas en el panel también se conservan este tiempo y después se anonimizan.',
             ],
             'inactivity_notice' => [
                 'label' => 'Antelación del aviso por inactividad',
-                'description' => 'Cuánto antes de la baja por inactividad se avisa a la cuenta.',
+                'description' => 'Cuánto antes de la baja por inactividad se avisa a la cuenta, y cuánto antes de anonimizar una cuenta desactivada se avisa a la administración.',
             ],
             'deletion_grace' => [
                 'label' => 'Plazo de gracia de la baja',

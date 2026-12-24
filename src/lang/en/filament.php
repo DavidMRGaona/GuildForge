@@ -597,6 +597,16 @@ return [
             'deactivate' => 'Deactivate',
             'deactivateConfirm' => 'Are you sure you want to deactivate this user? They will not be able to sign in.',
             'deactivated' => 'User deactivated',
+            'deactivateConfirmPeriod' => 'Their data will be erased from :date on, unless you restore or keep the account before.',
+            'keepDeactivated' => [
+                'label' => 'Keep',
+                'heading' => 'Keep the account of :name',
+                'description' => 'The period to erase its data starts again: it will not be erased before :date. The account stays deactivated and the person cannot sign in.',
+                'confirm' => 'Keep',
+                'done' => 'Account kept',
+                'refused' => 'The account could not be kept',
+                'refusedBody' => 'Somebody may have restored it, or its data may already have been erased. Reload the page to see it.',
+            ],
             'restore' => 'Restore',
             'restoreConfirm' => 'Are you sure you want to restore this user?',
             'restoreConfirmLeaving' => 'This account is waiting to be erased. Restoring it cancels the deletion and the person can sign in again. Do you want to restore it?',
@@ -641,9 +651,14 @@ return [
             'self' => 'The person asked for their account to be deleted: their data will be erased on :date, unless they cancel it.',
             'inactive' => 'Deleted for lack of use: their data will be erased on :date, unless the person cancels it.',
         ],
+        'retention' => [
+            'until' => 'Data until :date',
+            'deactivated' => 'Deactivated account: its data is kept at least until :date. After that it will be erased, unless you restore or keep the account.',
+        ],
         'filters' => [
             'status' => 'Status',
             'withTrashed' => 'Include deactivated',
+            'aboutToBeAnonymized' => 'About to be anonymized',
             'inactiveRoles' => 'With inactive roles',
             'inactiveReasons' => [
                 'any' => 'For any reason',
@@ -1570,11 +1585,11 @@ return [
             ],
             'account_inactivity' => [
                 'label' => 'Account inactivity',
-                'description' => 'An account without activity for this long is warned and, without an answer, deleted. Never current members nor accounts with a role besides the basic one.',
+                'description' => 'An account without activity for this long is warned and, without an answer, deleted. Never current members nor accounts with a role besides the basic one. The accounts you deactivate in the panel are kept for this long too, and then anonymized.',
             ],
             'inactivity_notice' => [
                 'label' => 'Notice before deletion for inactivity',
-                'description' => 'How long before the deletion for inactivity the account is warned.',
+                'description' => 'How long before the deletion for inactivity the account is warned, and how long before anonymizing a deactivated account the administration is told.',
             ],
             'deletion_grace' => [
                 'label' => 'Grace period of a deletion',

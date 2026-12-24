@@ -9,7 +9,7 @@ final class AccountDeletionRules
     /** Days before an account's data goes when the administration is reminded of modules that would keep theirs */
     public const int MODULES_REMINDER_DAYS = 3;
 
-    /** Hour of the display zone at which accounts nobody uses are warned and deactivated: both send mail (core#1060) */
+    /** Hour of the display zone of the daily runs that send mail: accounts nobody uses (core#1060), then the ones deactivated (core#1265) */
     public const string INACTIVITY_RUN_TIME = '09:30';
 
     /**

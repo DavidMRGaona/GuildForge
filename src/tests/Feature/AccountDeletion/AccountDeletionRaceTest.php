@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature\AccountDeletion;
 
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
+use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
 use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
+use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
@@ -127,6 +129,64 @@ final class AccountDeletionRaceTest extends TestCase
         $this->assertSame([0, 0], [$sweep->completed, $sweep->failed]);
         $this->assertNotSoftDeleted($user);
         $this->assertNull($user->refresh()->anonymized_at);
+    }
+
+    public function test_a_deactivated_account_kept_meanwhile_is_not_anonymized(): void
+    {
+        $user = $this->deactivatedLongAgo(told: true);
+
+        $this->whileOpen(
+            fn () => $this->assertTrue($this->app->make(DeactivatedAccountsInterface::class)->keep((string) $user->id)),
+            function (): void {
+                $sweep = $this->app->make(DeactivatedAccountsInterface::class)->sweep();
+                $this->assertSame([0, 1], [$sweep->anonymized, $sweep->failed], 'It waits, gives up and leaves it for the next run.');
+            },
+        );
+
+        $sweep = $this->app->make(DeactivatedAccountsInterface::class)->sweep();
+
+        $this->assertSame([0, 0, 0, 0], [$sweep->anonymized, $sweep->failed, $sweep->told, $sweep->notTold]);
+        $this->assertNull($user->refresh()->anonymized_at);
+        $this->assertNotNull(DeactivatedAccountModel::query()->findOrFail($user->id)->kept_at);
+    }
+
+    public function test_an_account_another_run_is_telling_of_is_not_told_of_twice(): void
+    {
+        $user = $this->deactivatedLongAgo(told: false);
+
+        $this->whileOpen(
+            // What a run does before sending the notice, in the transaction that sends it
+            fn () => $this->tellOf($user, Carbon::now()),
+            function (): void {
+                $sweep = $this->app->make(DeactivatedAccountsInterface::class)->sweep();
+                $this->assertSame([0, 0], [$sweep->told, $sweep->anonymized], 'It waits for the other run and gives up.');
+            },
+        );
+
+        $sweep = $this->app->make(DeactivatedAccountsInterface::class)->sweep();
+
+        $this->assertSame([0, 0, 0, 0], [$sweep->anonymized, $sweep->failed, $sweep->told, $sweep->notTold]);
+        Notification::assertNothingSent();
+    }
+
+    private function deactivatedLongAgo(bool $told): UserModel
+    {
+        // Somebody who would be told
+        $this->users[] = UserModel::factory()->admin()->create();
+        $user = UserModel::factory()->create();
+        $this->users[] = $user;
+        DB::table('users')->where('id', $user->id)->update(['deleted_at' => Carbon::now()->subYears(5)]);
+
+        if ($told) {
+            $this->tellOf($user, Carbon::now()->subDays(31));
+        }
+
+        return UserModel::query()->withTrashed()->findOrFail($user->id);
+    }
+
+    private function tellOf(UserModel $user, Carbon $sentAt): void
+    {
+        DeactivatedAccountModel::query()->create(['user_id' => (string) $user->id, 'notice_sent_at' => $sentAt, 'erases_at' => $sentAt->copy()->addDays(30)]);
     }
 
     /**

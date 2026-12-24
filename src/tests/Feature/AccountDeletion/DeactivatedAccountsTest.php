@@ -1,0 +1,706 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\AccountDeletion;
+
+use App\Application\AccountDeletion\DTOs\DeactivatedAccountsSweepDTO;
+use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Mail\Services\MailPreferenceServiceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Application\Services\SettingsServiceInterface;
+use App\Application\SiteNotifications\Services\SiteNotificationPreferenceServiceInterface;
+use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
+use App\Domain\Events\UserAnonymized;
+use App\Domain\Mail\Enums\EmailStatus;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use App\Infrastructure\Mail\Preferences\CoreMailCategories;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
+use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
+use App\Infrastructure\Persistence\Eloquent\Models\SiteNotificationModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
+use App\Notifications\AccountDeletion\DeactivatedAccountsNotification;
+use Closure;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Tests\Support\PersonalData\FakePersonalDataSource;
+use Tests\Support\PersonalData\OffersPersonalDataSources;
+use Tests\Support\Privacy\FakeRetentionPolicy;
+use Tests\TestCase;
+
+/**
+ * The daily run over the accounts the administration deactivated (core#1265). Mails really go to the `array`
+ * mailer: whether the notice counts depends on whether it left. The periods: 2 years, told 30 days before.
+ */
+final class DeactivatedAccountsTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+    use OffersPersonalDataSources;
+
+    private const string DEACTIVATED = '2026-03-10 09:00:00';
+
+    /** 30 days before 2028-03-10 */
+    private const string TOLD = '2028-02-09 10:00:00';
+
+    private const string ENDS = '2028-03-10 10:00:00';
+
+    /** @var list<DeactivatedAccountsNotification> the ones that left by mail */
+    private array $mails = [];
+
+    private UserModel $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // The migrations first, under the real clock: some stamp the time, which later test classes compare with now
+        DB::table('users')->exists();
+        Carbon::setTestNow('2026-01-01 10:00:00');
+        $this->admin = UserModel::factory()->admin()->create();
+        Event::listen(NotificationSent::class, function (NotificationSent $event): void {
+            if ($event->channel === 'mail' && $event->response !== null && $event->notification instanceof DeactivatedAccountsNotification) {
+                $this->mails[] = $event->notification;
+            }
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    public function test_a_deactivated_account_is_told_about_and_anonymized_when_its_period_ends(): void
+    {
+        $user = $this->deactivated(['name' => 'Ana Prueba']);
+        $anonymized = [];
+        Event::listen(UserAnonymized::class, static function (UserAnonymized $event) use (&$anonymized): void {
+            $anonymized[] = $event->userId;
+        });
+
+        $this->assertNothingDone($this->sweepOn('2028-02-08 10:00:00'));
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::TOLD)));
+        $this->assertCount(1, $this->mails);
+
+        // Idempotent: told once, and never before the day
+        $this->assertNothingDone($this->sweepOn('2028-02-09 11:00:00'));
+        $this->assertNothingDone($this->sweepOn('2028-03-09 10:00:00'));
+        $this->assertCount(1, $this->mails);
+
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn(self::ENDS)));
+        $this->assertAnonymized($user);
+        $this->assertSame([(string) $user->id], $anonymized);
+        $this->assertDatabaseCount('deactivated_accounts', 0);
+
+        $this->assertNothingDone($this->sweepOn('2028-03-11 10:00:00'));
+        $this->assertCount(1, $this->mails);
+    }
+
+    public function test_the_notice_says_how_many_and_when_never_whose_and_leads_to_them(): void
+    {
+        app()->setLocale('es');
+        $this->deactivated(['name' => 'Ana Prueba', 'email' => 'ana@example.org']);
+        $this->deactivated(['name' => 'Luis Prueba', 'email' => 'luis@example.org']);
+
+        $this->sweepOn(self::TOLD);
+
+        $this->assertCount(1, $this->mails);
+        $mail = $this->mails[0]->toMail($this->admin);
+        $lines = implode(' ', array_map(strval(...), $mail->introLines));
+        $this->assertSame('Cuentas desactivadas que se van a anonimizar', $mail->subject);
+        $this->assertStringContainsString('2 cuentas', $lines);
+        $this->assertStringContainsString('10/03/2028', $lines);
+        $bell = SiteNotificationModel::query()->where('user_id', $this->admin->id)->sole();
+        $this->assertStringContainsString('filters', (string) $bell->url);
+        $this->assertSame(url((string) $bell->url), $mail->actionUrl);
+
+        foreach (['Ana', 'Luis', 'example.org'] as $personal) {
+            $this->assertStringNotContainsString($personal, $lines.$mail->subject.$mail->actionUrl.$bell->title.$bell->body);
+        }
+    }
+
+    /**
+     * @param  Closure(UserModel): void  $change
+     */
+    #[DataProvider('accountsThatAreNotForThisRun')]
+    public function test_it_never_touches_another_kind_of_account(Closure $change): void
+    {
+        $user = $this->deactivated();
+        $change($user);
+
+        foreach ([self::TOLD, self::ENDS, '2028-04-15 10:00:00', '2028-05-20 10:00:00'] as $day) {
+            $this->assertNothingDone($this->sweepOn($day));
+        }
+        $this->assertDatabaseCount('deactivated_accounts', 0);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(UserModel): void}>
+     */
+    public static function accountsThatAreNotForThisRun(): iterable
+    {
+        yield 'on its way out' => [static function (UserModel $user): void {
+            AccountDeletionModel::query()->create(['user_id' => (string) $user->id, 'reason' => AccountDeletionReason::OwnRequest, 'requested_at' => self::DEACTIVATED, 'due_at' => '2026-03-24 09:00:00']);
+        }];
+        yield 'on its way out for lack of use' => [static function (UserModel $user): void {
+            AccountDeletionModel::query()->create(['user_id' => (string) $user->id, 'reason' => AccountDeletionReason::Inactivity, 'requested_at' => self::DEACTIVATED, 'due_at' => '2026-03-24 09:00:00']);
+        }];
+        yield 'already anonymized' => [static function (UserModel $user): void {
+            DB::table('users')->where('id', $user->id)->update(['anonymized_at' => self::DEACTIVATED]);
+        }];
+        yield 'a bot' => [static function (UserModel $user): void {
+            DB::table('users')->where('id', $user->id)->update(['bot_key' => 'forum.robot']);
+        }];
+        yield 'in use' => [static function (UserModel $user): void {
+            DB::table('users')->where('id', $user->id)->update(['deleted_at' => null]);
+        }];
+    }
+
+    /**
+     * @param  Closure(UserModel): void  $change
+     */
+    #[DataProvider('accountsThatAreNotForThisRun')]
+    public function test_one_that_becomes_another_kind_of_account_once_told_is_not_anonymized(Closure $change): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        $change($user);
+        $anonymizedAt = DB::table('users')->where('id', $user->id)->value('anonymized_at');
+
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+
+        $this->assertSame($anonymizedAt, DB::table('users')->where('id', $user->id)->value('anonymized_at'));
+        $this->assertDatabaseCount('deactivated_accounts', 0);
+    }
+
+    public function test_restored_it_no_longer_counts_and_deactivated_again_it_starts_from_zero(): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        Carbon::setTestNow('2028-02-20 10:00:00');
+        $user->restore();
+        $this->assertDatabaseCount('deactivated_accounts', 0);
+        $user->delete();
+
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertNothingDone($this->sweepOn('2030-01-20 10:00:00'));
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2030-01-21 10:00:00')));
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2030-02-20 10:00:00')));
+    }
+
+    /** Restored and deactivated without the model's events: the row stays behind */
+    public function test_a_notice_older_than_the_deactivation_is_worth_nothing(): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        DB::table('users')->where('id', $user->id)->update(['deleted_at' => '2028-02-20 10:00:00']);
+
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertNotAnonymized($user);
+    }
+
+    public function test_accounts_deactivated_long_before_this_existed_get_the_whole_notice(): void
+    {
+        $user = $this->deactivated(on: '2019-05-01 09:00:00');
+
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2026-12-24 09:30:00')));
+        $this->assertSame('2027-01-23', $this->row($user)->erases_at?->format('Y-m-d'));
+        $this->assertNothingDone($this->sweepOn('2027-01-22 09:30:00'));
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2027-01-23 09:30:00')));
+        $this->assertAnonymized($user);
+    }
+
+    public function test_a_shorter_period_anonymizes_nobody_without_the_whole_notice(): void
+    {
+        $user = $this->deactivated();
+        $this->policy(FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::AccountInactivity, 1));
+
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2027-12-01 10:00:00')));
+        $this->assertNothingDone($this->sweepOn('2027-12-30 10:00:00'));
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2027-12-31 10:00:00')));
+        $this->assertAnonymized($user);
+    }
+
+    public function test_a_longer_period_forgets_the_notice(): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        $this->policy(FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::AccountInactivity, 5));
+
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+
+        $this->assertNotAnonymized($user);
+        $this->assertDatabaseCount('deactivated_accounts', 0);
+    }
+
+    public function test_a_shorter_notice_brings_nobody_forward(): void
+    {
+        $user = $this->deactivated(on: '2019-05-01 09:00:00');
+        $this->sweepOn('2026-12-24 09:30:00');
+        $this->policy(FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::InactivityNotice, 7));
+
+        $this->assertNothingDone($this->sweepOn('2027-01-02 09:30:00'));
+        $this->assertNotAnonymized($user);
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2027-01-23 09:30:00')));
+    }
+
+    public function test_a_longer_notice_is_owed_to_whoever_was_already_told_of(): void
+    {
+        $user = $this->deactivated(on: '2019-05-01 09:00:00');
+        $this->sweepOn('2026-12-24 09:30:00');
+        $this->policy(FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::InactivityNotice, 45));
+
+        $this->assertNothingDone($this->sweepOn('2027-01-23 09:30:00'));
+        $this->assertNotAnonymized($user);
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2027-02-07 09:30:00')));
+    }
+
+    public function test_switched_off_it_does_nothing_and_on_again_everything_is_told_first(): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        $this->policy(FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountInactivity));
+
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertNotAnonymized($user);
+
+        $this->policy(FakeRetentionPolicy::defaults());
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2028-03-11 10:00:00')));
+        $this->assertNothingDone($this->sweepOn('2028-04-09 10:00:00'));
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-04-10 10:00:00')));
+    }
+
+    public function test_switched_off_it_does_not_forget_who_was_kept(): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        Carbon::setTestNow('2028-02-20 10:00:00');
+        $this->assertTrue($this->service()->keep((string) $user->id));
+        $this->policy(FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountInactivity));
+        $this->sweepOn(self::ENDS);
+        $this->policy(FakeRetentionPolicy::defaults());
+
+        $this->assertNothingDone($this->sweepOn('2028-03-11 10:00:00'));
+        $this->assertSame('2030-02-20', $this->keptUntil($user));
+    }
+
+    public function test_with_the_period_unreadable_it_does_nothing_and_forgets_nothing(): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        $this->policy(FakeRetentionPolicy::failing());
+
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertNotAnonymized($user);
+        $this->assertDatabaseCount('deactivated_accounts', 1);
+
+        $this->policy(FakeRetentionPolicy::defaults());
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-03-11 10:00:00')));
+    }
+
+    public function test_after_days_without_running_everything_still_gets_the_whole_notice(): void
+    {
+        $user = $this->deactivated();
+
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2028-06-01 10:00:00')));
+        $this->assertNothingDone($this->sweepOn('2028-06-30 10:00:00'));
+        // Some days late once told is fine: the day named only passed
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-07-06 10:00:00')));
+        $this->assertAnonymized($user);
+    }
+
+    public function test_a_notice_whose_day_passed_long_ago_is_given_again(): void
+    {
+        $user = $this->deactivated();
+        $this->sweepOn(self::TOLD);
+
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2028-09-01 10:00:00')));
+        $this->assertNotAnonymized($user);
+        $this->assertCount(2, $this->mails);
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-10-01 10:00:00')));
+    }
+
+    /**
+     * @param  Closure(self): void  $break
+     */
+    #[DataProvider('noticesThatDoNotLeave')]
+    public function test_a_notice_that_did_not_leave_does_not_count(Closure $break): void
+    {
+        $user = $this->deactivated();
+        $break($this);
+
+        $sweep = $this->sweepOn(self::TOLD);
+
+        $this->assertSame([0, 1], [$sweep->told, $sweep->notTold]);
+        $this->assertSame([], $this->mails);
+        $this->assertDatabaseCount('deactivated_accounts', 0);
+        // Otherwise it would be in the bell again every day
+        $this->assertDatabaseCount('site_notifications', 0);
+        $this->assertSame(0, $this->sweepOn(self::ENDS)->anonymized);
+        $this->assertNotAnonymized($user);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(self): void}>
+     */
+    public static function noticesThatDoNotLeave(): iterable
+    {
+        yield 'the server refuses it' => [static fn (self $test) => $test->refuseMailTo(null)];
+        yield 'mail is switched off' => [static fn (self $test) => $test->app->make(SettingsServiceInterface::class)->set('mail_enabled', '0')];
+        yield 'mail is only written down' => [static fn (self $test) => config(['mail.default' => 'log'])];
+        yield 'something stops it' => [static fn (self $test) => Event::listen(NotificationSending::class, static fn (NotificationSending $event): ?bool => $event->channel === 'mail' ? false : null)];
+        yield 'nobody holds the permission' => [static function (self $test): void {
+            $test->admin->roles()->detach();
+        }];
+        yield 'nobody wants to hear of it' => [static fn (self $test) => $test->wants(mail: false, bell: false)];
+    }
+
+    public function test_whoever_wants_it_only_in_the_bell_is_told_there(): void
+    {
+        $user = $this->deactivated();
+        $this->wants(mail: false, bell: true);
+
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::TOLD)));
+        $this->assertSame([], $this->mails);
+        $this->assertDatabaseCount('site_notifications', 1);
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn(self::ENDS)));
+        $this->assertAnonymized($user);
+    }
+
+    public function test_one_administrator_told_is_enough(): void
+    {
+        $other = UserModel::factory()->admin()->create(['email' => 'other@example.org']);
+        $this->deactivated();
+        $this->refuseMailTo($other->email);
+
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::TOLD)));
+        $this->assertCount(1, $this->mails);
+        // The one whose mail failed still has it in the bell
+        $this->assertSame(2, SiteNotificationModel::query()->count());
+    }
+
+    public function test_a_notice_that_bounced_for_everybody_tells_nobody(): void
+    {
+        $user = $this->deactivated();
+        $this->wants(mail: true, bell: false);
+        $this->sweepOn(self::TOLD);
+        $this->bounce($this->admin);
+
+        $this->assertNothingDone($this->sweepOn('2028-02-10 10:00:00'));
+        $this->assertNotNull($this->row($user)->notice_undelivered_at);
+        // Not written to every day, and what the mail log forgets is remembered
+        EmailLogModel::query()->delete();
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertNotAnonymized($user);
+        $this->assertCount(1, $this->mails);
+
+        // Once it expires, told again from the start
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2028-04-10 10:00:00')));
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-05-10 10:00:00')));
+    }
+
+    public function test_a_mail_that_bounced_costs_nothing_to_whoever_has_it_in_the_bell(): void
+    {
+        $this->deactivated();
+        $this->sweepOn(self::TOLD);
+        $this->bounce($this->admin);
+
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn(self::ENDS)));
+    }
+
+    public function test_kept_its_period_starts_again_and_it_stays_deactivated(): void
+    {
+        $user = $this->deactivated();
+        $this->assertSame('2028-03-10', $this->keptUntil($user));
+        $this->sweepOn(self::TOLD);
+        Carbon::setTestNow('2028-02-20 10:00:00');
+
+        $this->assertTrue($this->service()->keep((string) $user->id));
+
+        $this->assertSoftDeleted($user);
+        $this->assertSame('2030-02-20', $this->keptUntil($user));
+        $this->assertNothingDone($this->sweepOn(self::ENDS));
+        $this->assertNothingDone($this->sweepOn('2030-01-20 10:00:00'));
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn('2030-01-21 10:00:00')));
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2030-02-20 10:00:00')));
+        $this->assertAnonymized($user);
+    }
+
+    /**
+     * @param  Closure(UserModel): void  $change
+     */
+    #[DataProvider('accountsThatAreNotForThisRun')]
+    public function test_only_accounts_the_administration_deactivated_are_kept(Closure $change): void
+    {
+        $user = $this->deactivated();
+        $change($user);
+
+        $this->assertFalse($this->service()->keep((string) $user->id));
+        $this->assertDatabaseCount('deactivated_accounts', 0);
+        $this->assertSame([], $this->service()->keptUntilAmong([(string) $user->id]));
+    }
+
+    public function test_nobody_is_kept_while_impersonating_nor_by_an_id_that_is_none(): void
+    {
+        $user = $this->deactivated();
+        $this->assertFalse($this->service()->keep('not-an-id'));
+        $context = Mockery::mock(ImpersonationContextInterface::class);
+        $context->allows('isActive')->andReturnTrue();
+        $this->app->instance(ImpersonationContextInterface::class, $context);
+
+        $this->assertFalse($this->service()->keep((string) $user->id));
+        $this->assertDatabaseCount('deactivated_accounts', 0);
+    }
+
+    public function test_until_when_an_account_is_kept_is_never_before_the_whole_notice(): void
+    {
+        $old = $this->deactivated(on: '2019-05-01 09:00:00');
+        Carbon::setTestNow('2026-12-24 09:30:00');
+        $this->assertSame('2027-01-23', $this->keptUntil($old));
+        $this->assertSame('2028-12-24', $this->service()->keptUntilFromNow()?->format('Y-m-d'));
+
+        $this->sweepOn('2026-12-24 09:30:00');
+        Carbon::setTestNow('2027-01-10 09:30:00');
+        $this->assertSame('2027-01-23', $this->keptUntil($old));
+
+        foreach ([FakeRetentionPolicy::failing(), FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountInactivity)] as $policy) {
+            $this->policy($policy);
+            $this->assertSame([], $this->service()->keptUntilAmong([(string) $old->id]));
+            $this->assertNull($this->service()->keptUntilFromNow());
+        }
+    }
+
+    public function test_one_that_fails_waits_for_the_next_run_and_stops_nobody(): void
+    {
+        app()->setLocale('es');
+        $log = Log::spy();
+        $broken = $this->deactivated();
+        $fine = $this->deactivated();
+        $failing = collect([(string) $broken->id]);
+        $this->offerPersonalData($this->app->make(AccountPersonalDataSource::class), new FakePersonalDataSource('forum.posts', erase: static function (PersonalDataSubject $subject) use ($failing): PersonalDataErasureDTO {
+            if ($failing->contains((string) $subject->userId())) {
+                throw new RuntimeException('Ana Prueba is broken');
+            }
+
+            return PersonalDataErasureDTO::erased();
+        }));
+        $this->sweepOn(self::TOLD);
+
+        $sweep = $this->sweepOn(self::ENDS);
+
+        $this->assertSame([1, 1, ['forum.posts']], [$sweep->anonymized, $sweep->failed, $sweep->failedSources]);
+        $this->assertAnonymized($fine);
+        $this->assertNotAnonymized($broken);
+        $this->assertCount(2, $this->mails);
+        $this->assertStringContainsString('forum.posts', implode(' ', array_map(strval(...), $this->mails[1]->toMail($this->admin)->introLines)));
+        $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => $context === [
+            'user_id' => (string) $broken->id, 'reason' => 'deactivated', 'sources' => ['forum.posts'],
+        ])->once();
+
+        $failing->pop();
+        $this->assertSame([0, 1], $this->toldAndErased($this->sweepOn('2028-03-11 10:00:00')));
+        $this->assertAnonymized($broken);
+    }
+
+    public function test_failures_are_told_even_when_what_is_about_to_go_could_not_be(): void
+    {
+        $broken = $this->deactivated();
+        $this->offerPersonalData($this->app->make(AccountPersonalDataSource::class), new FakePersonalDataSource('forum.posts', erase: static function (): never {
+            throw new RuntimeException('broken');
+        }));
+        $this->sweepOn(self::TOLD);
+        $this->deactivated(on: '2026-03-25 09:00:00');
+        $this->refuseMailTo(null);
+
+        $sweep = $this->sweepOn(self::ENDS);
+
+        $this->assertSame([0, 1, 1], [$sweep->told, $sweep->notTold, $sweep->failed]);
+        $this->assertNotAnonymized($broken);
+        $last = SiteNotificationModel::query()->orderByDesc('sort_key')->firstOrFail();
+        $this->assertStringContainsString('forum.posts', (string) $last->body);
+        $this->assertSame(2, SiteNotificationModel::query()->count());
+        $this->assertDatabaseCount('deactivated_accounts', 1);
+    }
+
+    public function test_modules_that_would_not_follow_are_named_before_and_after(): void
+    {
+        app()->setLocale('es');
+        $this->deactivated();
+        $this->withInactiveModules(['newsletter'], ['Sorteos']);
+
+        $this->sweepOn(self::TOLD);
+        $before = implode(' ', array_map(strval(...), $this->mails[0]->toMail($this->admin)->introLines));
+        $this->assertStringContainsString('newsletter', strtolower($before));
+        $this->assertStringContainsString('Sorteos', $before);
+
+        $this->sweepOn(self::ENDS);
+        $after = implode(' ', array_map(strval(...), $this->mails[1]->toMail($this->admin)->introLines));
+        $this->assertStringContainsString('newsletter', strtolower($after));
+    }
+
+    public function test_two_runs_at_once_tell_and_anonymize_once(): void
+    {
+        $user = $this->deactivated();
+        $second = null;
+        // The second run comes between the first one having sent the notice and going on
+        Event::listen(NotificationSent::class, function () use (&$second): void {
+            $second ??= $this->service()->sweep();
+        });
+
+        $this->assertSame([1, 0], $this->toldAndErased($this->sweepOn(self::TOLD)));
+        $this->assertInstanceOf(DeactivatedAccountsSweepDTO::class, $second);
+        $this->assertNothingDone($second);
+        $this->assertCount(1, $this->mails);
+        $this->assertNotAnonymized($user);
+    }
+
+    public function test_many_accounts_go_in_one_notice(): void
+    {
+        $users = [];
+        for ($i = 0; $i < 130; $i++) {
+            $users[] = [
+                'id' => (string) Str::uuid7(), 'name' => 'x', 'email' => "gone{$i}@example.org", 'password' => 'x',
+                'created_at' => self::DEACTIVATED, 'updated_at' => self::DEACTIVATED, 'deleted_at' => self::DEACTIVATED,
+            ];
+        }
+        DB::table('users')->insert($users);
+
+        $this->assertSame([130, 0], $this->toldAndErased($this->sweepOn(self::TOLD)));
+        $this->assertCount(1, $this->mails);
+    }
+
+    public function test_the_command_says_how_many(): void
+    {
+        $this->deactivated();
+        Carbon::setTestNow(self::TOLD);
+
+        $this->artisanCommand('accounts:sweep-deactivated')
+            ->expectsOutput('Told of: 1, not told of: 0, anonymized: 0, failed: 0')
+            ->assertSuccessful();
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function deactivated(array $attributes = [], string $on = self::DEACTIVATED): UserModel
+    {
+        $user = UserModel::factory()->create($attributes);
+        DB::table('users')->where('id', $user->id)->update(['deleted_at' => $on, 'created_at' => '2019-01-01 10:00:00']);
+
+        return UserModel::query()->withTrashed()->findOrFail($user->id);
+    }
+
+    private function wants(bool $mail, bool $bell): void
+    {
+        $this->app->make(MailPreferenceServiceInterface::class)->update($this->admin, [CoreMailCategories::ACCOUNT_DELETIONS => $mail]);
+        $this->app->make(SiteNotificationPreferenceServiceInterface::class)->update($this->admin, [CoreMailCategories::ACCOUNT_DELETIONS => $bell]);
+    }
+
+    private function bounce(UserModel $user): void
+    {
+        EmailLogModel::query()->where('recipient', $user->email)->update(['status' => EmailStatus::Bounced]);
+        $this->assertTrue(EmailLogModel::query()->where('recipient', $user->email)->exists());
+    }
+
+    /**
+     * @param  string|null  $address  null refuses every mail
+     */
+    private function refuseMailTo(?string $address): void
+    {
+        config(['mail.default' => 'refusing', 'mail.mailers.refusing' => ['transport' => 'refusing']]);
+        Mail::purge('refusing');
+        Mail::extend('refusing', static fn (): AbstractTransport => new class($address) extends AbstractTransport
+        {
+            public function __construct(private readonly ?string $address)
+            {
+                parent::__construct();
+            }
+
+            protected function doSend(SentMessage $message): void
+            {
+                foreach ($message->getEnvelope()->getRecipients() as $recipient) {
+                    if ($this->address === null || $recipient->getAddress() === $this->address) {
+                        throw new TransportException($recipient->getAddress().' was refused');
+                    }
+                }
+            }
+
+            public function __toString(): string
+            {
+                return 'refusing';
+            }
+        });
+    }
+
+    private function policy(FakeRetentionPolicy $policy): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, $policy);
+    }
+
+    private function service(): DeactivatedAccountsInterface
+    {
+        return $this->app->make(DeactivatedAccountsInterface::class);
+    }
+
+    private function sweepOn(string $now): DeactivatedAccountsSweepDTO
+    {
+        Carbon::setTestNow($now);
+
+        return $this->service()->sweep();
+    }
+
+    private function row(UserModel $user): DeactivatedAccountModel
+    {
+        return DeactivatedAccountModel::query()->findOrFail($user->id);
+    }
+
+    private function keptUntil(UserModel $user): ?string
+    {
+        return ($this->service()->keptUntilAmong([(string) $user->id])[(string) $user->id] ?? null)?->format('Y-m-d');
+    }
+
+    /**
+     * @return array{int, int}
+     */
+    private function toldAndErased(DeactivatedAccountsSweepDTO $sweep): array
+    {
+        $this->assertSame([0, 0], [$sweep->notTold, $sweep->failed]);
+
+        return [$sweep->told, $sweep->anonymized];
+    }
+
+    private function assertNothingDone(DeactivatedAccountsSweepDTO $sweep): void
+    {
+        $this->assertEquals(new DeactivatedAccountsSweepDTO, $sweep);
+    }
+
+    private function assertAnonymized(UserModel $user): void
+    {
+        $this->assertNotNull(DB::table('users')->where('id', $user->id)->value('anonymized_at'));
+        $this->assertStringStartsWith('anonymized_', (string) DB::table('users')->where('id', $user->id)->value('email'));
+    }
+
+    private function assertNotAnonymized(UserModel $user): void
+    {
+        $this->assertNull(DB::table('users')->where('id', $user->id)->value('anonymized_at'));
+    }
+}

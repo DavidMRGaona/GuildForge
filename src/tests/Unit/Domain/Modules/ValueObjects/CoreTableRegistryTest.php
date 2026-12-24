@@ -15,7 +15,7 @@ final class CoreTableRegistryTest extends TestCase
 
         $tables = $registry->all();
 
-        $this->assertCount(37, $tables);
+        $this->assertCount(38, $tables);
     }
 
     public function test_modules_cannot_touch_the_two_factor_secrets(): void
@@ -27,6 +27,7 @@ final class CoreTableRegistryTest extends TestCase
     {
         $this->assertTrue((new CoreTableRegistry)->isCore('account_deletions'));
         $this->assertTrue((new CoreTableRegistry)->isCore('account_inactivity_notices'));
+        $this->assertTrue((new CoreTableRegistry)->isCore('deactivated_accounts'));
     }
 
     public function test_it_identifies_core_table(): void
