@@ -17,6 +17,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UninstalledModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -100,7 +101,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         $user->delete();
 
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
-            ->callAction('anonymize')
+            ->callAction('anonymize', ['confirmation' => true])
             ->assertNotified(__('filament.users.actions.anonymizeFailed', ['sources' => 'forum.posts']));
 
         $this->assertNull($user->refresh()->anonymized_at);
@@ -125,6 +126,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
             ->mountAction('anonymize')
             ->assertMountedActionModalSee([__('filament.users.actions.anonymizeModal.inactiveModules', ['modules' => 'surveys']), 'Reactívalos antes'])
+            ->setActionData(['confirmation' => true])
             ->callMountedAction()
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
@@ -148,6 +150,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
                 __('filament.users.actions.anonymizeModal.uninstalledModules', ['modules' => 'Mesas de juego']),
                 'Vuelve a instalarlos',
             ])
+            ->setActionData(['confirmation' => true])
             ->callMountedAction()
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
@@ -170,6 +173,43 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
             ->assertMountedActionModalSee(__('filament.users.actions.anonymizeModal.inactiveModules', ['modules' => 'surveys']));
     }
 
+    /** core#1059: from either page, only with the box, and written down for the administration */
+    public function test_it_needs_the_box_and_is_written_down_from_the_user_page_and_the_table(): void
+    {
+        $fromPage = $this->deactivatedAccountInThePanel();
+
+        Livewire::test(EditUser::class, ['record' => $fromPage->getRouteKey()])
+            ->callAction('anonymize')
+            ->assertHasActionErrors(['confirmation']);
+        $this->assertNull($fromPage->refresh()->anonymized_at);
+        $this->assertDatabaseCount('personal_data_requests', 0);
+
+        Livewire::test(EditUser::class, ['record' => $fromPage->getRouteKey()])->callAction('anonymize', ['confirmation' => true]);
+        $this->assertDatabaseHas('personal_data_requests', ['user_id' => $fromPage->id, 'action' => 'erased', 'actor_id' => auth()->id()]);
+
+        $fromTable = UserModel::factory()->create();
+        $fromTable->delete();
+        Livewire::test(ListUsers::class)
+            ->filterTable('trashed', true)
+            ->callAction(TestAction::make('anonymize')->table($fromTable), ['confirmation' => true]);
+        $this->assertNotNull($fromTable->refresh()->anonymized_at);
+        $this->assertDatabaseHas('personal_data_requests', ['user_id' => $fromTable->id]);
+    }
+
+    public function test_the_panel_says_what_somebody_still_has_to_look_into(): void
+    {
+        $user = $this->deactivatedAccountInThePanel();
+        $this->moduleSource(static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Varias personas usan este email.'));
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize', ['confirmation' => true])
+            ->assertNotified(Notification::make()
+                ->title(__('filament.users.actions.anonymized'))
+                ->body(__('filament.users.actions.anonymizedToReview', ['source' => 'Datos de prueba', 'reason' => 'Varias personas usan este email.']))
+                ->warning()
+                ->persistent());
+    }
+
     public function test_the_dialog_says_when_the_modules_cannot_be_read(): void
     {
         $modules = Mockery::mock(InactiveModulesInterface::class);
@@ -188,7 +228,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         DB::table('users')->where('id', $user->id)->update(['email' => 'unreadable-address']);
 
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
-            ->callAction('anonymize')
+            ->callAction('anonymize', ['confirmation' => true])
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
                 ->body(__('filament.users.actions.anonymizedWithUnreadableAddress'))
@@ -206,6 +246,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
             ->mountAction('anonymize')
             ->assertMountedActionModalSee(__('filament.users.actions.anonymizeModal.undeclaredModules', ['modules' => 'tournaments']))
+            ->setActionData(['confirmation' => true])
             ->callMountedAction()
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
@@ -223,7 +264,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         $user = $this->deactivatedAccountInThePanel();
 
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
-            ->callAction('anonymize')
+            ->callAction('anonymize', ['confirmation' => true])
             ->assertNotified(Notification::make()
                 ->title('Usuario anonimizado')
                 ->body('Se conservan datos sin fecha de fin en "Datos de prueba". Motivo: La asociación conserva el nombre de quienes han sido socios.')
@@ -239,7 +280,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         $user = $this->deactivatedAccountInThePanel();
 
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
-            ->callAction('anonymize')
+            ->callAction('anonymize', ['confirmation' => true])
             ->assertNotified(Notification::make()->title('Usuario anonimizado')->success());
     }
 

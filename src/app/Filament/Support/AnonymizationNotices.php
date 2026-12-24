@@ -77,6 +77,10 @@ final class AnonymizationNotices
 
         $left = [];
 
+        foreach ($result->needingReview() as $kept) {
+            $left[] = __('filament.users.actions.anonymizedToReview', ['source' => $kept->label, 'reason' => $kept->erasure->retentionReason]);
+        }
+
         foreach ($result->retainedIndefinitely as $kept) {
             $left[] = __('filament.users.actions.anonymizedKeepingIndefinitely', ['source' => $kept->label, 'reason' => $kept->erasure->retentionReason]);
         }
@@ -91,6 +95,10 @@ final class AnonymizationNotices
 
         if ($result->addressUnreadable) {
             $left[] = __('filament.users.actions.anonymizedWithUnreadableAddress');
+        }
+
+        if ($result->followUpFailed) {
+            $left[] = __('filament.data_requests.erase.follow_up_failed');
         }
 
         $notice->body(implode(' ', $left))->warning()->persistent()->send();

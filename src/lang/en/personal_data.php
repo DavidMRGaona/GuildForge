@@ -34,6 +34,55 @@ return [
         'undeclared_intro' => 'These parts of the site were active but did not say what personal data they keep. If they have any of yours, it is not here:',
         'undeclared_help' => 'If you want to know, ask the site administration.',
     ],
+    // «Datos personales» in the panel (core#1059)
+    'requests' => [
+        'refused' => [
+            'impersonating' => 'This cannot be done while you see somebody else\'s account. Go back to your account and try again.',
+            'not_allowed' => 'You are not allowed to do this with this data.',
+            'invalid_address' => 'Write a valid email.',
+            'ambiguous_address' => 'Several accounts have verified this email, written with different capitals. Nobody can tell whose the data is. Change the email of the ones it does not belong to and search again.',
+            'unknown_account' => 'This account no longer exists or is already anonymized.',
+            'address_unreadable' => 'The email of this account cannot be read, so the copy would be incomplete. Correct it on the account page and search again.',
+            'own_account' => 'You cannot delete your own account from here. Use "Delete my account" in your account settings.',
+            'last_administrator' => 'This is the only administrator account left. Give that role to somebody else before deleting it.',
+            'person_changed' => 'Something about this person has changed since you searched, so nothing has been done. Search again.',
+            'kept_changed' => 'This person\'s data, or what would be kept, has changed since you opened the dialog, so nothing has been deleted. Open it again and check it.',
+            'transfer_refused' => 'The account you chose cannot get the articles. Nothing has been deleted.',
+            'personal_data_unavailable' => 'A part of the website does not answer, so nothing has been done.',
+            'copy_too_large' => 'The copy is too large to download from here. If the person has an account, they can ask for it in their account settings.',
+            'copy_not_prepared' => 'The copy could not be prepared. Try again later.',
+            'too_many_attempts' => 'Too many attempts. Wait :seconds seconds.',
+            'two_factor_unavailable' => 'Two-factor authentication cannot be checked right now. Nothing has been done. Try again later.',
+        ],
+        'mail' => [
+            'subject' => 'Copy of your data at :site',
+            'body' => 'The administration of :site has made a copy of the personal data kept under this email, on :when. It does so when somebody asks for it, by mail for example.',
+            'not_you' => 'If you asked for it, there is nothing to do. If you did not, contact the association as soon as possible, since somebody else may have asked for it in your name.',
+        ],
+        'reply' => [
+            'opening' => [
+                'complete' => 'We have answered your request to delete your personal data from :site, on :day.',
+                'partial' => 'We have deleted a part of your personal data from :site, on :day. The rest still has to be checked, and we will tell you the result.',
+                'pending' => 'Your request to delete your personal data from :site is not finished as of :day. A part still has to be checked, and we will tell you the result.',
+            ],
+            'kept' => 'We keep the following:',
+            'kept_until' => '- :what. :why Date: :day.',
+            'kept_without_end' => '- :what. :why',
+            'review' => 'Still to be checked:',
+            'module' => 'Whatever the module ":module" keeps.',
+            'address_left_out' => 'Whatever was kept under your email without signing in to your account.',
+            'other_accounts' => '{1} An account that has this email unconfirmed. If it is yours, tell us.|[2,*] Several accounts that have this email unconfirmed. If any is yours, tell us.',
+            'review_line' => '- :what',
+            'log' => 'To be able to prove what we did with your request, we keep the date, what was done and :what. We do not keep your email or the rest of your data.',
+            'log_until' => 'To be able to prove what we did with your request, we keep until :day the date, what was done and :what. We do not keep your email or the rest of your data.',
+            'log_what' => [
+                'address' => 'an encrypted fingerprint of your email',
+                'account' => 'the identifier your account had',
+                'both' => 'an encrypted fingerprint of your email and the identifier your account had',
+            ],
+            'complain' => 'If you do not agree, you can complain to the Spanish Data Protection Agency (www.aepd.es).',
+        ],
+    ],
     'exports' => [
         'download_name' => 'my-data',
         'refused' => [
@@ -325,6 +374,26 @@ return [
                 'requested_at' => 'Requested',
                 'expires_at' => 'Available until',
             ],
+        ],
+        'data_requests' => [
+            'label' => 'Requests answered by the administration',
+            'record' => 'Request answered',
+            'performed_record' => 'Done as administration',
+            'categories' => [
+                'requests' => 'What was done with your data when you asked for it, and when',
+                'requests_purpose' => 'To be able to prove that your request was answered',
+                'performed' => 'Which copies or deletions of other people\'s data you have made as administration, and when',
+                'performed_purpose' => 'To be able to prove that their requests were answered',
+            ],
+            'fields' => [
+                'action' => 'What was done',
+                'when' => 'When',
+            ],
+            'actions' => [
+                'exported' => 'A copy of the data was handed over',
+                'erased' => 'The deletion of the data was processed',
+            ],
+            'retained' => 'The association keeps that it answered a request about your data: which day, what it did, an encrypted fingerprint of your email and, if you had an account, its identifier. It does not keep the email or the rest of the data. It needs it to be able to prove it if somebody claims otherwise (art. 5.2 GDPR).',
         ],
     ],
 ];

@@ -110,7 +110,7 @@ final class PanelNavigationTest extends TestCase
             '' => ['Escritorio'],
             'Contenido' => ['Eventos', 'Artículos', 'Galerías', 'Biblioteca de medios', 'Guías de ayuda'],
             'Comunicación' => ['Mensajes denunciados'],
-            'Personas' => ['Usuarios', 'Roles', 'Bots'],
+            'Personas' => ['Usuarios', 'Roles', 'Bots', 'Datos personales'],
             'Sitio web' => ['Hero slides', 'Navegación', 'Pie de página', 'Nosotros', 'Páginas legales'],
             'Catálogos' => ['Etiquetas'],
             'Sistema' => ['Configuración', 'Módulos', 'Actualizaciones de módulos', 'Actualización del core', 'Errores'],

@@ -1,0 +1,40 @@
+@php
+    /** @var array{kept: list<array{label: string, reason: string, until: string|null, review: bool}>, erased: list<string>} $preview */
+    $review = array_filter($preview['kept'], static fn (array $kept): bool => $kept['review']);
+    $kept = array_diff_key($preview['kept'], $review);
+@endphp
+
+<div class="space-y-5 text-sm text-gray-700 dark:text-gray-200">
+    <div class="space-y-2">
+        <h3 class="font-semibold text-gray-950 dark:text-white">{{ __('filament.data_requests.erase.goes') }}</h3>
+        <p class="[overflow-wrap:anywhere]">
+            {{ $preview['erased'] === [] ? __('filament.data_requests.erase.goes_nothing') : implode(', ', $preview['erased']) }}
+        </p>
+    </div>
+
+    @foreach (['stays' => $kept, 'review' => $review] as $kind => $sources)
+        @if ($sources !== [])
+            <div class="space-y-2">
+                <h3 class="font-semibold text-gray-950 dark:text-white">{{ __('filament.data_requests.erase.'.$kind) }}</h3>
+                @if ($kind === 'review')
+                    <p>{{ __('filament.data_requests.erase.review_help') }}</p>
+                @endif
+                <ul class="space-y-3">
+                    @foreach ($sources as $source)
+                        <li class="border-s-2 ps-3 [overflow-wrap:anywhere] {{ $kind === 'review' ? 'border-warning-500' : 'border-gray-300 dark:border-white/20' }}">
+                            <p class="font-medium text-gray-950 dark:text-white">{{ $source['label'] }}</p>
+                            <p>{{ __('filament.data_requests.erase.reason', ['reason' => $source['reason']]) }}</p>
+                            <p>
+                                {{ $source['until'] === null
+                                    ? __('filament.data_requests.erase.no_end')
+                                    : __('filament.data_requests.erase.until', ['day' => $source['until']]) }}
+                            </p>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+    @endforeach
+
+    <p>{{ __('filament.data_requests.erase.log') }}</p>
+</div>

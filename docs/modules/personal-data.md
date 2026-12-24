@@ -19,6 +19,7 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 11. [The core's own sources](#the-cores-own-sources)
 12. [Accounts on their way out](#accounts-on-their-way-out)
 13. [Accounts nobody uses](#accounts-nobody-uses)
+14. [Answering somebody from the panel](#answering-somebody-from-the-panel)
 
 ## Pieces
 
@@ -28,9 +29,9 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 | `PersonalDataSubject` | `App\Domain\PersonalData\ValueObjects` | Whose data: `forAccount($userId, ?$verifiedEmail)` or `forEmail($email)`; `userId()`, `email()`, `isAccount()`, `matchesEmail($stored)`, `normaliseEmail()` |
 | `PersonalDataCategoryDTO` | `App\Application\PersonalData\DTOs` | `label` (≤ 120), `purpose` (≤ 300), `legalBasis` |
 | `PersonalDataLegalBasis` | `App\Domain\PersonalData` | Art. 6.1 GDPR: `Consent`, `Contract`, `LegalObligation`, `VitalInterests`, `PublicInterest`, `LegitimateInterests` |
-| `PersonalDataExportDTO` | `App\Application\PersonalData\DTOs` | `data` (for the JSON file) and `records` (for the readable page); `nothing()`, `isEmpty()` |
+| `PersonalDataExportDTO` | `App\Application\PersonalData\DTOs` | `data` (for the JSON file) and `records` (for the readable page); `nothing()`, `isEmpty()`, `needsReview($notice, $record)` |
 | `PersonalDataRecordDTO` | same | `title` and `fields` (label → text, in order) |
-| `PersonalDataErasureDTO` | same | `erased()`, `anonymized()`, `retainedByLaw($until, $reason)` or `retainedIndefinitely($reason)`; `retainedUntil`, `retentionReason`, `isRetainedIndefinitely()` |
+| `PersonalDataErasureDTO` | same | `erased()`, `anonymized()`, `retainedByLaw($until, $reason)`, `retainedIndefinitely($reason)` or `needsReview($answerBy, $reason)`; `retainedUntil`, `retentionReason`, `isRetainedIndefinitely()`, `needsReview` |
 | `PersonalDataSourceRegistryInterface` | `App\Application\PersonalData\Services` | The registered sources as classes: `resolve()` (offered and unavailable from one lookup), `all()`, `find($key)`, `unavailable()` |
 | `PersonalDataReaderInterface` | same | How consumers read sources: `describe()`, `exportFor($subject)`, `exportFrom($key, $subject)`, `eraseFor($subject)`, `previewErasure($subject)`; never throws, fails closed |
 | `PersonalDataErasureFailedException` | `App\Domain\PersonalData\Exceptions` | Thrown by the anonymizers when the reader could not erase: `failedSources` (keys or classes, never the person) |
@@ -120,6 +121,7 @@ Hand over what the person gave or what is about them. Never secrets (passwords, 
 - `PersonalDataErasureDTO::anonymized()`: rows stay (results, places, answers, counts) but nothing in them names the person: names replaced by «Invitado/a» or the site's anonymous name, emails, phones and free text emptied, the account id taken away. Afterwards `exportFor()` may still find rows of an account subject, but nothing in them names the person.
 - `PersonalDataErasureDTO::retainedByLaw($until, $reason)`: the source must keep some of it for a while, until a day still to come, for a translated reason the person is told. A day that has already come is refused: once the period ends, the data is erased. Everything that reason does not cover is erased or anonymized all the same. **The reason must be true and say why it is kept.** Whatever the method is called, the contract does not tell a retention the law orders (the members' register, art. 32 LOPDGDD) from one for the association's legitimate interest (who held a post on the board): only the reason does. Name a law only when that law makes the site keep the data.
 - `PersonalDataErasureDTO::retainedIndefinitely($reason)` (core#1236): the same, with no day. Only when the administration switched off, on purpose, the retention period that covers it, so [`RetentionPolicyInterface::period()`](./retention-policy.md) answered `null`: never when the period could not be read (let the exception go up: the erasure fails whole), and never to avoid working out a day. Say in the reason that there is no date; never invent one far away. A module that uses it requires the core version that brings it. The outcome is `RetainedByLaw` too, with `retainedUntil` as `null`.
+- `PersonalDataErasureDTO::needsReview($answerBy, $reason)` (core#1059): something was found and **nothing was touched**, because the source cannot tell whose it is: several records share the address, or it is marked as shared. `$answerBy` is the last day to answer the person, a month from now (art. 12.3 GDPR). The panel then says that the request is still to be looked into, and where, instead of telling it as something kept. The outcome is `RetainedByLaw` too, so whoever does not know the mark still tells the reason and the day. Its pair when exporting is `PersonalDataExportDTO::needsReview($notice, $record)`, in place of the data: the record says it to the person. Optional: a source that is always sure whose its rows are never uses it. A module that uses either requires the core version that brings them.
 
 **Whoever shows what is kept** (the dialog of somebody who leaves, a panel notice) handles both: with `retainedUntil` the day, without it (`isRetainedIndefinitely()`) that there is no end date, always with the reason. The day is what the reason says it is, not always when the data goes: a source that cannot tell whose record it is answers the deadline to look into it. So show it next to the reason as an approximate date, never as a promise («until…»), and have the reason say what the day is whenever it is not the end of the period. `PersonalDataErasuresResultDTO::retainedByLaw()` gives both kinds and `retainedIndefinitely()` only the ones without a day.
 
@@ -304,6 +306,7 @@ Any of these with personal data means the module offers a source for it instead.
 | `core.private-messages` | Private messages the person wrote, who may write to them, whom they blocked (public name) and their reports (reason and note, never the copy) | `MessagingErasureInterface::forget()` |
 | `core.proposals` | Proposed events and articles, notes for the review, texts written in the module requests of an event (core#1198) | Unpublished ones deleted, notes and request texts taken away (Anonymized). The daily `proposals:purge-rejected` deletes any unapproved one left in an anonymized account (core#1221) |
 | `core.impersonations` | When the account was impersonated: dates, mode, how it ended (never who, nor their address or browser); for an administrator, the impersonations they did with their address and browser (never whom) | Kept as the security log (Anonymized): it names the target by id only; the administrator's address and browser are emptied |
+| `core.data-requests` | What the administration did with the person's data (core#1059): a copy handed over or an erasure, and when, never who did it; for an administrator, what they did, never with whom | Kept until the period `data_requests` ends (RetainedByLaw), with no address, only its fingerprint |
 | `core.data-exports` | When the person asked for a copy of their data (never the copy nor where it is) | Deleted, the files after the commit |
 | `core.two-factor` | Whether it is on, since when, recovery codes left (never the secret or the codes) | Deleted, `users` held first |
 | `core.email-log` | Mails the site sent to the address (core#1140): date, subject and status. Found by the address alone, so an account only by its verified one | Anonymized: address, subject, error and the provider's identifier emptied, status and dates kept for the quota and the statistics. The address is also taken from `sender` |
@@ -369,3 +372,27 @@ An account of somebody who holds the association member role is always left alon
 **The administration** gets one notice for the whole run (`InactiveAccountsNotification`, category `core.account-deletions`), never one per account: how many were deactivated and when their data goes, the modules that would not follow, how many failed and which sources stopped them, how many warnings bounced and how many may not get the link to come back. Never whose they are. Logs carry account ids and numbers only.
 
 A module has nothing to do: it hears `UserDeactivated` and then `UserRestored` or `UserAnonymized`, as for any other account. When an account was last used is private: never show it, nor build anything on it.
+
+## Answering somebody from the panel
+
+*Personas → Datos personales* (core#1059, `privacy.manage`, the administration alone) answers whoever asks for their data or wants it erased, with an account or without one. Everything goes through `PersonalDataRequestsInterface` (`App\Application\PersonalData\Services`), which checks on **every** call the permission, that nobody is impersonating (looking up included, since it takes data out of the database's transaction) and that the person is still who was looked up.
+
+**Whose data an address asks for:**
+
+| The address is | Asked as |
+|---|---|
+| The verified one of an account, deactivated ones too | `forAccount($id, $address)`: the account and what was kept under the address as a guest |
+| Nobody's, or of an account that did not verify it, or that waits for it to be confirmed | `forEmail($address)`. Those accounts are pointed at and nothing of them is included |
+| Verified by several accounts, written with other capitals | Refused: nobody can tell whose the guest data is |
+
+From a user page the account is asked for by its id, with its address only when it is verified. Asking with `forEmail()` for the address of an account would leave data out without saying so: sources that go by account answer that there is nothing.
+
+- **Looking up** says how many records each source has, never what they are. It reads one source at a time.
+- **A copy** is the ZIP of [`PersonalDataArchiveBuilderInterface`](#handing-a-copy-over), at most `PersonalDataRequestRules::MAX_COPY_BYTES`. It is deleted from the disk as soon as it is open, before a byte is sent, so a download cut short leaves nothing behind; what a dead process leaves goes with the hourly `personal-data:prune-exports`. The entry of the log is written before it is handed over.
+- **Erasing** counts again what each source has and shows `previewErasure()`, and the erasure carries what was shown (`PersonalDataErasurePreviewDTO::acceptance()`). Inside its transaction it finds the person and counts again, erases, and undoes everything when what there is, what is kept or the modules left out is no longer what was accepted. An account in use is deactivated first and anonymized by `UserService`, through `AccountAnonymizer`, which the user pages share: the last administrator and one's own account are refused.
+- **The password**, and a code with two-factor authentication on, are asked for both, on the limit `two-factor-manage` of the account settings (`App\Filament\Support\IdentityProof`).
+- **The person** is mailed when a copy is made, unless whoever makes it unticks the box. Never after an erasure, since the mail would write the address down again: the page gives a text to answer them with (`ErasureReply`). It says what is still pending: what needs a review, the modules left out, an address that was not looked for because the account did not verify it, and accounts that name the address unconfirmed. While something is, neither the text nor the panel's notice says the request is answered (`PersonalDataErasedDTO::progress()`). It also says what the log keeps of the person, and until which day.
+
+**The log** (`personal_data_requests`) keeps who did what, when, which sources kept something and which modules were left out, for the period `data_requests`. The person is told by the account's id and by a keyed fingerprint of the address (`AddressMark`), never by the address: whoever knows the address finds the entries by looking it up, except those of another account that still exists and had the address before. Changing the application key without keeping the old one in `APP_PREVIOUS_KEYS` makes older entries impossible to find by address. Technical logs carry ids and that fingerprint only.
+
+A module does nothing for this beyond its source, but [`needsReview()`](#erasing) lets one that cannot tell whose something is say it.

@@ -182,7 +182,7 @@ return [
             'configure' => 'Configure usage analytics',
         ],
         'privacy' => [
-            'manage' => 'Manage the retention periods of personal data',
+            'manage' => 'Manage privacy and personal data',
         ],
         'system_errors' => [
             'view' => 'See server errors and get their notices',
@@ -194,7 +194,7 @@ return [
             'manage_content' => 'Change the subject, text, sign-off and buttons of the mails that can be customized, and send oneself tests.',
         ],
         'privacy' => [
-            'manage' => 'Change the retention periods of the privacy policy and switch off those of guests and inactivity. Administrators only.',
+            'manage' => 'Change the retention periods of the privacy policy, switch off the ones that allow it, and see, download and delete the data of any person. Administrators only.',
         ],
         'system_errors' => [
             'view' => 'See the panel\'s "Errors" page (what fails, how often and in which module, never the error\'s text), mark errors as resolved or ignore them, and get the notice of each new error.',
