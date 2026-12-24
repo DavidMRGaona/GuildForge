@@ -8,4 +8,27 @@ return [
     'cookie_policy' => 'Cookie policy',
     'terms_and_conditions' => 'Terms and conditions',
     'last_updated' => 'Last updated',
+    // What stands for the data protection address when the site has neither that one nor a general one
+    'contact_fallback' => "the association's contact address",
+    // The clauses below fill the labels of the privacy policy (core#1061, see RetentionLabel). The published
+    // text is the Spanish one: these are kept in step with it so the key sets match.
+    'retention' => [
+        'years' => '{1} :count year|[2,*] :count years',
+        'days' => '{1} :count day|[2,*] :count days',
+        'inactivity_on' => 'while the account is active and for up to :period after its last activity. Its owner will be warned :notice before that period ends and, if they do not sign in again, the web account will be deactivated when it ends and anonymized when the grace period of that deactivation (:grace) is over. This deactivation does not apply to people who are members at that moment or to accounts with any role or function on the site besides the user one',
+        'inactivity_off' => 'while the account is active and until its owner asks to close it',
+        'guests_on' => 'they are anonymized :period after the activity or the survey ends, or is cancelled, and the registration and the answers are kept without data that identifies the person',
+        'guests_off' => 'they are kept until their deletion is requested',
+        'former_members_on' => ':period. When that period ends, the record is anonymized and only the membership periods and the fees are kept, without data that identifies the person',
+        'former_members_off' => 'the record, already blocked, is kept with no end date',
+        'unavailable' => [
+            'plazo_socios' => 'the one the association has set',
+            'plazo_baja' => 'the one the association has set',
+            'plazo_correos' => 'the one the association has set',
+            'plazo_cookies' => 'the one the association has set',
+            'plazo_contactos' => 'the one the association has set',
+            'plazo_inactividad' => 'while the account is active and for the inactivity period the association has set',
+            'plazo_invitados' => 'for the period the association has set for them',
+        ],
+    ],
 ];

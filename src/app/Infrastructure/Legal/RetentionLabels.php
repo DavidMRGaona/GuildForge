@@ -45,10 +45,11 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
             $policy = resolve(RetentionPolicyInterface::class);
 
             return match ($label) {
-                RetentionLabel::FormerMembers => $this->amount($policy->formerMembers()),
+                RetentionLabel::FormerMembers => $this->formerMembers($policy),
                 RetentionLabel::DeletionGrace => $this->amount($policy->deletionGrace()),
                 RetentionLabel::EmailLog => $this->amount($this->required($policy, RetentionPeriodKey::EmailLog)),
                 RetentionLabel::CookieConsentLog => $this->amount($this->required($policy, RetentionPeriodKey::CookieConsentLog)),
+                RetentionLabel::ArchivedContacts => $this->amount($this->required($policy, RetentionPeriodKey::ArchivedContacts)),
                 RetentionLabel::AccountInactivity => $this->inactivity($policy),
                 RetentionLabel::GuestAnonymization => $this->guests($policy),
             };
@@ -66,6 +67,20 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
     private function required(RetentionPolicyInterface $policy, RetentionPeriodKey $key): RetentionPeriod
     {
         return $policy->period($key) ?? throw RetentionPolicyUnavailableException::malformed();
+    }
+
+    /**
+     * Read with period(), not formerMembers(): that one cannot say the period is switched off
+     */
+    private function formerMembers(RetentionPolicyInterface $policy): string
+    {
+        $period = $policy->period(RetentionPeriodKey::FormerMembers);
+
+        if (! $period instanceof RetentionPeriod) {
+            return (string) __('legal.retention.former_members_off');
+        }
+
+        return (string) __('legal.retention.former_members_on', ['period' => $this->amount($period)]);
     }
 
     private function inactivity(RetentionPolicyInterface $policy): string

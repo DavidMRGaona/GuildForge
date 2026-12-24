@@ -215,7 +215,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $added = implode("\n", array_column(array_filter($this->template->diffWithSavedText()->lines, static fn (array $line): bool => $line['type'] === 'added'), 'text'));
 
-        $this->assertStringContainsString('Plazo de conservación tras dejar de ser socio: 6 años.', $added);
+        $this->assertStringContainsString('Conservación tras dejar de ser socio: 6 años. Al terminar ese plazo', $added);
         $this->assertStringContainsString('se conservan hasta que se solicite su supresión.', $added);
         $this->assertStringNotContainsString('{{plazo_', $added);
     }
@@ -332,7 +332,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('lo que publicó en el foro se conserva sin su nombre, para no dejar huecos en las conversaciones de otras personas', $content);
         $this->assertStringContainsString('los avisos sobre su cuenta y sobre lo que usted ha solicitado o le afecta directamente (inscripciones, reservas, cuotas, suspensiones del foro o la fecha elegida en una encuesta), sí. Los demás puede elegirlos en sus ajustes.', $content);
         $this->assertStringContainsString('Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.', $content);
-        $this->assertStringContainsString('una huella cifrada de su dirección IP', $content);
+        $this->assertStringContainsString('una huella de su dirección IP que no permite recuperarla', $content);
         $this->assertStringNotContainsString('irreversible', $content);
         $this->assertStringContainsString('seudónimo que cambia cada día', $content);
         $this->assertStringContainsString('dónde se pulsa y hasta dónde se baja', $content);
@@ -372,7 +372,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $content = $this->template->content();
 
         $this->assertStringContainsString('<li><strong>Datos de participación:</strong> inscripciones, mesas, torneos y reservas.</li>', $content);
-        $this->assertStringContainsString('<li><strong>Datos de acceso:</strong> contraseña (guardada cifrada) y, si lo activa, la configuración del doble factor.</li>', $content);
+        $this->assertStringContainsString('<li><strong>Datos de acceso:</strong> contraseña (guardada cifrada), la fecha de su última actividad y, si lo activa, la configuración del doble factor.</li>', $content);
         $this->assertStringContainsString('<li><strong>Anotaciones de la asociación:</strong> notas internas sobre su ficha de socio, sus inscripciones o sus reservas.</li>', $content);
         $this->assertStringContainsString('las anotaciones internas que la asociación pueda hacer sobre su inscripción o su reserva', $content);
         $this->assertStringContainsString('y las notas internas de la asociación sobre su ficha', $content);
@@ -398,7 +398,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('una reproducción de la visita', $content);
         $this->assertStringContainsString('<li>Medición de uso, incluidas las reproducciones de visitas: 25 meses.</li>', $content);
         $this->assertStringContainsString('Si vuelve a hacerse socio, se recupera.', $content);
-        $this->assertStringContainsString('el tiempo necesario para la seguridad y el diagnóstico', $content);
+        $this->assertStringContainsString('la aplicación no guarda un registro de los accesos. Los errores del servidor pueden llevar una dirección IP y se borran, como máximo, a los 14 días.', $content);
         $this->assertStringNotContainsString('nunca va junto a ningún dato de su cuenta', $content);
     }
 
@@ -433,5 +433,42 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $page = $pages->getPublishedPage('politica-de-cookies');
         $this->assertNotNull($page);
         $this->assertStringContainsString('general@example.test o dpd@example.test', $page->content);
+    }
+
+    #[Test]
+    public function the_second_review_adds_what_the_site_really_does(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('Usted también puede verla si pide una copia de sus datos.', $content);
+        $this->assertStringContainsString('Si usted lo pide, la asociación puede vaciarla antes de tiempo.', $content);
+        $this->assertStringContainsString('Guardamos además la fecha de su última actividad', $content);
+        $this->assertStringContainsString('<li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo se guarda 7 días.</li>', $content);
+        $this->assertStringContainsString('Al darse de baja se cancelan sus inscripciones a actividades próximas y se borra la copia de datos que tuviera.', $content);
+        $this->assertStringContainsString('por un interés legítimo de la asociación, y en algunos casos puede no tener fecha de fin', $content);
+        $this->assertStringContainsString('<li>Copias de seguridad: lo que se borra puede seguir en ellas hasta que se renuevan.</li>', $content);
+        $this->assertStringContainsString('<h3>Prevención de inscripciones repetidas</h3>', $content);
+        $this->assertStringContainsString('<h3>Mesas de juego y campañas</h3>', $content);
+        $this->assertStringContainsString('<h3>Contactos de otras organizaciones</h3>', $content);
+        $this->assertStringContainsString('<h3>Anuncios en otras plataformas</h3>', $content);
+        $this->assertStringContainsString('{{plazo_contactos}} después de archivarla', $content);
+        $this->assertStringContainsString('Si da de baja su cuenta, puede seguir recibiéndolo durante el plazo de gracia ({{plazo_baja}})', $content);
+        $this->assertStringContainsString('Hasta entonces solo guardamos que la marcó, durante 30 días como máximo.', $content);
+        $this->assertStringContainsString('Si la asociación publica anuncios en otras plataformas, estas también pueden tratar el nombre público del autor', $content);
+    }
+
+    #[Test]
+    public function the_page_shows_the_former_members_clause_without_an_end_when_the_period_is_off(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::FormerMembers));
+        $this->settings->set('legal_privacy_published', '1');
+        $this->settings->set('legal_privacy_content', $this->template->content());
+
+        $page = $this->app->make(LegalPageServiceInterface::class)->getPublishedPage('politica-de-privacidad');
+
+        $this->assertNotNull($page);
+        $this->assertStringContainsString('Conservación tras dejar de ser socio: la ficha, ya bloqueada, se conserva sin fecha de fin.', $page->content);
+        $this->assertStringNotContainsString('Al terminar ese plazo, la ficha se anonimiza', $page->content);
+        $this->assertStringNotContainsString('{{', $page->content);
     }
 }

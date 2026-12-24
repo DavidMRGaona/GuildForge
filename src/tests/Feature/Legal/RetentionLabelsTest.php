@@ -31,7 +31,8 @@ final class RetentionLabelsTest extends TestCase
             ->with(RetentionPeriodKey::FormerMembers, 8)
             ->with(RetentionPeriodKey::DeletionGrace, 21));
 
-        $this->assertSame('8 años y 21 días', $this->resolve('{{plazo_socios}} y {{plazo_baja}}'));
+        $this->assertStringStartsWith('8 años. Al terminar ese plazo', $this->resolve('{{plazo_socios}}'));
+        $this->assertSame('21 días', $this->resolve('{{plazo_baja}}'));
     }
 
     #[Test]
@@ -41,7 +42,8 @@ final class RetentionLabelsTest extends TestCase
             ->with(RetentionPeriodKey::FormerMembers, 1)
             ->with(RetentionPeriodKey::DeletionGrace, 1));
 
-        $this->assertSame('1 año y 1 día', $this->resolve('{{plazo_socios}} y {{plazo_baja}}'));
+        $this->assertStringStartsWith('1 año. Al terminar', $this->resolve('{{plazo_socios}}'));
+        $this->assertSame('1 día', $this->resolve('{{plazo_baja}}'));
     }
 
     #[Test]
@@ -87,11 +89,37 @@ final class RetentionLabelsTest extends TestCase
     }
 
     #[Test]
+    public function the_former_members_clause_says_what_happens_at_the_end_and_when_it_is_off_keeps_without_an_end(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $on = $this->resolve('{{plazo_socios}}');
+
+        $this->assertSame('6 años. Al terminar ese plazo, la ficha se anonimiza y solo se conservan los periodos de pertenencia y las cuotas, sin datos que identifiquen a la persona', $on);
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::FormerMembers));
+        $off = $this->resolve('{{plazo_socios}}');
+
+        $this->assertSame('la ficha, ya bloqueada, se conserva sin fecha de fin', $off);
+        $this->assertStringNotContainsString('anonimiza', $off);
+        $this->assertDoesNotMatchRegularExpression('/\d/', $off);
+    }
+
+    #[Test]
+    public function the_archived_contacts_label_is_an_amount_in_years(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $this->assertSame('2 años', $this->resolve('{{plazo_contactos}}'));
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::ArchivedContacts, 1));
+        $this->assertSame('1 año', $this->resolve('{{ Plazo_Contactos }}'));
+    }
+
+    #[Test]
     public function unreadable_periods_never_show_a_number_or_the_label(): void
     {
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing(RetentionPolicyUnavailableException::malformed()));
 
-        $text = $this->resolve('{{plazo_socios}}|{{plazo_baja}}|{{plazo_inactividad}}|{{plazo_invitados}}');
+        $text = $this->resolve('{{plazo_socios}}|{{plazo_baja}}|{{plazo_inactividad}}|{{plazo_invitados}}|{{plazo_contactos}}');
 
         $this->assertDoesNotMatchRegularExpression('/\d/', $text);
         $this->assertStringNotContainsString('{{', $text);
@@ -130,7 +158,7 @@ final class RetentionLabelsTest extends TestCase
         $page = $this->app->make(LegalPageServiceInterface::class)->getPublishedPage('politica-de-privacidad');
 
         $this->assertNotNull($page);
-        $this->assertStringContainsString('Socios: 6 años', $page->content);
+        $this->assertStringContainsString('Socios: 6 años. Al terminar ese plazo', $page->content);
         $this->assertStringNotContainsString('<script', $page->content);
     }
 
@@ -141,7 +169,7 @@ final class RetentionLabelsTest extends TestCase
         app('translator')->addLines(['legal.retention.years' => '{1} :count <b>año</b>|[2,*] :count <b>años</b>'], 'es');
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
 
-        $this->assertSame('6 &lt;b&gt;años&lt;/b&gt;', $this->resolve('{{plazo_socios}}'));
+        $this->assertSame('2 &lt;b&gt;años&lt;/b&gt;', $this->resolve('{{plazo_contactos}}'));
     }
 
     #[Test]
@@ -160,7 +188,7 @@ final class RetentionLabelsTest extends TestCase
     {
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
 
-        $this->assertSame('6 años|6 años|6 años|6 años', $this->resolve('{{ plazo_socios }}|{{Plazo_Socios}}|{{&nbsp;plazo_socios&nbsp;}}|{{<strong>plazo_socios</strong>}}'));
+        $this->assertSame('2 años|2 años|2 años|2 años', $this->resolve('{{ plazo_contactos }}|{{Plazo_Contactos}}|{{&nbsp;plazo_contactos&nbsp;}}|{{<strong>plazo_contactos</strong>}}'));
     }
 
     #[Test]

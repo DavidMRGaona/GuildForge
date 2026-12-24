@@ -85,12 +85,13 @@ The default privacy policy does not carry numbers: it holds labels that the publ
 
 | Label | Shows |
 |---|---|
-| `{{plazo_socios}}` | the former members' period as an amount («6 años») |
+| `{{plazo_socios}}` | a whole clause about the record of a former member: the period and what happens when it ends (anonymized, only the membership periods and fees stay). Read with `period()`, since the period can be switched off: then it says the blocked record is kept without an end date |
 | `{{plazo_baja}}` | the grace period of «Darme de baja» as an amount («14 días») |
 | `{{plazo_inactividad}}` | a whole clause about accounts without activity: the period, the warning beforehand and who is left out (current members and accounts with any role besides `member`); when the period is switched off it only says the data is kept while the account is active and until its owner asks to leave |
 | `{{plazo_invitados}}` | a whole clause about guests' data; when switched off, "se conservan hasta que se solicite su supresión" |
 | `{{plazo_correos}}` | how long the log of mails sent to people is kept, as an amount ("90 días") |
 | `{{plazo_cookies}}` | how long the record of a cookie choice is kept once the choice expired, as an amount ("3 años") |
+| `{{plazo_contactos}}` | how long the contact people of an archived organization are kept, as an amount ("2 años") |
 
 - `LegalPageServiceInterface::getPublishedPage()` fills them in (through `RetentionLabelsInterface`) before the placeholders like `{{nombre}}` and before the HTML is cleaned; the value is escaped. The search index reads the page through the same service, and the four legal texts (privacy, legal notice, cookies and terms, since a label may sit in any of them) are refreshed in the search index when the periods are saved. Code that shows `legal_*_content` any other way must call `RetentionLabelsInterface::resolve()`.
 - The policy is read only when the text holds a label. If it cannot be read (`RetentionPolicyUnavailableException`, or any other failure) each label becomes a sentence with no number ("el que la asociación tiene establecido"…); the page keeps working and never shows the label as written.

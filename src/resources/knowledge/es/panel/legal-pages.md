@@ -32,16 +32,17 @@ Cada texto tiene su pestaña: **Política de privacidad**, **Aviso legal**, **Po
 
 ### Plazos en la política de privacidad
 
-La política de privacidad que trae la web no escribe los plazos de conservación: usa seis etiquetas, que se escriben con el nombre entre dobles llaves, y se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
+La política de privacidad que trae la web no escribe los plazos de conservación: usa siete etiquetas, que se escriben con el nombre entre dobles llaves, y se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
 
 | Etiqueta | Qué muestra |
 |---|---|
-| `plazo_socios` | Los años que se guarda la ficha de un exsocio. |
+| `plazo_socios` | Una frase sobre la ficha de un exsocio: los años que se guarda y qué pasa al acabar. Si ese plazo está desactivado, dice que se conserva sin fecha de fin. |
 | `plazo_baja` | Los días de espera de "Darme de baja". |
 | `plazo_inactividad` | Una frase sobre las cuentas inactivas. Si ese plazo está desactivado, no promete ningún borrado. |
 | `plazo_invitados` | Una frase sobre los datos de invitados. Si ese plazo está desactivado, dice que se conservan hasta que se pida su supresión. |
 | `plazo_correos` | Los días que se guarda el registro de correos enviados. |
 | `plazo_cookies` | Los años que se guarda la elección sobre las cookies una vez caducada. |
+| `plazo_contactos` | Los años que se guardan las personas de contacto de una organización archivada. |
 
 La medición de uso no lleva etiqueta: la plantilla dice que sus datos, reproducciones de visitas incluidas, se guardan 25 meses. La web no puede borrarlos en la herramienta de medición, así que si la usas, quien la administra debe configurar allí esa limpieza o debes cambiar ese plazo en tu texto.
 

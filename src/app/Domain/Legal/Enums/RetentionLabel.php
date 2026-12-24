@@ -11,7 +11,7 @@ namespace App\Domain\Legal\Enums;
  */
 enum RetentionLabel: string
 {
-    /** How long a former member's record is kept, as an amount («6 años») */
+    /** A whole clause: how long a former member's record is kept and what happens then (changes when the period is off) */
     case FormerMembers = 'plazo_socios';
 
     /** The grace period of a self-service deletion, as an amount («14 días») */
@@ -29,6 +29,9 @@ enum RetentionLabel: string
     /** How long the record of a cookie choice is kept once the choice expired, as an amount («3 años») */
     case CookieConsentLog = 'plazo_cookies';
 
+    /** How long the contact people of an archived organization are kept, as an amount («2 años») */
+    case ArchivedContacts = 'plazo_contactos';
+
     public function token(): string
     {
         return '{{'.$this->value.'}}';
@@ -36,7 +39,7 @@ enum RetentionLabel: string
 
     public function isClause(): bool
     {
-        return $this === self::AccountInactivity || $this === self::GuestAnonymization;
+        return in_array($this, [self::AccountInactivity, self::GuestAnonymization, self::FormerMembers], true);
     }
 
     /**
