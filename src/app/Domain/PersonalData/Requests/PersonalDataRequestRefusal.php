@@ -30,6 +30,9 @@ enum PersonalDataRequestRefusal: string
     /** Since the person was looked up, somebody proved the address, changed it or anonymized the account */
     case PersonChanged = 'person_changed';
 
+    /** Only for a deactivated account, and somebody restored it meanwhile (core#1271) */
+    case NotDeactivated = 'not_deactivated';
+
     /** What would be kept is not what whoever confirmed was shown */
     case KeptChanged = 'kept_changed';
 

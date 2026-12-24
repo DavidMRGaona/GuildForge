@@ -6,6 +6,7 @@ namespace App\Filament\Actions;
 
 use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Domain\PersonalData\Exceptions\PersonalDataRequestRefusedException;
+use App\Domain\PersonalData\Requests\PersonalDataRequestRefusal;
 use App\Domain\Profiles\PublicName;
 use App\Filament\Resources\UserResource;
 use App\Filament\Resources\UserResource\Pages\EditUser;
@@ -63,7 +64,7 @@ final class AnonymizeAccountAction
             ->modalSubmitActionLabel(__('filament.users.actions.anonymizeModal.confirm'))
             ->action(static function (UserModel $record, array $data, Component $livewire): void {
                 try {
-                    $result = app(AccountAnonymizer::class)->anonymize((string) Auth::id(), (string) $record->id, ArticlesOfAnonymized::receiver($data));
+                    $result = app(AccountAnonymizer::class)->anonymize((string) Auth::id(), (string) $record->id, ArticlesOfAnonymized::receiver($data), self::assertDeactivated(...));
                 } catch (PersonalDataErasureFailedException $exception) {
                     AnonymizationNotices::failed($exception);
 
@@ -74,6 +75,11 @@ final class AnonymizeAccountAction
                         ->danger()
                         ->persistent()
                         ->send();
+
+                    if ($refused->reason === PersonalDataRequestRefusal::NotDeactivated && $livewire instanceof EditUser) {
+                        // Read again whole: the page still shows it as deactivated
+                        $livewire->redirect(UserResource::getUrl('edit', ['record' => $record]));
+                    }
 
                     return;
                 }
@@ -86,5 +92,17 @@ final class AnonymizeAccountAction
             });
 
         return $recordResolver instanceof Closure ? $action->record($recordResolver) : $action;
+    }
+
+    /**
+     * Asked with the account locked: one restored while the dialog was open is in use again (core#1271).
+     *
+     * @throws PersonalDataRequestRefusedException
+     */
+    private static function assertDeactivated(UserModel $user): void
+    {
+        if (! $user->trashed()) {
+            throw PersonalDataRequestRefusedException::because(PersonalDataRequestRefusal::NotDeactivated);
+        }
     }
 }

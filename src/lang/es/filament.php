@@ -645,6 +645,20 @@ return [
             'restoreConfirmLeaving' => 'Esta cuenta está pendiente de borrar. Al restaurarla se cancela la baja y la persona puede volver a entrar. ¿Quieres restaurarla?',
             'restored' => 'Usuario restaurado',
             'restoredWithoutRoles' => 'Cuenta restaurada sin estos roles, que ya tienen el máximo de personas: :roles.',
+            'notRestored' => [
+                'anonymized' => [
+                    'title' => 'No se ha restaurado la cuenta',
+                    'body' => 'Sus datos ya se han borrado y no se pueden recuperar. Si la persona quiere volver, tiene que crear una cuenta nueva.',
+                ],
+                'already_active' => [
+                    'title' => 'Esta cuenta ya estaba activa',
+                    'body' => 'Alguien la ha restaurado antes. No hay que hacer nada más.',
+                ],
+                'unknown_account' => [
+                    'title' => 'No se ha restaurado la cuenta',
+                    'body' => 'Esta cuenta ya no existe.',
+                ],
+            ],
             'anonymize' => 'Anonimizar (GDPR)',
             'anonymized' => 'Usuario anonimizado',
             'personalData' => 'Datos personales',

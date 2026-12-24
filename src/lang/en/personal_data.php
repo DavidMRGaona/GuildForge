@@ -46,6 +46,7 @@ return [
             'own_account' => 'You cannot delete your own account from here. Use "Delete my account" in your account settings.',
             'last_administrator' => 'This is the only administrator account left. Give that role to somebody else before deleting it.',
             'person_changed' => 'Something about this person has changed since you searched, so nothing has been done. Search again.',
+            'not_deactivated' => 'Somebody has restored this account in the meantime, so nothing has been deleted. If it still has to be anonymized, deactivate it first.',
             'kept_changed' => 'This person\'s data, or what would be kept, has changed since you opened the dialog, so nothing has been deleted. Open it again and check it.',
             'transfer_refused' => 'The account you chose cannot get the articles. Nothing has been deleted.',
             'personal_data_unavailable' => 'A part of the website does not answer, so nothing has been done.',

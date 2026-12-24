@@ -22,7 +22,6 @@ use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\AccountDeletion\Enums\AccountDeletionRefusal;
 use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
-use App\Infrastructure\Authorization\Services\RoleHolderLimitGuard;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountErasureSubject;
@@ -49,7 +48,7 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
         private RetentionPolicyInterface $retention,
         private PersonalDataReaderInterface $personalData,
         private TwoFactorSessionSealInterface $seal,
-        private RoleHolderLimitGuard $roleLimits,
+        private AccountReturn $return,
         private LastAdministratorRule $lastAdministrator,
         private AccountDeletionNotices $notices,
         private SiteBrandingServiceInterface $branding,
@@ -211,10 +210,8 @@ final readonly class AccountDeletionService implements AccountDeletionInterface
                 return false;
             }
 
-            // Restoring removes the row (ForgetStaleAccountDeletion)
-            $user->restore();
-            // Like an account the panel restores: a role with a maximum of people may have been given meanwhile
-            $this->roleLimits->dropRolesOverLimit($user);
+            // Like an account the panel restores: it takes its row away, and the roles given to others meanwhile
+            $this->return->of($user);
             // Nobody signs in here, and one that left for lack of use would leave again tomorrow (core#1060)
             $this->use->returned($user);
 
