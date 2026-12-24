@@ -7,7 +7,7 @@ An administrator can view the site and the panel as another account (**Personas 
 - Only the `admin` role can impersonate (`users.impersonate` is an admin-only permission) and never an administrator, oneself, a deactivated account or an anonymized one. The session stays the administrator's; on every site and panel request (Livewire included) the core checks again that the impersonation may go on and, if not, ends it and goes back to the administrator.
 - There are two modes, chosen when starting and never changed halfway: `read_only` («Solo mirar», the default) and `simulate` («Ejecutar y deshacer»). **Nothing is saved in either of them.**
 - In `read_only`, site submissions and panel actions are refused with a notice; in `simulate` they run and are undone.
-- Every impersonation is logged (`impersonation_log`) and shown in the account's page in the panel.
+- Every impersonation is logged (`impersonation_log`) and shown in the account's page in the panel until the period `internal_logs` of the [retention policy](./retention-policy.md#internal-logs) ends, counted from when it ended.
 
 ## What the safety net already covers
 

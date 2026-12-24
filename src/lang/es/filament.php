@@ -1751,6 +1751,10 @@ return [
                 'label' => 'Registro de peticiones de datos',
                 'description' => 'Qué copias de datos y qué borrados ha hecho la administración, de quién y cuándo, para poder demostrar que se atendió una petición. No guarda el email, solo una huella cifrada. Se cuenta desde el día en que se atendió.',
             ],
+            'internal_logs' => [
+                'label' => 'Registros internos de la administración',
+                'description' => 'Quién dio o quitó cada rol, qué administrador vio la web como otra cuenta y los demás registros que la web lleva de lo que hace la administración. Cada entrada se borra este tiempo después de su fecha, salvo la que explica un rol que la persona sigue teniendo. Si la asociación reconoce a sus socios por el rol, más atrás de este plazo no se sabrá quién lo era.',
+            ],
         ],
         'fields' => [
             'enabled' => 'Activo',

@@ -166,6 +166,6 @@ Pide confirmación antes de quitarlo, salvo con `--force`. Hace lo mismo que el 
 
 ## Historial de roles
 
-Al final de cada cuenta, **Historial de roles** muestra quién le dio o quitó cada rol y cuándo.
+Al final de cada cuenta, **Historial de roles** muestra quién le dio o quitó cada rol y cuándo. Las entradas antiguas se borran pasado el plazo **Registros internos de la administración** de **Sistema → Configuración → Privacidad**, menos la que explica un rol que la persona sigue teniendo.
 
 [[action:filament.admin.resources.users.index|Ver los usuarios]]

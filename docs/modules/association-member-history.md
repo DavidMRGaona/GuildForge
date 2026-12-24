@@ -71,9 +71,11 @@ The reader uses the configured association member role and the role history (`ro
 
 It knows a day when that day ends after the latest of these three moments:
 
-- the first entry of the whole role history,
+- the first entry of the whole role history or, once old entries were deleted from it, the moment written down for the role (`roles.history_known_since`, see below),
 - the creation of the role (one deleted and created again is another role),
 - the last time another role was chosen in the settings, since nothing keeps which it was before. Renaming the role counts too: the setting names it, so it has to change with it. When the setting holds another role than the default and has no dates, only today is known.
+
+**Old entries are deleted** after the period `internal_logs` of the [retention policy](./retention-policy.md#internal-logs), except the last one about a role still held. What they said becomes unknown (`BeforeHistory`), for every account alike: a kept entry older than that does not make its days known again. The rest of the answers stay as they were. The moment is usually the last role given or taken that was deleted. It is later when a deleted entry left days unknown after it, as with a role taken by hand: without the entry those days would pass for days without the role. A deactivated account counts as if it were restored too.
 
 Today is always known. From then on:
 
@@ -94,7 +96,7 @@ Every past day is `approximate`, since some things leave no trace and cannot be 
 
 - An account deactivated and restored later: told as a member all along.
 - Whoever held the role before the history starts and lost it without an entry: told as not a member. If the role is given again with an entry, they are not a member until that entry.
-- Whoever was given the role without an entry once the history had started, and lost it with one: that entry is the only one, so they are told as a member since the history starts, or since the account was created if later.
+- Whoever was given the role without an entry once the history had started, and lost it with one: that entry is the only one, so they are told as a member since the history starts, or since the account was created if later. An account whose entries were all deleted is one more of these: it had lost the role, was given it by hand afterwards and lost it with an entry.
 
 Only today is exact. A role that requires two-factor authentication makes the reader throw, as in the count.
 

@@ -21,6 +21,7 @@ The reader lives in `App\Application\Privacy\Services`, the period keys and unit
 | `cookie_consent_log` | `period(RetentionPeriodKey::CookieConsentLog)` | 3 years | 1–6 years | No | The cookies module (core#1141): every choice made in the cookie banner, counted from the moment it **expires** (`expires_at`), never from the moment it was made |
 | `archived_contacts` | `period(RetentionPeriodKey::ArchivedContacts)` | 2 years | 1–6 years | No | Whichever module keeps the contact people of other organizations (core#1194): counted from the moment the organization was archived, from the last note in its history or from the last person added, whichever is **latest**. An organization in use again stops it. When it is not known since when an organization is archived, count from a later moment, never an earlier one |
 | `data_requests` | `period(RetentionPeriodKey::DataRequests)` | 3 years | 1–6 years | No | The core (`personal-data:prune-requests`, core#1059): what the administration did with somebody's data, counted from the day it did it ([answering somebody](./personal-data.md#answering-somebody-from-the-panel)) |
+| `internal_logs` | `period(RetentionPeriodKey::InternalLogs)` | 3 years | 1–6 years | Yes (core#1266) | The core (`internal-logs:prune`) for the role history and the impersonations, and any module that keeps a log of what its own administration does, such as a moderation log: counted from the date of each entry ([below](#internal-logs)) |
 
 `period(RetentionPeriodKey $key): ?RetentionPeriod` answers any of them, and is the only way to read a key added later: a new method would break the modules' own test doubles. A site that saved its periods before a key existed reads that key's default. Defaults and bounds are fixed in `RetentionPeriodKey` (the same on every site); each site only chooses a value inside them. Until a site chooses, the defaults apply: no migration writes a value.
 
@@ -40,7 +41,7 @@ $cutoff = $period->before(new DateTimeImmutable('now'));
 
 ## Two answers that must never be confused
 
-- **`null`**: the administration switched the period off, at its own risk. Keep the data; erase nothing for that reason. Only `guest_anonymization`, `account_inactivity` and `former_members` can be off: `period()` never answers `null` for the others.
+- **`null`**: the administration switched the period off, at its own risk. Keep the data; erase nothing for that reason. Only `guest_anonymization`, `account_inactivity`, `former_members` and `internal_logs` can be off: `period()` never answers `null` for the others.
 - **`RetentionPolicyUnavailableException`**: the policy cannot be read now (the database failed, or the stored value cannot be trusted: another version, a wrong type, a value out of bounds). Stop that run and erase nothing; the next run tries again. **Never fall back to a default**: erasing is not undone. The exception never carries its cause; `reason` is `unreadable` or `malformed` (or `switched_off`, only from `formerMembers()`: see [below](#former-members)). The core logs a warning once a day (`The retention policy could not be read`, with the reason and, for `unreadable`, the failing class), so the module need not log it again.
 
 ## Former members
@@ -56,6 +57,14 @@ The period of former members can be switched off since core#1236, for an associa
 `formerMembers()` stays only for modules released before the period could be off: its return type has no room for `null`, and they rely on it. They already stop at that exception and erase nothing, so no record is lost. But erasing an account reads the period too when the account has a member record, current or former, so **the accounts of members and former members cannot be deleted until the members module reads `period()`** (the others can): the page says so before switching it off. Being off is not a failure: the core logs no warning for it.
 
 When somebody's data is erased while the period is off, their record is kept with no day to give: answer [`PersonalDataErasureDTO::retainedIndefinitely($reason)`](./personal-data.md#erasing). Switched back on, the period applies from the next run to every record already past it.
+
+## Internal logs
+
+One period for every record of what the administration does (core#1266). A module that keeps one deletes its own entries, daily and in batches, by the date of each entry, and reads `period(RetentionPeriodKey::InternalLogs)` like any period that can be off: `null` keeps them. What the core does with its own:
+
+- **Role history** (`role_audit_log`): the last entry about a role an account still holds stays, whatever its age and whether it says the role was given or taken (then it was given again by hand). It goes on the first run after another entry follows it.
+- **What the role history tells about the past.** Without a members register it also says [who was a member on a day](./association-member-history.md#without-a-members-register-the-role). Each batch writes down in `roles.history_known_since`, in the transaction that deletes it, since when it still tells the same of everybody. Before that moment the answer is «unknown», never «not a member», and a longer period chosen later does not bring it back. Only `RoleHistoryPruner` deletes from that table: a row deleted any other way makes the figures of the past wrong.
+- **Impersonations** (`impersonation_log`): counted from when each one ended. One without an end counts from its start: it is a session that expired, since none lasts the year the shortest period does.
 
 ## Reading it
 
@@ -82,7 +91,7 @@ Say in the module's help guides that the period is chosen in «Privacidad», nev
 
 ## Tests
 
-`Tests\Support\Privacy\FakeRetentionPolicy` starts with every period at its default. `with($key, $amount)` changes one (bounds are not checked, so a test can use 1), `disabled($key)` switches off one of the three that may be (`formerMembers()` then throws as on a site), and `failing()` makes every read throw (a `RetentionPolicyUnavailableException` unless another failure is given). Bind it over the interface:
+`Tests\Support\Privacy\FakeRetentionPolicy` starts with every period at its default. `with($key, $amount)` changes one (bounds are not checked, so a test can use 1), `disabled($key)` switches off one of the four that may be (`formerMembers()` then throws as on a site), and `failing()` makes every read throw (a `RetentionPolicyUnavailableException` unless another failure is given). Bind it over the interface:
 
 ```php
 $this->app->instance(
