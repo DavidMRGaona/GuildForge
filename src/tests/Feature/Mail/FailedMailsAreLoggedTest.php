@@ -10,6 +10,7 @@ use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Infrastructure\Mail\Failures\FailedMails;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use Closure;
+use Exception;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Message;
@@ -22,6 +23,7 @@ use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Symfony\Component\Mime\Exception\RfcComplianceException;
 use Tests\Support\SystemErrors\InteractsWithSystemErrors;
 use Tests\TestCase;
 use Throwable;
@@ -235,6 +237,38 @@ final class FailedMailsAreLoggedTest extends TestCase
         $this->expectExceptionObject($this->failure);
 
         Mail::raw('Text', static fn (Message $message): Message => $message->to('ana@example.com')->subject('Subject'));
+    }
+
+    /**
+     * Neither the log nor `failed_jobs` is reached by the erasure of personal data (core#1291).
+     */
+    public function test_a_failed_job_keeps_no_address_the_service_answered_with(): void
+    {
+        $answer = 'Expected response code "250" but got code "550", with message "550 5.1.1 <ana@example.com>: Recipient rejected".';
+        $this->failure = new TransportException($answer, 550, new RuntimeException('Unknown ana@example.com'));
+        $this->queueMail();
+
+        $this->work();
+        $this->work();
+        $this->work();
+
+        $kept = DB::table('failed_jobs')->sole()->exception;
+        $this->assertIsString($kept);
+        $this->assertStringContainsString('550 5.1.1 <…>: Recipient rejected', $kept);
+        $this->assertStringContainsString('Unknown …', $kept);
+        $this->assertStringNotContainsString('ana@example.com', $kept);
+    }
+
+    public function test_an_address_that_is_not_valid_is_not_repeated_in_the_error(): void
+    {
+        try {
+            Mail::raw('Text', static fn (Message $message): Message => $message->to('ana..perez@example.com')->subject('Subject'));
+            $this->fail('The address was accepted.');
+        } catch (Exception $exception) {
+            $this->assertInstanceOf(RfcComplianceException::class, $exception);
+            $this->assertStringContainsString('does not comply with addr-spec', $exception->getMessage());
+            $this->assertStringNotContainsString('perez', $exception->getMessage());
+        }
     }
 
     private function queueMail(): void

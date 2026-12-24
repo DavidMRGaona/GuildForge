@@ -1849,6 +1849,13 @@ public function subscribe(
 
 Promoted constructor properties take the attribute too (a value object holding a key, for example).
 
+The message of an exception ends up in the same places, which no erasure of personal data reaches. The core takes the values out of two kinds of errors where they are born (core ≥ the release with #1291), so a module may `report()` them or log their message as they are:
+
+- **Queries**: a `QueryException` and its cause keep the class, the SQLSTATE, the query with `?`, the constraint and the column. The values are gone from the query and from what PostgreSQL answers (`DETAIL`, `CONTEXT`, the quoted value of a wrong type). Decide by class, `getCode()` or, for a repeated key, `$exception->columns`, never by reading a value in the message. `getBindings()` still has the values: never log it.
+- **Mails** sent through Laravel's mailer: the addresses in the error are replaced by `…`.
+
+Anything else is up to the module: do not put a name, an address or a text somebody wrote in the message of your own exceptions, and for the errors of an external service log ids and the exception's class.
+
 ### 12. Delete uploaded files with personal data
 
 A file uploaded through a panel form (`FileUpload`, a Livewire upload) waits in Livewire's temporary directory until the code using it stores or deletes it. A file left behind (a dialog or tab closed before saving) is deleted by the core's hourly `uploads:prune-temporary` (core ≥ the release with #827) once it is six hours old, on whichever disk Livewire uploads to. Livewire never touches the file again while the form stays open, so a form saved more than six hours after the upload loses it and the person uploads it again.
