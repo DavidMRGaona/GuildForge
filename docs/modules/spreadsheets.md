@@ -1,6 +1,6 @@
 # Spreadsheets
 
-Modules have no Composer dependencies of their own, so the core reads and writes spreadsheets for them behind two contracts: one reads an uploaded `.csv` or `.xlsx` into rows of text, the other writes a one-sheet `.xlsx` template people can fill in. Use them for imports (members, attendees, a catalogue) and their templates. For the rest of the module SDK, see the [module development guide](./README.md).
+Modules have no Composer dependencies of their own, so the core reads and writes spreadsheets for them behind three contracts: two read an uploaded `.csv` or `.xlsx` into rows of text, with its first row as the header or [as it is](#when-the-table-starts-further-down), and the other writes a one-sheet `.xlsx` template people can fill in. Use them for imports (members, attendees, a catalogue) and their templates. For the rest of the module SDK, see the [module development guide](./README.md).
 
 `openspout/openspout` and `league/csv` are also installed because Filament brings them, but nothing guarantees they stay: never use them from a module.
 
@@ -45,6 +45,22 @@ An uploaded file with personal data is deleted when the import ends or its confi
 Blank rows, and rows with text only under columns without a header, are skipped but still counted, so the numbers stay the file's.
 
 PHP turns a numeric header (`2024`) into an `int` key of `values`: look values up with `value('2024')`, which finds both.
+
+### When the table starts further down
+
+The first row with text is the header, and columns without one are left out. A file made by another program may have something above its table (a bank statement, with the holder and the account), and then whole columns would be lost without a word. For those, resolve `App\Application\Spreadsheets\Services\SpreadsheetRowReaderInterface` (core ≥ the release with core#1262): every row with text, by position, and the module says which one is the header:
+
+```php
+$sheet = app(SpreadsheetRowReaderInterface::class)->rows($upload->getRealPath(), new SpreadsheetLimitsDTO(maxRows: 5000));
+
+foreach ($sheet->rows as $row) {
+    $row->number;    // as a spreadsheet program shows it
+    $row->cells;     // ['01/03/2027', 'Luz', '', '-20,50'], up to the last cell with text
+    $row->cell(3);   // the fourth column; '' past the last one
+}
+```
+
+`SpreadsheetCellsDTO` carries `format` and `rows` (at least one). Texts, limits and failures are those below, with three differences: `maxRows` counts every row with text, those above the table and its header included; `duplicate_headers` never happens; and the separator of a `.csv` is the one that splits most of the first 200 records with text into the same number of fields (of two that tie, the one giving more), so what comes before the table does not decide it.
 
 ### What arrives as text
 

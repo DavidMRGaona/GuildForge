@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages\Settings;
 
+use App\Application\AccountDeletion\DTOs\DeactivatedAccountsWaitingDTO;
+use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\PersonalData\DTOs\DataExportFailuresDTO;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Enums\RetentionUnit;
 use App\Domain\Privacy\Exceptions\InvalidRetentionSettingException;
@@ -106,6 +109,9 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     #[Locked]
     public array $loaded = [];
 
+    /** Asked once per request */
+    private ?DeactivatedAccountsWaitingDTO $deactivatedWaiting = null;
+
     public static function getNavigationLabel(): string
     {
         return __('filament.privacy_settings.navigation');
@@ -149,6 +155,10 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ->description(fn (): string => $this->exportFailures() ?? '')
                     ->danger()
                     ->visible(fn (): bool => $this->exportFailures() !== null),
+                Callout::make(__('filament.privacy_settings.deactivated_waiting.heading'))
+                    ->description(fn (): string => $this->whyDeactivatedWait())
+                    ->warning()
+                    ->visible(fn (): bool => $this->deactivatedWaiting()->accounts > 0),
                 ...array_map($this->periodSection(...), RetentionPeriodKey::cases()),
             ])
             ->statePath('data');
@@ -303,6 +313,8 @@ final class PrivacySettings extends Page implements HasForms, HasTable
 
     private function load(RetentionPolicySettingsInterface $settings): void
     {
+        $this->deactivatedWaiting = null;
+
         try {
             $current = $settings->current();
         } catch (RetentionPolicyUnavailableException) {
@@ -419,6 +431,22 @@ final class PrivacySettings extends Page implements HasForms, HasTable
         return $failures->sources === []
             ? __('filament.privacy_settings.export_failures.no_source', ['when' => $when])
             : __('filament.privacy_settings.export_failures.sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]);
+    }
+
+    private function whyDeactivatedWait(): string
+    {
+        $waiting = $this->deactivatedWaiting();
+
+        return implode(' ', [
+            trans_choice('filament.privacy_settings.deactivated_waiting.accounts', $waiting->accounts),
+            __('filament.privacy_settings.deactivated_waiting.'.($waiting->mailPaused ? 'paused' : 'not_arriving'), ['days' => AccountDeletionRules::BOUNCED_NOTICE_AGAIN_AFTER_DAYS]),
+        ]);
+    }
+
+    /** Deactivated accounts that stay because no notice about them arrives (core#1265) */
+    private function deactivatedWaiting(): DeactivatedAccountsWaitingDTO
+    {
+        return $this->deactivatedWaiting ??= app(DeactivatedAccountsInterface::class)->waitingForANotice();
     }
 
     /**

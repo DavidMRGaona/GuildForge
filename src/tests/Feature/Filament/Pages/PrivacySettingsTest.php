@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament\Pages;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
 use App\Application\Search\Services\SearchIndexerInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\Mail\Enums\MailPauseDuration;
 use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\ValueObjects\RetentionSetting;
@@ -90,6 +92,7 @@ final class PrivacySettingsTest extends TestCase
             'email_log_amount' => 90,
             'cookie_consent_log_amount' => 3,
             'archived_contacts_amount' => 2,
+            'data_requests_amount' => 3,
         ]);
     }
 
@@ -107,6 +110,27 @@ final class PrivacySettingsTest extends TestCase
             ->assertSee('forum.posts, game-tables.participants')
             ->assertDontSee('Bruno')
             ->assertDontSee('bruno@example.com');
+    }
+
+    public function test_it_says_how_many_deactivated_accounts_wait_for_a_notice_that_does_not_arrive(): void
+    {
+        $person = UserModel::factory()->create(['name' => 'Bruno Ejemplo']);
+        $person->delete();
+        $heading = 'Hay cuentas desactivadas de las que la administración no ha recibido el aviso';
+        $this->page()->assertDontSee($heading);
+
+        UserModel::query()->withTrashed()->whereKey($person->id)->toBase()->update(['deleted_at' => now()->subYears(3)]);
+
+        $this->page()->assertSee($heading)->assertSee('Es 1 cuenta')->assertSee('todavía no ha pasado la revisión diaria')->assertSee('a los 7 días si rebota')->assertDontSee('Bruno');
+
+        // With the mails paused, that is why, and what to do about it
+        app(MailPauseServiceInterface::class)->pause($this->admin, MailPauseDuration::Indefinite);
+        $this->page()
+            ->assertSee($heading)
+            ->assertSee('la administración tiene los correos en pausa')
+            ->assertSee('quita la pausa')
+            ->assertDontSee('a los 7 días si rebota')
+            ->assertDontSee($this->admin->name);
     }
 
     public function test_a_copy_that_failed_with_no_source_to_blame_points_to_the_server(): void
@@ -187,7 +211,7 @@ final class PrivacySettingsTest extends TestCase
             ->assertFormFieldExists('account_inactivity_enabled')
             ->assertFormFieldExists('former_members_enabled');
 
-        foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log', 'archived_contacts'] as $key) {
+        foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log', 'archived_contacts', 'data_requests'] as $key) {
             $page->assertFormFieldDoesNotExist($key.'_enabled');
         }
     }

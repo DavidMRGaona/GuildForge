@@ -38,10 +38,13 @@ enum RetentionPeriodKey: string
      */
     case ArchivedContacts = 'archived_contacts';
 
+    /** How long it is kept that the administration answered somebody about their personal data (core#1059) */
+    case DataRequests = 'data_requests';
+
     public function unit(): RetentionUnit
     {
         return match ($this) {
-            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts => RetentionUnit::Years,
+            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts, self::DataRequests => RetentionUnit::Years,
             default => RetentionUnit::Days,
         };
     }
@@ -57,6 +60,8 @@ enum RetentionPeriodKey: string
             self::EmailLog => 90,
             self::CookieConsentLog => 3,
             self::ArchivedContacts => 2,
+            // What the law gives to claim that a right was not attended (LOPDGDD, art. 72.1.k)
+            self::DataRequests => 3,
         };
     }
 
@@ -64,7 +69,7 @@ enum RetentionPeriodKey: string
     {
         return match ($this) {
             self::GuestAnonymization => 30,
-            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts => 1,
+            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts, self::DataRequests => 1,
             self::InactivityNotice, self::DeletionGrace => 7,
             // The quota and the statistics count the current month
             self::EmailLog => 31,
@@ -79,7 +84,7 @@ enum RetentionPeriodKey: string
             self::InactivityNotice => 90,
             self::DeletionGrace => 30,
             self::FormerMembers => 15,
-            self::CookieConsentLog, self::ArchivedContacts => 6,
+            self::CookieConsentLog, self::ArchivedContacts, self::DataRequests => 6,
         };
     }
 

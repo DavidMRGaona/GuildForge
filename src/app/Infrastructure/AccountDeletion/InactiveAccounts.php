@@ -8,7 +8,6 @@ use App\Application\AccountDeletion\DTOs\InactiveAccountsSweepDTO;
 use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\InactiveAccountsInterface;
-use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\AccountDeletion\AccountDeletionRules;
@@ -43,7 +42,7 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
         private AccountUse $use,
         private AccountDeletionInterface $deletions,
         private AccountDeletionNotices $notices,
-        private MailTestServiceInterface $mail,
+        private OutgoingMail $mail,
         private SiteBrandingServiceInterface $branding,
         private TimezoneServiceInterface $timezone,
     ) {}
@@ -68,7 +67,7 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
             }
 
             // Neither the warning nor the link to come back would reach anybody
-            if (! $this->mailLeaves()) {
+            if (! $this->mail->leaves()) {
                 Log::info('Inactive accounts were not looked for: no mail would leave now.');
 
                 return new InactiveAccountsSweepDTO;
@@ -130,7 +129,7 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
                 }
 
                 // The mail with the link to come back goes with it: without it, tomorrow
-                if (! $owed || $deactivated >= AccountDeletionRules::INACTIVITY_MAILS_PER_RUN || ! $this->mailLeaves()) {
+                if (! $owed || $deactivated >= AccountDeletionRules::INACTIVITY_MAILS_PER_RUN || ! $this->mail->leaves()) {
                     continue;
                 }
 
@@ -226,7 +225,7 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
         try {
             // In no order: the ones whose mail always fails would otherwise leave no room for the rest
             foreach ($this->rule->toWarn($periods)->pluck('id')->shuffle() as $userId) {
-                if ($done->deactivated + $warned + $notWarned >= AccountDeletionRules::INACTIVITY_MAILS_PER_RUN || ! $this->mailLeaves()) {
+                if ($done->deactivated + $warned + $notWarned >= AccountDeletionRules::INACTIVITY_MAILS_PER_RUN || ! $this->mail->leaves()) {
                     break;
                 }
 
@@ -318,11 +317,5 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
         if (! $sent) {
             throw new InactivityNoticeNotSentException('The warning was stopped before it was sent.');
         }
-    }
-
-    private function mailLeaves(): bool
-    {
-        // The `log` mailer writes mails down and sends none, but answers as if it did
-        return config('mail.default') !== 'log' && $this->mail->whyMailWouldNotLeave() === null;
     }
 }

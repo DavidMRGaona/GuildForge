@@ -56,7 +56,7 @@ return [
             ],
             'account_deletions' => [
                 'label' => 'Bajas de cuentas',
-                'description' => 'Aviso cuando una baja no se puede pedir o completar, o podría dejar datos en algún módulo, y resumen cuando se desactivan cuentas que nadie usa. Nunca dice de quién es la cuenta.',
+                'description' => 'Aviso cuando una baja no se puede pedir o completar, o podría dejar datos en algún módulo, resumen cuando se desactivan cuentas que nadie usa y aviso antes de anonimizar cuentas desactivadas. Si nadie lo recibe, porque está apagado en el correo y en la campana o los correos están en pausa, las cuentas desactivadas no se anonimizan. Nunca dice de quién es la cuenta.',
             ],
             'event_changes' => [
                 'label' => 'Cambios en eventos a los que vas',

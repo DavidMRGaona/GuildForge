@@ -5,8 +5,8 @@ summary: Busca cuentas, crea usuarios, dales roles, desactívalas y, si hace fal
 category: users-and-roles
 audience: panel
 order: 10
-keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, bloquear, restaurar, anonimizar, borrar cuenta, baja, baja pedida, darse de baja, cancelar baja, cuentas inactivas, cuentas sin uso, falta de uso, inactividad, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
-related: [core.panel.roles-and-permissions, core.panel.association-role, core.panel.bots]
+keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, bloquear, restaurar, anonimizar, borrar cuenta, baja, baja pedida, darse de baja, cancelar baja, cuentas inactivas, cuentas sin uso, falta de uso, inactividad, conservar cuenta, cuentas desactivadas, plazo, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
+related: [core.panel.roles-and-permissions, core.panel.association-role, core.panel.bots, core.panel.personal-data]
 conditions:
   permissions:
     all: [users.view_any]
@@ -18,6 +18,7 @@ Todas las cuentas de {{site_name}} están en **Personas → Usuarios**. Los bots
 Usa el buscador o los filtros de la lista:
 
 - **Roles**: las cuentas con un rol concreto.
+- **A punto de anonimizarse**: las cuentas desactivadas de las que la administración ya ha recibido el aviso.
 - **Con roles inactivos**: las que tienen roles en pausa.
 - **Estado**: activas, desactivadas o todas. Las que tienen la baja pedida están entre las desactivadas.
 
@@ -71,16 +72,37 @@ Para cambiarle la contraseña tú, escríbela en **Contraseña** y guarda. Si de
 
 Están en el mismo menú **⋯** de la fila del usuario:
 
-- **Desactivar**: la persona ya no puede iniciar sesión. No puedes desactivar tu propia cuenta.
+- **Desactivar**: la persona ya no puede iniciar sesión. No puedes desactivar tu propia cuenta. Sus datos no se guardan para siempre: lo explica **Cuánto se guarda una cuenta desactivada**, más abajo.
+- **Conservar**: solo en cuentas desactivadas. Vuelve a empezar el plazo para borrar sus datos, sin reactivar la cuenta.
 - **Restaurar**: reactiva una cuenta desactivada. Si alguno de sus roles ya está al máximo de personas, la cuenta vuelve sin ese rol y te lo avisa.
 - **Anonimizar (GDPR)**: solo en cuentas desactivadas. Borra o anonimiza sus datos personales y conserva su contenido. No borra lo que haya que conservar, un tiempo o sin fecha de fin, por ley o por otro motivo justificado (por ejemplo, el historial de quien ha formado parte de la junta), ni los datos de los módulos que no están en marcha o que no declaran qué guardan. El diálogo nombra esos módulos antes de confirmar: reactívalos o actualízalos primero, porque la anonimización no se puede repetir. Si algo se conserva sin fecha de fin, el aviso que sale al terminar dice qué y por qué. Si tiene artículos, eliges entre **Transferir a otro usuario** o **Mantener como "Anónimo"**.
 
 > [!WARNING]
-> Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos y no pueda darse de baja por su cuenta.
+> Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos y no pueda darse de baja por su cuenta. Por eso hay que marcar una casilla antes de continuar.
+
+Con el botón **Datos personales** de la ficha, que solo ve la administración, puedes descargar una copia de los datos de esa persona o borrarlos sin desactivar antes la cuenta. Cada cuenta anonimizada queda apuntada en **Personas → Datos personales**.
 
 El diálogo también nombra los módulos que se desinstalaron sin borrar sus datos, porque pueden conservar los de esa persona. Vuelve a instalarlos y habilítalos antes de anonimizar.
 
 La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya no se puede editar. Si la tenías abierta de antes y pulsas **Guardar cambios**, no se guarda nada y te lo avisa.
+
+### Cuánto se guarda una cuenta desactivada
+
+Cuando desactivas una cuenta, sus datos se guardan durante la **Inactividad de una cuenta** que hay en **Privacidad** (2 años si nadie la ha cambiado), contada desde el día en que la desactivaste. Después el sitio la anonimiza solo, igual que con **Anonimizar (GDPR)**, y no se puede deshacer.
+
+- **Hasta cuándo se guarda**: lo dice la lista, debajo de **Desactivado**, y también la ficha. Es la fecha más temprana posible, nunca se borra antes. Mientras el aviso no llega, la fecha se retrasa.
+- **El aviso**: con la **Antelación del aviso por inactividad** (30 días si nadie la ha cambiado), quien tiene el rol `admin` recibe un aviso con cuántas cuentas son y desde qué día se borrarán. No dice de quién son: su botón abre la lista con el filtro **A punto de anonimizarse**.
+- **Para guardar una más tiempo**: usa **Conservar** en el menú **⋯** de la lista o en su ficha. El plazo vuelve a empezar ese día y la cuenta sigue desactivada. Puedes hacerlo las veces que haga falta, pero solo si hay un motivo para guardar esos datos.
+- **Para que la persona vuelva**: usa **Restaurar**. Si más adelante la desactivas otra vez, el plazo empieza de cero.
+
+Ninguna cuenta se anonimiza sin que ese aviso haya salido con toda su antelación, tampoco las que ya estaban desactivadas desde hace años. Si el correo no sale, o rebota para todas las personas que lo recibían, no cuenta: se manda otro al día siguiente si no salió, y a los 7 días si rebotó, y la antelación empieza de nuevo. Basta con que le llegue a una persona de la administración, por el medio que haya elegido:
+
+- **Por correo**, que es lo normal. Si esa persona tiene los correos en pausa, el plazo espera: el aviso sale en la revisión siguiente al final de la pausa y la antelación cuenta desde ese día.
+- **En la campana**, solo para quien ha apagado el correo de **Bajas de cuentas** en los ajustes de su cuenta. A esa persona la pausa no le afecta.
+
+Si nadie lo recibe por ningún lado, no se anonimiza ninguna cuenta. Cuando hay cuentas esperando por esto, la página **Privacidad** dice cuántas son y qué hacer.
+
+Si el plazo está desactivado en **Privacidad**, las cuentas desactivadas se guardan sin límite de tiempo, y ni la lista ni la ficha muestran una fecha.
 
 ### Cuentas con la baja pedida
 
@@ -88,7 +110,7 @@ Cada persona puede darse de baja desde los ajustes de su cuenta. La cuenta se de
 
 No tienes que hacer nada: el sitio borra los datos solo cuando llega el día. Si alguien se arrepiente y no encuentra el correo para cancelarla, usa **Restaurar**: la baja se cancela y la cuenta vuelve a estar activa.
 
-Mientras la baja está pedida, la persona puede volver por su cuenta con el enlace del correo. Si lo que quieres es que no pueda entrar, usa **Restaurar** y después **Desactivar**. La baja se cancela y el enlace deja de servir, pero sus datos ya no se borran solos: si hay que borrarlos, usa **Anonimizar (GDPR)**.
+Mientras la baja está pedida, la persona puede volver por su cuenta con el enlace del correo. Si lo que quieres es que no pueda entrar, usa **Restaurar** y después **Desactivar**. La baja se cancela, el enlace deja de servir y la cuenta pasa a guardarse el tiempo de cualquier cuenta desactivada. Si hay que borrar sus datos antes, usa **Anonimizar (GDPR)**.
 
 Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, sin decir nunca de quién es la cuenta:
 
@@ -98,6 +120,8 @@ Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, si
 - **No se ha podido completar una baja**: el aviso dice qué falla. La cuenta sigue desactivada y el sitio lo vuelve a intentar cada día.
 
 - **Cuentas que nadie usa: resumen de hoy**: el sitio ha desactivado cuentas que llevaban demasiado tiempo sin usarse, no ha podido hacerlo o su aviso ha rebotado.
+- **Cuentas desactivadas que se van a anonimizar**: cuántas son y desde qué día. Usa **Conservar** en las que quieras guardar más tiempo.
+- **Cuentas desactivadas: resumen de hoy**: ha terminado el plazo de alguna, pero no se han podido borrar sus datos o han quedado algunos en un módulo.
 
 ### Cuentas que nadie usa
 

@@ -56,7 +56,7 @@ return [
             ],
             'account_deletions' => [
                 'label' => 'Accounts being deleted',
-                'description' => 'Notice when an account deletion cannot be asked for or completed, or might leave data in some module, and a summary when accounts nobody uses are deactivated. It never says whose account it is.',
+                'description' => 'Notice when an account deletion cannot be asked for or completed, or might leave data in some module, a summary when accounts nobody uses are deactivated, and a notice before deactivated accounts are anonymized. If nobody gets it, because it is off by mail and in the bell or the mails are paused, deactivated accounts are not anonymized. It never says whose account it is.',
             ],
             'event_changes' => [
                 'label' => 'Changes to events you are going to',

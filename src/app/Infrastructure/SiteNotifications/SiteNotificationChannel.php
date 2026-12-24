@@ -54,12 +54,15 @@ final class SiteNotificationChannel
         private readonly WebPushNotifierInterface $push,
     ) {}
 
-    public function send(object $notifiable, Notification $notification): void
+    /**
+     * @return string|null the id of the notice stored, which Laravel hands over as the channel's response
+     */
+    public function send(object $notifiable, Notification $notification): ?string
     {
         // Only accounts have a notification centre; deactivated and anonymized ones are nobody now
         // A bot (core#863) is not a person either: nothing is stored for it
         if (! $notifiable instanceof UserModel || $notifiable->anonymized_at !== null || $notifiable->trashed() || $notifiable->isBot()) {
-            return;
+            return null;
         }
 
         $category = $this->categories->forNotification($notification);
@@ -67,13 +70,13 @@ final class SiteNotificationChannel
         if (! $notification instanceof HasSiteNotification || ! $category instanceof MailCategoryDTO || ! $category->site) {
             $this->warnOnce($notification);
 
-            return;
+            return null;
         }
 
         $subject = NotificationMailSubject::of($notification);
 
         if (! $this->preferences->receives($notifiable, $category, $subject)) {
-            return;
+            return null;
         }
 
         try {
@@ -85,17 +88,17 @@ final class SiteNotificationChannel
                 'exception' => $exception,
             ]);
 
-            return;
+            return null;
         }
 
         // The module found the person should not get it (they can no longer see what it is about)
         if (! $notice instanceof SiteNotificationDTO) {
-            return;
+            return null;
         }
 
         // Nobody is told about what they did themselves
         if ($notice->actorId !== null && $notice->actorId === (string) $notifiable->id) {
-            return;
+            return null;
         }
 
         $this->warnOnUnknownIcon($notification, $notice);
@@ -104,7 +107,7 @@ final class SiteNotificationChannel
 
         // It names an account anonymized while it waited (core#1152)
         if ($noticeId === null) {
-            return;
+            return null;
         }
 
         // With real time on, the bell hears of it at once and asks for its counter (core#493)
@@ -121,6 +124,8 @@ final class SiteNotificationChannel
                 'exception' => $exception::class,
             ]);
         }
+
+        return $noticeId;
     }
 
     private function toNotice(Notification $notification, MailCategoryDTO $category, SiteNotificationDTO $notice, ?MailSubjectDTO $subject): SiteNotice

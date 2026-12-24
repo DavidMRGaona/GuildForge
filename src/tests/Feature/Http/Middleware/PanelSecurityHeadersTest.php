@@ -41,17 +41,22 @@ final class PanelSecurityHeadersTest extends TestCase
         $this->assertSecurityHeaders($response);
     }
 
-    public function test_the_panel_sends_the_site_policy_with_its_own_two_additions_alone(): void
+    public function test_the_panel_sends_the_site_policy_with_its_own_three_additions_alone(): void
     {
         $site = (string) $this->get('/')->headers->get('Content-Security-Policy');
         $panel = (string) $this->get('/admin/login')->headers->get('Content-Security-Policy');
 
         $this->assertStringContainsString("worker-src 'self';", $site);
         $this->assertStringContainsString("frame-src 'self';", $site);
+        $this->assertStringContainsString("connect-src 'self';", $site);
         $this->assertSame(
             str_replace(
-                ["worker-src 'self';", "frame-src 'self';"],
-                ["worker-src 'self' blob:;", "frame-src 'self' https://www.openstreetmap.org;"],
+                ["worker-src 'self';", "frame-src 'self';", "connect-src 'self';"],
+                [
+                    "worker-src 'self' blob:;",
+                    "frame-src 'self' https://www.openstreetmap.org;",
+                    "connect-src 'self' https://res.cloudinary.com;",
+                ],
                 $site,
             ),
             $panel,
@@ -66,6 +71,17 @@ final class PanelSecurityHeadersTest extends TestCase
 
         $this->assertStringContainsString("frame-src 'self' https://www.openstreetmap.org;", $panel);
         $this->assertStringNotContainsString('https://www.openstreetmap.org', $site);
+    }
+
+    public function test_the_panel_lets_file_uploads_fetch_the_image_already_stored(): void
+    {
+        // Filament's file upload downloads the stored image with fetch(), which connect-src rules, not
+        // img-src; refused, the field stays loading and the image can neither be removed nor changed
+        $panel = (string) $this->get('/admin/login')->headers->get('Content-Security-Policy');
+        $site = (string) $this->get('/')->headers->get('Content-Security-Policy');
+
+        $this->assertMatchesRegularExpression('#connect-src [^;]*https://res\.cloudinary\.com(;| )#', $panel);
+        $this->assertDoesNotMatchRegularExpression('#connect-src [^;]*cloudinary#', $site);
     }
 
     public function test_the_panel_lets_file_uploads_build_their_previews_in_a_blob_worker(): void

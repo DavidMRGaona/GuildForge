@@ -1,0 +1,384 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Filament\Pages;
+
+use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
+use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
+use App\Application\TwoFactor\Services\TwoFactorServiceInterface;
+use App\Domain\TwoFactor\Exceptions\TwoFactorException;
+use App\Domain\TwoFactor\TwoFactorFailure;
+use App\Filament\Pages\PersonalDataPage;
+use App\Filament\Resources\UserResource;
+use App\Filament\Resources\UserResource\Pages\EditUser;
+use App\Filament\Support\PanelNavigationGroup;
+use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataRequestModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Notifications\PersonalData\PersonalDataCopyMadeNotification;
+use Carbon\CarbonImmutable;
+use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
+use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Mockery;
+use RuntimeException;
+use Tests\Support\PersonalData\FakePersonalDataSource;
+use Tests\Support\PersonalData\PreparesDataExports;
+use Tests\TestCase;
+
+/**
+ * «Datos personales» (core#1059): says whose the data is, never what it is, and hands it over or erases
+ * it only with the password, the second factor and the box, all checked on the server.
+ */
+final class PersonalDataPageTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+    use PreparesDataExports;
+
+    private const string ADDRESS = 'lucia.ferrer@example.org';
+
+    private UserModel $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        app()->setLocale('es');
+        Filament::setCurrentPanel('admin');
+        $this->useDataExportsDisk();
+        $this->offerPersonalData(
+            new FakePersonalDataSource('forum.posts', static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Texto privado', [])]), static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::anonymized(), label: 'Mensajes del foro'),
+            new FakePersonalDataSource('memberships.member', static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Ficha', [])]), static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(CarbonImmutable::parse('2033-03-01'), 'La ley obliga a conservar tu ficha.'), label: 'Ficha de socio'),
+            new FakePersonalDataSource('surveys.answers', label: 'Encuestas'),
+        );
+        $this->admin = UserModel::factory()->admin()->create(['password' => 'secreta-123']);
+        $this->actingAs($this->admin);
+    }
+
+    public function test_it_sits_in_people_and_only_the_administration_opens_it(): void
+    {
+        $this->assertSame(PanelNavigationGroup::People->getLabel(), PersonalDataPage::getNavigationGroup());
+        $this->assertStringEndsWith('/admin/datos-personales', PersonalDataPage::getUrl());
+        $this->get(PersonalDataPage::getUrl())->assertOk()->assertSee('Datos personales');
+
+    }
+
+    public function test_nobody_else_opens_it(): void
+    {
+        $this->actingAs(UserModel::factory()->editor()->create());
+
+        $this->get(PersonalDataPage::getUrl())->assertForbidden();
+    }
+
+    public function test_it_says_whose_the_address_is_and_where_there_is_something(): void
+    {
+        $this->searched()
+            ->assertSee('Ninguna cuenta ha verificado este email')
+            ->assertSee('Mensajes del foro')
+            ->assertSee('1 registro')
+            ->assertSee('Sin datos en: Encuestas.')
+            ->assertDontSee('Texto privado');
+
+        $user = $this->person();
+        $this->searched()
+            ->assertSee('Es el email verificado de una cuenta')
+            ->assertSeeHtml(e(UserResource::getUrl('edit', ['record' => $user->id])));
+    }
+
+    public function test_an_account_that_did_not_confirm_the_address_is_pointed_at_and_left_out(): void
+    {
+        $user = $this->person(['email_verified_at' => null]);
+
+        $this->searched()
+            ->assertSee('Ninguna cuenta ha verificado este email')
+            ->assertSee('Hay una cuenta con este email sin confirmar')
+            ->assertSeeHtml(e(UserResource::getUrl('edit', ['record' => $user->id])));
+    }
+
+    public function test_it_opens_on_an_account_by_its_id(): void
+    {
+        $user = $this->person(['email_verified_at' => null]);
+
+        Livewire::withQueryParams([PersonalDataPage::ACCOUNT_PARAMETER => (string) $user->id])
+            ->test(PersonalDataPage::class)
+            ->assertSee('Solo los datos de la cuenta')
+            ->assertSet('found.userId', (string) $user->id);
+    }
+
+    public function test_the_user_page_links_to_it_without_the_address(): void
+    {
+        $user = $this->person();
+
+        Livewire::test(EditUser::class, ['record' => $user->id])
+            ->assertActionVisible('personalData')
+            ->assertActionHasUrl('personalData', PersonalDataPage::getUrl([PersonalDataPage::ACCOUNT_PARAMETER => (string) $user->id]));
+        $this->assertStringNotContainsString('lucia', PersonalDataPage::getUrl([PersonalDataPage::ACCOUNT_PARAMETER => (string) $user->id]));
+    }
+
+    public function test_what_is_not_an_address_and_a_failing_source_are_told(): void
+    {
+        $this->searched('lucia')->assertNotified('Escribe un email válido.')->assertSet('found', null);
+
+        $this->offerPersonalData(new FakePersonalDataSource('forum.posts', static fn (): never => throw new RuntimeException(self::ADDRESS)));
+        $this->searched()->assertSet('found', null)->assertNotified(__('personal_data.requests.refused.personal_data_unavailable'));
+    }
+
+    // Copies
+
+    public function test_a_copy_is_downloaded_named_by_the_day_and_written_down(): void
+    {
+        NotificationFacade::fake();
+        $this->travelTo('2026-12-24 12:00:00');
+
+        $this->searched()
+            ->callAction('export', ['current_password' => 'secreta-123', 'tell' => true])
+            ->assertHasNoActionErrors()
+            ->assertFileDownloaded('datos-personales-2026-12-24.zip');
+
+        $this->assertSame([], $this->filesOnDisk());
+        $this->assertSame((string) $this->admin->id, PersonalDataRequestModel::query()->sole()->actor_id);
+        NotificationFacade::assertSentOnDemand(PersonalDataCopyMadeNotification::class);
+    }
+
+    public function test_whoever_unticks_the_box_tells_nobody(): void
+    {
+        NotificationFacade::fake();
+
+        $this->searched()->callAction('export', ['current_password' => 'secreta-123', 'tell' => false])->assertHasNoActionErrors();
+
+        NotificationFacade::assertNothingSent();
+        $this->assertDatabaseCount('personal_data_requests', 1);
+    }
+
+    public function test_a_wrong_password_does_nothing_and_never_comes_back_in_the_page(): void
+    {
+        foreach (['export' => [], 'erase' => ['confirmation' => true]] as $action => $data) {
+            $page = $this->searched()
+                ->callAction($action, ['current_password' => 'otra-clave-mala', ...$data])
+                ->assertHasActionErrors(['current_password']);
+            $this->assertStringNotContainsString('otra-clave-mala', (string) json_encode($page->get('mountedActions')));
+        }
+
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    public function test_attempts_share_the_limit_of_the_account_settings(): void
+    {
+        foreach (range(1, 6) as $ignored) {
+            RateLimiter::hit(md5('two-factor-manage'.'user:'.$this->admin->id));
+        }
+
+        $this->searched()
+            ->callAction('export', ['current_password' => 'secreta-123'])
+            ->assertHasActionErrors(['current_password']);
+
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    public function test_with_two_factor_on_a_code_is_asked_for_after_the_password(): void
+    {
+        $twoFactor = $this->twoFactorOn();
+        $twoFactor->shouldReceive('verify')->with((string) $this->admin->id, '000000')->once()->andReturn(false);
+        $twoFactor->shouldReceive('verify')->with((string) $this->admin->id, '123456')->once()->andReturn(true);
+
+        // A wrong password never uses a code up
+        $this->searched()->callAction('export', ['current_password' => 'mala', 'code' => '123456'])->assertHasActionErrors(['current_password']);
+        $this->searched()->callAction('export', ['current_password' => 'secreta-123', 'code' => '000000'])->assertHasActionErrors(['code']);
+        $this->assertDatabaseCount('personal_data_requests', 0);
+        $this->searched()->callAction('export', ['current_password' => 'secreta-123', 'code' => '123456'])->assertHasNoActionErrors();
+        $this->assertDatabaseCount('personal_data_requests', 1);
+    }
+
+    public function test_nothing_goes_on_when_the_second_factor_cannot_be_read(): void
+    {
+        $twoFactor = Mockery::mock(TwoFactorServiceInterface::class);
+        $twoFactor->shouldReceive('isEnabled')->andThrow(TwoFactorException::because(TwoFactorFailure::Unavailable));
+        $twoFactor->shouldReceive('enabledAmong')->andReturn([]);
+        $this->app->instance(TwoFactorServiceInterface::class, $twoFactor);
+
+        $this->searched()->mountAction('erase')->assertActionNotMounted()
+            ->assertNotified(__('personal_data.requests.refused.two_factor_unavailable'));
+    }
+
+    // Erasing
+
+    public function test_the_dialog_says_what_goes_and_what_stays_and_why(): void
+    {
+        $this->person();
+
+        $this->searched()
+            ->mountAction('erase')
+            ->assertMountedActionModalSee(['Mensajes del foro', 'Ficha de socio', 'La ley obliga a conservar tu ficha.', '01/03/2033', 'sin plazo para arrepentirse']);
+
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    public function test_an_account_with_an_unverified_address_is_warned_about_before_its_address_is_gone(): void
+    {
+        $user = $this->person(['email_verified_at' => null]);
+
+        Livewire::withQueryParams([PersonalDataPage::ACCOUNT_PARAMETER => (string) $user->id])
+            ->test(PersonalDataPage::class)
+            ->mountAction('erase')
+            ->assertMountedActionModalSee('búscalo antes aparte');
+    }
+
+    public function test_erasing_needs_the_box(): void
+    {
+        $user = $this->person();
+
+        $this->searched()
+            ->callAction('erase', ['current_password' => 'secreta-123', 'confirmation' => false])
+            ->assertHasActionErrors(['confirmation']);
+
+        $this->assertNull($user->refresh()->deleted_at);
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    public function test_once_erased_the_page_offers_the_answer_and_forgets_the_person(): void
+    {
+        $user = $this->person();
+
+        $page = $this->searched()
+            ->callAction('erase', ['current_password' => 'secreta-123', 'confirmation' => true])
+            ->assertHasNoActionErrors()
+            ->assertSet('found', null)
+            ->assertNotified('Datos borrados')
+            ->assertSee('Respuesta para la persona')
+            ->assertSee('La ley obliga a conservar tu ficha.')
+            ->assertSee('Agencia Española de Protección de Datos');
+
+        $this->assertStringNotContainsStringIgnoringCase('lucia', (string) json_encode([$page->get('found'), $page->get('preview'), $page->get('reply'), $page->get('data')]));
+        $this->assertNotNull($user->refresh()->deleted_at);
+        $this->assertDatabaseHas('personal_data_requests', ['user_id' => $user->id, 'action' => 'erased']);
+        $page->assertCanSeeTableRecords(PersonalDataRequestModel::query()->get());
+    }
+
+    public function test_what_changes_while_the_dialog_is_open_stops_it(): void
+    {
+        $until = CarbonImmutable::parse('2033-03-01');
+        $this->offerPersonalData(new FakePersonalDataSource('memberships.member', erase: static function () use (&$until): PersonalDataErasureDTO {
+            return PersonalDataErasureDTO::retainedByLaw($until, 'La ley obliga a conservar tu ficha.');
+        }));
+        $user = $this->person();
+        $page = $this->searched()->mountAction('erase');
+        $until = CarbonImmutable::parse('2035-03-01');
+
+        $page->setActionData(['current_password' => 'secreta-123', 'confirmation' => true])
+            ->callMountedAction()
+            ->assertNotified(__('personal_data.requests.refused.kept_changed'));
+
+        $this->assertNull($user->refresh()->deleted_at);
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    /** The tab stayed open and the person answered a survey meanwhile */
+    public function test_the_dialog_counts_again_what_there_is(): void
+    {
+        /** @var bool $answered */
+        $answered = false;
+        $this->offerPersonalData(new FakePersonalDataSource('surveys.answers', static function () use (&$answered): PersonalDataExportDTO {
+            return $answered ? new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Respuesta', [])]) : PersonalDataExportDTO::nothing();
+        }, label: 'Encuestas'));
+        $page = $this->searched()->assertSee('No se ha encontrado nada de esta persona');
+        $answered = true;
+
+        $page->mountAction('erase')
+            ->assertMountedActionModalSee('Encuestas')
+            ->assertMountedActionModalDontSee('No se ha encontrado nada que borrar')
+            ->assertSet('found.sources.0.records', 1);
+    }
+
+    public function test_the_panel_says_the_same_as_the_answer_when_something_is_pending(): void
+    {
+        $review = new FakePersonalDataSource(
+            'contacts.people',
+            static fn (): PersonalDataExportDTO => PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Contactos', [])),
+            static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::parse('2033-03-01'), 'Varias personas.'),
+        );
+        $posts = new FakePersonalDataSource('forum.posts', static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Mensaje', [])]));
+
+        foreach (['pending' => [$review], 'partial' => [$review, $posts]] as $progress => $sources) {
+            $this->offerPersonalData(...$sources);
+            $this->searched()
+                ->callAction('erase', ['current_password' => 'secreta-123', 'confirmation' => true])
+                ->assertNotified(Notification::make()
+                    ->title(__('filament.data_requests.erase.told.'.$progress))
+                    ->body(__('filament.data_requests.erase.pending_help'))
+                    ->warning()
+                    ->persistent());
+        }
+    }
+
+    public function test_ones_own_account_is_refused_before_the_dialog_opens(): void
+    {
+        $this->admin->forceFill(['email' => self::ADDRESS, 'email_verified_at' => now()])->save();
+
+        $this->searched()->mountAction('erase')->assertActionNotMounted()
+            ->assertNotified(__('personal_data.requests.refused.own_account'));
+    }
+
+    /** The browser could send anything: neither the person nor what was shown come from it */
+    public function test_the_person_and_the_preview_cannot_be_changed_from_the_browser(): void
+    {
+        foreach (['found.userId', 'found.searched', 'preview.acceptance', 'reply'] as $property) {
+            try {
+                $this->searched()->set($property, 'x');
+                $this->fail($property.' must be locked.');
+            } catch (CannotUpdateLockedPropertyException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_the_log_names_no_address(): void
+    {
+        $this->searched()->callAction('export', ['current_password' => 'secreta-123', 'tell' => false]);
+
+        Livewire::test(PersonalDataPage::class)
+            ->assertSee('Copia descargada')
+            ->assertSee('Email sin cuenta (huella')
+            ->assertDontSee(self::ADDRESS);
+    }
+
+    public function test_looking_people_up_has_a_limit(): void
+    {
+        foreach (range(1, 20) as $ignored) {
+            RateLimiter::hit('personal-data-lookup:'.$this->admin->id);
+        }
+
+        $this->searched()->assertSet('found', null);
+    }
+
+    /**
+     * @return Testable<PersonalDataPage>
+     */
+    private function searched(string $address = self::ADDRESS): Testable
+    {
+        return Livewire::test(PersonalDataPage::class)->fillForm(['email' => $address])->call('search');
+    }
+
+    private function twoFactorOn(): Mockery\MockInterface
+    {
+        $twoFactor = Mockery::mock(TwoFactorServiceInterface::class);
+        $twoFactor->shouldReceive('isEnabled')->andReturn(true);
+        $twoFactor->shouldReceive('enabledAmong')->andReturnUsing(static fn (array $ids): array => $ids);
+        $this->app->instance(TwoFactorServiceInterface::class, $twoFactor);
+
+        return $twoFactor;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function person(array $attributes = []): UserModel
+    {
+        return UserModel::factory()->create(['name' => 'Lucía Ferrer', 'display_name' => 'Lucía', 'email' => self::ADDRESS, 'email_verified_at' => now(), ...$attributes]);
+    }
+}

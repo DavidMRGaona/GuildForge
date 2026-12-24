@@ -100,10 +100,22 @@ Schedule::command('accounts:sweep-inactive')
     ->timezone((string) config('app.display_timezone'))
     ->withoutOverlapping();
 
+// Accounts the administration deactivated (core#1265): it is told of the ones about to be anonymized and, once
+// their period is over, they are. After the ones nobody uses, which need the mail limit more
+Schedule::command('accounts:sweep-deactivated')
+    ->dailyAt(AccountDeletionRules::INACTIVITY_RUN_TIME)
+    ->timezone((string) config('app.display_timezone'))
+    ->withoutOverlapping();
+
 // Copies of people's data (core#1058): the file and its row go a week after it was ready
 Schedule::command('personal-data:prune-exports')
     ->hourly()
     ->withoutOverlapping(55);
+
+// What the administration did with people's data (core#1059): each entry goes after its own period
+Schedule::command('personal-data:prune-requests')
+    ->daily()
+    ->withoutOverlapping();
 
 // Log of mails sent (core#1140): each one goes after the period set in the privacy settings
 Schedule::command('mail:prune-log')

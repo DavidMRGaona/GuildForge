@@ -14,6 +14,8 @@ use InvalidArgumentException;
  * nothing), anonymized it (the rows stay, nothing in them names the person), or keeps some of it
  * for a reason the person is told (translated): until a date, or without an end (core#1236), and
  * then `$retainedUntil` is null. Whoever shows until when something is kept says so in both cases.
+ * With `$needsReview` (core#1059) it kept everything because it cannot tell whose it is: the request is
+ * not answered until somebody looks into it.
  */
 final readonly class PersonalDataErasureDTO
 {
@@ -23,6 +25,7 @@ final readonly class PersonalDataErasureDTO
         public PersonalDataErasureOutcome $outcome,
         public ?CarbonImmutable $retainedUntil,
         public ?string $retentionReason,
+        public bool $needsReview = false,
     ) {}
 
     public static function erased(): self
@@ -46,14 +49,22 @@ final readonly class PersonalDataErasureDTO
     {
         self::assertReason($reason);
 
-        $day = CarbonImmutable::instance($until)->startOfDay();
+        return new self(PersonalDataErasureOutcome::RetainedByLaw, self::dayToCome($until), $reason);
+    }
 
-        // A retention that already ended keeps nothing: what it covered must be erased now
-        if (! $day->isAfter(CarbonImmutable::today($day->getTimezone()))) {
-            throw new InvalidArgumentException('Data retained by law needs a day still to come.');
-        }
+    /**
+     * Something was found and nothing was touched, because the source cannot tell whose it is (core#1059):
+     * several records share the address, or it is marked as shared. Whoever answers the request looks into
+     * it in the module, solves it there and erases again. The outcome stays `RetainedByLaw`, so whoever
+     * does not know this mark tells it as something kept, with its reason.
+     *
+     * @param  DateTimeInterface  $answerBy  the last day to answer whoever asked (a month, art. 12.3 GDPR)
+     */
+    public static function needsReview(DateTimeInterface $answerBy, string $reason): self
+    {
+        self::assertReason($reason);
 
-        return new self(PersonalDataErasureOutcome::RetainedByLaw, $day, $reason);
+        return new self(PersonalDataErasureOutcome::RetainedByLaw, self::dayToCome($answerBy), $reason, needsReview: true);
     }
 
     /**
@@ -72,6 +83,18 @@ final readonly class PersonalDataErasureDTO
     public function isRetainedIndefinitely(): bool
     {
         return $this->outcome === PersonalDataErasureOutcome::RetainedByLaw && ! $this->retainedUntil instanceof CarbonImmutable;
+    }
+
+    private static function dayToCome(DateTimeInterface $until): CarbonImmutable
+    {
+        $day = CarbonImmutable::instance($until)->startOfDay();
+
+        // A retention that already ended keeps nothing: what it covered must be erased now
+        if (! $day->isAfter(CarbonImmutable::today($day->getTimezone()))) {
+            throw new InvalidArgumentException('Data retained by law needs a day still to come.');
+        }
+
+        return $day;
     }
 
     private static function assertReason(string $reason): void

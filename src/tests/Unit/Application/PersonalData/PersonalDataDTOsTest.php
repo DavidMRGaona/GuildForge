@@ -157,4 +157,56 @@ final class PersonalDataDTOsTest extends TestCase
             }
         }
     }
+
+    /** core#1059: nobody can tell yet whose it is, so nothing was touched and somebody has to look into it */
+    public function test_what_needs_a_review_is_kept_until_the_day_to_answer_and_says_so(): void
+    {
+        $erasure = PersonalDataErasureDTO::needsReview(new \DateTimeImmutable('2033-01-15 17:30:00'), 'Varias personas usan este email.');
+
+        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $erasure->outcome, 'Whoever only knows the three outcomes still tells it as kept.');
+        $this->assertSame('2033-01-15', $erasure->retainedUntil?->toDateString());
+        $this->assertSame('Varias personas usan este email.', $erasure->retentionReason);
+        $this->assertTrue($erasure->needsReview);
+        $this->assertFalse($erasure->isRetainedIndefinitely());
+    }
+
+    public function test_only_what_needs_a_review_says_so(): void
+    {
+        $this->assertFalse(PersonalDataErasureDTO::erased()->needsReview);
+        $this->assertFalse(PersonalDataErasureDTO::anonymized()->needsReview);
+        $this->assertFalse(PersonalDataErasureDTO::retainedByLaw(CarbonImmutable::tomorrow(), 'Art. 32 LOPDGDD')->needsReview);
+        $this->assertFalse(PersonalDataErasureDTO::retainedIndefinitely('Sin plazo.')->needsReview);
+    }
+
+    public function test_a_review_needs_a_day_to_come_and_a_reason(): void
+    {
+        foreach ([[CarbonImmutable::today(), 'Motivo'], [CarbonImmutable::tomorrow(), ' ']] as [$until, $reason]) {
+            try {
+                PersonalDataErasureDTO::needsReview($until, $reason);
+                $this->fail('A review needs until when to answer, and why.');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_an_export_that_needs_a_review_holds_the_notice_and_nothing_else(): void
+    {
+        $record = new PersonalDataRecordDTO('Ficha', ['Aviso' => 'Varias personas usan este email.']);
+        $export = PersonalDataExportDTO::needsReview('Varias personas usan este email.', $record);
+
+        $this->assertTrue($export->needsReview);
+        $this->assertFalse($export->isEmpty());
+        $this->assertSame(['notice' => 'Varias personas usan este email.'], $export->data);
+        $this->assertSame([$record], $export->records);
+        $this->assertFalse(PersonalDataExportDTO::nothing()->needsReview);
+        $this->assertFalse((new PersonalDataExportDTO(['a' => 1], []))->needsReview);
+    }
+
+    public function test_an_export_that_needs_a_review_says_why(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        PersonalDataExportDTO::needsReview(' ', new PersonalDataRecordDTO('Ficha', []));
+    }
 }

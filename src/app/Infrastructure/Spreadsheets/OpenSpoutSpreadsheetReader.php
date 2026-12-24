@@ -4,25 +4,29 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Spreadsheets;
 
+use App\Application\Spreadsheets\DTOs\SpreadsheetCellsDTO;
+use App\Application\Spreadsheets\DTOs\SpreadsheetCellsRowDTO;
 use App\Application\Spreadsheets\DTOs\SpreadsheetDTO;
 use App\Application\Spreadsheets\DTOs\SpreadsheetLimitsDTO;
 use App\Application\Spreadsheets\DTOs\SpreadsheetRowDTO;
 use App\Application\Spreadsheets\Enums\SpreadsheetFormat;
 use App\Application\Spreadsheets\Services\SpreadsheetReaderInterface;
+use App\Application\Spreadsheets\Services\SpreadsheetRowReaderInterface;
 use App\Application\Spreadsheets\SpreadsheetHeader;
 use App\Domain\Spreadsheets\Exceptions\SpreadsheetReadException;
 use App\Domain\Spreadsheets\SpreadsheetReadFailure;
+use Closure;
 use Generator;
 use OpenSpout\Reader\XLSX\Options as XlsxOptions;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use Throwable;
 
 /**
- * SpreadsheetReaderInterface: .xlsx through openspout, .csv through CsvRecords. Rows are streamed:
- * reaching a limit stops at once. Failures never keep the underlying exception, whose message
+ * SpreadsheetReaderInterface and SpreadsheetRowReaderInterface: .xlsx through openspout, .csv
+ * through CsvRecords. Rows are streamed: reaching a limit stops at once. Failures never keep the underlying exception, whose message
  * could quote the file.
  */
-final readonly class OpenSpoutSpreadsheetReader implements SpreadsheetReaderInterface
+final readonly class OpenSpoutSpreadsheetReader implements SpreadsheetReaderInterface, SpreadsheetRowReaderInterface
 {
     /**
      * Cells built in one read, empty ones included and at least one per row, empty rows too, as a
@@ -63,6 +67,23 @@ final readonly class OpenSpoutSpreadsheetReader implements SpreadsheetReaderInte
 
     public function read(string $path, SpreadsheetLimitsDTO $limits = new SpreadsheetLimitsDTO): SpreadsheetDTO
     {
+        return $this->open($path, $limits, CsvDialect::detect(...), $this->collect(...));
+    }
+
+    public function rows(string $path, SpreadsheetLimitsDTO $limits = new SpreadsheetLimitsDTO): SpreadsheetCellsDTO
+    {
+        return $this->open($path, $limits, CsvDialect::detectAnywhere(...), $this->collectCells(...));
+    }
+
+    /**
+     * @template TSheet
+     *
+     * @param  Closure(string): CsvDialect  $dialectOf
+     * @param  Closure(iterable<int, array<int, string>>, SpreadsheetFormat, SpreadsheetLimitsDTO): TSheet  $collect
+     * @return TSheet
+     */
+    private function open(string $path, SpreadsheetLimitsDTO $limits, Closure $dialectOf, Closure $collect): mixed
+    {
         $size = $this->sizeOf($path);
 
         if ($size === 0) {
@@ -89,14 +110,14 @@ final readonly class OpenSpoutSpreadsheetReader implements SpreadsheetReaderInte
                 $reader = $this->xlsxReader($temporaryFolder->path);
                 $reader->open($path);
 
-                return $this->collect($this->xlsxRows($reader), SpreadsheetFormat::Xlsx, $limits);
+                return $collect($this->xlsxRows($reader), SpreadsheetFormat::Xlsx, $limits);
             }
 
             if ($signature === self::OLE_SIGNATURE) {
                 throw new SpreadsheetReadException(SpreadsheetReadFailure::UnsupportedType);
             }
 
-            return $this->collect($this->csvRows($path, $limits), SpreadsheetFormat::Csv, $limits);
+            return $collect($this->csvRows($path, $limits, $dialectOf), SpreadsheetFormat::Csv, $limits);
         } catch (SpreadsheetReadException $exception) {
             throw $exception;
         } catch (Throwable) {
@@ -157,9 +178,10 @@ final readonly class OpenSpoutSpreadsheetReader implements SpreadsheetReaderInte
      * tell its encoding, and split by CsvRecords rather than openspout, so the field cap is checked
      * by the very code that splits.
      *
+     * @param  Closure(string): CsvDialect  $dialectOf
      * @return Generator<int, list<string>>
      */
-    private function csvRows(string $path, SpreadsheetLimitsDTO $limits): Generator
+    private function csvRows(string $path, SpreadsheetLimitsDTO $limits, Closure $dialectOf): Generator
     {
         $content = file_get_contents($path);
 
@@ -175,7 +197,7 @@ final readonly class OpenSpoutSpreadsheetReader implements SpreadsheetReaderInte
             throw new SpreadsheetReadException(SpreadsheetReadFailure::UnsupportedType);
         }
 
-        $dialect = CsvDialect::detect($content);
+        $dialect = $dialectOf($content);
         $text = $dialect->toUtf8($content);
         unset($content);
 
@@ -193,29 +215,8 @@ final readonly class OpenSpoutSpreadsheetReader implements SpreadsheetReaderInte
     {
         $headers = null;
         $collected = [];
-        $cellBudget = self::cellBudget($limits);
 
-        foreach ($rows as $number => $cells) {
-            // An empty row openspout fills in, or a blank CSV line, still costs a turn of the loop.
-            $cellBudget -= max(1, count($cells));
-
-            if ($cellBudget < 0) {
-                // Wide rows of empty cells spend it on columns; blank rows, on rows.
-                throw count($cells) > $limits->maxColumns
-                    ? new SpreadsheetReadException(SpreadsheetReadFailure::TooManyColumns, limit: $limits->maxColumns)
-                    : new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
-            }
-
-            $width = $this->widthOf($cells);
-
-            if ($width === 0) {
-                continue;
-            }
-
-            if ($width > $limits->maxColumns) {
-                throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyColumns, limit: $limits->maxColumns);
-            }
-
+        foreach ($this->withText($rows, $limits) as $number => $cells) {
             if ($headers === null) {
                 $headers = $this->headersOf($cells);
 
@@ -232,10 +233,7 @@ final readonly class OpenSpoutSpreadsheetReader implements SpreadsheetReaderInte
                 continue;
             }
 
-            if (count($collected) >= $limits->maxRows) {
-                throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
-            }
-
+            $this->leaveRoom($collected, $limits);
             $collected[] = new SpreadsheetRowDTO($number, $values);
         }
 
@@ -244,6 +242,74 @@ final readonly class OpenSpoutSpreadsheetReader implements SpreadsheetReaderInte
         }
 
         return new SpreadsheetDTO($format, array_values($headers), $collected);
+    }
+
+    /**
+     * @param  iterable<int, array<int, string>>  $rows
+     */
+    private function collectCells(iterable $rows, SpreadsheetFormat $format, SpreadsheetLimitsDTO $limits): SpreadsheetCellsDTO
+    {
+        $collected = [];
+
+        foreach ($this->withText($rows, $limits) as $number => $cells) {
+            $this->leaveRoom($collected, $limits);
+            $row = [$cells[0] ?? ''];
+
+            for ($index = 1, $width = $this->widthOf($cells); $index < $width; $index++) {
+                $row[] = $cells[$index] ?? '';
+            }
+
+            $collected[] = new SpreadsheetCellsRowDTO($number, $row);
+        }
+
+        if ($collected === []) {
+            throw new SpreadsheetReadException(SpreadsheetReadFailure::Empty);
+        }
+
+        return new SpreadsheetCellsDTO($format, $collected);
+    }
+
+    /**
+     * The rows with some text, within the column limit and the cell budget
+     *
+     * @param  iterable<int, array<int, string>>  $rows
+     * @return Generator<int, array<int, string>>
+     */
+    private function withText(iterable $rows, SpreadsheetLimitsDTO $limits): Generator
+    {
+        $cellBudget = self::cellBudget($limits);
+
+        foreach ($rows as $number => $cells) {
+            // An empty row openspout fills in, or a blank CSV line, still costs a turn of the loop.
+            $cellBudget -= max(1, count($cells));
+
+            if ($cellBudget < 0) {
+                // Wide rows of empty cells spend it on columns; blank rows, on rows.
+                throw count($cells) > $limits->maxColumns
+                    ? new SpreadsheetReadException(SpreadsheetReadFailure::TooManyColumns, limit: $limits->maxColumns)
+                    : new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
+            }
+
+            $width = $this->widthOf($cells);
+
+            if ($width > $limits->maxColumns) {
+                throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyColumns, limit: $limits->maxColumns);
+            }
+
+            if ($width > 0) {
+                yield $number => $cells;
+            }
+        }
+    }
+
+    /**
+     * @param  list<object>  $collected
+     */
+    private function leaveRoom(array $collected, SpreadsheetLimitsDTO $limits): void
+    {
+        if (count($collected) >= $limits->maxRows) {
+            throw new SpreadsheetReadException(SpreadsheetReadFailure::TooManyRows, limit: $limits->maxRows);
+        }
     }
 
     /**

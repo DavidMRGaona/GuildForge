@@ -4,33 +4,29 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\UserResource\Pages;
 
-use App\Application\DTOs\AnonymizeUserDTO;
-use App\Application\Services\UserServiceInterface;
 use App\Domain\Events\UserPasswordChanged;
 use App\Domain\Events\UserProfileUpdated;
-use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
-use App\Domain\Profiles\PublicName;
+use App\Filament\Actions\AnonymizeAccountAction;
 use App\Filament\Actions\ImpersonateAction;
+use App\Filament\Actions\KeepDeactivatedAccountAction;
 use App\Filament\Actions\ResetPublicProfileAction;
 use App\Filament\Actions\ResetTwoFactorAction;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
+use App\Filament\Pages\PersonalDataPage;
 use App\Filament\Resources\UserResource;
 use App\Filament\Resources\UserResource\Concerns\LetsGoOfUnsavedPictures;
 use App\Filament\Resources\UserResource\Concerns\SavesRolesThroughTheGrantRule;
-use App\Filament\Support\AnonymizationNotices;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
 use App\Infrastructure\Support\Announcement;
 use App\Notifications\VerifyPendingEmailNotification;
+use DateTimeImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\RestoreAction;
-use Filament\Forms\Components\Radio;
-use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Exceptions\Halt;
@@ -234,13 +230,14 @@ class EditUser extends EditRecord
         throw (new Halt)->rollBackDatabaseTransaction();
     }
 
-    /** Why a deactivated account is waiting and until when, if it is on its way out (core#1057) */
+    /** Until when the data of a deactivated account stays: on its way out (core#1057) or kept (core#1265) */
     public function getSubheading(): ?string
     {
         /** @var UserModel $user */
         $user = $this->record;
 
-        return UserResource::pendingDeletionText(UserResource::pendingDeletionOf($user));
+        return UserResource::pendingDeletionText(UserResource::pendingDeletionOf($user))
+            ?? UserResource::keptUntilText(UserResource::keptUntil($user));
     }
 
     protected function afterSave(): void
@@ -316,6 +313,13 @@ class EditUser extends EditRecord
                 }),
             ResetPublicProfileAction::make(static fn (): UserModel => $record),
             ResetTwoFactorAction::make(static fn (): UserModel => $record),
+            // By id: the address never travels in a link (core#1059)
+            Action::make('personalData')
+                ->label(__('filament.users.actions.personalData'))
+                ->icon('heroicon-o-identification')
+                ->color('gray')
+                ->visible(fn (): bool => $record->anonymized_at === null && PersonalDataPage::canAccess())
+                ->url(fn (): string => PersonalDataPage::getUrl([PersonalDataPage::ACCOUNT_PARAMETER => $record->id])),
             Action::make('deactivate')
                 ->authorize('delete')
                 ->label(__('filament.users.actions.deactivate'))
@@ -324,7 +328,7 @@ class EditUser extends EditRecord
                 ->visible(fn (): bool => ! $record->trashed() && $record->id !== Auth::id())
                 ->requiresConfirmation()
                 ->modalHeading(__('filament.users.actions.deactivate'))
-                ->modalDescription(__('filament.users.actions.deactivateConfirm'))
+                ->modalDescription(static fn (): string => UserResource::deactivateConfirmation())
                 ->modalIcon('heroicon-o-no-symbol')
                 ->modalIconColor('warning')
                 ->action(function () use ($record): void {
@@ -335,6 +339,7 @@ class EditUser extends EditRecord
                         ->send();
                     $this->redirect(UserResource::getUrl('index'));
                 }),
+            KeepDeactivatedAccountAction::make(static fn (): bool => UserResource::keptUntil($record) instanceof DateTimeImmutable, static fn (): UserModel => $record),
             RestoreAction::make()
                 ->label(__('filament.users.actions.restore'))
                 ->visible(fn (): bool => $record->trashed() && $record->anonymized_at === null)
@@ -342,86 +347,7 @@ class EditUser extends EditRecord
                 ->modalDescription(static fn (UserModel $record): string => UserResource::restoreConfirmation($record))
                 ->successNotificationTitle(__('filament.users.actions.restored'))
                 ->after(fn (UserModel $record) => UserResource::dropRolesOverLimitAfterRestore($record)),
-            Action::make('anonymize')
-                ->authorize('delete')
-                ->label(__('filament.users.actions.anonymize'))
-                ->icon('heroicon-o-eye-slash')
-                ->color('danger')
-                ->visible(fn (): bool => $record->trashed() && $record->anonymized_at === null && $record->id !== Auth::id())
-                ->modalHeading(__('filament.users.actions.anonymizeModal.heading', ['name' => PublicName::orAccountName($record->display_name, $record->name)]))
-                ->modalDescription(function () use ($record): string {
-                    $userService = app(UserServiceInterface::class);
-                    $contentCounts = $userService->countUserContent($record->id);
-                    $articlesCount = $contentCounts['articles'];
-
-                    if ($articlesCount === 0) {
-                        return __('filament.users.actions.anonymizeModal.noContent');
-                    }
-
-                    $contentText = trans_choice('filament.users.actions.anonymizeModal.articlesCount', $articlesCount, ['count' => $articlesCount]);
-
-                    return __('filament.users.actions.anonymizeModal.hasContent', ['content' => $contentText]);
-                })
-                ->modalIcon('heroicon-o-exclamation-triangle')
-                ->modalIconColor('danger')
-                ->schema(function () use ($record): array {
-                    $userService = app(UserServiceInterface::class);
-                    $contentCounts = $userService->countUserContent($record->id);
-                    $articlesCount = $contentCounts['articles'];
-
-                    if ($articlesCount === 0) {
-                        return AnonymizationNotices::beforeConfirming();
-                    }
-
-                    return [
-                        ...AnonymizationNotices::beforeConfirming(),
-                        Radio::make('content_action')
-                            ->label(__('filament.users.actions.anonymizeModal.contentActionLabel'))
-                            ->options([
-                                'transfer' => __('filament.users.actions.anonymizeModal.transfer'),
-                                'anonymize' => __('filament.users.actions.anonymizeModal.keepAnonymized'),
-                            ])
-                            ->default('anonymize')
-                            ->required()
-                            ->live(),
-                        Select::make('transfer_to_user_id')
-                            ->label(__('filament.users.actions.anonymizeModal.transferTo'))
-                            ->options(fn () => UserModel::query()
-                                ->whereNull('deleted_at')
-                                ->whereNull('anonymized_at')
-                                ->where('id', '!=', $record->id)
-                                ->pluck('name', 'id'))
-                            ->searchable()
-                            ->required()
-                            ->visible(fn (Get $get): bool => $get('content_action') === 'transfer'),
-                    ];
-                })
-                ->modalSubmitActionLabel(__('filament.users.actions.anonymizeModal.confirm'))
-                ->action(function (array $data) use ($record): void {
-                    $userService = app(UserServiceInterface::class);
-                    $contentCounts = $userService->countUserContent($record->id);
-                    $articlesCount = $contentCounts['articles'];
-
-                    try {
-                        if ($articlesCount === 0) {
-                            $result = $userService->anonymize($record->id);
-                        } else {
-                            $dto = new AnonymizeUserDTO(
-                                userId: $record->id,
-                                contentAction: $data['content_action'] ?? 'anonymize',
-                                transferToUserId: $data['transfer_to_user_id'] ?? null,
-                            );
-                            $result = $userService->anonymizeWithContentTransfer($dto);
-                        }
-                    } catch (PersonalDataErasureFailedException $exception) {
-                        AnonymizationNotices::failed($exception);
-
-                        return;
-                    }
-
-                    AnonymizationNotices::done($result);
-                    $this->redirect(UserResource::getUrl('index'));
-                }),
+            AnonymizeAccountAction::make(static fn (): UserModel => $record),
             ...array_filter([$this->knowledgeGuideAction('core.panel.impersonation')]),
         ];
     }

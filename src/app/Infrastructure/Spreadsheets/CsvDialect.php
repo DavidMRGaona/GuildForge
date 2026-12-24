@@ -6,13 +6,15 @@ namespace App\Infrastructure\Spreadsheets;
 
 use App\Domain\Spreadsheets\Exceptions\SpreadsheetReadException;
 use App\Domain\Spreadsheets\SpreadsheetReadFailure;
+use Closure;
 
 /**
  * Encoding and separator of a CSV text. Encoding: UTF-8 (with or without BOM) when the whole text
  * is valid UTF-8, else Windows-1252 (what Excel in Spanish exports). Separator: the one Excel's
  * `sep=` first line names; else, among `;`, `,` and tab (in that order of preference), the first
  * that splits the header into several fields and every one of the next records into as many,
- * read with CsvRecords' quote rules; else the one giving the header most fields; else `,`.
+ * read with CsvRecords' quote rules; else the one giving the header most fields; else `,`. When the
+ * table may start further down (detectAnywhere()), the one most records agree on.
  */
 final readonly class CsvDialect
 {
@@ -32,6 +34,9 @@ final readonly class CsvDialect
     /** Records with text looked at to choose the separator, the header included. */
     private const int SAMPLE_RECORDS = 10;
 
+    /** Records with text looked at when what comes before the table may be long. */
+    private const int ANYWHERE_SAMPLE_RECORDS = 200;
+
     /** Records looked at in all, blank ones included, so blank lines cost nothing here. */
     private const int MAX_SCANNED_RECORDS = 1000;
 
@@ -46,6 +51,22 @@ final readonly class CsvDialect
 
     public static function detect(string $content): self
     {
+        return self::detectWith($content, self::delimiterOf(...));
+    }
+
+    /**
+     * For a text whose first records may not be the table's: they do not decide the separator.
+     */
+    public static function detectAnywhere(string $content): self
+    {
+        return self::detectWith($content, self::sharedDelimiterOf(...));
+    }
+
+    /**
+     * @param  Closure(string): string  $delimiterOf
+     */
+    private static function detectWith(string $content, Closure $delimiterOf): self
+    {
         $text = self::withoutBom($content);
         $encoding = mb_check_encoding($text, self::UTF8) ? self::UTF8 : self::WINDOWS_1252;
 
@@ -54,7 +75,7 @@ final readonly class CsvDialect
             return new self($encoding, $match[1], hasSeparatorLine: true);
         }
 
-        return new self($encoding, self::delimiterOf($text));
+        return new self($encoding, $delimiterOf($text));
     }
 
     /**
@@ -114,11 +135,32 @@ final readonly class CsvDialect
     }
 
     /**
+     * The one that splits most records into the same number of fields, several of them; of two that
+     * tie, the one giving more fields: commas split every amount of a table made with tabs too.
+     */
+    private static function sharedDelimiterOf(string $text): string
+    {
+        $best = self::DEFAULT_DELIMITER;
+        $bestScore = [0, 0];
+
+        foreach (self::DELIMITERS as $delimiter) {
+            foreach (array_count_values(self::fieldCounts($text, $delimiter, self::ANYWHERE_SAMPLE_RECORDS)) as $fields => $records) {
+                if ($fields >= 2 && [$records, $fields] > $bestScore) {
+                    $best = $delimiter;
+                    $bestScore = [$records, $fields];
+                }
+            }
+        }
+
+        return $best;
+    }
+
+    /**
      * Fields of the first records with text, read with this separator.
      *
      * @return list<int>
      */
-    private static function fieldCounts(string $text, string $delimiter): array
+    private static function fieldCounts(string $text, string $delimiter, int $sample = self::SAMPLE_RECORDS): array
     {
         $counts = [];
         $scanned = 0;
@@ -135,7 +177,7 @@ final readonly class CsvDialect
 
                 $counts[] = count($fields);
 
-                if (count($counts) >= self::SAMPLE_RECORDS) {
+                if (count($counts) >= $sample) {
                     break;
                 }
             }

@@ -29,6 +29,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'log of mails sent' => [RetentionPeriodKey::EmailLog, RetentionUnit::Days, 90, 31, 730, false],
             'log of cookie choices' => [RetentionPeriodKey::CookieConsentLog, RetentionUnit::Years, 3, 1, 6, false],
             'archived contacts' => [RetentionPeriodKey::ArchivedContacts, RetentionUnit::Years, 2, 1, 6, false],
+            'data requests' => [RetentionPeriodKey::DataRequests, RetentionUnit::Years, 3, 1, 6, false],
         ];
     }
 
@@ -70,6 +71,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'log of mails sent' => ['email_log', RetentionPeriodKey::EmailLog],
             'log of cookie choices' => ['cookie_consent_log', RetentionPeriodKey::CookieConsentLog],
             'archived contacts' => ['archived_contacts', RetentionPeriodKey::ArchivedContacts],
+            'data requests' => ['data_requests', RetentionPeriodKey::DataRequests],
         ];
     }
 
@@ -95,6 +97,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'log of mails sent' => [RetentionPeriodKey::EmailLog, true],
             'log of cookie choices' => [RetentionPeriodKey::CookieConsentLog, true],
             'archived contacts' => [RetentionPeriodKey::ArchivedContacts, true],
+            'data requests' => [RetentionPeriodKey::DataRequests, true],
         ];
     }
 
