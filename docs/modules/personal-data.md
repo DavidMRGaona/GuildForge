@@ -348,12 +348,12 @@ An account not used since this was deployed has no value, and no migration makes
 - `account_inactivity` is over, counted from the last use, never from the warning.
 - It was warned with the whole `inactivity_notice`: the day named in the mail has come, and that is never earlier than the notice counted from when the mail left. Whoever is warned late (a shorter period, one switched on again, a run that was missed, the limit below) goes later by as much.
 
-**The warning** (`AccountInactivityNotification`, mandatory category `core.account`) is written down in `account_inactivity_notices` and committed first, and only then sent, never queued and with nothing pending, so a mail that bounces at once finds its row in the mail log (core#1270). It counts only with proof: it left, and the row of the mail log that is its own (`mail_id`) did not bounce. After three days like that it has arrived for good (`arrived_at`), whatever the mail log keeps later, unless a mail to that address bounces before the day comes. `OutgoingMail` answers this for these warnings and for the notices about [deactivated accounts](#accounts-the-administration-deactivated). These rules decide the rest:
+**The warning** (`AccountInactivityNotification`, mandatory category `core.account`) is written down in `account_inactivity_notices` and committed first, and only then sent, never queued and with nothing pending, so the row of the mail log a bounce has to find is there for everybody as soon as it is written, not only once a transaction ends (core#1270). It counts only with proof: it left, and the row of the mail log that is its own (`mail_id`) did not bounce and still has the provider's identifier, without which no bounce would find it. After three days like that it has arrived for good (`arrived_at`), whatever the mail log keeps later, unless a mail to that address bounces before the day comes. `OutgoingMail` answers this for these warnings and for the notices about [deactivated accounts](#accounts-the-administration-deactivated). These rules decide the rest:
 
 | Case | What happens |
 |---|---|
 | The mail could not be sent, or was stopped | Not a warning: tried again on the next run |
-| The provider says that it bounced, at once or later, or the mail log does not say what became of it (it could not be written down there, or was emptied before anybody looked) | Not a warning either: found out by the next run, whatever the day, the account stays, the administration is told once, and it is warned again once this warning expires |
+| The provider says that it bounced, at once or later, or the mail log does not say what became of it (it could not be written down there, was emptied before anybody looked, or that address was [erased from it](#answering-somebody-from-the-panel) meanwhile) | Not a warning either: found out by the next run, whatever the day, the account stays, the administration is told once, and it is warned again once this warning expires |
 | The run dies while sending it | Not a warning, even if the mail left: another one goes on the first run an hour later or more, with the whole notice |
 | It was given by a version that did not keep which mail it was | Not a warning: the first run forgets it and gives another one, with the whole notice. One known to have bounced waits as above |
 | Two runs at once | The second one finds the account taken and does not warn it again |
@@ -362,6 +362,13 @@ An account not used since this was deployed has no value, and no migration makes
 | The period is switched off, or the site's sign-in is closed | Nobody is warned nor deactivated, and that run forgets the warnings: nobody could sign in to keep their account |
 | The period cannot be read, or no mail would leave now | Nothing is done, nothing is forgotten |
 | More than 100 mails in one run, deactivations first and then warnings, failed tries included | The rest wait for the next one, and the deactivation of whoever was not warned with them. All the accounts from before the deployment reach the end of the period on the same day, and would use up the site's mail quota |
+
+**What it cannot know.** That a mail did not bounce is not that somebody read it:
+
+- Only Amazon SES and Resend tell the site of bounces, once their notices are set up. Without them every mail stays as sent, and one that lands in the spam folder does not bounce. The warning counts in both cases.
+- The mail log writes its row once the provider has taken the mail. A bounce that came in that instant, before the row is written, would find nothing and be lost.
+
+The grace period comes after, with a mail of its own to come back. The notices about [deactivated accounts](#accounts-the-administration-deactivated) have the same limits.
 
 ### Who is a member
 
@@ -394,7 +401,7 @@ Its owner cannot sign in to keep it, so it is **the administration that is told*
 | Nobody wants these notices, by mail nor in the bell | No account is anonymized |
 | Everybody who wants them by mail paused their mails | The period waits, and nothing goes into the bell: a pause is no choice of the bell. Told of on the first run after it ends, and the whole term counts from that notice |
 | What somebody chose, by mail or in the bell, or their pause, cannot be read | That person does not count as told and gets no mail. When somebody else is told, the notice still goes into their bell, without counting |
-| It bounced for everybody who was told by mail, or the mail log no longer says what became of it | Not a notice: the accounts stay. No other notice goes for seven days, whatever comes due meanwhile, so that an address that bounces is not written to every day. Then all of them are told of in a new one, whose whole term starts again. After three days without a bounce a notice has arrived for good |
+| It bounced for everybody who was told by mail, or the mail log no longer says what became of it (emptied, or that address erased from it) | Not a notice: the accounts stay. No other notice goes for seven days, whatever comes due meanwhile, so that an address that bounces is not written to every day. Then all of them are told of in a new one, whose whole term starts again. After three days without a bounce a notice has arrived for good |
 | The run dies while sending it | Not a notice: told of again on the next run |
 | 30 days after the day it named, and the account is still there | The notice expires and another one is given |
 | Restored, kept, on its way out, or the period is longer now | The notice is forgotten |

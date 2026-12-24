@@ -15,7 +15,8 @@ use Illuminate\Support\Carbon;
 /**
  * What can be known of whether a warning sent by mail reached anybody (core#1060). The provider says that one
  * bounced after taking it, perhaps at once: send it with no transaction open, or its row in the mail log is not
- * there yet for the bounce to find, and write down which row it is.
+ * there for the bounce to find until the commit, and write down which row it is. Still, the row is written once
+ * the provider has taken the mail: a bounce that came before that instant would be lost.
  */
 final readonly class OutgoingMail
 {
@@ -39,7 +40,9 @@ final readonly class OutgoingMail
 
     /**
      * Whether any of those mails, by their rows in the mail log, is known not to have bounced. A row that is no
-     * longer there, or never was, shows nothing.
+     * longer there, or never was, shows nothing. Nor does one without the provider's identifier: a bounce finds
+     * its row by it. Every mailer gives one, so it is missing only once the address was erased from the log
+     * (EmailLogPersonalDataSource), which leaves the row as sent whatever comes later.
      *
      * @param  list<string>  $mails
      */
@@ -47,6 +50,7 @@ final readonly class OutgoingMail
     {
         return $mails !== [] && EmailLogModel::query()
             ->whereKey($mails)
+            ->whereNotNull('message_id')
             ->whereNotIn('status', [EmailStatus::Bounced, EmailStatus::Failed])
             ->exists();
     }

@@ -11,6 +11,7 @@ use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\Authorization\Services\AssociationMembersAmongInterface;
 use App\Application\Mail\Services\EmailQuotaServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\AccountDeletion\AccountDeletionRules;
@@ -20,6 +21,7 @@ use App\Domain\AccountDeletion\Exceptions\AccountDeletionRefusedException;
 use App\Domain\Authorization\Enums\MemberHistoryGap;
 use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Mail\Enums\EmailStatus;
+use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Infrastructure\AccountDeletion\AccountUse;
@@ -371,6 +373,25 @@ final class InactiveAccountsTest extends TestCase
             $test->assertSame(1, $test->sweepOn(self::WARNED)->warned);
             EmailLogModel::flushEventListeners();
         }];
+    }
+
+    /** Erased from the mail log, its row stays as sent, but no bounce finds it any more */
+    public function test_a_warning_whose_mail_was_erased_from_the_log_does_not_count(): void
+    {
+        $user = $this->unused(['email' => 'ana@example.org', 'email_verified_at' => null]);
+        $this->sweepOn(self::WARNED);
+        $messageId = (string) EmailLogModel::query()->where('recipient', $user->email)->sole()->message_id;
+        $this->assertNotSame('', $messageId);
+
+        // Somebody asked for that address to be forgotten: nothing says the account is theirs, so it stays
+        $this->assertTrue($this->app->make(PersonalDataReaderInterface::class)->eraseFor(PersonalDataSubject::forEmail('ana@example.org'))->isRead());
+        $this->app->make(EmailLogRepositoryInterface::class)->updateStatusByMessageId($messageId, EmailStatus::Bounced, ['ana@example.org']);
+
+        $this->assertSame([0, 1], [($sweep = $this->sweepOn(self::LEAVES))->deactivated, $sweep->unreachable]);
+        $this->assertNotSoftDeleted($user);
+        // Not stuck: warned again, and this time its mail can be followed
+        $this->assertSame(1, $this->sweepOn('2028-04-11 10:00:00')->warned);
+        $this->assertSame(1, $this->sweepOn('2028-05-11 10:00:00')->deactivated);
     }
 
     public function test_once_some_days_pass_without_a_bounce_the_mail_log_is_not_needed(): void
