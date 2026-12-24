@@ -73,8 +73,8 @@ A figure split by kind of person keeps `unidentified` as «no data»: never add 
 
 What a total cannot know:
 
-- **It may count somebody twice.** Two records are taken for one person by their address or their account. A guest who never gave an address counts once per registration, from the start. So do the ones erased before their module marked them (core#1281), or while the participants could not be read: what they were cannot be known any more.
-- **It may lose somebody.** An erased guest counts through one registration, theirs or their account's. If it goes later (its table is deleted, cancelled or taken out of the event, or its module is turned off), the total goes down by one, though they also were at another.
+- **It may count somebody twice.** Two records are taken for one person by their address or their account. A guest who never gave an address counts once per registration, from the start. So do the ones erased before their module marked them (core#1281), or while the participants could not be read: what they were cannot be known any more. And so does somebody who came with their account and as a guest, when the account is erased without its address being verified: the guest registration is not known to be theirs, and keeps its address until its own period is over.
+- **It may lose somebody.** An erased guest counts through one registration, theirs or their account's. If it goes later (its table is deleted, cancelled or taken out of the event, its module is turned off, or another module withdraws it later in the same erasure), the total goes down by one, though they also were at another. A marked registration taken to another event is not counted in that one either.
 - **A source can only report the rows it still has.** Participations deleted along with an account leave the figure.
 - **A module turned off leaves its people out.** That is a `Read`, as said below. Whoever writes a report also looks at `inactiveModules` in the result of [`PeriodActivitiesInterface`](./period-activities.md#reading-activities), which names such modules, and says so next to the figure.
 
