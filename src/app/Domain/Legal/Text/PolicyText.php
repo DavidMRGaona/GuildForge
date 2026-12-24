@@ -5,22 +5,30 @@ declare(strict_types=1);
 namespace App\Domain\Legal\Text;
 
 use App\Domain\Legal\Enums\RetentionLabel;
+use App\Domain\SiteBlocks\LinkTargetRule;
 use InvalidArgumentException;
 
 /**
- * What a module may write in a piece of the privacy policy (core#1278). Short phrases are plain text.
- * Longer texts allow inline `<strong>`, `<em>` and `<a href>` (https or a path of the site) and the
- * retention labels (`{{plazo_socios}}`), which stay unresolved in what is stored and are filled in when
- * the page is shown. Anything else (another tag, an attribute, a `{{` that is not a label, control or
- * direction characters) refuses the text, so a piece never carries markup or a gap nobody fills.
+ * What a module may write in a piece of the privacy policy (core#1278). Phrases are plain text. Longer
+ * texts allow inline `<strong>`, `<em>` and `<a href>` (https or a path of the site, as LinkTargetRule
+ * reads them, with no gap in the address) and a closed list of gaps the core fills in: the retention
+ * labels (`{{plazo_socios}}`, filled in when the page is shown), `{{apartado_plazos}}` (the number of the
+ * section on retention, which the core numbers) and `{{anunciado}}` (what is announced on other platforms).
+ * A text is one line, valid UTF-8, with no control, zero-width or direction characters, no HTML entity
+ * (write the character: `D&D`, `a?b&c=d` in an address) and no reference to a section by its number.
+ * It is not a translation key that was never translated. The text that is kept is the text trimmed.
  */
 final class PolicyText
 {
-    /** What inline text may hold: the opening of a link to https or to a path of the site, and the closings */
-    private const string LINK_OPENING = '#<a href="(?:https://[^"\s<>\\\\]+|/(?!/)[^"\s<>\\\\]*)">#i';
+    public const string SECTION_OF_RETENTION = '{{apartado_plazos}}';
 
-    /** Control characters and the bidirectional marks that make text read other than it is */
-    private const string FORBIDDEN_CHARACTERS = '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{061C}]/u';
+    public const string ANNOUNCED = '{{anunciado}}';
+
+    /** The opening of a link: only an href, whose value is read apart */
+    private const string LINK_OPENING = '#<a href="([^"<>]*)">#i';
+
+    /** Control characters, zero-width ones and the bidirectional marks that make text read other than it is */
+    private const string FORBIDDEN_CHARACTERS = '/[\x00-\x1F\x7F\x{0080}-\x{009F}\x{00AD}\x{200B}-\x{200F}\x{2028}-\x{202E}\x{2060}-\x{2069}\x{061C}\x{FEFF}]/u';
 
     /**
      * A phrase with no markup at all.
@@ -29,63 +37,124 @@ final class PolicyText
     {
         $text = self::checked($text, $maxLength, $what);
 
-        if ($text !== strip_tags($text) || str_contains($text, '&') || str_contains($text, '{{')) {
-            throw new InvalidArgumentException($what.' is plain text: no markup, entities or labels.');
+        if ($text !== strip_tags($text) || str_contains($text, '{{') || str_contains($text, '<') || str_contains($text, '>')) {
+            throw new InvalidArgumentException($what.' is plain text: no markup or gaps.');
         }
 
         return $text;
     }
 
     /**
-     * A text with inline markup and retention labels.
+     * A text with inline markup and the gaps of the core. With `$sentence`, it starts with a capital and
+     * ends with a full stop.
      */
-    public static function inline(string $text, int $maxLength, string $what): string
+    public static function inline(string $text, int $maxLength, string $what, bool $sentence = false): string
     {
         $text = self::checked($text, $maxLength, $what);
 
-        $lower = strtolower($text);
-        $bare = (string) preg_replace([self::LINK_OPENING, '#</(?:strong|em|a)>#i', '#<(?:strong|em)>#i'], '', $text);
+        self::checkTags($text, $what);
 
-        if (str_contains($bare, '<') || str_contains($bare, '>')) {
-            throw new InvalidArgumentException($what.' allows only strong, em and links to https or to a path of the site.');
-        }
-
-        foreach (['strong', 'em'] as $tag) {
-            if (substr_count($lower, '<'.$tag.'>') !== substr_count($lower, '</'.$tag.'>')) {
-                throw new InvalidArgumentException($what.' has a '.$tag.' that is not closed.');
-            }
-        }
-
-        if (preg_match_all(self::LINK_OPENING, $text) !== substr_count($lower, '</a>')) {
-            throw new InvalidArgumentException($what.' has a link that is not closed.');
-        }
-
-        if (str_contains($text, '&')) {
-            throw new InvalidArgumentException($what.' holds no HTML entities: write the character.');
-        }
-
-        $known = array_map(static fn (RetentionLabel $label): string => $label->token(), RetentionLabel::cases());
-        $rest = str_replace($known, '', $text);
+        $rest = str_replace(self::gaps(), '', $text);
 
         if (str_contains($rest, '{{') || str_contains($rest, '}}')) {
-            throw new InvalidArgumentException($what.' holds a gap that is not a retention label.');
+            throw new InvalidArgumentException($what.' holds a gap that the core does not fill in.');
+        }
+
+        if (preg_match('/\bapartados?\s+\d/iu', $text) === 1) {
+            throw new InvalidArgumentException($what.' names a section by its number: the core numbers them (use '.self::SECTION_OF_RETENTION.' for the one on retention).');
+        }
+
+        if ($sentence) {
+            self::checkSentence($text, $what);
         }
 
         return $text;
     }
 
+    /**
+     * Every gap a text may hold.
+     *
+     * @return list<string>
+     */
+    public static function gaps(): array
+    {
+        return [
+            ...array_map(static fn (RetentionLabel $label): string => $label->token(), RetentionLabel::cases()),
+            self::SECTION_OF_RETENTION,
+            self::ANNOUNCED,
+        ];
+    }
+
     private static function checked(string $text, int $maxLength, string $what): string
     {
+        if (! mb_check_encoding($text, 'UTF-8')) {
+            throw new InvalidArgumentException($what.' is not valid UTF-8.');
+        }
+
         $text = trim($text);
 
         if ($text === '' || mb_strlen($text) > $maxLength) {
             throw new InvalidArgumentException($what.' needs text of at most '.$maxLength.' characters.');
         }
 
-        if (preg_match(self::FORBIDDEN_CHARACTERS, $text) === 1) {
-            throw new InvalidArgumentException($what.' holds control or direction characters.');
+        // false is a failure of the pattern on this text: never taken as «nothing found»
+        if (preg_match(self::FORBIDDEN_CHARACTERS, $text) !== 0) {
+            throw new InvalidArgumentException($what.' holds line breaks, control, zero-width or direction characters.');
+        }
+
+        if (preg_match('/&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i', $text) === 1) {
+            throw new InvalidArgumentException($what.' holds an HTML entity: write the character.');
+        }
+
+        // What __() answers when a translation is missing
+        if (preg_match('/^[a-z0-9_-]+::[a-z0-9_.-]+$/i', $text) === 1 || preg_match('/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$/', $text) === 1) {
+            throw new InvalidArgumentException($what.' looks like a translation key nobody translated.');
         }
 
         return $text;
+    }
+
+    private static function checkTags(string $text, string $what): void
+    {
+        preg_match_all('/<[^>]*>|<|>/', $text, $found);
+        $open = [];
+
+        foreach ($found[0] as $tag) {
+            $lower = strtolower($tag);
+
+            if ($lower === '<strong>' || $lower === '<em>') {
+                $open[] = trim($lower, '<>');
+            } elseif (preg_match(self::LINK_OPENING, $tag, $link) === 1) {
+                if (in_array('a', $open, true) || str_contains($link[1], '{{') || LinkTargetRule::normalize(html_entity_decode($link[1])) === null) {
+                    throw new InvalidArgumentException($what.' has a link that is nested, holds a gap or does not go to https or to a path of the site.');
+                }
+
+                $open[] = 'a';
+            } elseif (in_array($lower, ['</strong>', '</em>', '</a>'], true)) {
+                if (array_pop($open) !== trim($lower, '</>')) {
+                    throw new InvalidArgumentException($what.' closes a tag that is not the one open.');
+                }
+            } else {
+                throw new InvalidArgumentException($what.' allows only strong, em and links to https or to a path of the site.');
+            }
+        }
+
+        if ($open !== []) {
+            throw new InvalidArgumentException($what.' has a tag that is not closed.');
+        }
+    }
+
+    private static function checkSentence(string $text, string $what): void
+    {
+        $visible = trim(strip_tags($text));
+        $first = mb_substr($visible, 0, 1);
+
+        if ($first === '' || (mb_strtolower($first) === $first && mb_strtoupper($first) !== $first)) {
+            throw new InvalidArgumentException($what.' starts with a capital letter.');
+        }
+
+        if (! str_ends_with($visible, '.')) {
+            throw new InvalidArgumentException($what.' ends with a full stop.');
+        }
     }
 }

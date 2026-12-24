@@ -33,10 +33,21 @@ final class PolicyTextTest extends TestCase
         yield 'a link with an attribute' => ['<a href="https://example.org" onclick="x()">x</a>'];
         yield 'a link to another scheme' => ['<a href="javascript:alert(1)">x</a>'];
         yield 'a link to http' => ['<a href="http://example.org">x</a>'];
+        yield 'a link with a user name' => ['<a href="https://aepd.es@evil.example">x</a>'];
+        yield 'a link with a gap' => ['<a href="/p/{{plazo_socios}}">x</a>'];
+        yield 'nested links' => ['<a href="/a">uno <a href="/b">dos</a></a>'];
+        yield 'tags closed in the wrong order' => ['<strong><em>x</strong></em>'];
+        yield 'a closing tag that was not opened' => ['x</em>'];
+        yield 'a line break' => ["Una\nlínea"];
+        yield 'a zero-width space' => ["Hola\u{200B}mundo"];
+        yield 'invalid UTF-8' => ["Hola \xC3\x28 mundo"];
+        yield 'a translation key nobody translated' => ['forum::policy.title'];
+        yield 'a section by its number' => ['Véase el apartado 7'];
         yield 'a protocol relative link' => ['<a href="//example.org">x</a>'];
         yield 'a link that is not closed' => ['<a href="/x">x'];
         yield 'a strong that is not closed' => ['<strong>x'];
         yield 'an entity' => ['Tolkien &amp; Cia'];
+        yield 'a numeric entity' => ['Tolkien &#38; Cia'];
         yield 'a gap that is not a label' => ['Hola {{nombre}}'];
         yield 'a label that does not exist' => ['Hola {{plazo_inventado}}'];
         yield 'a stray bracket' => ['a < b'];
@@ -52,6 +63,47 @@ final class PolicyTextTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         PolicyText::inline($text, 400, 'A text');
+    }
+
+    #[Test]
+    public function inline_text_allows_an_ampersand_that_is_not_an_entity_and_the_gaps_of_the_core(): void
+    {
+        $text = 'Juegos de D&D y <a href="https://example.org/p?a=1&b=2">más</a>, véase el apartado {{apartado_plazos}}, cuando {{anunciado}}.';
+
+        $this->assertSame($text, PolicyText::inline($text, 400, 'A text'));
+    }
+
+    #[Test]
+    public function the_text_that_is_kept_is_the_text_trimmed(): void
+    {
+        $this->assertSame('Texto.', PolicyText::inline('  Texto.  ', 400, 'A text', sentence: true));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function notSentences(): iterable
+    {
+        yield 'lower case at the start' => ['texto sin mayúscula.'];
+        yield 'no full stop' => ['Texto sin punto'];
+        yield 'a bold label in lower case' => ['<strong>texto:</strong> Algo.'];
+    }
+
+    #[DataProvider('notSentences')]
+    #[Test]
+    public function a_sentence_starts_with_a_capital_and_ends_with_a_full_stop(string $text): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        PolicyText::inline($text, 400, 'A text', sentence: true);
+    }
+
+    #[Test]
+    public function a_sentence_may_start_with_a_label_in_bold(): void
+    {
+        $text = '<strong>Datos de socios:</strong> Mientras dure la relación.';
+
+        $this->assertSame($text, PolicyText::inline($text, 400, 'A text', sentence: true));
     }
 
     #[Test]
@@ -87,5 +139,40 @@ final class PolicyTextTest extends TestCase
         $this->assertSame('mesas, torneos o reservas', PolicyEnumeration::join(['mesas', 'torneos', 'reservas'], 'es', true));
         $this->assertSame('tables, tournaments and bookings', PolicyEnumeration::join(['tables', 'tournaments', 'bookings'], 'en'));
         $this->assertSame('tables or bookings', PolicyEnumeration::join(['tables', 'bookings'], 'en', true));
+    }
+
+    #[Test]
+    public function a_phrase_said_twice_is_said_once(): void
+    {
+        $this->assertSame('inscripciones y mesas', PolicyEnumeration::join(['inscripciones', 'mesas', 'inscripciones']));
+        $this->assertSame('inscripciones', PolicyEnumeration::join(['inscripciones', 'inscripciones']));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, bool, string}>
+     */
+    public static function spanishSounds(): iterable
+    {
+        yield 'y before i' => [['encuestas', 'inscripciones'], false, 'encuestas e inscripciones'];
+        yield 'y before hi' => [['encuestas', 'historiales'], false, 'encuestas e historiales'];
+        yield 'y before hie keeps its sound' => [['encuestas', 'hielo'], false, 'encuestas y hielo'];
+        yield 'y before ia keeps its sound' => [['mesas', 'iaido'], false, 'mesas y iaido'];
+        yield 'y before a capital I' => [['mesas', 'Inscripciones'], false, 'mesas e Inscripciones'];
+        yield 'y before an article' => [['mesas', 'las inscripciones'], false, 'mesas y las inscripciones'];
+        yield 'y before a quote' => [['mesas', '"inscripciones"'], false, 'mesas e "inscripciones"'];
+        yield 'o before o' => [['mesas', 'otras cosas'], true, 'mesas u otras cosas'];
+        yield 'o before ho' => [['mesas', 'hogares'], true, 'mesas u hogares'];
+        yield 'o before another letter' => [['mesas', 'torneos'], true, 'mesas o torneos'];
+        yield 'three with e' => [['mesas', 'torneos', 'inscripciones'], false, 'mesas, torneos e inscripciones'];
+    }
+
+    /**
+     * @param  list<string>  $items
+     */
+    #[DataProvider('spanishSounds')]
+    #[Test]
+    public function in_spanish_the_word_follows_the_sound(array $items, bool $alternatives, string $expected): void
+    {
+        $this->assertSame($expected, PolicyEnumeration::join($items, 'es', $alternatives));
     }
 }

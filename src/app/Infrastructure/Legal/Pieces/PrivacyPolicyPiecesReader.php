@@ -13,6 +13,8 @@ use App\Application\Legal\DTOs\PolicyPiecesSetDTO;
 use App\Application\Legal\DTOs\PolicyUseDTO;
 use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
+use App\Application\Modules\DTOs\ModulesNotRunningDTO;
+use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Domain\SiteBlocks\ValueObjects\SiteBlockKey;
 use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Cache\Repository as Cache;
@@ -22,7 +24,7 @@ use Throwable;
 
 /**
  * Scoped. See PrivacyPolicyPiecesReaderInterface: a module with anything wrong says nothing and is listed
- * as unreadable.
+ * as unreadable. What is read is remembered per language, since the texts are translated when built.
  */
 final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterface
 {
@@ -38,11 +40,13 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
 
     private readonly DailyWarnings $warnings;
 
-    private ?PolicyPiecesSetDTO $read = null;
+    /** @var array<string, PolicyPiecesSetDTO> */
+    private array $read = [];
 
     public function __construct(
         private readonly PrivacyPolicyPiecesRegistryInterface $registry,
         private readonly Container $container,
+        private readonly InactiveModulesInterface $inactiveModules,
         ?Cache $cache = null,
     ) {
         $this->warnings = new DailyWarnings(
@@ -53,10 +57,13 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
 
     public function read(): PolicyPiecesSetDTO
     {
-        if ($this->read instanceof PolicyPiecesSetDTO) {
-            return $this->read;
-        }
+        $locale = (string) $this->container->make('translator')->getLocale();
 
+        return $this->read[$locale] ??= $this->build();
+    }
+
+    private function build(): PolicyPiecesSetDTO
+    {
         /** @var array<string, list<class-string>> $byModule */
         $byModule = [];
 
@@ -64,42 +71,41 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
             $byModule[$module][] = $class;
         }
 
-        $unreadable = [];
+        /** @var array<string, array{class: string, reason: string}> $problems */
+        $problems = [];
 
         foreach ($this->registry->markedUnreadable() as $module => $reason) {
-            $unreadable[$module] = true;
+            $problems[$module] = ['class' => '-', 'reason' => $reason];
             $this->warn($module, '-', $reason);
         }
 
         $modules = [];
 
         foreach ($byModule as $module => $classes) {
-            if (isset($unreadable[$module])) {
+            if (isset($problems[$module])) {
                 continue;
             }
 
             try {
                 $modules[$module] = $this->readModule($module, $classes);
-            } catch (Throwable $exception) {
-                $unreadable[$module] = true;
-
-                if ($exception instanceof PiecesRefused) {
-                    $this->warn($module, $exception->class, $exception->reason);
-                } else {
-                    // A piece the module could not even build (a text too long, markup) or a class that broke
-                    $this->warn($module, '-', $exception instanceof InvalidArgumentException ? 'invalid' : 'build', $exception::class);
-                }
+            } catch (PiecesRefused $refused) {
+                $problems[$module] = ['class' => $refused->class, 'reason' => $refused->reason];
+                $this->warn($module, $refused->class, $refused->reason, $refused->exception);
             }
         }
 
         ksort($modules);
-        $unreadableModules = array_keys($unreadable);
-        sort($unreadableModules);
+        ksort($problems);
+        $unreadable = array_keys($problems);
 
-        // A module that is unreadable says nothing, so it is never taken for one that has no piece
-        $undeclared = array_values(array_diff($this->registry->undeclared(), $unreadableModules, array_keys($modules)));
+        $running = $this->modulesNotRunning();
+        $broken = $running instanceof ModulesNotRunningDTO ? $running->broken : [];
+        $inactive = $running instanceof ModulesNotRunningDTO ? $running->inactive : [];
 
-        return $this->read = new PolicyPiecesSetDTO(array_values($modules), $unreadableModules, $undeclared);
+        // A module that is unreadable or not running says nothing, so it is never taken for one that has no piece
+        $undeclared = array_values(array_diff($this->registry->undeclared(), $unreadable, $broken, $inactive, array_keys($modules)));
+
+        return new PolicyPiecesSetDTO(array_values($modules), $unreadable, $problems, $undeclared, $broken, $inactive, $running instanceof ModulesNotRunningDTO);
     }
 
     /**
@@ -108,54 +114,68 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
     private function readModule(string $module, array $classes): PolicyPiecesDTO
     {
         $uses = $categories = $retention = $recipients = $transfers = $leaving = $items = [];
-
-        foreach ($classes as $class) {
-            $pieces = $this->container->make($class);
-
-            if (! $pieces instanceof PrivacyPolicyPiecesInterface) {
-                throw new PiecesRefused($class, 'contract');
-            }
-
-            array_push(
-                $uses,
-                ...$this->listOf($pieces->uses(), PolicyUseDTO::class, $class),
-            );
-            array_push($categories, ...$this->listOf($pieces->categories(), PolicyCategoryDTO::class, $class));
-            array_push($retention, ...$this->listOf($pieces->retention(), PolicyLineDTO::class, $class));
-            array_push($recipients, ...$this->listOf($pieces->recipients(), PolicyLineDTO::class, $class));
-            array_push($transfers, ...$this->listOf($pieces->transfers(), PolicyLineDTO::class, $class));
-            array_push($leaving, ...$this->listOf($pieces->leaving(), PolicyLineDTO::class, $class));
-            array_push($items, ...$this->listOf($pieces->listItems(), PolicyListItemDTO::class, $class));
-        }
-
         $keys = [];
-
-        foreach ($uses as $use) {
-            $key = SiteBlockKey::tryFrom($use->key);
-
-            if (! $key instanceof SiteBlockKey || $key->owner() !== $module) {
-                throw new PiecesRefused($classes[0], 'owner');
-            }
-
-            if (isset($keys[$use->key])) {
-                throw new PiecesRefused($classes[0], 'duplicate');
-            }
-
-            $keys[$use->key] = true;
-        }
-
         $perSlot = [];
 
-        foreach ($items as $item) {
-            $perSlot[$item->slot->value] = ($perSlot[$item->slot->value] ?? 0) + 1;
+        foreach ($classes as $class) {
+            try {
+                $pieces = $this->container->make($class);
 
-            if ($perSlot[$item->slot->value] > self::MAX_ITEMS_PER_SLOT) {
-                throw new PiecesRefused($classes[0], 'too_many');
+                if (! $pieces instanceof PrivacyPolicyPiecesInterface) {
+                    throw new PiecesRefused($class, 'contract');
+                }
+
+                foreach ($this->listOf($pieces->uses(), PolicyUseDTO::class, $class) as $use) {
+                    $key = SiteBlockKey::tryFrom($use->key);
+
+                    if (! $key instanceof SiteBlockKey || $key->owner() !== $module) {
+                        throw new PiecesRefused($class, 'owner');
+                    }
+
+                    if (isset($keys[$use->key])) {
+                        throw new PiecesRefused($class, 'duplicate');
+                    }
+
+                    $keys[$use->key] = true;
+                    $uses[] = $use;
+                }
+
+                array_push($categories, ...$this->listOf($pieces->categories(), PolicyCategoryDTO::class, $class));
+
+                foreach ($this->listOf($pieces->retention(), PolicyLineDTO::class, $class) as $line) {
+                    // «<strong>Contactos de otras organizaciones:</strong> …»: the core does not add the label
+                    if (preg_match('/^<strong>[^<]+:<\/strong> /', $line->text) !== 1) {
+                        throw new PiecesRefused($class, 'retention_label');
+                    }
+
+                    $retention[] = $line;
+                }
+
+                array_push($recipients, ...$this->listOf($pieces->recipients(), PolicyLineDTO::class, $class));
+                array_push($transfers, ...$this->listOf($pieces->transfers(), PolicyLineDTO::class, $class));
+                array_push($leaving, ...$this->listOf($pieces->leaving(), PolicyLineDTO::class, $class));
+
+                foreach ($this->listOf($pieces->listItems(), PolicyListItemDTO::class, $class) as $item) {
+                    $perSlot[$item->slot->value] = ($perSlot[$item->slot->value] ?? 0) + 1;
+
+                    if ($perSlot[$item->slot->value] > self::MAX_ITEMS_PER_SLOT) {
+                        throw new PiecesRefused($class, 'too_many');
+                    }
+
+                    $items[] = $item;
+                }
+
+                if (count($uses) > self::MAX_USES || count($categories) > self::MAX_CATEGORIES || max(count($retention), count($recipients), count($transfers), count($leaving)) > self::MAX_LINES) {
+                    throw new PiecesRefused($class, 'too_many');
+                }
+            } catch (PiecesRefused $refused) {
+                throw $refused;
+            } catch (InvalidArgumentException $exception) {
+                // A piece the module could not even build: a text too long, markup, a key that is not a key
+                throw new PiecesRefused($class, 'invalid', $exception::class);
+            } catch (Throwable $exception) {
+                throw new PiecesRefused($class, 'build', $exception::class);
             }
-        }
-
-        if (count($uses) > self::MAX_USES || count($categories) > self::MAX_CATEGORIES || max(count($retention), count($recipients), count($transfers), count($leaving)) > self::MAX_LINES) {
-            throw new PiecesRefused($classes[0], 'too_many');
         }
 
         usort($uses, static fn (PolicyUseDTO $a, PolicyUseDTO $b): int => [$a->order, $a->key] <=> [$b->order, $b->key]);
@@ -191,6 +211,26 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
         }
 
         return $values;
+    }
+
+    /**
+     * Null when they cannot be read: an answer that cannot say what it left out never looks complete.
+     */
+    private function modulesNotRunning(): ?ModulesNotRunningDTO
+    {
+        try {
+            $modules = $this->inactiveModules->read();
+        } catch (Throwable $exception) {
+            $this->warnings->warn('reader|modules', 'The installed modules could not be read, so the privacy policy pieces cannot be said to be complete.', ['reason' => 'modules', 'exception' => $exception::class]);
+
+            return null;
+        }
+
+        if ($modules->broken !== []) {
+            $this->warnings->warn('reader|broken|'.implode(',', $modules->broken), 'Enabled modules did not load, so their privacy policy pieces are missing.', ['reason' => 'not_loaded', 'modules' => $modules->broken]);
+        }
+
+        return $modules;
     }
 
     private function warn(string $module, string $class, string $reason, ?string $exception = null): void

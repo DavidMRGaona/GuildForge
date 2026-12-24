@@ -75,7 +75,7 @@ final class PrivacyPolicyPiecesContractTraitTest extends TestCase
             $this->test_policy_pieces_explain_the_legal_bases_of_the_personal_data_sources();
             $this->fail('A basis nobody declares was accepted.');
         } catch (AssertionFailedError $failure) {
-            $this->assertStringContainsString('game-tables.duplicates', $failure->getMessage());
+            $this->assertStringContainsString('game-tables.history', $failure->getMessage());
             $this->assertStringContainsString('legitimate_interests', $failure->getMessage());
         }
     }

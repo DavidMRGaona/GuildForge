@@ -1,22 +1,18 @@
 # Privacy policy pieces
 
-What a module says in the privacy policy about the personal data it keeps (core#1278). The text travels
-with the module's version, so what the policy says and what the module does change together. The core
-composes the policy with the pieces of the modules a site has (later issues: the fallback pieces of the
-core, the assembled and own-text modes, and the notice in the panel). A module of somebody else offers its
-pieces the same way.
+What a module says in the privacy policy about the personal data it keeps (core#1278). The text travels with the module's version, so what the policy says and what the module does change together. The core composes the policy with the pieces of the modules a site has and fills what several modules share (later issues: the core's fallback pieces, the assembled and own-text modes and the notice in the panel). A module of somebody else offers its pieces the same way.
+
+The assembled policy only holds what the site has: there is no "if the site has…" in it, and the core does not list what a site could have.
 
 ## What a module offers
 
-Return classes from `ModuleServiceProvider::registerPrivacyPolicyPieces()`. Each implements
-`App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface`; extend `AbstractPrivacyPolicyPieces` and
-override only what the module has. A module may return several classes (one per feature). Classes are built in
-each request or job that reads them, hold no state and never read the signed-in user, the session or the
-request.
+Return classes from `ModuleServiceProvider::registerPrivacyPolicyPieces()`. Each implements `App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface`. Extend `AbstractPrivacyPolicyPieces` and override only what the module has. A module may return several classes. Classes are built in each request or job that reads them, hold no state and never read settings, the database, the signed-in user, the session or the request: what they say is the same for everybody.
 
-A module that keeps nothing about people says so with `keepsNoPersonalData()` and offers none. Both at once is a
-contradiction: the module is unreadable. A running module that offers none and does not say it keeps nothing is
-named as undeclared: the policy has to be described by hand for it.
+A module that keeps nothing about people says so with `keepsNoPersonalData()` and offers none. Both at once is a contradiction: the module is unreadable. A running module that offers none and does not say it keeps nothing is named as undeclared: its part of the policy has to be described by hand.
+
+## What is particular and what is shared
+
+A **use** (`uses()`) is what only the module does: its own block of section 5. The blocks several modules share belong to the core, which has the text and the gaps: registrations and bookings, repeated registrations, who manages what, browsing and measurement. The module puts a short phrase in each gap (`listItems()`), and what is particular in its own use. «Tournament results» is a use of tournaments. «You can sign up for a tournament» is the phrase `torneos` in the slot `Places`.
 
 ## The slots
 
@@ -25,48 +21,56 @@ Everything the template says today for a module fits in these, and nothing else 
 | Method | Section | Holds | Example |
 |---|---|---|---|
 | `uses()` → `PolicyUseDTO` | 5 | A block: `key` (`<module>.<thing>`), `title`, `data` («Datos y finalidad»), `legalBasis` (the text with the article), `legalBases` (the `PersonalDataLegalBasis` it relies on), `mandatory`, `retention`, `order` | «Mesas de juego y campañas» |
-| `categories()` → `PolicyCategoryDTO` | 6 | A line with its own label | «Datos de contacto de otras organizaciones: cargo, correo…» |
-| `retention()` → `PolicyLineDTO` | 7 | An item, retention labels allowed | «Contactos de otras organizaciones: … durante {{plazo_contactos}}…» |
-| `recipients()` → `PolicyLineDTO` | 8 | An item | «Si dirige una mesa, cualquiera puede ver su nombre…» |
-| `transfers()` → `PolicyLineDTO` | 9 | A paragraph | «Los servicios de contenido incrustado en el foro también pueden tratar datos fuera del EEE…» |
-| `leaving()` → `PolicyLineDTO` | 10 | A sentence about what happens when somebody leaves | «También sale de las campañas que no han terminado…» |
-| `listItems()` → `PolicyListItemDTO` | any | One phrase for a sentence of the core that lists what several modules do | see below |
+| `categories()` → `PolicyCategoryDTO` | 6 | A line with its own label | «Datos de socios: Número de socio, fecha de nacimiento…» |
+| `retention()` → `PolicyLineDTO` | 7 | An item that starts with its label in bold | `<strong>Contactos de otras organizaciones:</strong> Mientras la organización esté activa…` |
+| `recipients()` → `PolicyLineDTO` | 8 | An item that starts with who receives the data | «Las plataformas de anuncios (Telegram…), que reciben lo que se anuncia…» |
+| `transfers()` → `PolicyLineDTO` | 9 | A paragraph about services with a policy of their own that may treat data outside the EEA | «Los servicios de contenido incrustado en el foro también pueden tratar datos fuera del Espacio Económico Europeo…» |
+| `leaving()` → `PolicyLineDTO` | 10 | A sentence about what happens when somebody leaves, understood alone | «También sale de las campañas que no han terminado…» |
+| `listItems()` → `PolicyListItemDTO` | any | One phrase for a gap of the core | see below |
 
-`listItems()` slots (`PolicyListSlot`), each a gap in a sentence of the core. The phrase is plain text, lower case, in
-the form the slot asks for:
+`listItems()` slots (`PolicyListSlot`), each a gap in a sentence of the core. The phrase is plain text on one line, lower case, no full stop, in the form the slot asks for. Where a slot has a common phrase (`commonPhrase()`), modules that mean the same thing use exactly it, so it is said once.
 
-| Slot | Reads in | Example phrase |
-|---|---|---|
-| `Features` | the introduction of the uses | `las mesas de juego`, `el boletín` |
-| `Participation` | categories: data of participation | `mesas`, `torneos` |
-| `GuestOrigins` | retention: guests | `se inscriben en una mesa`, `responden a una encuesta` |
-| `ManagedThings` | «Quién gestiona cada cosa» | `los contactos`, `las encuestas` |
-| `Written` | categories: what you write | `respuestas a encuestas` |
-| `OwnRecords` | retention: records of somebody with an account | `inscripciones en mesas`, `reservas` |
-| `Notes` | what the association may note about you | `sus inscripciones`, `su ficha de socio` |
-| `Mandatory` | examples of what is obligatory | `suspensiones del foro`, `cuotas` |
-| `SeatsCancelled` | when somebody leaves, places that are cancelled | `mesas`, `torneos` |
-| `Processors` | providers that work for the site | `envío del boletín` |
-| `Announced` | what is announced on other platforms | `se crea un tema del foro en una categoría que ella elija` |
+| Slot | Reads in | Phrases | Common phrase |
+|---|---|---|---|
+| `Places` | registrations: «su plaza en …» and «se cancelan sus plazas en …» | `eventos`, `mesas`, `torneos` | |
+| `Bookings` | registrations: what can be booked | `sus reservas` | `sus reservas` |
+| `Participation` | categories: data of participation | `inscripciones`, `mesas`, `reservas` | `inscripciones` |
+| `GuestOrigins` | retention: guests | `se inscriben en una actividad`, `responden a una encuesta` | `se inscriben en una actividad` |
+| `ManagedThings` | who manages what | `los contactos`, `las encuestas` | |
+| `Written` | categories: what you write | `publicaciones`, `respuestas a encuestas` | |
+| `OwnRecords` | retention: records of somebody with an account | `inscripciones`, `respuestas a encuestas` | `inscripciones` |
+| `Notes` | what the association may note about you | `sus inscripciones`, `su reserva` | `sus inscripciones` |
+| `MandatoryNotices` | the notices that cannot be turned off | `cuotas`, `suspensiones del foro` | |
+| `Processors` | recipients: providers that work for the site | `envío del boletín` | |
+| `OutsideEeaProviders` | transfers: providers on the association's contract that may treat data outside the EEA | `envío del boletín` | |
+| `DuplicateGuardEnds` | repeated registrations: when the fingerprint is deleted | `empieza el torneo`, `termina la mesa` | |
+| `NavigationData` | categories: browsing | `su elección sobre las cookies` | |
+| `Announced` | the gap `{{anunciado}}` in a text of channel-notifications | `abre una encuesta general`, `se crea un tema del foro en una categoría que ella elija` | |
 
-The core joins the phrases of a slot (`PolicyEnumeration::join()`): «a», «a y b», «a, b y c» (`o` / `or` for
-alternatives), ordered by `order` and then by text. A sentence with no phrase left is left out whole. Every slot is
-used by at least one module: the tests that fix the contract fail when nobody does, so a slot nobody needs is taken out.
+The core joins the phrases of a slot (`PolicyEnumeration::join()`): «a», «a y b», «a, b y c», a phrase said twice once, and in Spanish «e» / «u» before an «i» or «o» sound («encuestas e inscripciones», «mesas u hogares»). Alternatives join with «o». A sentence with no phrase left is left out whole, and a shared block appears when one of its slots has a phrase.
+
+`Announced` is read through a gap in a text: write `{{anunciado}}` where the list goes («…puede enviar un anuncio cuando {{anunciado}}.»). The core puts there what it announces itself followed by the phrases of the modules, joined with «o», never empty.
+
+`coveredBases()` of a slot is what the block of the core where it is read already explains: a module whose personal data is only that has no use to explain it, and the test of the bases counts it.
+
+## How to write
+
+- The core orders the modules (by name) and numbers the sections. `order` is only among the pieces of the same module: leave the default unless the module needs one before another.
+- Every field of a use, every line and every category text starts with a capital and ends with a full stop. Retention lines start with the label in bold. Phrases are lower case with no full stop.
+- Never write the number of a section: use `{{apartado_plazos}}` for the one on retention.
+- The fields read after their label (`Datos y finalidad:`). Write whole sentences.
+- Lines of section 8 start with who receives the data. Lines of section 10 are understood alone, because the core puts them among others.
+- A fixed period of the module (90 days, 12 months) is written in the text and the test checks the figure against the module's own constant.
+- Texts are stored with the retention labels unresolved (`{{plazo_socios}}`, see [retention periods](./retention-policy.md)). They are filled in when the page is shown.
+- Texts are in the language of the application, from the module's own `lang/` (`es` and `en`), with `__()`. A piece never depends on settings, the database, the user or the request.
 
 ## What is checked
 
-`PrivacyPolicyPiecesReaderInterface::read()` (scoped, never throws) builds each class, checks it and returns what is read plus the modules it cannot use. **A single invalid part makes the whole module unreadable**: a module with a part missing would keep a treatment quiet. It contributes nothing and the policy is not complete (`PolicyPiecesSetDTO::isComplete()`), so nobody composes it as if it were. Each is warned once a day (`privacy_pieces:warned:`) with module, class and reason, an exception only by its class.
+`PrivacyPolicyPiecesReaderInterface::read()` (scoped, remembered per language, never throws) builds each class, checks it and returns what is read plus what cannot be trusted. **A single invalid part makes the whole module unreadable**: a module with a part missing would keep a treatment quiet. It contributes nothing and the set is not complete (`PolicyPiecesSetDTO::isComplete()`), so nobody composes it as if it were. `problems` says by module which class failed and why, and each one is warned once a day (`privacy_pieces:warned:`) with module, class and reason, an exception only by its class. Enabled modules that did not load (`broken`), modules that are not running (`inactive`) and failing to read the installed modules also leave the set incomplete or named, as in the personal data reader.
 
-Reasons: `contract` (not a `PrivacyPolicyPiecesInterface`), `build` (cannot be built or throws), `invalid` (a DTO refused a text), `shape` (a list holds something else), `owner` (a use key that is not `<module>.<thing>` of this module), `duplicate` (a repeated use key), `too_many`, `contradiction`, `owner_conflict`, `hook`.
+Reasons: `contract` (not a `PrivacyPolicyPiecesInterface`), `build` (cannot be built or throws), `invalid` (a DTO refused a text), `shape` (a list holds something else), `owner` (a use key that is not `<module>.<thing>` of this module), `duplicate` (a repeated use key), `too_many`, `retention_label`, `contradiction`, `owner_conflict`, `hook`.
 
-Texts:
-
-- Phrases of `listItems()` and titles and labels: plain text (no markup, no entities, no labels), at most 120 / 80 / 60 characters.
-- Other texts: inline `<strong>`, `<em>` and `<a href>` to `https` or to a path of the site, plus the retention labels (`{{plazo_socios}}`, see [retention periods](./retention-policy.md)). Any other tag or attribute, `&`, control or direction characters, or a `{{` that is not a label refuses the text. Limits: a use field 1500 characters, a line 800, a category 400.
-- At most 12 uses, 8 categories, 12 lines of each list and 10 phrases per slot and module.
-- The texts are stored with the retention labels unresolved: they are filled in when the page is shown, as with the rest of the policy.
-- A fixed period of the module (90 days, 12 months) is written in the text. The tests check the figure against the module's own constant (see below).
-- Texts are in the language of the application, from the module's own `lang/` (`es` and `en`), with `__()`.
+Texts (`PolicyText`): one line of valid UTF-8, no control, zero-width or direction characters, no HTML entity (write the character: `D&D`), no section named by its number, not a translation key nobody translated. Phrases, titles and labels are plain text (120, 80 and 60 characters). The other texts allow inline `<strong>`, `<em>` and `<a href>` properly closed and nested, with an address that `LinkTargetRule` accepts (https or a path of the site) and no gap inside it, plus the gaps of the core (the retention labels, `{{apartado_plazos}}` and `{{anunciado}}`). Limits: a use field 1500 characters, a line 800, a category 400, at most 12 uses, 8 categories, 12 lines of each list and 10 phrases per slot and module. The text that is kept is the text trimmed.
 
 ## Testing a module
 
@@ -84,6 +88,6 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
 }
 ```
 
-`PrivacyPolicyPiecesContractTests` (used by the test case) checks that the module's pieces are read, that every text is translated into `es` and `en`, that every slot joins well with one, two and three phrases, and that the legal bases of the module's personal data sources and of its uses agree both ways: a message says which source or use is missing a basis and where. A test with another base class uses the trait directly and implements `privacyPolicyPiecesOwner()`.
+`PrivacyPolicyPiecesContractTests` (used by the test case) checks that the module's pieces are read (and, if not, says which class failed and why), that every text is there in `es` and `en` with the language under test as the only fallback, that every slot joins well with one, two and three phrases, and that the legal bases of the module's personal data sources and of its uses (plus those the slots cover) agree both ways: a message says which source or use is missing a basis and where. A test with another base class uses the trait directly and implements `privacyPolicyPiecesOwner()`.
 
-`Tests\Support\Legal\Pieces\` holds three modules written against the contract with what the template says today (game-tables, forum, contacts), and two that only list themselves (surveys, newsletter): copy the nearest one.
+`Tests\Support\Legal\Pieces\` holds modules written against the contract with what the template says today (game-tables, forum, contacts, memberships, cookie-consent, channel-notifications, tournaments, event-registrations, venue-bookings, surveys, newsletter): copy the nearest one.

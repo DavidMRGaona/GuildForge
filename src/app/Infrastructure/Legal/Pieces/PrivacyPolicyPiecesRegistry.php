@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Infrastructure\Legal\Pieces;
 
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
-use Illuminate\Support\Facades\Log;
+use App\Infrastructure\Support\DailyWarnings;
+use Illuminate\Contracts\Cache\Repository as Cache;
+use Illuminate\Contracts\Container\Container;
 
 final class PrivacyPolicyPiecesRegistry implements PrivacyPolicyPiecesRegistryInterface
 {
@@ -18,11 +20,21 @@ final class PrivacyPolicyPiecesRegistry implements PrivacyPolicyPiecesRegistryIn
     /** @var array<string, true> */
     private array $undeclared = [];
 
+    private readonly DailyWarnings $warnings;
+
+    public function __construct(private readonly Container $container, ?Cache $cache = null)
+    {
+        $this->warnings = new DailyWarnings(
+            PrivacyPolicyPiecesReader::WARNING_PREFIX,
+            fn (): Cache => $cache ?? $this->container->make(Cache::class),
+        );
+    }
+
     public function register(string $class, string $module): void
     {
         if (isset($this->classes[$class]) && $this->classes[$class] !== $module) {
             // Two owners for one class: neither can be told apart, so the second module is unreadable
-            Log::warning('A privacy policy pieces class is registered by two modules.', ['class' => $class, 'module' => $module, 'owner' => $this->classes[$class]]);
+            $this->warnings->warn('registry|'.$class.'|owner_conflict', 'A privacy policy pieces class is registered by two modules.', ['class' => $class, 'module' => $module, 'owner' => $this->classes[$class]]);
             $this->markUnreadable($module, 'owner_conflict');
 
             return;

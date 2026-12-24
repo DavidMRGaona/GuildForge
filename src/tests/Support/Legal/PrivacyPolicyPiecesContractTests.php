@@ -26,6 +26,21 @@ use App\Modules\ModuleLoader;
  */
 trait PrivacyPolicyPiecesContractTests
 {
+    /** @var array<string, string> what each reason the reader gives means for whoever writes the pieces */
+    private const array POLICY_PIECES_REASONS = [
+        'contract' => 'the class does not implement PrivacyPolicyPiecesInterface',
+        'build' => 'the class cannot be built or throws (the reader never tells why: run its methods)',
+        'invalid' => 'a text or a key of a piece is not valid (a text too long, markup, a gap the core does not fill in, a missing capital or full stop, a translation key nobody translated)',
+        'shape' => 'a list holds something that is not a piece, or is not a list',
+        'owner' => 'a use has a key that does not start with the name of the module',
+        'duplicate' => 'two uses have the same key',
+        'too_many' => 'there are more pieces than the contract allows',
+        'retention_label' => 'a line of retention does not start with its label in bold, «<strong>Label:</strong> text»',
+        'contradiction' => 'the module offers pieces and keepsNoPersonalData() says it keeps nothing about people',
+        'hook' => 'registerPrivacyPolicyPieces() throws',
+        'owner_conflict' => 'another module registers the same class',
+    ];
+
     /** The module that registers the pieces */
     abstract protected function privacyPolicyPiecesOwner(): string;
 
@@ -38,7 +53,10 @@ trait PrivacyPolicyPiecesContractTests
         $set = $this->app->make(PrivacyPolicyPiecesReaderInterface::class)->read();
         $owner = $this->privacyPolicyPiecesOwner();
 
-        $this->assertNotContains($owner, $set->unreadable, 'The pieces of '.$owner.' cannot be used: see the warning "privacy_pieces" in the log (a text too long, markup, a key that is not the module\'s, a repeated key, a class that throws, or pieces together with keepsNoPersonalData()).');
+        if (in_array($owner, $set->unreadable, true)) {
+            $problem = $set->problems[$owner] ?? ['class' => '-', 'reason' => 'unknown'];
+            $this->fail('The pieces of '.$owner.' cannot be used: '.(self::POLICY_PIECES_REASONS[$problem['reason']] ?? $problem['reason']).($problem['class'] === '-' ? '.' : ' (class '.$problem['class'].').'));
+        }
 
         $pieces = $set->forModule($owner);
         $this->assertNotNull($pieces, $owner.' registers no privacy policy pieces: override registerPrivacyPolicyPieces() (or say keepsNoPersonalData() if it keeps nothing about people).');
@@ -92,18 +110,19 @@ trait PrivacyPolicyPiecesContractTests
     public function test_policy_pieces_are_written_in_every_language_of_the_site(): void
     {
         $original = $this->app->getLocale();
+        $fallback = $this->app->getFallbackLocale();
 
         try {
             foreach (['es', 'en'] as $locale) {
+                // The fallback is the language under test: otherwise a missing translation reads in Spanish and passes
                 $this->app->setLocale($locale);
+                $this->app->setFallbackLocale($locale);
 
-                foreach ($this->policyPiecesTexts() as $text) {
-                    // What __() answers when a translation is missing: its key
-                    $this->assertDoesNotMatchRegularExpression('/^[a-z0-9_-]+::?[a-z0-9_.-]+$/i', $text, 'A text of '.$this->privacyPolicyPiecesOwner().' is not translated to "'.$locale.'": '.$text);
-                }
+                $this->assertNotSame([], $this->policyPiecesTexts(), 'The module says nothing in "'.$locale.'".');
             }
         } finally {
             $this->app->setLocale($original);
+            $this->app->setFallbackLocale($fallback);
         }
     }
 
@@ -120,9 +139,13 @@ trait PrivacyPolicyPiecesContractTests
             }
 
             $own = $phrases[0];
+            $quoted = preg_quote($own, '/');
+
             $this->assertSame($own, PolicyEnumeration::join([$own]));
-            $this->assertSame('otra cosa y '.$own, PolicyEnumeration::join(['otra cosa', $own]));
-            $this->assertSame('otra cosa, una más y '.$own, PolicyEnumeration::join(['otra cosa', 'una más', $own]));
+            // «y» or «e», «o» or «u»: the word follows the sound of what comes next
+            $this->assertMatchesRegularExpression('/^otra cosa (y|e) '.$quoted.'$/u', PolicyEnumeration::join(['otra cosa', $own]));
+            $this->assertMatchesRegularExpression('/^otra cosa, una más (y|e) '.$quoted.'$/u', PolicyEnumeration::join(['otra cosa', 'una más', $own]));
+            $this->assertSame($own, PolicyEnumeration::join([$own, $own]), 'A phrase said twice is said once.');
             $this->assertSame($phrases, array_values(array_unique($phrases)), 'The module repeats a phrase in the slot '.$slot->value.'.');
         }
     }
@@ -155,6 +178,7 @@ trait PrivacyPolicyPiecesContractTests
         }
 
         $explained = [];
+        $covered = [];
 
         foreach ($this->policyPieces()->uses as $use) {
             foreach ($use->legalBases as $basis) {
@@ -162,8 +186,15 @@ trait PrivacyPolicyPiecesContractTests
             }
         }
 
+        // The blocks of the core where the module puts its phrases explain their own bases
+        foreach ($this->policyPieces()->listItems as $item) {
+            foreach ($item->slot->coveredBases() as $basis) {
+                $covered[$basis->value][] = $item->slot->value;
+            }
+        }
+
         foreach ($declared as $basis => $where) {
-            $this->assertArrayHasKey($basis, $explained, 'The personal data source '.implode(', ', $where).' declares the basis "'.PersonalDataLegalBasis::from($basis)->value.'" and no use of the policy relies on it. Add the basis to the use that explains it (legalBases) or correct the category.');
+            $this->assertTrue(isset($explained[$basis]) || isset($covered[$basis]), 'The personal data source '.implode(', ', $where).' declares the basis "'.PersonalDataLegalBasis::from($basis)->value.'" and no use of the policy relies on it, nor a slot of the core that explains it. Add the basis to the use that explains it (legalBases), put a phrase in the slot of the core block that does, or correct the category.');
         }
 
         foreach ($explained as $basis => $uses) {

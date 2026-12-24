@@ -158,7 +158,7 @@ class ThingsPieces extends AbstractPrivacyPolicyPieces
 {
     public function uses(): array
     {
-        return [new PolicyUseDTO('policy-pieces-boot.things', 'Cosas', 'datos.', 'base.', [PersonalDataLegalBasis::Contract], 'no.', 'siempre.')];
+        return [new PolicyUseDTO('policy-pieces-boot.things', 'Cosas', 'Datos.', 'Base.', [PersonalDataLegalBasis::Contract], 'No.', 'Siempre.')];
     }
 }
 PHP);

@@ -45,15 +45,15 @@ final class PolicyDtosTest extends TestCase
     public function the_lengths_are_the_ones_of_the_contract(): void
     {
         $this->assertSame(PolicyUseDTO::MAX_TITLE_LENGTH, mb_strlen($this->use(['title' => str_repeat('a', PolicyUseDTO::MAX_TITLE_LENGTH)])->title));
-        new PolicyLineDTO(str_repeat('a', PolicyLineDTO::MAX_LENGTH));
-        new PolicyListItemDTO(PolicyListSlot::Features, str_repeat('a', PolicyListItemDTO::MAX_LENGTH));
-        new PolicyCategoryDTO(str_repeat('a', PolicyCategoryDTO::MAX_LABEL_LENGTH), 'texto');
+        new PolicyLineDTO('A'.str_repeat('a', PolicyLineDTO::MAX_LENGTH - 2).'.');
+        new PolicyListItemDTO(PolicyListSlot::Places, str_repeat('a', PolicyListItemDTO::MAX_LENGTH));
+        new PolicyCategoryDTO(str_repeat('a', PolicyCategoryDTO::MAX_LABEL_LENGTH), 'Texto.');
 
         foreach ([
             fn () => $this->use(['title' => str_repeat('a', PolicyUseDTO::MAX_TITLE_LENGTH + 1)]),
-            fn () => new PolicyLineDTO(str_repeat('a', PolicyLineDTO::MAX_LENGTH + 1)),
-            fn () => new PolicyListItemDTO(PolicyListSlot::Features, str_repeat('a', PolicyListItemDTO::MAX_LENGTH + 1)),
-            fn () => new PolicyCategoryDTO('etiqueta', str_repeat('a', PolicyCategoryDTO::MAX_TEXT_LENGTH + 1)),
+            fn () => new PolicyLineDTO('A'.str_repeat('a', PolicyLineDTO::MAX_LENGTH).'.'),
+            fn () => new PolicyListItemDTO(PolicyListSlot::Places, str_repeat('a', PolicyListItemDTO::MAX_LENGTH + 1)),
+            fn () => new PolicyCategoryDTO('etiqueta', 'A'.str_repeat('a', PolicyCategoryDTO::MAX_TEXT_LENGTH).'.'),
         ] as $build) {
             try {
                 $build();
@@ -72,11 +72,11 @@ final class PolicyDtosTest extends TestCase
         return new PolicyUseDTO(...[
             'key' => 'forum.posts',
             'title' => 'Foro',
-            'data' => 'lo que usted escribe.',
-            'legalBasis' => 'ejecución del servicio (art. 6.1.b RGPD).',
+            'data' => 'Lo que usted escribe.',
+            'legalBasis' => 'Ejecución del servicio (art. 6.1.b RGPD).',
             'legalBases' => [PersonalDataLegalBasis::Contract],
-            'mandatory' => 'no.',
-            'retention' => 'mientras la cuenta esté activa.',
+            'mandatory' => 'No.',
+            'retention' => 'Mientras la cuenta esté activa.',
             ...$change,
         ]);
     }

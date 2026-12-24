@@ -12,8 +12,7 @@ use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 
 /**
- * A hard module written against the contract (core#1278): what it publishes, its moderation with a
- * period of its own label, embedded services that receive an address, and what is announced elsewhere.
+ * A hard module written against the contract (core#1278): what it publishes, its moderation with a label of its own, embedded services that receive an address, and what is announced elsewhere.
  */
 final class ForumPieces extends AbstractPrivacyPolicyPieces
 {
@@ -23,21 +22,21 @@ final class ForumPieces extends AbstractPrivacyPolicyPieces
             new PolicyUseDTO(
                 key: 'forum.posts',
                 title: 'Foro',
-                data: 'lo que usted escribe y publica en el foro, sus personajes, sus "me gusta", lo que sigue y hasta dónde ha leído, para que pueda participar y hablar con otras personas del sitio.',
-                legalBasis: 'ejecución del servicio que usted solicita (art. 6.1.b RGPD).',
+                data: 'Lo que usted escribe y publica en el foro, sus personajes, sus "me gusta", lo que sigue y hasta dónde ha leído, y lo que se decide al moderar, para que pueda participar y hablar con otras personas del sitio.',
+                legalBasis: 'Ejecución del servicio que usted solicita (art. 6.1.b RGPD).',
                 legalBases: [PersonalDataLegalBasis::Contract],
-                mandatory: 'no. Si no participa, no tratamos estos datos.',
-                retention: 'mientras la cuenta esté activa. Los mensajes que usted borra en el foro se vacían a los 30 días. Al anonimizarla, lo que publicó se conserva sin su nombre, para no dejar huecos en las conversaciones de otras personas.',
+                mandatory: 'No. Si no participa, no tratamos estos datos.',
+                retention: 'Mientras la cuenta esté activa. Los mensajes que usted borra en el foro se vacían a los 30 días. Al anonimizarla, lo que publicó se conserva sin su nombre, para no dejar huecos en las conversaciones de otras personas.',
                 order: 10,
             ),
             new PolicyUseDTO(
                 key: 'forum.moderation',
                 title: 'Moderación del foro',
-                data: 'las denuncias del foro, con su motivo y una nota, las suspensiones temporales y las decisiones de la moderación con su motivo, para mantener la convivencia y poder revisar esas decisiones.',
-                legalBasis: 'interés legítimo en la convivencia del sitio (art. 6.1.f RGPD).',
+                data: 'Las denuncias del foro, con su motivo y una nota, las suspensiones temporales y las decisiones de la moderación con su motivo, para mantener la convivencia y poder revisar esas decisiones.',
+                legalBasis: 'Interés legítimo en la convivencia del sitio (art. 6.1.f RGPD).',
                 legalBases: [PersonalDataLegalBasis::LegitimateInterests],
-                mandatory: 'no. Solo si denuncia o si hay que moderar lo que hace.',
-                retention: 'el registro de la moderación del foro, {{plazo_registros}}. Las denuncias cuentan desde que se resuelven y las suspensiones desde que terminan. No se borran una denuncia abierta, una suspensión en vigor ni la última entrada que explica por qué algo sigue oculto.',
+                mandatory: 'No. Solo si denuncia o si hay que moderar lo que hace.',
+                retention: 'El registro de la moderación del foro, {{plazo_registros}}. Las denuncias cuentan desde que se resuelven y las suspensiones desde que terminan. No se borran una denuncia abierta, una suspensión en vigor ni la última entrada que explica por qué algo sigue oculto. Al anonimizar la cuenta se quitan los motivos de lo que se decidió sobre ella y queda qué se hizo y cuándo, sin su nombre.',
                 order: 20,
             ),
         ];
@@ -46,7 +45,7 @@ final class ForumPieces extends AbstractPrivacyPolicyPieces
     public function retention(): array
     {
         return [
-            new PolicyLineDTO('Registro de la moderación del foro: {{plazo_registros}}. Las denuncias, desde que se resuelven, y las suspensiones, desde que terminan.'),
+            new PolicyLineDTO('<strong>Registro de la moderación del foro:</strong> {{plazo_registros}}. Las denuncias, desde que se resuelven, y las suspensiones, desde que terminan.'),
         ];
     }
 
@@ -67,8 +66,8 @@ final class ForumPieces extends AbstractPrivacyPolicyPieces
     public function listItems(): array
     {
         return [
-            new PolicyListItemDTO(PolicyListSlot::Features, 'el foro', 70),
-            new PolicyListItemDTO(PolicyListSlot::Mandatory, 'suspensiones del foro'),
+            new PolicyListItemDTO(PolicyListSlot::Written, 'publicaciones'),
+            new PolicyListItemDTO(PolicyListSlot::MandatoryNotices, 'suspensiones del foro'),
             new PolicyListItemDTO(PolicyListSlot::Announced, 'se crea un tema del foro en una categoría que ella elija'),
         ];
     }
