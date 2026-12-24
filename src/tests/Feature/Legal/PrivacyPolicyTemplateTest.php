@@ -444,7 +444,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Si usted lo pide, la asociación puede vaciarla antes de tiempo.', $content);
         $this->assertStringContainsString('Guardamos además la fecha de su última actividad', $content);
         $this->assertStringContainsString('<li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo se guarda 7 días.</li>', $content);
-        $this->assertStringContainsString('Al darse de baja se cancelan sus inscripciones a eventos próximos y se borra la copia de datos que tuviera.', $content);
+        $this->assertStringContainsString('Al darse de baja se borra la copia de datos que tuviera y se cancelan sus plazas en eventos, mesas y torneos que no han empezado. Recuperar la cuenta no las devuelve.', $content);
         $this->assertStringContainsString('por un interés legítimo de la asociación, y en algunos casos puede no tener fecha de fin', $content);
         $this->assertStringContainsString('<li>Copias de seguridad: lo que se borra puede seguir en ellas hasta que se renuevan.</li>', $content);
         $this->assertStringContainsString('<h3>Prevención de inscripciones repetidas</h3>', $content);
@@ -480,7 +480,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         foreach (['Logros', 'Portal de transparencia', 'Propuestas y ventanas emergentes', 'Convivencia y moderación', 'Gestión interna de la web'] as $title) {
             $this->assertStringContainsString('<h3>'.$title.'</h3>', $content);
         }
-        $this->assertStringContainsString('Las plazas en mesas y torneos no se cancelan solas, así que conviene cancelarlas antes.', $content);
+        $this->assertStringContainsString('se cancelan sus plazas en eventos, mesas y torneos que no han empezado, y recuperar la cuenta no las devuelve.', $content);
         $this->assertStringContainsString('Solo los artículos llevan el nombre público del autor.', $content);
         $this->assertStringContainsString('Los teléfonos de WhatsApp se guardan hasta que la persona pide que se quiten.', $content);
         $this->assertStringContainsString('Si participa en un torneo, cualquiera puede ver su nombre en la lista de inscritos', $content);
