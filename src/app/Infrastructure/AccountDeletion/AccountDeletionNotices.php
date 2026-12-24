@@ -13,9 +13,10 @@ use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
-use App\Application\SiteNotifications\Services\SiteNotificationPreferenceServiceInterface;
 use App\Domain\Mail\Enums\MailDelivery;
 use App\Domain\Mail\ValueObjects\MailPause;
+use App\Domain\SiteNotifications\Repositories\SiteNotificationPreferenceRepositoryInterface;
+use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Authorization\Services\PermissionHolderFinder;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Mail\Preferences\EffectiveMailDelivery;
@@ -54,7 +55,7 @@ final readonly class AccountDeletionNotices
         private MailCategoryRegistryInterface $categories,
         private EffectiveMailDelivery $deliveries,
         private MailPauseServiceInterface $pauses,
-        private SiteNotificationPreferenceServiceInterface $bell,
+        private SiteNotificationPreferenceRepositoryInterface $bellChoices,
         private OutgoingMail $mail,
     ) {}
 
@@ -172,7 +173,7 @@ final readonly class AccountDeletionNotices
         foreach ($this->holders->usersWhoCan(AccountDeletionsNotification::PERMISSION) as $holder) {
             $way = $this->wayOf($holder);
 
-            if ($way === NoticeWay::Mail || ($way === NoticeWay::Bell && $this->wantsTheBell($holder))) {
+            if ($way === NoticeWay::Mail || $way === NoticeWay::Bell) {
                 return false;
             }
 
@@ -196,7 +197,10 @@ final readonly class AccountDeletionNotices
             }
 
             if ($this->deliveries->forUser($holder, $category) === MailDelivery::None) {
-                return NoticeWay::Bell;
+                // Not asked to its service, which shows the notice when this cannot be read
+                $silenced = $this->bellChoices->disabledFor(UserId::fromString((string) $holder->id));
+
+                return in_array($category->key, $silenced, true) ? NoticeWay::Nowhere : NoticeWay::Bell;
             }
 
             return $this->pauses->current($holder) instanceof MailPause ? NoticeWay::Paused : NoticeWay::Mail;
@@ -208,13 +212,6 @@ final readonly class AccountDeletionNotices
 
             return NoticeWay::Unknown;
         }
-    }
-
-    private function wantsTheBell(UserModel $holder): bool
-    {
-        $category = $this->category();
-
-        return $category instanceof MailCategoryDTO && $this->bell->receives($holder, $category);
     }
 
     private function category(): ?MailCategoryDTO

@@ -118,7 +118,7 @@ final class PrivacySettingsTest extends TestCase
 
         UserModel::query()->withTrashed()->whereKey($person->id)->toBase()->update(['deleted_at' => now()->subYears(3)]);
 
-        $this->page()->assertSee($heading)->assertSee('Es 1 cuenta')->assertSee('a los 7 días si rebota')->assertDontSee('Bruno');
+        $this->page()->assertSee($heading)->assertSee('Es 1 cuenta')->assertSee('todavía no ha pasado la revisión diaria')->assertSee('a los 7 días si rebota')->assertDontSee('Bruno');
 
         // With the mails paused, that is why, and what to do about it
         app(MailPauseServiceInterface::class)->pause($this->admin, MailPauseDuration::Indefinite);

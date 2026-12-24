@@ -21,6 +21,7 @@ use App\Domain\Mail\Repositories\MailPauseRepositoryInterface;
 use App\Domain\Mail\Repositories\MailPreferenceRepositoryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use App\Domain\SiteNotifications\Repositories\SiteNotificationPreferenceRepositoryInterface;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
@@ -672,6 +673,24 @@ final class DeactivatedAccountsTest extends TestCase
         $this->assertNotAnonymized($user);
         $waiting = $this->service()->waitingForANotice();
         $this->assertFalse($waiting->mailPaused);
+    }
+
+    /** A bell that cannot be read is shown, but whether they wanted it is not known: they may never look at it */
+    public function test_a_bell_choice_that_cannot_be_read_tells_nobody(): void
+    {
+        $user = $this->deactivated();
+        $this->wants(mail: false, bell: false);
+        $broken = Mockery::mock(SiteNotificationPreferenceRepositoryInterface::class);
+        $broken->allows('disabledFor')->andThrow(new RuntimeException('unreadable'));
+        $this->app->instance(SiteNotificationPreferenceRepositoryInterface::class, $broken);
+        $this->app->forgetInstance(SiteNotificationPreferenceServiceInterface::class);
+
+        $this->assertSame(1, $this->sweepOn(self::TOLD)->notTold);
+        $this->assertDatabaseCount('site_notifications', 0);
+        $this->assertSame(1, $this->sweepOn(self::ENDS)->notTold);
+        $this->assertNotAnonymized($user);
+        $waiting = $this->service()->waitingForANotice();
+        $this->assertSame([1, false], [$waiting->accounts, $waiting->mailPaused]);
     }
 
     /**

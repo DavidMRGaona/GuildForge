@@ -389,7 +389,7 @@ Its owner cannot sign in to keep it, so it is **the administration that is told*
 | Nobody was reached: the mail did not leave, was stopped, or nobody holds `privacy.manage` | Not a notice, and it is not in the bell either. Tried again on the next run |
 | Nobody wants these notices, by mail nor in the bell | No account is anonymized |
 | Everybody who wants them by mail paused their mails | The period waits, and nothing goes into the bell: a pause is no choice of the bell. Told of on the first run after it ends, and the whole term counts from that notice |
-| What somebody chose, or their pause, cannot be read | That person does not count as told, and is sent nothing |
+| What somebody chose, by mail or in the bell, or their pause, cannot be read | That person does not count as told and gets no mail. When somebody else is told, the notice still goes into their bell, without counting |
 | It bounced for everybody who was told by mail, or the mail log no longer says what became of it | Not a notice: the accounts stay. No other notice goes for seven days, whatever comes due meanwhile, so that an address that bounces is not written to every day. Then all of them are told of in a new one, whose whole term starts again. After three days without a bounce a notice has arrived for good |
 | The run dies while sending it | Not a notice: told of again on the next run |
 | 30 days after the day it named, and the account is still there | The notice expires and another one is given |
@@ -399,7 +399,7 @@ Its owner cannot sign in to keep it, so it is **the administration that is told*
 | A source fails for one account | That account waits for the next run and the administration is told which source, in the same notice. The others go on |
 | Two runs at once | The second one waits for the rows of the first and finds them taken, or the account already anonymized |
 
-`waitingForANotice()` counts the accounts kept because no notice arrived, or nobody would learn it: every one that should have been told of a day ago or more. `mailPaused` says that only a pause stops it. The page «Privacidad» says how many, why and what to do, never who paused. The day the panel shows is the earliest one, and moves on while no notice arrives.
+`waitingForANotice()` counts the accounts kept because no notice arrived, or nobody would learn it: every one that should have been told of a day ago or more. Right after a shorter period, one switched on or the installation, that includes the ones the next daily run will tell of. `mailPaused` says that only a pause stops it. The page «Privacidad» says how many, why and what to do, never who paused. The day the panel shows is the earliest one, and moves on while no notice arrives.
 
 Logs carry account ids and numbers only. A module has nothing to do: it hears `UserAnonymized`, as for any other account.
 
