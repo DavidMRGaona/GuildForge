@@ -6,6 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Application\AccountDeletion\DTOs\AccountDeletionDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
+use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\BaseRoleRule;
@@ -16,6 +17,7 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\AnonymizeAccountAction;
 use App\Filament\Actions\ImpersonateAction;
+use App\Filament\Actions\KeepDeactivatedAccountAction;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Resources\UserResource\Pages\CreateUser;
@@ -32,9 +34,11 @@ use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
 use App\Infrastructure\Authorization\Services\RoleHolderLimitGuard;
 use App\Infrastructure\Authorization\Services\TwoFactorHolders;
 use App\Infrastructure\Images\AvatarPath;
+use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserTwoFactorModel;
+use DateTimeImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -76,6 +80,9 @@ class UserResource extends BaseResource
     public const string INACTIVE_MEMBERSHIP = 'membership';
 
     public const string INACTIVE_TWO_FACTOR = 'two_factor';
+
+    /** Filter: deactivated accounts the administration was told are about to be anonymized (core#1265) */
+    public const string ABOUT_TO_BE_ANONYMIZED = 'about_to_be_anonymized';
 
     protected static ?string $model = UserModel::class;
 
@@ -257,6 +264,18 @@ class UserResource extends BaseResource
             return $pendingDeletions[(string) $record->getKey()] ?? null;
         };
 
+        // Until when the ones the administration deactivated are kept (core#1265), asked once too
+        $keptUntilOf = null;
+        $keptUntil = static function (UserModel $record, HasTable $livewire) use (&$keptUntilOf): ?DateTimeImmutable {
+            if (! $record->trashed() || $record->anonymized_at !== null) {
+                return null;
+            }
+
+            $keptUntilOf ??= app(DeactivatedAccountsInterface::class)->keptUntilAmong(self::pageUserIds($livewire));
+
+            return $keptUntilOf[(string) $record->getKey()] ?? null;
+        };
+
         // Read once per table render, on first use: every row asks for it
         $associationRole = false;
         $inactiveRoles = static function (UserModel $record, HasTable $livewire) use (&$associationRole, $hasTwoFactor): array {
@@ -339,6 +358,8 @@ class UserResource extends BaseResource
                 TextColumn::make('status')
                     ->label(__('filament.users.fields.status'))
                     ->badge()
+                    // The day under it goes on two lines rather than widening the table
+                    ->wrap()
                     ->getStateUsing(function (UserModel $record, HasTable $livewire) use ($pendingDeletion): string {
                         if ($record->anonymized_at !== null) {
                             return __('filament.users.status.anonymized');
@@ -357,7 +378,14 @@ class UserResource extends BaseResource
                         $record->trashed() => 'warning',
                         default => 'success',
                     })
-                    ->tooltip(static fn (UserModel $record, HasTable $livewire): ?string => self::pendingDeletionText($pendingDeletion($record, $livewire))),
+                    ->tooltip(static fn (UserModel $record, HasTable $livewire): ?string => self::pendingDeletionText($pendingDeletion($record, $livewire)))
+                    ->description(static function (UserModel $record, HasTable $livewire) use ($keptUntil): ?string {
+                        $until = $keptUntil($record, $livewire);
+
+                        return $until instanceof DateTimeImmutable
+                            ? (string) __('filament.users.retention.until', ['date' => app(TimezoneServiceInterface::class)->format($until, 'd/m/Y')])
+                            : null;
+                    }),
                 TextColumn::make('created_at')
                     ->label(__('Fecha de creación'))
                     ->dateTime('d/m/Y H:i')
@@ -391,6 +419,14 @@ class UserResource extends BaseResource
                         false: static fn (Builder $query): Builder => $query->whereNotIn('users.id', self::confirmedTwoFactorUserIds()),
                         blank: static fn (Builder $query): Builder => $query,
                     ),
+                // Where the notice to the administration leads (core#1265): the ones it was told of
+                Filter::make(self::ABOUT_TO_BE_ANONYMIZED)
+                    ->label(__('filament.users.filters.aboutToBeAnonymized'))
+                    ->toggle()
+                    ->query(static fn (Builder $query): Builder => $query
+                        ->whereNotNull('users.deleted_at')
+                        ->whereNull('users.anonymized_at')
+                        ->whereIn('users.id', DeactivatedAccountModel::query()->select('user_id')->whereHas('notice', static fn (Builder $notice): Builder => $notice->whereNotNull('sent_at')->whereNull('undelivered_at')))),
                 TrashedFilter::make()
                     ->label(__('filament.users.filters.status'))
                     ->default('with'),
@@ -448,7 +484,7 @@ class UserResource extends BaseResource
                         ->visible(fn (UserModel $record): bool => ! $record->trashed() && $record->id !== Auth::id())
                         ->requiresConfirmation()
                         ->modalHeading(__('filament.users.actions.deactivate'))
-                        ->modalDescription(__('filament.users.actions.deactivateConfirm'))
+                        ->modalDescription(static fn (): string => self::deactivateConfirmation())
                         ->modalIcon('heroicon-o-no-symbol')
                         ->modalIconColor('warning')
                         ->action(function (UserModel $record): void {
@@ -465,6 +501,11 @@ class UserResource extends BaseResource
                                 ->title(__('filament.users.actions.deactivated'))
                                 ->success()
                                 ->send();
+                        }),
+                    KeepDeactivatedAccountAction::make(static fn (UserModel $record, HasTable $livewire): bool => $keptUntil($record, $livewire) instanceof DateTimeImmutable)
+                        // The list is drawn again in the same request
+                        ->after(static function () use (&$keptUntilOf): void {
+                            $keptUntilOf = null;
                         }),
                     RestoreAction::make()
                         ->label(__('filament.users.actions.restore'))
@@ -505,6 +546,53 @@ class UserResource extends BaseResource
         return $deletion instanceof AccountDeletionDTO
             ? (string) __('filament.users.deletion.'.$deletion->reason->value, ['date' => app(TimezoneServiceInterface::class)->format($deletion->dueAt)])
             : null;
+    }
+
+    /**
+     * Until when an account the administration deactivated is kept (core#1265); null for any other account and
+     * while the period is switched off or cannot be read.
+     */
+    public static function keptUntil(UserModel $record): ?DateTimeImmutable
+    {
+        $userId = (string) $record->getKey();
+
+        return $record->trashed() && $record->anonymized_at === null
+            ? app(DeactivatedAccountsInterface::class)->keptUntilAmong([$userId])[$userId] ?? null
+            : null;
+    }
+
+    public static function keptUntilText(?DateTimeImmutable $until): ?string
+    {
+        return $until instanceof DateTimeImmutable
+            ? (string) __('filament.users.retention.deactivated', ['date' => app(TimezoneServiceInterface::class)->format($until, 'd/m/Y')])
+            : null;
+    }
+
+    /**
+     * Whoever deactivates an account is told what comes after, while the period is on.
+     */
+    public static function deactivateConfirmation(): string
+    {
+        $until = app(DeactivatedAccountsInterface::class)->keptUntilFromNow();
+
+        return implode(' ', array_filter([
+            __('filament.users.actions.deactivateConfirm'),
+            $until instanceof DateTimeImmutable
+                ? __('filament.users.actions.deactivateConfirmPeriod', ['date' => app(TimezoneServiceInterface::class)->format($until, 'd/m/Y')])
+                : null,
+        ]));
+    }
+
+    /**
+     * The list with only the accounts the administration was told are about to be anonymized (core#1265).
+     */
+    public static function aboutToBeAnonymizedUrl(): string
+    {
+        return self::getUrl('index', ['filters' => [
+            self::ABOUT_TO_BE_ANONYMIZED => ['isActive' => '1'],
+            // Without it the filter of deactivated accounts would hide them all
+            'trashed' => ['value' => '1'],
+        ]], isAbsolute: false);
     }
 
     public static function pendingDeletionOf(UserModel $record): ?AccountDeletionDTO

@@ -597,6 +597,16 @@ return [
             'deactivate' => 'Deactivate',
             'deactivateConfirm' => 'Are you sure you want to deactivate this user? They will not be able to sign in.',
             'deactivated' => 'User deactivated',
+            'deactivateConfirmPeriod' => 'Their data will be erased from :date on, unless you restore or keep the account before.',
+            'keepDeactivated' => [
+                'label' => 'Keep',
+                'heading' => 'Keep the account of :name',
+                'description' => 'The period to erase its data starts again: it will not be erased before :date. The account stays deactivated and the person cannot sign in.',
+                'confirm' => 'Keep',
+                'done' => 'Account kept',
+                'refused' => 'The account could not be kept',
+                'refusedBody' => 'Somebody may have restored it, or its data may already have been erased. Reload the page to see it.',
+            ],
             'restore' => 'Restore',
             'restoreConfirm' => 'Are you sure you want to restore this user?',
             'restoreConfirmLeaving' => 'This account is waiting to be erased. Restoring it cancels the deletion and the person can sign in again. Do you want to restore it?',
@@ -644,9 +654,14 @@ return [
             'self' => 'The person asked for their account to be deleted: their data will be erased on :date, unless they cancel it.',
             'inactive' => 'Deleted for lack of use: their data will be erased on :date, unless the person cancels it.',
         ],
+        'retention' => [
+            'until' => 'Data at least until :date',
+            'deactivated' => 'Deactivated account: its data is kept at least until :date. After that it will be erased, unless you restore or keep the account.',
+        ],
         'filters' => [
             'status' => 'Status',
             'withTrashed' => 'Include deactivated',
+            'aboutToBeAnonymized' => 'About to be anonymized',
             'inactiveRoles' => 'With inactive roles',
             'inactiveReasons' => [
                 'any' => 'For any reason',
@@ -1706,11 +1721,11 @@ return [
             ],
             'account_inactivity' => [
                 'label' => 'Account inactivity',
-                'description' => 'An account without activity for this long is warned and, without an answer, deleted. Never current members nor accounts with a role besides the basic one.',
+                'description' => 'An account without activity for this long is warned and, without an answer, deleted. Never current members nor accounts with a role besides the basic one. The accounts you deactivate in the panel are kept for this long too, and then anonymized.',
             ],
             'inactivity_notice' => [
                 'label' => 'Notice before deletion for inactivity',
-                'description' => 'How long before the deletion for inactivity the account is warned.',
+                'description' => 'How long before the deletion for inactivity the account is warned, and how long before anonymizing a deactivated account the administration is told.',
             ],
             'deletion_grace' => [
                 'label' => 'Grace period of a deletion',
@@ -1742,6 +1757,12 @@ return [
             'enabled_help' => 'If you switch it off, this data is kept without a limit.',
             'amount' => 'Period',
             'bounds' => 'By default, :default. Between :minimum and :maximum.',
+        ],
+        'deactivated_waiting' => [
+            'heading' => 'The administration has not received the notice about some deactivated accounts',
+            'accounts' => '{1} It is :count account. Its data is kept until the notice arrives and its whole term goes by.|[2,*] They are :count accounts. Their data is kept until the notice arrives and its whole term goes by.',
+            'paused' => 'It does not leave because the administration has its mails paused. For the period to go on, end the pause with "Resume now", among the notices in the settings of the account that has it. If you would rather keep it, turn off the "Accounts being deleted" mail there and leave the bell on. The notice will go out in the next daily run.',
+            'not_arriving' => 'The notice has not arrived, or the daily run has not come yet. If the mail does not leave, it is tried again the next day, and after :days days if it bounces. If this does not go away, check that the site sends mail, that the address of whoever runs it works and that somebody has the "Accounts being deleted" notices on.',
         ],
         'export_failures' => [
             'heading' => 'Some copies of "Download my data" could not be prepared',

@@ -12,6 +12,7 @@ use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceContractTests;
@@ -34,7 +35,7 @@ final class AccountPersonalDataSourceTest extends TestCase
 
     protected function personalDataTables(): array
     {
-        return ['users', 'password_reset_tokens', 'account_inactivity_notices'];
+        return ['users', 'password_reset_tokens', 'account_inactivity_notices', 'deactivated_accounts'];
     }
 
     protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
@@ -43,6 +44,27 @@ final class AccountPersonalDataSourceTest extends TestCase
         $this->assertTrue($subject->isAccount());
         $this->askForResetLink($person->email);
         $this->warnForLackOfUse((string) $subject->userId());
+        $this->keepDeactivated((string) $subject->userId());
+    }
+
+    public function test_until_when_a_deactivated_account_is_kept_is_in_the_copy_and_goes_with_it(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $kept = __('personal_data.sources.account.fields.deactivated_kept_at');
+        $this->assertArrayNotHasKey($kept, $this->personalDataSource()->exportFor($subject)->records[0]->fields);
+        $this->keepDeactivated((string) $subject->userId());
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertStringStartsWith('2028-02-20', (string) $export->data['deactivated_kept_at']);
+        $this->assertStringStartsWith('2030-01-21', (string) $export->data['anonymization_notice_sent_at']);
+        $this->assertStringStartsWith('2030-02-20', (string) $export->data['anonymized_from']);
+        $this->assertStringStartsWith('20/02/2028', $export->records[0]->fields[$kept]);
+        $this->assertStringStartsWith('20/02/2030', $export->records[0]->fields[__('personal_data.sources.account.fields.anonymized_from')]);
+
+        DB::transaction(fn (): mixed => $this->personalDataSource()->eraseFor($subject));
+
+        $this->assertDatabaseCount('deactivated_accounts', 0);
     }
 
     public function test_when_it_was_last_used_and_the_warning_are_in_the_copy_and_go_with_the_account(): void
@@ -156,6 +178,13 @@ final class AccountPersonalDataSourceTest extends TestCase
     private function warnForLackOfUse(string $userId): void
     {
         DB::table('account_inactivity_notices')->insert(['user_id' => $userId, 'sent_at' => '2027-12-16 10:00:00', 'leaves_at' => '2028-01-15 10:00:00']);
+    }
+
+    private function keepDeactivated(string $userId): void
+    {
+        $notice = (string) Str::uuid7();
+        DB::table('deactivated_account_notices')->insert(['id' => $notice, 'created_at' => '2030-01-21 10:00:00', 'sent_at' => '2030-01-21 10:00:00']);
+        DB::table('deactivated_accounts')->insert(['user_id' => $userId, 'kept_at' => '2028-02-20 10:00:00', 'notice_id' => $notice, 'erases_at' => '2030-02-20 10:00:00']);
     }
 
     private function askForResetLink(string $email): void
