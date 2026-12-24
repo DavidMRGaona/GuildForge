@@ -263,6 +263,22 @@ describe('Profiles/Show', () => {
         expect(wrapper.find('[data-region="empty"]').exists()).toBe(false);
     });
 
+    it('leaves no gap under «Sobre mí» however long the main column is', () => {
+        const wrapper = mountPage(
+            props(
+                {},
+                {
+                    main: [section('forum.latest-posts', 'main')],
+                    aside: [section('core.about', 'aside'), section('gt.campaigns', 'aside')],
+                }
+            )
+        );
+
+        // The first row is as tall as «Sobre mí»; the second takes the rest of the main column
+        const grid = wrapper.get('[data-region="main"]').element.parentElement;
+        expect(grid?.classList.contains('lg:grid-rows-[auto_1fr]')).toBe(true);
+    });
+
     it('starts the side column at the top when there is no «Sobre mí»', () => {
         const wrapper = mountPage(
             props(
