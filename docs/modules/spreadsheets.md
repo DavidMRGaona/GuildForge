@@ -163,6 +163,19 @@ return response()->streamDownload(fn () => print($bytes), 'plantilla-socios.xlsx
 
 Anything else throws `InvalidArgumentException` when the DTO is built. The header is bold and stays in view while scrolling, and each column is as wide as its longest text (10 to 60 characters). Texts are always written as text, never as formulas, so a value starting with `=` is safe. Write dates as `YYYY-MM-DD` texts: the reader gives them back unchanged. `SpreadsheetWriteException` means the temporary folder could not be created or written, or openspout failed.
 
+## Exporting texts people wrote
+
+A module that writes its own CSV or workbook passes every text through `App\Application\Spreadsheets\FormulaGuard` (core ≥ the release with core#1302), so no spreadsheet runs one as a formula. It puts a single quote before what would start one:
+
+- `FormulaGuard::neutralise($text)`: a text in a cell of its own, as in a workbook. Only its start matters.
+- `FormulaGuard::neutraliseInCsv($text)`: a text in a CSV. It also guards what follows a comma, a semicolon, a tab or a line break inside the text, because whoever opens the file may split it by another separator than yours. Double quotes around the text do not help there: split by another separator, they end up in the middle of a cell.
+
+```php
+fputcsv($output, array_map(FormulaGuard::neutraliseInCsv(...), $texts), separator: ';', escape: '');
+```
+
+Headers count too when people write them (the name of a category, the title of a question). Numbers and dates do not go through it: `-5` as a text gets the quote and stops being an amount. The files of `SpreadsheetWriterInterface` need no guard.
+
 ## Testing
 
 The core's tests use the fixtures in `src/tests/Fixtures/spreadsheets/` (CSV in UTF-8 with BOM and in Windows-1252 with `;`, a tab-separated file, an `.xlsx` with dates, numbers, a formula with its stored result and a second sheet, an `.xlsx` named `.csv`, repeated headers, a Word document, an old `.xls`, a broken `.xlsx`, blank and header-only files), kept byte for byte by their `.gitattributes`. A module test can build its own `.xlsx` with the writer, save it to a temporary file and read it back through the container, or write a CSV string with `file_put_contents()`. Use small limits (`new SpreadsheetLimitsDTO(maxRows: 2)`) to test the limits without large files.
