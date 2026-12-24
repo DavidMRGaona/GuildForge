@@ -15,8 +15,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Deletes the old entries of the role history (core#1266), and only this does. The entry that explains
- * a role somebody still holds stays, whatever its age.
+ * Deletes the old entries of the role history (core#1266), and only this does. The last entry about a role
+ * somebody still holds stays, whatever its age: it is what explains the role. When it says the role was
+ * taken, it was given again by hand, and without it the entry of the next time it is taken would pass for
+ * the end of a role held all along.
  *
  * That history also says who was a member of the association in the past (AssociationRoleHistory), so
  * each batch writes down, in its own transaction, since when it can still tell it of each role
@@ -40,19 +42,20 @@ final readonly class RoleHistoryPruner
         $deleted = 0;
 
         do {
-            $batch = DB::transaction(fn (): int => $this->pruneBatch($before));
-            $deleted += $batch;
-        } while ($batch === self::BATCH);
+            [$read, $gone] = DB::transaction(fn (): array => $this->pruneBatch($before));
+            $deleted += $gone;
+        } while ($read === self::BATCH);
 
         return $deleted;
     }
 
-    private function pruneBatch(DateTimeImmutable $before): int
+    /** @return array{int, int} how many entries it read, and how many of them it deleted: another run may get there first */
+    private function pruneBatch(DateTimeImmutable $before): array
     {
         /** @var Collection<int, object{id: string, user_id: string|null, role_id: string|null, event: string}> $entries */
         $entries = RoleAuditEntryModel::query()
             ->where('created_at', '<', $this->timezone->toStorage($before))
-            ->whereNot($this->explainsARoleStillHeld(...))
+            ->whereNot($this->isTheLastOfARoleStillHeld(...))
             ->orderBy('created_at')
             ->orderBy('id')
             ->limit(self::BATCH)
@@ -60,7 +63,7 @@ final readonly class RoleHistoryPruner
             ->get(['id', 'user_id', 'role_id', 'event']);
 
         if ($entries->isEmpty()) {
-            return 0;
+            return [0, 0];
         }
 
         // Where the history starts, for the roles that never lost an entry: about to be forgotten
@@ -85,20 +88,18 @@ final readonly class RoleHistoryPruner
             }
         }
 
-        RoleAuditEntryModel::query()->whereKey($entries->pluck('id')->all())->delete();
-
-        return $entries->count();
+        return [$entries->count(), RoleAuditEntryModel::query()->whereKey($entries->pluck('id')->all())->delete()];
     }
 
     /**
-     * The last entry of an account about a role it holds, when it says the role was given.
+     * The last entry of an account about a role it holds.
      *
      * @param  Builder<RoleAuditEntryModel>  $query
      */
-    private function explainsARoleStillHeld(Builder $query): void
+    private function isTheLastOfARoleStillHeld(Builder $query): void
     {
         $query
-            ->where('event', RoleAuditEvent::Assigned->value)
+            ->whereIn('event', self::HOLDING_EVENTS)
             ->whereExists(static fn (QueryBuilder $held): QueryBuilder => $held
                 ->from('user_role')
                 ->whereColumn('user_role.user_id', 'role_audit_log.user_id')

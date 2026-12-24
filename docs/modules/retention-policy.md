@@ -62,7 +62,7 @@ When somebody's data is erased while the period is off, their record is kept wit
 
 One period for every record of what the administration does (core#1266). A module that keeps one deletes its own entries, daily and in batches, by the date of each entry, and reads `period(RetentionPeriodKey::InternalLogs)` like any period that can be off: `null` keeps them. What the core does with its own:
 
-- **Role history** (`role_audit_log`): the last entry that explains a role an account still holds stays, whatever its age. It goes on the first run after the account loses the role, or gets it again.
+- **Role history** (`role_audit_log`): the last entry about a role an account still holds stays, whatever its age and whether it says the role was given or taken (then it was given again by hand). It goes on the first run after another entry follows it.
 - **What the role history tells about the past.** Without a members register it also says [who was a member on a day](./association-member-history.md#without-a-members-register-the-role). Each batch writes down in `roles.history_known_since`, in the transaction that deletes it, since when it still tells the same of everybody. Before that moment the answer is «unknown», never «not a member», and a longer period chosen later does not bring it back. Only `RoleHistoryPruner` deletes from that table: a row deleted any other way makes the figures of the past wrong.
 - **Impersonations** (`impersonation_log`): counted from when each one ended. One without an end counts from its start: it is a session that expired, since none lasts the year the shortest period does.
 

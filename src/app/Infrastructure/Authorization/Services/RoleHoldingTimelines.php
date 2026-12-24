@@ -47,7 +47,8 @@ final readonly class RoleHoldingTimelines
      * From when on the history would say the same of everybody without some of its entries, which are about
      * to be deleted (core#1266); null when it would say the same always. What is told is compared, not
      * the dates of the entries: a role taken by hand leaves the days after its last entry unknown, and
-     * without that entry they would pass for days without the role.
+     * without that entry they would pass for days without the role. A deactivated account is compared as if
+     * it were restored too, since then everything it held counts again.
      *
      * @param  list<string>  $entryIds
      * @param  list<string>  $accountIds  the accounts they are about
@@ -61,7 +62,10 @@ final readonly class RoleHoldingTimelines
         foreach ($this->accounts($roleId, $accountIds) as $id => $account) {
             $all = $entries[$id] ?? [];
             $left = array_values(array_filter($all, static fn (array $entry): bool => ! isset($gone[$entry['id']])));
-            $since = max($since, $this->timeline($account, $all, $now)->sameAsSince($this->timeline($account, $left, $now), $now->getTimestamp()));
+
+            foreach ($account->deleted_at === null ? [false] : [false, true] as $restored) {
+                $since = max($since, $this->timeline($account, $all, $now, $restored)->sameAsSince($this->timeline($account, $left, $now, $restored), $now->getTimestamp()));
+            }
         }
 
         return $since;
@@ -133,11 +137,12 @@ final readonly class RoleHoldingTimelines
     /**
      * @param  object{created_at: string|null, deleted_at: string|null, anonymized_at: string|null, held_role: string|null, held_since: string|null}  $account
      * @param  list<array{id: string, at: int, given: bool}>  $entries
+     * @param  bool  $restored  as if the account were not deactivated
      */
-    private function timeline(object $account, array $entries, DateTimeImmutable $now): RoleHoldingTimeline
+    private function timeline(object $account, array $entries, DateTimeImmutable $now, bool $restored = false): RoleHoldingTimeline
     {
         $ends = array_filter(
-            [$this->timestamp($account->deleted_at), $this->timestamp($account->anonymized_at)],
+            [$restored ? null : $this->timestamp($account->deleted_at), $this->timestamp($account->anonymized_at)],
             static fn (?int $end): bool => $end !== null,
         );
 

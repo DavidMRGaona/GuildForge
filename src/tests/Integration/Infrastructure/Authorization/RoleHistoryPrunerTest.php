@@ -146,6 +146,65 @@ final class RoleHistoryPrunerTest extends TestCase
         $this->assertStatus(AssociationMembershipStatus::NotMember, $user, '2027-02-28');
     }
 
+    /** What is said of the past may not turn on what happens after the cleaning */
+    public function test_a_role_given_by_hand_and_taken_after_the_cleaning_leaves_the_past_unknown(): void
+    {
+        $user = $this->account();
+        $this->give($user, '2022-02-01 10:00');
+        $this->take($user, '2022-06-01 10:00');
+        $this->hold($user, '2024-03-01 10:00');
+        $this->assertStatus(AssociationMembershipStatus::NotMember, $user, '2023-01-15');
+
+        $this->prune();
+        $this->at('2027-06-01 12:00');
+        $this->take($user, '2027-05-01 10:00');
+
+        $this->assertStatus(AssociationMembershipStatus::Unknown, $user, '2023-01-15');
+        $this->assertStatus(AssociationMembershipStatus::NotMember, $user, '2027-05-01');
+        $year = $this->history()->movement($this->period('2023-01-01', '2023-12-31'));
+        $this->assertSame([null, null, MemberHistoryGap::UntraceableAccounts], [$year->opening, $year->closing, $year->gap]);
+    }
+
+    /** While an account is deactivated nothing it held counts; restored, all of it does again */
+    public function test_an_account_restored_after_the_cleaning_is_not_told_apart_from_before(): void
+    {
+        $user = $this->account();
+        $user->forceFill(['deleted_at' => $this->instant('2022-03-01 10:00')])->saveQuietly();
+        $this->give($user, '2022-05-01 10:00');
+        $this->take($user, '2023-06-01 10:00');
+        $inside = $this->account();
+        $inside->forceFill(['deleted_at' => $this->instant('2022-03-01 10:00')])->saveQuietly();
+        $this->give($inside, '2022-05-01 10:00');
+        $this->take($inside, '2025-06-01 10:00');
+
+        $this->prune();
+        UserModel::query()->withTrashed()->whereKey([$user->id, $inside->id])->update(['deleted_at' => null]);
+
+        foreach ([$user, $inside] as $restored) {
+            $this->assertStatus(AssociationMembershipStatus::Unknown, $restored, '2022-04-15');
+            $this->assertStatus(AssociationMembershipStatus::Unknown, $restored, '2023-05-31');
+        }
+        $this->assertStatus(AssociationMembershipStatus::NotMember, $user, '2023-06-01');
+        $this->assertStatus(AssociationMembershipStatus::Member, $inside, '2023-06-01');
+    }
+
+    public function test_only_what_it_deleted_itself_is_counted(): void
+    {
+        $this->give($this->account(), '2024-02-01 10:00');
+        $cut = false;
+        DB::listen(function (object $query) use (&$cut): void {
+            // Another run gets there first, between reading the batch and deleting it
+            if (! $cut && str_starts_with((string) $query->sql, 'update "roles"')) {
+                $cut = true;
+                DB::table('role_audit_log')->where('created_at', '<', '2023-01-01')->delete();
+            }
+        });
+
+        $this->assertSame(0, $this->prune());
+        $this->assertTrue($cut);
+        $this->assertDatabaseCount('role_audit_log', 1);
+    }
+
     public function test_a_longer_period_afterwards_does_not_bring_back_what_was_deleted(): void
     {
         $left = $this->account();
@@ -270,6 +329,66 @@ final class RoleHistoryPrunerTest extends TestCase
     }
 
     /**
+     * The same histories, cleaned once and lived in for a year and a half: roles given and taken, with their
+     * entry or by hand, accounts deactivated and restored. Compared with the answers of a site that never
+     * deleted anything.
+     *
+     * Left out: a role given by hand to an account the cleaning left without entries, and taken with one. Of
+     * such an account there was never more to know (association-member-history.md).
+     */
+    #[DataProvider('histories')]
+    public function test_every_answer_stays_or_becomes_unknown_whatever_comes_later(int $seed, bool $byHand): void
+    {
+        $ids = $this->makeUpHistory($seed, $byHand);
+        $log = DB::table('role_audit_log')->get()->map(static fn (object $entry): array => (array) $entry)->all();
+        $this->assertGreaterThan(0, $this->prune());
+
+        $this->at('2028-06-30 12:00');
+        foreach (UserModel::query()->withTrashed()->whereKey($ids)->orderBy('id')->get() as $user) {
+            $day = CarbonImmutable::parse('2026-12-23')->addDays(mt_rand(1, 60));
+            $noEntries = $this->about($user) === 0;
+
+            while ($day->format('Y-m-d') < '2028-06-01') {
+                $at = $day->format('Y-m-d').' 10:00';
+                $hand = $byHand && mt_rand(1, 3) === 1;
+
+                match (true) {
+                    mt_rand(1, 4) === 1 => $user->forceFill(['deleted_at' => $user->deleted_at === null ? $this->instant($at) : null])->saveQuietly(),
+                    $this->holds($user) => $hand ? $this->release($user) : $this->take($user, $at),
+                    $hand && ! $noEntries => $this->hold($user, $at),
+                    default => $this->give($user, $at),
+                };
+                $day = $day->addDays(mt_rand(10, 200));
+            }
+        }
+
+        $cleaned = $this->everythingTold($ids);
+        $left = DB::table('role_audit_log')->pluck('id')->all();
+        DB::table('role_audit_log')->insert(array_values(array_filter($log, static fn (array $entry): bool => ! in_array($entry['id'], $left, true))));
+        DB::table('roles')->update(['history_known_since' => null]);
+        $whole = $this->everythingTold($ids);
+
+        foreach ($whole['days'] as $day => $statuses) {
+            foreach ($statuses as $id => $status) {
+                $now = $cleaned['days'][$day][$id];
+                // A role taken by hand before: that it was not held was seen the day of the cleaning
+                $seen = $status === AssociationMembershipStatus::Unknown && $day >= '2026-12-22' ? AssociationMembershipStatus::NotMember : $status;
+                $this->assertContains($now, [$status, $seen, AssociationMembershipStatus::Unknown], "{$day}: whole {$status->value}, cleaned {$now->value}.");
+            }
+        }
+
+        foreach ($whole['movements'] as $period => $movement) {
+            $now = $cleaned['movements'][$period];
+            foreach (['opening', 'joined', 'left', 'closing'] as $figure) {
+                if ($period >= '2026-07-01' && $movement->{$figure} === null) {
+                    continue;
+                }
+                $this->assertTrue($now->{$figure} === null || $now->{$figure} === $movement->{$figure}, "{$period}, {$figure}: whole {$this->shown($movement->{$figure})}, cleaned {$this->shown($now->{$figure})}.");
+            }
+        }
+    }
+
+    /**
      * @return list<string> the accounts
      */
     private function makeUpHistory(int $seed, bool $byHand): array
@@ -316,8 +435,9 @@ final class RoleHistoryPrunerTest extends TestCase
      */
     private function everythingTold(array $ids): array
     {
-        $days = ['2026-12-22' => []];
-        for ($day = CarbonImmutable::parse('2022-01-10'); $day->format('Y-m-d') < '2026-12-22'; $day = $day->addDays(21)) {
+        $today = now()->format('Y-m-d');
+        $days = ['2026-12-22' => [], $today => []];
+        for ($day = CarbonImmutable::parse('2022-01-10'); $day->format('Y-m-d') < $today; $day = $day->addDays(21)) {
             $days[$day->format('Y-m-d')] = [];
         }
         $days['2022-01-31'] = [];
@@ -330,7 +450,7 @@ final class RoleHistoryPrunerTest extends TestCase
         }
 
         $movements = [];
-        foreach (range(2022, 2026) as $year) {
+        foreach (range(2022, (int) now()->format('Y')) as $year) {
             foreach ([['01-01', '06-30'], ['07-01', '12-31']] as [$first, $last]) {
                 $movements["{$year}-{$first}"] = $this->history()->movement($this->period("{$year}-{$first}", "{$year}-{$last}"));
             }
@@ -352,6 +472,11 @@ final class RoleHistoryPrunerTest extends TestCase
     private function about(UserModel $user): int
     {
         return RoleAuditEntryModel::query()->where('user_id', $user->id)->count();
+    }
+
+    private function holds(UserModel $user): bool
+    {
+        return DB::table('user_role')->where('user_id', $user->id)->where('role_id', $this->role->id)->exists();
     }
 
     private function history(): AssociationMemberHistoryInterface
