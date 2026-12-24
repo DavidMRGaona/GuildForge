@@ -30,24 +30,24 @@ Everything the template says today for a module fits in these, and nothing else 
 
 `listItems()` slots (`PolicyListSlot`), each a gap in a sentence of the core. The phrase is plain text on one line, lower case, no full stop, in the form the slot asks for. Where a slot has a common phrase (`commonPhrase()`), modules that mean the same thing use exactly it, so it is said once.
 
-| Slot | Reads in (es) | Phrases | Common phrase (es / en) |
+| Slot | Reads in | Phrases | Common phrase |
 |---|---|---|---|
 | `Places` | registrations: «su plaza en …» and «se cancelan sus plazas en …» | `eventos`, `mesas`, `torneos` | |
-| `Bookings` | registrations: what can be booked | `sus reservas` | `sus reservas` / `their bookings` |
-| `Participation` | categories: «Datos de participación: …» | `inscripciones`, `mesas`, `reservas` | `inscripciones` / `registrations` |
-| `GuestOrigins` | retention: guests, «quienes … sin tener cuenta» | `se inscriben en una actividad`, `responden a una encuesta` | `se inscriben en una actividad` / `sign up for an activity` |
+| `Bookings` | registrations: what can be booked | `sus reservas` | `sus reservas` |
+| `Participation` | categories: «Datos de participación: …» | `inscripciones`, `mesas`, `reservas` | `inscripciones` |
+| `GuestOrigins` | retention: guests, «quienes … sin tener cuenta» | `se inscriben en una actividad`, `responden a una encuesta` | `se inscriben en una actividad` |
 | `ManagedThings` | who manages what: «quién creó o cambió …» | `los contactos`, `las encuestas` | |
 | `Written` | categories: «Lo que usted escribe: …» | `publicaciones`, `respuestas a encuestas` | |
-| `OwnRecords` | retention: «Datos de … de quien tiene cuenta» | `inscripciones`, `respuestas a encuestas` | `inscripciones` / `registrations` |
-| `Notes` | the category «Anotaciones de la asociación: notas internas sobre …», always in the plural | `sus inscripciones`, `sus reservas`, `su ficha de socio` | `sus inscripciones` / `their registrations` |
-| `MandatoryNotices` | what is obligatory: the notices that cannot be turned off | `inscripciones`, `cuotas`, `suspensiones del foro` | `inscripciones` / `registrations` |
+| `OwnRecords` | retention: «Datos de … de quien tiene cuenta» | `inscripciones`, `respuestas a encuestas` | `inscripciones` |
+| `Notes` | the category «Anotaciones de la asociación: notas internas sobre …», always in the plural | `sus inscripciones`, `sus reservas`, `su ficha de socio` | `sus inscripciones` |
+| `MandatoryNotices` | what is obligatory: the notices that cannot be turned off | `inscripciones`, `cuotas`, `suspensiones del foro` | `inscripciones` |
 | `Processors` | recipients: providers that work for the site | `envío del boletín` | |
 | `OutsideEeaProviders` | transfers: providers on the association's contract that may treat data outside the EEA | `envío del boletín` | |
 | `DuplicateGuardEnds` | repeated registrations: when the fingerprint is deleted | `empieza el torneo`, `termina la mesa` | |
 | `NavigationData` | categories: browsing | `su elección sobre las cookies` | |
 | `Announced` | the gap `{{anunciado}}` in the data of a use | `abre una encuesta general`, `se crea un tema del foro en una categoría que ella elija` | |
 
-In English the core reads the same slots in its English sentences, and the phrases are the ones the module writes in English (`tables`, `tournaments`, `their registrations`): a site in English never joins «registrations» with «sign-ups», because modules use the common phrase of the slot in the language of the site (`commonPhrase($locale)`, any variant of English). The language is the one of the application: every module writes its phrases with `__()`.
+The policy is written in Spanish only, so every module writes its phrases in Spanish and uses the common phrase of the slot when it has one, so a phrase said by several modules is said once.
 
 The core joins the phrases of a slot (`PolicyEnumeration::join()`): «a», «a y b», «a, b y c», a phrase said twice once, and in Spanish «e» / «u» before an «i» or «o» sound («encuestas e inscripciones», «mesas u hogares»). Alternatives join with «o». A sentence with no phrase left is left out whole, and a shared block appears when one of its slots has a phrase.
 
@@ -64,11 +64,11 @@ The core joins the phrases of a slot (`PolicyEnumeration::join()`): «a», «a y
 - Lines of section 8 start with who receives the data. Lines of section 10 are understood alone, because the core puts them among others.
 - A fixed period of the module (90 days, 12 months) is written in the text and the test checks the figure against the module's own constant.
 - Texts are stored with the retention labels unresolved (`{{plazo_socios}}`, see [retention periods](./retention-policy.md)). They are filled in when the page is shown.
-- Texts are in the language of the application, from the module's own `lang/` (`es` and `en`), with `__()`. A piece never depends on settings, the database, the user or the request.
+- Texts are written in Spanish, in the module's own class: not in its `lang/` files, not with `__()`. The policy is assembled in Spanish only, whatever the language of the request or of the job that reads it (the reader reads in Spanish), and who needs another language writes their own text (core#1286). A piece never depends on settings, the database, the user or the request.
 
 ## What is checked
 
-`PrivacyPolicyPiecesReaderInterface::read()` (scoped, remembered per language, never throws) builds each class, checks it and returns what is read plus what cannot be trusted. **A single invalid part makes the whole module unreadable**: a module with a part missing would keep a treatment quiet. It contributes nothing and the set is not complete (`PolicyPiecesSetDTO::isComplete()`), so nobody composes it as if it were. `problems` says by module which class failed and why, and each one is warned once a day (`privacy_pieces:warned:`) with module, class and reason, an exception only by its class. Enabled modules that did not load (`broken`), modules that are not running (`inactive`) and failing to read the installed modules also leave the set incomplete or named, as in the personal data reader.
+`PrivacyPolicyPiecesReaderInterface::read()` (scoped, always reads in Spanish, never throws) builds each class, checks it and returns what is read plus what cannot be trusted. **A single invalid part makes the whole module unreadable**: a module with a part missing would keep a treatment quiet. It contributes nothing and the set is not complete (`PolicyPiecesSetDTO::isComplete()`), so nobody composes it as if it were. `problems` says by module which class failed and why, and each one is warned once a day (`privacy_pieces:warned:`) with module, class and reason, an exception only by its class. Enabled modules that did not load (`broken`), modules that are not running (`inactive`) and failing to read the installed modules also leave the set incomplete or named, as in the personal data reader.
 
 Reasons: `contract` (not a `PrivacyPolicyPiecesInterface`), `build` (cannot be built or throws), `invalid` (a DTO refused a text), `shape` (a list holds something else), `owner` (a use key that is not `<module>.<thing>` of this module), `duplicate` (a repeated use key), `too_many`, `retention_label`, `contradiction`, `owner_conflict`, `hook`.
 
@@ -90,7 +90,7 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
 }
 ```
 
-`PrivacyPolicyPiecesContractTests` (used by the test case) checks that the module's pieces are read (and, if not, says which class failed and why), that every text is there in `es` and `en` with the language under test as the only fallback, that every slot joins well with one, two and three phrases, and that the legal bases of the module's personal data sources and of its uses (plus those the slots cover) agree both ways: a message says which source or use is missing a basis and where. A test with another base class uses the trait directly and implements `privacyPolicyPiecesOwner()`.
+`PrivacyPolicyPiecesContractTests` (used by the test case) checks that the module's pieces are read (and, if not, says which class failed and why), that the texts do not follow the language of the request (they are read in Spanish), that every slot joins well with one, two and three phrases, and that the legal bases of the module's personal data sources and of its uses (plus those the slots cover) agree both ways: a message says which source or use is missing a basis and where. A test with another base class uses the trait directly and implements `privacyPolicyPiecesOwner()`.
 
 The core's reserves (see below) are modules written against the contract with what the policy said before the modules had a say (game-tables, forum, contacts, memberships, cookie-consent, channel-notifications, tournaments, event-registrations, venue-bookings, surveys, newsletter, inventory, achievements, transparency, announcements, treasury): copy the nearest one.
 
@@ -102,7 +102,7 @@ The core's reserves (see below) are modules written against the contract with wh
 - **Gaps of the core** (`{{apartado_plazos}}` and `{{anunciado}}`) are filled by the assembly. The retention labels (`{{plazo_*}}`) and the data of the association (`{{nombre}}`…) stay as they are for when the page is shown.
 - **Shared blocks** appear when a module has something to put in them, so no title names what the site lacks: «Inscripciones y reservas» becomes «Inscripciones» or «Reservas», «Prevención de inscripciones repetidas» needs a phrase in `DuplicateGuardEnds`. What the core keeps about private messages is the block «Mensajes privados» and, for reports and withdrawals, «Convivencia y moderación»: neither names the forum. A module that moderates something of its own (the forum) says it in a use of its own.
 - **Whose text it is**, per module that may keep data about people: its own pieces when it declares them and they can be read, else the core's reserve (`PolicyReserves`), else nobody's, and then the module is named in `gaps` with the reason `no_text`. A module that is unreadable (`unreadable`) or did not load (`not_loaded`) is listed too, with its reserve standing in when there is one (`reserveUsed`). Modules installed but off, and uninstalled ones that left data, use their reserve while it exists. `isComplete()` is false while there is any gap, and when the installed modules could not be read.
-- **Language**: the policy is assembled in Spanish whatever the language of the site, and it says so (`PolicyAssemblyDTO::LANGUAGE`). It rests on Spanish law and no other version was reviewed.
+- **Language**: the policy is assembled in Spanish only, whatever the language of the site or of the job, and the answer says so (`PolicyAssemblyDTO::$language`, `es`), so the page that shows it can say `lang="es"`. Who needs another language writes their own text (core#1286).
 - A module that keeps nothing about people (`keepsNoPersonalData()`) is not in the text and needs no reserve.
 
 ### Reserves

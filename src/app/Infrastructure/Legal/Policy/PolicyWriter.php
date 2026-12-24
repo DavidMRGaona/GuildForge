@@ -155,7 +155,7 @@ final readonly class PolicyWriter
         $notes = PolicyEnumeration::join(array_values(array_filter([
             $places === [] ? null : 'sus inscripciones',
             $bookings === [] ? null : $this->slots->join(PolicyListSlot::Bookings, true),
-        ])), 'es', true);
+        ])), true);
 
         $data = 'Los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar '.PolicyEnumeration::join($managed).', y comunicarnos con usted sobre ello, además de las anotaciones internas que la asociación pueda hacer sobre '.$notes.'.';
 

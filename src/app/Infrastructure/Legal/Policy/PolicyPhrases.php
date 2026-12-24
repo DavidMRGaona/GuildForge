@@ -63,6 +63,6 @@ final readonly class PolicyPhrases
      */
     public function join(PolicyListSlot $slot, bool $alternatives = false, array $before = [], array $after = []): string
     {
-        return PolicyEnumeration::join([...$before, ...$this->of($slot), ...$after], 'es', $alternatives);
+        return PolicyEnumeration::join([...$before, ...$this->of($slot), ...$after], $alternatives);
     }
 }

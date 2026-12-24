@@ -362,6 +362,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $english = $this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble();
 
         $this->assertSame($spanish, $english->html);
+        $this->assertSame('es', $english->language);
         $this->assertSame('en', $this->app->getLocale());
     }
 

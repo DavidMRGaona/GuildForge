@@ -55,7 +55,7 @@ trait PrivacyPolicyPiecesContractTests
 
         if (in_array($owner, $set->unreadable, true)) {
             $problem = $set->problems[$owner] ?? ['class' => '-', 'reason' => 'unknown'];
-            $this->fail('The pieces of '.$owner.' cannot be used in the language "'.$this->app->getLocale().'": '.(isset($problem['detail']) ? $problem['detail'].'. ' : (self::POLICY_PIECES_REASONS[$problem['reason']] ?? $problem['reason']).'.').($problem['class'] === '-' ? '' : ' Class '.$problem['class'].'.'));
+            $this->fail('The pieces of '.$owner.' cannot be used: '.(isset($problem['detail']) ? $problem['detail'].'. ' : (self::POLICY_PIECES_REASONS[$problem['reason']] ?? $problem['reason']).'.').($problem['class'] === '-' ? '' : ' Class '.$problem['class'].'.'));
         }
 
         $pieces = $set->forModule($owner);
@@ -107,19 +107,21 @@ trait PrivacyPolicyPiecesContractTests
         $this->assertNotSame([], [...$pieces->uses, ...$pieces->categories, ...$pieces->retention, ...$pieces->recipients, ...$pieces->transfers, ...$pieces->leaving, ...$pieces->listItems], 'The pieces say nothing.');
     }
 
-    public function test_policy_pieces_are_written_in_every_language_of_the_site(): void
+    public function test_policy_pieces_are_read_in_spanish_whatever_the_language_of_the_request(): void
     {
         $original = $this->app->getLocale();
         $fallback = $this->app->getFallbackLocale();
 
         try {
-            foreach (['es', 'en'] as $locale) {
-                // The fallback is the language under test: otherwise a missing translation reads in Spanish and passes
-                $this->app->setLocale($locale);
-                $this->app->setFallbackLocale($locale);
+            $this->app->setLocale('es');
+            $this->app->setFallbackLocale('es');
+            $spanish = $this->policyPiecesTexts();
 
-                $this->assertNotSame([], $this->policyPiecesTexts(), 'The module says nothing in "'.$locale.'".');
-            }
+            $this->app->setLocale('en');
+            $this->app->setFallbackLocale('en');
+
+            $this->assertNotSame([], $spanish, 'The module says nothing.');
+            $this->assertSame($spanish, $this->policyPiecesTexts(), 'The texts follow the language of the request: the pieces are written in Spanish, in their own class.');
         } finally {
             $this->app->setLocale($original);
             $this->app->setFallbackLocale($fallback);

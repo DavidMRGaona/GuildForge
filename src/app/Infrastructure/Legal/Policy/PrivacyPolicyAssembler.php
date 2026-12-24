@@ -59,17 +59,8 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
             return $this->assembled;
         }
 
-        // The pieces are translated when they are built: the policy is always written in the same language
-        $translator = $this->container->make('translator');
-        $previous = (string) $translator->getLocale();
-
-        try {
-            $translator->setLocale(PolicyAssemblyDTO::LANGUAGE);
-
-            return $this->assembled = $this->build();
-        } finally {
-            $translator->setLocale($previous);
-        }
+        // The pieces are read in Spanish by the reader, whatever the language of the request
+        return $this->assembled = $this->build();
     }
 
     private function build(): PolicyAssemblyDTO

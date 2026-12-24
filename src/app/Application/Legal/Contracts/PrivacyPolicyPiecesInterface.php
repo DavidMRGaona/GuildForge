@@ -18,7 +18,9 @@ use App\Application\Legal\DTOs\PolicyUseDTO;
  * Modules return their classes from ModuleServiceProvider::registerPrivacyPolicyPieces(). A class is
  * built in each request or job that reads it, so it holds no state, and its answers are the same for
  * everybody: they never read the signed-in user, the session or the request. Texts are written in the
- * language of the application with `__()` from the module's own `lang/`: es and en are expected. A module
+ * Spanish, in the module's own class and not in its `lang/` files: the policy is assembled in Spanish only,
+ * whatever the language of the request or the job that reads it (who needs another language writes their own
+ * text). A module
  * that keeps nothing about people says so with keepsNoPersonalData() and offers no piece.
  *
  * Anything a method returns that is not valid (a text too long, markup, a key that is not the module's,

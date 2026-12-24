@@ -13,7 +13,7 @@ use App\Domain\Legal\Enums\PolicyGapReason;
  */
 final readonly class PolicyAssemblyDTO
 {
-    /** The only language the policy is assembled in: the law it rests on is Spanish and no other version was reviewed */
+    /** The only language the policy is assembled in: it rests on Spanish law, and who needs another language writes their own text */
     public const string LANGUAGE = 'es';
 
     /**
@@ -21,6 +21,7 @@ final readonly class PolicyAssemblyDTO
      * @param  list<string>  $reserveModules  modules whose text is the core's reserve, sorted
      * @param  list<string>  $ownTextModules  modules whose text is their own, sorted
      * @param  bool  $modulesRead  false when the installed modules could not be read: nothing can be said to be complete
+     * @param  string  $language  the language of the text (`es`), for the page that shows it to say so (`lang="es"`)
      */
     public function __construct(
         public string $html,
@@ -28,6 +29,7 @@ final readonly class PolicyAssemblyDTO
         public array $reserveModules,
         public array $ownTextModules,
         public bool $modulesRead = true,
+        public string $language = self::LANGUAGE,
     ) {}
 
     /**

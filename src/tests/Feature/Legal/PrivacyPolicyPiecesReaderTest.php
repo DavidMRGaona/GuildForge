@@ -34,6 +34,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use stdClass;
+use Tests\Support\Legal\LocaleAwarePieces;
 use Tests\TestCase;
 
 /**
@@ -310,7 +311,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
     }
 
     #[Test]
-    public function it_reads_once_per_scope_and_language_and_never_throws(): void
+    public function it_reads_once_per_scope_whatever_the_language(): void
     {
         $this->registry->register(ContactsReserve::class, 'contacts');
         $reader = $this->app->make(PrivacyPolicyPiecesReaderInterface::class);
@@ -319,12 +320,22 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
         $spanish = $reader->read();
         $this->assertSame($spanish, $reader->read());
 
-        // The texts are translated when they are built: another language is another reading
         $this->app->setLocale('en');
-        $english = $reader->read();
-        $this->assertNotSame($spanish, $english);
-        $this->assertSame($english, $reader->read());
+        $this->assertSame($spanish, $reader->read());
         $this->app->setLocale($original);
+    }
+
+    #[Test]
+    public function it_reads_in_spanish_whatever_the_language_of_the_request(): void
+    {
+        $this->registry->register(LocaleAwarePieces::class, 'contacts');
+        $this->app->setLocale('en');
+
+        $pieces = $this->app->make(PrivacyPolicyPiecesReaderInterface::class)->read()->forModule('contacts');
+
+        $this->assertNotNull($pieces);
+        $this->assertSame('Lo que se lee en es.', $pieces->recipients[0]->text);
+        $this->assertSame('en', $this->app->getLocale(), 'The language of the request is left as it was');
     }
 
     private function useModules(ModulesNotRunningDTO $modules): void

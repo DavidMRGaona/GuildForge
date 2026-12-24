@@ -12,15 +12,19 @@ use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Foundation\Application;
 use Throwable;
 
 /**
  * Scoped. See PrivacyPolicyPiecesReaderInterface: a module with anything wrong says nothing and is listed
- * as unreadable. What is read is remembered per language, since the texts are translated when built.
+ * as unreadable. It always reads in Spanish, whatever the language of the request or the job: the policy is written in Spanish only.
  */
 final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterface
 {
     public const string WARNING_PREFIX = 'privacy_pieces:warned:';
+
+    /** The only language the policy is read and written in */
+    public const string LANGUAGE = 'es';
 
     public const int MAX_ITEMS_PER_SLOT = PiecesBuilder::MAX_ITEMS_PER_SLOT;
 
@@ -28,8 +32,7 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
 
     private readonly PiecesBuilder $builder;
 
-    /** @var array<string, PolicyPiecesSetDTO> */
-    private array $read = [];
+    private ?PolicyPiecesSetDTO $read = null;
 
     public function __construct(
         private readonly PrivacyPolicyPiecesRegistryInterface $registry,
@@ -47,9 +50,21 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
 
     public function read(): PolicyPiecesSetDTO
     {
-        $locale = (string) $this->container->make('translator')->getLocale();
+        if ($this->read instanceof PolicyPiecesSetDTO) {
+            return $this->read;
+        }
 
-        return $this->read[$locale] ??= $this->build();
+        // Whatever the language of the request or of the queued job: the policy is in Spanish (core#1285)
+        $app = $this->container->make(Application::class);
+        $previous = $app->getLocale();
+
+        try {
+            $app->setLocale(self::LANGUAGE);
+
+            return $this->read = $this->build();
+        } finally {
+            $app->setLocale($previous);
+        }
     }
 
     private function build(): PolicyPiecesSetDTO

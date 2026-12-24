@@ -60,19 +60,16 @@ enum PolicyListSlot: string
     case Announced = 'announced';
 
     /**
-     * The phrase every module that means it uses, so a phrase said by several modules is said once, in the
-     * language of the site (Spanish unless it is English: `en`, `en_GB`…). Null when each module names its
-     * own thing.
+     * The phrase every module that means it uses, so a phrase said by several modules is said once. Null when
+     * each module names its own thing.
      */
-    public function commonPhrase(string $locale = 'es'): ?string
+    public function commonPhrase(): ?string
     {
-        $english = str_starts_with(strtolower($locale), 'en');
-
         return match ($this) {
-            self::Participation, self::OwnRecords, self::MandatoryNotices => $english ? 'registrations' : 'inscripciones',
-            self::Notes => $english ? 'their registrations' : 'sus inscripciones',
-            self::GuestOrigins => $english ? 'sign up for an activity' : 'se inscriben en una actividad',
-            self::Bookings => $english ? 'their bookings' : 'sus reservas',
+            self::Participation, self::OwnRecords, self::MandatoryNotices => 'inscripciones',
+            self::Notes => 'sus inscripciones',
+            self::GuestOrigins => 'se inscriben en una actividad',
+            self::Bookings => 'sus reservas',
             default => null,
         };
     }
