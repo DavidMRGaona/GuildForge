@@ -6,6 +6,7 @@ namespace Tests\Feature\PersonalData\Sources;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,13 +34,46 @@ final class AccountPersonalDataSourceTest extends TestCase
 
     protected function personalDataTables(): array
     {
-        return ['users'];
+        return ['users', 'password_reset_tokens', 'account_inactivity_notices'];
     }
 
     protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
     {
-        // The account the subject comes with is all this source keeps
+        // The account comes with the subject. A link to reset the password names it by its address
         $this->assertTrue($subject->isAccount());
+        $this->askForResetLink($person->email);
+        $this->warnForLackOfUse((string) $subject->userId());
+    }
+
+    public function test_when_it_was_last_used_and_the_warning_are_in_the_copy_and_go_with_the_account(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $never = $this->personalDataSource()->exportFor($subject);
+        $this->assertNull($never->data['last_active_at']);
+        $this->assertNull($never->data['inactivity_notice_sent_at']);
+        $this->assertArrayNotHasKey(__('personal_data.sources.account.fields.inactivity_notice_sent_at'), $never->records[0]->fields);
+        DB::table('users')->where('id', $subject->userId())->update(['last_active_at' => '2026-01-15 10:00:00']);
+        $this->warnForLackOfUse((string) $subject->userId());
+
+        $arrived = $this->personalDataSource()->exportFor($subject);
+        $this->assertNull($arrived->data['inactivity_notice_undelivered_at']);
+        $this->assertArrayNotHasKey(__('personal_data.sources.account.fields.inactivity_notice_undelivered_at'), $arrived->records[0]->fields);
+        DB::table('account_inactivity_notices')->update(['undelivered_at' => '2027-12-17 10:00:00']);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertStringStartsWith('2027-12-17', (string) $export->data['inactivity_notice_undelivered_at']);
+        $this->assertStringStartsWith('17/12/2027', $export->records[0]->fields[__('personal_data.sources.account.fields.inactivity_notice_undelivered_at')]);
+        $this->assertStringStartsWith('2026-01-15', (string) $export->data['last_active_at']);
+        $this->assertStringStartsWith('2027-12-16', (string) $export->data['inactivity_notice_sent_at']);
+        $this->assertStringStartsWith('2028-01-15', (string) $export->data['inactivity_leaves_at']);
+        $this->assertStringStartsWith('15/01/2026', $export->records[0]->fields[__('personal_data.sources.account.fields.last_active_at')]);
+        $this->assertArrayHasKey(__('personal_data.sources.account.fields.inactivity_notice_sent_at'), $export->records[0]->fields);
+
+        DB::transaction(fn (): mixed => $this->personalDataSource()->eraseFor($subject));
+
+        $this->assertNull(DB::table('users')->where('id', $subject->userId())->value('last_active_at'));
+        $this->assertDatabaseCount('account_inactivity_notices', 0);
     }
 
     public function test_the_picture_is_deleted_only_once_the_erasure_commits(): void
@@ -67,5 +101,65 @@ final class AccountPersonalDataSourceTest extends TestCase
 
         Storage::disk('images')->assertMissing('avatars/ana.jpg');
         $this->assertNull(UserModel::query()->whereKey($subject->userId())->value('avatar_public_id'));
+    }
+
+    public function test_roles_show_the_name_the_site_gives_them(): void
+    {
+        $user = UserModel::factory()->create();
+        $role = RoleModel::query()->firstOrCreate(['name' => 'board-member'], ['display_name' => 'Junta directiva']);
+        $user->roles()->syncWithoutDetaching([$role->id]);
+
+        $export = $this->personalDataSource()->exportFor(PersonalDataSubject::forAccount((string) $user->id));
+
+        $this->assertStringContainsString('Junta directiva', implode(' ', $export->records[0]->fields));
+        $this->assertStringNotContainsString('board-member', implode(' ', $export->records[0]->fields));
+        $this->assertContains('board-member', $export->data['roles']);
+    }
+
+    public function test_the_copy_says_when_the_reset_link_was_asked_for_and_never_holds_it(): void
+    {
+        $this->freezeSecond();
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $before = $this->personalDataSource()->exportFor($subject);
+        $this->askForResetLink($person->email);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $label = __('personal_data.sources.account.fields.password_reset_requested_at');
+        $this->assertNull($before->data['password_reset_requested_at']);
+        $this->assertArrayNotHasKey($label, $before->records[0]->fields);
+        $this->assertSame($export->data['created_at'], $export->data['password_reset_requested_at']);
+        $this->assertArrayHasKey($label, $export->records[0]->fields);
+        $this->assertStringNotContainsString('the-hash', json_encode($export->data).json_encode($export->records));
+    }
+
+    public function test_a_failed_erasure_keeps_the_reset_link(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->askForResetLink($person->email);
+
+        try {
+            DB::transaction(function () use ($subject): void {
+                $this->personalDataSource()->eraseFor($subject);
+
+                throw new RuntimeException('a later source failed');
+            });
+        } catch (RuntimeException) {
+            // Rolled back
+        }
+
+        $this->assertDatabaseCount('password_reset_tokens', 1);
+    }
+
+    private function warnForLackOfUse(string $userId): void
+    {
+        DB::table('account_inactivity_notices')->insert(['user_id' => $userId, 'sent_at' => '2027-12-16 10:00:00', 'leaves_at' => '2028-01-15 10:00:00']);
+    }
+
+    private function askForResetLink(string $email): void
+    {
+        DB::table('password_reset_tokens')->insert(['email' => $email, 'token' => 'the-hash', 'created_at' => now()]);
     }
 }

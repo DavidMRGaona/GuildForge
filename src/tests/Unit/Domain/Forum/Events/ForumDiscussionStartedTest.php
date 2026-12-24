@@ -49,4 +49,20 @@ final class ForumDiscussionStartedTest extends TestCase
 
         new ForumDiscussionStarted('1', 'Título', 'javascript:alert(1)');
     }
+
+    public function test_it_may_say_who_tells_whether_it_can_still_be_announced(): void
+    {
+        $this->assertNull(new ForumDiscussionStarted('31', 'Título', 'https://forum.example.test/d/31')->sourceType);
+        $this->assertSame(
+            'forum.discussion',
+            new ForumDiscussionStarted('31', 'Título', 'https://forum.example.test/d/31', sourceType: 'forum.discussion')->sourceType,
+        );
+    }
+
+    public function test_an_invalid_announced_content_type_is_refused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new ForumDiscussionStarted('31', 'Título', 'https://forum.example.test/d/31', sourceType: 'discussion');
+    }
 }

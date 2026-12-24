@@ -3,6 +3,16 @@
 declare(strict_types=1);
 
 return [
+    'inactive_roles' => [
+        'person_subject' => 'Your roles on :site are paused',
+        'person_body' => 'You are no longer a member of the association, so these roles do not work for now: :roles. They will work again as soon as you renew.',
+        'manager_subject' => ':name has paused roles',
+        'manager_body' => ':name is no longer a member of the association and these roles do not work for now: :roles. If somebody else has to be appointed, take the roles from them first on their user page.',
+        'person_site_title' => 'Your roles are paused',
+        'manager_site_title' => ':name has paused roles',
+        'site_roles' => 'Roles: :roles',
+        'manager_digest_line' => ':name has paused roles: :roles',
+    ],
     'two_factor_roles' => [
         'subject' => 'Your roles on :site are waiting for two-factor authentication',
         'body' => 'These roles require two-factor authentication and do not work while it is off: :roles. Turn it on in your account settings, "Security" tab, and they will work again at once.',
@@ -184,10 +194,10 @@ return [
             'manage_content' => 'Change the subject, text, sign-off and buttons of the mails that can be customized, and send oneself tests.',
         ],
         'privacy' => [
-            'manage' => 'Change the retention periods of the privacy policy and switch off those of guests and inactivity. Administration only.',
+            'manage' => 'Change the retention periods of the privacy policy and switch off those of guests and inactivity. Administrators only.',
         ],
         'system_errors' => [
-            'view' => 'See the panel\'s "Errores" page (what fails, how often and in which module, never the error\'s text), mark errors as resolved or ignore them, and get the notice of each new error.',
+            'view' => 'See the panel\'s "Errors" page (what fails, how often and in which module, never the error\'s text), mark errors as resolved or ignore them, and get the notice of each new error.',
         ],
         'messages' => [
             'moderate' => 'See the copy of reported private messages, hide them and withdraw private messages from an account. It never gives access to the conversations.',

@@ -12,7 +12,6 @@ use App\Filament\Resources\ArticleResource;
 use App\Filament\Resources\EventResource;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
-use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeInterface;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -95,7 +94,7 @@ class PendingProposalsWidget extends TableWidget
                     'title' => (string) $proposal->getAttribute('title'),
                     'by' => __('filament.proposals.widget.by', [
                         'type' => __('filament.proposals.widget.types.'.$type->value),
-                        'name' => $this->proposerName($proposal),
+                        'name' => ProposalReviewPanel::proposerName($proposal) ?? __('filament.proposals.section.no_account'),
                     ]),
                     'submitted_at' => $proposal->getAttribute('submitted_at'),
                     'url' => $this->editUrl($proposal),
@@ -106,18 +105,6 @@ class PendingProposalsWidget extends TableWidget
         uasort($rows, static fn (array $a, array $b): int => ($a['submitted_at']?->getTimestamp() ?? 0) <=> ($b['submitted_at']?->getTimestamp() ?? 0));
 
         return array_slice($rows, 0, $limit, true);
-    }
-
-    /**
-     * The proposer's account may be gone (proposed_by is set to null on delete).
-     */
-    private function proposerName(EventModel|ArticleModel $proposal): string
-    {
-        $proposer = $proposal->getRelationValue('proposer');
-
-        return $proposer instanceof UserModel && is_string($proposer->display_name)
-            ? $proposer->display_name
-            : (string) __('filament.proposals.section.no_account');
     }
 
     private function editUrl(EventModel|ArticleModel $proposal): ?string

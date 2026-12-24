@@ -6,8 +6,10 @@ namespace App\Filament\Resources\UserResource\Pages;
 
 use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\Services\UserServiceInterface;
+use App\Domain\Events\UserPasswordChanged;
 use App\Domain\Events\UserProfileUpdated;
 use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
+use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\ResetPublicProfileAction;
 use App\Filament\Actions\ResetTwoFactorAction;
@@ -19,6 +21,7 @@ use App\Filament\Support\AnonymizationNotices;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
+use App\Infrastructure\Support\Announcement;
 use App\Notifications\VerifyPendingEmailNotification;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -34,7 +37,6 @@ use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Locked;
 
@@ -167,7 +169,14 @@ class EditUser extends EditRecord
             if ($record->wasChanged(self::PROFILE_FIELDS)) {
                 $userId = (string) $record->getKey();
                 DB::afterCommit(static function () use ($userId): void {
-                    Event::dispatch(new UserProfileUpdated($userId));
+                    Announcement::aboutUser(new UserProfileUpdated($userId), $userId);
+                });
+            }
+
+            if ($record->wasChanged('password')) {
+                $userId = (string) $record->getKey();
+                DB::afterCommit(static function () use ($userId): void {
+                    Announcement::aboutUser(new UserPasswordChanged($userId), $userId);
                 });
             }
 
@@ -223,6 +232,15 @@ class EditUser extends EditRecord
         $this->fillForm();
 
         throw (new Halt)->rollBackDatabaseTransaction();
+    }
+
+    /** Why a deactivated account is waiting and until when, if it is on its way out (core#1057) */
+    public function getSubheading(): ?string
+    {
+        /** @var UserModel $user */
+        $user = $this->record;
+
+        return UserResource::pendingDeletionText(UserResource::pendingDeletionOf($user));
     }
 
     protected function afterSave(): void
@@ -321,7 +339,7 @@ class EditUser extends EditRecord
                 ->label(__('filament.users.actions.restore'))
                 ->visible(fn (): bool => $record->trashed() && $record->anonymized_at === null)
                 ->modalHeading(__('filament.users.actions.restore'))
-                ->modalDescription(__('filament.users.actions.restoreConfirm'))
+                ->modalDescription(static fn (UserModel $record): string => UserResource::restoreConfirmation($record))
                 ->successNotificationTitle(__('filament.users.actions.restored'))
                 ->after(fn (UserModel $record) => UserResource::dropRolesOverLimitAfterRestore($record)),
             Action::make('anonymize')
@@ -330,7 +348,7 @@ class EditUser extends EditRecord
                 ->icon('heroicon-o-eye-slash')
                 ->color('danger')
                 ->visible(fn (): bool => $record->trashed() && $record->anonymized_at === null && $record->id !== Auth::id())
-                ->modalHeading(__('filament.users.actions.anonymizeModal.heading', ['name' => $record->display_name ?? $record->name]))
+                ->modalHeading(__('filament.users.actions.anonymizeModal.heading', ['name' => PublicName::orAccountName($record->display_name, $record->name)]))
                 ->modalDescription(function () use ($record): string {
                     $userService = app(UserServiceInterface::class);
                     $contentCounts = $userService->countUserContent($record->id);

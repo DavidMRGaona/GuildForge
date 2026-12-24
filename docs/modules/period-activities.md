@@ -172,7 +172,8 @@ It never throws. `PeriodActivitiesResultDTO` has:
 - `outcomeOf($type)`: `Read`, `Failed` or `Missing`, also for a type kept from an earlier reading that no longer comes. `Missing` means that nobody registers it: the module is not installed, is disabled or refused as incompatible, or no longer offers it. While its module is among the unavailable ones, or while the modules cannot be read, it is `Failed`, since it may be that source.
 - `find($type)`: the result of one type, or `null`.
 - `inactiveModules`: installed modules that do not run, because they are disabled or refused as incompatible. Whether they had activities is not known, and many never did (a cookie banner), so a report says «these modules are not running» rather than that activities are missing. Empty while `modulesUnreadable`.
-- `isComplete()`: whether everything that should have answered did: false with a failed source, an unavailable module or `modulesUnreadable`. **Inactive modules do not make it false**: they are not failing, and a site with any module turned off would never be complete. Show `inactiveModules` next to it. It is true on a site without sources.
+- `uninstalledModules`: modules uninstalled without deleting their data, by the name people read (core#1070): what they held before is counted nowhere, so a report says «these modules were uninstalled, and what they held is not counted», never that they are not running. Only those that may have left something about people, and only until they are installed and turned on again or their data is deleted. Empty while `modulesUnreadable`.
+- `isComplete()`: whether everything that should have answered did: false with a failed source, an unavailable module or `modulesUnreadable`. **Inactive and uninstalled modules do not make it false**: they are not failing, and a site with any module turned off would never be complete. Show `inactiveModules` and `uninstalledModules` next to it. It is true on a site without sources.
 
 **Only `Read` is an answer.** Never take `Failed` as «there were none», nor withdraw what was kept from a source unless it was read.
 
@@ -197,12 +198,12 @@ A source can only report the rows it still has. In a module whose participations
 
 ### Without counting twice
 
-- **The attendance of an event is not here.** The core's source leaves it unknown; read it with [`EventParticipantsInterface`](./event-participants.md), which joins its registrations and tables without repeating anybody.
+- **The attendance of an event is not here.** The core's source leaves it unknown; read it with [`EventParticipantsInterface`](./event-participants.md), which joins its registrations and tables without repeating anybody. The figure is its `totalCount()`, never `count()`: the second one leaves out whoever cannot be reached any more, so it goes down when somebody deactivates their account or erases their data (core#1173). Its `unidentified` are «no data», like the ones here. A `Failed` read is an unknown attendance, never 0.
 - An activity with an `eventId` is part of that event, whose participants already include its own. When the event is not among the activities read (a draft, another period), it stands on its own.
 
 ## The core's own source
 
-`core.event`: the published events that start in the period, with their hours, place and price, open to everybody. The attendance is unknown (see above), and so are the volunteers, since an event does not record who organizes it. An end stored before the start is unknown too. An event without any price is free, as its page says. With a price only for non-members, members pay nothing; with a price only for members, the other one is unknown.
+`core.event`: the published events that start in the period, with their hours, place and price, open to everybody. The attendance is unknown on purpose (see above): there is one place to ask for it, so nobody adds it twice, and a report asks it event by event, so one that cannot be read is told apart from the rest. So are the volunteers, since an event does not record who organizes it. An end stored before the start is unknown too. An event without any price is free, as its page says. With a price only for non-members, members pay nothing; with a price only for members, the other one is unknown.
 
 ## Problems in the log
 
@@ -217,5 +218,5 @@ The hook is read as soon as the module's provider is built, before the module bo
 The support is in `Tests\Support\PeriodActivities`:
 
 - **Modules that offer activities** extend `PeriodActivitySourceTestCase` (a `ModuleTestCase` that enables the module) with `$moduleName`, and say how to build the source, an activity that counts and one that does not (`periodActivitySource()`, `createPeriodActivity($startsAt)`, `createUncountedPeriodActivity($startsAt)`). The checks, in the trait `PeriodActivitySourceContractTests`, make sure the core reads the source, both ends of the period, the edges of the year people see, that activities come whether they are over or still to come, that nothing uncounted appears or comes twice, that more activities take no more queries, and that the answer is the same for nobody, a signed-in account and an administrator. Run them on PostgreSQL too. What they cannot check: that the people, price and access are right, and that no name is in a title.
-- **Consumers** bind `FakePeriodActivities` as `PeriodActivitiesInterface` and say what each source answers with `read($type, $label, $activities)`, `failed($type, $label)`, `unavailable($module)`, `inactive($module)` and `modulesUnreadable()`. It gives only the activities that start in the period asked for, and keeps the periods in `$asked`.
+- **Consumers** bind `FakePeriodActivities` as `PeriodActivitiesInterface` and say what each source answers with `read($type, $label, $activities)`, `failed($type, $label)`, `unavailable($module)`, `inactive($module)`, `uninstalled($label)` and `modulesUnreadable()`. It gives only the activities that start in the period asked for, and keeps the periods in `$asked`.
 - `FakePeriodActivitySource` is a source that answers the activities it holds or throws the failure it was given; register it in `PeriodActivitySourceRegistryInterface` to stand for another module's source with the real reader.

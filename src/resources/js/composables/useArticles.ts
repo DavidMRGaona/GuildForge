@@ -36,10 +36,7 @@ export function useArticles(): UseArticlesReturn {
     }
 
     function getAuthorDisplayName(article: Article): string {
-        if (article.author.displayName && article.author.displayName.trim() !== '') {
-            return article.author.displayName;
-        }
-        return article.author.name;
+        return article.author.displayName;
     }
 
     return {

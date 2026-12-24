@@ -123,9 +123,9 @@ What the core does with it:
 
 - **Delivery**: muting a thing holds back every **optional** mail about it, whatever its category. Mandatory mail about it is always sent, and a mail without a subject is never held by a mute. If the mutes cannot be read, the mail goes out (in a category whose mail is off by default, it does not).
 - **Footer**: an optional mail with a subject, to an account, adds «No recibir más avisos de «<label>»» above the category line, in HTML and text. The `List-Unsubscribe` header still unsubscribes from the category.
-- **Link**: `/correos/silenciar/{user}/{type}/{id}?nombre=…&tipo=…`, signed for the account, the thing and its names, with no expiry. Opening it (`GET`) only asks to confirm, `POST` mutes and `DELETE` undoes; changing any part gives 403. It signs nobody in, works in maintenance and for accounts that still have to verify their email, and has the same rate limit as the unsubscribe links. Build it with `MailUnsubscribeLinksInterface::muteSubjectUrl($userId, $subject)`.
-- **Profile**: the «Avisos» tab lists what the person muted under «Avisos silenciados» (newest first, with the date), each with «Volver a recibir» (`DELETE /perfil/correos/silenciados` with `type` and `id`). The names are the ones stored when the person muted it (refreshed if they mute it again), so the row stays readable once the thing ended or its module is disabled; a `typeLabel` nobody translates any more is left out.
-- **Anonymizing** an account deletes what it muted.
+- **Link**: `/correos/silenciar/{user}/{type}/{id}?nombre=…&tipo=…`, signed for the account, the thing and its names, with no expiry. Opening it (`GET`) only asks to confirm, `POST` mutes and `DELETE` undoes; changing any part gives 403. It signs nobody in, works in maintenance and for accounts that still have to verify their email, and has the same rate limit as the unsubscribe links. The page shows the name in the link, but confirming never stores it (core#1206): it may name somebody whose data was erased since the mail went out. `MailSubjectLinkMuteInterface` mutes the thing without storing a title. Build the link with `MailUnsubscribeLinksInterface::muteSubjectUrl($userId, $subject)`.
+- **Profile**: the «Avisos» tab lists what the person muted under «Avisos silenciados» (newest first, with the date), each with «Volver a recibir» (`DELETE /perfil/correos/silenciados` with `type` and `id`). Each shows the title it has **now**, if the account may read it (core#1228): the core's own things with the rule of their page, a module's through its [source of titles](#saying-what-a-muted-thing-is-called-now) or, without one for the type, through the `describe()` of its activity source when that has the same type as the subject (`docs/modules/activity-sources.md`). Such titles are never stored, so a corrected one shows at once. The label of any other type is stored when the person mutes the thing on a page, and stays only until **anybody's** data is erased: a title is free text, nobody can tell whom it names, so an erasure through the core empties them all, for everybody, and the things stay muted. What a module erases by itself (guests past their period, former members) empties none: if a title of its own named that person, the module calls `forgetSubject()` when it corrects the title, which unmutes the thing, or offers a source of titles for the type. A `typeLabel` nobody translates any more is left out. One without a title shows its `typeLabel` as the name and the time besides the date, so always give one. `MutedMailSubject::$label` is null for it.
+- **Anonymizing** an account deletes what it muted, and empties the titles stored with everybody else's mutes (core#1228).
 
 **When the module deletes the thing**, it forgets the mutes so the profile stops listing them:
 
@@ -136,6 +136,50 @@ app(MailSubjectMuteServiceInterface::class)->forgetSubject('my-module.table', $t
 It also deletes the notices about the thing in the notification centre (core#491).
 
 `MailSubjectMuteServiceInterface` also answers `isMuted($user, $subject)` and `mutedFor($user)`; never read `user_mail_subject_mutes` directly. The table holds one row per account and thing (`unique(user_id, subject_type, subject_id)`, plus an index on `(subject_type, subject_id)` for `forgetSubject()`); the account's deletion cascades.
+
+### Saying what a muted thing is called now
+
+A mute made from a mail stores no title (core#1206), and any stored one may go with the next erasure, so without help the profile can only say «Table, 12 March, 18:05». A module names its things by implementing `MailSubjectTitleSourceInterface` (core#1229), one class per subject type:
+
+```php
+use App\Application\Mail\Contracts\MailSubjectTitleSourceInterface;
+use Illuminate\Contracts\Auth\Authenticatable;
+
+final readonly class TableMailSubjectTitleSource implements MailSubjectTitleSourceInterface
+{
+    public function type(): string
+    {
+        return 'my-module.table'; // The type of the module's MailSubjectDTO
+    }
+
+    public function titles(array $ids, Authenticatable $account): array
+    {
+        $ids = array_values(array_filter($ids, Str::isUuid(...)));
+
+        return TableModel::query()->whereKey($ids)->visibleTo($account)->pluck('title', 'id')->all();
+    }
+}
+```
+
+and returning the classes from its provider:
+
+```php
+public function registerMailSubjectTitleSources(): array
+{
+    return [TableMailSubjectTitleSource::class];
+}
+```
+
+- **Only what the account may read now**, by the rule of the page the thing belongs to. Leave out the rest: what it may not read, what no longer exists and ids that could never be one (PostgreSQL refuses to compare a `uuid` with other text).
+- **Decide for `$account`, never for who is signed in**: the copy of somebody's data is made in a queued job, where nobody is.
+- **Read them together**: the core asks once per type with every id, and the list has no limit.
+- **It replaces the other ways.** With a source for the type, no title of it is stored and the activity source is not asked. What the source leaves out shows its `typeLabel` and the date.
+- **It fails closed.** A source that throws, cannot be built, repeats a type or has one that is not its module's shows no titles, never an old one. While a class of a module cannot be used nobody can tell its type, so the module's types without a working source show none either. Each is warned about once a day (`mail_subject_titles:warned:`) with the class and the reason, never a title.
+- **Ids** come as they were stored. Answer with the same id as the key, or in lower case.
+
+Test it by extending `Tests\Support\Mail\MailSubjectTitleSourceTestCase`, and add a case for each way an account may or may not read the title with `mailSubjectTitleFor($account, $id)`.
+
+An older core never calls the method, so a module may offer its sources without raising the core version it requires.
 
 ## Daily digest
 
@@ -176,16 +220,17 @@ final class PlayerJoinedNotification extends Notification implements HasMailCate
 - `text` is put on one line and cut to 200 characters (ending in «…»). It is escaped wherever it is shown, so pass names as they are. It is written when the notice is kept, in the locale of that moment.
 - `url` is optional and must be an absolute `http(s)` address (`route()` gives one); anything else throws `InvalidArgumentException`.
 - `actorId` is optional: the account whose action the line tells about, when its name is in the text. The line is deleted when that account is anonymized (core#537); without it the line is **not** deleted: it goes out in the next digest with the name inside (known gap for modules written before core#537, until they pass it). Pass it whenever the line names a person.
+- `namedPeople` is optional: everybody else the line names, guests included, as references that find the line when they are erased (core#1152). See [Notices that name people](./site-notifications.md#notices-that-name-people). A line cannot declare anybody when it falls back on the mail's subject, so implement `HasMailDigestLine` in every digestible notice whose subject names a person. Once that person is erased, return a text without the name, **never `null`**, which would store the subject with the name in it. To send nothing, return `false` from `shouldSend()`.
 - Without `HasMailDigestLine`, or when it returns `null` or throws, the digest uses the **subject** of the mail and the address of its **button** (`action()`): every notification has a subject, and it already says in one line what the mail is about. Implement the contract when the subject is too vague on its own («Nueva inscripción»).
 - A notification whose `toMail()` returns a `Mailable` is never kept: it is sent at once.
 - Both need the core release with core#333: set `requires.core` accordingly.
 
 What the core does with it:
 
-- **Keeping.** When the person chose the digest for the category, the notice is kept instead of sent, but only after every delivery rule let it through: a paused mail or one about a muted thing is dropped, not kept. If it cannot be kept, it is sent at once.
+- **Keeping.** When the person chose the digest for the category, the notice is kept instead of sent, but only after every delivery rule let it through: a paused mail or one about a muted thing is dropped, not kept. If it cannot be kept, it is sent at once. When it names an account that is anonymized by then, it is neither kept nor sent (core#1152).
 - **Sending.** Every hour the scheduler runs `mail:send-digests`. It queues, for each person, a digest with what was kept before the last digest hour (*Sistema → Configuración → Correo electrónico → Hora del resumen diario*, 08:00 by default, in the display zone), so a missed run is caught up an hour later. Each notice is checked again: if the person turned its category off, paused their mail or muted its subject since, it is dropped, and so is one of a category that is no longer registered. Notices about a thing that was deleted (`MailSubjectMuteServiceInterface::forgetSubject()`) or whose task is already done (`SiteNotificationServiceInterface::resolveSubject()`, for that category) are deleted when that happens, so they never reach the digest (core#681). The notices are deleted and the mail sent in one transaction, in that order (core#1085): a mail that fails, or that the mail quota stops, keeps them for the next run, notices that cannot be deleted are not sent, and running twice sends nothing twice. One digest shows the newest 100 notices and counts the rest.
 - **The digest mail** has no category of its own and only an anonymized account stops it. Its footer lists each category it gathers with its unsubscribe link; when it gathers just one, it also carries that category's `List-Unsubscribe` headers.
-- **Cleaning up.** A notice that could not be sent for a week is dropped, with a warning in the log. Anonymizing an account deletes its notices, and the lines that name it (`actorId`) in other people's; deleting it cascades.
+- **Cleaning up.** A notice that could not be sent for a week is dropped, with a warning in the log. Anonymizing an account deletes its notices, and the lines that name it (`actorId` or `namedPeople`) in other people's; deleting it cascades.
 - Choosing «at once» again leaves what was already kept for the next digest.
 
 Never read `user_mail_digest_items` or the `digest` column of `user_mail_preferences` directly: `MailPreferenceServiceInterface::sectionsFor()` says how each category is received (`delivery`: `immediate`, `digest` or `none`; `enabled` is false only for `none`) and `MailDigestServiceInterface` keeps and sends the notices.

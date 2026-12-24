@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\SiteNotifications\ValueObjects;
 
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use Closure;
 
 /**
@@ -14,6 +15,7 @@ final readonly class SiteNotice
     /**
      * @param  (Closure(int $count, int $otherActors): string)|null  $groupedTitle  Title of a group row
      *                                                                              holding $count notices.
+     * @param  list<PersonReference>  $namedPeople  Everybody the texts name besides the actor (core#1152).
      */
     public function __construct(
         public string $category,
@@ -27,6 +29,7 @@ final readonly class SiteNotice
         public ?string $subjectId = null,
         public ?Closure $groupedTitle = null,
         public bool $private = false,
+        public array $namedPeople = [],
     ) {}
 
     public function titleFor(int $count, int $otherActors): string

@@ -91,6 +91,8 @@ Telling the core who took part in an event through the module (its registrations
 
 Telling which activities the association held through the module in a period (games, campaign sessions, tournaments), with their place, price, access and how many people attended, for the yearly activity report and any other summary, is covered in [Period activities](./period-activities.md): implement `PeriodActivitySourceInterface`, return it from `registerPeriodActivitySources()`, and read them all through `PeriodActivitiesInterface`, which fails closed per source. Only totals may be shown or stored from it, never account ids.
 
+Telling whether something the module announced (a survey, a forum discussion) can still be announced, so that nothing closed, hidden or deleted meanwhile goes out to external channels, is covered in [Announced content](./announced-content.md): implement `AnnouncedContentSourceInterface`, return it from `registerAnnouncedContentSources()` and put its type in the event. Whoever sends announcements asks `AnnouncedContentInterface` right before each send, which fails closed.
+
 Offering the association's fees in force (name, amount, period and member type) to other modules, for the transparency portal or any other consumer, is covered in [Fee schedule](./fee-schedule.md): implement `FeeScheduleProviderInterface`, return it from `registerFeeScheduleProvider()` (one module at most: with two, neither counts), and read the fees through `FeeScheduleInterface`, which fails closed (only `Read` is an answer).
 
 Anonymizing or deleting personal data after some time (guests' data, former members' records) is covered in [Retention policy](./retention-policy.md): read each period through `RetentionPolicyInterface` when the job runs, keep the data when it answers `null` (switched off on purpose) and erase nothing when it throws `RetentionPolicyUnavailableException`; never hard-code a period or fall back to a default.
@@ -517,7 +519,7 @@ final class MyModuleServiceProvider extends ModuleServiceProvider
 
 Register dynamic relationships on core models in `register()`, not `boot()` (see [Extending core functionality](#extending-core-functionality)).
 
-The other hooks are read by the core when the module loads: `registerPermissions()`, `registerSlots()`, `registerPagePrefixes()`, `registerRoutes()`, `registerCalendarSources()`, `registerCalendarAttendanceSources()`, `registerSearchSources()`, `registerSurveySubjectSources()`, `registerActivitySources()`, `registerPeriodActivitySources()`, `registerPaymentSources()`, `registerConversationContexts()`, `registerConversationParties()`, `registerPublicationSources()`, `registerLinkableRecordSources()`, `registerKnowledgeCapabilities()`, `registerMailCategories()`, `registerEditableMails()` and `registerNavigation()`. The panel reads `registerFilamentPages()`, `registerFilamentWidgets()`, `getSettingsPage()` and `getSettingsSchema()`. The full list is in the [quick reference](#serviceprovider-methods).
+The other hooks are read by the core when the module loads: `registerPermissions()`, `registerSlots()`, `registerPagePrefixes()`, `registerRoutes()`, `registerCalendarSources()`, `registerCalendarAttendanceSources()`, `registerSearchSources()`, `registerSurveySubjectSources()`, `registerActivitySources()`, `registerPeriodActivitySources()`, `registerAnnouncedContentSources()`, `registerMailSubjectTitleSources()`, `registerPaymentSources()`, `registerConversationContexts()`, `registerConversationParties()`, `registerPublicationSources()`, `registerLinkableRecordSources()`, `registerKnowledgeCapabilities()`, `registerMailCategories()`, `registerEditableMails()` and `registerNavigation()`. The panel reads `registerFilamentPages()`, `registerFilamentWidgets()`, `getSettingsPage()` and `getSettingsSchema()`. The full list is in the [quick reference](#serviceprovider-methods).
 
 `onEnable()` and `onDisable()` are declared on the base class, but the core never calls them: set up data in migrations and seeders, which run when the module is first enabled.
 
@@ -572,6 +574,8 @@ $isMember = $this->associationMembership->isAssociationMember($user);
 `roleName()` returns the configured role name (for queries such as "users with the role") and `null` when the setting holds a role that cannot be used; handle `null` as "nobody".
 
 **How many association members there are** (core ≥ the release with #1017): never count the role's holders yourself. Ask `AssociationMemberCountInterface::current()`, which answers the members register's figure when a module keeps one and the holders of the association member role otherwise, says which, answers «not configured» rather than a 0, and throws `AssociationMemberCountUnavailableException` when it cannot tell (hide the figure then). See [Association member count](./association-member-count.md).
+
+**Who was an association member on a day, and how many joined and left in a period** (core ≥ the release with #1022): ask `AssociationMemberHistoryInterface`. `membersOn()` answers member, not a member or unknown for each account given, and `movement()` the members at the start, joined, left and at the close, by age when a register is kept. It says where the answer comes from and whether it is approximate, and throws `AssociationMemberHistoryUnavailableException` on a fault. Never show who: only totals. See [Association member history](./association-member-history.md).
 
 **Granting permissions to roles from a migration.** Use `RolePermissionGrantsInterface` (core ≥ the release with #200) and never write `role_permission` yourself: the grant then leaves an entry in the role history (`role_updated` with the permissions added, plus who and from where) and invalidates the authorization cache, like a change made in the role editor. It only adds (nothing a role holds is taken away, and only the permissions it did not have are logged), creates a permission row that does not exist yet from its definition (the row may be missing when the migration runs: when the module is enabled for the first time, on a ZIP update, and on cores before the release with #184) and leaves an existing row as it is. When no role gets the grant, nothing is written.
 
@@ -795,7 +799,7 @@ Core 3.0 runs Filament 5 on Livewire 4. A module that adds panel code declares `
 - **Settings.** `getSettingsSchema()` returns schema components (`Filament\Schemas\Components\*` for layout, `Filament\Forms\Components\*` for fields), rendered by the core's generic module settings page while the module declares no page of its own (`getSettingsPage()`). Enum-backed fields are stored as their value (`$enum->value`); inside the form, `$get()` returns the enum instance (compare with `=== MyEnum::Case`).
 - **Settings pages of your own** (declared with `getSettingsPage()`, see *Where settings are edited*) that render the core's `filament.pages.simple-settings` view set `protected string $view` (no longer static) and define `form(Schema $schema): Schema` (state path `data`), `getFormActions(): array` and `save(): void`. The view renders `<form wire:submit="save">` with the form and `<x-filament::actions :actions="$this->getFormActions()" />`. Read the values with `ModuleManagerServiceInterface::getSettings()` and save them with `updateSettings()`, so they land in the same `module_settings:<name>` row as the generic page's.
 - **Defaults kept from core 2.** The core sets them globally with `configureUsing()`, so the panel behaves as it did on core 2 and module code inherits them too: table filters apply on change (`deferFilters(false)`), no implicit key sort (`defaultKeySort(false)`), page sizes `5, 10, 25, 50, all`; `Section`, `Grid` and `Fieldset` span the full width; `FileUpload`, `ImageColumn` and `ImageEntry` use public visibility. Override them per component when you need otherwise.
-- **Tables that fit.** Every list table, relation manager and table widget fits at 375, 768, 1024 and 1280 px with the sidebar open: more than one row action goes in a single `ActionGroup` (the ⋯ menu), secondary columns show with `->visibleFrom('sm'|'md'|'xl'|'2xl')` and the main text column wraps (`->wrap()`). A table that hides columns adds `App\Filament\Actions\RowDetailsAction::make()` first in that menu, or `RowDetailsAction::makeIconButton()` when it has no other row action (core ≥ the release with #399): it opens a slide-over with every column of the row, drawn as the table draws it, and hides itself from the width where every column already shows. Tables whose rows come from `->records()` (arrays, not models) are supported from core 3.41.1 (#403). Icon and colour columns are centred globally; centre short counters with `->alignCenter()`.
+- **Tables that fit.** Every list table, relation manager and table widget fits at 375, 768, 1024 and 1280 px with the sidebar open: more than one row action goes in a single `ActionGroup` (the ⋯ menu), secondary columns show with `->visibleFrom('sm'|'md'|'xl'|'2xl')` and the main text column wraps (`->wrap()`). A name, an address or a badge without spaces still sets the width of the table: pass `App\Filament\Support\NarrowTable::NAME`, `EMAIL` or `BADGES` to `->extraAttributes(['class' => …])` with the wrap, and `->wrapHeader()` where the heading is what does not fit. In a history, `NarrowTable::until('md', [label => value])` as the `description()` of the main column keeps who, what and when in sight until their columns show (core ≥ the release with #1238). The panel theme compiles those classes, so a module can use them. A table that hides columns adds `App\Filament\Actions\RowDetailsAction::make()` first in that menu, or `RowDetailsAction::makeIconButton()` when it has no other row action (core ≥ the release with #399): it opens a slide-over with every column of the row, drawn as the table draws it, and hides itself from the width where every column already shows. A row menu where it is the only action the person has hides with it (core ≥ the release with #1199), with nothing to do in the module; a menu that sets `extraDropdownAttributes()` passes `merge: true` so as not to lose it. Tables whose rows come from `->records()` (arrays, not models) are supported from core 3.41.1 (#403). Icon and colour columns are centred globally; centre short counters with `->alignCenter()`.
 - **No panel CSS.** The panel theme (`resources/css/filament/admin/theme.css`, built with Vite) only scans the core's `app/Filament` and `resources/views/filament`: module views and classes are not compiled into it, and modules cannot add a stylesheet to the panel. Style module panel code with Filament components and their props (`badge()`, `color()`, `icon()`, `->extraAttributes()` with existing classes), never with Tailwind classes of your own.
 - **Rich text.** `RichEditor` is TipTap. HTML stored with the Trix editor (core 2) loses paragraphs and image captions on its first save: convert it in a migration of the release that moves to core 3, with `app(App\Application\Content\Services\TrixHtmlConverterInterface::class)->convert($html)` (idempotent: converted HTML comes back unchanged). Write the rows with `DB::table()` so `updated_at` and model events stay untouched, and keep a copy of the originals if you want to be able to restore them: the core's conversion (`content:convert-trix`) only covers core tables.
 - **Livewire 4.** Its endpoints live under `/livewire-{hash}/`, with a hash that differs per site: never match `livewire/*` by path; use `app(\Livewire\LivewireManager::class)->getUriPrefix()`.
@@ -904,7 +908,7 @@ Sort slots, so modules never depend on each other's numbers (core entries in bra
 | Personas | [Usuarios 10 · Roles 20 · Bots 25] · contacts Contactos 40 · achievements Logros 50 |
 | Asociación | memberships Socios 10 · inventory Inventario 20 · transparency Transparencia 30 · activity-report Memorias de actividades 40 · treasury Tesorería 50 |
 | Sitio web | [Hero slides 10 · Navegación 20 · Pie de página 25 · Nosotros 30 · Páginas legales 40] · link-page Página de enlaces 50 · cookie-consent Cookies 60 |
-| Catálogos | game-tables Sistemas de juego 10, Editoriales 20, Avisos de contenido 30, Géneros 35 · tournaments Perfiles de torneo 40 · inventory Categorías de inventario 50, Ubicaciones de inventario 55 · treasury Cuentas de tesorería 60, Partidas de tesorería 65 · [Etiquetas 90] |
+| Catálogos | game-tables Sistemas de juego 10, Editoriales 20, Avisos de contenido 30, Géneros 35 · tournaments Perfiles de torneo 40 · inventory Categorías de inventario 50, Ubicaciones de inventario 55 · treasury Cuentas de tesorería 60, Partidas de tesorería 65 · transparency Tipos de documento del portal 70 · [Etiquetas 90] |
 | Sistema | [Configuración 10 · Módulos 20 · Actualizaciones de módulos 30 · Actualización del core 40 · Errores 50] |
 
 A new module takes a free number in the group that fits and adds its row here.
@@ -1421,13 +1425,19 @@ The core also safelists common utilities and the semantic design tokens, at a co
 
 ```css
 /* Backgrounds */
-bg-page, bg-surface, bg-elevated, bg-muted, bg-primary, bg-primary-light
+bg-page, bg-surface, bg-elevated, bg-muted, bg-primary, bg-primary-light, hover:bg-primary-light
 
 /* Text */
 text-base-primary, text-base-secondary, text-base-muted, text-base-inverted, text-primary
 
 /* Borders */
-border-default, border-strong, border-primary
+border-default, border-strong, border-primary, hover:border-primary
+
+/* Rings, which need a width of their own: `ring-2 ring-primary` */
+ring-primary
+
+/* Focus, with `focus:` or `focus-visible:` (they need a width of their own: `focus:ring-2 focus:ring-primary`) */
+ring-primary, border-primary, outline-primary, ring-error, border-error (these two win over the primary ones)
 
 /* Status colors */
 bg-success, bg-error, bg-warning, bg-info
@@ -1508,11 +1518,11 @@ $moduleManager->uninstall(new ModuleName('my-module'), deleteData: false);
 ```
 
 Steps:
-1. Fail if an enabled module depends on it.
+1. Fail if an enabled module depends on it, or if what it leaves behind could not be noted down (step 5): nothing is touched then.
 2. Disable it.
 3. Only with `deleteData: true`: undo all its migrations (`migrate:reset --path`: every migration of the module, whenever it ran and whatever the core or other modules migrated after it), forget which seeders ran and delete its saved settings. If a migration cannot be undone the uninstall stops here with `ModuleCannotUninstallException` and the module stays installed (disabled), so it can be tried again.
 4. Delete the module directory.
-5. Delete its database record.
+5. Delete its database record. Without `deleteData`, and unless the module says it keeps nothing about people or was never enabled, it is noted down in `uninstalled_modules` in the same transaction, so personal data exports and erasures go on naming it ([personal data](./personal-data.md#failing-closed)). Turning the module on again, or uninstalling it deleting its data, takes the note away.
 6. Dispatch `ModuleUninstalled`; the menu items that carry the module's name are deleted.
 
 Uninstalling with data only cleans what the module keeps in its own tables and in `module_settings:<name>`: store every setting of your own there (or in a table of the module), never under other keys of `settings`, or it stays behind.
@@ -1975,7 +1985,7 @@ if (hasCookieConsent('preferences')) {
 
 ## Announcing forum discussions
 
-When someone starts a discussion in the forum linked to the site, the forum module dispatches the core event `App\Domain\Forum\Events\ForumDiscussionStarted` (the core release with core#475), once per discussion, only for discussions a guest can see and only for the tags its settings choose. It carries `discussionId`, `title`, `url` (absolute http(s)), `excerpt` (plain text, may be empty) and `tags` (names): no author and nothing personal. A module that posts to external channels listens to it; neither side imports the other, and with no listener nothing happens.
+When someone starts a discussion in the forum linked to the site, the forum module dispatches the core event `App\Domain\Forum\Events\ForumDiscussionStarted` (the core release with core#475), once per discussion, only for discussions a guest can see and only for the tags its settings choose. It carries `discussionId`, `title`, `url` (absolute http(s)), `excerpt` (plain text, may be empty) and `tags` (names): no author and nothing personal. Its `sourceType` says who tells whether the discussion can still be announced when the message goes out, seconds or minutes later (see [Announced content](./announced-content.md)). A module that posts to external channels listens to it; neither side imports the other, and with no listener nothing happens.
 
 ```php
 use App\Domain\Forum\Events\ForumDiscussionStarted;
@@ -2007,6 +2017,7 @@ final readonly class AnnounceGeneralSurvey
 
 - It is dispatched only the first time the survey opens: reopening after a review does not announce it again.
 - `url` is the survey's public link when it has one, otherwise the page that asks to sign in, where only the audience may answer.
+- `sourceType` says who tells whether the survey can still be announced when the message goes out (see [Announced content](./announced-content.md)). Ask right before sending: it may have been closed meanwhile.
 - It carries nothing personal (no author, no audience), so it can be posted publicly as it is. Show `closesAt` in the display timezone through `TimezoneServiceInterface`.
 
 ## Choosing the end survey in a subject's form
@@ -2597,8 +2608,11 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `registerPaymentSources()` | `class-string<PaymentSourceInterface>[]` | The payments the module received, for the treasury module; types start with the module, a payment never says who paid it, `withdrawn` is the only sign of an annulment, read by consumers through a reader that fails closed (see [Payment sources](./payment-sources.md)) |
 | `registerEventParticipantSources()` | `class-string<EventParticipantSourceInterface>[]` | Who takes part in an event through the module (registrations, players and directors of its tables), read by consumers through `EventParticipantsInterface`, which joins every source and fails closed (see [Event participants](./event-participants.md)) |
 | `registerPeriodActivitySources()` | `class-string<PeriodActivitySourceInterface>[]` | The activities the association held through the module in a period, asked by date for reports; types start with the module, nothing in draft or cancelled, read by consumers through `PeriodActivitiesInterface`, which fails closed per source; it hands over account ids to work out figures with, and only the figures may be shown or stored (see [Period activities](./period-activities.md)) |
+| `registerAnnouncedContentSources()` | `class-string<AnnouncedContentSourceInterface>[]` | Whether something the module announced can still be announced; types start with the module and go in the event that announces it, asked by senders through `AnnouncedContentInterface`, which fails closed (see [Announced content](./announced-content.md)) |
+| `registerMailSubjectTitleSources()` | `class-string<MailSubjectTitleSourceInterface>[]` | What the things the module tells people about are called now, for the list of what each person muted; one per type of its mail subjects, only the titles the account may read (see [Mail categories](./mail-categories.md#saying-what-a-muted-thing-is-called-now)) |
 | `registerFeeScheduleProvider()` | `class-string<FeeScheduleProviderInterface>\|null` | The fees in force, for the transparency portal and other consumers; one module at most (with two, neither counts), read through `FeeScheduleInterface`, which fails closed (see [Fee schedule](./fee-schedule.md)) |
 | `registerAssociationMemberCountProvider()` | `class-string<AssociationMemberCountProviderInterface>\|null` | How many members the module's members register holds now, with or without an account; one module at most, read by consumers through `AssociationMemberCountInterface`, which counts the association member role's holders when no module offers it and fails closed when the provider does (see [Association member count](./association-member-count.md)) |
+| `registerAssociationMemberHistoryProvider()` | `class-string<AssociationMemberHistoryProviderInterface>\|null` | Which accounts the module's members register held as members on a day, and who joined and left in a period; offered with the count above, one module at most, read by consumers through `AssociationMemberHistoryInterface`, which checks the answer and fails closed (see [Association member history](./association-member-history.md)) |
 | `registerBots()` | `class-string<BotInterface>[]` | Accounts that are not people and act for the site; keys start with the module, hidden from every account query, asked for with `BotsInterface::id()` (see [Bots](./bots.md)) |
 | `registerConversationContexts()` | `class-string<ConversationContextInterface>[]` | Things people may talk about privately («a request to join a campaign»); types start with the module, one conversation per thing kept and drawn by the core (see [Private messaging](./messaging.md)) |
 | `registerConversationParties()` | `class-string<ConversationPartyInterface>[]` | Groups of accounts that take part in those conversations as one, members read at each moment (see [Private messaging](./messaging.md)) |

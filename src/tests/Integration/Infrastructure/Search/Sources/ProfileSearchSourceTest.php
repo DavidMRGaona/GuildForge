@@ -127,6 +127,8 @@ final class ProfileSearchSourceTest extends TestCase
         $hidden = $this->owner('Diana', ProfileVisibility::Hidden);
         $unnamed = $this->owner('Elena', ProfileVisibility::Public);
         UserModel::query()->whereKey($unnamed->id)->update(['display_name' => '   ']);
+        $noBreak = $this->owner('Emma', ProfileVisibility::Public);
+        UserModel::query()->whereKey($noBreak->id)->update(['display_name' => "\u{00A0}"]);
         $deactivated = $this->owner('Fátima', ProfileVisibility::Public);
         UserModel::query()->whereKey($deactivated->id)->update(['deleted_at' => now()]);
         $anonymized = $this->owner('Gema', ProfileVisibility::Public);
@@ -134,7 +136,7 @@ final class ProfileSearchSourceTest extends TestCase
         $withoutRow = $this->owner('Helena', ProfileVisibility::Public);
         UserProfileModel::query()->whereKey($withoutRow->id)->delete();
 
-        foreach ([$hidden, $unnamed, $deactivated, $anonymized, $withoutRow] as $owner) {
+        foreach ([$hidden, $unnamed, $noBreak, $deactivated, $anonymized, $withoutRow] as $owner) {
             $this->assertNull($this->source()->document($owner->id), (string) $owner->display_name);
         }
         $this->assertNull($this->source()->document((string) Str::uuid()));

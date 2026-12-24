@@ -93,7 +93,7 @@ function send(submit: boolean): void {
                     required
                     :aria-describedby="errorId"
                     :aria-invalid="form.errors.title ? 'true' : undefined"
-                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
             </template>
         </ProposalField>
@@ -111,7 +111,7 @@ function send(submit: boolean): void {
                     rows="2"
                     maxlength="255"
                     :aria-describedby="[hintId, errorId].filter(Boolean).join(' ') || undefined"
-                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                    class="block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
             </template>
         </ProposalField>

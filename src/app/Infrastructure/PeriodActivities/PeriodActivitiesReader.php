@@ -92,7 +92,15 @@ final readonly class PeriodActivitiesReader implements PeriodActivitiesInterface
             $results[] = $this->resultOf($type, $sources, $period);
         }
 
-        return new PeriodActivitiesResultDTO($results, array_keys($unavailable), ! $notRunning instanceof ModulesNotRunningDTO, $notRunning->inactive ?? []);
+        $uninstalled = $notRunning->uninstalled ?? [];
+
+        return new PeriodActivitiesResultDTO(
+            $results,
+            array_keys($unavailable),
+            ! $notRunning instanceof ModulesNotRunningDTO,
+            array_values(array_diff($notRunning->inactive ?? [], $uninstalled)),
+            $uninstalled,
+        );
     }
 
     /** Null (warned) when it cannot be known */

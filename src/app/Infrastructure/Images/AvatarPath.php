@@ -13,7 +13,8 @@ use Illuminate\Support\Str;
  * Scheme: "<directory>/<uuid>.<ext>" for a static avatar and "<directory>/<uuid>-animated.<ext>"
  * for an animated one (more than one frame, see AnimatedImageDetector), where <ext> matches
  * the stored bytes (jpg, png, gif, webp, bmp or svg; anything else keeps the historical jpg).
- * The profile stores under "users/<user id>", the admin panel under "avatars/<Y>/<m>".
+ * The profile and the admin panel store under "avatars/<Y>/<m>": the address of a picture reaches every
+ * visitor, so nothing in it says whose it is (core#1176).
  *
  * The frontend only has this path (avatarPublicId) to choose the delivery: buildAvatarUrl()
  * in resources/js/utils/cloudinary.ts asks for animated delivery when the name ends with
@@ -23,11 +24,14 @@ use Illuminate\Support\Str;
  *
  * Before 3.10.1 the profile stored "users/<user id>/<uuid>.jpg" and the panel
  * "avatars/<Y>/<m>/<uuid>.<extension sent by the browser>", whatever the bytes; only the
- * animated ones are renamed, by "php artisan users:mark-animated-avatars".
+ * animated ones are renamed, by "php artisan users:mark-animated-avatars". Until core#1176 the profile
+ * stored under "users/<user id>"; "php artisan users:move-profile-pictures" moves those.
  */
 final readonly class AvatarPath
 {
     public const string ANIMATED_SUFFIX = '-animated';
+
+    private const string FOLDER = 'avatars/';
 
     private const array EXTENSIONS = [
         'image/jpeg' => 'jpg',
@@ -44,6 +48,14 @@ final readonly class AvatarPath
     public function __construct(
         private AnimatedImageDetector $animation = new AnimatedImageDetector,
     ) {}
+
+    /**
+     * Path for a new picture of an account, random and without anything of the account in it.
+     */
+    public function forAccount(string $contents): string
+    {
+        return $this->forUpload(self::FOLDER.now()->format('Y/m'), $contents);
+    }
 
     /**
      * Path for a new avatar with these (already optimized) bytes.

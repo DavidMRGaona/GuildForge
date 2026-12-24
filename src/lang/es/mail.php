@@ -22,12 +22,12 @@ return [
         'categories' => [
             'account' => [
                 'label' => 'Tu cuenta',
-                'description' => 'Verificación del email, cambio de contraseña o de email, bienvenida y avisos sobre tus roles.',
+                'description' => 'Verificación del email, cambio de contraseña o de email, bienvenida, avisos sobre tus roles y aviso si hace mucho que no usas la cuenta.',
                 'reason' => 'Siempre se envía: confirma algo que has hecho tú, te avisa de un cambio en tu cuenta o te pide una acción.',
             ],
             'account_security' => [
                 'label' => 'Seguridad de la cuenta',
-                'description' => 'Doble factor activado o desactivado, códigos de recuperación usados o generados de nuevo.',
+                'description' => 'Doble factor activado o desactivado, códigos de recuperación usados o generados de nuevo, copias de tus datos pedidas y baja de la cuenta.',
                 'reason' => 'Avisos de seguridad de tu cuenta: si no has sido tú, así te enteras a tiempo.',
             ],
             'role_management' => [
@@ -53,6 +53,10 @@ return [
             'system_errors' => [
                 'label' => 'Errores del servidor',
                 'description' => 'Aviso cuando aparece un error nuevo en el servidor o vuelve uno marcado como resuelto, y un resumen al día de los que siguen ocurriendo. Nunca lleva el texto del error.',
+            ],
+            'account_deletions' => [
+                'label' => 'Bajas de cuentas',
+                'description' => 'Aviso cuando una baja no se puede pedir o completar, o podría dejar datos en algún módulo, y resumen cuando se desactivan cuentas que nadie usa. Nunca dice de quién es la cuenta.',
             ],
             'event_changes' => [
                 'label' => 'Cambios en eventos a los que vas',
@@ -82,12 +86,20 @@ return [
     ],
     'mute_subject' => [
         'unmuted' => 'Vuelves a recibir avisos de ":subject".',
+        'unmuted_untitled' => 'Vuelves a recibir esos avisos.',
     ],
     'digest' => [
         'subject' => '{1} Tu resumen diario: 1 aviso|[2,*] Tu resumen diario: :count avisos',
         'intro' => 'Estos son los avisos que elegiste recibir juntos, una vez al día.',
         'open' => 'Ver',
         'more' => '{1} Y 1 aviso más, el más antiguo, que no cabe en este resumen.|[2,*] Y :count avisos más, los más antiguos, que no caben en este resumen.',
+    ],
+    // In the mail statistics and in the copy of one's data
+    'statuses' => [
+        'sent' => 'Enviado',
+        'failed' => 'Fallido',
+        'bounced' => 'Rebotado',
+        'complained' => 'Queja',
     ],
     'failures' => [
         'timed_out' => 'El servicio de correo no ha respondido a tiempo.',

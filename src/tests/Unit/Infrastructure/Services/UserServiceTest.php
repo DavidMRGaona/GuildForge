@@ -9,6 +9,7 @@ use App\Application\Authorization\Services\RoleAuditLoggerInterface;
 use App\Application\Calendar\Services\CalendarFeedTokenServiceInterface;
 use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasuresResultDTO;
+use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Proposals\Services\ProposalServiceInterface;
 use App\Application\Services\UserModelQueryServiceInterface;
@@ -57,7 +58,10 @@ final class UserServiceTest extends TestCase
         $this->proposals = Mockery::mock(ProposalServiceInterface::class);
         $this->proposals->shouldReceive('deleteUnpublishedOf')->byDefault()->andReturn(0);
         $this->personalData = Mockery::mock(PersonalDataReaderInterface::class);
-        // Listeners of UserAnonymized (core#803, core#804)
+        // Listeners of UserAnonymized (core#803, core#804, core#1058)
+        $dataExports = Mockery::mock(DataExportsInterface::class);
+        $dataExports->shouldReceive('forget');
+        $this->app->instance(DataExportsInterface::class, $dataExports);
         $pushSubscriptions = Mockery::mock(WebPushSubscriptionServiceInterface::class);
         $pushSubscriptions->shouldReceive('forgetUser');
         $this->app->instance(WebPushSubscriptionServiceInterface::class, $pushSubscriptions);
@@ -137,7 +141,7 @@ final class UserServiceTest extends TestCase
     public function test_it_anonymizes_user_data(): void
     {
         $userId = UserId::generate();
-        $userModel = Mockery::mock(UserModel::class)->makePartial();
+        $userModel = Mockery::mock(UserModel::class.'[roles]');
         $userModel->id = $userId->value();
         $userModel->email = 'Ana@Example.org';
         $userModel->email_verified_at = now();
@@ -251,7 +255,7 @@ final class UserServiceTest extends TestCase
 
     private function anonymizableUser(UserId $userId): UserModel&MockInterface
     {
-        $userModel = Mockery::mock(UserModel::class)->makePartial();
+        $userModel = Mockery::mock(UserModel::class.'[roles]');
         $userModel->id = $userId->value();
         $userModel->email = 'ana@example.org';
         $userModel->email_verified_at = now();

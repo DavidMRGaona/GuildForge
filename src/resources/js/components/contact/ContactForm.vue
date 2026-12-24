@@ -80,7 +80,7 @@ const submit = (): void => {
                     :disabled="form.processing"
                     :aria-invalid="!!form.errors.name"
                     :aria-describedby="form.errors.name ? 'name-error' : undefined"
-                    class="w-full px-4 py-2 border border-default rounded-md shadow-sm bg-surface text-base-primary placeholder-base-muted focus:ring-2 focus:ring-primary-500 focus:border-primary-500 disabled:bg-muted disabled:cursor-not-allowed disabled:text-base-muted transition-colors"
+                    class="w-full px-4 py-2 border border-default rounded-md shadow-sm bg-surface text-base-primary placeholder-base-muted focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 disabled:bg-muted disabled:cursor-not-allowed disabled:text-base-muted transition-colors"
                     :class="{
                         'border-error focus:ring-error focus:border-error': form.errors.name,
                     }"
@@ -114,7 +114,7 @@ const submit = (): void => {
                     :disabled="form.processing"
                     :aria-invalid="!!form.errors.email"
                     :aria-describedby="form.errors.email ? 'email-error' : undefined"
-                    class="w-full px-4 py-2 border border-default rounded-md shadow-sm bg-surface text-base-primary placeholder-base-muted focus:ring-2 focus:ring-primary-500 focus:border-primary-500 disabled:bg-muted disabled:cursor-not-allowed disabled:text-base-muted transition-colors"
+                    class="w-full px-4 py-2 border border-default rounded-md shadow-sm bg-surface text-base-primary placeholder-base-muted focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 disabled:bg-muted disabled:cursor-not-allowed disabled:text-base-muted transition-colors"
                     :class="{
                         'border-error focus:ring-error focus:border-error': form.errors.email,
                     }"
@@ -148,7 +148,7 @@ const submit = (): void => {
                     :disabled="form.processing"
                     :aria-invalid="!!form.errors.message"
                     :aria-describedby="form.errors.message ? 'message-error' : undefined"
-                    class="w-full px-4 py-2 border border-default rounded-md shadow-sm bg-surface text-base-primary placeholder-base-muted focus:ring-2 focus:ring-primary-500 focus:border-primary-500 disabled:bg-muted disabled:cursor-not-allowed disabled:text-base-muted transition-colors resize-y"
+                    class="w-full px-4 py-2 border border-default rounded-md shadow-sm bg-surface text-base-primary placeholder-base-muted focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 disabled:bg-muted disabled:cursor-not-allowed disabled:text-base-muted transition-colors resize-y"
                     :class="{
                         'border-error focus:ring-error focus:border-error': form.errors.message,
                     }"

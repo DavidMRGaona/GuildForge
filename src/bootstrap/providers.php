@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Infrastructure\Mail\Providers\DynamicMailServiceProvider;
+use App\Providers\AccountDeletionServiceProvider;
 use App\Providers\ActivityServiceProvider;
 use App\Providers\AnalyticsServiceProvider;
+use App\Providers\AnnouncedContentServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\AuthorizationServiceProvider;
 use App\Providers\BotsServiceProvider;
@@ -34,8 +36,10 @@ use App\Providers\WebAppServiceProvider;
 use App\Providers\WebPushServiceProvider;
 
 return [
+    AccountDeletionServiceProvider::class,
     ActivityServiceProvider::class,
     AnalyticsServiceProvider::class,
+    AnnouncedContentServiceProvider::class,
     AppServiceProvider::class,
     AuthorizationServiceProvider::class,
     BotsServiceProvider::class,

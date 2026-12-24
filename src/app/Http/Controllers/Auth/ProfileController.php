@@ -36,6 +36,7 @@ use App\Http\Requests\Auth\UpdateProfileRequest;
 use App\Http\Resources\OwnProposalResource;
 use App\Infrastructure\Mail\Preferences\MailSubjectTypeLabel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Exports\OwnDataExport;
 use App\Infrastructure\Profiles\Services\OwnProfileBanner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -68,6 +69,7 @@ final class ProfileController extends Controller
         private readonly WebPushSubscriptionServiceInterface $webPushSubscriptions,
         private readonly ImpersonationContextInterface $impersonation,
         private readonly PersonalMessagingInterface $personalMessaging,
+        private readonly OwnDataExport $ownDataExport,
     ) {}
 
     public function show(Request $request): Response
@@ -105,6 +107,8 @@ final class ProfileController extends Controller
             ],
             'proposals' => $this->proposalsFor($user),
             'security' => $this->securityFor($user),
+            // «Tus datos» (core#1058); null hides it (impersonating, or it cannot be read)
+            'dataExport' => $this->dataExportFor($user),
             // The «Mensajes» tab (core#903); null hides it (impersonating, or it cannot be read)
             'messagingSettings' => $this->messagingSettingsFor($user),
         ];
@@ -122,7 +126,7 @@ final class ProfileController extends Controller
                     // Last day the pause covers, as the person sees it: the end is where the next day starts
                     'lastDay' => $pause?->until instanceof \DateTimeImmutable ? $this->timezone->format($pause->until->modify('-1 second'), 'Y-m-d') : null,
                 ],
-                // Things muted from a mail footer (core#334), with the names stored when muted
+                // Things muted from a mail footer (core#334), with the title each has now (core#1228)
                 'mutedSubjects' => array_map(fn (MutedMailSubject $muted): array => [
                     'type' => $muted->type,
                     'id' => $muted->id,
@@ -193,6 +197,22 @@ final class ProfileController extends Controller
                 'requiredBy' => $requiredBy,
             ],
         ];
+    }
+
+    /**
+     * «Tus datos»: how the last copy of the account's data went and the one that can be downloaded.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function dataExportFor(UserModel $user): ?array
+    {
+        try {
+            return $this->ownDataExport->for((string) $user->id);
+        } catch (Throwable $e) {
+            logger()->warning('[ProfileController] Data export state unavailable', ['exception' => $e::class]);
+
+            return null;
+        }
     }
 
     /**

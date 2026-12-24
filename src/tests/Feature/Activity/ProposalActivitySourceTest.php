@@ -22,6 +22,7 @@ use App\Domain\Activity\Events\ActivityRecorded;
 use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Domain\Proposals\Enums\ProposalType;
 use App\Infrastructure\Activity\Jobs\PublishApprovedEventProposalsJob;
+use App\Infrastructure\Activity\Jobs\PublishApprovedProposalsOfAccountJob;
 use App\Infrastructure\Activity\Sources\ProposalActivitySource;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
@@ -31,10 +32,12 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Activity\ActivitySourceContractTests;
@@ -561,7 +564,8 @@ final class ProposalActivitySourceTest extends TestCase
         $log = Log::spy();
         $this->fakeActivityEvents();
         DB::listen(static function (QueryExecuted $query): void {
-            if (str_contains($query->sql, 'select "id" from') && str_contains($query->sql, 'proposal_status')) {
+            // The approved ones, to publish them: the erasure lists the unapproved ones and must not fail here
+            if (str_contains($query->sql, 'select "id" from') && str_contains($query->sql, '"proposal_status" = ?')) {
                 throw new RuntimeException('The proposals cannot be read.');
             }
         });
@@ -576,6 +580,126 @@ final class ProposalActivitySourceTest extends TestCase
         $this->assertActivityPublished('core.account', (string) $anonymized->id);
         $this->assertActivityPublished('core.account', (string) $deactivated->id);
         $log->shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => str_contains($message, 'could not be published') && $context['exception'] === RuntimeException::class)->atLeast()->once();
+    }
+
+    /**
+     * @return array<string, array{?string}>
+     */
+    public static function missingPublicNames(): array
+    {
+        return [
+            'none' => [null],
+            'empty' => [''],
+            'spaces, tabs and breaks' => [" \t\n"],
+            'no-break and wide spaces' => ["\u{00A0}\u{3000}"],
+        ];
+    }
+
+    #[DataProvider('missingPublicNames')]
+    public function test_the_proposals_of_an_account_without_a_public_name_do_not_count(?string $publicName): void
+    {
+        // The site names nobody as proposer then, nor as author of the article (core#1188)
+        $proposer = UserModel::factory()->create();
+        $event = EventModel::factory()->proposal(ProposalStatus::Approved, $proposer)->create();
+        $article = ArticleModel::factory()->proposal(ProposalStatus::Approved, $proposer)->create();
+        $named = ArticleModel::factory()->proposal(ProposalStatus::Approved)->create();
+        UserModel::query()->whereKey($proposer->id)->toBase()->update(['display_name' => $publicName]);
+
+        $this->assertSame([], $this->activitySource()->facts('events:'.$event->id));
+        $this->assertSame([], $this->activitySource()->facts('articles:'.$article->id));
+        $this->assertSame([], $this->activitySource()->describe(['events:'.$event->id, 'articles:'.$article->id], null));
+        $this->assertSame(['articles:'.$named->id], $this->listedSubjects());
+    }
+
+    public function test_history_pages_are_full_even_when_proposers_without_a_public_name_sit_between_the_others(): void
+    {
+        foreach (range(1, 5) as $position) {
+            $proposer = UserModel::factory()->create();
+            EventModel::factory()->proposal(ProposalStatus::Approved, $proposer)->create();
+            if ($position % 2 === 1) {
+                UserModel::query()->whereKey($proposer->id)->toBase()->update(['display_name' => "\u{00A0}"]);
+            }
+        }
+
+        $first = $this->activitySource()->history(null, 1);
+        $second = $this->activitySource()->history($first->nextCursor, 1);
+
+        $this->assertCount(1, $first->subjects);
+        $this->assertCount(1, $second->subjects);
+        $this->assertNull($second->nextCursor);
+    }
+
+    public function test_setting_and_clearing_the_public_name_queue_the_publication_of_the_account_s_proposals(): void
+    {
+        $user = UserModel::factory()->create(['display_name' => null]);
+        Bus::fake([PublishApprovedProposalsOfAccountJob::class]);
+
+        $user->update(['display_name' => 'Ana']);
+        Bus::assertDispatchedTimes(PublishApprovedProposalsOfAccountJob::class, 1);
+        Bus::assertDispatched(PublishApprovedProposalsOfAccountJob::class, static fn (PublishApprovedProposalsOfAccountJob $job): bool => $job->userId === $user->id);
+
+        // Another name changes nothing of what is reported
+        $user->update(['display_name' => 'Ana María']);
+        $user->update(['name' => 'ana.maria']);
+        Bus::assertDispatchedTimes(PublishApprovedProposalsOfAccountJob::class, 1);
+
+        // Nothing but blanks is no name
+        $user->update(['display_name' => "\u{00A0}"]);
+        Bus::assertDispatchedTimes(PublishApprovedProposalsOfAccountJob::class, 2);
+
+        $user->update(['display_name' => null]);
+        Bus::assertDispatchedTimes(PublishApprovedProposalsOfAccountJob::class, 2);
+    }
+
+    public function test_a_name_change_that_is_rolled_back_queues_nothing(): void
+    {
+        $user = UserModel::factory()->create(['display_name' => null]);
+        Bus::fake([PublishApprovedProposalsOfAccountJob::class]);
+
+        try {
+            DB::transaction(static function () use ($user): void {
+                $user->update(['display_name' => 'Ana']);
+
+                throw new RuntimeException('rolled back');
+            });
+        } catch (RuntimeException) {
+        }
+
+        Bus::assertNotDispatched(PublishApprovedProposalsOfAccountJob::class);
+    }
+
+    public function test_the_job_publishes_the_approved_proposals_of_that_account_alone_in_batches(): void
+    {
+        $proposer = UserModel::factory()->create();
+        $events = EventModel::factory()->proposal(ProposalStatus::Approved, $proposer)->count(3)->create();
+        $article = ArticleModel::factory()->proposal(ProposalStatus::Approved, $proposer)->create();
+        EventModel::factory()->proposal(ProposalStatus::PendingReview, $proposer)->create();
+        EventModel::factory()->proposal(ProposalStatus::Approved)->create();
+        $this->fakeActivityEvents();
+
+        (new PublishApprovedProposalsOfAccountJob((string) $proposer->id, chunk: 2))->handle($this->app->make(ActivityPublisherInterface::class));
+
+        foreach ($events as $event) {
+            $this->assertSubjectPublished('events:'.$event->id);
+        }
+        $this->assertSubjectPublished('articles:'.$article->id);
+        Event::assertDispatchedTimes(ActivityRecorded::class, 4);
+    }
+
+    public function test_a_publication_that_cannot_be_queued_never_breaks_choosing_the_public_name(): void
+    {
+        $user = UserModel::factory()->create(['display_name' => null]);
+        Queue::before(static function (JobProcessing $processing): void {
+            if ($processing->job->resolveName() === PublishApprovedProposalsOfAccountJob::class) {
+                throw new RuntimeException('The queue is down.');
+            }
+        });
+        $log = Log::spy();
+
+        $user->update(['display_name' => 'Ana']);
+
+        $this->assertSame('Ana', $user->fresh()?->display_name);
+        $log->shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => str_contains($message, 'could not be published') && $context === ['user_id' => $user->id, 'exception' => RuntimeException::class])->once();
     }
 
     private function assertSubjectPublished(string $subjectId): void

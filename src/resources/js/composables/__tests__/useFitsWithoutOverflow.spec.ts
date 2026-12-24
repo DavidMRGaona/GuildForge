@@ -81,6 +81,26 @@ function mountRow(
     });
 }
 
+interface FakeFontFace {
+    loaded: Promise<void>;
+    finish: () => void;
+    fail: () => void;
+}
+
+function fakeFontFace(): FakeFontFace {
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+
+    return { loaded: promise, finish: resolve, fail: () => reject(new Error('Not loaded')) };
+}
+
+/** The page's font faces; `ready` stays pending, as while any of them is still loading */
+function stubFonts(faces: FakeFontFace[]): void {
+    Object.defineProperty(document, 'fonts', {
+        configurable: true,
+        value: Object.assign(new Set(faces), { ready: new Promise<void>(() => undefined) }),
+    });
+}
+
 async function settle(): Promise<void> {
     await nextTick();
     await nextTick();
@@ -97,6 +117,7 @@ describe('useFitsWithoutOverflow', () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+        Reflect.deleteProperty(document, 'fonts');
         document.body.innerHTML = '';
     });
 
@@ -182,6 +203,42 @@ describe('useFitsWithoutOverflow', () => {
         observers[0]?.trigger();
         await settle();
 
+        expect(wrapper.fits()).toBe(false);
+    });
+
+    it('checks again as each font loads, without waiting for the others', async () => {
+        const menuFont = fakeFontFace();
+        const slowFont = fakeFontFace();
+        stubFonts([slowFont, menuFont]);
+        const wrapper = mountRow(ref(0));
+        rowWidth = 720;
+        contentWidth = 715;
+        observers[0]?.trigger();
+        await settle();
+        expect(wrapper.fits()).toBe(true);
+
+        // The menu's font replaces a narrower fallback while another one is still on its way
+        contentWidth = 732;
+        menuFont.finish();
+        await settle();
+
+        expect(wrapper.fits()).toBe(false);
+    });
+
+    it('keeps checking the other fonts when one cannot be loaded', async () => {
+        const brokenFont = fakeFontFace();
+        const menuFont = fakeFontFace();
+        stubFonts([brokenFont, menuFont]);
+        const wrapper = mountRow(ref(0));
+        rowWidth = 720;
+        contentWidth = 732;
+
+        brokenFont.fail();
+        await settle();
+        expect(wrapper.fits()).toBe(true);
+
+        menuFont.finish();
+        await settle();
         expect(wrapper.fits()).toBe(false);
     });
 

@@ -13,12 +13,13 @@ The reader lives in `App\Application\Privacy\Services`, the period keys and unit
 | Key | Method | Default | Bounds | May be switched off | Who reads it |
 |-----|--------|---------|--------|---------------------|--------------|
 | `guest_anonymization` | `guestAnonymization(): ?RetentionPeriod` | 90 days | 30–730 days | Yes | Modules that keep guests' data (registrations, tables, tournaments, surveys…): counted from the end of the activity, or its cancellation |
-| `account_inactivity` | `accountInactivity(): ?RetentionPeriod` | 2 years | 1–10 years | Yes | The core (inactive accounts) |
-| `inactivity_notice` | `inactivityNotice(): RetentionPeriod` | 30 days | 7–90 days | No | The core (inactive accounts) |
+| `account_inactivity` | `accountInactivity(): ?RetentionPeriod` | 2 years | 1–10 years | Yes | The core ([accounts nobody uses](./personal-data.md#accounts-nobody-uses)): counted from the last use of the account, never from the warning |
+| `inactivity_notice` | `inactivityNotice(): RetentionPeriod` | 30 days | 7–90 days | No | The core: how long before that day the account is warned. Changing it brings no deletion forward |
 | `deletion_grace` | `deletionGrace(): RetentionPeriod` | 14 days | 7–30 days | No | The core (deleting one's own account) |
-| `former_members` | `formerMembers(): RetentionPeriod` | 6 years | 1–15 years | No | The members module: counted from the day the person left |
+| `former_members` | `period(RetentionPeriodKey::FormerMembers)`, not `formerMembers()` (see [below](#former-members)) | 6 years | 1–15 years | Yes (core#1236) | The members module: counted from the day the person left |
 | `email_log` | `period(RetentionPeriodKey::EmailLog)` | 90 days | 31–730 days | No | The core (`mail:prune-log`, core#1140): every mail in the log of mails sent, counted from the day it was written down. At least 31 days, since the mail quota and statistics count the current month |
 | `cookie_consent_log` | `period(RetentionPeriodKey::CookieConsentLog)` | 3 years | 1–6 years | No | The cookies module (core#1141): every choice made in the cookie banner, counted from the moment it **expires** (`expires_at`), never from the moment it was made |
+| `archived_contacts` | `period(RetentionPeriodKey::ArchivedContacts)` | 2 years | 1–6 years | No | Whichever module keeps the contact people of other organizations (core#1194): counted from the moment the organization was archived, from the last note in its history or from the last person added, whichever is **latest**. An organization in use again stops it. When it is not known since when an organization is archived, count from a later moment, never an earlier one |
 
 `period(RetentionPeriodKey $key): ?RetentionPeriod` answers any of them, and is the only way to read a key added later: a new method would break the modules' own test doubles. A site that saved its periods before a key existed reads that key's default. Defaults and bounds are fixed in `RetentionPeriodKey` (the same on every site); each site only chooses a value inside them. Until a site chooses, the defaults apply: no migration writes a value.
 
@@ -38,8 +39,22 @@ $cutoff = $period->before(new DateTimeImmutable('now'));
 
 ## Two answers that must never be confused
 
-- **`null`**: the administration switched the period off, at its own risk. Keep the data; erase nothing for that reason. Only `guest_anonymization` and `account_inactivity` can be off: the typed methods of the others never answer `null`.
-- **`RetentionPolicyUnavailableException`**: the policy cannot be read now (the database failed, or the stored value cannot be trusted: another version, a wrong type, a value out of bounds). Stop that run and erase nothing; the next run tries again. **Never fall back to a default**: erasing is not undone. The exception never carries its cause; `reason` is `unreadable` or `malformed`. The core logs a warning once a day (`The retention policy could not be read`, with the reason and, for `unreadable`, the failing class), so the module need not log it again.
+- **`null`**: the administration switched the period off, at its own risk. Keep the data; erase nothing for that reason. Only `guest_anonymization`, `account_inactivity` and `former_members` can be off: `period()` never answers `null` for the others.
+- **`RetentionPolicyUnavailableException`**: the policy cannot be read now (the database failed, or the stored value cannot be trusted: another version, a wrong type, a value out of bounds). Stop that run and erase nothing; the next run tries again. **Never fall back to a default**: erasing is not undone. The exception never carries its cause; `reason` is `unreadable` or `malformed` (or `switched_off`, only from `formerMembers()`: see [below](#former-members)). The core logs a warning once a day (`The retention policy could not be read`, with the reason and, for `unreadable`, the failing class), so the module need not log it again.
+
+## Former members
+
+The period of former members can be switched off since core#1236, for an association that wants to keep the name of everybody who was in its members' register. **Read it with `period(RetentionPeriodKey::FormerMembers)`**, like any period that can be off:
+
+| | `period(RetentionPeriodKey::FormerMembers)` | `formerMembers()` |
+|---|---|---|
+| On | the period | the same period |
+| Off on purpose | `null`: keep the records, erase nothing | throws `RetentionPolicyUnavailableException`, reason `switched_off` |
+| Cannot be read | throws, reason `unreadable` or `malformed` | the same |
+
+`formerMembers()` stays only for modules released before the period could be off: its return type has no room for `null`, and they rely on it. They already stop at that exception and erase nothing, so no record is lost. But erasing an account reads the period too when the account has a member record, current or former, so **the accounts of members and former members cannot be deleted until the members module reads `period()`** (the others can): the page says so before switching it off. Being off is not a failure: the core logs no warning for it.
+
+When somebody's data is erased while the period is off, their record is kept with no day to give: answer [`PersonalDataErasureDTO::retainedIndefinitely($reason)`](./personal-data.md#erasing). Switched back on, the period applies from the next run to every record already past it.
 
 ## Reading it
 
@@ -83,7 +98,7 @@ The default privacy policy does not carry numbers: it holds labels that the publ
 
 ## Tests
 
-`Tests\Support\Privacy\FakeRetentionPolicy` starts with every period at its default. `with($key, $amount)` changes one (bounds are not checked, so a test can use 1), `disabled($key)` switches off one of the two that may be, and `failing()` makes every read throw (a `RetentionPolicyUnavailableException` unless another failure is given). Bind it over the interface:
+`Tests\Support\Privacy\FakeRetentionPolicy` starts with every period at its default. `with($key, $amount)` changes one (bounds are not checked, so a test can use 1), `disabled($key)` switches off one of the three that may be (`formerMembers()` then throws as on a site), and `failing()` makes every read throw (a `RetentionPolicyUnavailableException` unless another failure is given). Bind it over the interface:
 
 ```php
 $this->app->instance(

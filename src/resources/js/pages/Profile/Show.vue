@@ -23,6 +23,7 @@ import { useModuleSlots } from '@/composables/useModuleSlots';
 import { useFlashMessages } from '@/composables/useFlashMessages';
 import type { User } from '@/types/models';
 import type { CalendarFeedStatus } from '@/types/calendarFeed';
+import type { DataExportProps } from '@/types/dataExport';
 import type { MailPreferencesProps } from '@/types/mailPreferences';
 import type { MessagingSettingsProps } from '@/types/messaging';
 import type { ProfileProposals } from '@/types/proposals';
@@ -37,6 +38,8 @@ interface Props {
     proposals?: ProfileProposals | null;
     /** «Mensajes» (core#903): who may write and whom the person blocked; null hides the tab. */
     messagingSettings?: MessagingSettingsProps | null;
+    /** «Tus datos» (core#1058): the copies of the account's data; null hides the card. */
+    dataExport?: DataExportProps | null;
     /** «Seguridad» (core#769): two-factor authentication state; numbers and dates only. */
     security: SecurityProps;
     /** The banner of the own public profile (core#764); none without one. */
@@ -50,6 +53,7 @@ withDefaults(defineProps<Props>(), {
     mailPreferences: null,
     proposals: null,
     messagingSettings: null,
+    dataExport: null,
     bannerPublicId: null,
     securityOnly: false,
 });
@@ -98,10 +102,19 @@ const hasModuleTabs = computed(() => hasSlotComponents('profile-sections'));
             <!-- Tab content -->
             <div class="min-w-0">
                 <!-- Account tab -->
-                <ProfileAccountTab v-if="activeTabId === 'account'" :user="user" />
+                <ProfileAccountTab
+                    v-if="activeTabId === 'account'"
+                    :user="user"
+                    :data-export="dataExport"
+                    :two-factor-active="security.twoFactor.active"
+                />
 
                 <!-- Password and two-factor authentication -->
-                <ProfileSecurityTab v-if="activeTabId === SECURITY_TAB" :security="security" />
+                <ProfileSecurityTab
+                    v-if="activeTabId === SECURITY_TAB"
+                    :security="security"
+                    :security-only="securityOnly"
+                />
 
                 <!-- Personal calendar subscription -->
                 <ProfileCalendarTab

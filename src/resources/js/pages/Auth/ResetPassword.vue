@@ -47,7 +47,7 @@ const submit = () => {
                 type="email"
                 required
                 autocomplete="email"
-                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
             <p v-if="form.errors.email" class="mt-1 text-sm text-error">
                 {{ form.errors.email }}
@@ -64,7 +64,7 @@ const submit = () => {
                 type="password"
                 required
                 autocomplete="new-password"
-                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
             <p v-if="form.errors.password" class="mt-1 text-sm text-error">
                 {{ form.errors.password }}
@@ -84,7 +84,7 @@ const submit = () => {
                 type="password"
                 required
                 autocomplete="new-password"
-                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-primary-500"
+                class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
         </div>
 

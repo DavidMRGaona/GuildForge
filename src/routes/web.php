@@ -6,7 +6,10 @@ use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Http\Controllers\AboutController;
 use App\Http\Controllers\Api\CalendarController;
 use App\Http\Controllers\ArticleController;
+use App\Http\Controllers\Auth\AccountDeletionController;
 use App\Http\Controllers\Auth\CalendarFeedTokenController;
+use App\Http\Controllers\Auth\CancelAccountDeletionController;
+use App\Http\Controllers\Auth\DataExportController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
@@ -299,6 +302,16 @@ Route::middleware('login.enabled')->group(function (): void {
         ->name('login.two-factor.store');
 });
 
+// Cancelling the deletion of an account from its mail (core#1057): signed until the day its data goes, no
+// sign-in. The controller checks the signature, so a link that expired gets a page that says so. Opening
+// it only asks to confirm: mail readers open the links of a mail
+Route::middleware([KeepOutOfSearchEngines::class, 'throttle:20,1,account-deletion-cancel'])
+    ->whereUuid('deletion')
+    ->group(function (): void {
+        Route::get('/cuenta/baja/{deletion}', [CancelAccountDeletionController::class, 'show'])->name('account-deletion.cancel');
+        Route::post('/cuenta/baja/{deletion}', [CancelAccountDeletionController::class, 'store'])->name('account-deletion.cancel.store');
+    });
+
 // Authenticated routes
 Route::middleware('auth')->group(function (): void {
     Route::post('/cerrar-sesion', [LoginController::class, 'destroy'])->name('logout');
@@ -339,6 +352,24 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/app', [ProfileTwoFactorController::class, 'beginAppChange'])->name('profile.two-factor.app.begin');
         Route::post('/app/confirmar', [ProfileTwoFactorController::class, 'confirmAppChange'])->name('profile.two-factor.app.confirm');
         Route::delete('/', [ProfileTwoFactorController::class, 'disable'])->name('profile.two-factor.disable');
+    });
+    // «Darme de baja» (core#1057). Asking for it takes the password and a code, so it shares the attempts of
+    // the two-factor routes. What it would mean runs the whole erasure and rolls it back, locks included:
+    // only when the dialog opens, never by GET, and with a limit of its own
+    Route::post('/perfil/baja/previa', [AccountDeletionController::class, 'preview'])
+        ->middleware('throttle:account-deletion-preview')
+        ->name('profile.deletion.preview');
+    Route::post('/perfil/baja', [AccountDeletionController::class, 'store'])
+        ->middleware('throttle:two-factor-manage')
+        ->name('profile.deletion.store');
+    // «Descargar mis datos» (core#1058). Asking takes the password and a code: the same limit, by name, as
+    // the two-factor routes, so it gives no extra attempts at a code. The download checks its signature
+    // itself, so a bad one answers the same 404 as a copy that is not the person's
+    Route::middleware(KeepOutOfSearchEngines::class)->prefix('/perfil/mis-datos')->group(function (): void {
+        Route::post('/', [DataExportController::class, 'store'])
+            ->middleware('throttle:two-factor-manage')
+            ->name('profile.data-export.store');
+        Route::get('/{export}', [DataExportController::class, 'download'])->name('profile.data-export.download');
     });
     // Which optional mail the person receives. Open to accounts that must verify their email
     // (it is where they stop a mail); the service decides which categories are editable

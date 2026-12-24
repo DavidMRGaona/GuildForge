@@ -8,9 +8,14 @@ use App\Application\Mail\DTOs\MailPreferenceDTO;
 use App\Application\Mail\DTOs\MailPreferenceSectionDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
+use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\SiteNews\SiteNewsKind;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Notifications\AccountDeletion\AccountDeletionRequestedNotification;
+use App\Notifications\AccountDeletion\AccountInactivityNotification;
+use App\Notifications\AccountDeletion\DeletionsFailedNotification;
+use App\Notifications\AccountDeletion\InactiveAccountsNotification;
 use App\Notifications\InactiveRolesManagerNotification;
 use App\Notifications\InactiveRolesNotification;
 use App\Notifications\SiteNewsNotification;
@@ -50,6 +55,8 @@ final class CoreMailCategoriesTest extends TestCase
             'Ana tiene roles en pausa: Tesorería',
             (new InactiveRolesManagerNotification('Ana', 'Tesorería', 'id', ['treasury']))->mailDigestLine(new \stdClass)->text,
         );
+        // Whom it is about, so erasing them deletes the line (core#1152)
+        $this->assertSame('id', (new InactiveRolesManagerNotification('Ana', 'Tesorería', 'id', ['treasury']))->mailDigestLine(new \stdClass)->actorId);
     }
 
     /**
@@ -63,6 +70,10 @@ final class CoreMailCategoriesTest extends TestCase
         yield 'welcome' => [new WelcomeNotification('Example site'), CoreMailCategories::ACCOUNT];
         yield 'inactive roles' => [new InactiveRolesNotification('Example site', 'Role'), CoreMailCategories::ACCOUNT];
         yield 'inactive roles to managers' => [new InactiveRolesManagerNotification('Person', 'Role', 'id', ['role']), CoreMailCategories::ROLE_MANAGEMENT];
+        yield 'account on its way out' => [new AccountDeletionRequestedNotification('Example site', 'id', AccountDeletionReason::OwnRequest, '2027-01-15T10:00:00+00:00', false), CoreMailCategories::ACCOUNT_SECURITY];
+        yield 'account nobody uses' => [new AccountInactivityNotification('Example site', '2027-01-15T10:00:00+00:00', static function (): void {}), CoreMailCategories::ACCOUNT];
+        yield 'accounts nobody uses, to the administration' => [new InactiveAccountsNotification(1, '2027-01-15T10:00:00+00:00', [], [], [], 0, [], 0), CoreMailCategories::ACCOUNT_DELETIONS];
+        yield 'accounts that could not be erased' => [new DeletionsFailedNotification(1, []), CoreMailCategories::ACCOUNT_DELETIONS];
         yield 'two-factor turned on' => [new TwoFactorEnabledNotification('Example site', '2027-01-15T10:00:00+00:00'), CoreMailCategories::ACCOUNT_SECURITY];
         yield 'two-factor turned off' => [new TwoFactorDisabledNotification('Example site', '2027-01-15T10:00:00+00:00'), CoreMailCategories::ACCOUNT_SECURITY];
         yield 'recovery code used' => [new RecoveryCodeUsedNotification('Example site', '2027-01-15T10:00:00+00:00', 7), CoreMailCategories::ACCOUNT_SECURITY];
@@ -104,7 +115,7 @@ final class CoreMailCategoriesTest extends TestCase
             __('mail.preferences.sections.events'),
         ], $this->labels($sections));
         $this->assertSame(
-            [CoreMailCategories::ROLE_MANAGEMENT, CoreMailCategories::MESSAGE_REPORTS, CoreMailCategories::SYSTEM_ERRORS],
+            [CoreMailCategories::ROLE_MANAGEMENT, CoreMailCategories::MESSAGE_REPORTS, CoreMailCategories::SYSTEM_ERRORS, CoreMailCategories::ACCOUNT_DELETIONS],
             array_map(static fn (MailPreferenceDTO $category): string => $category->key, $sections[1]->categories),
         );
     }

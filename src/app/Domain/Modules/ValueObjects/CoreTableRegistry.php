@@ -14,6 +14,8 @@ final readonly class CoreTableRegistry
         'sessions',
         // Accounts
         'user_two_factor',
+        'account_deletions',
+        'account_inactivity_notices',
         'cache',
         'cache_locks',
         'jobs',
@@ -42,6 +44,7 @@ final readonly class CoreTableRegistry
         'module_update_history',
         'module_update_logs',
         'module_seeder_history',
+        'uninstalled_modules',
         'core_update_history',
         'core_seeder_history',
         'email_logs',

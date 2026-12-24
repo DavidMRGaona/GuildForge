@@ -10,8 +10,8 @@ namespace App\Application\Authorization\Contracts;
  * provide it; with none, the core counts the holders of the association member role.
  *
  * Consumers never call a provider: they ask AssociationMemberCountInterface, which checks the
- * answer and fails closed. The member history (core#1022) will come in a sibling provider
- * interface, so this one never changes.
+ * answer and fails closed. The member history (core#1022) is a sibling provider interface,
+ * AssociationMemberHistoryProviderInterface, which the same module should offer.
  */
 interface AssociationMemberCountProviderInterface
 {

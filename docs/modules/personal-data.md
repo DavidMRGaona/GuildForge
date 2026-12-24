@@ -14,8 +14,11 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 6. [Erasing](#erasing)
 7. [Reading sources](#reading-sources)
 8. [Failing closed](#failing-closed)
-9. [Testing](#testing)
-10. [The core's own sources](#the-cores-own-sources)
+9. [Handing a copy over](#handing-a-copy-over)
+10. [Testing](#testing)
+11. [The core's own sources](#the-cores-own-sources)
+12. [Accounts on their way out](#accounts-on-their-way-out)
+13. [Accounts nobody uses](#accounts-nobody-uses)
 
 ## Pieces
 
@@ -27,7 +30,7 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 | `PersonalDataLegalBasis` | `App\Domain\PersonalData` | Art. 6.1 GDPR: `Consent`, `Contract`, `LegalObligation`, `VitalInterests`, `PublicInterest`, `LegitimateInterests` |
 | `PersonalDataExportDTO` | `App\Application\PersonalData\DTOs` | `data` (for the JSON file) and `records` (for the readable page); `nothing()`, `isEmpty()` |
 | `PersonalDataRecordDTO` | same | `title` and `fields` (label → text, in order) |
-| `PersonalDataErasureDTO` | same | `erased()`, `anonymized()` or `retainedByLaw($until, $reason)` |
+| `PersonalDataErasureDTO` | same | `erased()`, `anonymized()`, `retainedByLaw($until, $reason)` or `retainedIndefinitely($reason)`; `retainedUntil`, `retentionReason`, `isRetainedIndefinitely()` |
 | `PersonalDataSourceRegistryInterface` | `App\Application\PersonalData\Services` | The registered sources as classes: `resolve()` (offered and unavailable from one lookup), `all()`, `find($key)`, `unavailable()` |
 | `PersonalDataReaderInterface` | same | How consumers read sources: `describe()`, `exportFor($subject)`, `exportFrom($key, $subject)`, `eraseFor($subject)`, `previewErasure($subject)`; never throws, fails closed |
 | `PersonalDataErasureFailedException` | `App\Domain\PersonalData\Exceptions` | Thrown by the anonymizers when the reader could not erase: `failedSources` (keys or classes, never the person) |
@@ -103,11 +106,11 @@ The person sees it in their export and the administration in the panel; the priv
 `exportFor($subject)` returns everything the source keeps of the subject, twice:
 
 - `data`: for the JSON file (portability, art. 20 GDPR). Named keys at the top, machine-readable values: ids, ISO 8601 dates (`TimezoneServiceInterface::iso()`), enum values. Only arrays, strings, numbers, booleans and null: the DTO refuses objects and anything that does not encode as JSON.
-- `records`: for the readable page (access, art. 15). One `PersonalDataRecordDTO` per thing, with a translated title and its fields as text, label → value, dates in the display zone (`TimezoneServiceInterface::format()`). The page draws them as text, never HTML.
+- `records`: for the readable page (access, art. 15). One `PersonalDataRecordDTO` per thing, with a translated title and its fields as text, label → value, dates in the display zone (`TimezoneServiceInterface::format()`). Everything here is for people: names of roles, categories and states as the site shows them, never the stored value or a translation key (those belong in `data`). The page draws them as text, never HTML.
 
 Return `PersonalDataExportDTO::nothing()` when the source keeps nothing of the subject; never throw for an unknown one.
 
-Hand over what the person gave or what is about them. Never secrets (passwords, keys, tokens, endpoints), and never other people's personal data: what others wrote to the person, who else signed up, who did something to the person's record when that is the staff's own data.
+Hand over what the person gave or what is about them. Never secrets (passwords, keys, tokens, endpoints), and never other people's personal data: what others wrote to the person (also quoted in a notice or an excerpt), who else signed up, who did something to the person's record when that is the staff's own data.
 
 ## Erasing
 
@@ -115,15 +118,19 @@ Hand over what the person gave or what is about them. Never secrets (passwords, 
 
 - `PersonalDataErasureDTO::erased()`: the rows are gone. Also the answer when there was nothing.
 - `PersonalDataErasureDTO::anonymized()`: rows stay (results, places, answers, counts) but nothing in them names the person: names replaced by «Invitado/a» or the site's anonymous name, emails, phones and free text emptied, the account id taken away. Afterwards `exportFor()` may still find rows of an account subject, but nothing in them names the person.
-- `PersonalDataErasureDTO::retainedByLaw($until, $reason)`: a law makes the source keep some of it (the members' register, art. 32 LOPDGDD) until a day still to come, for a translated reason the person is told. A day that has already come is refused: once the period ends, the data is erased. Everything not covered by that law is erased or anonymized all the same.
+- `PersonalDataErasureDTO::retainedByLaw($until, $reason)`: the source must keep some of it for a while, until a day still to come, for a translated reason the person is told. A day that has already come is refused: once the period ends, the data is erased. Everything that reason does not cover is erased or anonymized all the same. **The reason must be true and say why it is kept.** Whatever the method is called, the contract does not tell a retention the law orders (the members' register, art. 32 LOPDGDD) from one for the association's legitimate interest (who held a post on the board): only the reason does. Name a law only when that law makes the site keep the data.
+- `PersonalDataErasureDTO::retainedIndefinitely($reason)` (core#1236): the same, with no day. Only when the administration switched off, on purpose, the retention period that covers it, so [`RetentionPolicyInterface::period()`](./retention-policy.md) answered `null`: never when the period could not be read (let the exception go up: the erasure fails whole), and never to avoid working out a day. Say in the reason that there is no date; never invent one far away. A module that uses it requires the core version that brings it. The outcome is `RetainedByLaw` too, with `retainedUntil` as `null`.
+
+**Whoever shows what is kept** (the dialog of somebody who leaves, a panel notice) handles both: with `retainedUntil` the day, without it (`isRetainedIndefinitely()`) that there is no end date, always with the reason. The day is what the reason says it is, not always when the data goes: a source that cannot tell whose record it is answers the deadline to look into it. So show it next to the reason as an approximate date, never as a promise («until…»), and have the reason say what the day is whenever it is not the end of the period. `PersonalDataErasuresResultDTO::retainedByLaw()` gives both kinds and `retainedIndefinitely()` only the ones without a day.
 
 Rules:
 
 - **Everything `exportFor()` hands over is erased or anonymized**, unless retained by law.
 - **Database only, in the caller's transaction.** The reader runs every source in one transaction; the anonymizers run it inside theirs. Anything outside the database (a mailing provider, a file store) waits for the commit: `DB::afterCommit()` or a queued job with `afterCommit`. Never call an external service from `eraseFor()`: a later source may fail and roll everything back.
-- **Idempotent.** Calling it twice is harmless and gives the same kind of answer.
+- **Idempotent.** A second call never fails and changes nothing stored, dates included: moving until when something is kept, or when it was anonymized, would start the wait again each time. It never starts keeping what the first one did not. Its answer may be another one: a source that keeps something and lets go of the account it belonged to no longer finds it, and says `erased()` where it said `retainedByLaw()` (core#1121). Never keep whom it belonged to only to answer the same: that would undo the erasure.
 - **Files** (pictures, uploads) are released through `MediaFileReleaserInterface` or `PrivateFileStoreInterface::release()`, which wait for the commit. Never let a model event delete a file inside `eraseFor()`: `core.account` lets go of the picture through a queued job that is tried again while the store fails (core#1092).
 - **Lock order**: the reader holds the account's `users` row before the first source runs (`FOR NO KEY UPDATE`, core#1057), so `users` always comes first. Among your own rows, take them in the order the rest of your code does. Never take the `users` row with `lockForUpdate()` inside `eraseFor()`: that stronger lock also stops whoever inserts a row with a foreign key to the account, and if they hold a row you need, both wait for ever (PostgreSQL cancels one of the two).
+- **What other people were told.** Notices of the bell and lines of the daily digest that name the person belong to somebody else. The core forgets those that name the account. The source forgets those that name its own records, guests above all, with `NoticesNamingPeopleInterface::forget()` (core#1152): see [Notices that name people](./site-notifications.md#notices-that-name-people), with what only its time limit covers.
 - A source never anonymizes the account itself: the core's `core.account` source does, and the reader runs it after every other source, so they all still find the account as it was.
 
 ## Reading sources
@@ -140,9 +147,9 @@ Consumers (the anonymizers, «Descargar mis datos», the panel's personal data p
 
 Each result has an `outcome` (`PersonalDataReadOutcome`: `Read`, `Missing`, `Failed`) and `isRead()`. A failed result carries nothing of the person and names the failing sources in `failedSources`. The results over every source also carry `inactiveModules`: installed modules not running now, whose data the answer does not cover, and `undeclaredModules`: running modules that did not say what they keep (see [Failing closed](#failing-closed)).
 
-**Previewing an erasure** (core#1057). Before somebody confirms an erasure they are told what the law would make the site keep, and only `eraseFor()` knows it. `previewErasure()` therefore runs every source's `eraseFor()` in a transaction that is always rolled back: the rows come back, and what waits for the commit (`DB::afterCommit()`, jobs with `afterCommit`) never happens. Modules implement nothing for it, but it makes the rule «database only» of [Erasing](#erasing) matter twice: a file deleted or a service called inside `eraseFor()` would happen for real when somebody merely opens the dialog. The contract tests check it, within limits: they do not see cache writes nor your own HTTP clients (Guzzle used directly, a provider's SDK), and a test that fakes the queue, mail, notifications or events hides the effect. It fails whenever `eraseFor()` would, `retainedByLaw()` on the result gives the sources that keep something, and their days are counted as if the data were erased now. Inside a caller's transaction it undoes only its own writes. It costs as much as an erasure, row locks included: one subject at a time, when somebody asks for it (never while a page loads, in a list or by GET), with a rate limit on the route, and never while impersonating. What was shown may change: whoever confirms runs it again on the server.
+**Previewing an erasure** (core#1057). Before somebody confirms an erasure they are told what the site would keep, until when and why, and only `eraseFor()` knows it. `previewErasure()` therefore runs every source's `eraseFor()` in a transaction that is always rolled back: the rows come back, and what waits for the commit (`DB::afterCommit()`, jobs with `afterCommit`) never happens. Modules implement nothing for it, but it makes the rule «database only» of [Erasing](#erasing) matter twice: a file deleted or a service called inside `eraseFor()` would happen for real when somebody merely opens the dialog. The contract tests check it, within limits: they do not see cache writes nor your own HTTP clients (Guzzle used directly, a provider's SDK), and a test that fakes the queue, mail, notifications or events hides the effect. It fails whenever `eraseFor()` would, `retainedByLaw()` on the result gives the sources that keep something, and their days are counted as if the data were erased now (what is kept without an end has none). Inside a caller's transaction it undoes only its own writes. It costs as much as an erasure, row locks included: one subject at a time, when somebody asks for it (never while a page loads, in a list or by GET), with a rate limit on the route, and never while impersonating. What was shown may change: whoever confirms runs it again on the server.
 
-`UserService::anonymize()` and `anonymizeWithContentTransfer()` call `eraseFor()` inside their transaction; when it fails they throw `PersonalDataErasureFailedException` and nothing is anonymized. They return an `AnonymizationResultDTO`: `inactiveModules` (they keep their data), `undeclaredModules` (they may keep some) and `addressUnreadable` (the stored verified address could not be read, so only what is tied to the account's id was erased); the panel tells all three, never showing the address.
+`UserService::anonymize()` and `anonymizeWithContentTransfer()` call `eraseFor()` inside their transaction; when it fails they throw `PersonalDataErasureFailedException` and nothing is anonymized. They return an `AnonymizationResultDTO`: `inactiveModules` (they keep their data), `undeclaredModules` (they may keep some), `addressUnreadable` (the stored verified address could not be read, so only what is tied to the account's id was erased) and `retainedIndefinitely` (what a source keeps without an end, core#1236); the panel tells all four, never showing the address. What is kept until a day is not in it: the panel says nothing of it.
 
 ## Failing closed
 
@@ -156,7 +163,7 @@ So a module's CI must run the contract tests before a release: a broken source b
 
 **An enabled module that did not load is a broken source.** The loader registers the sources of a module before anything else of it runs, so they stay registered when it breaks later. If its provider is missing or throws while it boots, if `registerPersonalDataSources()` throws, or if the process started before the module was enabled (a worker to restart), every call fails and `failedSources` holds the **module's name**.
 
-**Installed modules that are not running on purpose.** A module that is installed but disabled, or enabled but refused as incompatible with this core, does not register its source, yet its tables still hold personal data. It never blocks anything: every answer over all sources (`describe()`, `exportFor()`, `eraseFor()`) names those modules in `inactiveModules` (module names only, from `InactiveModulesInterface`), so no answer looks complete without saying what was left out. If the modules cannot be read, every call fails (`failedSources` holds `modules`). Consumers show the list **before** anything irreversible: an export says it does not include those modules; an erasure is announced with the advice to turn them on first, since anonymizing an account cannot be repeated (its address is gone and the panel no longer offers it). The panel does so in the confirmation dialog of both anonymize actions, which also says when the list could not be read, and repeats the names once done.
+**Installed modules that are not running on purpose.** A module that is installed but disabled, or enabled but refused as incompatible with this core, does not register its source, yet its tables still hold personal data. It never blocks anything: every answer over all sources (`describe()`, `exportFor()`, `eraseFor()`) names those modules in `inactiveModules` (module names only, from `InactiveModulesInterface`), so no answer looks complete without saying what was left out. If the modules cannot be read, every call fails (`failedSources` holds `modules`). Consumers show the list **before** anything irreversible: an export says it does not include those modules; an erasure is announced with the advice to turn them on first, since anonymizing an account cannot be repeated (its address is gone and the panel no longer offers it). The panel does so in the confirmation dialog of both anonymize actions, which also says when the list could not be read, and repeats the names once done. When it is the person who leaves (core#1057), the grace period is the time to turn the modules on: they read the names before confirming; whoever holds `privacy.manage` is told, in the bell and by mail, when the deletion is asked for (how many accounts wait, the first day and the modules) and again three days before that day if they are still off; and if the day comes with them off, the account is erased all the same and a last notice says which modules kept their data. None of them says whose account it is.
 
 **Running modules that did not say what they keep.** A module that offers no source may simply not implement the contract yet, so its silence is never taken for «nothing». Every answer over all sources names it in `undeclaredModules` (apart from `inactiveModules`), and it blocks nothing. The panel names it in the confirmation dialog and once done; every other consumer shows the list too. A module that really keeps nothing about people (no names, addresses, phones or free text about a person, nor accounts' ids next to what they did, here or in an external service it sends them to) says so in its provider:
 
@@ -169,7 +176,44 @@ public function keepsNoPersonalData(): bool
 
 Offering sources and returning `true` is a contradiction, a `keepsNoPersonalData()` that throws tells nothing, and a source class somebody else registered already would be in no answer: all count as a broken source, and every call fails with the module's name.
 
-**Known limit: uninstalled modules.** A module uninstalled without deleting its data leaves tables the core no longer knows about. They are neither exported nor erased, and **no answer names them**. Delete the data when uninstalling a module that will not come back.
+**Uninstalled modules that left their data** (core#1070). A module uninstalled without deleting its data leaves tables nothing can read: they are neither exported nor erased until the module is installed and turned on again. They block nothing, and every answer names the module in `inactiveModules`, next to the ones that are not running, by the **name people read** (its `displayName`), kept in `uninstalled_modules` because the module is no longer there to be looked up. A consumer that turns module names into labels leaves a name it does not find as it comes; one that has to tell them apart asks `InactiveModulesInterface::read()`, whose `uninstalled` lists only these. Tell them apart whenever you say what to do about them: turning on a module that is not there is no use, it has to be installed again. Account deletions (core#1057) do, in the dialog and in the notices to the administration.
+
+- The note is written in the same transaction that deletes the module's row, and goes when the module is turned on again or is uninstalled deleting its data (also when it is put back only for that, without turning it on). A module on the site again but never turned on is still named: its old tables are nobody's yet. When the notes cannot be read, nothing is uninstalled.
+- No note is left only when the module says it keeps nothing (`keepsNoPersonalData()`), or was never installed. One that does not say it is named even without tables or settings, since sending data to another service counts as keeping it. The module is asked while its files are there, without registering or booting it. Whatever cannot be told (no provider, an incompatible module, a hook that throws, a contradiction) leaves the note.
+- Deleting the data undoes the migrations of the version that is there. When it is put back only for that and none of them had run, the note stays and the panel says that no table was deleted: an earlier version's tables may still be there. Put back the version that ships those migrations and delete the data with it. Turning the module on takes the note away without deleting them, so do it only for a module that never had tables: turn it on and off, then uninstall it deleting its data.
+- The uninstall dialog says it before confirming. Delete the data when uninstalling a module that will not come back.
+
+**Known limit.** Modules uninstalled before core#1070, and those taken away by hand (their folder and their row deleted without the panel), left no note, so **no answer names them**. Nor is there one when tables of an earlier version outlive a deletion asked for with a version that no longer ships their migrations: a module with no note from before (it was never uninstalled, or has been turned on since) leaves none even if that version undid nothing, and one that undid only some leaves none for the rest. A module that drops a table does it in a migration, and never takes away one that ran.
+
+## Handing a copy over
+
+Since core#1058 a person downloads a copy of their own data from their account settings. Three pieces, apart on purpose:
+
+| Piece | Where | What it does |
+|---|---|---|
+| `PersonalDataArchiveBuilderInterface` | `App\Application\PersonalData\Services` | `build(PersonalDataSubject, $destination)` writes the ZIP, for an account or an address alike, and answers a `PersonalDataArchiveDTO` (`written`, `bytes`, `failedSources`, `inactiveModules`, `undeclaredModules`) |
+| `DataExportsInterface` | `App\Application\PersonalData\Services` | The person's requests: one a day, the queued work, the file, who gets it, when it goes |
+| `SecondFactorProof` | `App\Application\TwoFactor\Services` | `isRequired()` and `accepts()`: a code of the app or a recovery code, asked after the password |
+
+**The ZIP** holds `index.html` (what is kept, why and on what legal basis, then each record as text) and `datos/<source key>.json` per source, empty ones included. Your source's `label()`, `describe()` and `records` are what the person reads; `data` goes to the JSON file as it is. The page stands alone: no scripts, nothing loaded from anywhere, every value escaped. A label and a purpose go in one line, so a full stop at their end is dropped. The modules left out (turned off, incompatible or uninstalled leaving their data, all told as «not active») and the ones that did not say what they keep are named apart, before asking for a copy, in the mail, next to the download and at the top of the page, so a module that keeps nothing says so (`keepsNoPersonalData()`). A source whose `exportFor()` throws leaves no file at all.
+
+The page never says until when something is kept, since `exportFor()` does not tell it. A source that keeps something of whoever left says it in that record, as the member record does: why, and until which day, or that there is no date when the administration switched its period off.
+
+**Memory.** Sources are read one by one, written to disk and let go, so what counts is the largest one. A source that may hold many thousands of rows reads them in chunks and hands over plain values, never models.
+
+**The builder** writes in a folder of its own next to the destination and moves the ZIP into place once whole, with mode `0600`. The caller chooses a destination no web server serves, decides who may ask and hands the file over. `PersonalDataArchiveException` never carries the person's data: it names sources by key, or an unexpected exception by class and place.
+
+**The person's own copies** (`DataExportsInterface`):
+
+- Asked for with the password and, with two-factor authentication on, a code, on the limiter `two-factor-manage` that every route taking a code shares.
+- One every 24 hours per account, decided holding its `users` row (`AccountRowLock`). A failed one, or one whose file the server lost, does not count. Still under that lock, `request()` compares the password the request was checked with (its `AccountPasswordMark`) with the one the account has now, and only then, last of all, proves the second factor: a password changed meanwhile refuses the request, and a refused request uses up no code.
+- The mail that a copy was asked for is queued before the work, so it is read before there is anything to download; when the work cannot be queued, a second mail says there will be no copy.
+- Kept 7 days on the disk `personal_data_exports` (`storage/app/personal-data-exports`), under a random name. That folder must be the same for the web and the queue workers and survive restarts; when a file is gone the page says so and another copy can be asked for at once.
+- Handed over only with a signed address **and** the session of the account that asked. Anybody else, an administrator impersonating it included, gets the 404 of a copy that does not exist.
+- `personal-data:prune-exports` runs every hour: it deletes what expired, gives up requests whose job was lost and cleans leftovers. Copies, ready or being prepared, also go when the account is deactivated or anonymized and when its password changes (`UserPasswordChanged`: from the profile, with the link of a forgotten one or from the panel), so whoever followed the mail's advice takes them from an intruder with a session open. In that last case the request stays as `withdrawn` and still counts for the 24 hours, except for a copy that had already lost its file. Each request keeps a keyed fingerprint of the password it was asked for with (`AccountPasswordMark`): with another password the copy can no longer be downloaded or handed over, even when taking it away failed, and the cleaning finishes it. A hash stored again at sign-in after changing the hashing cost counts as another password.
+- When a source fails, the person is told without details and the panel page «Privacidad» names the failing sources by key.
+
+Modules do nothing for this beyond their source.
 
 ## Testing
 
@@ -208,15 +252,16 @@ Account subjects come with an account of the person (name, public name and verif
 - `personalDataTables()` is not empty and its tables exist, and what `seedPersonalData()` stored shows up in them (a name, the address, the phone or the account id): a seed that writes elsewhere fails instead of passing an empty scan;
 - the key starts with the module, the source is registered and the core reads it;
 - `describe()` returns categories;
+- the readable version (`label()`, `describe()` and `records`) shows no translation key, mail category key or stored value in snake case (`pending_review`): the person reads it. A stored value of one word (`draft`) cannot be told from any other word, so test those yourself;
 - the export of a seeded person holds data and records and encodes as JSON, and never holds anything of another person;
-- after `eraseFor()` none of the person's first name, last name, email or phone digits is left in any column of `personalDataTables()`, except the columns listed in `retainedPersonalDataColumns()` (table → columns) when the answer is `RetainedByLaw` (whose date must be in the future and reason present); whole tables cannot be exempted; an `Erased` source exports nothing afterwards, an `Anonymized` one nothing that names the person; another person's data stays;
-- `eraseFor()` can run twice;
+- after `eraseFor()` none of the person's first name, last name, email or phone digits is left in any column of `personalDataTables()`, except the columns listed in `retainedPersonalDataColumns()` (table → columns) when the answer is `RetainedByLaw` (with its reason, and a date in the future unless it is kept without an end); whole tables cannot be exempted; an `Erased` source exports nothing afterwards, an `Anonymized` one nothing that names the person; another person's data stays;
+- `eraseFor()` can run twice: the second call does not fail and leaves every row of `personalDataTables()` as the first one left it, every date included. It runs one day later; only `updated_at` may move, since a row may be saved again with what it already held. It may answer `erased()` where the first one said `retainedByLaw()`, never the other way round;
 - the core can preview it: every row stays as it was, and no file is written or deleted, no job queued or run, no mail, notification or HTTP request sent meanwhile. Never call `Queue::fake()`, `Mail::fake()`, `Notification::fake()`, `Event::fake()` or `Bus::fake()` in `setUp()` or `seedPersonalData()`: the test would pass without seeing anything. Cache writes and your own HTTP clients (Guzzle used directly, an SDK) are never seen: check those in a test of yours;
 - with `storesDataOfEmailsWithoutAccount()`, the same for an email subject written with other capitals and spaces; without it, an email subject finds nothing and erasing it is harmless.
 
 Columns cast as `encrypted` hold ciphertext, so the scan never finds anything in them: a module that keeps personal data in one checks in its own test that `eraseFor()` empties it.
 
-A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
+A test with another base class can use the trait `PersonalDataSourceContractTests` directly and implement `personalDataSourceOwner()`. For whoever consumes the sources, `Tests\Support\PersonalData\OffersPersonalDataSources` chooses which ones the core offers (`offerPersonalData()`), which modules are not running or were uninstalled (`withInactiveModules()`) and which did not say what they keep (`withUndeclaredModules()`). Test the rest yourself: rows with the account's verified email are found and rows with an unverified one are not, external effects wait for the commit, what is retained by law, encrypted columns.
 
 ### A module that keeps no personal data
 
@@ -230,14 +275,15 @@ $this->assertModuleKeepsNoPersonalData('my-module', [
 
 It checks that the module says so, offers no source and is not named by the reader, and it reads the tables its migrations create. It **fails closed**: every column needs a written reason why it holds nothing about anybody, whatever it is called. Only these need none:
 
-- dates, flags and numbers, unless their name ends in `id`, `ids` or `by`, or sounds like a birth date, a phone, an IP or a document;
-- the table's own `id`;
+- dates, flags and numbers, unless their name ends in `id`, `ids` or `by`, or sounds like a birth date, an age (not the limits of an activity: `min_age`, `age_limit`), a phone, an IP, a document, a member number, an owner, somebody a thing is assigned to, a postal code or coordinates (`lat`, `lng` and `lon` too);
+- the table's own `id`, when it is its primary key and no foreign key to an account or somebody else's table;
 - foreign keys to another table of the module, or to a thing of the core (events, articles, galleries, photos, tags, hero slides, menu items, media files, modules, roles, permissions).
 
-What it cannot read needs a reason too, under the name the failure gives: a migration with raw SQL, a rename or a table without a literal name (its file name), a table that is not there or belongs to somebody else (the table), and a module with no migrations at all (`migrations`). A reason that matches nothing any more fails.
+What it cannot read needs a reason too, under the name the failure gives: a migration with raw SQL, a rename or a table without a literal name (its file name), a table that is not there or belongs to somebody else (the table), and a module with no migrations at all (`migrations`). The reason given for a whole migration has to cover everything in it, the tables it creates or renames included: their columns may not be checked one by one. A reason that matches nothing any more fails.
 
 **What it does not see**, to be reviewed by hand before returning `true`:
 
+- an own `id` the module fills with an account's, when no foreign key says so (one row per account);
 - the module's **settings** (`getSettingsSchema()`, its settings pages): accounts' ids or somebody's email, such as who receives a notice;
 - **data sent to an external service**: it counts as keeping it, even when the module has no table at all (a mailing provider, a chat, a spreadsheet);
 - what it writes into the core's tables, the cache, files or logs;
@@ -249,15 +295,16 @@ Any of these with personal data means the module offers a source for it instead.
 
 | Key | What | Erasing |
 |---|---|---|
-| `core.account` | Name, public name, email, pending email, picture, roles | Anonymizes the `users` row (always last); the picture is deleted after the commit |
+| `core.account` | Name, public name, email, pending email, picture, roles, when a link to reset the password was asked for (never the link), the day its deletion is due, when it was last used and the warning for not using it (core#1060) | Anonymizes the `users` row (always last) and deletes the row of `password_reset_tokens`; the picture is deleted after the commit. That row also goes when the address changes, when the account is deleted for good and, once expired, every day (`auth:clear-resets`) |
 | `core.public-profile` | Address, «Sobre mí», banner, visibility, past addresses | `UserProfileServiceInterface::forget()` |
-| `core.mail-preferences` | Mail choices, pause, lines waiting for the daily digest | Deleted, with digest lines of others that name the account |
-| `core.mail-subject-mutes` | Muted subjects | Deleted |
-| `core.site-notifications` | Notices of the bell and their choices | Deleted, with notices others got because of the account |
+| `core.mail-preferences` | Mail choices, pause, lines waiting for the daily digest | Deleted, with digest lines of others that declare the account |
+| `core.mail-subject-mutes` | Muted subjects | Deleted; the titles stored with everybody else's are emptied, for an address without account too (core#1228). Not by what a module erases outside the core, such as guests past their period |
+| `core.site-notifications` | Notices of the bell and their choices | Deleted, with notices others got because of the account or that declare it (core#1152) |
 | `core.web-push` | Browsers subscribed (never endpoint or keys) and push choices | Deleted |
 | `core.private-messages` | Private messages the person wrote, who may write to them, whom they blocked (public name) and their reports (reason and note, never the copy) | `MessagingErasureInterface::forget()` |
-| `core.proposals` | Proposed events and articles, notes for the review | Unpublished ones deleted, notes taken away (Anonymized) |
+| `core.proposals` | Proposed events and articles, notes for the review, texts written in the module requests of an event (core#1198) | Unpublished ones deleted, notes and request texts taken away (Anonymized). The daily `proposals:purge-rejected` deletes any unapproved one left in an anonymized account (core#1221) |
 | `core.impersonations` | When the account was impersonated: dates, mode, how it ended (never who, nor their address or browser); for an administrator, the impersonations they did with their address and browser (never whom) | Kept as the security log (Anonymized): it names the target by id only; the administrator's address and browser are emptied |
+| `core.data-exports` | When the person asked for a copy of their data (never the copy nor where it is) | Deleted, the files after the commit |
 | `core.two-factor` | Whether it is on, since when, recovery codes left (never the secret or the codes) | Deleted, `users` held first |
 | `core.email-log` | Mails the site sent to the address (core#1140): date, subject and status. Found by the address alone, so an account only by its verified one | Anonymized: address, subject, error and the provider's identifier emptied, status and dates kept for the quota and the statistics. The address is also taken from `sender` |
 
@@ -266,3 +313,59 @@ Any of these with personal data means the module offers a source for it instead.
 - mails to an address the account had before, or to one it never verified. The core keeps no list of past addresses. `forEmail()` with that address does find them;
 - a mail that leaves while the erasure runs, or later to a plain address (a guest's);
 - a subject that names the person in a mail to somebody else.
+
+## Accounts on their way out
+
+A person deletes their account from «Ajustes de la cuenta → Seguridad» (core#1057), and the site deletes unused ones (core#1060), through one service, `AccountDeletionInterface` (`App\Application\AccountDeletion\Services`):
+
+1. `request($userId, $reason)` (`AccountDeletionReason`: `self`, `inactive`) **deactivates** the account at once (`UserDeactivated`), closes every session and «remember me» of it, and writes a row in `account_deletions` with the day its data goes: the grace period of «Privacidad» counted from now. That day was promised in the mail, so a later change of the period does not move it.
+2. Its owner gets a mail (mandatory category `core.account-security`) with a signed link, valid until that day. Opening it only asks to confirm; confirming **restores** the account (`UserRestored`) and signs nobody in. It works once, and only for that request: an account restored or deactivated by the administration has no row, so no link brings it back. If the mail cannot be sent, whoever asked is told on screen to write to the administration.
+3. `accounts:complete-deletions`, daily, **anonymizes** the accounts whose day has come (`UserAnonymized`), each one checked again under a lock. One that fails stays deactivated, is tried again on the next run and is told to whoever holds `privacy.manage` (how many and which sources, never whose), category `core.account-deletions`.
+
+It is refused, changing nothing (`AccountDeletionRefusedException`), for `inactive` unless the account is [really unused and was warned](#accounts-nobody-uses), while impersonating, for the only active administrator, when the grace period cannot be read and while any personal data source fails. Without a readable grace period nobody can leave; a source may fail with everybody's data or only with one person's. Either way the administration is told what fails, once a day per cause, in the same category.
+
+Deleting the account does not end anybody's membership of the association. The preview (`associationMember`) and the mail say so to members, and also when it cannot be told whether somebody is one.
+
+For a module this is nothing new: `UserDeactivated`, then either `UserRestored` or `UserAnonymized` ([account events](./account-events.md)). A listener of `UserDeactivated` that fails stops neither the deletion nor its mail: it is logged. During the grace period the account is deactivated and its data must stay: never erase anything on `UserDeactivated`. A module that is switched off when the day comes, or that was uninstalled leaving its data, keeps it for good, and one that does not say what it keeps (`undeclaredModules`) may keep some: the dialog names each kind to the person, with what the administration will be asked to do, and the administration is warned in time, at once when a person asks and together with the others a few days before the day comes ([Failing closed](#failing-closed)).
+
+## Accounts nobody uses
+
+`accounts:sweep-inactive` (core#1060, `InactiveAccountsInterface`), daily at 09:30 in the display zone, warns the accounts nobody uses and puts on their way out, with the reason `inactive`, the ones whose period is over.
+
+**When an account was last used** is `users.last_active_at`, written only by `AccountUse`: at every sign-in (site and panel, after the second factor) and once a day at most by the middleware `RecordAccountUse`, in the web group and the panel. Never while impersonating, in either mode. Failing to write it down, even without the column while a deployment has not migrated yet, is logged once a day and never costs the request. Cancelling a deletion counts as using the account, since its link signs nobody in.
+
+An account not used since this was deployed has no value, and no migration makes one up: it counts from the settings row `account_use_counted_since`, written by the first daily run, or from its creation if later. A row that is there is never written again. While it is missing (the run that writes it), unreadable, malformed or still to come, nobody is warned nor deactivated.
+
+**Who is left alone** (`InactiveAccountRule::isKept()`): current members of the association (by their role or, without it, by the members register a module keeps: `AssociationMemberHistoryInterface::membersOn()`, where unknown counts as a member: see [below](#who-is-a-member)), accounts with any stored role but `member` (paused ones too), bots, and deactivated or anonymized accounts. If anything cannot be read, that account is not touched.
+
+**When it goes** (`InactivityPeriods`). Both must hold, and `AccountDeletionInterface::request()` checks them again with the account locked, refusing with `not_inactive` otherwise, so no caller gets around them:
+
+- `account_inactivity` is over, counted from the last use, never from the warning.
+- It was warned with the whole `inactivity_notice`: the day named in the mail has come, and that is never earlier than the notice counted from when the mail left. Whoever is warned late (a shorter period, one switched on again, a run that was missed, the limit below) goes later by as much.
+
+**The warning** (`AccountInactivityNotification`, mandatory category `core.account`) is sent inside the transaction that writes it down in `account_inactivity_notices`, never queued, so only a mail that left counts. These rules decide the rest:
+
+| Case | What happens |
+|---|---|
+| The mail could not be sent, or was stopped | Not a warning: tried again on the next run |
+| The provider says later that it bounced (mail log) | Not a warning either: found out by the next run, whatever the day (the mail log may be emptied before it comes), the account stays, the administration is told once, and it is warned again once this warning expires |
+| 30 days after the day it named, and the account is still there | The warning expires and another one goes. It would be unfair to act on a day that went by long ago |
+| The account was used, deactivated or restored, joined the association, got a role, or the period is longer now | The warning is forgotten |
+| The period is switched off, or the site's sign-in is closed | Nobody is warned nor deactivated, and that run forgets the warnings: nobody could sign in to keep their account |
+| The period cannot be read, or no mail would leave now | Nothing is done, nothing is forgotten |
+| More than 100 mails in one run, deactivations first and then warnings, failed tries included | The rest wait for the next one, and the deactivation of whoever was not warned with them. All the accounts from before the deployment reach the end of the period on the same day, and would use up the site's mail quota |
+
+### Who is a member
+
+An account of somebody who holds the association member role is always left alone. Without the role, it depends on the members register, and two cases must be known:
+
+- **A register that only counts today's members** (`AssociationMemberCountProviderInterface` without `AssociationMemberHistoryProviderInterface`) answers «unknown» for everybody. Nobody is warned nor deactivated while that module is enabled. Each run that leaves accounts past their period alone for this logs one warning with how many they are (`membershipUnknown` in the sweep), and none when there are none.
+- **When the module with the register is switched off or uninstalled**, only the role is left to tell. A member without the role is then no member for the site, and may be warned and, after the whole notice, deactivated. Give members the role, or switch the inactivity period off, before turning that module off for long.
+
+### Mails and notices
+
+**The mail with the link to come back** is sent at once for this reason, not queued, so that each one counts towards the sending limit before the next account is deactivated. If it does not leave, with an error or without one, it is queued, and the administration is told that it may not arrive.
+
+**The administration** gets one notice for the whole run (`InactiveAccountsNotification`, category `core.account-deletions`), never one per account: how many were deactivated and when their data goes, the modules that would not follow, how many failed and which sources stopped them, how many warnings bounced and how many may not get the link to come back. Never whose they are. Logs carry account ids and numbers only.
+
+A module has nothing to do: it hears `UserDeactivated` and then `UserRestored` or `UserAnonymized`, as for any other account. When an account was last used is private: never show it, nor build anything on it.

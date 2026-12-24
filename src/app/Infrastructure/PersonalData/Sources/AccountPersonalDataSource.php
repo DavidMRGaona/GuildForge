@@ -11,7 +11,11 @@ use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Media\Services\ProfilePictureReleaser;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\PasswordResetLinks;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -29,6 +33,7 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
         private readonly SettingsServiceInterface $settings,
         private readonly PersonalDataValues $values,
         private readonly ProfilePictureReleaser $pictures,
+        private readonly PasswordResetLinks $resetLinks,
     ) {}
 
     public function key(): string
@@ -54,6 +59,16 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 __('personal_data.sources.account.categories.roles_purpose'),
                 PersonalDataLegalBasis::Contract,
             ),
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.account.categories.use'),
+                __('personal_data.sources.account.categories.use_purpose'),
+                PersonalDataLegalBasis::LegalObligation,
+            ),
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.account.categories.password_reset'),
+                __('personal_data.sources.account.categories.password_reset_purpose'),
+                PersonalDataLegalBasis::Contract,
+            ),
         ];
     }
 
@@ -65,8 +80,12 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
             return PersonalDataExportDTO::nothing();
         }
 
-        /** @var list<string> $roles */
-        $roles = $user->roles()->orderBy('roles.name')->pluck('roles.name')->all();
+        /** @var array<string, string|null> $roles technical name => the name the site gives it */
+        $roles = $user->roles()->orderBy('roles.name')->pluck('roles.display_name', 'roles.name')->all();
+        $roleNames = array_map(static fn (string $name, ?string $displayName): string => trim((string) $displayName) !== '' ? (string) $displayName : $name, array_keys($roles), $roles);
+        $deletion = AccountDeletionModel::query()->where('user_id', (string) $user->id)->first();
+        $notice = AccountInactivityNoticeModel::query()->find((string) $user->id);
+        $resetRequestedAt = $this->resetLinks->requestedAt($user->email);
         $field = static fn (string $name): string => __('personal_data.sources.account.fields.'.$name);
 
         return new PersonalDataExportDTO(
@@ -79,8 +98,16 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'email_verified_at' => $this->values->iso($user->email_verified_at),
                 'avatar_public_id' => $user->avatar_public_id,
                 'created_at' => $this->values->iso($user->created_at),
+                'last_active_at' => $this->values->iso($user->last_active_at),
+                'inactivity_notice_sent_at' => $this->values->iso($notice?->sent_at),
+                'inactivity_leaves_at' => $this->values->iso($notice?->leaves_at),
+                'inactivity_notice_undelivered_at' => $this->values->iso($notice?->undelivered_at),
                 'deactivated_at' => $this->values->iso($user->deleted_at),
-                'roles' => $roles,
+                'deletion_requested_at' => $this->values->iso($deletion?->requested_at),
+                'deletion_due_at' => $this->values->iso($deletion?->due_at),
+                'roles' => array_keys($roles),
+                // That there is a link, never the link: with it anybody could enter the account
+                'password_reset_requested_at' => $this->values->iso($resetRequestedAt),
             ],
             [new PersonalDataRecordDTO(__('personal_data.sources.account.record'), [
                 $field('name') => $user->name,
@@ -90,8 +117,13 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $field('email_verified_at') => $this->values->when($user->email_verified_at),
                 $field('avatar') => $this->values->yesNo($user->avatar_public_id !== null && $user->avatar_public_id !== ''),
                 $field('created_at') => $this->values->when($user->created_at),
+                $field('last_active_at') => $this->values->when($user->last_active_at),
+                ...($notice instanceof AccountInactivityNoticeModel ? [$field('inactivity_notice_sent_at') => $this->values->when($notice->sent_at)] : []),
+                ...($notice?->undelivered_at instanceof Carbon ? [$field('inactivity_notice_undelivered_at') => $this->values->when($notice->undelivered_at)] : []),
                 $field('deactivated_at') => $this->values->when($user->deleted_at),
-                $field('roles') => $this->values->text(implode(', ', $roles)),
+                $field('deletion_due_at') => $this->values->when($deletion?->due_at),
+                $field('roles') => $this->values->text(implode(', ', $roleNames)),
+                ...($resetRequestedAt instanceof Carbon ? [$field('password_reset_requested_at') => $this->values->when($resetRequestedAt)] : []),
             ])],
         );
     }
@@ -113,6 +145,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
             $anonymousName = $this->settings->get('anonymized_user_name', 'Anónimo');
             $avatar = $user->avatar_public_id;
 
+            // While the address is still known
+            $this->resetLinks->forget($user->email);
             $user->update([
                 'name' => is_string($anonymousName) && trim($anonymousName) !== '' ? $anonymousName : 'Anónimo',
                 'display_name' => null,
@@ -127,6 +161,13 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $this->pictures->release($avatar);
             }
         }
+
+        // When it was last used (core#1060) goes too, without the model's events
+        UserModel::query()->withTrashed()->whereKey($user->id)->update(['last_active_at' => null]);
+        AccountInactivityNoticeModel::query()->whereKey((string) $user->id)->delete();
+
+        // On its way out (core#1057): nothing is left to wait for, nor to cancel
+        AccountDeletionModel::query()->where('user_id', (string) $user->id)->delete();
 
         return PersonalDataErasureDTO::anonymized();
     }

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Integration\Infrastructure\Messaging;
 
 use App\Application\Mail\DTOs\MailCategoryDTO;
+use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
+use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\Messaging\Contracts\ConversationContextInterface;
 use App\Application\Messaging\DTOs\ConversationContextDTO;
 use App\Application\Messaging\Services\ConversationAccessInterface;
@@ -107,6 +109,26 @@ final class ContextConversationsTest extends TestCase
         $this->context->open['r1'] = false;
         $this->assertRefused(ConversationRefusedException::CLOSED, fn () => $this->messages->postInContext($this->ana, 'example.request', 'r1', 'Hola'));
         $this->assertSame(0, MessagingConversationModel::query()->count());
+    }
+
+    /**
+     * The muted list asks for many conversations at once (core#1228): who reads each is still decided
+     * by the rule of the thread, parties included.
+     */
+    public function test_the_muted_list_names_it_only_to_whoever_reads_it_now(): void
+    {
+        $this->messages->postInContext($this->ana, 'example.request', 'r1', 'Hola');
+        $id = (string) MessagingConversationModel::query()->value('id');
+        $stranger = UserModel::factory()->create(['display_name' => 'Fuera']);
+        $mutes = app(MailSubjectMuteServiceInterface::class);
+
+        foreach ([$this->ana, $this->director, $stranger] as $person) {
+            $mutes->mute($person, new MailSubjectDTO('core.conversation', $id, 'Antiguo'));
+        }
+
+        $this->assertSame($this->context->label(), $mutes->mutedFor($this->ana)[0]->label);
+        $this->assertSame($this->context->label(), $mutes->mutedFor($this->director)[0]->label);
+        $this->assertNull($mutes->mutedFor($stranger)[0]->label);
     }
 
     public function test_an_unknown_thing_answers_like_one_the_person_takes_no_part_in(): void

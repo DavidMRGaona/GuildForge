@@ -10,7 +10,9 @@ use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\Mail\Services\MailDigestServiceInterface;
 use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
+use App\Application\Mail\Services\MailSubjectLinkMuteInterface;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
+use App\Application\Mail\Services\MailSubjectTitleSourceRegistryInterface;
 use App\Application\Mail\Services\MailUnsubscribeLinksInterface;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
 use App\Domain\Mail\Repositories\MailPauseRepositoryInterface;
@@ -29,7 +31,10 @@ use App\Infrastructure\Mail\Preferences\MailCategoryRegistry;
 use App\Infrastructure\Mail\Preferences\MailDeliveryCheck;
 use App\Infrastructure\Mail\Preferences\MailPauseService;
 use App\Infrastructure\Mail\Preferences\MailPreferenceService;
+use App\Infrastructure\Mail\Preferences\MailSubjectLinkMute;
 use App\Infrastructure\Mail\Preferences\MailSubjectMuteService;
+use App\Infrastructure\Mail\Preferences\MailSubjectTitleSourceRegistry;
+use App\Infrastructure\Mail\Preferences\ModuleMailSubjectTitles;
 use App\Infrastructure\Mail\Preferences\Rules\CategoryPreferenceRule;
 use App\Infrastructure\Mail\Preferences\Rules\MutedSubjectRule;
 use App\Infrastructure\Mail\Preferences\Rules\PausedMailRule;
@@ -38,6 +43,8 @@ use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentMailDigestItemR
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentMailPauseRepository;
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentMailPreferenceRepository;
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentMailSubjectMuteRepository;
+use App\Infrastructure\Support\DailyWarnings;
+use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Notifications\Channels\MailChannel;
@@ -70,6 +77,15 @@ final class MailPreferencesServiceProvider extends ServiceProvider
         // Things muted from a mail footer (core#334)
         $this->app->bind(MailSubjectMuteRepositoryInterface::class, EloquentMailSubjectMuteRepository::class);
         $this->app->bind(MailSubjectMuteServiceInterface::class, MailSubjectMuteService::class);
+        $this->app->bind(MailSubjectLinkMuteInterface::class, MailSubjectLinkMute::class);
+        // What the muted things of a module are called now (core#1229): modules fill the registry
+        // through ModuleServiceProvider::registerMailSubjectTitleSources()
+        $this->app->singleton(MailSubjectTitleSourceRegistryInterface::class, MailSubjectTitleSourceRegistry::class);
+        $this->app->bind(ModuleMailSubjectTitles::class, static fn (Application $app): ModuleMailSubjectTitles => new ModuleMailSubjectTitles(
+            $app->make(MailSubjectTitleSourceRegistryInterface::class),
+            $app,
+            new DailyWarnings('mail_subject_titles:warned:', static fn (): Cache => $app->make(Cache::class)),
+        ));
         $this->app->tag([CategoryPreferenceRule::class, PausedMailRule::class, MutedSubjectRule::class], MailDeliveryRuleInterface::TAG);
         $this->app->bind(MailDeliveryCheck::class, fn (Application $app): MailDeliveryCheck => new MailDeliveryCheck(
             $app->tagged(MailDeliveryRuleInterface::TAG),

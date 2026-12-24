@@ -6,6 +6,7 @@ namespace Tests\Feature\PersonalData\Sources;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Sources\SiteNotificationsPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,7 +33,7 @@ final class SiteNotificationsPersonalDataSourceTest extends TestCase
 
     protected function personalDataTables(): array
     {
-        return ['site_notifications', 'user_site_notification_preferences', 'user_site_notification_seen'];
+        return ['site_notifications', 'site_notification_people', 'user_site_notification_preferences', 'user_site_notification_seen'];
     }
 
     protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
@@ -41,14 +42,18 @@ final class SiteNotificationsPersonalDataSourceTest extends TestCase
         $this->notice($userId, 'Bienvenida, '.$person->name(), null);
         // A notice somebody else got because of the person names them too
         $this->notice((string) UserModel::factory()->create()->id, $person->name().' te ha escrito', $userId);
+        // And so does one caused by another person that says whom it names (core#1152)
+        $naming = $this->notice((string) UserModel::factory()->create()->id, 'Gana '.$person->name(), null);
+        DB::table('site_notification_people')->insert(['site_notification_id' => $naming, 'reference' => PersonReference::account($userId)->value()]);
         DB::table('user_site_notification_preferences')->insert(['id' => (string) Str::uuid(), 'user_id' => $userId, 'category' => 'core.messages', 'enabled' => false, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('user_site_notification_seen')->insert(['user_id' => $userId, 'seen_key' => 1]);
     }
 
-    private function notice(string $userId, string $title, ?string $actorId): void
+    private function notice(string $userId, string $title, ?string $actorId): string
     {
+        $id = (string) Str::uuid();
         DB::table('site_notifications')->insert([
-            'id' => (string) Str::uuid(),
+            'id' => $id,
             'user_id' => $userId,
             'category' => 'core.messages',
             'title' => $title,
@@ -59,5 +64,34 @@ final class SiteNotificationsPersonalDataSourceTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        return $id;
+    }
+
+    public function test_each_category_shows_the_name_the_profile_gives_it(): void
+    {
+        app()->setLocale('es');
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+
+        $records = $this->personalDataSource()->exportFor($subject)->records;
+
+        $this->assertSame([__('mail.preferences.categories.messages.label') => 'No'], array_last($records)?->fields);
+    }
+
+    /** The body may quote what somebody else wrote (a reply in the forum) */
+    public function test_the_text_of_a_notice_is_never_handed_over(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+        DB::table('site_notifications')->update(['body' => 'Palabras de otra persona', 'read_at' => now()]);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertStringNotContainsString('Palabras de otra persona', (string) json_encode([$export->data, $export->records], JSON_UNESCAPED_UNICODE));
+        $this->assertArrayNotHasKey('body', $export->data['notices'][0]);
+        $this->assertCount(3, $export->records[0]->fields, 'Title, date and whether it was read.');
     }
 }

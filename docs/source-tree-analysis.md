@@ -12,7 +12,7 @@ guildforge/                             # Repository root
 │   ├── nginx/                          # Nginx configuration (development)
 │   ├── node/                           # Node container (Vite dev server)
 │   ├── php/                            # PHP-FPM Dockerfile and local.ini
-│   └── prod/                           # Production entrypoint, nginx, php.ini, supervisord (nginx, php-fpm, queue worker, scheduler)
+│   └── prod/                           # Production entrypoint, nginx, php.ini, supervisord (nginx, php-fpm, queue worker, scheduler, logrotate, reverb)
 ├── docs/                               # Project documentation (this directory)
 ├── src/                                # ★ MAIN APPLICATION
 ├── Makefile                            # 69 targets (make help)

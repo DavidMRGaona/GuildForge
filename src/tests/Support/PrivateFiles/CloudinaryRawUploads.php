@@ -35,10 +35,19 @@ final class CloudinaryRawUploads extends UploadApi implements ClientInterface
     /**
      * @param  array<string, mixed>  $answer  merged into the answer to every upload
      * @param  bool  $unreachable  whether the network fails instead of answering
+     * @param  bool  $vanishing  whether the local file is gone by the time the client opens it
+     * @param  bool  $refusingByName  whether the upload is refused with a message that names the file sent
+     * @param  bool  $loggingEverything  whether the library writes all it logs, through error_log(). Left alone
+     *                                   it takes its level from error_reporting(), and tests would see nothing
      */
-    public function __construct(private readonly array $answer = [], private readonly bool $unreachable = false)
-    {
-        parent::__construct('cloudinary://key:secret@test-cloud');
+    public function __construct(
+        private readonly array $answer = [],
+        private readonly bool $unreachable = false,
+        private readonly bool $vanishing = false,
+        private readonly bool $refusingByName = false,
+        bool $loggingEverything = false,
+    ) {
+        parent::__construct('cloudinary://key:secret@test-cloud'.($loggingEverything ? '?logging[level]=debug' : ''));
 
         $this->setHttpClient($this);
     }
@@ -51,6 +60,10 @@ final class CloudinaryRawUploads extends UploadApi implements ClientInterface
         if (is_string($file)) {
             $this->localFiles[] = $file;
             $this->localPermissions[] = (int) fileperms($file) & 0777;
+
+            if ($this->vanishing) {
+                unlink($file);
+            }
         }
 
         return parent::upload($file, $options);
@@ -75,6 +88,10 @@ final class CloudinaryRawUploads extends UploadApi implements ClientInterface
 
         if ($this->unreachable) {
             throw new RuntimeException('timeout');
+        }
+
+        if ($this->refusingByName) {
+            return $this->json(400, ['error' => ['message' => 'Invalid file '.$upload['filename']]]);
         }
 
         $extension = pathinfo($upload['filename'] ?? '', PATHINFO_EXTENSION);

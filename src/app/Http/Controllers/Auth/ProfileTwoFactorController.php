@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Auth;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\TwoFactor\Services\SecondFactorProof;
 use App\Application\TwoFactor\Services\TwoFactorAppChangeInterface;
 use App\Application\TwoFactor\Services\TwoFactorDisableRule;
 use App\Application\TwoFactor\Services\TwoFactorServiceInterface;
 use App\Domain\TwoFactor\Exceptions\TwoFactorException;
 use App\Domain\TwoFactor\TwoFactorFailure;
-use App\Domain\TwoFactor\ValueObjects\TotpCode;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Profile\BeginTwoFactorRequest;
 use App\Http\Requests\Profile\ConfirmTwoFactorRequest;
@@ -37,6 +37,7 @@ final class ProfileTwoFactorController extends Controller
         private readonly TwoFactorServiceInterface $twoFactor,
         private readonly TwoFactorAppChangeInterface $appChange,
         private readonly TwoFactorDisableRule $disableRule,
+        private readonly SecondFactorProof $secondFactor,
         private readonly ImpersonationContextInterface $impersonation,
     ) {}
 
@@ -149,15 +150,11 @@ final class ProfileTwoFactorController extends Controller
         $code = $request->code();
 
         // Nothing to prove a code against: a conflict, not a wrong code
-        if (! $this->twoFactor->isEnabled($userId)) {
+        if (! $this->secondFactor->isRequired($userId)) {
             throw TwoFactorException::because(TwoFactorFailure::NotEnabled);
         }
 
-        $accepted = TotpCode::tryFrom($code) instanceof TotpCode
-            ? $this->twoFactor->verify($userId, $code)
-            : $this->twoFactor->useRecoveryCode($userId, $code);
-
-        if (! $accepted) {
+        if (! $this->secondFactor->accepts($userId, $code)) {
             throw ValidationException::withMessages(['code' => __('two_factor.profile.invalid_code')]);
         }
     }

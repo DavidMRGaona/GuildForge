@@ -1244,7 +1244,7 @@ Module enums live in `Modules\<Name>\Domain\Enums`.
 |-----|------------|
 | EventResponseDTO | id, title, slug, description, startDate, endDate, location, memberPrice, nonMemberPrice, imagePublicId, isPublished, createdAt, updatedAt, downloadLinks, tags |
 | ArticleResponseDTO | id, title, slug, content, excerpt, featuredImage, isPublished, publishedAt, author (`AuthorResponseDTO`), createdAt, updatedAt, tags |
-| AuthorResponseDTO | id, name, displayName, avatarPublicId |
+| AuthorResponseDTO | id, displayName (the public name, null without one), avatarPublicId |
 | GalleryResponseDTO | id, title, slug, description, coverImagePublicId, isPublished, isFeatured, photoCount, createdAt, updatedAt, tags |
 | GalleryDetailResponseDTO | id, title, slug, description, isPublished, isFeatured, photos, createdAt, updatedAt, tags |
 | PhotoResponseDTO | id, imagePublicId, caption, sortOrder |

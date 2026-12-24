@@ -7,6 +7,7 @@ namespace Tests\Feature\Filament\Roles;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Authorization\Enums\RoleAuditEvent;
 use App\Domain\Authorization\Enums\RoleAuditSource;
+use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\RoleResource\Pages\EditRole;
 use App\Filament\Resources\RoleResource\RelationManagers\RoleAuditRelationManager as RoleHistory;
 use App\Filament\Resources\UserResource\Pages\EditUser;
@@ -92,7 +93,8 @@ final class RoleAuditPanelTest extends TestCase
 
         $this->assertTrue($manager->isReadOnly());
         $this->assertSame([], $table->getHeaderActions());
-        $this->assertSame([], $table->getFlatRecordActions());
+        // Reading the whole row (core#1238), and nothing else
+        $this->assertSame([RowDetailsAction::NAME], array_keys($table->getFlatRecordActions()));
         $this->assertSame([], $table->getToolbarActions());
     }
 

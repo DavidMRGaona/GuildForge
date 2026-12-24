@@ -54,6 +54,8 @@ final readonly class EnsureSiteIsNotInMaintenance
         // Unsubscribing from a mail must work whatever the site is doing
         'correos/baja/*',
         'correos/silenciar/*',
+        // Its days run whatever the site is doing (core#1057)
+        'cuenta/baja/*',
         // Mails sent meanwhile keep their logo
         'correos/logo.png',
     ];

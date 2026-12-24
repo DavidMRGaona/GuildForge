@@ -20,12 +20,14 @@ use App\Infrastructure\Media\Services\CloudinaryMediaFileIdResolver;
 use App\Infrastructure\PrivateFiles\CloudinaryPrivateFileStore;
 use App\Infrastructure\PrivateFiles\PrivateFileKindDetector;
 use App\Infrastructure\PrivateFiles\PrivateImageCleaner;
+use App\Infrastructure\PrivateFiles\PrivateUploadCopies;
 use Closure;
 use Cloudinary\Api\ApiResponse;
 use Cloudinary\Api\Upload\UploadApi;
 use Cloudinary\Cloudinary;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -35,11 +37,14 @@ use RuntimeException;
 use Tests\Support\Images\MetadataImageFixtures;
 use Tests\Support\Media\FakeMediaSource;
 use Tests\Support\PrivateFiles\CloudinaryRawUploads;
+use Tests\Support\PrivateFiles\FaultyUpload;
+use Tests\Support\PrivateFiles\PrivateCopiesFolder;
 use Tests\Support\PrivateFiles\PrivateFileFixtures;
 use Tests\TestCase;
 
 final class CloudinaryPrivateFileStoreTest extends TestCase
 {
+    use PrivateCopiesFolder;
     use PrivateFileFixtures;
 
     private const string FOLDER = 'transparency/documents/';
@@ -49,6 +54,7 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
     protected function tearDown(): void
     {
         $this->removePrivateFileFixtures();
+        $this->removePrivateCopiesFolder();
 
         parent::tearDown();
     }
@@ -147,22 +153,131 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
         }
     }
 
-    public function test_neither_the_log_nor_the_exception_names_the_file_when_the_upload_fails(): void
+    /**
+     * Neither the application's log nor the one Cloudinary's library writes on its own, through error_log(),
+     * may name the file as it was uploaded. The library logs the local path it cannot open and the errors the
+     * service answers, so what it is given must be the store's copy.
+     */
+    #[DataProvider('failedUploads')]
+    public function test_no_log_names_the_file_when_the_upload_fails(CloudinaryRawUploads $cloudinary): void
     {
-        $log = Log::spy();
         $path = $this->named($this->pdfFixture(), 'expediente-reservado.pdf');
+        $logged = '';
+        Log::listen(static function (MessageLogged $entry) use (&$logged): void {
+            $logged .= $entry->message.' '.json_encode($entry->context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)."\n";
+        });
+        $libraryLog = $this->fixture('');
+        $errorLog = ini_set('error_log', $libraryLog);
 
         try {
-            $this->store(upload: new CloudinaryRawUploads(unreachable: true))->store($path, self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->store(upload: $cloudinary)->store($path, self::FOLDER, [PrivateFileKind::Pdf], 1024);
             $this->fail('A failed upload must throw');
         } catch (PrivateFileUnavailableException $e) {
             $this->assertStringNotContainsString('expediente', $e->getMessage());
             $this->assertNull($e->getPrevious());
+        } finally {
+            ini_set('error_log', (string) $errorLog);
         }
 
-        $log->shouldHaveReceived('warning')->once()->withArgs(
-            static fn (string $message, array $context): bool => ! str_contains($message.json_encode($context, JSON_THROW_ON_ERROR), 'expediente'),
-        );
+        $library = (string) file_get_contents($libraryLog);
+        // Without this the checks below would pass on an empty log
+        $this->assertStringContainsString('cloudinary.CRITICAL', $library);
+
+        foreach ([$logged, $library] as $log) {
+            $this->assertStringNotContainsString('expediente', $log);
+            $this->assertStringNotContainsString(dirname($path), $log);
+        }
+    }
+
+    /**
+     * @return array<string, array{CloudinaryRawUploads}>
+     */
+    public static function failedUploads(): array
+    {
+        return [
+            'the network fails' => [new CloudinaryRawUploads(unreachable: true, loggingEverything: true)],
+            'the file is gone when it is sent' => [new CloudinaryRawUploads(vanishing: true, loggingEverything: true)],
+            'the refusal names the file it got' => [new CloudinaryRawUploads(refusingByName: true, loggingEverything: true)],
+        ];
+    }
+
+    #[DataProvider('faultyUploads')]
+    public function test_a_file_that_cannot_be_copied_whole_is_never_uploaded(string $upload): void
+    {
+        $cloudinary = new CloudinaryRawUploads;
+
+        try {
+            $this->store(upload: $cloudinary)->store($upload, self::FOLDER, [PrivateFileKind::Pdf], 1024);
+            $this->fail('A copy that is not whole must throw');
+        } catch (PrivateFileUnavailableException $e) {
+            $this->assertNull($e->getPrevious());
+        }
+
+        $this->assertSame([], $cloudinary->uploads);
+        $this->assertSame([], $this->leftInPrivateCopiesFolder());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function faultyUploads(): array
+    {
+        return [
+            'it cannot be opened' => [FaultyUpload::cannotBeOpened()],
+            'it breaks off midway' => [FaultyUpload::breaksOffMidway()],
+        ];
+    }
+
+    public function test_the_copy_is_made_in_the_folder_the_leftovers_are_pruned_from(): void
+    {
+        $cloudinary = new CloudinaryRawUploads;
+
+        $this->store(upload: $cloudinary)->store($this->pdfFixture(), self::FOLDER, [PrivateFileKind::Pdf], 1024);
+
+        $this->assertSame($this->privateCopiesFolder(), dirname($cloudinary->localFiles[0]));
+        $this->assertSame([], $this->leftInPrivateCopiesFolder());
+    }
+
+    /**
+     * @param  Closure(self): array{string, PrivateFileKind, int}  $rejected  the file, the kind taken and the maximum
+     */
+    #[DataProvider('rejectedFiles')]
+    public function test_the_copy_goes_when_the_file_is_refused_after_copying_it(Closure $rejected, PrivateFileRefusal $reason): void
+    {
+        [$path, $kind, $maximum] = $rejected($this);
+        $upload = $this->createMock(UploadApi::class);
+        $upload->expects($this->never())->method('upload');
+
+        $refusal = $this->refusal(fn () => $this->store(upload: $upload)->store($path, self::FOLDER, [$kind], $maximum));
+
+        $this->assertSame($reason, $refusal->reason);
+        $this->assertSame([], $this->leftInPrivateCopiesFolder());
+        $this->assertFileExists($path);
+    }
+
+    /**
+     * @return array<string, array{Closure(self): array{string, PrivateFileKind, int}, PrivateFileRefusal}>
+     */
+    public static function rejectedFiles(): array
+    {
+        return [
+            'a kind not taken' => [
+                static fn (self $test): array => [$test->pdfFixture(), PrivateFileKind::Csv, 1024],
+                PrivateFileRefusal::KindNotAccepted,
+            ],
+            'a damaged image' => [
+                static fn (self $test): array => [$test->fixture("\xFF\xD8\xFF\x00".str_repeat('GPS 40.25N ', 20)), PrivateFileKind::Jpeg, 1024],
+                PrivateFileRefusal::UnreadableImage,
+            ],
+            'an image too large once upright' => [
+                static function (self $test): array {
+                    $photo = $test->coarsePhotoStoredTurned();
+
+                    return [$photo, PrivateFileKind::Jpeg, (int) filesize($photo)];
+                },
+                PrivateFileRefusal::TooLargeOnceUpright,
+            ],
+        ];
     }
 
     public function test_what_is_sent_is_what_was_checked_even_if_the_file_changes_meanwhile(): void
@@ -262,16 +377,7 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
     {
         $upload = $this->createMock(UploadApi::class);
         $upload->expects($this->never())->method('upload');
-        // Coarse enough to weigh more when it is encoded again
-        $image = imagecreatetruecolor(320, 240);
-
-        for ($x = 0; $x < 320; $x += 4) {
-            imagefilledrectangle($image, $x, 0, $x + 3, 239, ($x * 7919) & 0xFFFFFF);
-        }
-
-        ob_start();
-        imagejpeg($image, null, 5);
-        $photo = $this->fixture(substr_replace((string) ob_get_clean(), MetadataImageFixtures::jpegSegment(0xE1, "Exif\x00\x00".MetadataImageFixtures::exif(6)), 2, 0));
+        $photo = $this->coarsePhotoStoredTurned();
         $maximum = (int) filesize($photo);
 
         $refusal = $this->refusal(fn () => $this->store(upload: $upload)->store($photo, self::FOLDER, [PrivateFileKind::Jpeg], $maximum));
@@ -671,6 +777,24 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
     }
 
     /**
+     * A small photo that weighs more once it is turned: coarse enough for encoding it again to grow it.
+     */
+    private function coarsePhotoStoredTurned(): string
+    {
+        // Coarse enough to weigh more when it is encoded again
+        $image = imagecreatetruecolor(320, 240);
+
+        for ($x = 0; $x < 320; $x += 4) {
+            imagefilledrectangle($image, $x, 0, $x + 3, 239, ($x * 7919) & 0xFFFFFF);
+        }
+
+        ob_start();
+        imagejpeg($image, null, 5);
+
+        return $this->fixture(substr_replace((string) ob_get_clean(), MetadataImageFixtures::jpegSegment(0xE1, "Exif\x00\x00".MetadataImageFixtures::exif(6)), 2, 0));
+    }
+
+    /**
      * The fixture under another name, as an upload may come.
      */
     private function named(string $fixture, string $name): string
@@ -750,6 +874,7 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
             $this->app->make(Factory::class),
             new PrivateFileKindDetector,
             new PrivateImageCleaner,
+            new PrivateUploadCopies($this->privateCopiesFolder()),
         );
     }
 }

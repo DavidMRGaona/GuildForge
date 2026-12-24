@@ -127,4 +127,34 @@ final class PersonalDataDTOsTest extends TestCase
 
         PersonalDataErasureDTO::retainedByLaw(new \DateTimeImmutable('2033-01-15'), ' ');
     }
+
+    /** core#1236: the period that covers it is switched off, so there is no day to give */
+    public function test_what_is_kept_without_an_end_has_a_reason_and_no_date(): void
+    {
+        $erasure = PersonalDataErasureDTO::retainedIndefinitely('La asociación conserva su libro de socios.');
+
+        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $erasure->outcome);
+        $this->assertNull($erasure->retainedUntil);
+        $this->assertSame('La asociación conserva su libro de socios.', $erasure->retentionReason);
+        $this->assertTrue($erasure->isRetainedIndefinitely());
+    }
+
+    public function test_only_what_is_kept_without_an_end_says_so(): void
+    {
+        $this->assertFalse(PersonalDataErasureDTO::erased()->isRetainedIndefinitely());
+        $this->assertFalse(PersonalDataErasureDTO::anonymized()->isRetainedIndefinitely());
+        $this->assertFalse(PersonalDataErasureDTO::retainedByLaw(CarbonImmutable::tomorrow(), 'Art. 32 LOPDGDD')->isRetainedIndefinitely());
+    }
+
+    public function test_keeping_without_an_end_needs_a_reason_too(): void
+    {
+        foreach ([' ', str_repeat('a', PersonalDataErasureDTO::MAX_REASON_LENGTH + 1)] as $reason) {
+            try {
+                PersonalDataErasureDTO::retainedIndefinitely($reason);
+                $this->fail('Nothing is kept without saying why.');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

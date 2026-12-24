@@ -11,8 +11,8 @@ use App\Domain\Authorization\Enums\RoleAuditEvent;
 use App\Domain\Events\RolePermissionsChanged;
 use App\Infrastructure\Authorization\Services\RoleChangeAnnouncer;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
+use App\Infrastructure\Support\Announcement;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 
 /**
  * Writes the role history entry of a save in the role editor. The definition is read before
@@ -76,7 +76,7 @@ trait RecordsRoleHistory
         $event = new RolePermissionsChanged($fresh->id, $fresh->name, $before, $after);
 
         DB::afterCommit(static function () use ($event): void {
-            Event::dispatch($event);
+            Announcement::aboutRole($event, $event->roleId);
         });
     }
 

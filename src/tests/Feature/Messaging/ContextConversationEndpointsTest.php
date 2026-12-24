@@ -136,6 +136,15 @@ final class ContextConversationEndpointsTest extends TestCase
         $this->assertSame('Ahora mismo nadie puede leer esta conversación.', $handle->refusal);
     }
 
+    public function test_a_thread_is_never_signed_with_a_name_of_no_break_spaces(): void
+    {
+        $this->ana->forceFill(['display_name' => "\u{00A0}"])->save();
+
+        $handle = app(ConversationViewInterface::class)->forContext('example.request', 'r1', $this->ana);
+
+        $this->assertSame(__('messaging.people.unnamed'), $handle?->signature);
+    }
+
     public function test_message_links_go_only_to_people_one_could_write_to(): void
     {
         $links = app(MessagingLinksInterface::class);

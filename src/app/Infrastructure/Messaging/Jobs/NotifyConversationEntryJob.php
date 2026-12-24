@@ -8,6 +8,7 @@ use App\Domain\Messaging\Enums\ConversationKind;
 use App\Domain\Messaging\Enums\EntryKind;
 use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Domain\Messaging\ValueObjects\ParticipantRef;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Messaging\Services\ConversationContexts;
 use App\Infrastructure\Messaging\Services\ConversationParties;
 use App\Infrastructure\Messaging\Services\ConversationReaders;
@@ -130,6 +131,6 @@ final class NotifyConversationEntryJob implements ShouldQueue
     {
         $name = UserModel::query()->whereNull('anonymized_at')->whereKey($this->authorId)->value('display_name');
 
-        return is_string($name) && trim($name) !== '';
+        return is_string($name) && ! PublicName::isMissing($name);
     }
 }

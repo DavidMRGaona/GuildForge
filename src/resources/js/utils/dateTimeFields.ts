@@ -35,6 +35,24 @@ export function dateFieldPattern(locale: string): DateFieldPattern {
         : { order: ['day', 'month', 'year'], separator };
 }
 
+/** The day the locale's week starts on, 0 for Sunday. The date picker and the calendars share it. */
+export function firstWeekdayOf(tag: string): number {
+    try {
+        const info = new Intl.Locale(tag) as Intl.Locale & {
+            getWeekInfo?: () => { firstDay: number };
+            weekInfo?: { firstDay: number };
+        };
+        const firstDay = info.getWeekInfo?.().firstDay ?? info.weekInfo?.firstDay;
+        if (firstDay !== undefined) {
+            return firstDay % 7;
+        }
+    } catch {
+        // An unknown tag falls back to Monday below
+    }
+
+    return tag.toLowerCase() === 'en' || tag.toLowerCase().startsWith('en-us') ? 0 : 1;
+}
+
 /** A day as the locale writes it ('07/03/2026' in Spanish); anything else as it came. */
 export function formatDateField(value: string, locale: string): string {
     const match = DAY.exec(value);

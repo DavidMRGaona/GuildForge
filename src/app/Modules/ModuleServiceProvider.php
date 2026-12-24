@@ -7,8 +7,10 @@ namespace App\Modules;
 use App\Application\Activity\Contracts\ActivitySourceInterface;
 use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
 use App\Application\Analytics\DTOs\UsageFilterDTO;
+use App\Application\AnnouncedContent\Contracts\AnnouncedContentSourceInterface;
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
+use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Calendar\Contracts\CalendarAttendanceSourceInterface;
 use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;
@@ -17,6 +19,7 @@ use App\Application\EventParticipants\Contracts\EventParticipantSourceInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
 use App\Application\Linking\Contracts\LinkableRecordSourceInterface;
 use App\Application\Mail\Content\Contracts\EditableMailInterface;
+use App\Application\Mail\Contracts\MailSubjectTitleSourceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
 use App\Application\Messaging\Contracts\ConversationContextInterface;
@@ -328,6 +331,33 @@ abstract class ModuleServiceProvider extends ServiceProvider
     }
 
     /**
+     * Register the announced content sources this module offers (core#1169): whether something it
+     * announced (a survey, a forum discussion) can still be announced, asked by whoever sends the
+     * announcement right before each send, through AnnouncedContentInterface. Each type starts with
+     * the module name and a dot (`<module>.discussion`) and goes in the event that announces it. See
+     * docs/modules/announced-content.md.
+     *
+     * @return array<class-string<AnnouncedContentSourceInterface>>
+     */
+    public function registerAnnouncedContentSources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the sources that say what the things this module tells people about are called now
+     * (core#1229), for the list of what each person muted: one per type of its mail subjects
+     * (MailSubjectDTO). Without one, the core shows the title of the activity source of the same type
+     * or the one stored when the thing was muted. See docs/modules/mail-categories.md.
+     *
+     * @return array<class-string<MailSubjectTitleSourceInterface>>
+     */
+    public function registerMailSubjectTitleSources(): array
+    {
+        return [];
+    }
+
+    /**
      * Register the period activity sources this module offers (core#1021): the activities the
      * association held through it (games, campaign sessions, tournaments), asked by date for the
      * yearly activity report and any other summary, which read them through PeriodActivitiesInterface.
@@ -362,6 +392,20 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return class-string<AssociationMemberCountProviderInterface>|null
      */
     public function registerAssociationMemberCountProvider(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The association member history provider this module offers, if any (core#1022): which accounts
+     * its members register held as members on a day, and who joined and left in a period, read by
+     * consumers through AssociationMemberHistoryInterface. The module that offers it also offers the
+     * count above. One module at most may offer it: when two do, neither counts and the history is
+     * unavailable (never the role's history instead).
+     *
+     * @return class-string<AssociationMemberHistoryProviderInterface>|null
+     */
+    public function registerAssociationMemberHistoryProvider(): ?string
     {
         return null;
     }

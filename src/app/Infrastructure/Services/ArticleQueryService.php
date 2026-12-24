@@ -19,7 +19,8 @@ final readonly class ArticleQueryService implements ArticleQueryServiceInterface
     public function getLatestPublished(int $limit = 10): array
     {
         $articles = ArticleModel::query()
-            ->with(['author', 'tags'])
+            ->withAuthorEvenIfGone()
+            ->with('tags')
             ->where('is_published', true)
             ->orderedByPublication()
             ->limit($limit)
@@ -31,7 +32,8 @@ final readonly class ArticleQueryService implements ArticleQueryServiceInterface
     public function getPublishedPaginated(int $page = 1, int $perPage = 12, ?array $tagSlugs = null): array
     {
         $query = ArticleModel::query()
-            ->with(['author', 'tags'])
+            ->withAuthorEvenIfGone()
+            ->with('tags')
             ->where('is_published', true);
 
         QueryHelpers::applyTagFilter($query, $tagSlugs);
@@ -54,7 +56,8 @@ final readonly class ArticleQueryService implements ArticleQueryServiceInterface
     public function findPublishedBySlug(string $slug): ?ArticleResponseDTO
     {
         $article = ArticleModel::query()
-            ->with(['author', 'tags'])
+            ->withAuthorEvenIfGone()
+            ->with('tags')
             ->where('slug', $slug)
             ->where('is_published', true)
             ->first();

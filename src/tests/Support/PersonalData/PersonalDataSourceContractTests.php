@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support\PersonalData;
 
+use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
@@ -82,7 +83,7 @@ trait PersonalDataSourceContractTests
 
     /**
      * Columns that keep naming the person when eraseFor() answers RetainedByLaw (the members'
-     * register), table => columns. Every other column of every declared table is still checked.
+     * register), until a day or without an end, table => columns. Every other column of every declared table is still checked.
      *
      * @return array<string, list<string>>
      */
@@ -180,6 +181,31 @@ trait PersonalDataSourceContractTests
         $this->assertExportsSomething($subject);
     }
 
+    /**
+     * The person reads this page: a translation key nobody resolved, the key of a mail category or a
+     * stored value like `pending_review` means nothing to them. Such values belong in the JSON data only.
+     */
+    public function test_personal_data_readable_version_holds_no_technical_values(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+        $source = $this->personalDataSource();
+
+        $texts = [$source->label()];
+        foreach ($source->describe() as $category) {
+            $texts[] = $category->label;
+            $texts[] = $category->purpose;
+        }
+        foreach ($source->exportFor($subject)->records as $record) {
+            array_push($texts, $record->title, ...array_keys($record->fields), ...array_values($record->fields));
+        }
+
+        foreach ($texts as $text) {
+            $this->assertSame([], $this->technicalValuesIn((string) $text), "The readable version shows «{$text}»: translate it, and keep the stored value for the JSON data.");
+        }
+    }
+
     public function test_personal_data_export_never_holds_somebody_else(): void
     {
         $person = PersonalDataPerson::make();
@@ -201,17 +227,31 @@ trait PersonalDataSourceContractTests
         $this->assertErasesEverything($subject, $person);
     }
 
+    /**
+     * The second call, on another day, neither fails nor changes anything stored: a date it moves (until
+     * when something is kept, when it was erased) would start the wait again each time. Only `updated_at`
+     * may move, since a row may be saved again with what it already held. Its answer may be another one
+     * (core#1121): a source that keeps something without noting whose it was no longer finds it, and
+     * says erased(). It never starts keeping what the first call did not.
+     */
     public function test_personal_data_erasure_can_run_twice(): void
     {
         $person = PersonalDataPerson::make();
         $subject = $this->personalDataAccountSubject($person);
         $this->seedPersonalData($subject, $person);
-
         $first = $this->erasePersonalData($subject);
-        $second = $this->erasePersonalData($subject);
+        $this->assertErasureIsValid($first);
+        $once = $this->rowsOf($this->personalDataTables(), ['updated_at']);
 
-        $this->assertSame($first->outcome === PersonalDataErasureOutcome::RetainedByLaw, $second->outcome === PersonalDataErasureOutcome::RetainedByLaw);
+        $this->travel(1)->days();
+        $second = $this->erasePersonalData($subject);
         $this->assertErasureIsValid($second);
+
+        $this->assertSame($once, $this->rowsOf($this->personalDataTables(), ['updated_at']), 'A second eraseFor() must leave every row as the first one left it, dates included (only updated_at may move).');
+
+        if ($first->outcome !== PersonalDataErasureOutcome::RetainedByLaw) {
+            $this->assertNotSame(PersonalDataErasureOutcome::RetainedByLaw, $second->outcome, 'A second eraseFor() must not say it keeps what the first one did not.');
+        }
     }
 
     /**
@@ -255,6 +295,27 @@ trait PersonalDataSourceContractTests
 
         $this->assertExportsSomething($subject);
         $this->assertErasesEverything($subject, $person);
+    }
+
+    /**
+     * Words of the text that are translation keys (`mail.preferences.….label`, `module::group.key`), keys
+     * of mail categories (`core.messages`) or stored values in snake case (`pending_review`). A stored
+     * value of a single word (`draft`) looks like any other word and is not found here.
+     *
+     * @return list<string>
+     */
+    private function technicalValuesIn(string $text): array
+    {
+        $groups = array_map(static fn (string $file): string => basename($file, '.php'), glob(lang_path('es/*.php')) ?: []);
+        $categories = $this->app->make(MailCategoryRegistryInterface::class);
+
+        return array_values(array_filter(
+            preg_split('/[\s,;()«»"·]+/u', $text, flags: PREG_SPLIT_NO_EMPTY) ?: [],
+            static fn (string $word): bool => preg_match('/^[a-z0-9-]+::[\w.-]+$/', $word) === 1
+                || preg_match('/^[a-z]+(?:_[a-z0-9]+)+$/', $word) === 1
+                || (preg_match('/^([a-z_]+)(?:\.[\w-]+)+$/', $word, $match) === 1 && in_array($match[1], $groups, true))
+                || $categories->find($word) !== null,
+        ));
     }
 
     private function assertExportsSomething(PersonalDataSubject $subject): void
@@ -303,9 +364,12 @@ trait PersonalDataSourceContractTests
             return;
         }
 
-        $this->assertNotNull($erasure->retainedUntil, 'RetainedByLaw needs the date until which it is kept.');
-        $this->assertTrue($erasure->retainedUntil->isFuture(), 'RetainedByLaw is kept until a day still to come.');
-        $this->assertNotSame('', trim((string) $erasure->retentionReason), 'RetainedByLaw needs the reason the law gives.');
+        // Without an end (retainedIndefinitely(), core#1236) there is no date to check
+        if (! $erasure->isRetainedIndefinitely()) {
+            $this->assertTrue($erasure->retainedUntil?->isFuture(), 'RetainedByLaw is kept until a day still to come.');
+        }
+
+        $this->assertNotSame('', trim((string) $erasure->retentionReason), 'RetainedByLaw needs the reason the person is told.');
     }
 
     /** As the core runs it: inside a transaction */
@@ -355,16 +419,17 @@ trait PersonalDataSourceContractTests
 
     /**
      * @param  list<string>  $tables
+     * @param  list<string>  $exceptColumns
      * @return array<string, list<string>>
      */
-    private function rowsOf(array $tables): array
+    private function rowsOf(array $tables, array $exceptColumns = []): array
     {
         $rows = [];
 
         foreach ($tables as $table) {
             $rows[$table] = array_map(static fn (object $row): string => serialize(array_map(
                 static fn (mixed $value): mixed => is_resource($value) ? stream_get_contents($value) : $value,
-                (array) $row,
+                array_diff_key((array) $row, array_flip($exceptColumns)),
             )), array_values(DB::table($table)->get()->all()));
             sort($rows[$table]);
         }

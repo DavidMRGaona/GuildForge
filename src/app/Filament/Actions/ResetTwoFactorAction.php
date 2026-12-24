@@ -6,6 +6,7 @@ namespace App\Filament\Actions;
 
 use App\Application\TwoFactor\Services\TwoFactorResetInterface;
 use App\Application\TwoFactor\Services\TwoFactorStatusReaderInterface;
+use App\Domain\Profiles\PublicName;
 use App\Domain\TwoFactor\Exceptions\TwoFactorException;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
@@ -54,7 +55,7 @@ final class ResetTwoFactorAction
             ->modalHeading(static function () use ($recordResolver): string {
                 $user = $recordResolver();
 
-                return __('filament.users.actions.resetTwoFactor.heading', ['name' => $user->display_name ?: $user->name]);
+                return __('filament.users.actions.resetTwoFactor.heading', ['name' => PublicName::orAccountName($user->display_name, $user->name)]);
             })
             ->modalDescription(__('filament.users.actions.resetTwoFactor.description'))
             ->modalIcon('heroicon-o-shield-exclamation')

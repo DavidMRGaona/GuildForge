@@ -7,6 +7,7 @@ namespace App\Infrastructure\Media\Sources;
 use App\Application\Media\Contracts\ShowsMediaPreviews;
 use App\Application\Media\DTOs\MediaUsageDTO;
 use App\Domain\Profiles\ProfileVisibility;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use App\Infrastructure\Profiles\Services\UserProfileService;
@@ -90,16 +91,17 @@ final class ProfileBannerMediaSource extends EloquentColumnMediaSource implement
     protected function titleOf(Model $record): string
     {
         $user = $record->getRelation('user');
-        $publicName = $user instanceof UserModel ? trim((string) $user->display_name) : '';
 
-        return $publicName !== '' ? $publicName : '/miembros/'.$record->getAttribute('handle');
+        return $user instanceof UserModel && ! PublicName::isMissing($user->display_name)
+            ? trim((string) $user->display_name)
+            : '/miembros/'.$record->getAttribute('handle');
     }
 
     protected function isHidden(Model $record): bool
     {
         $user = $record->getRelation('user');
 
-        if (! $user instanceof UserModel || $user->trashed() || $user->anonymized_at !== null || trim((string) $user->display_name) === '') {
+        if (! $user instanceof UserModel || $user->trashed() || $user->anonymized_at !== null || PublicName::isMissing($user->display_name)) {
             return true;
         }
 

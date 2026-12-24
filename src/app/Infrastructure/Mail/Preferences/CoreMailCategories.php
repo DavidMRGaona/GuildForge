@@ -17,6 +17,7 @@ use App\Domain\Proposals\Enums\ProposalType;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Notifications\AccountDeletion\AccountDeletionsNotification;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -27,14 +28,15 @@ use Illuminate\Contracts\Auth\Authenticatable;
 final class CoreMailCategories
 {
     /**
-     * Verification, password reset, email change, welcome and inactive roles: always sent.
+     * Verification, password reset, email change, welcome, inactive roles and the warning to an account
+     * nobody uses (core#1060): always sent.
      * Only the inactive roles notice also goes to the bell (core#583).
      */
     public const string ACCOUNT = 'core.account';
 
     /**
      * Changes to the person's two-factor authentication (core#768): turned on or off, a recovery
-     * code used, new recovery codes. Always sent, by mail only.
+     * code used, new recovery codes; and the account on its way out (core#1057). Always sent, by mail only.
      */
     public const string ACCOUNT_SECURITY = 'core.account-security';
 
@@ -60,6 +62,9 @@ final class CoreMailCategories
     public const string MESSAGE_REPORTS = 'core.message-reports';
 
     public const string SYSTEM_ERRORS = 'core.system-errors';
+
+    /** Accounts on their way out that need the administration, never whose (core#1057). */
+    public const string ACCOUNT_DELETIONS = 'core.account-deletions';
 
     private static function mayHaveProposals(object $user): bool
     {
@@ -187,6 +192,16 @@ final class CoreMailCategories
                 description: 'mail.preferences.categories.system_errors.description',
                 // The same permission that picks who gets the server error notices (core#955)
                 audience: static fn (object $user): bool => app(AuthorizationServiceInterface::class)->can($user, SystemErrorsInterface::PERMISSION),
+                icon: 'triangle-alert',
+                site: true,
+            ),
+            MailCategoryDTO::optional(
+                key: self::ACCOUNT_DELETIONS,
+                section: 'mail.preferences.sections.site_management',
+                label: 'mail.preferences.categories.account_deletions.label',
+                description: 'mail.preferences.categories.account_deletions.description',
+                // The same permission that picks who gets AccountDeletionsNotification
+                audience: static fn (object $user): bool => app(AuthorizationServiceInterface::class)->can($user, AccountDeletionsNotification::PERMISSION),
                 icon: 'triangle-alert',
                 site: true,
             ),

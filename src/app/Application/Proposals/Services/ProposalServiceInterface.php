@@ -76,4 +76,13 @@ interface ProposalServiceInterface
      * @return int how many were deleted
      */
     public function purgeRejected(): int;
+
+    /**
+     * Deletes, like deleteUnpublishedOf(), what was never approved of accounts already anonymized: a
+     * draft sent at the same time as the erasure could stay behind (core#1221). Never of a
+     * deactivated account, which may be recovered. No setting has a say: it is personal data.
+     *
+     * @return int how many were deleted
+     */
+    public function purgeOfAnonymizedAccounts(): int;
 }

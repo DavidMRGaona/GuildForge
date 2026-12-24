@@ -15,10 +15,10 @@ use App\Domain\TwoFactor\Exceptions\TwoFactorException;
 use App\Domain\TwoFactor\TwoFactorChallengeRule;
 use App\Domain\TwoFactor\TwoFactorFailure;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Support\Announcement;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
-use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -41,7 +41,6 @@ final readonly class TwoFactorChallenge implements TwoFactorChallengeInterface
         private TwoFactorServiceInterface $twoFactor,
         private TwoFactorSessionSealInterface $seal,
         private AuthFactory $auth,
-        private Dispatcher $events,
         private RateLimiter $limiter,
         private UsagePublisherInterface $usage,
     ) {}
@@ -78,7 +77,7 @@ final readonly class TwoFactorChallenge implements TwoFactorChallengeInterface
         $guard->login($user, $remember);
         $this->completeSignIn($session, $userId, $remember);
 
-        $this->events->dispatch(new UserLoggedIn($userId, $user->email));
+        Announcement::aboutUser(new UserLoggedIn($userId, $user->email), $userId);
 
         return true;
     }
@@ -134,7 +133,7 @@ final readonly class TwoFactorChallenge implements TwoFactorChallengeInterface
     private function countFailure(string $userId): void
     {
         if ($this->limiter->hit(self::FAILURES_KEY.$userId, self::HOUR) === TwoFactorChallengeRule::ALERT_AFTER_FAILURES) {
-            $this->events->dispatch(new RepeatedTwoFactorCodeFailures($userId));
+            Announcement::aboutUser(new RepeatedTwoFactorCodeFailures($userId), $userId);
         }
     }
 

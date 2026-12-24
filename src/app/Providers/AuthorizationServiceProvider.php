@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
+use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
 use App\Application\Authorization\Services\AssociationMemberCountInterface;
+use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\Authorization\Services\AssociationMembersAmongInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
@@ -16,6 +18,7 @@ use App\Application\Authorization\Services\RoleAuditLoggerInterface;
 use App\Application\Authorization\Services\RolePermissionGrantsInterface;
 use App\Application\Authorization\Services\RoleServiceInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
+use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Authorization\Repositories\PermissionRepositoryInterface;
 use App\Domain\Authorization\Repositories\RoleRepositoryInterface;
 use App\Domain\Events\AssociationRoleLost;
@@ -32,9 +35,11 @@ use App\Infrastructure\Authorization\Listeners\NotifyTwoFactorRolesPaused;
 use App\Infrastructure\Authorization\Repositories\EloquentPermissionRepository;
 use App\Infrastructure\Authorization\Repositories\EloquentRoleRepository;
 use App\Infrastructure\Authorization\Services\AssociationMemberCount;
+use App\Infrastructure\Authorization\Services\AssociationMemberHistory;
 use App\Infrastructure\Authorization\Services\AssociationMemberRoleWarning;
 use App\Infrastructure\Authorization\Services\AssociationMembersAmong;
 use App\Infrastructure\Authorization\Services\AssociationMembershipService;
+use App\Infrastructure\Authorization\Services\AssociationRoleHistory;
 use App\Infrastructure\Authorization\Services\AuthorizationCacheVersion;
 use App\Infrastructure\Authorization\Services\AuthorizationService;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
@@ -91,6 +96,19 @@ class AuthorizationServiceProvider extends ServiceProvider
             return new AssociationMemberCount(
                 $app->make(AssociationMembershipServiceInterface::class),
                 new SingleProvider(AssociationMemberCountProviderInterface::class, $registry, $app, $warnings, AssociationMemberCount::WARNING_MESSAGE),
+                $warnings,
+            );
+        });
+        // Who was a member and how many joined and left (core#1022), bound the same way
+        $this->app->scoped(AssociationMemberHistoryInterface::class, static function (Application $app): AssociationMemberHistory {
+            $registry = $app->make(SingleProviderRegistryInterface::class);
+            $warnings = new DailyWarnings(AssociationMemberHistory::WARNING_PREFIX, static fn () => Cache::store());
+
+            return new AssociationMemberHistory(
+                $app->make(AssociationRoleHistory::class),
+                new SingleProvider(AssociationMemberHistoryProviderInterface::class, $registry, $app, $warnings, AssociationMemberHistory::WARNING_MESSAGE),
+                new SingleProvider(AssociationMemberCountProviderInterface::class, $registry, $app, $warnings, AssociationMemberHistory::WARNING_MESSAGE),
+                $app->make(TimezoneServiceInterface::class),
                 $warnings,
             );
         });

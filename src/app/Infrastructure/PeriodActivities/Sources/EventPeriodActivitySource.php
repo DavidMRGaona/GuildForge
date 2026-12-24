@@ -17,8 +17,11 @@ use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 /**
  * The site's published events (core#1021). A published event is a public page, so its access is open.
  *
- * Who attended is unknown here: people take part through modules, and EventParticipantsInterface
- * (core#1004) joins them without repeating anybody. The volunteers are unknown too, since an event
+ * Who attended is unknown here on purpose: people take part through modules, and whoever writes a
+ * report asks EventParticipantsInterface (core#1004) for each event, which joins them without
+ * repeating anybody and whose totalCount() does not go down when somebody leaves the site
+ * (core#1173). Answering it here too would ask every module once per event, and an event that
+ * could not be read would look like one nobody counted. The volunteers are unknown too, since an event
  * does not record who organizes it.
  */
 final readonly class EventPeriodActivitySource implements PeriodActivitySourceInterface

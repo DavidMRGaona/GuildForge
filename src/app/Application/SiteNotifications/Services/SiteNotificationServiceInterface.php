@@ -66,7 +66,11 @@ interface SiteNotificationServiceInterface
      * moderated). By category, so other notices about the same thing (the author's «approved»)
      * stay as they are; read, not deleted, so people still see there was something to do. The
      * lines of that category about the thing still waiting for the daily digest are deleted
-     * (core#681). Call it after the change is saved; how many notices changed.
+     * (core#681). How many notices changed.
+     *
+     * Call it once the change is committed, never inside its transaction: it takes the notices before
+     * the lines, so a digest that fails never leaves the bell asking, and that is the opposite order
+     * to forgetting (NoticesNamingPeopleInterface, forgetSubject() of the mutes).
      */
     public function resolveSubject(string $category, string $type, string $id): int;
 

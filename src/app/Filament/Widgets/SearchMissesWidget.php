@@ -7,6 +7,7 @@ namespace App\Filament\Widgets;
 use App\Application\Search\Services\SearchMetricsServiceInterface;
 use App\Application\Services\DashboardWidgetConfigServiceInterface;
 use App\Filament\Concerns\ChecksPermissions;
+use App\Filament\Support\NarrowTable;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -43,10 +44,13 @@ class SearchMissesWidget extends TableWidget
             ->records(fn (): array => app(SearchMetricsServiceInterface::class)->topMisses(self::DAYS, $limit))
             ->columns([
                 TextColumn::make('query')
-                    ->label(__('filament.search_misses.query')),
+                    ->label(__('filament.search_misses.query'))
+                    ->wrap()
+                    ->extraAttributes(['class' => NarrowTable::NAME]),
                 TextColumn::make('count')
                     ->label(__('filament.search_misses.count'))
-                    ->numeric(),
+                    ->numeric()
+                    ->alignCenter(),
             ])
             ->paginated(false);
     }

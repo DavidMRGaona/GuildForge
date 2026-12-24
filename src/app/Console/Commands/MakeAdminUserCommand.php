@@ -67,14 +67,16 @@ final class MakeAdminUserCommand extends Command
                 : null
         );
 
-        $user = UserModel::create([
+        $user = new UserModel([
             'id' => Str::uuid()->toString(),
             'name' => $name,
             'display_name' => $name,
             'email' => $email,
             'password' => Hash::make($password),
-            'email_verified_at' => now(),
         ]);
+        // Whoever runs this vouches for the address, and a new installation may have no mail to send a link
+        // with. Not mass assignable on purpose, like markEmailAsVerified(): create() would drop it (core#1187)
+        $user->forceFill(['email_verified_at' => $user->freshTimestamp()])->save();
 
         // Attach admin role if it exists
         if (RoleModel::where('name', 'admin')->exists()) {

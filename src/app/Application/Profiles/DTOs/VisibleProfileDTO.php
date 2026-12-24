@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Profiles\DTOs;
 
+use App\Domain\Profiles\PublicName;
 use App\Domain\Profiles\ValueObjects\ProfileHandle;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -46,7 +47,7 @@ final readonly class VisibleProfileDTO
             throw new InvalidArgumentException("The visible profile of account '{$this->userId}' needs an address.");
         }
 
-        if ($publicName !== null && (trim($publicName) === '' || trim($publicName) !== $publicName)) {
+        if ($publicName !== null && (PublicName::isMissing($publicName) || trim($publicName) !== $publicName)) {
             throw new InvalidArgumentException("The public name of visible profile '{$handle}' must be null or trimmed text.");
         }
 

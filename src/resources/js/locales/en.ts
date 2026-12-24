@@ -51,6 +51,7 @@ export default {
     events: {
         title: 'Events',
         subtitle: 'Gatherings, meet-ups and activities of the association',
+        dayRange: '{first}-{last} {month}',
         views: {
             switch: 'Switch view',
             list: 'View as list',
@@ -964,6 +965,26 @@ export default {
             changeEmail: 'Change it in your account settings',
             logout: 'Sign out',
         },
+        cancelDeletion: {
+            title: {
+                confirm: 'Keep my account',
+                impersonating: 'Keep my account',
+                done: 'Your account is active again',
+                unavailable: 'This link no longer works',
+            },
+            text: {
+                confirm:
+                    'Your account is deactivated and we will erase its data on {date}. If you keep it, you get it back, but not everything returns: you will have to turn on the notices of your browser again, and you may lose the roles that have reached their maximum number of people. Your sign-ups for upcoming activities may have been cancelled. If so, you will have to sign up again.',
+                impersonating:
+                    'An account cannot be kept while you view the site as somebody else. Go back to your account and open the link again.',
+                done: 'You have kept your account. You can sign in with your usual email and password.',
+                unavailable:
+                    'You already kept your account, or the time to do so is over. Try to sign in. If you cannot, write to the administration.',
+            },
+            submit: 'Keep my account',
+            signIn: 'Sign in',
+            home: 'Go to the home page',
+        },
         choosePublicName: {
             title: 'Choose your public name',
             why: 'This is the name other people will see you by on the site: on your profile, on the games you play or run, and in recognitions and achievements. Without it we cannot show you in those places. For example, nobody will be able to give you a recognition for a game.',
@@ -1120,6 +1141,87 @@ export default {
                     'Recovery codes of {site}. Each code works once. Keep them somewhere safe.',
                 error: 'The operation could not be completed. Please try again.',
                 tooMany: 'Too many attempts. Wait a minute and try again.',
+            },
+            dataExport: {
+                title: 'Your data',
+                intro: 'Download a copy of your personal data: a page to read and the same data in a format other applications can open.',
+                request: 'Download my data',
+                requestAnother: 'Ask for another copy',
+                requested: 'Request registered. We will write to you when your copy is ready.',
+                pending:
+                    'We are preparing the copy you asked for on {date}. We will write to you when it is ready.',
+                failed: 'We could not prepare your last copy. It may be a passing failure, or your account may have too much data to prepare at once. Ask for it again. If it fails once more, tell the site administration.',
+                withdrawn:
+                    'We deleted your last copy for security. It happens, for example, when the password of your account changes.',
+                fileGone:
+                    'Your last copy is no longer on the server. You can ask for another one right now.',
+                ready: 'Your copy has been ready since {date}.',
+                until: 'You can download it until {date}. After that it is deleted.',
+                leavesOut:
+                    'It does not include the data of these parts of the site, which were not active: {modules}. If you want it, ask the site administration for it.',
+                mayLack:
+                    'These parts of the site did not say what personal data they keep: {modules}. If they have any of yours, it is not in the copy. If you want to know, ask the site administration.',
+                download: 'Download the copy (ZIP)',
+                availableAt: 'You can ask for another copy from {date}.',
+                dialog: {
+                    title: 'Download my data',
+                    intro: 'Confirm it is you with your password. We will prepare the copy and write to you when it is ready. You can only ask for one every 24 hours.',
+                    introWithCode:
+                        'Confirm it is you with your password and a code. We will prepare the copy and write to you when it is ready. You can only ask for one every 24 hours.',
+                    missing:
+                        'The copy will not include the data of these parts of the site, which are not active: {modules}.',
+                    undeclared:
+                        'These parts of the site do not say what personal data they keep: {modules}. If they have any of yours, it will not be in the copy.',
+                    submit: 'Ask for my copy',
+                },
+            },
+            deletion: {
+                title: 'Delete my account',
+                intro: 'We deactivate your account at once and, after some days in case you change your mind, we erase your data.',
+                open: 'Delete my account',
+                impersonating:
+                    'An account cannot be deleted while you view the site as somebody else.',
+                dialog: {
+                    title: {
+                        loading: 'Delete my account',
+                        refused: 'You cannot delete your account now',
+                        form: 'Delete my account',
+                        done: 'Your account is deactivated',
+                    },
+                    text: {
+                        loading: 'Checking what would happen to your data…',
+                        form: 'We will deactivate your account right now and close all your sessions. We will send you a mail with a link to keep your account until {date}. After that we will erase your data and the account cannot be recovered.',
+                        done: 'We have sent you a mail with a link to keep your account until {date}. If you do not use it, we will erase your data that day.',
+                        doneWithoutMail:
+                            'We could not send you the mail with the link to keep your account. If you change your mind, write to the administration before {date}. That day we will erase your data.',
+                    },
+                    member: 'This closes your account on the site. It does not end your membership of the association: for that, write to the association.',
+                    published:
+                        'What you published for everybody, such as articles, may stay on the site without your name.',
+                    activities:
+                        'Deleting your account may cancel your sign-ups for upcoming activities. If you change your mind and keep the account, you will have to sign up again.',
+                    copy: 'If you want a copy of your data, ask for it and download it first with "Download my data", in the "Account" tab. Deleting your account deletes the copy you have, and you cannot ask for another one unless you keep the account.',
+                    retained: 'We keep this for a while',
+                    date: 'Approximate date: {date}.',
+                    withoutEnd: 'No end date.',
+                    inactiveModules:
+                        'These parts of the site are off now, and their data would not be erased: {modules}. We will ask the administration to turn them on before the time is up.',
+                    uninstalledModules:
+                        'These parts of the site were removed but keep their data, and yours would not be erased: {modules}. We will ask the administration to install them again before the time is up.',
+                    undeclaredModules:
+                        'We cannot be sure that your data is erased in these parts of the site: {modules}. We will ask the administration to check them.',
+                    confirmation:
+                        'I understand that my account is deactivated now and that, unless I keep it, my data will be erased and cannot be recovered.',
+                    uncertain:
+                        'We do not know whether your account was deleted. Before you try again, check your mail: if we have written to you, your account is already deactivated.',
+                    submit: 'Delete my account',
+                    close: {
+                        loading: 'Cancel',
+                        refused: 'Close',
+                        form: 'Keep my account',
+                        done: 'Got it',
+                    },
+                },
             },
             calendarFeed: {
                 title: 'My calendar',
@@ -1278,6 +1380,10 @@ export default {
                     since: 'Since {date}',
                     unmute: 'Receive again',
                     unmuteLabel: 'Receive notices about "{subject}" again',
+                    untitled: 'Something without a name',
+                    sinceTime: 'Since {date} at {time}',
+                    unmuteUntitledLabel:
+                        'Receive again the notices about "{subject}" muted on {date} at {time}',
                     error: 'It could not be undone. Try again.',
                 },
             },

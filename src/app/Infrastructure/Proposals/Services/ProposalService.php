@@ -34,6 +34,8 @@ use App\Domain\Proposals\Exceptions\ProposalNotFoundException;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\AccountRowLock;
+use Closure;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +75,7 @@ final readonly class ProposalService implements ProposalServiceInterface
 
         return DB::transaction(function () use ($userId, $attributes, $tagIds, $categoryId, $data): string {
             $this->lockAccount($userId);
+            $this->assertEligible(ProposalType::Event, $userId);
             $this->assertDraftsBelowCap($userId);
 
             $event = new EventModel;
@@ -115,6 +118,7 @@ final readonly class ProposalService implements ProposalServiceInterface
 
         return DB::transaction(function () use ($userId, $attributes, $tagIds, $categoryId): string {
             $this->lockAccount($userId);
+            $this->assertEligible(ProposalType::Article, $userId);
             $this->assertDraftsBelowCap($userId);
 
             $article = new ArticleModel;
@@ -251,10 +255,10 @@ final readonly class ProposalService implements ProposalServiceInterface
         $deleted = 0;
 
         foreach (ProposalType::cases() as $type) {
-            // One by one, so each deletion releases its images and tells its listeners
-            foreach ($this->query($type)->unapprovedProposals()->where('proposed_by', $userId)->get() as $proposal) {
-                $proposal->delete();
-                $deleted++;
+            $ids = $this->query($type)->unapprovedProposals()->where('proposed_by', $userId)->orderBy('id')->pluck('id');
+
+            foreach ($ids as $id) {
+                $deleted += $this->deleteIf($type, (string) $id, static fn (EventModel|ArticleModel $proposal): bool => ProposalStatus::isUnapproved($proposal->proposalStatus())) ? 1 : 0;
             }
         }
 
@@ -265,22 +269,72 @@ final readonly class ProposalService implements ProposalServiceInterface
     {
         $days = $this->settings->settings()->rejectedRetentionDays;
         $before = $this->timezone->toStorage(now()->subDays($days))->format('Y-m-d H:i:s');
+        $rejected = fn (ProposalType $type): Builder => $this->query($type)
+            ->includingUnsubmittedProposals()
+            ->where('proposal_status', ProposalStatus::Rejected->value)
+            ->where('reviewed_at', '<', $before);
         $deleted = 0;
 
         foreach (ProposalType::cases() as $type) {
-            $rejected = $this->query($type)
-                ->includingUnsubmittedProposals()
-                ->where('proposal_status', ProposalStatus::Rejected->value)
-                ->where('reviewed_at', '<', $before)
-                ->get();
-
-            foreach ($rejected as $proposal) {
-                $proposal->delete();
-                $deleted++;
+            foreach ($rejected($type)->orderBy('id')->pluck('id') as $id) {
+                // Asked of the database again, with the row held: rejected, and as long ago as before
+                $deleted += $this->deleteIf($type, (string) $id, static fn (EventModel|ArticleModel $proposal): bool => $rejected($type)->whereKey($proposal->getKey())->exists()) ? 1 : 0;
             }
         }
 
         return $deleted;
+    }
+
+    public function purgeOfAnonymizedAccounts(): int
+    {
+        $anonymized = static fn (): Builder => UserModel::query()->withTrashed()->whereNotNull('anonymized_at');
+        $accounts = [];
+
+        foreach (ProposalType::cases() as $type) {
+            foreach ($this->query($type)->unapprovedProposals()->whereIn('proposed_by', $anonymized()->select('id'))->distinct()->pluck('proposed_by') as $userId) {
+                $accounts[(string) $userId] = true;
+            }
+        }
+
+        $deleted = 0;
+
+        foreach (array_keys($accounts) as $userId) {
+            // The account before its proposals, as the anonymization takes them
+            $deleted += DB::transaction(function () use ($userId, $anonymized): int {
+                AccountRowLock::hold($userId);
+
+                return $anonymized()->whereKey($userId)->exists() ? $this->deleteUnpublishedOf($userId) : 0;
+            });
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Deletes one proposal, read again with its row held, only while it is still what it was when
+     * it was listed: a review may have been committed in between, and what was approved is the
+     * site's (core#1197). One by one, so each deletion releases its images and tells its listeners.
+     *
+     * @param  Closure(EventModel|ArticleModel): bool  $stillToDelete
+     */
+    private function deleteIf(ProposalType $type, string $id, Closure $stillToDelete): bool
+    {
+        return DB::transaction(function () use ($type, $id, $stillToDelete): bool {
+            try {
+                $proposal = $this->lockedProposal($type, $id);
+            } catch (ProposalNotFoundException) {
+                // Somebody else deleted it meanwhile
+                return false;
+            }
+
+            if (! $stillToDelete($proposal)) {
+                return false;
+            }
+
+            $proposal->delete();
+
+            return true;
+        });
     }
 
     /**
@@ -290,6 +344,7 @@ final readonly class ProposalService implements ProposalServiceInterface
     private function approveProposal(ProposalType $type, string $id, ?string $reviewerId, string $recordedReviewerId): void
     {
         $proposerId = DB::transaction(function () use ($type, $id, $reviewerId, $recordedReviewerId): ?string {
+            $this->holdProposer($type, $id);
             $proposal = $this->lockedProposal($type, $id);
             $this->assertStatus($proposal, ProposalStatus::PendingReview, 'approved');
 
@@ -463,7 +518,25 @@ final readonly class ProposalService implements ProposalServiceInterface
     }
 
     /**
-     * Serializes the caps of one person: concurrent requests cannot both pass a count.
+     * The account of whoever proposed it, held before the proposal, as an anonymization takes them
+     * (core#1197): an approval step of a module may ask for that account, and with the proposal
+     * already held each would wait for the other.
+     */
+    private function holdProposer(ProposalType $type, string $id): void
+    {
+        $proposerId = Str::isUuid($id)
+            ? $this->query($type)->includingUnsubmittedProposals()->whereKey($id)->value('proposed_by')
+            : null;
+
+        if (is_string($proposerId)) {
+            AccountRowLock::hold($proposerId);
+        }
+    }
+
+    /**
+     * Serializes the caps of one person: concurrent requests cannot both pass a count. An erasure
+     * holds the account too, so whether they may propose is asked again after this: checked only
+     * before, a draft would be left in an account already erased (core#1208).
      */
     private function lockAccount(string $userId): void
     {

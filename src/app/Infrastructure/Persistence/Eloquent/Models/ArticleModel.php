@@ -8,6 +8,7 @@ use App\Domain\Proposals\Enums\ProposalStatus;
 use App\Infrastructure\Persistence\Eloquent\Concerns\DeletesCloudinaryImages;
 use App\Infrastructure\Persistence\Eloquent\Concerns\HasProposalReview;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use App\Infrastructure\Persistence\Eloquent\Scopes\WithoutBots;
 use Database\Factories\ArticleModelFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -37,7 +39,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $reviewed_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property-read UserModel $author
+ * @property-read UserModel|null $author null when its account is deactivated or a bot (withAuthorEvenIfGone())
  * @property-read Collection<int, TagModel> $tags
  * @property-read UserModel|null $proposer
  * @property-read UserModel|null $reviewer
@@ -45,6 +47,8 @@ use Illuminate\Support\Carbon;
  * @method static Builder<ArticleModel> includingUnsubmittedProposals()
  * @method static Builder<ArticleModel> unapprovedProposals()
  * @method static Builder<ArticleModel> orderedByPublication()
+ * @method static Builder<ArticleModel> withAuthorEvenIfGone()
+ * @method static Builder<ArticleModel> withAnyAuthor()
  */
 final class ArticleModel extends Model
 {
@@ -94,6 +98,32 @@ final class ArticleModel extends Model
     public function author(): BelongsTo
     {
         return $this->belongsTo(UserModel::class, 'author_id');
+    }
+
+    /**
+     * Loads the author of a deactivated or anonymized account too.
+     *
+     * @param  Builder<ArticleModel>  $query
+     * @return Builder<ArticleModel>
+     */
+    public function scopeWithAuthorEvenIfGone(Builder $query): Builder
+    {
+        return $query->with(['author' => static function (BelongsTo $author): void {
+            $author->withoutGlobalScope(SoftDeletingScope::class);
+        }]);
+    }
+
+    /**
+     * Loads whoever signs, bots included: only for the panel, which names every author.
+     *
+     * @param  Builder<ArticleModel>  $query
+     * @return Builder<ArticleModel>
+     */
+    public function scopeWithAnyAuthor(Builder $query): Builder
+    {
+        return $query->with(['author' => static function (BelongsTo $author): void {
+            $author->withoutGlobalScopes([SoftDeletingScope::class, WithoutBots::class]);
+        }]);
     }
 
     /**

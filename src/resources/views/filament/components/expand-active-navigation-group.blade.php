@@ -1,15 +1,17 @@
 {{--
     Rendered right after Filament's own sidebar script, before Alpine starts: if the group holding
-    the current page is collapsed in this browser, open it, as clicking its heading would.
+    the current page is collapsed in this browser, open it, as clicking its heading would. The key is
+    Filament's own (its sidebar.js), and SettingsClusterTest fails when it changes.
 --}}
 @if (filled($group))
     <script data-expand-active-navigation-group>
         (() => {
+            const key = 'filament:sidebar:collapsed_groups';
             const label = @js($group);
             let collapsed;
 
             try {
-                collapsed = JSON.parse(localStorage.getItem('collapsedGroups') ?? 'null');
+                collapsed = JSON.parse(localStorage.getItem(key) ?? 'null');
             } catch {
                 return;
             }
@@ -19,7 +21,7 @@
             }
 
             try {
-                localStorage.setItem('collapsedGroups', JSON.stringify(collapsed.filter((group) => group !== label)));
+                localStorage.setItem(key, JSON.stringify(collapsed.filter((group) => group !== label)));
             } catch {
                 return;
             }

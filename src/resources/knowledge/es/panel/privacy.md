@@ -1,11 +1,11 @@
 ---
 id: core.panel.privacy
 title: Plazos de conservación de los datos personales
-summary: Elige cuánto tiempo se guardan los datos de invitados, cuentas inactivas, bajas, exsocios, correos enviados y elecciones de cookies, desactiva los plazos que se pueden desactivar y mira quién los ha cambiado.
+summary: Elige cuánto tiempo se guardan los datos de invitados, cuentas inactivas, bajas, exsocios, correos enviados, elecciones de cookies y contactos de organizaciones archivadas, desactiva los plazos que se pueden desactivar y mira quién los ha cambiado.
 category: site-settings
 audience: panel
 order: 45
-keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, cookies, registro de cookies, consentimiento, desactivar plazo]
+keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, cuentas sin uso, última actividad, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, cookies, registro de cookies, consentimiento, contactos, personas de contacto, organizaciones archivadas, proveedores, desactivar plazo, descargar mis datos, copia de datos, fuente de datos]
 related: [core.panel.legal-pages, core.panel.manage-users, core.panel.roles-and-permissions]
 conditions:
   permissions:
@@ -25,36 +25,65 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 | Inactividad de una cuenta | 2 años | 1 año | 10 años | Sí |
 | Antelación del aviso por inactividad | 30 días | 7 días | 90 días | No |
 | Plazo de gracia de la baja | 14 días | 7 días | 30 días | No |
-| Conservación de exsocios | 6 años | 1 año | 15 años | No |
+| Conservación de exsocios | 6 años | 1 año | 15 años | Sí |
 | Registro de correos enviados | 90 días | 31 días | 730 días | No |
 | Registro de cookies | 3 años | 1 año | 6 años | No |
+| Personas de contacto de organizaciones archivadas | 2 años | 1 año | 6 años | No |
 
 - **Anonimizar a los invitados tras la actividad**: los datos de quien se apunta sin cuenta (nombre, email, teléfono) se anonimizan este tiempo después de que la actividad acabe o se cancele. Las plazas y las respuestas se quedan, a nombre de "Invitado/a".
-- **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo recibe un aviso. Si no vuelve a iniciar sesión, se da de baja y se anonimiza al acabar el plazo de gracia. Nunca las de los socios actuales ni las que tienen algún rol además del básico.
-- **Antelación del aviso por inactividad**: cuánto antes de esa baja se avisa a la cuenta.
-- **Plazo de gracia de la baja**: quien se da de baja deja de poder entrar al momento, pero sus datos esperan este tiempo antes de anonimizarse. Hasta entonces puede cancelar la baja desde el correo.
+- **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo se da de baja, siempre con un aviso antes. Nunca las de los socios actuales ni las que tienen algún rol además del básico. Lo explica **Cuentas que nadie usa**, más abajo.
+- **Antelación del aviso por inactividad**: cuánto antes de esa baja se avisa a la cuenta. Cambiarla no adelanta ninguna baja.
+- **Plazo de gracia de la baja**: quien se da de baja deja de poder entrar al momento, pero sus datos esperan este tiempo antes de anonimizarse. Hasta entonces puede cancelar la baja desde el correo. El plazo se fija al pedir la baja: si lo cambias después, solo vale para las bajas nuevas.
 - **Conservación de exsocios**: la ficha de quien deja de ser socio se bloquea y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.
 - **Registro de correos enviados**: la web apunta a quién envía cada correo, con su asunto y si llegó. Cada noche borra los que superan este tiempo. Los límites y las estadísticas de correo solo cuentan el mes en curso, así que no cambian.
 - **Registro de cookies**: si el sitio usa el banner de cookies, guarda lo que eligió cada visitante para poder demostrarlo. Este tiempo empieza cuando la elección caduca, no cuando se da. Una elección que vale un año se guarda ese año y tres más.
+- **Personas de contacto de organizaciones archivadas**: si el sitio lleva un registro de contactos, guarda el nombre, el cargo, el email, el teléfono y las notas de quien atiende a la asociación en otras organizaciones, como tiendas, proveedores o instituciones. Al archivar una organización, esos datos se borran este tiempo después de archivarla, de la última anotación de su historial o de la última persona añadida, lo que sea más reciente. También se quitan del historial y de los demás textos que nombran a esas personas. Si la organización se reactiva antes, no se borra nada. La organización y sus acuerdos se conservan. Si el sitio no lleva contactos, este plazo no hace nada.
 
 Los plazos de años cuentan años de calendario: dos años después del 10 de marzo es el 10 de marzo, y dos años después de un 29 de febrero es el 28 de febrero.
 
 Mientras nadie cambie nada, valen los valores por defecto. Cada sitio guarda los suyos.
 
+## Cuentas que nadie usa
+
+El sitio apunta cuándo se usó cada cuenta por última vez: al iniciar sesión y, como mucho, una vez al día mientras navega. Las cuentas que ya existían antes de que empezara a apuntarlo cuentan desde ese día, así que ninguna se queda inactiva de golpe. Una vez al día, por la mañana:
+
+1. **Avisa** a las cuentas a las que les queda la **Antelación del aviso por inactividad**, con un correo que les pide iniciar sesión antes de una fecha.
+2. **Da de baja** a las que ya recibieron ese aviso, no han vuelto a entrar y han cumplido la **Inactividad de una cuenta**. Es una baja como cualquier otra: la cuenta se desactiva, la persona recibe un enlace para recuperarla y sus datos se borran al acabar el **Plazo de gracia de la baja**.
+
+El plazo cuenta siempre desde el último uso, nunca desde el aviso, y nadie se va sin haber tenido la antelación completa:
+
+- Si acortas la **Inactividad de una cuenta** o la vuelves a activar, las cuentas que queden fuera reciben primero el aviso. Ninguna se da de baja esa noche.
+- En cada pasada salen 100 correos como mucho, primero los de las bajas y después los avisos, para no gastar el límite de correos del sitio. Las demás cuentas esperan al día siguiente, y su baja se retrasa lo mismo que su aviso.
+- Si el correo no sale, no cuenta como aviso y se vuelve a intentar al día siguiente.
+- Si el correo rebota, tampoco cuenta: la cuenta sigue activa y se la vuelve a avisar pasados unos 30 días de la fecha que decía el correo.
+- Si una cuenta avisada no se da de baja en los 30 días siguientes a su fecha, por ejemplo porque falla un módulo, el aviso caduca y se manda otro.
+- Mientras el inicio de sesión del sitio esté cerrado, no se avisa ni se da de baja a nadie: no podrían entrar para conservar la cuenta. Al abrirlo de nuevo, los avisos empiezan desde el principio.
+
+### Cómo se sabe quién es socio
+
+Las cuentas de los socios actuales no se tocan. El sitio los reconoce por su rol y, si no lo tienen, por el registro del módulo de socios. Hay dos casos que conviene conocer:
+
+- **El módulo de socios está activo, pero su versión no sabe decir quién es socio.** Entonces el sitio no avisa ni da de baja a nadie, por si acaso, y lo apunta en el registro del servidor. Se arregla al actualizar el módulo.
+- **El módulo de socios está desactivado.** Solo queda el rol. Quien es socio sin tener el rol pasa a ser una cuenta más: si no la usa, recibe el aviso y después la baja. Antes de desactivar el módulo por mucho tiempo, da el rol a los socios o desactiva la **Inactividad de una cuenta**.
+
+### Qué recibe la administración
+
+Cuando se desactiva alguna cuenta, no se ha podido o su aviso ha rebotado, la administración recibe un solo resumen de esa pasada, con cuántas son y nunca de quién. Lo que puedes hacer está en la guía **Gestionar usuarios**.
+
 ## Cambiar un plazo
 
-Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo. También vale ya en la política de privacidad que trae la web: el plazo que muestra cambia al instante, sin aviso previo a las personas. Si hace falta avisar, hazlo tú, y si tu sitio tiene un texto propio, revisa que diga lo mismo.
+Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. Pasa lo mismo si la web se ha actualizado mientras tanto y trae un plazo nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo. También vale ya en la política de privacidad que trae la web: el plazo que muestra cambia al instante, sin aviso previo a las personas. Si hace falta avisar, hazlo tú, y si tu sitio tiene un texto propio, revisa que diga lo mismo.
 
-Alargar un plazo se guarda sin preguntar. **Acortarlo**, o volver a activar uno que estaba desactivado, abre un diálogo que dice qué plazo cambia y de cuánto a cuánto. Marca **Entiendo que los datos que queden fuera se perderán y no se podrán recuperar** y pulsa **Acortar y guardar**.
+Alargar un plazo se guarda sin preguntar. **Acortarlo**, o volver a activar uno que estaba desactivado, abre un diálogo que dice qué plazo cambia y de cuánto a cuánto. Marca **Entiendo que los datos que queden fuera se perderán y no se podrán recuperar** y pulsa **Acortar y guardar** o, si lo vuelves a activar, **Volver a activar y guardar**.
 
 > [!WARNING]
-> Lo que quede fuera se anonimiza o se borra de golpe a partir de la siguiente revisión, que puede ser esa misma noche, y no se puede recuperar. Por ejemplo, si bajas el **Registro de correos enviados** de 90 a 31 días, esa noche se borran los correos de más de 31 días.
+> Lo que quede fuera se anonimiza o se borra de golpe a partir de la siguiente revisión, que puede ser esa misma noche, y no se puede recuperar. Solo la **Inactividad de una cuenta** avisa antes a cada persona. Por ejemplo, si bajas el **Registro de correos enviados** de 90 a 31 días, esa noche se borran los correos de más de 31 días.
 
 Hay dos plazos que se acortan sin diálogo, porque no borran nada de lo que ya hay guardado: la **Antelación del aviso por inactividad** y el **Plazo de gracia de la baja**. Quien ya ha pedido la baja conserva la fecha que se le dio.
 
 ## Desactivar un plazo
 
-Solo se pueden desactivar **Anonimizar a los invitados tras la actividad** e **Inactividad de una cuenta**. Los demás siempre están en marcha: unos protegen a la persona (el aviso y el plazo para arrepentirse), otros los pide la ley, y los de los correos y las cookies evitan guardar datos más tiempo del necesario.
+Solo se pueden desactivar **Anonimizar a los invitados tras la actividad**, **Inactividad de una cuenta** y **Conservación de exsocios**. Los demás siempre están en marcha: unos protegen a la persona (el aviso y el plazo para arrepentirse), y los de los correos, las cookies y las personas de contacto evitan guardar datos más tiempo del necesario.
 
 1. Apaga **Activo** en el plazo.
 2. Pulsa **Guardar**.
@@ -65,9 +94,31 @@ Solo se pueden desactivar **Anonimizar a los invitados tras la actividad** e **I
 
 El valor que tenía el plazo se guarda: al volver a activarlo, empieza desde ese valor.
 
+### No borrar nunca las fichas de exsocios
+
+Si la asociación quiere conservar el nombre de todas las personas que han pasado por su libro de socios, desactiva **Conservación de exsocios**. Antes, ten en cuenta que:
+
+- Guardas datos personales de quienes ya no son socios sin fecha de fin. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace.
+- Si alguien pide que se borren los suyos, hay que atenderlo igualmente.
+- El módulo de socios tiene que estar actualizado. Con una versión que no entienda el plazo desactivado, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.
+
+> [!WARNING]
+> Si lo vuelves a activar, esa misma noche se vacían las fichas de quienes dejaron de ser socios hace más tiempo que el plazo: pierden el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas, y no se puede deshacer. Por eso también pide confirmación.
+
 ## Historial de cambios
 
 Debajo de los plazos, **Historial de cambios** muestra cada cambio, el más reciente primero: qué plazo, el valor antes y después ("Desactivado" si estaba o quedó desactivado), cuándo y quién lo hizo. En pantallas estrechas, el icono del ojo muestra todas las columnas de una fila.
+
+## Si fallan las copias de "Descargar mis datos"
+
+Cualquier persona puede descargar una copia de sus datos desde los ajustes de su cuenta. Si una parte de la web no puede dar los suyos, no se entrega ninguna copia, para no dar una incompleta que parezca entera.
+
+Cuando pasa, esta página lo dice arriba, con la fecha de la última petición que falló y las **fuentes de datos** que fallan, por ejemplo `game-tables.participants`: la primera parte es el módulo. Nunca dice de quién era la copia.
+
+- Si nombra una fuente, actualiza ese módulo o avisa a quien lo mantiene. Mientras falle, nadie puede descargar sus datos y tampoco se puede anonimizar ninguna cuenta.
+- Si no nombra ninguna, mira en **Sistema → Errores** y avisa a quien administra el servidor: puede faltar espacio en el disco, estar parada la cola de trabajos o tener la cuenta tantos datos que la copia agote la memoria o el tiempo.
+
+El aviso desaparece cuando esas personas consiguen su copia, o a los 7 días.
 
 ## Si la página no puede leer los plazos
 

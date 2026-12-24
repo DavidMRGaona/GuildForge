@@ -8,9 +8,9 @@ use App\Domain\Events\RoleDeleted;
 use App\Domain\Events\TwoFactorRolesPaused;
 use App\Domain\Events\UserActiveRolesChanged;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Support\Announcement;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 
 /**
  * Announces to the modules what a role deletion, a membership change or a change of the
@@ -41,7 +41,7 @@ final readonly class RoleChangeAnnouncer
     public function announceDeletion(RoleDeleted $event): void
     {
         DB::afterCommit(static function () use ($event): void {
-            Event::dispatch($event);
+            Announcement::aboutRole($event, $event->roleId);
         });
     }
 
@@ -202,7 +202,7 @@ final readonly class RoleChangeAnnouncer
     {
         sort($roleNames);
 
-        Event::dispatch(new TwoFactorRolesPaused($userId, $roleNames));
+        Announcement::aboutUser(new TwoFactorRolesPaused($userId, $roleNames), $userId);
     }
 
     /**
@@ -212,11 +212,11 @@ final readonly class RoleChangeAnnouncer
     {
         sort($roleNames);
 
-        Event::dispatch(new UserActiveRolesChanged(
+        Announcement::aboutUser(new UserActiveRolesChanged(
             $userId,
             $activated ? $roleNames : [],
             $activated ? [] : $roleNames,
-        ));
+        ), $userId);
     }
 
     /**

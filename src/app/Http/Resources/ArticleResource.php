@@ -32,9 +32,7 @@ final class ArticleResource extends JsonResource
             'featuredImagePublicId' => $this->resource->featuredImage,
             'isPublished' => $this->resource->isPublished,
             'publishedAt' => $timezone->iso($this->resource->publishedAt),
-            'author' => $this->resource->author !== null
-                ? (new AuthorResource($this->resource->author))->toArray($request)
-                : null,
+            'author' => (new AuthorResource($this->resource->author))->toArray($request),
             'createdAt' => $timezone->iso($this->resource->createdAt),
             'updatedAt' => $timezone->iso($this->resource->updatedAt),
             'tags' => TagResource::collection($this->resource->tags)->resolve(),

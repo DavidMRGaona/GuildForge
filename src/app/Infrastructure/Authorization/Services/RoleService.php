@@ -24,8 +24,8 @@ use App\Domain\Authorization\Repositories\RoleRepositoryInterface;
 use App\Domain\Authorization\ValueObjects\RoleId;
 use App\Domain\Authorization\ValueObjects\RoleName;
 use App\Domain\Events\RolePermissionsChanged;
+use App\Infrastructure\Support\Announcement;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 
 final readonly class RoleService implements RoleServiceInterface
 {
@@ -246,7 +246,7 @@ final readonly class RoleService implements RoleServiceInterface
         }
 
         DB::afterCommit(static function () use ($event): void {
-            Event::dispatch($event);
+            Announcement::aboutRole($event, $event->roleId);
         });
     }
 

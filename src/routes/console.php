@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\AccountDeletion\AccountDeletionRules;
 use App\Domain\SystemErrors\SystemErrorRules;
 use App\Infrastructure\Updates\Jobs\CheckModuleUpdatesJob;
 use Illuminate\Foundation\Inspiring;
@@ -87,12 +88,35 @@ Schedule::command('messages:prune')
     ->daily()
     ->withoutOverlapping();
 
+// Leaving the site (core#1057): accounts whose grace period ended are anonymized; one that fails waits for tomorrow
+Schedule::command('accounts:complete-deletions')
+    ->daily()
+    ->withoutOverlapping();
+
+// Accounts nobody uses (core#1060): warned and, once their period is over, deactivated. Both send mail, so it
+// runs at a reasonable hour of the display zone
+Schedule::command('accounts:sweep-inactive')
+    ->dailyAt(AccountDeletionRules::INACTIVITY_RUN_TIME)
+    ->timezone((string) config('app.display_timezone'))
+    ->withoutOverlapping();
+
+// Copies of people's data (core#1058): the file and its row go a week after it was ready
+Schedule::command('personal-data:prune-exports')
+    ->hourly()
+    ->withoutOverlapping(55);
+
 // Log of mails sent (core#1140): each one goes after the period set in the privacy settings
 Schedule::command('mail:prune-log')
     ->daily()
     ->withoutOverlapping();
 
-// Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them
+// Links to reset a password (core#1204): the expired ones go, and with them the address each was asked for
+Schedule::command('auth:clear-resets')
+    ->daily()
+    ->withoutOverlapping();
+
+// Proposals from the web (core#570): rejected ones go after the days the proposals settings keep them,
+// and unapproved ones left in anonymized accounts go at once (core#1221)
 Schedule::command('proposals:purge-rejected')
     ->daily()
     ->withoutOverlapping();
@@ -105,5 +129,10 @@ Schedule::command('profiles:create-missing')
 // Livewire temporary uploads (core#827): files left by a closed dialog or tab, which may hold personal data,
 // after six hours. The lock lasts 55 minutes, so a run that dies midway never skips the next ones
 Schedule::command('uploads:prune-temporary')
+    ->hourly()
+    ->withoutOverlapping(55);
+
+// Private files (core#1148): copies of private documents that a killed process left in the temporary folder
+Schedule::command('private-files:prune-copies')
     ->hourly()
     ->withoutOverlapping(55);

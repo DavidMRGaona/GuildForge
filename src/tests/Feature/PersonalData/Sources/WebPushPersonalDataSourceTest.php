@@ -52,4 +52,24 @@ final class WebPushPersonalDataSourceTest extends TestCase
         $this->assertStringNotContainsString('fcm.googleapis.com', (string) $export);
         $this->assertStringNotContainsString('p256dh', (string) $export);
     }
+
+    public function test_browsers_systems_and_kinds_of_notice_have_names(): void
+    {
+        app()->setLocale('es');
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+        DB::table('web_push_subscriptions')->update(['browser' => 'samsung', 'platform' => 'ios']);
+
+        $records = $this->personalDataSource()->exportFor($subject)->records;
+
+        $this->assertSame('Samsung Internet', $records[0]->fields['Navegador']);
+        $this->assertSame('iPhone o iPad', $records[0]->fields['Sistema']);
+        $this->assertSame(__('mail.preferences.categories.messages.label'), $records[1]->fields['Tipos de aviso']);
+
+        // One this version does not know
+        DB::table('web_push_subscriptions')->update(['browser' => 'netscape', 'platform' => 'beos']);
+        $fields = $this->personalDataSource()->exportFor($subject)->records[0]->fields;
+        $this->assertSame(['Otro navegador', 'Otro sistema'], [$fields['Navegador'], $fields['Sistema']]);
+    }
 }

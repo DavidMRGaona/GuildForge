@@ -30,13 +30,15 @@ function firstMessage(value: unknown): string | null {
  * The requests of «Seguridad» (core#769): JSON, so a secret or recovery codes only live in the
  * answer that creates them. Failures arrive as data: errors per field for the form, or a text.
  * An account that must verify its email goes to the notice and a read-only impersonation shows
- * its own refusal, both already handled (`message: null`).
+ * its own refusal, both already handled (`message: null`). `uncertain` is the text for a request that
+ * cannot be repeated without care, when no answer tells whether it was done.
  */
 export function useTwoFactorApi(): {
     send: <T>(
         method: 'POST' | 'DELETE',
         url: string,
-        body?: Record<string, string>
+        body?: Record<string, string | boolean>,
+        uncertain?: string
     ) => Promise<TwoFactorApiResult<T>>;
 } {
     const { t } = useI18n();
@@ -46,8 +48,11 @@ export function useTwoFactorApi(): {
     async function send<T>(
         method: 'POST' | 'DELETE',
         url: string,
-        body?: Record<string, string>
+        body?: Record<string, string | boolean>,
+        uncertain?: string
     ): Promise<TwoFactorApiResult<T>> {
+        const unknownOutcome = uncertain ?? t('auth.profile.twoFactor.error');
+
         try {
             const response = await fetch(url, {
                 method,
@@ -81,6 +86,11 @@ export function useTwoFactorApi(): {
                 return { ok: false, errors: {}, message: t('auth.profile.twoFactor.tooMany') };
             }
 
+            // The server broke, or the session is gone: whatever it says, it may have been done
+            if (uncertain !== undefined && [401, 419, 500, 502, 504].includes(response.status)) {
+                return { ok: false, errors: {}, message: uncertain };
+            }
+
             const failure = (await response.json().catch(() => ({}))) as ErrorBody;
             const errors: Record<string, string> = {};
             for (const [field, value] of Object.entries(failure.errors ?? {})) {
@@ -96,10 +106,10 @@ export function useTwoFactorApi(): {
                 message:
                     Object.keys(errors).length > 0
                         ? null
-                        : (firstMessage(failure.message) ?? t('auth.profile.twoFactor.error')),
+                        : (firstMessage(failure.message) ?? unknownOutcome),
             };
         } catch {
-            return { ok: false, errors: {}, message: t('auth.profile.twoFactor.error') };
+            return { ok: false, errors: {}, message: unknownOutcome };
         }
     }
 

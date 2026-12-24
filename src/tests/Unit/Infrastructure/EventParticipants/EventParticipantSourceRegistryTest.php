@@ -45,4 +45,26 @@ final class EventParticipantSourceRegistryTest extends TestCase
         $registry->clear();
         $this->assertSame([], $registry->all());
     }
+
+    public function test_it_tells_a_module_that_offers_no_source_from_one_nobody_asked(): void
+    {
+        $registry = new EventParticipantSourceRegistry;
+        $registry->markWithoutSources('newsletter');
+        $registry->markUnreadable('tournaments');
+        $registry->markUnreadable('forum');
+
+        $this->assertTrue($registry->isWithoutSources('newsletter'));
+        $this->assertFalse($registry->isWithoutSources('game-tables'));
+        $this->assertFalse($registry->isWithoutSources('forum'));
+        $this->assertSame(['forum', 'tournaments'], $registry->unreadableModules());
+
+        // Whoever registers a source has something to say, whatever was said before
+        $registry->register(FakeEventParticipantSource::class, 'newsletter');
+        $this->assertFalse($registry->isWithoutSources('newsletter'));
+
+        $registry->unregisterModule('forum');
+        $this->assertSame(['tournaments'], $registry->unreadableModules());
+        $registry->clear();
+        $this->assertSame([], $registry->unreadableModules());
+    }
 }
