@@ -64,7 +64,7 @@ interface PrivacyPolicyPiecesInterface
 
     /**
      * Sentences the module adds to what happens when somebody leaves (section 10), besides the places
-     * it lists with PolicyListSlot::SeatsCancelled.
+     * the core lists from PolicyListSlot::Places.
      *
      * @return list<PolicyLineDTO>
      */

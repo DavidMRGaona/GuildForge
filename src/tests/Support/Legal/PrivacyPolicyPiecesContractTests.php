@@ -30,7 +30,7 @@ trait PrivacyPolicyPiecesContractTests
     private const array POLICY_PIECES_REASONS = [
         'contract' => 'the class does not implement PrivacyPolicyPiecesInterface',
         'build' => 'the class cannot be built or throws (the reader never tells why: run its methods)',
-        'invalid' => 'a text or a key of a piece is not valid (a text too long, markup, a gap the core does not fill in, a missing capital or full stop, a translation key nobody translated)',
+        'invalid' => 'a text or a key of a piece is not valid',
         'shape' => 'a list holds something that is not a piece, or is not a list',
         'owner' => 'a use has a key that does not start with the name of the module',
         'duplicate' => 'two uses have the same key',
@@ -55,7 +55,7 @@ trait PrivacyPolicyPiecesContractTests
 
         if (in_array($owner, $set->unreadable, true)) {
             $problem = $set->problems[$owner] ?? ['class' => '-', 'reason' => 'unknown'];
-            $this->fail('The pieces of '.$owner.' cannot be used: '.(self::POLICY_PIECES_REASONS[$problem['reason']] ?? $problem['reason']).($problem['class'] === '-' ? '.' : ' (class '.$problem['class'].').'));
+            $this->fail('The pieces of '.$owner.' cannot be used in the language "'.$this->app->getLocale().'": '.(isset($problem['detail']) ? $problem['detail'].'. ' : (self::POLICY_PIECES_REASONS[$problem['reason']] ?? $problem['reason']).'.').($problem['class'] === '-' ? '' : ' Class '.$problem['class'].'.'));
         }
 
         $pieces = $set->forModule($owner);

@@ -25,7 +25,7 @@ final class NewsletterPieces extends AbstractPrivacyPolicyPieces
                 legalBasis: 'Su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera.',
                 legalBases: [PersonalDataLegalBasis::Consent],
                 mandatory: 'No. Si no nos lo da, no recibirá el boletín.',
-                retention: 'Hasta que se dé de baja del boletín o retire su consentimiento. Al darse de baja, el proveedor guarda su dirección marcada como baja para no volver a escribirle, y la borra del todo cuando se suprimen sus datos. Si da de baja su cuenta, puede seguir recibiéndolo durante el plazo de gracia ({{plazo_baja}}), hasta que la cuenta se anonimiza.',
+                retention: 'Hasta que se dé de baja del boletín o retire su consentimiento. Al darse de baja, el proveedor guarda su dirección marcada como baja para no volver a escribirle, y la borra del todo cuando se suprimen sus datos. Si da de baja su cuenta, puede seguir recibiéndolo durante el plazo de gracia ({{plazo_baja}}), hasta que la cuenta se anonimiza. Mientras el proveedor termina de borrar sus datos, guardamos un identificador de su correo cifrado. Después, durante 30 días, guardamos una huella que no permite recuperar el correo, para no volver a apuntarle por error.',
                 order: 10,
             ),
         ];

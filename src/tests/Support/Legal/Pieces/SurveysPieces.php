@@ -25,7 +25,7 @@ final class SurveysPieces extends AbstractPrivacyPolicyPieces
                 legalBasis: 'Su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera. Las invitaciones por correo a quien no tiene cuenta se envían por el interés legítimo de la asociación en consultar a su comunidad (art. 6.1.f RGPD).',
                 legalBases: [PersonalDataLegalBasis::Consent, PersonalDataLegalBasis::LegitimateInterests],
                 mandatory: 'No. Si no responde, no pasa nada. En las encuestas anónimas el sitio apunta que ha respondido, sin relacionarlo con sus respuestas.',
-                retention: 'La indicada en el apartado {{apartado_plazos}}. Los archivos que suba se borran cuando sus datos se anonimizan o cuando se elimina la encuesta. Las respuestas de las encuestas anónimas no se pueden relacionar con nadie, así que no se incluyen en la copia de sus datos ni se pueden borrar.',
+                retention: 'La indicada en el apartado {{apartado_plazos}}. Los archivos que suba se borran cuando sus datos se anonimizan o cuando se elimina la encuesta. Si la encuesta no tiene fecha de cierre, se considera terminada para cada persona invitada un año después de su última respuesta o del último correo que se le envió. Si pide el borrado con la encuesta abierta, puede quedar una huella de su correo para que no responda dos veces, hasta que la encuesta se cierra o, si no se cierra, hasta que termina y pasa el plazo. Las respuestas de las encuestas anónimas no se pueden relacionar con nadie, así que no se incluyen en la copia de sus datos ni se pueden borrar.',
                 order: 10,
             ),
         ];

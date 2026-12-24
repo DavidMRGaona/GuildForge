@@ -38,10 +38,10 @@ enum PolicyListSlot: string
     /** What is kept of somebody with an account while it exists, in the retention list: «inscripciones», «reservas» */
     case OwnRecords = 'own_records';
 
-    /** What the association may note about a person, in the registrations: «su inscripción», «su reserva», «su ficha de socio» */
+    /** What the association may note about a person, in the category «Anotaciones de la asociación»: «sus inscripciones», «sus reservas», «su ficha de socio» (always in the plural, as the sentence is) */
     case Notes = 'notes';
 
-    /** The notices that cannot be turned off, among what is obligatory: «las suspensiones del foro», «la fecha elegida en una encuesta» */
+    /** The notices that cannot be turned off, among what is obligatory: «inscripciones», «cuotas», «suspensiones del foro», «la fecha elegida en una encuesta» */
     case MandatoryNotices = 'mandatory_notices';
 
     /** What providers do for the site, among the recipients: «envío del boletín» */
@@ -60,16 +60,19 @@ enum PolicyListSlot: string
     case Announced = 'announced';
 
     /**
-     * The phrase every module that means it uses, so a phrase said by several modules is said once. Null
-     * when each module names its own thing.
+     * The phrase every module that means it uses, so a phrase said by several modules is said once, in the
+     * language of the site (Spanish unless it is English: `en`, `en_GB`…). Null when each module names its
+     * own thing.
      */
-    public function commonPhrase(): ?string
+    public function commonPhrase(string $locale = 'es'): ?string
     {
+        $english = str_starts_with(strtolower($locale), 'en');
+
         return match ($this) {
-            self::Participation, self::OwnRecords => 'inscripciones',
-            self::Notes => 'sus inscripciones',
-            self::GuestOrigins => 'se inscriben en una actividad',
-            self::Bookings => 'sus reservas',
+            self::Participation, self::OwnRecords, self::MandatoryNotices => $english ? 'registrations' : 'inscripciones',
+            self::Notes => $english ? 'their registrations' : 'sus inscripciones',
+            self::GuestOrigins => $english ? 'sign up for an activity' : 'se inscriben en una actividad',
+            self::Bookings => $english ? 'their bookings' : 'sus reservas',
             default => null,
         };
     }

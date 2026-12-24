@@ -59,7 +59,7 @@ final class GameTablesPieces extends AbstractPrivacyPolicyPieces
     public function leaving(): array
     {
         return [
-            new PolicyLineDTO('También sale de las campañas que no han terminado y se retira su solicitud pendiente.'),
+            new PolicyLineDTO('Sale de las campañas que no han terminado y se retira su solicitud pendiente.'),
         ];
     }
 
@@ -71,6 +71,7 @@ final class GameTablesPieces extends AbstractPrivacyPolicyPieces
             new PolicyListItemDTO(PolicyListSlot::GuestOrigins, 'se inscriben en una actividad'),
             new PolicyListItemDTO(PolicyListSlot::Notes, 'sus inscripciones'),
             new PolicyListItemDTO(PolicyListSlot::OwnRecords, 'inscripciones'),
+            new PolicyListItemDTO(PolicyListSlot::MandatoryNotices, 'inscripciones'),
             new PolicyListItemDTO(PolicyListSlot::DuplicateGuardEnds, 'termina la mesa'),
         ];
     }

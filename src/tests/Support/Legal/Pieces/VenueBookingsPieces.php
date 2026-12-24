@@ -25,7 +25,7 @@ final class VenueBookingsPieces extends AbstractPrivacyPolicyPieces
         return [
             new PolicyListItemDTO(PolicyListSlot::Bookings, 'sus reservas'),
             new PolicyListItemDTO(PolicyListSlot::Participation, 'reservas'),
-            new PolicyListItemDTO(PolicyListSlot::Notes, 'su reserva'),
+            new PolicyListItemDTO(PolicyListSlot::Notes, 'sus reservas'),
             new PolicyListItemDTO(PolicyListSlot::OwnRecords, 'reservas'),
             new PolicyListItemDTO(PolicyListSlot::MandatoryNotices, 'reservas'),
         ];

@@ -34,6 +34,32 @@ final class PolicyDtosTest extends TestCase
     }
 
     #[Test]
+    public function the_gap_of_what_is_announced_is_read_in_the_data_of_a_use_only(): void
+    {
+        $this->assertStringContainsString('{{anunciado}}', $this->use(['data' => 'Puede anunciar cuando {{anunciado}}.'])->data);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->use(['retention' => 'Cuando {{anunciado}}.']);
+    }
+
+    #[Test]
+    public function a_phrase_of_a_slot_is_lower_case_without_a_full_stop(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new PolicyListItemDTO(PolicyListSlot::Places, 'Mesas.');
+    }
+
+    #[Test]
+    public function the_slots_have_their_common_phrase_in_each_language(): void
+    {
+        $this->assertSame('sus inscripciones', PolicyListSlot::Notes->commonPhrase());
+        $this->assertSame('their registrations', PolicyListSlot::Notes->commonPhrase('en_GB'));
+        $this->assertSame('inscripciones', PolicyListSlot::MandatoryNotices->commonPhrase());
+        $this->assertNull(PolicyListSlot::Places->commonPhrase());
+    }
+
+    #[Test]
     public function a_use_names_the_legal_bases_it_relies_on(): void
     {
         $this->expectException(InvalidArgumentException::class);

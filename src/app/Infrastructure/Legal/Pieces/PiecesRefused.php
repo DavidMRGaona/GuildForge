@@ -14,7 +14,7 @@ use RuntimeException;
  */
 final class PiecesRefused extends RuntimeException
 {
-    public function __construct(public readonly string $class, public readonly string $reason, public readonly ?string $exception = null)
+    public function __construct(public readonly string $class, public readonly string $reason, public readonly ?string $exception = null, public readonly ?string $detail = null)
     {
         parent::__construct('privacy policy pieces refused: '.$reason);
     }

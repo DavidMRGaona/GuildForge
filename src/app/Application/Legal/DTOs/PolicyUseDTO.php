@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Application\Legal\DTOs;
 
+use App\Domain\Legal\Exceptions\InvalidPolicyPieceException;
 use App\Domain\Legal\Text\PolicyText;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\SiteBlocks\ValueObjects\SiteBlockKey;
-use InvalidArgumentException;
 
 /**
  * One use of personal data a module explains in the privacy policy (core#1278): a block of section 5 with
@@ -55,29 +55,29 @@ final readonly class PolicyUseDTO
         public int $order = self::DEFAULT_ORDER,
     ) {
         if (! SiteBlockKey::tryFrom($key) instanceof SiteBlockKey) {
-            throw new InvalidArgumentException('A policy use needs a key like <module>.<thing>.');
+            throw new InvalidPolicyPieceException('A policy use needs a key like <module>.<thing>.');
         }
 
-        $this->title = PolicyText::plain($title, self::MAX_TITLE_LENGTH, 'The title of a policy use');
-        $this->data = PolicyText::inline($data, self::MAX_TEXT_LENGTH, 'The data of a policy use', sentence: true);
-        $this->legalBasis = PolicyText::inline($legalBasis, self::MAX_TEXT_LENGTH, 'The legal basis of a policy use', sentence: true);
-        $this->mandatory = PolicyText::inline($mandatory, self::MAX_TEXT_LENGTH, 'The obligation of a policy use', sentence: true);
-        $this->retention = PolicyText::inline($retention, self::MAX_TEXT_LENGTH, 'The retention of a policy use', sentence: true);
+        $this->title = PolicyText::plain($title, self::MAX_TITLE_LENGTH, 'The title of the use '.$key);
+        $this->data = PolicyText::inline($data, self::MAX_TEXT_LENGTH, 'The data of the use '.$key, sentence: true, allowAnnounced: true);
+        $this->legalBasis = PolicyText::inline($legalBasis, self::MAX_TEXT_LENGTH, 'The legal basis of the use '.$key, sentence: true);
+        $this->mandatory = PolicyText::inline($mandatory, self::MAX_TEXT_LENGTH, 'The obligation of the use '.$key, sentence: true);
+        $this->retention = PolicyText::inline($retention, self::MAX_TEXT_LENGTH, 'The retention of the use '.$key, sentence: true);
 
         // The types are not enforced on what a module builds
         if ($legalBases === [] || ! array_is_list($legalBases)) { // @phpstan-ignore function.alreadyNarrowedType
-            throw new InvalidArgumentException('A policy use names the legal bases it relies on.');
+            throw new InvalidPolicyPieceException('A policy use names the legal bases it relies on.');
         }
 
         foreach ($legalBases as $basis) {
             if (! $basis instanceof PersonalDataLegalBasis) { // @phpstan-ignore instanceof.alwaysTrue
-                throw new InvalidArgumentException('A legal basis is a PersonalDataLegalBasis.');
+                throw new InvalidPolicyPieceException('A legal basis is a PersonalDataLegalBasis.');
             }
         }
     }
 
     public function owner(): string
     {
-        return (SiteBlockKey::tryFrom($this->key) ?? throw new InvalidArgumentException('Invalid key.'))->owner();
+        return (SiteBlockKey::tryFrom($this->key) ?? throw new InvalidPolicyPieceException('Invalid key.'))->owner();
     }
 }

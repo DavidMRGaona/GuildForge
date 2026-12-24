@@ -26,6 +26,6 @@ final readonly class PolicyListItemDTO
         string $text,
         public int $order = self::DEFAULT_ORDER,
     ) {
-        $this->text = PolicyText::plain($text, self::MAX_LENGTH, 'A policy list item');
+        $this->text = PolicyText::phrase($text, self::MAX_LENGTH, 'A phrase of the slot '.$slot->value);
     }
 }

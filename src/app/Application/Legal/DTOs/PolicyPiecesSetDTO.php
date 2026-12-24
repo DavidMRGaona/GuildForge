@@ -14,7 +14,7 @@ final readonly class PolicyPiecesSetDTO
     /**
      * @param  list<PolicyPiecesDTO>  $modules  sorted by module name: the core orders the modules, each module orders its own
      * @param  list<string>  $unreadable  modules whose pieces are invalid or cannot be built, sorted
-     * @param  array<string, array{class: string, reason: string}>  $problems  why, by module: the class that failed (`-` when it is the module) and a closed reason
+     * @param  array<string, array{class: string, reason: string, detail?: string}>  $problems  why, by module: the class that failed (`-` when it is the module), a closed reason and, for an invalid piece, the field and the rule (never the text)
      * @param  list<string>  $undeclared  running modules that may keep data about people and offer no piece, sorted
      * @param  list<string>  $broken  enabled and compatible modules that did not load (their pieces are not known), sorted
      * @param  list<string>  $inactive  modules installed but not running (disabled, incompatible) or uninstalled leaving data, whose pieces are not loaded: the core says what it knows of them, sorted

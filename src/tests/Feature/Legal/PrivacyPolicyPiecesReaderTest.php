@@ -185,7 +185,9 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
 
         $this->assertFalse($set->isComplete());
         $this->assertSame(['forum'], $set->unreadable);
-        $this->assertSame(['class' => $class, 'reason' => $reason], $set->problems['forum']);
+        $this->assertSame(['class' => $class, 'reason' => $reason], array_diff_key($set->problems['forum'], ['detail' => true]));
+        // An invalid piece says which field and which rule: never its text
+        $this->assertSame($reason === 'invalid', isset($set->problems['forum']['detail']));
         // The module with a part missing contributes nothing, not even what was valid. Another module is unaffected
         $this->assertNull($set->forModule('forum'));
         $this->assertNotNull($set->forModule('contacts'));

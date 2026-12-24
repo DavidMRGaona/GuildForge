@@ -25,39 +25,41 @@ Everything the template says today for a module fits in these, and nothing else 
 | `retention()` → `PolicyLineDTO` | 7 | An item that starts with its label in bold | `<strong>Contactos de otras organizaciones:</strong> Mientras la organización esté activa…` |
 | `recipients()` → `PolicyLineDTO` | 8 | An item that starts with who receives the data | «Las plataformas de anuncios (Telegram…), que reciben lo que se anuncia…» |
 | `transfers()` → `PolicyLineDTO` | 9 | A paragraph about services with a policy of their own that may treat data outside the EEA | «Los servicios de contenido incrustado en el foro también pueden tratar datos fuera del Espacio Económico Europeo…» |
-| `leaving()` → `PolicyLineDTO` | 10 | A sentence about what happens when somebody leaves, understood alone | «También sale de las campañas que no han terminado…» |
+| `leaving()` → `PolicyLineDTO` | 10 | A sentence about what happens when somebody leaves, understood alone | «Sale de las campañas que no han terminado…» |
 | `listItems()` → `PolicyListItemDTO` | any | One phrase for a gap of the core | see below |
 
 `listItems()` slots (`PolicyListSlot`), each a gap in a sentence of the core. The phrase is plain text on one line, lower case, no full stop, in the form the slot asks for. Where a slot has a common phrase (`commonPhrase()`), modules that mean the same thing use exactly it, so it is said once.
 
-| Slot | Reads in | Phrases | Common phrase |
+| Slot | Reads in (es) | Phrases | Common phrase (es / en) |
 |---|---|---|---|
 | `Places` | registrations: «su plaza en …» and «se cancelan sus plazas en …» | `eventos`, `mesas`, `torneos` | |
-| `Bookings` | registrations: what can be booked | `sus reservas` | `sus reservas` |
-| `Participation` | categories: data of participation | `inscripciones`, `mesas`, `reservas` | `inscripciones` |
-| `GuestOrigins` | retention: guests | `se inscriben en una actividad`, `responden a una encuesta` | `se inscriben en una actividad` |
-| `ManagedThings` | who manages what | `los contactos`, `las encuestas` | |
-| `Written` | categories: what you write | `publicaciones`, `respuestas a encuestas` | |
-| `OwnRecords` | retention: records of somebody with an account | `inscripciones`, `respuestas a encuestas` | `inscripciones` |
-| `Notes` | what the association may note about you | `sus inscripciones`, `su reserva` | `sus inscripciones` |
-| `MandatoryNotices` | the notices that cannot be turned off | `cuotas`, `suspensiones del foro` | |
+| `Bookings` | registrations: what can be booked | `sus reservas` | `sus reservas` / `their bookings` |
+| `Participation` | categories: «Datos de participación: …» | `inscripciones`, `mesas`, `reservas` | `inscripciones` / `registrations` |
+| `GuestOrigins` | retention: guests, «quienes … sin tener cuenta» | `se inscriben en una actividad`, `responden a una encuesta` | `se inscriben en una actividad` / `sign up for an activity` |
+| `ManagedThings` | who manages what: «quién creó o cambió …» | `los contactos`, `las encuestas` | |
+| `Written` | categories: «Lo que usted escribe: …» | `publicaciones`, `respuestas a encuestas` | |
+| `OwnRecords` | retention: «Datos de … de quien tiene cuenta» | `inscripciones`, `respuestas a encuestas` | `inscripciones` / `registrations` |
+| `Notes` | the category «Anotaciones de la asociación: notas internas sobre …», always in the plural | `sus inscripciones`, `sus reservas`, `su ficha de socio` | `sus inscripciones` / `their registrations` |
+| `MandatoryNotices` | what is obligatory: the notices that cannot be turned off | `inscripciones`, `cuotas`, `suspensiones del foro` | `inscripciones` / `registrations` |
 | `Processors` | recipients: providers that work for the site | `envío del boletín` | |
 | `OutsideEeaProviders` | transfers: providers on the association's contract that may treat data outside the EEA | `envío del boletín` | |
 | `DuplicateGuardEnds` | repeated registrations: when the fingerprint is deleted | `empieza el torneo`, `termina la mesa` | |
 | `NavigationData` | categories: browsing | `su elección sobre las cookies` | |
-| `Announced` | the gap `{{anunciado}}` in a text of channel-notifications | `abre una encuesta general`, `se crea un tema del foro en una categoría que ella elija` | |
+| `Announced` | the gap `{{anunciado}}` in the data of a use | `abre una encuesta general`, `se crea un tema del foro en una categoría que ella elija` | |
+
+In English the core reads the same slots in its English sentences, and the phrases are the ones the module writes in English (`tables`, `tournaments`, `their registrations`): a site in English never joins «registrations» with «sign-ups», because modules use the common phrase of the slot in the language of the site (`commonPhrase($locale)`, any variant of English). The language is the one of the application: every module writes its phrases with `__()`.
 
 The core joins the phrases of a slot (`PolicyEnumeration::join()`): «a», «a y b», «a, b y c», a phrase said twice once, and in Spanish «e» / «u» before an «i» or «o» sound («encuestas e inscripciones», «mesas u hogares»). Alternatives join with «o». A sentence with no phrase left is left out whole, and a shared block appears when one of its slots has a phrase.
 
-`Announced` is read through a gap in a text: write `{{anunciado}}` where the list goes («…puede enviar un anuncio cuando {{anunciado}}.»). The core puts there what it announces itself followed by the phrases of the modules, joined with «o», never empty.
+`Announced` is read through a gap in the data of a use (and in no other text): write `{{anunciado}}` where the list goes («…puede enviar un anuncio cuando {{anunciado}}.»). The core puts there what it announces itself followed by the phrases of the modules, joined with «o», never empty.
 
-`coveredBases()` of a slot is what the block of the core where it is read already explains: a module whose personal data is only that has no use to explain it, and the test of the bases counts it.
+`coveredBases()` of a slot is what the block of the core where it is read already explains (`Places` and `Bookings`: a contract, `ManagedThings` and `DuplicateGuardEnds`: a legitimate interest). A module whose personal data is only that has no use to explain it, and the test of the bases counts it. Take care: `ManagedThings` covers every legitimate interest of the module, so it can hide a use that was forgotten. Say what is particular (the address that notifies the organizer, for instance) in a use of its own, and do not widen `coveredBases()`.
 
 ## How to write
 
 - The core orders the modules (by name) and numbers the sections. `order` is only among the pieces of the same module: leave the default unless the module needs one before another.
-- Every field of a use, every line and every category text starts with a capital and ends with a full stop. Retention lines start with the label in bold. Phrases are lower case with no full stop.
-- Never write the number of a section: use `{{apartado_plazos}}` for the one on retention.
+- Every field of a use, every line and every category text starts with a capital and ends with a full stop. Retention lines start with the label in bold. Phrases are lower case with no full stop and no semicolon.
+- Never write the number of a section («apartado 7», «sección 7», «section 7»): use `{{apartado_plazos}}` for the one on retention. Citing the law is fine («el apartado 1 del artículo 6 del RGPD»).
 - The fields read after their label (`Datos y finalidad:`). Write whole sentences.
 - Lines of section 8 start with who receives the data. Lines of section 10 are understood alone, because the core puts them among others.
 - A fixed period of the module (90 days, 12 months) is written in the text and the test checks the figure against the module's own constant.

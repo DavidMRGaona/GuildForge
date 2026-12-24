@@ -47,6 +47,7 @@ final class TournamentsPieces extends AbstractPrivacyPolicyPieces
             new PolicyListItemDTO(PolicyListSlot::GuestOrigins, 'se inscriben en una actividad'),
             new PolicyListItemDTO(PolicyListSlot::Notes, 'sus inscripciones'),
             new PolicyListItemDTO(PolicyListSlot::OwnRecords, 'inscripciones'),
+            new PolicyListItemDTO(PolicyListSlot::MandatoryNotices, 'inscripciones'),
             new PolicyListItemDTO(PolicyListSlot::DuplicateGuardEnds, 'empieza el torneo'),
             new PolicyListItemDTO(PolicyListSlot::ManagedThings, 'los torneos'),
         ];

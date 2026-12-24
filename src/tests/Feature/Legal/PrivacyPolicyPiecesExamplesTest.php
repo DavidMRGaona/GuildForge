@@ -96,7 +96,7 @@ final class PrivacyPolicyPiecesExamplesTest extends TestCase
         $this->assertSame('sus reservas', $this->reads($slots, PolicyListSlot::Bookings));
         $this->assertSame('inscripciones, mesas y reservas', $this->reads($slots, PolicyListSlot::Participation));
         $this->assertSame('se inscriben en una actividad o responden a una encuesta', $this->reads($slots, PolicyListSlot::GuestOrigins, true));
-        $this->assertSame('sus inscripciones o su reserva', $this->reads($slots, PolicyListSlot::Notes, true));
+        $this->assertSame('sus inscripciones, su ficha de socio y sus reservas', $this->reads($slots, PolicyListSlot::Notes));
         $this->assertSame('inscripciones, respuestas a encuestas y reservas', $this->reads($slots, PolicyListSlot::OwnRecords));
         $this->assertSame('los contactos y las encuestas', $this->reads($slots, PolicyListSlot::ManagedThings));
         $this->assertSame('publicaciones y respuestas a encuestas', $this->reads($slots, PolicyListSlot::Written));
@@ -115,7 +115,7 @@ final class PrivacyPolicyPiecesExamplesTest extends TestCase
         $this->assertSame('eventos y torneos', $this->reads($slots, PolicyListSlot::Places));
         $this->assertArrayNotHasKey(PolicyListSlot::Bookings->value, $slots);
         $this->assertSame('inscripciones y torneos', $this->reads($slots, PolicyListSlot::Participation));
-        $this->assertSame('sus inscripciones', $this->reads($slots, PolicyListSlot::Notes, true));
+        $this->assertSame('sus inscripciones y su ficha de socio', $this->reads($slots, PolicyListSlot::Notes));
         $this->assertSame('inscripciones y respuestas a encuestas', $this->reads($slots, PolicyListSlot::OwnRecords));
         $this->assertSame('los contactos, las encuestas y los torneos', $this->reads($slots, PolicyListSlot::ManagedThings));
         $this->assertSame('inscripciones, suspensiones del foro, cuotas o la fecha elegida en una encuesta', $this->reads($slots, PolicyListSlot::MandatoryNotices, true));

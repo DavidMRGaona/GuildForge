@@ -15,11 +15,11 @@ use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
+use App\Domain\Legal\Exceptions\InvalidPolicyPieceException;
 use App\Domain\SiteBlocks\ValueObjects\SiteBlockKey;
 use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
-use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -71,7 +71,7 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
             $byModule[$module][] = $class;
         }
 
-        /** @var array<string, array{class: string, reason: string}> $problems */
+        /** @var array<string, array{class: string, reason: string, detail?: string}> $problems */
         $problems = [];
 
         foreach ($this->registry->markedUnreadable() as $module => $reason) {
@@ -89,7 +89,7 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
             try {
                 $modules[$module] = $this->readModule($module, $classes);
             } catch (PiecesRefused $refused) {
-                $problems[$module] = ['class' => $refused->class, 'reason' => $refused->reason];
+                $problems[$module] = ['class' => $refused->class, 'reason' => $refused->reason] + ($refused->detail === null ? [] : ['detail' => $refused->detail]);
                 $this->warn($module, $refused->class, $refused->reason, $refused->exception);
             }
         }
@@ -170,9 +170,9 @@ final class PrivacyPolicyPiecesReader implements PrivacyPolicyPiecesReaderInterf
                 }
             } catch (PiecesRefused $refused) {
                 throw $refused;
-            } catch (InvalidArgumentException $exception) {
+            } catch (InvalidPolicyPieceException $exception) {
                 // A piece the module could not even build: a text too long, markup, a key that is not a key
-                throw new PiecesRefused($class, 'invalid', $exception::class);
+                throw new PiecesRefused($class, 'invalid', $exception::class, $exception->getMessage());
             } catch (Throwable $exception) {
                 throw new PiecesRefused($class, 'build', $exception::class);
             }

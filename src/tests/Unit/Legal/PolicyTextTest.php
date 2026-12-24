@@ -45,6 +45,9 @@ final class PolicyTextTest extends TestCase
         yield 'invalid UTF-8' => ["Hola \xC3\x28 mundo"];
         yield 'a translation key nobody translated' => ['forum::policy.title'];
         yield 'a section by its number' => ['Véase el apartado 7'];
+        yield 'a section in Spanish with another word' => ['Véase la sección 7.'];
+        yield 'a section in English' => ['See section 7.'];
+        yield 'the gap of what is announced outside a use' => ['Cuando {{anunciado}}.'];
         yield 'a protocol relative link' => ['<a href="//example.org">x</a>'];
         yield 'a link that is not closed' => ['<a href="/x">x'];
         yield 'a strong that is not closed' => ['<strong>x'];
@@ -72,7 +75,41 @@ final class PolicyTextTest extends TestCase
     {
         $text = 'Juegos de D&D y <a href="https://example.org/p?a=1&b=2">más</a>, véase el apartado {{apartado_plazos}}, cuando {{anunciado}}.';
 
+        $this->assertSame($text, PolicyText::inline($text, 400, 'A text', allowAnnounced: true));
+    }
+
+    #[Test]
+    public function the_gap_of_what_is_announced_is_allowed_only_where_it_is_asked_for(): void
+    {
+        $text = 'Puede enviar un anuncio cuando {{anunciado}}.';
+
+        $this->assertSame($text, PolicyText::inline($text, 400, 'A text', sentence: true, allowAnnounced: true));
+
+        $this->expectException(InvalidArgumentException::class);
+        PolicyText::inline($text, 400, 'A text', sentence: true);
+    }
+
+    #[Test]
+    public function an_article_of_the_law_may_be_cited_with_its_apartado(): void
+    {
+        $text = 'Según el apartado 1 del artículo 6 del RGPD, y el apartado 12 de art. 5.';
+
         $this->assertSame($text, PolicyText::inline($text, 400, 'A text'));
+    }
+
+    #[Test]
+    public function a_phrase_is_lower_case_with_no_full_stop_and_no_semicolon(): void
+    {
+        $this->assertSame('las mesas de juego', PolicyText::phrase('las mesas de juego', 120, 'A phrase'));
+
+        foreach (['Las mesas', 'las mesas.', 'mesas; torneos', '<b>mesas</b>'] as $bad) {
+            try {
+                PolicyText::phrase($bad, 120, 'A phrase');
+                $this->fail('Expected a refusal for '.$bad);
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     #[Test]
@@ -144,6 +181,14 @@ final class PolicyTextTest extends TestCase
     }
 
     #[Test]
+    public function english_is_any_variant_of_english(): void
+    {
+        foreach (['en', 'en_GB', 'EN-us'] as $locale) {
+            $this->assertSame('tables and bookings', PolicyEnumeration::join(['tables', 'bookings'], $locale));
+        }
+    }
+
+    #[Test]
     public function a_phrase_said_twice_is_said_once(): void
     {
         $this->assertSame('inscripciones y mesas', PolicyEnumeration::join(['inscripciones', 'mesas', 'inscripciones']));
@@ -165,6 +210,12 @@ final class PolicyTextTest extends TestCase
         yield 'o before o' => [['mesas', 'otras cosas'], true, 'mesas u otras cosas'];
         yield 'o before ho' => [['mesas', 'hogares'], true, 'mesas u hogares'];
         yield 'o before another letter' => [['mesas', 'torneos'], true, 'mesas o torneos'];
+        yield 'y before an accented i' => [['mesas', 'índices'], false, 'mesas e índices'];
+        yield 'y before an accented i of a loan word' => [['mesas', 'ítems'], false, 'mesas e ítems'];
+        yield 'y before an angle quote' => [['mesas', '«inscripciones»'], false, 'mesas e «inscripciones»'];
+        yield 'y before a typographic quote' => [['mesas', '“inscripciones”'], false, 'mesas e “inscripciones”'];
+        yield 'o before an accented o' => [['mesas', 'óperas'], true, 'mesas u óperas'];
+        yield 'o before an angle quote' => [['mesas', '«otras»'], true, 'mesas u «otras»'];
         yield 'three with e' => [['mesas', 'torneos', 'inscripciones'], false, 'mesas, torneos e inscripciones'];
     }
 

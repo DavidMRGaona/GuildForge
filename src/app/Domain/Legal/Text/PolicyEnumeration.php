@@ -28,17 +28,18 @@ final class PolicyEnumeration
 
     private static function word(string $next, string $locale, bool $alternatives): string
     {
-        if ($locale === 'en') {
+        if (str_starts_with(strtolower($locale), 'en')) {
             return $alternatives ? 'or' : 'and';
         }
 
-        $start = mb_strtolower(ltrim($next, " \t\"'(¿¡"));
+        // What is read first, without quotes, brackets or opening marks
+        $start = mb_strtolower((string) preg_replace('/^[^\p{L}\p{N}]+/u', '', $next));
 
         if ($alternatives) {
-            return preg_match('/^h?o/u', $start) === 1 ? 'u' : 'o';
+            return preg_match('/^h?[oóô]/u', $start) === 1 ? 'u' : 'o';
         }
 
-        // «hielo», «hierba» and «iones»: the i is a consonant or a glide, so «y» stays
-        return preg_match('/^h?i(?![aeiouáéíóú])/u', $start) === 1 ? 'e' : 'y';
+        // «índices» and «historiales» take «e». «hielo», «hierba» and «iones» keep «y»: the i is a glide there
+        return preg_match('/^(?:h?í|h?i(?![aeiouáéíóú]))/u', $start) === 1 ? 'e' : 'y';
     }
 }
