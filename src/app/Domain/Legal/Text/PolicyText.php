@@ -25,7 +25,7 @@ final class PolicyText
     public const string ANNOUNCED = '{{anunciado}}';
 
     /** The opening of a link: only an href, whose value is read apart */
-    private const string LINK_OPENING = '#<a href="([^"<>]*)">#i';
+    private const string LINK_OPENING = '#^<a href="([^"<>]*)">$#iD';
 
     /** Control characters, zero-width ones and the bidirectional marks that make text read other than it is */
     private const string FORBIDDEN_CHARACTERS = '/[\x00-\x1F\x7F\x{0080}-\x{009F}\x{00AD}\x{200B}-\x{200F}\x{2028}-\x{202E}\x{2060}-\x{2069}\x{061C}\x{FEFF}]/u';
@@ -116,7 +116,8 @@ final class PolicyText
 
     private static function checkTags(string $text, string $what): void
     {
-        preg_match_all('/<[^>]*>|<|>/', $text, $found);
+        // A stray `<` is a token of its own, so a tag never swallows what comes after it
+        preg_match_all('/<[^<>]*>|<|>/', $text, $found);
         $open = [];
 
         foreach ($found[0] as $tag) {

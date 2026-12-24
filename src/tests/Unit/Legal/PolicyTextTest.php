@@ -27,6 +27,8 @@ final class PolicyTextTest extends TestCase
     public static function refusedInline(): iterable
     {
         yield 'a script' => ['Hola <script>alert(1)</script>'];
+        yield 'a tag that swallows a link opening' => ['Texto. <img src=x onerror=alert(1) <a href="/x">x</a>'];
+        yield 'a link opening inside another tag' => ['<b <a href="/x">x</a>'];
         yield 'an image' => ['Hola <img src="x">'];
         yield 'a paragraph' => ['Hola <p>mundo</p>'];
         yield 'an attribute on strong' => ['Hola <strong class="x">mundo</strong>'];
