@@ -324,13 +324,16 @@ const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
                 The sections of each region, in the DOM in the order a narrow screen shows them («Sobre
                 mí», the main column, the rest of the side one), so focus and reading follow what is seen.
                 From lg the grid places them: the main column on the left over two rows, «Sobre mí» and
-                the rest of the side column on the right.
+                the rest of the side column on the right. The first row is only as tall as «Sobre mí»:
+                with two automatic rows, a long main column would stretch both and leave a gap under it.
             -->
             <div
                 v-if="hasSections"
                 class="mt-8 flex flex-col gap-6"
                 :class="
-                    twoColumns ? 'lg:grid lg:grid-cols-3 lg:items-start lg:gap-x-8' : 'max-w-3xl'
+                    twoColumns
+                        ? 'lg:grid lg:grid-cols-3 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8'
+                        : 'max-w-3xl'
                 "
             >
                 <div
