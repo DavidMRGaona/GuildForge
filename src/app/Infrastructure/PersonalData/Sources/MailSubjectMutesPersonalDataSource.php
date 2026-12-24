@@ -46,7 +46,7 @@ final readonly class MailSubjectMutesPersonalDataSource implements PersonalDataS
         return [new PersonalDataCategoryDTO(
             __('personal_data.sources.mail_subject_mutes.categories.mutes'),
             __('personal_data.sources.mail_subject_mutes.categories.mutes_purpose'),
-            PersonalDataLegalBasis::Consent,
+            PersonalDataLegalBasis::Contract,
         )];
     }
 

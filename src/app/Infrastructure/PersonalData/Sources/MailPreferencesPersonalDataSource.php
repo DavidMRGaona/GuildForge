@@ -42,7 +42,7 @@ final class MailPreferencesPersonalDataSource extends AccountScopedPersonalDataS
         return [new PersonalDataCategoryDTO(
             __('personal_data.sources.mail_preferences.categories.preferences'),
             __('personal_data.sources.mail_preferences.categories.preferences_purpose'),
-            PersonalDataLegalBasis::Consent,
+            PersonalDataLegalBasis::Contract,
         )];
     }
 

@@ -100,12 +100,17 @@ final readonly class LegalPageService implements LegalPageServiceInterface
 
     /**
      * «{{email}} o {{email_dpo}}» (the default cookie policy) would say the same address twice
-     * when there is no data protection contact.
+     * when there is no data protection contact, and an empty one when there is no general address.
      */
     private function mergeRepeatedAddress(string $content): string
     {
         $general = trim((string) $this->settings->get('legal_entity_email', ''));
         $dpo = trim((string) $this->settings->get('legal_entity_dpo_email', ''));
+
+        // Without a general address only the data protection one (or the fallback phrase) is left to say
+        if ($general === '') {
+            return str_replace('{{email}} o {{email_dpo}}', '{{email_dpo}}', $content);
+        }
 
         if ($dpo === '' || strcasecmp($general, $dpo) === 0) {
             return str_replace('{{email}} o {{email_dpo}}', '{{email}}', $content);

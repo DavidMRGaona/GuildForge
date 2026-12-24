@@ -372,7 +372,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $content = $this->template->content();
 
         $this->assertStringContainsString('<li><strong>Datos de participación:</strong> inscripciones, mesas, torneos y reservas.</li>', $content);
-        $this->assertStringContainsString('<li><strong>Datos de acceso:</strong> contraseña (guardada cifrada), la fecha de su última actividad y, si lo activa, la configuración del doble factor.</li>', $content);
+        $this->assertStringContainsString('<li><strong>Datos de acceso:</strong> contraseña (guardada de forma que nadie puede leerla), la fecha de su última actividad y, si lo activa, la configuración del doble factor.</li>', $content);
         $this->assertStringContainsString('<li><strong>Anotaciones de la asociación:</strong> notas internas sobre su ficha de socio, sus inscripciones o sus reservas.</li>', $content);
         $this->assertStringContainsString('las anotaciones internas que la asociación pueda hacer sobre su inscripción o su reserva', $content);
         $this->assertStringContainsString('y las notas internas de la asociación sobre su ficha', $content);
@@ -443,8 +443,8 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Usted también puede verla si pide una copia de sus datos.', $content);
         $this->assertStringContainsString('Si usted lo pide, la asociación puede vaciarla antes de tiempo.', $content);
         $this->assertStringContainsString('Guardamos además la fecha de su última actividad', $content);
-        $this->assertStringContainsString('<li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo se guarda 7 días y la fecha en que la pidió se conserva mientras exista la cuenta.</li>', $content);
-        $this->assertStringContainsString('Al darse de baja se borra la copia de datos que tuviera y se cancelan sus plazas en eventos, mesas y torneos que no han empezado. Recuperar la cuenta no las devuelve.', $content);
+        $this->assertStringContainsString('<li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo y la fecha en que la pidió se borran a los 7 días de estar lista.</li>', $content);
+        $this->assertStringContainsString('Al darse de baja se borra la copia de datos que tuviera y se cancelan sus plazas en eventos, mesas y torneos que no han empezado. También sale de las campañas que no han terminado y se retira su solicitud pendiente. Recuperar la cuenta no las devuelve.', $content);
         $this->assertStringContainsString('por un interés legítimo de la asociación, y en algunos casos puede no tener fecha de fin', $content);
         $this->assertStringContainsString('<li>Copias de seguridad: lo que se borra puede seguir en ellas hasta que se renuevan.</li>', $content);
         $this->assertStringContainsString('<h3>Prevención de inscripciones repetidas</h3>', $content);
@@ -514,8 +514,8 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $content = $this->template->content();
 
         $this->assertStringContainsString('también para las denuncias de mensajes privados', $content);
-        $this->assertStringContainsString('consentimiento (art. 6.1.a) para las imágenes anunciadas y para quien da su teléfono', $content);
-        $this->assertStringContainsString('Los correos opcionales y las preferencias se basan en su consentimiento (art. 6.1.a).', $content);
+        $this->assertStringContainsString('consentimiento (art. 6.1.a) para quien da su teléfono. Para las imágenes, lo indicado en "Fotografías".', $content);
+        $this->assertStringContainsString('Sus preferencias se guardan para prestarle el servicio como usted lo elige (art. 6.1.b).', $content);
         $this->assertStringContainsString('Si elige "Recordarme"', $content);
         $this->assertStringContainsString('los que la ley obliga a conservar, como mínimo 6 años', $content);
         $this->assertStringContainsString('Si sabe que se ha registrado un menor de 14 años sin ese consentimiento, borrará sus datos.', $content);
@@ -531,10 +531,53 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $this->assertStringContainsString('<h3>Historial de roles y accesos de la administración</h3>', $content);
         $this->assertStringContainsString('<h3>Quién gestiona cada cosa</h3>', $content);
-        $this->assertStringContainsString('Historial de roles, accesos de la administración como otra cuenta y registro de la moderación del foro: {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan.', $content);
+        $this->assertStringContainsString('Historial de roles, accesos de la administración como otra cuenta y registro de la moderación del foro (denuncias resueltas, desde que se resuelven, y suspensiones, desde que terminan): {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan.', $content);
         $this->assertStringContainsString('Una suspensión en vigor o un contenido que sigue oculto conservan lo necesario.', $content);
         $this->assertStringContainsString('mientras exista lo que se gestiona', $content);
         $this->assertStringNotContainsString('de momento sin plazo', strtolower($content));
         $this->assertStringNotContainsString('sin plazo de borrado', $content);
+    }
+
+    #[Test]
+    public function the_cookie_policy_with_no_address_at_all_uses_the_fallback_phrase(): void
+    {
+        $this->settings->set('legal_cookies_published', '1');
+        $this->settings->set('legal_cookies_content', '<p>Escriba a {{email}} o {{email_dpo}}.</p>');
+        $this->settings->set('legal_entity_email', '');
+        $this->settings->set('legal_entity_dpo_email', '');
+        $pages = $this->app->make(LegalPageServiceInterface::class);
+
+        $page = $pages->getPublishedPage('politica-de-cookies');
+        $this->assertNotNull($page);
+        $this->assertStringContainsString('Escriba a la dirección de contacto de la asociación.', $page->content);
+
+        $this->settings->set('legal_entity_dpo_email', 'dpd@example.test');
+        $page = $pages->getPublishedPage('politica-de-cookies');
+        $this->assertNotNull($page);
+        $this->assertStringContainsString('Escriba a dpd@example.test.', $page->content);
+    }
+
+    #[Test]
+    public function the_fifth_review_fixes_the_sentences_the_code_does_not_back(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('Guardamos quién respondió cada una, y solo lo ve quien gestiona el portal.', $content);
+        $this->assertStringContainsString('en los mensajes privados pierden el texto al momento', $content);
+        $this->assertStringContainsString('Los correos opcionales se envían por el interés legítimo de la asociación en informarle de lo que le puede interesar (art. 6.1.f), y puede desactivarlos cuando quiera.', $content);
+        $this->assertStringContainsString('Sus preferencias se guardan para prestarle el servicio como usted lo elige (art. 6.1.b).', $content);
+        $this->assertStringContainsString('Si alguien denuncia un mensaje, la moderación ve una copia de ese mensaje y de los cercanos.', $content);
+        $this->assertStringContainsString('las denuncias resueltas y las suspensiones: {{plazo_registros}}. Las denuncias cuentan desde que se resuelven y las suspensiones desde que terminan.', $content);
+        $this->assertStringContainsString('Pueden publicarse también en los canales de la asociación en otras plataformas.', $content);
+        $this->assertStringContainsString('en las rondas con sus resultados y en la clasificación', $content);
+        $this->assertStringContainsString('y WhatsApp recibe además ese teléfono', $content);
+        $this->assertStringContainsString('la identificación fiscal de quien emite una factura', $content);
+        $this->assertStringContainsString('La contabilidad es distinta: sus anotaciones se conservan lo que obliga la ley, aunque se anonimice la cuenta', $content);
+        $this->assertStringContainsString('También sale de las campañas que no han terminado y se retira su solicitud pendiente.', $content);
+        $this->assertStringContainsString('para los roles que tiene e interés legítimo en la seguridad del sitio (art. 6.1.f) para su historial y los accesos', $content);
+        $this->assertStringContainsString('tras anonimizar la cuenta queda una huella de ellas, sin fecha de fin', $content);
+        $this->assertStringContainsString('con la forma y la referencia del pago y sus notas', $content);
+        $this->assertStringContainsString('hasta que cierre sesión o caduque', $content);
+        $this->assertStringNotContainsString('guardada cifrada', $content);
     }
 }
