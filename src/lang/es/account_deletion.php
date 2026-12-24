@@ -91,7 +91,7 @@ return [
             'undeclared_what_to_do' => 'Revisa a mano los que no declaran sus datos.',
             'to_review' => 'Aquí hay datos que nadie ha tocado, porque no se puede saber de quién son: :sections.',
             'to_review_section' => '{1} :section (1 cuenta)|[2,*] :section (:count cuentas)',
-            'to_review_what_to_do' => 'Revisa a mano lo que nadie ha tocado. Suelen ser fichas con un email repetido o de uso compartido: borra las que ya no correspondan a nadie.',
+            'to_review_what_to_do' => 'Revisa a mano lo que nadie ha tocado, en el módulo de cada apartado. Suelen ser fichas con un email repetido o de uso compartido. Borra solo las que sepas que ya no hacen falta: algunas pueden ser de otra persona o hay que conservarlas. Si ya tienes un email, búscalo en "Datos personales" para ver qué más hay.',
         ],
         'blocked_sources' => [
             'subject' => 'Alguien no ha podido darse de baja',

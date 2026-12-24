@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\AccountDeletion;
 
 use App\Application\AccountDeletion\DTOs\AccountDeletionDTO;
+use App\Application\AccountDeletion\DTOs\DataToReviewDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
@@ -271,6 +272,7 @@ final class DueAccountDeletionsTest extends TestCase
         $told = implode(' ', array_map(strval(...), $notice->toMail($this->admin)->introLines));
         $this->assertStringContainsString('Personas de contacto (3 cuentas), Fichas de socio (1 cuenta)', $told);
         $this->assertStringContainsString('Personas de contacto (3 cuentas), Fichas de socio (1 cuenta)', $notice->toSiteNotification($this->admin)->body);
+        $this->assertStringContainsString('en el módulo de cada apartado', $told);
         // Neither whose they were, nor what each module says of it, nor modules there are none of
         foreach (['Ana', 'dos fichas', 'Por ley', (string) $ana->id, 'no funcionan'] as $never) {
             $this->assertStringNotContainsString($never, $told);
@@ -311,6 +313,25 @@ final class DueAccountDeletionsTest extends TestCase
 
         $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, 'nobody was told')
             && $context === ['accounts' => 2, 'inactive_modules' => [], 'undeclared_modules' => [], 'uninstalled_modules' => [], 'to_review' => ['contacts.people' => 2]])->once();
+    }
+
+    /** Queued by the version before core#1272, and sent by this one */
+    public function test_a_notice_queued_before_there_was_anything_to_review_is_still_sent(): void
+    {
+        // As that version wrote it
+        $notice = unserialize('O:60:"'.ModulesLeftOutNotification::class.'":4:{s:8:"accounts";i:1;s:15:"inactiveModules";a:1:{i:0;s:7:"surveys";}s:17:"undeclaredModules";a:0:{}s:18:"uninstalledModules";a:0:{}}');
+
+        $this->assertInstanceOf(ModulesLeftOutNotification::class, $notice);
+        $this->assertStringContainsString('surveys', implode(' ', array_map(strval(...), $notice->toMail($this->admin)->introLines)));
+        $this->assertStringContainsString('surveys', (string) $notice->toSiteNotification($this->admin)->body);
+        $this->assertSame(ModulesPage::getUrl(), $notice->toMail($this->admin)->actionUrl);
+    }
+
+    public function test_what_is_to_review_survives_the_queue(): void
+    {
+        $notice = (new ModulesLeftOutNotification(2, [], [], []))->reviewing([new DataToReviewDTO('contacts.people', 'Personas de contacto', 2)]);
+
+        $this->assertEquals($notice->toReview, unserialize(serialize($notice))->toReview);
     }
 
     public function test_with_nothing_left_nobody_is_told(): void

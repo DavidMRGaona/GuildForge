@@ -128,7 +128,9 @@ Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, si
 
 A veces un módulo encuentra datos y no puede saber de quién son, por ejemplo porque dos fichas tienen el mismo email o una está marcada como de uso compartido. Entonces no borra ninguno. Cuando el sitio borra una cuenta de forma automática, el aviso dice en qué apartados ha pasado y en cuántas cuentas, nunca de quién eran.
 
-Abre cada apartado, busca las fichas con un email repetido o compartido y borra las que ya no correspondan a nadie. Si reconoces el email, búscalo en **Personas → Datos personales** para ver qué más hay.
+Revísalo en el módulo de cada apartado: busca las fichas con un email repetido o de uso compartido. Borra solo las que sepas que ya no hacen falta. Algunas pueden ser de otra persona, por ejemplo de un familiar que sigue siendo socio, o hay que conservarlas hasta que acabe su plazo. Si tienes dudas, déjalas como están.
+
+Cuando ya tengas un email, búscalo en **Personas → Datos personales** para ver qué más hay. Esa página solo busca por email: no te dirá qué fichas revisar.
 
 ### Cuentas que nadie usa
 

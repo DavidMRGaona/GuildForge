@@ -121,7 +121,7 @@ final class DeactivatedAccountsNotification extends AccountsRunNotification
     /** Nothing to put right on the modules page */
     private function isOnlyToReview(): bool
     {
-        return $this->failed === 0 && $this->toReview !== [] && $this->stayed->isEmpty();
+        return $this->sources === [] && $this->toReview !== [] && $this->stayed->isEmpty();
     }
 
     protected function isAboutModules(): bool

@@ -81,13 +81,12 @@ final readonly class AccountDeletionNotices
      */
     public function dataWasLeft(AccountErasuresDTO $erasures): bool
     {
-        return $this->tell(fn (): ModulesLeftOutNotification => new ModulesLeftOutNotification(
+        return $this->tell(fn (): ModulesLeftOutNotification => (new ModulesLeftOutNotification(
             $erasures->leavingData,
             $this->labels->of($erasures->modulesLeftOut->inactive),
             $this->labels->of($erasures->modulesLeftOut->undeclared),
             $erasures->modulesLeftOut->uninstalled,
-            $erasures->toReview,
-        ));
+        ))->reviewing($erasures->toReview));
     }
 
     /**

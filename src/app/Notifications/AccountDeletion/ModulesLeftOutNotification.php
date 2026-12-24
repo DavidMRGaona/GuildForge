@@ -14,20 +14,24 @@ use App\Filament\Pages\PersonalDataPage;
 final class ModulesLeftOutNotification extends UncoveredModulesNotification
 {
     /**
-     * @param  int  $accounts  that left something, for whatever reason
-     * @param  list<string>  $inactiveModules  as the panel names them
-     * @param  list<string>  $undeclaredModules  as the panel names them
-     * @param  list<string>  $uninstalledModules  as the panel named them
+     * Not in the constructor: one queued by a version that did not have it comes back with this value, not
+     * without any.
+     *
+     * @var list<DataToReviewDTO>
+     */
+    public private(set) array $toReview = [];
+
+    /**
+     * The same with what somebody has to review.
+     *
      * @param  list<DataToReviewDTO>  $toReview
      */
-    public function __construct(
-        int $accounts,
-        array $inactiveModules,
-        array $undeclaredModules,
-        array $uninstalledModules,
-        public readonly array $toReview = [],
-    ) {
-        parent::__construct($accounts, $inactiveModules, $undeclaredModules, $uninstalledModules);
+    public function reviewing(array $toReview): self
+    {
+        $notification = clone $this;
+        $notification->toReview = $toReview;
+
+        return $notification;
     }
 
     protected function type(): string

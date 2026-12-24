@@ -91,7 +91,7 @@ return [
             'undeclared_what_to_do' => 'Check by hand the ones that do not say what they keep.',
             'to_review' => 'There is data here that nobody touched, because it is not known whose it is: :sections.',
             'to_review_section' => '{1} :section (1 account)|[2,*] :section (:count accounts)',
-            'to_review_what_to_do' => 'Check by hand what nobody touched. It is usually records with a repeated or shared email: delete the ones that belong to nobody any more.',
+            'to_review_what_to_do' => 'Check by hand what nobody touched, in the module of each section. It is usually records with a repeated or shared email. Delete only the ones you know are no longer needed: some may belong to somebody else or have to be kept. If you already have an email, look it up in "Personal data" to see what else there is.',
         ],
         'blocked_sources' => [
             'subject' => 'Somebody could not delete their account',
