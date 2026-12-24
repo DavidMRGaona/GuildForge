@@ -165,6 +165,22 @@ final class SecurityHeadersMiddlewareTest extends TestCase
         $this->assertStringNotContainsString('jsdelivr', $csp);
     }
 
+    public function test_csp_lets_the_development_server_serve_fonts_only_in_local(): void
+    {
+        $this->app->detectEnvironment(static fn (): string => 'local');
+
+        $csp = (string) $this->get('/test-security-headers')->headers->get('Content-Security-Policy');
+
+        $this->assertStringContainsString("font-src 'self' data: http://localhost:5173;", $csp);
+
+        $this->app->detectEnvironment(static fn (): string => 'production');
+
+        $csp = (string) $this->get('/test-security-headers')->headers->get('Content-Security-Policy');
+
+        $this->assertStringContainsString("font-src 'self' data:;", $csp);
+        $this->assertStringNotContainsString('localhost:5173', $csp);
+    }
+
     public function test_csp_frame_src_is_self_when_no_module_adds_origins(): void
     {
         $response = $this->get('/test-security-headers');
