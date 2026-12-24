@@ -168,7 +168,9 @@ Anything else throws `InvalidArgumentException` when the DTO is built. The heade
 A module that writes its own CSV or workbook passes every text through `App\Application\Spreadsheets\FormulaGuard` (core ≥ the release with core#1302), so no spreadsheet runs one as a formula. It puts a single quote before what would start one:
 
 - `FormulaGuard::neutralise($text)`: a text in a cell of its own, as in a workbook. Only its start matters.
-- `FormulaGuard::neutraliseInCsv($text)`: a text in a CSV. It also guards what follows a comma, a semicolon, a tab or a line break inside the text, because whoever opens the file may split it by another separator than yours. Double quotes around the text do not help there: split by another separator, they end up in the middle of a cell. A sign after one of them is always guarded, an amount too (`Luz, -5 €` → `Luz, '-5 €`): what makes a formula of it may come in the next column.
+- `FormulaGuard::neutraliseInCsv($text)`: a text in a CSV. It also guards what follows a comma, a semicolon, a tab or a line break inside the text, because whoever opens the file may split it by another separator than yours. Double quotes around the text do not help there: split by another separator, they end up in the middle of a cell. A sign after one of them is always guarded, in ordinary texts too, such as an amount (`Luz, -5 €` → `Luz, '-5 €`) or a list with a hyphen on each line: what makes a formula of it may come in the next column.
+
+Call either once, when writing the file: a second time adds another quote.
 
 ```php
 fputcsv($output, array_map(FormulaGuard::neutraliseInCsv(...), $texts), separator: ';', escape: '');
