@@ -14,6 +14,8 @@ use JsonException;
  * readable page (titles and values as text). Both hold the same data; `nothing()` when there is none.
  * `$data` has named keys at the top and holds only what JSON encodes as it is: arrays, strings,
  * numbers, booleans and null.
+ * With `$needsReview` (core#1059) it holds only a notice: something was found, and the source cannot
+ * tell whose it is.
  */
 final readonly class PersonalDataExportDTO
 {
@@ -24,6 +26,7 @@ final readonly class PersonalDataExportDTO
     public function __construct(
         public array $data,
         public array $records,
+        public bool $needsReview = false,
     ) {
         if (! PersonalDataContractChecks::hasNamedKeys($data)) {
             throw new InvalidArgumentException('Personal data for the export has named keys at the top.');
@@ -45,6 +48,19 @@ final readonly class PersonalDataExportDTO
     public static function nothing(): self
     {
         return new self([], []);
+    }
+
+    /**
+     * In place of what was found when the source cannot tell whose it is (core#1059): several records
+     * share the address, for example. The person reads the record, which says so and what to do.
+     */
+    public static function needsReview(string $notice, PersonalDataRecordDTO $record): self
+    {
+        if (trim($notice) === '') {
+            throw new InvalidArgumentException('An export that needs a review says why.');
+        }
+
+        return new self(['notice' => $notice], [$record], needsReview: true);
     }
 
     public function isEmpty(): bool

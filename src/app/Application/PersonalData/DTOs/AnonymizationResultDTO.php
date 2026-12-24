@@ -16,16 +16,31 @@ final readonly class AnonymizationResultDTO
      *                                   under it, and not under the account's id, was not looked for
      * @param  list<string>  $undeclaredModules  running modules that did not say what they keep (core#1083)
      * @param  list<PersonalDataSourceErasureDTO>  $retainedIndefinitely  what is kept with no day to be erased, and why
+     * @param  list<PersonalDataSourceErasureDTO>  $erasures  what every source did (core#1059)
      */
     public function __construct(
         public array $inactiveModules = [],
         public bool $addressUnreadable = false,
         public array $undeclaredModules = [],
         public array $retainedIndefinitely = [],
+        public array $erasures = [],
     ) {}
+
+    /**
+     * What nobody touched because its source cannot tell whose it is (core#1059).
+     *
+     * @return list<PersonalDataSourceErasureDTO>
+     */
+    public function needingReview(): array
+    {
+        return array_values(array_filter(
+            $this->erasures,
+            static fn (PersonalDataSourceErasureDTO $source): bool => $source->erasure->needsReview,
+        ));
+    }
 
     public function isComplete(): bool
     {
-        return $this->inactiveModules === [] && $this->undeclaredModules === [] && $this->retainedIndefinitely === [] && ! $this->addressUnreadable;
+        return $this->inactiveModules === [] && $this->undeclaredModules === [] && $this->retainedIndefinitely === [] && $this->needingReview() === [] && ! $this->addressUnreadable;
     }
 }

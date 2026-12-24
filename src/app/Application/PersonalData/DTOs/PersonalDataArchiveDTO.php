@@ -9,6 +9,7 @@ namespace App\Application\PersonalData\DTOs;
  * the keys of the sources that failed (or classes and module names, as the reader gives them).
  * `$inactiveModules`: installed modules not running now, whose data is not in the file.
  * `$undeclaredModules`: running ones that did not say what they keep (core#1083), so it may lack something.
+ * `$sourcesToReview`: keys of the ones that could not tell whose something is (core#1059): the file only says so.
  */
 final readonly class PersonalDataArchiveDTO
 {
@@ -16,6 +17,7 @@ final readonly class PersonalDataArchiveDTO
      * @param  list<string>  $failedSources
      * @param  list<string>  $inactiveModules
      * @param  list<string>  $undeclaredModules
+     * @param  list<string>  $sourcesToReview
      */
     private function __construct(
         public bool $written,
@@ -23,15 +25,17 @@ final readonly class PersonalDataArchiveDTO
         public array $failedSources,
         public array $inactiveModules,
         public array $undeclaredModules,
+        public array $sourcesToReview = [],
     ) {}
 
     /**
      * @param  list<string>  $inactiveModules
      * @param  list<string>  $undeclaredModules
+     * @param  list<string>  $sourcesToReview
      */
-    public static function written(int $bytes, array $inactiveModules, array $undeclaredModules = []): self
+    public static function written(int $bytes, array $inactiveModules, array $undeclaredModules = [], array $sourcesToReview = []): self
     {
-        return new self(true, $bytes, [], $inactiveModules, $undeclaredModules);
+        return new self(true, $bytes, [], $inactiveModules, $undeclaredModules, $sourcesToReview);
     }
 
     /**

@@ -1,0 +1,581 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\PersonalData\Requests;
+
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
+use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
+use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
+use App\Application\PersonalData\DTOs\PersonalDataTargetDTO;
+use App\Application\PersonalData\Services\PersonalDataReaderInterface;
+use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
+use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
+use App\Domain\Events\UserAnonymized;
+use App\Domain\PersonalData\Exceptions\PersonalDataRequestRefusedException;
+use App\Domain\PersonalData\Requests\PersonalDataRequestAction;
+use App\Domain\PersonalData\Requests\PersonalDataRequestRefusal;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
+use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
+use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataRequestModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Requests\AddressMark;
+use App\Infrastructure\PersonalData\Requests\PersonalDataRequestLog;
+use App\Notifications\PersonalData\PersonalDataCopyMadeNotification;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
+use Mockery;
+use RuntimeException;
+use Tests\Support\PersonalData\FakePersonalDataSource;
+use Tests\Support\PersonalData\PreparesDataExports;
+use Tests\TestCase;
+use ZipArchive;
+
+/**
+ * The administration answering a request about somebody's data (core#1059): whose data an address asks
+ * for, a copy that leaves nothing behind, and an erasure that does exactly what was shown or nothing.
+ */
+final class PersonalDataRequestsTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+    use PreparesDataExports;
+
+    private const string ADDRESS = 'lucia.ferrer@example.org';
+
+    private UserModel $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        app()->setLocale('es');
+        $this->useDataExportsDisk();
+        $this->admin = UserModel::factory()->admin()->create();
+    }
+
+    // Whose data
+
+    public function test_the_verified_address_of_an_account_asks_for_the_account_and_its_guest_data(): void
+    {
+        $user = $this->person();
+
+        $target = $this->requests()->targetOfAddress($this->adminId(), ' Lucia.Ferrer@Example.org ');
+
+        $this->assertTrue($target->isAccount());
+        $this->assertSame((string) $user->id, $target->subject->userId());
+        $this->assertSame(self::ADDRESS, $target->subject->email());
+        $this->assertSame([], $target->otherAccounts);
+    }
+
+    public function test_a_deactivated_account_is_still_its_owners(): void
+    {
+        $user = $this->person();
+        $user->delete();
+
+        $this->assertSame((string) $user->id, $this->byAddress()->subject->userId());
+    }
+
+    public function test_an_address_nobody_proved_is_asked_for_alone_and_the_account_is_pointed_at(): void
+    {
+        $unverified = $this->person(['email_verified_at' => null]);
+        $pending = UserModel::factory()->create(['pending_email' => 'Lucia.Ferrer@example.org']);
+
+        $target = $this->byAddress();
+
+        $this->assertFalse($target->isAccount());
+        $this->assertSame(self::ADDRESS, $target->subject->email());
+        $this->assertEqualsCanonicalizing([(string) $unverified->id, (string) $pending->id], $target->otherAccounts);
+    }
+
+    public function test_an_address_with_no_account_and_an_anonymized_one(): void
+    {
+        $user = $this->person(['anonymized_at' => now()]);
+
+        $target = $this->byAddress();
+        $this->assertFalse($target->isAccount());
+        $this->assertSame([], $target->otherAccounts);
+        $this->assertRefused(PersonalDataRequestRefusal::UnknownAccount, fn (): mixed => $this->requests()->targetOfAccount($this->adminId(), (string) $user->id));
+    }
+
+    public function test_two_accounts_that_proved_the_same_address_stop_it(): void
+    {
+        $user = $this->person();
+        // As an account from before addresses were stored in lower case
+        $other = $this->person(['email' => 'otra@example.org']);
+        DB::table('users')->where('id', $other->id)->update(['email' => 'LUCIA.FERRER@example.org']);
+
+        $this->assertRefused(PersonalDataRequestRefusal::AmbiguousAddress, fn (): mixed => $this->byAddress());
+        $this->assertRefused(PersonalDataRequestRefusal::AmbiguousAddress, fn (): mixed => $this->requests()->targetOfAccount($this->adminId(), (string) $user->id));
+    }
+
+    public function test_an_account_with_an_unverified_address_is_asked_for_by_its_id_alone(): void
+    {
+        $user = $this->person(['email_verified_at' => null]);
+
+        $target = $this->requests()->targetOfAccount($this->adminId(), (string) $user->id);
+
+        $this->assertSame((string) $user->id, $target->subject->userId());
+        $this->assertNull($target->subject->email());
+    }
+
+    public function test_what_is_not_an_address_is_refused(): void
+    {
+        foreach (['', 'lucia', '@', "lucia\0@example.org"] as $text) {
+            $this->assertRefused(PersonalDataRequestRefusal::InvalidAddress, fn (): mixed => $this->requests()->targetOfAddress($this->adminId(), $text));
+        }
+    }
+
+    /** The whole point of telling the two apart, with a source that keeps both kinds of rows */
+    public function test_an_account_with_data_of_its_own_and_from_when_it_was_a_guest_gets_both_handed_over_and_erased(): void
+    {
+        $user = $this->person();
+        $rows = [
+            ['id' => 'own', 'user_id' => (string) $user->id, 'email' => null],
+            ['id' => 'guest', 'user_id' => null, 'email' => 'Lucia.Ferrer@example.org '],
+            ['id' => 'other', 'user_id' => null, 'email' => 'otra@example.org'],
+        ];
+        $matches = static fn (PersonalDataSubject $subject, array $row): bool => ($row['user_id'] !== null && $row['user_id'] === $subject->userId())
+            || ($row['user_id'] === null && $subject->matchesEmail($row['email']));
+        $this->offerPersonalData(new FakePersonalDataSource('surveys.answers',
+            export: static function (PersonalDataSubject $subject) use (&$rows, $matches): PersonalDataExportDTO {
+                $mine = array_values(array_filter($rows, static fn (array $row): bool => $matches($subject, $row)));
+
+                return $mine === [] ? PersonalDataExportDTO::nothing() : new PersonalDataExportDTO(
+                    ['rows' => array_column($mine, 'id')],
+                    array_map(static fn (array $row): PersonalDataRecordDTO => new PersonalDataRecordDTO($row['id'], []), $mine),
+                );
+            },
+            erase: static function (PersonalDataSubject $subject) use (&$rows, $matches): PersonalDataErasureDTO {
+                DB::afterCommit(static function () use (&$rows, $matches, $subject): void {
+                    $rows = array_values(array_filter($rows, static fn (array $row): bool => ! $matches($subject, $row)));
+                });
+
+                return PersonalDataErasureDTO::erased();
+            },
+        ));
+
+        $target = $this->byAddress();
+        $this->assertSame(2, $this->requests()->find($this->adminId(), $target)->sources[0]->records);
+        $copy = $this->contentsOf($this->requests()->export($this->adminId(), $target, false)->stream);
+        $this->assertSame(['own', 'guest'], json_decode($copy['datos/surveys.answers.json'], true)['data']['rows']);
+
+        $this->erase($target);
+
+        $this->assertSame(['other'], array_column($rows, 'id'));
+    }
+
+    /** The same with the core's own sources: the log of mails is found by the address alone */
+    public function test_the_cores_own_sources_answer_both_ways(): void
+    {
+        $this->app->forgetInstance(PersonalDataSourceRegistryInterface::class);
+        $this->app->forgetInstance(PersonalDataReaderInterface::class);
+        $user = $this->person();
+        EmailLogModel::factory()->create(['recipient' => 'Lucia.Ferrer@example.org']);
+
+        $found = $this->foundIn($this->byAddress());
+        $this->assertSame(1, $found['core.email-log']);
+        $this->assertSame(1, $found['core.account']);
+
+        $user->forceFill(['email_verified_at' => null])->save();
+        $found = $this->foundIn($this->byAddress());
+        $this->assertSame(1, $found['core.email-log']);
+        $this->assertSame(0, $found['core.account'], 'An account that did not prove the address gives nothing.');
+    }
+
+    // Who may, and when
+
+    public function test_it_needs_the_permission_on_every_call(): void
+    {
+        $target = $this->byAddress();
+        $editor = (string) UserModel::factory()->editor()->create()->id;
+
+        foreach ($this->everyCall($target, $editor) as $call) {
+            $this->assertRefused(PersonalDataRequestRefusal::NotAllowed, $call);
+        }
+    }
+
+    public function test_nothing_is_done_while_impersonating_not_even_looking(): void
+    {
+        $target = $this->byAddress();
+        $context = Mockery::mock(ImpersonationContextInterface::class);
+        $context->shouldReceive('isActive')->andReturn(true);
+        $this->app->instance(ImpersonationContextInterface::class, $context);
+
+        foreach ($this->everyCall($target, $this->adminId()) as $call) {
+            $this->assertRefused(PersonalDataRequestRefusal::Impersonating, $call);
+        }
+
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    // Looking
+
+    public function test_it_tells_how_much_there_is_and_never_what(): void
+    {
+        $this->offerPersonalData(
+            new FakePersonalDataSource('forum.posts', fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['a' => 'secreto'], [new PersonalDataRecordDTO('Mensaje secreto', []), new PersonalDataRecordDTO('Otro', [])]), label: 'Mensajes del foro'),
+            new FakePersonalDataSource('surveys.answers', label: 'Encuestas'),
+            new FakePersonalDataSource('memberships.member', fn (): PersonalDataExportDTO => PersonalDataExportDTO::needsReview('Varias personas usan este email.', new PersonalDataRecordDTO('Ficha', [])), label: 'Socios'),
+        );
+
+        $findings = $this->requests()->find($this->adminId(), $this->byAddress());
+
+        $byKey = array_column($findings->sources, null, 'key');
+        $this->assertSame(2, $byKey['forum.posts']->records);
+        $this->assertSame(0, $byKey['surveys.answers']->records);
+        $this->assertSame('Varias personas usan este email.', $byKey['memberships.member']->notice);
+        $this->assertStringNotContainsString('secreto', (string) json_encode($findings));
+    }
+
+    public function test_a_failing_source_stops_looking_copying_and_erasing_and_is_named(): void
+    {
+        $broken = static fn (): never => throw new RuntimeException('lucia.ferrer@example.org');
+        $this->offerPersonalData(new FakePersonalDataSource('forum.posts', $broken, $broken), new FakePersonalDataSource('surveys.answers'));
+        $target = $this->byAddress();
+
+        foreach ($this->everyCall($target, $this->adminId(), locate: false) as $call) {
+            $refused = $this->assertRefused(PersonalDataRequestRefusal::PersonalDataUnavailable, $call);
+            $this->assertSame(['forum.posts'], $refused->failedSources);
+            $this->assertStringNotContainsString('lucia', $refused->getMessage());
+        }
+
+        $this->assertSame([], $this->filesOnDisk());
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    // Copies
+
+    public function test_a_copy_is_the_same_zip_and_leaves_no_file_behind(): void
+    {
+        $copy = $this->requests()->export($this->adminId(), $this->byAddress(), false);
+
+        $this->assertSame([], $this->filesOnDisk(), 'Gone before it is even read.');
+        $contents = $this->contentsOf($copy->stream);
+        $this->assertArrayHasKey('index.html', $contents);
+        $this->assertArrayHasKey('datos/core.account.json', $contents);
+        $this->assertNull($copy->told);
+        $entry = PersonalDataRequestModel::query()->sole();
+        $this->assertSame(PersonalDataRequestAction::Exported, $entry->action);
+        $this->assertSame($this->adminId(), $entry->actor_id);
+        $this->assertNull($entry->user_id);
+        $this->assertSame($this->app->make(AddressMark::class)->of(self::ADDRESS), $entry->address_mark);
+    }
+
+    public function test_a_copy_nobody_could_write_down_is_not_handed_over(): void
+    {
+        $target = $this->byAddress();
+        DB::statement('DROP TABLE personal_data_requests');
+
+        try {
+            $this->requests()->export($this->adminId(), $target, true);
+            $this->fail('Without its entry the copy never leaves.');
+        } catch (QueryException) {
+            $this->assertSame([], $this->filesOnDisk());
+        }
+    }
+
+    public function test_the_person_is_told_at_the_address_the_data_is_of(): void
+    {
+        Notification::fake();
+        $this->person();
+
+        $this->assertTrue($this->requests()->export($this->adminId(), $this->byAddress(), true)->told);
+
+        Notification::assertSentOnDemand(PersonalDataCopyMadeNotification::class, function (PersonalDataCopyMadeNotification $notification, array $channels, AnonymousNotifiable $to): bool {
+            $text = implode(' ', array_map(strval(...), $notification->toMail($to)->introLines));
+            $this->assertStringContainsString('copia de los datos personales', $text);
+            $this->assertStringNotContainsString((string) $this->admin->name, $text);
+
+            return $to->routes['mail'] === self::ADDRESS;
+        });
+    }
+
+    public function test_an_account_that_did_not_prove_its_address_is_never_written_to(): void
+    {
+        Notification::fake();
+        $user = $this->person(['email_verified_at' => null]);
+
+        $copy = $this->requests()->export($this->adminId(), $this->requests()->targetOfAccount($this->adminId(), (string) $user->id), true);
+
+        $this->assertFalse($copy->told);
+        Notification::assertNothingSent();
+    }
+
+    public function test_a_copy_that_would_lack_what_is_under_an_unreadable_address_is_refused(): void
+    {
+        $user = $this->person();
+        DB::table('users')->where('id', $user->id)->update(['email' => 'unreadable']);
+        $target = $this->requests()->targetOfAccount($this->adminId(), (string) $user->id);
+
+        $this->assertTrue($target->addressUnreadable);
+        $this->assertRefused(PersonalDataRequestRefusal::AddressUnreadable, fn (): mixed => $this->requests()->export($this->adminId(), $target, false));
+    }
+
+    // Erasing
+
+    public function test_the_preview_changes_nothing_and_says_what_stays(): void
+    {
+        $user = $this->person();
+        $this->offerPersonalData(...$this->sourcesThatKeep());
+
+        $preview = $this->requests()->previewErasure($this->adminId(), $this->byAddress());
+
+        $this->assertSame(['inventory.loans', 'memberships.member'], array_map(static fn ($kept): string => $kept->key, $preview->kept));
+        $this->assertNull($user->refresh()->deleted_at);
+        $this->assertNull($user->anonymized_at);
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    public function test_erasing_an_address_asks_every_source_and_writes_down_what_stays_without_the_address(): void
+    {
+        $sources = $this->sourcesThatKeep();
+        $this->offerPersonalData(...$sources);
+
+        $done = $this->erase($this->byAddress());
+
+        $this->assertCount(2, $done->kept);
+        $entry = PersonalDataRequestModel::query()->sole();
+        $this->assertSame(PersonalDataRequestAction::Erased, $entry->action);
+        $this->assertSame([
+            ['source' => 'inventory.loans', 'until' => null, 'review' => false],
+            ['source' => 'memberships.member', 'until' => CarbonImmutable::today()->addMonth()->toDateString(), 'review' => true],
+        ], $entry->kept);
+        $this->assertStringNotContainsStringIgnoringCase('lucia', (string) json_encode(DB::table('personal_data_requests')->get()));
+    }
+
+    public function test_erasing_an_account_in_use_deactivates_and_anonymizes_it_at_once(): void
+    {
+        $announced = 0;
+        Event::listen(UserAnonymized::class, static function () use (&$announced): void {
+            $announced++;
+        });
+        $user = $this->person();
+        $seal = DB::table('users')->where('id', $user->id)->value('session_seal');
+        $this->offerCoreSources();
+
+        $this->erase($this->byAddress());
+
+        $user->refresh();
+        $this->assertNotNull($user->deleted_at);
+        $this->assertNotNull($user->anonymized_at);
+        $this->assertNotSame('Lucía Ferrer', $user->name);
+        $this->assertNotSame($seal, DB::table('users')->where('id', $user->id)->value('session_seal'), 'Every session ends.');
+        $this->assertSame(1, $announced);
+        $this->assertSame((string) $user->id, PersonalDataRequestModel::query()->sole()->user_id);
+        $this->assertNotNull($this->app->make(PersonalDataRequestLog::class)->about(PersonalDataSubject::forEmail(self::ADDRESS))->first(), 'Whoever knows the address still finds it.');
+    }
+
+    public function test_what_changed_since_the_dialog_undoes_everything(): void
+    {
+        $user = $this->person();
+        $until = CarbonImmutable::today()->addYears(2);
+        $this->offerPersonalData(new FakePersonalDataSource('memberships.member', erase: static function () use (&$until): PersonalDataErasureDTO {
+            return PersonalDataErasureDTO::retainedByLaw($until, 'La ley obliga.');
+        }));
+        $target = $this->byAddress();
+        $acceptance = $this->requests()->previewErasure($this->adminId(), $target)->acceptance();
+        $until = CarbonImmutable::today()->addYears(6);
+
+        $this->assertRefused(PersonalDataRequestRefusal::KeptChanged, fn (): mixed => $this->requests()->erase($this->adminId(), $target, $acceptance));
+
+        $this->assertNull($user->refresh()->deleted_at);
+        $this->assertNull($user->anonymized_at);
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    public function test_an_address_somebody_proved_meanwhile_is_not_erased_as_a_guests(): void
+    {
+        $user = $this->person(['email_verified_at' => null]);
+        $source = new FakePersonalDataSource('forum.posts');
+        $this->offerPersonalData($source);
+        $target = $this->byAddress();
+        $acceptance = $this->requests()->previewErasure($this->adminId(), $target)->acceptance();
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $asked = count($source->erased);
+
+        $this->assertRefused(PersonalDataRequestRefusal::PersonChanged, fn (): mixed => $this->requests()->erase($this->adminId(), $target, $acceptance));
+        $this->assertRefused(PersonalDataRequestRefusal::PersonChanged, fn (): mixed => $this->requests()->export($this->adminId(), $target, false));
+
+        $this->assertCount($asked, $source->erased);
+    }
+
+    public function test_nobody_erases_themselves_nor_whom_they_may_not_manage(): void
+    {
+        $this->admin->forceFill(['email' => self::ADDRESS, 'email_verified_at' => now()])->save();
+        $target = $this->byAddress();
+
+        $this->assertRefused(PersonalDataRequestRefusal::OwnAccount, fn (): mixed => $this->requests()->previewErasure($this->adminId(), $target));
+        $this->assertRefused(PersonalDataRequestRefusal::OwnAccount, fn (): mixed => $this->requests()->erase($this->adminId(), $target, 'x'));
+        $this->assertNull($this->admin->refresh()->anonymized_at);
+    }
+
+    public function test_the_articles_go_to_the_account_chosen_or_stay_with_the_anonymous_one(): void
+    {
+        $user = $this->person();
+        $heir = UserModel::factory()->create();
+        $article = ArticleModel::factory()->create(['author_id' => $user->id]);
+        $gone = UserModel::factory()->create();
+        $gone->delete();
+
+        foreach ([(string) $gone->id, (string) $user->id] as $nobody) {
+            $this->assertRefused(PersonalDataRequestRefusal::TransferRefused, fn (): mixed => $this->erase($this->byAddress(), $nobody));
+        }
+
+        $this->erase($this->byAddress(), (string) $heir->id);
+
+        $this->assertSame((string) $heir->id, (string) $article->refresh()->author_id);
+    }
+
+    public function test_something_that_fails_after_the_commit_does_not_say_it_was_not_done(): void
+    {
+        Event::listen(UserAnonymized::class, static fn (): never => throw new RuntimeException('a module fails'));
+        $user = $this->person();
+        $this->offerCoreSources();
+
+        $this->erase($this->byAddress());
+
+        $this->assertNotNull($user->refresh()->anonymized_at);
+    }
+
+    // Logs
+
+    public function test_no_log_ever_carries_the_address_nor_the_name(): void
+    {
+        $logged = [];
+        Event::listen(MessageLogged::class, static function (MessageLogged $message) use (&$logged): void {
+            $logged[] = $message->message.json_encode($message->context);
+        });
+        $this->person();
+        $target = $this->byAddress();
+        $this->requests()->find($this->adminId(), $target);
+        $this->requests()->export($this->adminId(), $target, true);
+        $this->erase($target);
+
+        $ours = implode("\n", $logged);
+        $this->assertStringContainsString('looked up', $ours);
+        $this->assertStringContainsString('exported', $ours);
+        $this->assertStringContainsString('erased', $ours);
+        $this->assertStringNotContainsStringIgnoringCase('lucia', $ours);
+        $this->assertStringNotContainsStringIgnoringCase('ferrer', $ours);
+    }
+
+    /**
+     * @return iterable<int, Closure(): mixed>
+     */
+    private function everyCall(PersonalDataTargetDTO $target, string $actorId, bool $locate = true): iterable
+    {
+        if ($locate) {
+            yield fn (): mixed => $this->requests()->targetOfAddress($actorId, self::ADDRESS);
+            yield fn (): mixed => $this->requests()->targetOfAccount($actorId, (string) $this->admin->id);
+        }
+
+        yield fn (): mixed => $this->requests()->find($actorId, $target);
+        yield fn (): mixed => $this->requests()->previewErasure($actorId, $target);
+        yield fn (): mixed => $this->requests()->export($actorId, $target, false);
+        yield fn (): mixed => $this->requests()->erase($actorId, $target, 'x');
+    }
+
+    /**
+     * @return list<FakePersonalDataSource>
+     */
+    private function sourcesThatKeep(): array
+    {
+        return [
+            new FakePersonalDataSource('forum.posts', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::anonymized()),
+            new FakePersonalDataSource('inventory.loans', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedIndefinitely('Sin plazo.')),
+            new FakePersonalDataSource('memberships.member', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::today()->addMonth(), 'Varias personas.')),
+        ];
+    }
+
+    private function offerCoreSources(): void
+    {
+        $this->app->forgetInstance(PersonalDataSourceRegistryInterface::class);
+        $this->app->forgetInstance(PersonalDataReaderInterface::class);
+    }
+
+    private function erase(PersonalDataTargetDTO $target, ?string $transferTo = null): PersonalDataErasedDTO
+    {
+        $acceptance = $this->requests()->previewErasure($this->adminId(), $target)->acceptance();
+
+        return $this->requests()->erase($this->adminId(), $target, $acceptance, $transferTo);
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function foundIn(PersonalDataTargetDTO $target): array
+    {
+        return array_column($this->requests()->find($this->adminId(), $target)->sources, 'records', 'key');
+    }
+
+    /**
+     * @param  resource  $stream
+     * @return array<string, string>
+     */
+    private function contentsOf($stream): array
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'copy');
+        file_put_contents($path, stream_get_contents($stream));
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path));
+        $contents = [];
+
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $contents[(string) $zip->getNameIndex($index)] = (string) $zip->getFromIndex($index);
+        }
+
+        $zip->close();
+        unlink($path);
+
+        return $contents;
+    }
+
+    /**
+     * @param  Closure(): mixed  $call
+     */
+    private function assertRefused(PersonalDataRequestRefusal $reason, Closure $call): PersonalDataRequestRefusedException
+    {
+        try {
+            $call();
+        } catch (PersonalDataRequestRefusedException $refused) {
+            $this->assertSame($reason, $refused->reason);
+
+            return $refused;
+        }
+
+        $this->fail('It should have been refused: '.$reason->value);
+    }
+
+    private function byAddress(): PersonalDataTargetDTO
+    {
+        return $this->requests()->targetOfAddress($this->adminId(), self::ADDRESS);
+    }
+
+    private function adminId(): string
+    {
+        return (string) $this->admin->id;
+    }
+
+    private function requests(): PersonalDataRequestsInterface
+    {
+        return $this->app->make(PersonalDataRequestsInterface::class);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function person(array $attributes = []): UserModel
+    {
+        return UserModel::factory()->create(['name' => 'Lucía Ferrer', 'display_name' => 'Lucía', 'email' => self::ADDRESS, 'email_verified_at' => now(), ...$attributes]);
+    }
+}

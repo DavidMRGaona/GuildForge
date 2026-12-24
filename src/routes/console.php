@@ -105,6 +105,11 @@ Schedule::command('personal-data:prune-exports')
     ->hourly()
     ->withoutOverlapping(55);
 
+// What the administration did with people's data (core#1059): each entry goes after its own period
+Schedule::command('personal-data:prune-requests')
+    ->daily()
+    ->withoutOverlapping();
+
 // Log of mails sent (core#1140): each one goes after the period set in the privacy settings
 Schedule::command('mail:prune-log')
     ->daily()

@@ -34,6 +34,44 @@ return [
         'undeclared_intro' => 'Estas partes de la web estaban activas, pero no indicaban qué datos personales guardan. Si tienen alguno tuyo, no está aquí:',
         'undeclared_help' => 'Si quieres saberlo, pregunta a la administración del sitio.',
     ],
+    // «Datos personales» in the panel (core#1059)
+    'requests' => [
+        'refused' => [
+            'impersonating' => 'No se puede hacer mientras ves la cuenta de otra persona. Vuelve a tu cuenta e inténtalo de nuevo.',
+            'not_allowed' => 'No tienes permiso para hacer esto con estos datos.',
+            'invalid_address' => 'Escribe un email válido.',
+            'ambiguous_address' => 'Varias cuentas han verificado este email, escrito con mayúsculas distintas. No se puede saber de quién son los datos. Cambia el email de las que no correspondan y vuelve a buscar.',
+            'unknown_account' => 'Esta cuenta ya no existe o ya está anonimizada.',
+            'address_unreadable' => 'El email de esta cuenta no se puede leer, así que la copia saldría incompleta. Corrígelo en la ficha de la cuenta y vuelve a buscar.',
+            'own_account' => 'No puedes borrar tu propia cuenta desde aquí. Usa "Darme de baja" en los ajustes de tu cuenta.',
+            'last_administrator' => 'Es la única cuenta de administración que queda. Da ese rol a otra persona antes de borrarla.',
+            'person_changed' => 'Algo ha cambiado en esta persona desde que la buscaste, así que no se ha hecho nada. Vuelve a buscar.',
+            'kept_changed' => 'Lo que se conservaría ha cambiado desde que abriste el diálogo, así que no se ha borrado nada. Ábrelo de nuevo y revísalo.',
+            'transfer_refused' => 'La cuenta elegida no puede recibir los artículos. No se ha borrado nada.',
+            'personal_data_unavailable' => 'Una parte de la web no responde, así que no se ha hecho nada.',
+            'copy_too_large' => 'La copia ocupa demasiado para descargarla desde aquí. Si la persona tiene cuenta, puede pedirla en los ajustes de su cuenta.',
+            'copy_not_prepared' => 'No se ha podido preparar la copia. Inténtalo de nuevo más tarde.',
+            'too_many_attempts' => 'Demasiados intentos. Espera :seconds segundos.',
+            'two_factor_unavailable' => 'No se puede comprobar el doble factor ahora mismo. No se ha hecho nada. Inténtalo de nuevo más tarde.',
+        ],
+        'mail' => [
+            'subject' => 'Copia de tus datos en :site',
+            'body' => 'La administración de :site ha preparado una copia de los datos personales guardados con este email, el :when. Lo hace cuando alguien la pide, por ejemplo por correo.',
+            'not_you' => 'Si la has pedido tú, no tienes que hacer nada. Si no, ponte en contacto con la asociación cuanto antes, porque puede que otra persona la haya pedido en tu nombre.',
+        ],
+        'reply' => [
+            'done' => 'Hemos atendido tu petición de borrar tus datos personales de :site con fecha :day.',
+            'done_partly' => 'Hemos borrado los datos personales tuyos de :site que hemos podido, con fecha :day. Falta revisar una parte y te diremos el resultado.',
+            'kept' => 'Conservamos lo siguiente:',
+            'kept_until' => '- :what. :why Fecha: :day.',
+            'kept_without_end' => '- :what. :why',
+            'review' => 'Queda por revisar:',
+            'module' => 'lo que guarde el módulo ":module"',
+            'review_line' => '- :what.',
+            'log' => 'También guardamos que hemos atendido tu petición, sin tu email ni tus datos, para poder demostrarlo.',
+            'complain' => 'Si no estás de acuerdo, puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).',
+        ],
+    ],
     'exports' => [
         'download_name' => 'mis-datos',
         'refused' => [
@@ -325,6 +363,26 @@ return [
                 'requested_at' => 'Pedida',
                 'expires_at' => 'Disponible hasta',
             ],
+        ],
+        'data_requests' => [
+            'label' => 'Peticiones atendidas por la administración',
+            'record' => 'Petición atendida',
+            'performed_record' => 'Gestión hecha como administración',
+            'categories' => [
+                'requests' => 'Qué se hizo con tus datos cuando lo pediste, y cuándo',
+                'requests_purpose' => 'Poder demostrar que se atendió tu petición',
+                'performed' => 'Qué copias o borrados de datos de otras personas has hecho como administración, y cuándo',
+                'performed_purpose' => 'Poder demostrar que se atendieron sus peticiones',
+            ],
+            'fields' => [
+                'action' => 'Qué se hizo',
+                'when' => 'Cuándo',
+            ],
+            'actions' => [
+                'exported' => 'Se entregó una copia de los datos',
+                'erased' => 'Se borraron los datos',
+            ],
+            'retained' => 'La asociación guarda que atendió una petición sobre tus datos: qué día, qué hizo y una huella cifrada de tu email, sin la dirección ni los datos. Lo necesita para poder demostrarlo si alguien lo reclama (art. 5.2 del RGPD).',
         ],
     ],
 ];

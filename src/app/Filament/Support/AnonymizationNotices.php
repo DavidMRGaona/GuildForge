@@ -77,6 +77,10 @@ final class AnonymizationNotices
 
         $left = [];
 
+        foreach ($result->needingReview() as $kept) {
+            $left[] = __('filament.users.actions.anonymizedToReview', ['source' => $kept->label, 'reason' => $kept->erasure->retentionReason]);
+        }
+
         foreach ($result->retainedIndefinitely as $kept) {
             $left[] = __('filament.users.actions.anonymizedKeepingIndefinitely', ['source' => $kept->label, 'reason' => $kept->erasure->retentionReason]);
         }

@@ -76,6 +76,20 @@ final readonly class PersonalDataErasuresResultDTO
         ));
     }
 
+    /**
+     * Of what the site keeps, what nobody touched because its source cannot tell whose it is (core#1059):
+     * the request is not answered until somebody looks into it.
+     *
+     * @return list<PersonalDataSourceErasureDTO>
+     */
+    public function needingReview(): array
+    {
+        return array_values(array_filter(
+            $this->erasures,
+            static fn (PersonalDataSourceErasureDTO $source): bool => $source->erasure->needsReview,
+        ));
+    }
+
     public function isRead(): bool
     {
         return $this->outcome === PersonalDataReadOutcome::Read;
