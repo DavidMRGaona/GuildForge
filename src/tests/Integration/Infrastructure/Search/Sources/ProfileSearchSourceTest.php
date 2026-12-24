@@ -240,43 +240,45 @@ final class ProfileSearchSourceTest extends TestCase
 
     public function test_the_search_finds_a_profile_by_public_name_or_address_for_whoever_may_see_it(): void
     {
-        $public = $this->owner('Ana Dragón', ProfileVisibility::Public);
-        $this->owner('Berta Dragón', ProfileVisibility::Members);
+        $public = $this->owner('Ana Zorbalón', ProfileVisibility::Public);
+        $this->owner('Berta Zorbalón', ProfileVisibility::Members);
+        // Whoever searches has a profile too, found like any other: a surname made up by the factory could match
+        $viewer = UserModel::factory()->create(['display_name' => 'Elena Mondragón']);
 
-        $this->assertSame(['Ana Dragón'], $this->titles($this->search('dragón', null)));
-        $this->assertSame(['Ana Dragón', 'Berta Dragón'], $this->titles($this->search('dragón', UserModel::factory()->create())));
-        $this->assertSame(['Ana Dragón'], $this->titles($this->search($this->handleOf($public), null)));
+        $this->assertSame(['Ana Zorbalón'], $this->titles($this->search('zorbalón', null)));
+        $this->assertSame(['Ana Zorbalón', 'Berta Zorbalón'], $this->titles($this->search('zorbalón', $viewer)));
+        $this->assertSame(['Ana Zorbalón'], $this->titles($this->search($this->handleOf($public), null)));
     }
 
     public function test_a_profile_hidden_before_its_document_is_refreshed_is_not_found(): void
     {
-        $this->owner('Ana Dragón', ProfileVisibility::Public);
-        $hidden = $this->owner('Berta Dragón', ProfileVisibility::Public);
+        $this->owner('Ana Zorbalón', ProfileVisibility::Public);
+        $hidden = $this->owner('Berta Zorbalón', ProfileVisibility::Public);
         // Hidden without its document being refreshed yet, as while the queued job waits
         UserProfileModel::query()->whereKey($hidden->id)->update(['visibility' => ProfileVisibility::Hidden->value]);
 
-        $result = $this->search('dragón', null);
+        $result = $this->search('zorbalón', null);
 
-        $this->assertSame(['Ana Dragón'], $this->titles($result));
+        $this->assertSame(['Ana Zorbalón'], $this->titles($result));
         $this->assertSame(['profiles' => 1], $result->counts);
     }
 
     public function test_reading_profiles_and_searching_queue_nothing(): void
     {
         $admin = UserModel::factory()->admin()->create();
-        $owner = $this->owner('Ana Dragón', ProfileVisibility::Public);
+        $owner = $this->owner('Ana Zorbalón', ProfileVisibility::Public);
         $handle = $this->handleOf($owner);
         Queue::fake();
 
         $this->get('/miembros/'.$handle)->assertOk();
-        $this->get('/buscar?q=drag%C3%B3n')->assertOk();
+        $this->get('/buscar?q=zorbal%C3%B3n')->assertOk();
         $this->actingAs($admin);
         $this->get('/miembros/'.$handle)->assertOk();
         $this->get('/miembros/'.$handle.'/tarjeta')->assertOk();
-        $this->get('/buscar?q=drag%C3%B3n')->assertOk();
+        $this->get('/buscar?q=zorbal%C3%B3n')->assertOk();
         $this->app->make(ImpersonationServiceInterface::class)->start($admin, $owner, ImpersonationMode::Simulate);
         $this->get('/miembros/'.$handle)->assertOk();
-        $this->get('/buscar?q=drag%C3%B3n')->assertOk();
+        $this->get('/buscar?q=zorbal%C3%B3n')->assertOk();
 
         Queue::assertNothingPushed();
     }
@@ -285,9 +287,9 @@ final class ProfileSearchSourceTest extends TestCase
     {
         $owner = $this->owner('Ana', ProfileVisibility::Public);
 
-        $owner->update(['display_name' => 'Ana Dragón']);
+        $owner->update(['display_name' => 'Ana Zorbalón']);
 
-        $this->assertSame('Ana Dragón', $this->stored($owner)?->title);
+        $this->assertSame('Ana Zorbalón', $this->stored($owner)?->title);
     }
 
     public function test_a_new_visibility_or_address_refreshes_the_document(): void
