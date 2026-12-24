@@ -60,7 +60,7 @@ final class RetentionLabelsTest extends TestCase
         $this->assertStringContainsString('se anonimizará al terminar el plazo de gracia de esa baja (14 días)', $text);
         $this->assertStringContainsString('Si el aviso no le llega, la cuenta no se da de baja por inactividad', $text);
         $this->assertStringContainsString('no se aplica a las personas que en ese momento sean socias', $text);
-        $this->assertStringContainsString('Las cuentas que desactiva la administración se anonimizan cuando pasa ese mismo plazo', $text);
+        $this->assertStringContainsString('Las cuentas que desactiva la administración se conservan 2 años desde que se desactivan, o desde la última vez que la administración decide conservarlas, y después se anonimizan', $text);
         $this->assertStringContainsString('algún rol o función', $text);
     }
 
@@ -71,7 +71,7 @@ final class RetentionLabelsTest extends TestCase
 
         $text = $this->resolve('{{plazo_inactividad}}');
 
-        $this->assertSame('mientras la cuenta esté activa y hasta que su titular solicite la baja de la cuenta', $text);
+        $this->assertSame('mientras la cuenta esté activa y hasta que su titular solicite la baja de la cuenta. Las cuentas que desactiva la administración se conservan sin fecha de fin, salvo que la administración las anonimice', $text);
         $this->assertDoesNotMatchRegularExpression('/\d/', $text);
     }
 
@@ -114,6 +114,16 @@ final class RetentionLabelsTest extends TestCase
 
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::ArchivedContacts, 1));
         $this->assertSame('1 año', $this->resolve('{{ Plazo_Contactos }}'));
+    }
+
+    #[Test]
+    public function the_data_requests_label_is_an_amount_in_years(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $this->assertSame('3 años', $this->resolve('{{plazo_peticiones}}'));
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing());
+        $this->assertSame('el plazo que la asociación tiene establecido', $this->resolve('{{plazo_peticiones}}'));
     }
 
     #[Test]

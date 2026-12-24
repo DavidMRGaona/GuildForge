@@ -32,7 +32,7 @@ Cada texto tiene su pestaña: **Política de privacidad**, **Aviso legal**, **Po
 
 ### Plazos en la política de privacidad
 
-La política de privacidad que trae la web no escribe los plazos de conservación: usa siete etiquetas, que se escriben con el nombre entre dobles llaves, y se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
+La política de privacidad que trae la web no escribe los plazos de conservación: usa ocho etiquetas, que se escriben con el nombre entre dobles llaves, y se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
 
 | Etiqueta | Qué muestra |
 |---|---|
@@ -43,6 +43,7 @@ La política de privacidad que trae la web no escribe los plazos de conservació
 | `plazo_correos` | Los días que se guarda el registro de correos enviados. |
 | `plazo_cookies` | Los años que se guarda la elección sobre las cookies una vez caducada. |
 | `plazo_contactos` | Los años que se guardan las personas de contacto de una organización archivada. |
+| `plazo_peticiones` | Los años que se guarda que la administración atendió una petición sobre datos personales. |
 
 La medición de uso no lleva etiqueta: la plantilla dice que sus datos, reproducciones de visitas incluidas, se guardan 25 meses. La web no puede borrarlos en la herramienta de medición, así que si la usas, quien la administra debe configurar allí esa limpieza o debes cambiar ese plazo en tu texto.
 

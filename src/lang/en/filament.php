@@ -68,7 +68,7 @@ return [
                 'mail_notices' => 'Email notices',
             ],
             'privacy_labels' => [
-                'help' => 'In the privacy policy the periods set on "Privacidad" are filled in when the page is shown: {{plazo_socios}}, {{plazo_baja}}, {{plazo_inactividad}}, {{plazo_invitados}}, {{plazo_correos}}, {{plazo_cookies}} and {{plazo_contactos}}. A switched-off period changes its sentence so it promises nothing. If the periods cannot be read, a sentence with no numbers is shown.',
+                'help' => 'In the privacy policy the periods set on "Privacidad" are filled in when the page is shown: {{plazo_socios}}, {{plazo_baja}}, {{plazo_inactividad}}, {{plazo_invitados}}, {{plazo_correos}}, {{plazo_cookies}}, {{plazo_contactos}} and {{plazo_peticiones}}. A switched-off period changes its sentence so it promises nothing. If the periods cannot be read, a sentence with no numbers is shown.',
             ],
             'template_notice' => [
                 'title' => 'A newer privacy policy template is available',

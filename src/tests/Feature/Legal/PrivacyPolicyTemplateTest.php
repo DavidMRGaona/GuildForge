@@ -397,7 +397,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('medición de uso (si la asociación la tiene activada)', $content);
         $this->assertStringContainsString('una reproducción de la visita', $content);
         $this->assertStringContainsString('<li>Medición de uso, incluidas las reproducciones de visitas: 25 meses.</li>', $content);
-        $this->assertStringContainsString('Si vuelve a hacerse socio, se recupera.', $content);
+        $this->assertStringContainsString('Si vuelve a hacerse socio, se recupera, siempre que no se haya anonimizado.', $content);
         $this->assertStringContainsString('la aplicación no guarda un registro de los accesos. Los errores del servidor pueden llevar una dirección IP y se borran, como máximo, a los 14 días.', $content);
         $this->assertStringNotContainsString('nunca va junto a ningún dato de su cuenta', $content);
     }
@@ -443,7 +443,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Usted también puede verla si pide una copia de sus datos.', $content);
         $this->assertStringContainsString('Si usted lo pide, la asociación puede vaciarla antes de tiempo.', $content);
         $this->assertStringContainsString('Guardamos además la fecha de su última actividad', $content);
-        $this->assertStringContainsString('<li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo se guarda 7 días.</li>', $content);
+        $this->assertStringContainsString('<li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo se guarda 7 días y la fecha en que la pidió se conserva mientras exista la cuenta.</li>', $content);
         $this->assertStringContainsString('Al darse de baja se borra la copia de datos que tuviera y se cancelan sus plazas en eventos, mesas y torneos que no han empezado. Recuperar la cuenta no las devuelve.', $content);
         $this->assertStringContainsString('por un interés legítimo de la asociación, y en algunos casos puede no tener fecha de fin', $content);
         $this->assertStringContainsString('<li>Copias de seguridad: lo que se borra puede seguir en ellas hasta que se renuevan.</li>', $content);
@@ -495,5 +495,32 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('el foro, los mensajes privados, las cookies', $content);
         $this->assertStringContainsString('Si sigue siendo socio, su ficha se mantiene y solo se separa de su cuenta.', $content);
         $this->assertStringContainsString('una imagen de cabecera', $content);
+    }
+
+    #[Test]
+    public function the_data_requests_block_and_period_are_in_the_template(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('<h3>Peticiones sobre sus datos</h3>', $content);
+        $this->assertStringContainsString('una huella de su correo que no permite recuperarlo', $content);
+        $this->assertStringContainsString('No guardamos el correo ni el resto de sus datos.', $content);
+        $this->assertStringContainsString('durante {{plazo_peticiones}} desde que se atienden', $content);
+    }
+
+    #[Test]
+    public function the_fourth_review_matches_the_template_with_what_the_code_does(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('también para las denuncias de mensajes privados', $content);
+        $this->assertStringContainsString('consentimiento (art. 6.1.a) para las imágenes anunciadas y para quien da su teléfono', $content);
+        $this->assertStringContainsString('Los correos opcionales y las preferencias se basan en su consentimiento (art. 6.1.a).', $content);
+        $this->assertStringContainsString('Si elige "Recordarme"', $content);
+        $this->assertStringContainsString('los que la ley obliga a conservar, como mínimo 6 años', $content);
+        $this->assertStringContainsString('Si sabe que se ha registrado un menor de 14 años sin ese consentimiento, borrará sus datos.', $content);
+        $this->assertStringContainsString('salvo que la asociación haya desactivado ese plazo', $content);
+        $this->assertStringContainsString('quién de la administración lo atendió', $content);
+        $this->assertStringContainsString('Conversaciones de mensajes privados ligadas a una actividad: se borran 180 días después de cerrarse.', $content);
     }
 }

@@ -50,6 +50,7 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
                 RetentionLabel::EmailLog => $this->amount($this->required($policy, RetentionPeriodKey::EmailLog)),
                 RetentionLabel::CookieConsentLog => $this->amount($this->required($policy, RetentionPeriodKey::CookieConsentLog)),
                 RetentionLabel::ArchivedContacts => $this->amount($this->required($policy, RetentionPeriodKey::ArchivedContacts)),
+                RetentionLabel::DataRequests => $this->amount($this->required($policy, RetentionPeriodKey::DataRequests)),
                 RetentionLabel::AccountInactivity => $this->inactivity($policy),
                 RetentionLabel::GuestAnonymization => $this->guests($policy),
             };

@@ -119,8 +119,10 @@ return [
             'label' => 'Account',
             'record' => 'Your account',
             'categories' => [
-                'identity' => 'Name, public name, email and picture',
+                'identity' => 'Name, public name and email',
                 'identity_purpose' => 'Identifying you on the site and writing to you about your account',
+                'photo' => 'Picture of your account',
+                'photo_purpose' => 'Showing your picture to whoever can see your profile and your messages',
                 'roles' => 'Roles on the site',
                 'roles_purpose' => 'Deciding what you may do on the site',
                 'use' => 'Last time you used the account, warnings for not using it and until when it is kept if deactivated',
@@ -273,8 +275,10 @@ return [
             'label' => 'Private messages',
             'record' => 'Message',
             'categories' => [
-                'messages' => 'Private messages you wrote, who may write to you, whom you blocked and your reports',
+                'messages' => 'Private messages you wrote, who may write to you and whom you blocked',
                 'messages_purpose' => 'Delivering them to the people you write to',
+                'reports' => 'Your reports of private messages',
+                'reports_purpose' => 'Letting the moderation review the reported messages',
             ],
             'fields' => [
                 'conversation' => 'Conversation',

@@ -58,14 +58,14 @@ Datos registrales: {{registro}}</p>
 <h3>Su cuenta en la web</h3>
 <ul>
 <li><strong>Datos y finalidad:</strong> su nombre, su nombre público, su correo electrónico y su contraseña (que guardamos cifrada), para que pueda crear la cuenta, entrar en {{dominio}} y usar sus servicios. Al crear la cuenta se crea también su perfil, con su nombre público, que ven las demás personas con cuenta. Puede cambiar quién lo ve (cualquier persona, las personas con cuenta, solo los socios) u ocultarlo del todo, desde su perfil. Si lo activa, la configuración del doble factor. Si quiere, también su foto, una imagen de cabecera y su biografía. Guardamos además la fecha de su última actividad en la cuenta, para poder avisarle y dar de baja las cuentas que nadie usa.</li>
-<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD), también para su perfil. La foto, la imagen de cabecera y la biografía son opcionales y las publica usted con su consentimiento (art. 6.1.a). La fecha de su última actividad se guarda por el interés legítimo de la asociación en no conservar datos de cuentas que nadie usa (art. 6.1.f).</li>
+<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD), también para su perfil. La foto, la imagen de cabecera y la biografía son opcionales y las publica usted con su consentimiento (art. 6.1.a). Si muestra que es socio, también es voluntario. Guardamos además las direcciones anteriores de su perfil, para que nadie más las use, y el correo nuevo que esté pendiente de confirmar. La fecha de su última actividad se guarda por el interés legítimo de la asociación en no conservar datos de cuentas que nadie usa (art. 6.1.f).</li>
 <li><strong>Obligatorio:</strong> el nombre, el nombre público, el correo y la contraseña, sí. Sin ellos no podemos crear la cuenta.</li>
 <li><strong>Conservación:</strong> mientras la cuenta esté activa, con los plazos del apartado 7.</li>
 </ul>
 
 <h3>Inscripciones y reservas</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar su plaza en eventos, mesas, torneos y reservas, y comunicarnos con usted sobre ellos, además de las anotaciones internas que la asociación pueda hacer sobre su inscripción o su reserva. En algunas actividades puede hacerlo sin cuenta. Si da de baja su cuenta, se cancelan sus plazas en eventos, mesas y torneos que no han empezado, y recuperar la cuenta no las devuelve. Al anonimizar la cuenta se cancelan sus reservas futuras que no estén ligadas a una actividad.</li>
+<li><strong>Datos y finalidad:</strong> los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar su plaza en eventos, mesas, torneos y reservas, y comunicarnos con usted sobre ellos, además de las anotaciones internas que la asociación pueda hacer sobre su inscripción o su reserva. En torneos, también los resultados que comunica o disputa. Quien organiza una actividad puede indicar un correo para recibir sus avisos. En algunas actividades puede hacerlo sin cuenta. Si da de baja su cuenta, se cancelan sus plazas en eventos, mesas y torneos que no han empezado, y recuperar la cuenta no las devuelve. Al anonimizar la cuenta se cancelan sus reservas futuras que no estén ligadas a una actividad.</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD).</li>
 <li><strong>Obligatorio:</strong> sí, los datos que marcamos como necesarios. Sin ellos no podemos tramitar su inscripción o su reserva.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
@@ -84,7 +84,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos y finalidad:</strong> si el sitio tiene mesas de juego, el nombre, los apellidos, el correo, el teléfono y las notas de quien dirige una mesa o una campaña sin tener cuenta, para mostrar quién dirige y avisarle de lo que pasa en su mesa. Si alguien le invita a una campaña por correo, su correo y el nombre de quien le invita, para enviarle la invitación. La invitación caduca a los 14 días y, si la rechaza, su correo se borra al instante. Para no enviarle invitaciones sin límite, guardamos 30 días una huella de su correo que no permite recuperarlo. Si pide unirse a una campaña, guardamos su solicitud y el mensaje que escriba, para que la dirección decida.</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD) para quien dirige. Las invitaciones por correo se envían por el interés legítimo de la asociación en que las personas que lo piden puedan invitar a otras (art. 6.1.f RGPD).</li>
 <li><strong>Obligatorio:</strong> no. Si no quiere, no dirige ni acepta la invitación.</li>
-<li><strong>Conservación:</strong> los datos de quien dirige siguen lo indicado para las personas invitadas en el apartado 7. Una campaña sin cerrar se considera terminada un año después de su última actividad. Las solicitudes para unirse a una campaña se conservan mientras exista la cuenta.</li>
+<li><strong>Conservación:</strong> los datos de quien dirige siguen lo indicado para las personas invitadas en el apartado 7. Una campaña sin cerrar se considera terminada un año después de su última actividad. Las solicitudes para unirse a una campaña se conservan mientras exista la cuenta. El historial de cambios de cada inscripción en una mesa se borra 12 meses después de la mesa.</li>
 </ul>
 
 <h3>Prevención de inscripciones repetidas</h3>
@@ -106,14 +106,14 @@ Datos registrales: {{registro}}</p>
 <h3>Anuncios en otras plataformas</h3>
 <ul>
 <li><strong>Datos y finalidad:</strong> si la asociación lo ha activado, puede enviar un anuncio a Telegram, Discord, Slack o WhatsApp cuando publica un artículo, un evento o una galería, abre una encuesta general o se crea un tema del foro en una categoría que ella elija. El anuncio lleva el título, un extracto, el enlace y, a veces, la imagen. En las encuestas y los temas del foro el extracto es de lo que se ha escrito, sin el nombre de quien lo escribe. Solo los artículos llevan el nombre público del autor. Si avisa por WhatsApp, guarda también los teléfonos de quienes quieren recibir esos avisos.</li>
-<li><strong>Base legal:</strong> interés legítimo en difundir lo que publica la asociación (art. 6.1.f RGPD) para el nombre del autor y los extractos, y consentimiento (art. 6.1.a) para quien da su teléfono.</li>
+<li><strong>Base legal:</strong> interés legítimo en difundir lo que publica la asociación (art. 6.1.f RGPD) para el nombre del autor y los extractos, y consentimiento (art. 6.1.a) para las imágenes anunciadas y para quien da su teléfono.</li>
 <li><strong>Obligatorio:</strong> no.</li>
 <li><strong>Conservación:</strong> lo enviado a una plataforma no se puede retirar desde la web: hay que borrarlo en esa plataforma. Los teléfonos de WhatsApp se guardan hasta que la persona pide que se quiten.</li>
 </ul>
 
 <h3>Logros</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> si el sitio tiene logros, las actividades en las que participa (con su papel y la fecha), los logros, los puntos y los retos que consigue, y los reconocimientos que da o recibe de otras personas, para calcular sus logros. Las demás personas solo ven totales, con mes y año, nunca la actividad concreta. Puede ocultar sus logros.</li>
+<li><strong>Datos y finalidad:</strong> si el sitio tiene logros, las actividades en las que participa (con su papel y la fecha), los logros, los puntos y los retos que consigue, y los reconocimientos que da o recibe de otras personas, para calcular sus logros. Las demás personas ven sus logros con el mes en que los consiguió y sus totales, nunca la actividad concreta. Puede ocultar sus logros y salir de la clasificación.</li>
 <li><strong>Base legal:</strong> interés legítimo de la asociación en reconocer la participación (art. 6.1.f RGPD). Para anunciar los logros poco frecuentes hace falta su consentimiento (art. 6.1.a), que viene desactivado.</li>
 <li><strong>Obligatorio:</strong> no.</li>
 <li><strong>Conservación:</strong> mientras exista la cuenta. Al anonimizarla se borran.</li>
@@ -121,10 +121,10 @@ Datos registrales: {{registro}}</p>
 
 <h3>Portal de transparencia</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> si el sitio tiene portal de transparencia, las solicitudes de documentación o información a la junta y su respuesta, las propuestas para el orden del día y su respuesta, y el nombre, el cargo y las fechas de quienes forman la junta. Los cargos los ven los socios o cualquiera, según decida la asociación. Las solicitudes y las propuestas nunca son públicas.</li>
+<li><strong>Datos y finalidad:</strong> si el sitio tiene portal de transparencia, las solicitudes de documentación o información a la junta y su respuesta, las propuestas para el orden del día y su respuesta, y el nombre, el cargo y las fechas de quienes forman la junta. Los cargos los ven los socios o cualquiera, según decida la asociación. Las solicitudes y las propuestas nunca son públicas. A quien pide algo se le muestra el nombre público de quien lo respondió.</li>
 <li><strong>Base legal:</strong> obligación legal de atender el derecho de los socios a la información (art. 6.1.c RGPD) para las solicitudes, ejecución de la relación asociativa (art. 6.1.b) para las propuestas e interés legítimo en informar de quién forma la junta (art. 6.1.f) para los cargos.</li>
 <li><strong>Obligatorio:</strong> no. Solo si quiere pedir o proponer algo.</li>
-<li><strong>Conservación:</strong> las solicitudes y las propuestas, mientras exista la cuenta. El nombre de un cargo ligado a una cuenta anonimizada se borra cuando pasa el plazo de los socios desde que lo dejó. Si el cargo no estaba ligado a una cuenta, hay que pedir que se borre.</li>
+<li><strong>Conservación:</strong> las solicitudes y las propuestas, mientras exista la cuenta. El nombre de un cargo ligado a una cuenta anonimizada se borra cuando pasa el plazo de los socios desde que lo dejó, salvo que la asociación haya desactivado ese plazo. Si el cargo no estaba ligado a una cuenta, hay que pedir que se borre.</li>
 </ul>
 
 <h3>Propuestas y ventanas emergentes</h3>
@@ -138,15 +138,23 @@ Datos registrales: {{registro}}</p>
 <h3>Convivencia y moderación</h3>
 <ul>
 <li><strong>Datos y finalidad:</strong> las denuncias de mensajes privados o del foro, con su motivo y una nota (en los mensajes privados, también una copia del mensaje y de los cercanos), las retiradas temporales de la mensajería o del foro y las decisiones de la moderación con su motivo, para mantener la convivencia y poder revisar esas decisiones.</li>
-<li><strong>Base legal:</strong> interés legítimo en la convivencia del sitio (art. 6.1.f RGPD).</li>
+<li><strong>Base legal:</strong> interés legítimo en la convivencia del sitio (art. 6.1.f RGPD), también para las denuncias de mensajes privados.</li>
 <li><strong>Obligatorio:</strong> no. Solo si denuncia o si hay que moderar lo que hace.</li>
 <li><strong>Conservación:</strong> las denuncias de mensajes privados y las retiradas de la mensajería se borran 180 días después de resolverse o terminar. En el foro no hay plazo de borrado: al anonimizar la cuenta se quitan los motivos y queda qué se hizo y cuándo, sin nombre.</li>
 </ul>
 
+<h3>Peticiones sobre sus datos</h3>
+<ul>
+<li><strong>Datos y finalidad:</strong> cuando la administración atiende una petición suya sobre sus datos, por ejemplo entregarle una copia o borrarlos, guardamos qué se hizo, qué día y quién de la administración lo atendió, una huella de su correo que no permite recuperarlo y, si tenía cuenta, su identificador. No guardamos el correo ni el resto de sus datos. Sirve para poder demostrar que se atendió su petición.</li>
+<li><strong>Base legal:</strong> obligación legal de poder demostrar el cumplimiento del tratamiento (art. 6.1.c y art. 5.2 RGPD).</li>
+<li><strong>Obligatorio:</strong> no. Solo existe si usted hace una petición.</li>
+<li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
+</ul>
+
 <h3>Gestión interna de la web</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> los roles de cada cuenta y su historial, los accesos de la administración para ver la web como otra cuenta (con la IP y el navegador de quien accede) y lo que cada persona hace al gestionar la web, como el inventario, los contactos, los eventos, los torneos, las encuestas o la moderación. Sirve para saber quién hizo cada cambio y para resolver problemas.</li>
-<li><strong>Base legal:</strong> ejecución del servicio (art. 6.1.b RGPD) para los roles e interés legítimo en la seguridad y el control de los cambios (art. 6.1.f) para el resto.</li>
+<li><strong>Datos y finalidad:</strong> los roles de cada cuenta y su historial, los accesos de la administración para ver la web como otra cuenta (con la IP y el navegador de quien accede) y lo que cada persona hace al gestionar la web, como el inventario, los contactos, los eventos, los torneos, las encuestas o la moderación. Sirve para saber quién hizo cada cambio y para resolver problemas. Si el sitio lleva la contabilidad de la asociación, sus anotaciones pueden incluir el nombre de quien paga o cobra y de quien las hizo.</li>
+<li><strong>Base legal:</strong> ejecución del servicio (art. 6.1.b RGPD) para los roles e interés legítimo en la seguridad y el control de los cambios (art. 6.1.f) para el resto. La contabilidad se lleva por obligación legal (art. 6.1.c).</li>
 <li><strong>Obligatorio:</strong> sí para quien gestiona la web.</li>
 <li><strong>Conservación:</strong> de momento sin plazo de borrado. Al anonimizar una cuenta, estos registros dejan de llevar su nombre.</li>
 </ul>
@@ -163,7 +171,7 @@ Datos registrales: {{registro}}</p>
 <ul>
 <li><strong>Datos y finalidad:</strong> sus respuestas y los archivos que suba, para conocer su opinión y mejorar las actividades de la asociación. Si le invitamos a una encuesta sin que tenga cuenta, también el nombre y el correo a los que enviamos la invitación (el correo se borra al cerrar la encuesta) y, hasta que sus datos se anonimicen, una huella de su correo que no permite recuperarlo, para poder localizar sus datos si los pide.</li>
 <li><strong>Base legal:</strong> su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera. Las invitaciones por correo a quien no tiene cuenta se envían por el interés legítimo de la asociación en consultar a su comunidad (art. 6.1.f RGPD).</li>
-<li><strong>Obligatorio:</strong> no. Si no responde, no pasa nada.</li>
+<li><strong>Obligatorio:</strong> no. Si no responde, no pasa nada. En las encuestas anónimas el sitio apunta que ha respondido, sin relacionarlo con sus respuestas.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7. Los archivos que suba se borran cuando sus datos se anonimizan o cuando se elimina la encuesta. Si la encuesta no tiene fecha de cierre, se considera terminada para cada persona invitada un año después de su última respuesta o del último correo que se le envió. Si pide el borrado con la encuesta abierta, puede quedar una huella de su correo para que no responda dos veces, hasta que la encuesta se cierra o, si no se cierra, hasta que termina y pasa el plazo. Las respuestas de las encuestas anónimas no se pueden relacionar con nadie, así que no se incluyen en la copia de sus datos ni se pueden borrar.</li>
 </ul>
 
@@ -177,10 +185,10 @@ Datos registrales: {{registro}}</p>
 
 <h3>Foro y mensajes privados</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> lo que usted escribe y publica, para que pueda participar y hablar con otras personas del sitio. Si el sitio tiene foro, también sus personajes, sus "me gusta" y lo que se decide al moderar. Los mensajes privados solo los ven quienes participan en la conversación.</li>
+<li><strong>Datos y finalidad:</strong> lo que usted escribe y publica, para que pueda participar y hablar con otras personas del sitio. Si el sitio tiene foro, también sus personajes, sus "me gusta", lo que sigue y hasta dónde ha leído, y lo que se decide al moderar. Los mensajes privados solo los ven quienes participan en la conversación.</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD).</li>
 <li><strong>Obligatorio:</strong> no. Si no participa, no tratamos estos datos.</li>
-<li><strong>Conservación:</strong> mientras la cuenta esté activa. Al anonimizarla, lo que publicó en el foro se conserva sin su nombre, para no dejar huecos en las conversaciones de otras personas, y sus mensajes privados pierden el texto.</li>
+<li><strong>Conservación:</strong> mientras la cuenta esté activa. Los mensajes que usted borra se vacían a los 30 días. Al anonimizarla, lo que publicó en el foro se conserva sin su nombre, para no dejar huecos en las conversaciones de otras personas, y sus mensajes privados pierden el texto.</li>
 </ul>
 
 <h3>Fotografías</h3>
@@ -193,15 +201,15 @@ Datos registrales: {{registro}}</p>
 
 <h3>Avisos y notificaciones</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> su cuenta y sus preferencias, para avisarle de lo que le afecta (en la web, por correo y, si lo activa, en su navegador). Guardamos también un registro de los correos que le enviamos (destinatario, asunto y estado de cada uno), para saber si llegan y resolver los fallos.</li>
-<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD) en los avisos necesarios. Las notificaciones del navegador las activa usted con su consentimiento (art. 6.1.a). El registro de correos se guarda por interés legítimo en que los correos lleguen (art. 6.1.f).</li>
+<li><strong>Datos y finalidad:</strong> su cuenta y sus preferencias, para avisarle de lo que le afecta (en la web, por correo y, si lo activa, en su navegador). Guardamos también un registro de los correos que le enviamos (destinatario, asunto y estado de cada uno), y, si falla, el motivo del fallo, para saber si llegan y resolver los fallos. Si lo activa, guardamos también los datos de su navegador para los avisos en él. Sus preferencias de correo, las pausas y los temas que silencie se guardan para respetar lo que usted elige.</li>
+<li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD) en los avisos necesarios. Las notificaciones del navegador las activa usted con su consentimiento (art. 6.1.a). Los correos opcionales y las preferencias se basan en su consentimiento (art. 6.1.a). El registro de correos se guarda por interés legítimo en que los correos lleguen (art. 6.1.f).</li>
 <li><strong>Obligatorio:</strong> los avisos sobre su cuenta y sobre lo que usted ha solicitado o le afecta directamente (inscripciones, reservas, cuotas, suspensiones del foro o la fecha elegida en una encuesta), sí. Los demás puede elegirlos en sus ajustes.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
 </ul>
 
 <h3>Seguridad y registros</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> su dirección IP y el tipo de navegador, que guardamos con su sesión mientras dura, para mantenerla abierta y proteger el sitio de accesos indebidos. Los errores del servidor, que pueden llevar una dirección IP, para detectar fallos.</li>
+<li><strong>Datos y finalidad:</strong> su dirección IP y el tipo de navegador, que guardamos con su sesión mientras dura, para mantenerla abierta y proteger el sitio de accesos indebidos. Los errores del servidor, que pueden llevar una dirección IP, para detectar fallos. Para frenar abusos, la web cuenta durante unos minutos u horas los intentos que hace cada dirección IP.</li>
 <li><strong>Base legal:</strong> interés legítimo en la seguridad del sitio (art. 6.1.f RGPD).</li>
 <li><strong>Obligatorio:</strong> sí. Sin ellos el sitio no puede funcionar con seguridad.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7.</li>
@@ -209,7 +217,7 @@ Datos registrales: {{registro}}</p>
 
 <h3>Cookies y medición de uso</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección IP que no permite recuperarla, para poder demostrar que la dio. Si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como crear un hilo o apuntarse a una actividad, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique. Para unir esas acciones a su visita pasamos a la herramienta de medición su dirección IP y su navegador, que la herramienta usa para calcular la sesión y el país. En algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos. Contamos además los errores de la página, sin su mensaje, y qué filtros se usan en los listados, solo con los valores que la web ofrece.</li>
+<li><strong>Datos y finalidad:</strong> su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección IP que no permite recuperarla, para poder demostrar que la dio. Si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como crear un hilo o apuntarse a una actividad, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique. Para unir esas acciones a su visita pasamos a la herramienta de medición su dirección IP y su navegador, que la herramienta usa para calcular la sesión y el país. En algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación. Contamos además los errores de la página, sin su mensaje, y qué filtros se usan en los listados, solo con los valores que la web ofrece.</li>
 <li><strong>Base legal:</strong> cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 RGPD). La medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f).</li>
 <li><strong>Obligatorio:</strong> no. Puede rechazar las cookies que no sean necesarias, y si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7. Véase nuestra política de cookies.</li>
@@ -232,21 +240,23 @@ Datos registrales: {{registro}}</p>
 <h2>7. Plazo de conservación</h2>
 <p>Los datos personales se conservarán mientras se mantenga la relación asociativa o de usuario, y una vez finalizada, durante los plazos legalmente establecidos. En concreto:</p>
 <ul>
-<li><strong>Datos de socios:</strong> durante la vigencia de la relación asociativa. Al dejar de ser socio, la ficha se bloquea (art. 32 LOPDGDD): deja de aparecer y de usarse, y solo puede consultarla la persona autorizada, para ponerla a disposición de jueces y tribunales, del Ministerio Fiscal o de las administraciones públicas competentes para exigir posibles responsabilidades derivadas del tratamiento. Usted también puede verla si pide una copia de sus datos. Si vuelve a hacerse socio, se recupera. Si usted lo pide, la asociación puede vaciarla antes de tiempo. Conservación tras dejar de ser socio: {{plazo_socios}}.</li>
+<li><strong>Datos de socios:</strong> durante la vigencia de la relación asociativa. Al dejar de ser socio, la ficha se bloquea (art. 32 LOPDGDD): deja de aparecer y de usarse, y solo puede consultarla la persona autorizada, para ponerla a disposición de jueces y tribunales, del Ministerio Fiscal o de las administraciones públicas competentes para exigir posibles responsabilidades derivadas del tratamiento. Usted también puede verla si pide una copia de sus datos. Si vuelve a hacerse socio, se recupera, siempre que no se haya anonimizado. Si usted lo pide, la asociación puede vaciarla antes de tiempo. Conservación tras dejar de ser socio: {{plazo_socios}}.</li>
 <li><strong>Datos de usuarios web:</strong> {{plazo_inactividad}}.</li>
 <li><strong>Datos de personas invitadas</strong> (quienes se inscriben en una actividad o responden a una encuesta sin tener cuenta): {{plazo_invitados}}.</li>
 <li><strong>Contactos de otras organizaciones:</strong> mientras la organización esté activa. Si se archiva, durante {{plazo_contactos}} desde que se archiva, desde la última anotación de su historial o desde la última persona añadida, lo que sea más reciente. Después se borran esas personas. La organización y sus acuerdos se conservan.</li>
-<li>Datos fiscales y contables: 6 años conforme al Código de Comercio.</li>
+<li>Datos fiscales y contables: los que la ley obliga a conservar, como mínimo 6 años conforme al Código de Comercio.</li>
 <li>Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas: mientras exista la cuenta. Las propuestas de eventos y artículos rechazadas se borran a los 90 días por defecto.</li>
 <li>Denuncias de mensajes privados y retiradas de la mensajería: 180 días después de resolverse o terminar. Registros de la moderación del foro y de la gestión interna de la web: sin plazo de borrado, sin su nombre tras anonimizar la cuenta.</li>
 <li>Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.</li>
 <li>Imágenes y fotografías: hasta que la persona retire su consentimiento, se oponga o pida que se retire la fotografía.</li>
 <li>Avisos en la web: se borran a los 90 días si están leídos y a los 180 si no lo están. La suscripción a las notificaciones del navegador se borra si no se usa durante 90 días.</li>
-<li>Sesiones: caducan tras un periodo de inactividad.</li>
-<li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo se guarda 7 días.</li>
-<li>Registros técnicos: la aplicación no guarda un registro de los accesos. Los errores del servidor pueden llevar una dirección IP y se borran, como máximo, a los 14 días.</li>
+<li>Conversaciones de mensajes privados ligadas a una actividad: se borran 180 días después de cerrarse.</li>
+<li>Sesiones: caducan tras un periodo de inactividad. Si elige "Recordarme", su navegador conserva un identificador hasta que cierre sesión.</li>
+<li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo se guarda 7 días y la fecha en que la pidió se conserva mientras exista la cuenta.</li>
+<li>Registros técnicos: la aplicación no guarda un registro de los accesos. Los errores del servidor pueden llevar una dirección IP y se borran, como máximo, a los 14 días. Si la asociación activa el registro de los accesos que bloquea por ser de robots, ese registro también lleva la dirección IP y se borra en el mismo plazo.</li>
 <li>Medición de uso, incluidas las reproducciones de visitas: 25 meses.</li>
 <li>Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): durante {{plazo_correos}}. Si se anonimiza su cuenta, su dirección verificada actual se quita del registro enseguida y las anteriores desaparecen al cumplirse ese plazo.</li>
+<li>Registro de las peticiones sobre sus datos que ha atendido la administración: durante {{plazo_peticiones}} desde que se atienden.</li>
 <li>Registro de su elección sobre las cookies: mientras su elección valga y, después, durante {{plazo_cookies}}.</li>
 <li>Copias de seguridad: lo que se borra puede seguir en ellas hasta que se renuevan.</li>
 </ul>
@@ -285,7 +295,7 @@ Datos registrales: {{registro}}</p>
 <p>Asimismo, le informamos de su derecho a presentar una reclamación ante la Agencia Española de Protección de Datos (AEPD), con sede en C/ Jorge Juan, 6, 28001 Madrid, si considera que el tratamiento de sus datos no se ajusta a la normativa vigente. Sitio web: <em>www.aepd.es</em></p>
 
 <h2>11. Protección de menores</h2>
-<p>Conforme al artículo 7 de la LOPDGDD, el tratamiento de datos personales de menores de 14 años requerirá el consentimiento de sus padres o tutores legales. La asociación no recopilará intencionadamente datos de menores de 14 años sin el consentimiento verificable de sus padres o tutores. A partir de los 14 años, el propio menor puede dar su consentimiento.</p>
+<p>Conforme al artículo 7 de la LOPDGDD, el tratamiento de datos personales de menores de 14 años requerirá el consentimiento de sus padres o tutores legales. La asociación no pide intencionadamente datos de menores de 14 años sin el consentimiento de sus padres o tutores. Si sabe que se ha registrado un menor de 14 años sin ese consentimiento, borrará sus datos. A partir de los 14 años, el propio menor puede dar su consentimiento.</p>
 
 <h2>12. Medidas de seguridad</h2>
 <p>Hemos adoptado las medidas técnicas y organizativas apropiadas para garantizar un nivel de seguridad adecuado al riesgo, conforme al artículo 32 del RGPD, incluyendo entre otras:</p>

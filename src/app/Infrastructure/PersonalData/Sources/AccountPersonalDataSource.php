@@ -56,6 +56,11 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 PersonalDataLegalBasis::Contract,
             ),
             new PersonalDataCategoryDTO(
+                __('personal_data.sources.account.categories.photo'),
+                __('personal_data.sources.account.categories.photo_purpose'),
+                PersonalDataLegalBasis::Consent,
+            ),
+            new PersonalDataCategoryDTO(
                 __('personal_data.sources.account.categories.roles'),
                 __('personal_data.sources.account.categories.roles_purpose'),
                 PersonalDataLegalBasis::Contract,

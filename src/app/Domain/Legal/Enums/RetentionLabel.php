@@ -32,6 +32,9 @@ enum RetentionLabel: string
     /** How long the contact people of an archived organization are kept, as an amount («2 años») */
     case ArchivedContacts = 'plazo_contactos';
 
+    /** How long it is kept that the administration answered somebody about their personal data, as an amount («3 años») */
+    case DataRequests = 'plazo_peticiones';
+
     public function token(): string
     {
         return '{{'.$this->value.'}}';

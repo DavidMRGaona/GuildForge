@@ -15,8 +15,8 @@ return [
     'retention' => [
         'years' => '{1} :count year|[2,*] :count years',
         'days' => '{1} :count day|[2,*] :count days',
-        'inactivity_on' => 'while the account is active and for up to :period after its last activity. Its owner will be warned :notice before that period ends and, if they do not sign in again, the web account will be deactivated when it ends and anonymized when the grace period of that deactivation (:grace) is over. If the warning does not reach them, the account is not deactivated for inactivity. This does not apply to people who are members at that moment or to accounts with any role or function on the site besides the user one. Accounts the administration deactivates are anonymized when that same period passes after they were deactivated, and the administration is warned first',
-        'inactivity_off' => 'while the account is active and until its owner asks to close it',
+        'inactivity_on' => 'while the account is active and for up to :period after its last activity. Its owner will be warned :notice before that period ends and, if they do not sign in again, the web account will be deactivated when it ends and anonymized when the grace period of that deactivation (:grace) is over. If the warning does not reach them, the account is not deactivated for inactivity. This does not apply to people who are members at that moment or to accounts with any role or function on the site besides the user one. Accounts the administration deactivates are kept :period after they are deactivated, or after the last time the administration decides to keep them, and then they are anonymized. The administration is warned first',
+        'inactivity_off' => 'while the account is active and until its owner asks to close it. Accounts the administration deactivates are kept with no end date, unless the administration anonymizes them',
         'guests_on' => 'they are anonymized :period after the activity or the survey ends, or is cancelled, and the registration and the answers are kept without data that identifies the person',
         'guests_off' => 'they are kept until their deletion is requested',
         'former_members_on' => 'for :period. When that period ends, the record is anonymized: the member number and type, the dates of joining and leaving, the periods and the fees stay, without data that identifies the person',
@@ -27,6 +27,7 @@ return [
             'plazo_correos' => 'the period the association has set',
             'plazo_cookies' => 'the period the association has set',
             'plazo_contactos' => 'the period the association has set',
+            'plazo_peticiones' => 'the period the association has set',
             'plazo_inactividad' => 'while the account is active and for the inactivity period the association has set',
             'plazo_invitados' => 'for the period the association has set for them',
         ],
