@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\PersonalData\Requests;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
@@ -23,6 +24,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataRequestModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Requests\AddressMark;
+use App\Infrastructure\PersonalData\Requests\ErasureReply;
 use App\Infrastructure\PersonalData\Requests\PersonalDataRequestLog;
 use App\Notifications\PersonalData\PersonalDataCopyMadeNotification;
 use Carbon\CarbonImmutable;
@@ -35,6 +37,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\PreparesDataExports;
@@ -300,6 +303,17 @@ final class PersonalDataRequestsTest extends TestCase
         });
     }
 
+    public function test_it_never_says_the_person_was_told_when_no_mail_would_leave(): void
+    {
+        Notification::fake();
+        $mail = Mockery::mock(MailTestServiceInterface::class);
+        $mail->shouldReceive('whyMailWouldNotLeave')->andReturn('disabled');
+        $this->app->instance(MailTestServiceInterface::class, $mail);
+
+        $this->assertFalse($this->requests()->export($this->adminId(), $this->byAddress(), true)->told);
+        Notification::assertNothingSent();
+    }
+
     public function test_an_account_that_did_not_prove_its_address_is_never_written_to(): void
     {
         Notification::fake();
@@ -442,12 +456,47 @@ final class PersonalDataRequestsTest extends TestCase
         $user = $this->person();
         $this->offerCoreSources();
 
-        $this->erase($this->byAddress());
+        $done = $this->erase($this->byAddress());
 
+        $this->assertTrue($done->followUpFailed, 'Done, and not in silence.');
         $this->assertNotNull($user->refresh()->anonymized_at);
     }
 
+    /** @return iterable<string, array{array<string, mixed>, bool, string}> */
+    public static function whatTheAnswerMustNotHide(): iterable
+    {
+        yield 'an account by its id alone' => [['email_verified_at' => null], true, 'con tu email sin iniciar sesión'];
+        yield 'an address another account names' => [['email_verified_at' => null], false, 'tiene este email sin confirmar'];
+        yield 'everything' => [[], false, 'Hemos atendido tu petición'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    #[DataProvider('whatTheAnswerMustNotHide')]
+    public function test_the_answer_for_the_person_says_what_was_not_looked_for(array $attributes, bool $byAccount, string $expected): void
+    {
+        $user = $this->person($attributes);
+        $target = $byAccount ? $this->requests()->targetOfAccount($this->adminId(), (string) $user->id) : $this->byAddress();
+
+        $reply = $this->app->make(ErasureReply::class)->for($this->erase($target));
+
+        $this->assertStringContainsString($expected, $reply);
+        $this->assertSame($attributes !== [], str_contains($reply, 'Falta revisar una parte'));
+        $this->assertStringNotContainsStringIgnoringCase('lucia', $reply);
+    }
+
     // Logs
+
+    /** Laravel writes the values of a query that fails in its message */
+    public function test_a_failing_query_never_takes_the_address_to_the_log(): void
+    {
+        DB::statement('ALTER TABLE users RENAME COLUMN pending_email TO renamed');
+
+        $refused = $this->assertRefused(PersonalDataRequestRefusal::PersonalDataUnavailable, fn (): mixed => $this->byAddress());
+
+        $this->assertNull($refused->getPrevious());
+    }
 
     public function test_no_log_ever_carries_the_address_nor_the_name(): void
     {

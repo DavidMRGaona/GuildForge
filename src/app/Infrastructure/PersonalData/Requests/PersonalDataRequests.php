@@ -7,6 +7,7 @@ namespace App\Infrastructure\PersonalData\Requests;
 use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCopyDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
@@ -61,6 +62,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         private PersonalDataRequestLog $log,
         private AddressMark $marks,
         private SiteBrandingServiceInterface $branding,
+        private MailTestServiceInterface $mail,
     ) {}
 
     public function targetOfAddress(string $actorId, #[\SensitiveParameter] string $email): PersonalDataTargetDTO
@@ -202,7 +204,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
             },
         );
 
-        return new PersonalDataErasedDTO($kept, $modules, $result->addressUnreadable);
+        return new PersonalDataErasedDTO($kept, $modules, $target->subject->email() === null, count($target->otherAccounts), $result->followUpFailed);
     }
 
     /**
@@ -214,6 +216,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         $done = null;
         /** @var PersonalDataRequestModel|null $entry */
         $entry = null;
+        $followUpFailed = false;
 
         try {
             DB::transaction(function () use ($actorId, $target, $accept, &$done, &$entry): void {
@@ -232,10 +235,11 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
                 'request_id' => $entry->id,
                 'exception' => $exception::class,
             ]);
+            $followUpFailed = true;
         }
 
         return $done instanceof PersonalDataErasurePreviewDTO
-            ? new PersonalDataErasedDTO($done->kept, $done->modules)
+            ? new PersonalDataErasedDTO($done->kept, $done->modules, otherAccounts: count($target->otherAccounts), followUpFailed: $followUpFailed)
             : throw $this->unavailable([]);
     }
 
@@ -283,7 +287,16 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         }
 
         try {
-            Notification::route('mail', $email)->notify(new PersonalDataCopyMadeNotification($this->branding->siteName(), now()->toIso8601String()));
+            $notification = new PersonalDataCopyMadeNotification($this->branding->siteName(), now()->toIso8601String());
+
+            // Queued, but what the mail settings stop is dropped later without an error
+            if ($this->mail->whyMailWouldNotLeave() !== null) {
+                Log::warning('The mail settings stop the mail that tells somebody of a copy of their data.', ['user_id' => $subject->userId()]);
+
+                return false;
+            }
+
+            Notification::route('mail', $email)->notify($notification);
         } catch (Throwable $exception) {
             Log::error('Somebody could not be told that the administration made a copy of their data.', [
                 'user_id' => $subject->userId(),
@@ -407,20 +420,27 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
     }
 
     /**
-     * Accounts with the address, proved or not, or waiting for it to be proved. Deactivated ones too.
+     * Accounts with the address, proved or not, or waiting for it to be proved. Deactivated ones too. The
+     * message of a query that fails holds the address, so it never goes any further.
      *
      * @return Collection<int, UserModel>
      */
     private function accountsNaming(#[\SensitiveParameter] string $address): Collection
     {
-        return UserModel::query()
-            ->withTrashed()
-            ->whereNull('anonymized_at')
-            ->where(static fn ($query) => $query
-                ->whereRaw('LOWER(TRIM(email)) = ?', [$address])
-                ->orWhereRaw('LOWER(TRIM(pending_email)) = ?', [$address]))
-            ->orderBy('created_at')
-            ->get();
+        try {
+            return UserModel::query()
+                ->withTrashed()
+                ->whereNull('anonymized_at')
+                ->where(static fn ($query) => $query
+                    ->whereRaw('LOWER(TRIM(email)) = ?', [$address])
+                    ->orWhereRaw('LOWER(TRIM(pending_email)) = ?', [$address]))
+                ->orderBy('created_at')
+                ->get();
+        } catch (Throwable $exception) {
+            Log::error('The accounts with an address could not be read; nothing was done.', ['exception' => $exception::class]);
+
+            throw $this->unavailable([]);
+        }
     }
 
     /**

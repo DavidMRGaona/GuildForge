@@ -15,7 +15,7 @@
         </div>
     </form>
 
-    <div aria-live="polite" class="empty:hidden">
+    <div aria-live="polite" @class(['hidden' => $found === null && $reply === null])>
         @if ($found !== null)
             <x-filament::section :heading="__('filament.data_requests.result')">
                 <div class="space-y-6">

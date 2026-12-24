@@ -1,5 +1,6 @@
 <div
-    class="space-y-4"
+    class="scroll-mt-24 space-y-4"
+    x-init="$nextTick(() => $el.scrollIntoView({ block: 'center' }))"
     x-data="{
         copied: false,
         async copy() {

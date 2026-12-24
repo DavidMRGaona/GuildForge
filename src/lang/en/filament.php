@@ -1589,7 +1589,7 @@ return [
             ],
             'address' => [
                 'heading' => 'No account has verified this email',
-                'description' => 'Only what was kept under this email without signing in is included: guests, registrations, answers, contacts and mails sent.',
+                'description' => 'Only what was kept under this email without signing in is included: registrations, answers, contacts and mails sent.',
             ],
         ],
         'others' => [
@@ -1640,7 +1640,9 @@ return [
             'description_account' => 'The account is closed and anonymized right now, with no time to change one\'s mind. It cannot be undone.',
             'confirm' => 'Delete for good',
             'confirmation' => 'I have checked that this person made the request and I understand that it cannot be undone',
-            'address_unreadable' => 'The email of the account cannot be read: only what is tied to the account will be deleted.',
+            'address_left_out' => 'This does not include what was kept under their email without signing in',
+            'address_left_out_help' => 'Their email is not verified or cannot be read. Cancel and search for it separately first, or write it down: once the account is deleted you will not see it any more.',
+            'follow_up_failed' => 'The data has been deleted, but something that comes after has failed, such as telling another service. Tell whoever runs the server.',
             'goes' => 'Deleted, or left with nothing that identifies the person',
             'goes_nothing' => 'Nothing was found to delete.',
             'stays' => 'Kept',

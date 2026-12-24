@@ -97,6 +97,10 @@ final class AnonymizationNotices
             $left[] = __('filament.users.actions.anonymizedWithUnreadableAddress');
         }
 
+        if ($result->followUpFailed) {
+            $left[] = __('filament.data_requests.erase.follow_up_failed');
+        }
+
         $notice->body(implode(' ', $left))->warning()->persistent()->send();
     }
 

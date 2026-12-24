@@ -6,6 +6,7 @@ namespace App\Filament\Pages;
 
 use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\PersonalData\DTOs\PersonalDataCopyDTO;
+use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
 use App\Application\PersonalData\DTOs\PersonalDataFindingDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataTargetDTO;
@@ -275,22 +276,23 @@ final class PersonalDataPage extends Page implements HasTable
             ])
             ->action(function (array $data, Action $action): void {
                 $this->prove($data, $action);
-                $reply = $this->attempt(fn (): string => app(ErasureReply::class)->for($this->requests()->erase(
+                $erased = $this->attempt(fn (): PersonalDataErasedDTO => $this->requests()->erase(
                     $this->actorId(),
                     $this->target(),
                     $this->preview['acceptance'] ?? '',
                     ArticlesOfAnonymized::receiver($data),
-                )));
+                ));
                 $this->preview = null;
 
-                if ($reply === null) {
+                if (! $erased instanceof PersonalDataErasedDTO) {
                     return;
                 }
 
                 // The person is gone: nothing of the search is left on the page
                 $this->clear();
-                $this->reply = $reply;
-                Notification::make()->success()->title(__(self::TEXTS.'erase.done'))->send();
+                $this->reply = app(ErasureReply::class)->for($erased);
+                $notice = Notification::make()->title(__(self::TEXTS.'erase.done'));
+                ($erased->followUpFailed ? $notice->body(__(self::TEXTS.'erase.follow_up_failed'))->warning()->persistent() : $notice->success())->send();
             });
     }
 
@@ -473,7 +475,8 @@ final class PersonalDataPage extends Page implements HasTable
             $this->tellCodeUnavailable();
             $action->cancel();
         } finally {
-            // Never back in the page, whatever the answer
+            // Once checked they never go back in the page. A dialog refused before that (the box not ticked)
+            // keeps what was typed, as any other, in the browser that typed it
             $index = array_key_last($this->mountedActions ?? []);
 
             if ($index !== null) {
@@ -490,7 +493,9 @@ final class PersonalDataPage extends Page implements HasTable
         return $this->preview === null ? [] : [
             View::make('filament.pages.personal-data.preview')->viewData(['preview' => $this->preview]),
             ...$this->moduleCallouts($this->preview['modules'], erasing: true),
-            ...(($this->found['addressUnreadable'] ?? false) ? [Callout::make(__(self::TEXTS.'erase.address_unreadable'))->warning()] : []),
+            ...(($this->found['userId'] ?? null) !== null && $this->found['address'] === null
+                ? [Callout::make(__(self::TEXTS.'erase.address_left_out'))->description(__(self::TEXTS.'erase.address_left_out_help'))->warning()]
+                : []),
         ];
     }
 

@@ -1577,7 +1577,7 @@ return [
         'whose' => [
             'account' => [
                 'heading' => 'Es el email verificado de una cuenta',
-                'description' => 'Se incluyen los datos de la cuenta y los que se guardaron con este email sin iniciar sesión, por ejemplo al apuntarse como invitada.',
+                'description' => 'Se incluyen los datos de la cuenta y los que se guardaron con este email sin iniciar sesión, por ejemplo al apuntarse sin cuenta.',
             ],
             'unverified' => [
                 'heading' => 'Solo los datos de la cuenta',
@@ -1589,7 +1589,7 @@ return [
             ],
             'address' => [
                 'heading' => 'Ninguna cuenta ha verificado este email',
-                'description' => 'Solo se incluye lo que se guardó con este email sin iniciar sesión: invitaciones, inscripciones, respuestas, contactos y correos enviados.',
+                'description' => 'Solo se incluye lo que se guardó con este email sin iniciar sesión: inscripciones, respuestas, contactos y correos enviados.',
             ],
         ],
         'others' => [
@@ -1640,7 +1640,9 @@ return [
             'description_account' => 'La cuenta se cierra y se anonimiza ahora mismo, sin plazo para arrepentirse. No se puede deshacer.',
             'confirm' => 'Borrar para siempre',
             'confirmation' => 'He comprobado que la petición es de esta persona y entiendo que no se puede deshacer',
-            'address_unreadable' => 'El email de la cuenta no se puede leer: solo se borrará lo que está ligado a la cuenta.',
+            'address_left_out' => 'Este borrado no incluye lo guardado con su email sin iniciar sesión',
+            'address_left_out_help' => 'Su email no está verificado o no se puede leer. Cancela y búscalo antes aparte, o apúntalo: después de borrar la cuenta ya no lo verás.',
+            'follow_up_failed' => 'Los datos se han borrado, pero ha fallado algo que viene después, como avisar a otro servicio. Díselo a quien administra el servidor.',
             'goes' => 'Se borra o queda sin nada que identifique a la persona',
             'goes_nothing' => 'No se ha encontrado nada que borrar.',
             'stays' => 'Se conserva',

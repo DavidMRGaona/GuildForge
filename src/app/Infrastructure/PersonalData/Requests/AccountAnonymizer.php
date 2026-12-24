@@ -106,6 +106,7 @@ final readonly class AccountAnonymizer
                 'user_id' => $userId,
                 'exception' => $exception::class,
             ]);
+            $result = $result->withFollowUpFailed();
         }
 
         // Always there after the commit

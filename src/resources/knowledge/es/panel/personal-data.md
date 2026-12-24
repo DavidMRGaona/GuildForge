@@ -53,6 +53,8 @@ Envíala solo a la persona a la que pertenece y borra después el archivo de tu 
 > [!WARNING]
 > No se puede deshacer. Una cuenta se cierra y se anonimiza al momento, sin el plazo para arrepentirse que tiene quien se da de baja por su cuenta.
 
+Si la cuenta tiene el email sin verificar, el borrado no incluye lo que se guardara con ese email sin iniciar sesión. Búscalo antes aparte o apúntalo, porque después de borrar la cuenta ya no lo verás.
+
 Si algo cambia mientras tienes el diálogo abierto, no se borra nada y la página te lo dice. Ábrelo de nuevo y vuelve a leerlo.
 
 No puedes borrar tu propia cuenta desde aquí, ni la última cuenta de administración.

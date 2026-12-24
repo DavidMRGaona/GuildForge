@@ -17,6 +17,7 @@ final readonly class AnonymizationResultDTO
      * @param  list<string>  $undeclaredModules  running modules that did not say what they keep (core#1083)
      * @param  list<PersonalDataSourceErasureDTO>  $retainedIndefinitely  what is kept with no day to be erased, and why
      * @param  list<PersonalDataSourceErasureDTO>  $erasures  what every source did (core#1059)
+     * @param  bool  $followUpFailed  the account is anonymized, but something that comes after failed (core#1059)
      */
     public function __construct(
         public array $inactiveModules = [],
@@ -24,7 +25,13 @@ final readonly class AnonymizationResultDTO
         public array $undeclaredModules = [],
         public array $retainedIndefinitely = [],
         public array $erasures = [],
+        public bool $followUpFailed = false,
     ) {}
+
+    public function withFollowUpFailed(): self
+    {
+        return new self($this->inactiveModules, $this->addressUnreadable, $this->undeclaredModules, $this->retainedIndefinitely, $this->erasures, true);
+    }
 
     /**
      * What nobody touched because its source cannot tell whose it is (core#1059).
@@ -41,6 +48,6 @@ final readonly class AnonymizationResultDTO
 
     public function isComplete(): bool
     {
-        return $this->inactiveModules === [] && $this->undeclaredModules === [] && $this->retainedIndefinitely === [] && $this->needingReview() === [] && ! $this->addressUnreadable;
+        return $this->inactiveModules === [] && $this->undeclaredModules === [] && $this->retainedIndefinitely === [] && $this->needingReview() === [] && ! $this->followUpFailed && ! $this->addressUnreadable;
     }
 }

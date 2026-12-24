@@ -9,6 +9,7 @@ use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Infrastructure\PersonalData\ModuleLabels;
+use App\Infrastructure\PersonalData\Sources\DataRequestsPersonalDataSource;
 use Carbon\CarbonImmutable;
 
 /**
@@ -35,8 +36,10 @@ final readonly class ErasureReply
             ...$erased->modules->uninstalled,
         ];
         $pending = [
-            ...array_map(static fn (PersonalDataSourceErasureDTO $source): string => $source->label, $toReview),
+            ...array_map(static fn (PersonalDataSourceErasureDTO $source): string => $source->label.'.', $toReview),
             ...array_map(static fn (string $module): string => __(self::TEXTS.'module', ['module' => $module]), $modules),
+            ...($erased->addressLeftOut ? [__(self::TEXTS.'address_left_out')] : []),
+            ...($erased->otherAccounts > 0 ? [trans_choice(self::TEXTS.'other_accounts', $erased->otherAccounts)] : []),
         ];
 
         return implode("\n\n", array_filter([
@@ -49,7 +52,8 @@ final readonly class ErasureReply
                 __(self::TEXTS.'review'),
                 ...array_map(static fn (string $what): string => __(self::TEXTS.'review_line', ['what' => $what]), $pending),
             ]),
-            __(self::TEXTS.'log'),
+            // Told above already when something was done before with this person
+            in_array(DataRequestsPersonalDataSource::KEY, array_map(static fn (PersonalDataSourceErasureDTO $source): string => $source->key, $kept), true) ? null : __(self::TEXTS.'log'),
             __(self::TEXTS.'complain'),
         ]));
     }

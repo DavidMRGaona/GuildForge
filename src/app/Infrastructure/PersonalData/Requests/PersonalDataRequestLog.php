@@ -9,6 +9,7 @@ use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
 use App\Domain\PersonalData\Requests\PersonalDataRequestAction;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataRequestModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -57,7 +58,9 @@ final readonly class PersonalDataRequestLog
     }
 
     /**
-     * What was done with a person's data: with their account, or with their address.
+     * What was done with a person's data: with their account, or with their address. An address may have
+     * been of somebody else's account before: what was done with that one is theirs while it exists. Once
+     * anonymized nobody else can ask, and whoever proves the address finds it.
      *
      * @return Builder<PersonalDataRequestModel>
      */
@@ -68,7 +71,11 @@ final readonly class PersonalDataRequestLog
 
         return PersonalDataRequestModel::query()->where(fn (Builder $query): Builder => $query
             ->when($userId !== null, static fn (Builder $query): Builder => $query->where('user_id', $userId))
-            ->when($email !== null, fn (Builder $query): Builder => $query->orWhereIn('address_mark', $this->marks->everyOf((string) $email))));
+            ->when($email !== null, fn (Builder $query): Builder => $query->orWhere(fn (Builder $query): Builder => $query
+                ->whereIn('address_mark', $this->marks->everyOf((string) $email))
+                ->where(static fn (Builder $query): Builder => $query
+                    ->whereNull('user_id')
+                    ->orWhereNotIn('user_id', UserModel::query()->withTrashed()->whereNull('anonymized_at')->select('id'))))));
     }
 
     /**

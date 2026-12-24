@@ -218,6 +218,16 @@ final class PersonalDataPageTest extends TestCase
         $this->assertDatabaseCount('personal_data_requests', 0);
     }
 
+    public function test_an_account_with_an_unverified_address_is_warned_about_before_its_address_is_gone(): void
+    {
+        $user = $this->person(['email_verified_at' => null]);
+
+        Livewire::withQueryParams([PersonalDataPage::ACCOUNT_PARAMETER => (string) $user->id])
+            ->test(PersonalDataPage::class)
+            ->mountAction('erase')
+            ->assertMountedActionModalSee('búscalo antes aparte');
+    }
+
     public function test_erasing_needs_the_box(): void
     {
         $user = $this->person();

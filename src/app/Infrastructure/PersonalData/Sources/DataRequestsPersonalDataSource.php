@@ -27,6 +27,8 @@ use DateTimeImmutable;
  */
 final readonly class DataRequestsPersonalDataSource implements PersonalDataSourceInterface
 {
+    public const string KEY = 'core.data-requests';
+
     private const string TEXTS = 'personal_data.sources.data_requests.';
 
     public function __construct(
@@ -38,7 +40,7 @@ final readonly class DataRequestsPersonalDataSource implements PersonalDataSourc
 
     public function key(): string
     {
-        return 'core.data-requests';
+        return self::KEY;
     }
 
     public function label(): string
@@ -85,8 +87,12 @@ final readonly class DataRequestsPersonalDataSource implements PersonalDataSourc
     {
         $entries = $this->log->about($subject)->lockForUpdate()->get();
 
+        // What an administrator did stays, under an id that no longer leads to anybody
+        $performed = $subject->isAccount() && PersonalDataRequestModel::query()->where('actor_id', $subject->userId())->exists();
+        $gone = $performed ? PersonalDataErasureDTO::anonymized() : PersonalDataErasureDTO::erased();
+
         if ($entries->isEmpty()) {
-            return PersonalDataErasureDTO::erased();
+            return $gone;
         }
 
         // Unreadable: the exception goes up and nothing of the person is erased
@@ -112,6 +118,6 @@ final readonly class DataRequestsPersonalDataSource implements PersonalDataSourc
 
         return $until instanceof DateTimeImmutable
             ? PersonalDataErasureDTO::retainedByLaw($until, __(self::TEXTS.'retained'))
-            : PersonalDataErasureDTO::erased();
+            : $gone;
     }
 }

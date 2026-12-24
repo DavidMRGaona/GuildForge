@@ -118,8 +118,24 @@ final class DataRequestsPersonalDataSourceTest extends TestCase
 
         $this->assertSame('exported', $export->data['performed'][0]['action']);
         $this->assertStringNotContainsString((string) $target->id, (string) json_encode($export));
-        $this->assertSame(PersonalDataErasureOutcome::Erased, $this->erase(PersonalDataSubject::forAccount((string) $admin->id))->outcome);
+        $this->assertSame(PersonalDataErasureOutcome::Anonymized, $this->erase(PersonalDataSubject::forAccount((string) $admin->id))->outcome, 'What they did stays, under an id of nobody.');
         $this->assertDatabaseHas('personal_data_requests', ['user_id' => $target->id]);
+    }
+
+    /** The address may have been of another account before (core#1059) */
+    public function test_what_was_done_with_somebody_elses_account_is_never_handed_over_with_its_old_address(): void
+    {
+        $before = UserModel::factory()->create();
+        $this->handedOver(PersonalDataSubject::forAccount((string) $before->id, 'compartida@example.org'));
+        $now = PersonalDataSubject::forAccount((string) UserModel::factory()->create()->id, 'compartida@example.org');
+
+        $this->assertTrue($this->personalDataSource()->exportFor($now)->isEmpty());
+        $this->assertSame(PersonalDataErasureOutcome::Erased, $this->erase($now)->outcome);
+        $before->delete();
+        $this->assertTrue($this->personalDataSource()->exportFor($now)->isEmpty(), 'A deactivated account is still somebody.');
+
+        $before->forceFill(['anonymized_at' => now()])->save();
+        $this->assertFalse($this->personalDataSource()->exportFor($now)->isEmpty(), 'Once it is nobody, whoever has the address finds what was done.');
     }
 
     public function test_the_person_is_never_told_who_did_it(): void
