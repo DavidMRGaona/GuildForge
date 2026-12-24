@@ -14,8 +14,10 @@ use App\Application\PersonalData\DTOs\PersonalDataTargetDTO;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\PersonalData\Exceptions\PersonalDataRequestRefusedException;
+use App\Domain\PersonalData\Requests\PersonalDataErasureProgress;
 use App\Domain\PersonalData\Requests\PersonalDataRequestAction;
 use App\Domain\PersonalData\Requests\PersonalDataRequestRefusal;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
@@ -41,6 +43,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\PreparesDataExports;
+use Tests\Support\Privacy\FakeRetentionPolicy;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -108,6 +111,18 @@ final class PersonalDataRequestsTest extends TestCase
         $this->assertFalse($target->isAccount());
         $this->assertSame([], $target->otherAccounts);
         $this->assertRefused(PersonalDataRequestRefusal::UnknownAccount, fn (): mixed => $this->requests()->targetOfAccount($this->adminId(), (string) $user->id));
+    }
+
+    public function test_entering_from_the_account_points_at_the_others_that_name_its_address_too(): void
+    {
+        $user = $this->person();
+        $pending = UserModel::factory()->create(['pending_email' => self::ADDRESS]);
+
+        $target = $this->requests()->targetOfAccount($this->adminId(), (string) $user->id);
+
+        $this->assertSame([(string) $pending->id], $target->otherAccounts);
+        $this->assertSame($this->byAddress()->otherAccounts, $target->otherAccounts);
+        $this->assertSame(PersonalDataErasureProgress::Partial, $this->erase($target)->progress());
     }
 
     public function test_two_accounts_that_proved_the_same_address_stop_it(): void
@@ -407,6 +422,40 @@ final class PersonalDataRequestsTest extends TestCase
         $this->assertDatabaseCount('personal_data_requests', 0);
     }
 
+    /** With an account and without: something that would go may not be new to whoever confirmed either */
+    #[DataProvider('withAndWithoutAccount')]
+    public function test_something_new_to_erase_since_the_dialog_undoes_everything(bool $account): void
+    {
+        $user = $account ? $this->person() : null;
+        /** @var int $answers */
+        $answers = 0;
+        $source = new FakePersonalDataSource('surveys.answers', static function () use (&$answers): PersonalDataExportDTO {
+            return $answers === 0 ? PersonalDataExportDTO::nothing() : new PersonalDataExportDTO(['n' => $answers], array_fill(0, $answers, new PersonalDataRecordDTO('Respuesta', [])));
+        });
+        $this->offerPersonalData($source);
+        $target = $this->byAddress();
+
+        foreach ([1, 2] as $later) {
+            $preview = $this->requests()->previewErasure($this->adminId(), $target);
+            $this->assertCount($answers === 0 ? 0 : 1, $preview->goes());
+            $answers = $later;
+
+            $this->assertRefused(PersonalDataRequestRefusal::KeptChanged, fn (): mixed => $this->requests()->erase($this->adminId(), $target, $preview->acceptance()));
+        }
+
+        $this->assertNull($user?->refresh()->deleted_at);
+        $this->assertDatabaseCount('personal_data_requests', 0);
+        $this->erase($target);
+        $this->assertDatabaseCount('personal_data_requests', 1);
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function withAndWithoutAccount(): iterable
+    {
+        yield 'an account' => [true];
+        yield 'an address alone' => [false];
+    }
+
     public function test_an_address_somebody_proved_meanwhile_is_not_erased_as_a_guests(): void
     {
         $user = $this->person(['email_verified_at' => null]);
@@ -482,8 +531,59 @@ final class PersonalDataRequestsTest extends TestCase
         $reply = $this->app->make(ErasureReply::class)->for($this->erase($target));
 
         $this->assertStringContainsString($expected, $reply);
-        $this->assertSame($attributes !== [], str_contains($reply, 'Falta revisar una parte'));
+        $this->assertSame($attributes === [], str_contains($reply, 'atendido'), 'Never answered while something is pending.');
         $this->assertStringNotContainsStringIgnoringCase('lucia', $reply);
+    }
+
+    public function test_the_answer_never_says_something_went_when_nobody_touched_anything(): void
+    {
+        $this->offerPersonalData(new FakePersonalDataSource(
+            'contacts.people',
+            static fn (): PersonalDataExportDTO => PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Contactos', [])),
+            static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::today()->addMonth(), 'Varias personas.'),
+        ));
+
+        $done = $this->erase($this->byAddress());
+        $reply = $this->app->make(ErasureReply::class)->for($done);
+
+        $this->assertSame(PersonalDataErasureProgress::Pending, $done->progress());
+        $this->assertStringContainsString('no está terminada', $reply);
+        $this->assertStringNotContainsString('atendido', $reply);
+        $this->assertStringNotContainsString('borrado', $reply);
+    }
+
+    /**
+     * What the log keeps is still data of the person, so the answer says it, the first time too.
+     */
+    public function test_the_answer_says_what_the_log_keeps_and_until_when(): void
+    {
+        $this->travelTo('2026-12-24 12:00:00');
+        $this->offerCoreSources();
+        $account = $this->person();
+        $reply = fn (PersonalDataTargetDTO $target): string => $this->app->make(ErasureReply::class)->for($this->erase($target));
+
+        $withAccount = $reply($this->byAddress());
+        $this->assertStringContainsString('hasta el 24/12/2029 la fecha, lo que se hizo y una huella cifrada de tu email y el identificador que tenía tu cuenta', $withAccount);
+
+        $this->travelTo('2027-02-01 12:00:00');
+        $again = $reply($this->byAddress());
+        $this->assertStringContainsString('hasta el 01/02/2030 la fecha, lo que se hizo y una huella cifrada de tu email.', $again);
+        $this->assertStringNotContainsString('24/12/2029', $again, 'One day only: the last one.');
+
+        $unverified = $this->person(['email' => 'otra@example.org', 'email_verified_at' => null]);
+        $byId = $reply($this->requests()->targetOfAccount($this->adminId(), (string) $unverified->id));
+        $this->assertStringContainsString('lo que se hizo y el identificador que tenía tu cuenta', $byId);
+        $this->assertStringNotContainsString('huella', $byId);
+        $this->assertNotNull($account->refresh()->anonymized_at);
+    }
+
+    /** By then everything is erased: the answer may lack the day, never fail */
+    public function test_the_answer_goes_without_the_day_when_the_period_cannot_be_read(): void
+    {
+        $done = $this->erase($this->byAddress());
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->failing());
+
+        $this->assertStringContainsString('guardamos la fecha, lo que se hizo y una huella cifrada de tu email.', $this->app->make(ErasureReply::class)->for($done));
     }
 
     // Logs

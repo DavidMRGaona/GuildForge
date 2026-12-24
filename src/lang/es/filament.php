@@ -1651,8 +1651,13 @@ return [
             'reason' => 'Lo que se le dirá a la persona: :reason',
             'no_end' => 'Sin fecha de fin.',
             'until' => 'Fecha: :day.',
-            'log' => 'Quedará apuntado que has atendido esta petición, sin el email ni los datos.',
-            'done' => 'Datos borrados',
+            'log' => 'Quedará apuntado lo que has hecho, con una huella cifrada del email y el identificador de la cuenta si la hay. Nunca el email ni los datos.',
+            'told' => [
+                'complete' => 'Datos borrados',
+                'partial' => 'Datos borrados en parte',
+                'pending' => 'La petición no está terminada',
+            ],
+            'pending_help' => 'Falta revisar una parte. La respuesta de abajo dice cuál.',
         ],
         'reply' => [
             'heading' => 'Respuesta para la persona',
@@ -1672,7 +1677,7 @@ return [
             'actor' => 'Quién',
             'actions' => [
                 'exported' => 'Copia descargada',
-                'erased' => 'Datos borrados',
+                'erased' => 'Borrado de datos',
             ],
             'address' => 'Email sin cuenta (huella :mark)',
             'anonymized' => 'Cuenta anonimizada',

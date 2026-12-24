@@ -82,12 +82,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
     public function find(string $actorId, PersonalDataTargetDTO $target): PersonalDataFindingsDTO
     {
         $this->actor($actorId);
-        $descriptions = $this->reader->describe();
-
-        if (! $descriptions->isRead()) {
-            throw $this->unavailable($descriptions->failedSources);
-        }
-
+        $findings = $this->findings($target->subject);
         $email = $target->subject->email();
         Log::info('Personal data looked up by the administration', [
             'actor_id' => $actorId,
@@ -95,12 +90,23 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
             'address_mark' => $email === null ? null : $this->marks->of($email),
         ]);
 
+        return $findings;
+    }
+
+    private function findings(PersonalDataSubject $subject): PersonalDataFindingsDTO
+    {
+        $descriptions = $this->reader->describe();
+
+        if (! $descriptions->isRead()) {
+            throw $this->unavailable($descriptions->failedSources);
+        }
+
         $findings = [];
         $failed = [];
 
         // One at a time and let go, as the ZIP is written: only how much there is matters here
         foreach ($descriptions->sources as $source) {
-            $export = $this->reader->exportFrom($source->key, $target->subject)->export;
+            $export = $this->reader->exportFrom($source->key, $subject)->export;
 
             if (! $export instanceof PersonalDataSourceExportDTO) {
                 $failed[] = $source->key;
@@ -135,7 +141,10 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
             $this->assertMayErase($actor, $this->account((string) $target->subject->userId()));
         }
 
-        return $this->described($this->reader->previewErasure($target->subject));
+        // Counted again: the page may have been open for a while since the person was looked up
+        $found = $this->findings($target->subject)->sources;
+
+        return $this->described($this->reader->previewErasure($target->subject), $found);
     }
 
     public function export(string $actorId, PersonalDataTargetDTO $target, bool $tellPerson): PersonalDataCopyDTO
@@ -187,24 +196,29 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
      */
     private function eraseAccount(UserModel $actor, PersonalDataTargetDTO $target, \Closure $accept, ?string $transferArticlesTo): PersonalDataErasedDTO
     {
-        $modules = new ModulesLeftOutDTO;
-        $kept = [];
+        $found = [];
+        /** @var PersonalDataErasurePreviewDTO|null $done */
+        $done = null;
         $result = $this->anonymizer->anonymize(
             (string) $actor->id,
             (string) $target->subject->userId(),
             $transferArticlesTo,
-            function (UserModel $user) use ($actor, $target): void {
+            function (UserModel $user) use ($actor, $target, &$found): void {
                 $this->assertMayErase($actor, $user);
                 $this->assertStillThere($target);
+                // With the account held and before anything changes: what was shown must still be what there is
+                $found = $this->findings($target->subject)->sources;
             },
-            static function (PersonalDataErasurePreviewDTO $done) use ($accept, &$kept, &$modules): void {
+            static function (PersonalDataErasurePreviewDTO $kept) use ($accept, &$found, &$done): void {
+                $done = new PersonalDataErasurePreviewDTO($kept->kept, $kept->modules, $found);
                 $accept($done);
-                $kept = $done->kept;
-                $modules = $done->modules;
             },
         );
 
-        return new PersonalDataErasedDTO($kept, $modules, $target->subject->email() === null, count($target->otherAccounts), $result->followUpFailed);
+        return $done instanceof PersonalDataErasurePreviewDTO
+            // The account itself went, whatever else there was
+            ? new PersonalDataErasedDTO($done->kept, $done->modules, true, true, $target->subject->email() === null, count($target->otherAccounts), $result->followUpFailed)
+            : throw $this->unavailable([]);
     }
 
     /**
@@ -221,7 +235,8 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         try {
             DB::transaction(function () use ($actorId, $target, $accept, &$done, &$entry): void {
                 $this->assertStillThere($target);
-                $done = $this->described($this->reader->eraseFor($target->subject));
+                $found = $this->findings($target->subject)->sources;
+                $done = $this->described($this->reader->eraseFor($target->subject), $found);
                 $accept($done);
                 $entry = $this->log->erased($actorId, $target->subject, $done->kept, $done->modules);
             });
@@ -239,7 +254,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         }
 
         return $done instanceof PersonalDataErasurePreviewDTO
-            ? new PersonalDataErasedDTO($done->kept, $done->modules, otherAccounts: count($target->otherAccounts), followUpFailed: $followUpFailed)
+            ? new PersonalDataErasedDTO($done->kept, $done->modules, $done->goes() !== [], otherAccounts: count($target->otherAccounts), followUpFailed: $followUpFailed)
             : throw $this->unavailable([]);
     }
 
@@ -309,13 +324,16 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         return true;
     }
 
-    private function described(PersonalDataErasuresResultDTO $result): PersonalDataErasurePreviewDTO
+    /**
+     * @param  list<PersonalDataFindingDTO>  $found
+     */
+    private function described(PersonalDataErasuresResultDTO $result, array $found): PersonalDataErasurePreviewDTO
     {
         if (! $result->isRead()) {
             throw $this->unavailable($result->failedSources);
         }
 
-        return new PersonalDataErasurePreviewDTO($result->retainedByLaw(), $this->leftOut($result->inactiveModules, $result->undeclaredModules));
+        return new PersonalDataErasurePreviewDTO($result->retainedByLaw(), $this->leftOut($result->inactiveModules, $result->undeclaredModules), $found);
     }
 
     /**
@@ -404,12 +422,21 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         $subject = AccountErasureSubject::of($user);
         $address = $subject->email();
 
-        // Somebody else proved the same address, written with other capitals: whose the guest data is, nobody knows
-        if ($address !== null && $this->accountsNaming($address)->filter(static fn (UserModel $other): bool => $other->email_verified_at !== null && $subject->matchesEmail($other->email))->count() > 1) {
-            throw PersonalDataRequestRefusedException::because(PersonalDataRequestRefusal::AmbiguousAddress);
+        $others = [];
+
+        if ($address !== null) {
+            $accounts = $this->accountsNaming($address);
+            $owners = $accounts->filter(static fn (UserModel $other): bool => $other->email_verified_at !== null && $subject->matchesEmail($other->email));
+
+            // Somebody else proved the same address, written with other capitals: whose the guest data is, nobody knows
+            if ($owners->count() > 1) {
+                throw PersonalDataRequestRefusedException::because(PersonalDataRequestRefusal::AmbiguousAddress);
+            }
+
+            $others = array_values($accounts->diff($owners)->map(static fn (UserModel $other): string => (string) $other->id)->all());
         }
 
-        return new PersonalDataTargetDTO($subject, null, [], AccountErasureSubject::hasVerifiedAddress($user) && $address === null);
+        return new PersonalDataTargetDTO($subject, null, $others, AccountErasureSubject::hasVerifiedAddress($user) && $address === null);
     }
 
     private function account(string $userId): UserModel

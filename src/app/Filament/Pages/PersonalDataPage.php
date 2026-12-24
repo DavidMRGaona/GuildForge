@@ -14,6 +14,7 @@ use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataRequestRefusedException;
+use App\Domain\PersonalData\Requests\PersonalDataErasureProgress;
 use App\Domain\PersonalData\Requests\PersonalDataRequestAction;
 use App\Domain\PersonalData\Requests\PersonalDataRequestRefusal;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
@@ -291,8 +292,7 @@ final class PersonalDataPage extends Page implements HasTable
                 // The person is gone: nothing of the search is left on the page
                 $this->clear();
                 $this->reply = app(ErasureReply::class)->for($erased);
-                $notice = Notification::make()->title(__(self::TEXTS.'erase.done'));
-                ($erased->followUpFailed ? $notice->body(__(self::TEXTS.'erase.follow_up_failed'))->warning()->persistent() : $notice->success())->send();
+                $this->tellErased($erased);
             });
     }
 
@@ -373,13 +373,7 @@ final class PersonalDataPage extends Page implements HasTable
                 'address' => $target->subject->email(),
                 'otherAccounts' => $target->otherAccounts,
                 'addressUnreadable' => $target->addressUnreadable,
-                'sources' => array_map(static fn (PersonalDataFindingDTO $finding): array => [
-                    'key' => $finding->key,
-                    'label' => $finding->label,
-                    'module' => $finding->module,
-                    'records' => $finding->records,
-                    'notice' => $finding->notice,
-                ], $findings->sources),
+                'sources' => $this->sourcesAsArray($findings->sources),
                 'modules' => $this->modulesAsArray($findings->modules),
             ];
 
@@ -397,7 +391,11 @@ final class PersonalDataPage extends Page implements HasTable
 
         $this->unlessRefused(function (): bool {
             $preview = $this->requests()->previewErasure($this->actorId(), $this->target());
-            $kept = array_map(static fn (PersonalDataSourceErasureDTO $source): string => $source->key, $preview->kept);
+
+            if ($this->found !== null) {
+                $this->found['sources'] = $this->sourcesAsArray($preview->found);
+            }
+
             $this->preview = [
                 'acceptance' => $preview->acceptance(),
                 'kept' => array_map(static fn (PersonalDataSourceErasureDTO $source): array => [
@@ -406,10 +404,7 @@ final class PersonalDataPage extends Page implements HasTable
                     'until' => $source->erasure->retainedUntil?->format('d/m/Y'),
                     'review' => $source->erasure->needsReview,
                 ], $preview->kept),
-                'erased' => array_column(array_filter(
-                    $this->found['sources'] ?? [],
-                    static fn (array $source): bool => $source['records'] > 0 && ! in_array($source['key'], $kept, true),
-                ), 'label'),
+                'erased' => array_map(static fn (PersonalDataFindingDTO $source): string => $source->label, $preview->goes()),
                 'modules' => $this->modulesAsArray($preview->modules),
             ];
 
@@ -549,7 +544,19 @@ final class PersonalDataPage extends Page implements HasTable
         return response()->streamDownload(static function () use ($stream): void {
             fpassthru($stream);
             fclose($stream);
-        }, __(self::TEXTS.'export.file').'-'.app(TimezoneServiceInterface::class)->today()->format('Y-m-d').'.zip', ['Content-Type' => 'application/zip', 'Cache-Control' => 'no-store, private']);
+        }, __(self::TEXTS.'export.file').'-'.app(TimezoneServiceInterface::class)->today()->format('Y-m-d').'.zip', ['Content-Type' => 'application/zip']);
+    }
+
+    /** The same the answer for the person says: never «done» while something waits to be looked into */
+    private function tellErased(PersonalDataErasedDTO $erased): void
+    {
+        $progress = $erased->progress();
+        $notes = array_filter([
+            $progress === PersonalDataErasureProgress::Complete ? null : (string) __(self::TEXTS.'erase.pending_help'),
+            $erased->followUpFailed ? (string) __(self::TEXTS.'erase.follow_up_failed') : null,
+        ]);
+        $notice = Notification::make()->title(__(self::TEXTS.'erase.told.'.$progress->value));
+        ($notes === [] ? $notice->success() : $notice->body(implode(' ', $notes))->warning()->persistent())->send();
     }
 
     private function tellCopied(PersonalDataCopyDTO $copy): void
@@ -703,6 +710,21 @@ final class PersonalDataPage extends Page implements HasTable
     private function modulesAsArray(ModulesLeftOutDTO $modules): array
     {
         return ['inactive' => $modules->inactive, 'undeclared' => $modules->undeclared, 'uninstalled' => $modules->uninstalled];
+    }
+
+    /**
+     * @param  list<PersonalDataFindingDTO>  $sources
+     * @return list<array{key: string, label: string, module: string|null, records: int, notice: string|null}>
+     */
+    private function sourcesAsArray(array $sources): array
+    {
+        return array_map(static fn (PersonalDataFindingDTO $source): array => [
+            'key' => $source->key,
+            'label' => $source->label,
+            'module' => $source->module,
+            'records' => $source->records,
+            'notice' => $source->notice,
+        ], $sources);
     }
 
     private function forgetPerson(): void

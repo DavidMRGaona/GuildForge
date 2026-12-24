@@ -19,8 +19,9 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\PersonalData\PersonalDataCopyMadeNotification;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
@@ -132,7 +133,7 @@ final class PersonalDataPageTest extends TestCase
 
     public function test_a_copy_is_downloaded_named_by_the_day_and_written_down(): void
     {
-        Notification::fake();
+        NotificationFacade::fake();
         $this->travelTo('2026-12-24 12:00:00');
 
         $this->searched()
@@ -142,16 +143,16 @@ final class PersonalDataPageTest extends TestCase
 
         $this->assertSame([], $this->filesOnDisk());
         $this->assertSame((string) $this->admin->id, PersonalDataRequestModel::query()->sole()->actor_id);
-        Notification::assertSentOnDemand(PersonalDataCopyMadeNotification::class);
+        NotificationFacade::assertSentOnDemand(PersonalDataCopyMadeNotification::class);
     }
 
     public function test_whoever_unticks_the_box_tells_nobody(): void
     {
-        Notification::fake();
+        NotificationFacade::fake();
 
         $this->searched()->callAction('export', ['current_password' => 'secreta-123', 'tell' => false])->assertHasNoActionErrors();
 
-        Notification::assertNothingSent();
+        NotificationFacade::assertNothingSent();
         $this->assertDatabaseCount('personal_data_requests', 1);
     }
 
@@ -248,6 +249,7 @@ final class PersonalDataPageTest extends TestCase
             ->callAction('erase', ['current_password' => 'secreta-123', 'confirmation' => true])
             ->assertHasNoActionErrors()
             ->assertSet('found', null)
+            ->assertNotified('Datos borrados')
             ->assertSee('Respuesta para la persona')
             ->assertSee('La ley obliga a conservar tu ficha.')
             ->assertSee('Agencia Española de Protección de Datos');
@@ -274,6 +276,44 @@ final class PersonalDataPageTest extends TestCase
 
         $this->assertNull($user->refresh()->deleted_at);
         $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    /** The tab stayed open and the person answered a survey meanwhile */
+    public function test_the_dialog_counts_again_what_there_is(): void
+    {
+        /** @var bool $answered */
+        $answered = false;
+        $this->offerPersonalData(new FakePersonalDataSource('surveys.answers', static function () use (&$answered): PersonalDataExportDTO {
+            return $answered ? new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Respuesta', [])]) : PersonalDataExportDTO::nothing();
+        }, label: 'Encuestas'));
+        $page = $this->searched()->assertSee('No se ha encontrado nada de esta persona');
+        $answered = true;
+
+        $page->mountAction('erase')
+            ->assertMountedActionModalSee('Encuestas')
+            ->assertMountedActionModalDontSee('No se ha encontrado nada que borrar')
+            ->assertSet('found.sources.0.records', 1);
+    }
+
+    public function test_the_panel_says_the_same_as_the_answer_when_something_is_pending(): void
+    {
+        $review = new FakePersonalDataSource(
+            'contacts.people',
+            static fn (): PersonalDataExportDTO => PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Contactos', [])),
+            static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::parse('2033-03-01'), 'Varias personas.'),
+        );
+        $posts = new FakePersonalDataSource('forum.posts', static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Mensaje', [])]));
+
+        foreach (['pending' => [$review], 'partial' => [$review, $posts]] as $progress => $sources) {
+            $this->offerPersonalData(...$sources);
+            $this->searched()
+                ->callAction('erase', ['current_password' => 'secreta-123', 'confirmation' => true])
+                ->assertNotified(Notification::make()
+                    ->title(__('filament.data_requests.erase.told.'.$progress))
+                    ->body(__('filament.data_requests.erase.pending_help'))
+                    ->warning()
+                    ->persistent());
+        }
     }
 
     public function test_ones_own_account_is_refused_before_the_dialog_opens(): void

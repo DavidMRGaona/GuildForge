@@ -1651,8 +1651,13 @@ return [
             'reason' => 'What the person will be told: :reason',
             'no_end' => 'With no end date.',
             'until' => 'Date: :day.',
-            'log' => 'It will be written down that you answered this request, without the email or the data.',
-            'done' => 'Data deleted',
+            'log' => 'What you did will be written down, with an encrypted fingerprint of the email and the identifier of the account if there is one. Never the email or the data.',
+            'told' => [
+                'complete' => 'Data deleted',
+                'partial' => 'Data deleted in part',
+                'pending' => 'The request is not finished',
+            ],
+            'pending_help' => 'A part still has to be checked. The answer below says which.',
         ],
         'reply' => [
             'heading' => 'Answer for the person',
@@ -1672,7 +1677,7 @@ return [
             'actor' => 'Who',
             'actions' => [
                 'exported' => 'Copy downloaded',
-                'erased' => 'Data deleted',
+                'erased' => 'Data deletion',
             ],
             'address' => 'Email with no account (fingerprint :mark)',
             'anonymized' => 'Anonymized account',

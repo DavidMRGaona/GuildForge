@@ -6,8 +6,11 @@ namespace App\Infrastructure\PersonalData\Requests;
 
 use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use App\Infrastructure\PersonalData\ModuleLabels;
 use App\Infrastructure\PersonalData\Sources\DataRequestsPersonalDataSource;
 use Carbon\CarbonImmutable;
@@ -25,12 +28,17 @@ final readonly class ErasureReply
         private SiteBrandingServiceInterface $branding,
         private TimezoneServiceInterface $timezone,
         private ModuleLabels $moduleLabels,
+        private RetentionPolicyInterface $retention,
     ) {}
 
     public function for(PersonalDataErasedDTO $erased): string
     {
         $toReview = array_filter($erased->kept, static fn (PersonalDataSourceErasureDTO $source): bool => $source->erasure->needsReview);
-        $kept = array_diff_key($erased->kept, $toReview);
+        // What was done before with this person is told below, with what is done now
+        $kept = array_filter(
+            array_diff_key($erased->kept, $toReview),
+            static fn (PersonalDataSourceErasureDTO $source): bool => $source->key !== DataRequestsPersonalDataSource::KEY,
+        );
         $modules = [
             ...$this->moduleLabels->of([...$erased->modules->inactive, ...$erased->modules->undeclared]),
             ...$erased->modules->uninstalled,
@@ -43,7 +51,7 @@ final readonly class ErasureReply
         ];
 
         return implode("\n\n", array_filter([
-            __(self::TEXTS.($pending === [] ? 'done' : 'done_partly'), [
+            __(self::TEXTS.'opening.'.$erased->progress()->value, [
                 'site' => $this->branding->siteName(),
                 'day' => $this->timezone->format(now(), 'd/m/Y'),
             ]),
@@ -52,10 +60,31 @@ final readonly class ErasureReply
                 __(self::TEXTS.'review'),
                 ...array_map(static fn (string $what): string => __(self::TEXTS.'review_line', ['what' => $what]), $pending),
             ]),
-            // Told above already when something was done before with this person
-            in_array(DataRequestsPersonalDataSource::KEY, array_map(static fn (PersonalDataSourceErasureDTO $source): string => $source->key, $kept), true) ? null : __(self::TEXTS.'log'),
+            $this->log($erased),
             __(self::TEXTS.'complain'),
         ]));
+    }
+
+    /**
+     * That it is written down, with what and until when: a fingerprint of the address and the account's id
+     * are still data of the person (arts. 5.2 and 13 GDPR).
+     */
+    private function log(PersonalDataErasedDTO $erased): string
+    {
+        $what = match (true) {
+            ! $erased->ofAccount => 'address',
+            $erased->addressLeftOut => 'account',
+            default => 'both',
+        };
+
+        try {
+            $day = $this->retention->period(RetentionPeriodKey::DataRequests)?->after($this->timezone->toDisplay(now()))->format('d/m/Y');
+        } catch (RetentionPolicyUnavailableException) {
+            // It is all erased by now: the answer goes without the day rather than not at all
+            $day = null;
+        }
+
+        return __(self::TEXTS.($day === null ? 'log' : 'log_until'), ['what' => __(self::TEXTS.'log_what.'.$what), 'day' => $day ?? '']);
     }
 
     private function line(PersonalDataSourceErasureDTO $source): string
