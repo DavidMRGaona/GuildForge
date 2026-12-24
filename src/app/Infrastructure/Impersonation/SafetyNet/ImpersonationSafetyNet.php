@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Impersonation\SafetyNet;
 
 use Closure;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Cache\Repository;
@@ -31,12 +32,19 @@ use Throwable;
  * remember() would otherwise leave rolled back data for the whole site), Scout updates go to
  * that queue, and the upload disks read from the real ones and discard writes and deletes.
  *
+ * The panel's notices are the exception (core#1275): Filament leaves them in the cache for the
+ * browser to ask for in another request, so they go to the administrator's session, which is
+ * saved outside the transaction.
+ *
  * Once engaged it stays so until the process ends: terminating middleware and defer()
  * callbacks run after the response, so they get the same outputs and a rolled back
  * transaction of their own. PHP-FPM runs one request per process.
  */
 final class ImpersonationSafetyNet
 {
+    /** Session key and cache store of the panel's notices while an impersonation lasts */
+    public const string PANEL_NOTICES = 'impersonation_panel_notices';
+
     /** Flysystem options kept from the real disk, as FilesystemManager builds them */
     private const array FLYSYSTEM_OPTIONS = ['directory_visibility', 'disable_asserts', 'retain_visibility', 'temporary_url', 'url', 'visibility'];
 
@@ -68,7 +76,10 @@ final class ImpersonationSafetyNet
         $this->transaction->begin();
 
         try {
-            return $request();
+            $result = $request();
+            $this->keepPanelNotices();
+
+            return $result;
         } finally {
             $this->transaction->rollBack();
         }
@@ -85,6 +96,7 @@ final class ImpersonationSafetyNet
         $this->neutraliseMail();
         $this->neutraliseQueue();
         $this->neutraliseCache();
+        $this->sendPanelNoticesToTheSession();
         $this->neutraliseSearchIndex();
         $this->neutraliseDisks();
         $this->rollBackWhatRunsAfterTheResponse();
@@ -141,6 +153,22 @@ final class ImpersonationSafetyNet
                 $repository->setStore(new ArrayStore);
             }
         }
+    }
+
+    /**
+     * Not the site's real store: reading a notice deletes it, and with the database store the
+     * rolled back transaction would bring it back on every request.
+     */
+    private function sendPanelNoticesToTheSession(): void
+    {
+        $this->config->set('cache.stores.'.self::PANEL_NOTICES, ['driver' => 'session', 'key' => self::PANEL_NOTICES]);
+        $this->config->set('filament.cache_store', self::PANEL_NOTICES);
+    }
+
+    /** Filament stores them in a global middleware, once the session is already saved */
+    private function keepPanelNotices(): void
+    {
+        $this->app->make(NotificationMailbox::class)->flush();
     }
 
     private function neutraliseSearchIndex(): void

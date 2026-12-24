@@ -19,6 +19,7 @@ While an impersonation lasts, the request runs in a database transaction that is
 | Mail | Goes to the `array` transport: nothing is sent |
 | Queue | Every connection drops its jobs |
 | Cache | Every store becomes one of the request, so a `forget()` followed by `remember()` cannot leave rolled back data for the whole site |
+| Panel notices | Shown as usual, in both modes. Filament hands them over through the cache, so while an impersonation lasts they go through the administrator's session instead; the ones nobody saw go when it ends |
 | Search index | Scout updates go to the queue that drops them |
 | Upload disks | Read from the real disk; writes and deletes are discarded |
 | Real time | `RealtimePublisherInterface::publish()` does nothing |

@@ -9,6 +9,7 @@ use App\Application\Impersonation\Services\ImpersonationRolesInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Navigation\Enums\MenuLocation;
 use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Impersonation\PanelReadOnlyRule;
 use App\Filament\Impersonation\ReadsOnly;
 use App\Filament\Pages\KnowledgeBasePage;
 use App\Filament\Pages\MediaLibraryPage;
@@ -28,6 +29,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Livewire\Notifications;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -168,6 +170,13 @@ final class PanelReadOnlyTest extends TestCase
         Livewire::test(ImpersonationFixturePage::class)
             ->call('_startUpload', 'data.club_name', [], false)
             ->assertNotified($this->refusal());
+    }
+
+    /** The panel's notices are asked for by that name (core#1275); a page's own method is not */
+    public function test_a_page_method_named_as_the_notices_one_is_refused(): void
+    {
+        $this->assertFalse(app(PanelReadOnlyRule::class)->allows(new ImpersonationFixturePage, 'pullNotifications', []));
+        $this->assertTrue(app(PanelReadOnlyRule::class)->allows(new Notifications, 'pullNotifications', []));
     }
 
     public function test_browsing_still_works(): void
