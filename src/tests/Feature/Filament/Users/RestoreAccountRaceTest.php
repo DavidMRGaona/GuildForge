@@ -130,6 +130,9 @@ final class RestoreAccountRaceTest extends TestCase
         $this->assertSoftDeleted($this->deactivated);
     }
 
+    /**
+     * @return Testable<ListUsers>|Testable<EditUser>
+     */
     private function openDialog(bool $fromTheList, bool $onlyDeactivated = false): Testable
     {
         if (! $fromTheList) {
@@ -176,6 +179,9 @@ final class RestoreAccountRaceTest extends TestCase
         UserModel::query()->withTrashed()->findOrFail($this->deactivated->id)->restore();
     }
 
+    /**
+     * @param  Testable<ListUsers>|Testable<EditUser>  $dialog
+     */
     private function assertStaysAnonymized(Testable $dialog): void
     {
         $account = UserModel::query()->withTrashed()->findOrFail($this->deactivated->id);
