@@ -107,8 +107,10 @@ return [
                 'hidden' => 'Solo tú',
             ],
             'categories' => [
-                'profile' => 'Dirección, "Sobre mí", banner y visibilidad del perfil',
+                'profile' => 'Dirección y visibilidad del perfil',
                 'profile_purpose' => 'Mostrar tu perfil a quien tú elijas',
+                'profile_content' => '"Sobre mí" y banner del perfil',
+                'profile_content_purpose' => 'Publicar en tu perfil lo que tú escribes y subes',
             ],
             'fields' => [
                 'handle' => 'Dirección',

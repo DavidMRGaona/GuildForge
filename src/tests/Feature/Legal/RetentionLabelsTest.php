@@ -31,7 +31,7 @@ final class RetentionLabelsTest extends TestCase
             ->with(RetentionPeriodKey::FormerMembers, 8)
             ->with(RetentionPeriodKey::DeletionGrace, 21));
 
-        $this->assertStringStartsWith('8 años. Al terminar ese plazo', $this->resolve('{{plazo_socios}}'));
+        $this->assertStringStartsWith('durante 8 años. Al terminar ese plazo', $this->resolve('{{plazo_socios}}'));
         $this->assertSame('21 días', $this->resolve('{{plazo_baja}}'));
     }
 
@@ -42,7 +42,7 @@ final class RetentionLabelsTest extends TestCase
             ->with(RetentionPeriodKey::FormerMembers, 1)
             ->with(RetentionPeriodKey::DeletionGrace, 1));
 
-        $this->assertStringStartsWith('1 año. Al terminar', $this->resolve('{{plazo_socios}}'));
+        $this->assertStringStartsWith('durante 1 año. Al terminar', $this->resolve('{{plazo_socios}}'));
         $this->assertSame('1 día', $this->resolve('{{plazo_baja}}'));
     }
 
@@ -58,7 +58,9 @@ final class RetentionLabelsTest extends TestCase
         $this->assertStringContainsString('si no vuelve a iniciar sesión', $text);
         $this->assertStringNotContainsString('si no responde', $text);
         $this->assertStringContainsString('se anonimizará al terminar el plazo de gracia de esa baja (14 días)', $text);
+        $this->assertStringContainsString('Si el aviso no le llega, la cuenta no se da de baja por inactividad', $text);
         $this->assertStringContainsString('no se aplica a las personas que en ese momento sean socias', $text);
+        $this->assertStringContainsString('Las cuentas que desactiva la administración se anonimizan cuando pasa ese mismo plazo', $text);
         $this->assertStringContainsString('algún rol o función', $text);
     }
 
@@ -94,7 +96,7 @@ final class RetentionLabelsTest extends TestCase
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
         $on = $this->resolve('{{plazo_socios}}');
 
-        $this->assertSame('6 años. Al terminar ese plazo, la ficha se anonimiza y solo se conservan los periodos de pertenencia y las cuotas, sin datos que identifiquen a la persona', $on);
+        $this->assertSame('durante 6 años. Al terminar ese plazo, la ficha se anonimiza: quedan el número y el tipo de socio, las fechas de alta y baja, los periodos y las cuotas, sin datos que identifiquen a la persona', $on);
 
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::FormerMembers));
         $off = $this->resolve('{{plazo_socios}}');
@@ -158,7 +160,7 @@ final class RetentionLabelsTest extends TestCase
         $page = $this->app->make(LegalPageServiceInterface::class)->getPublishedPage('politica-de-privacidad');
 
         $this->assertNotNull($page);
-        $this->assertStringContainsString('Socios: 6 años. Al terminar ese plazo', $page->content);
+        $this->assertStringContainsString('Socios: durante 6 años. Al terminar ese plazo', $page->content);
         $this->assertStringNotContainsString('<script', $page->content);
     }
 
@@ -227,6 +229,6 @@ final class RetentionLabelsTest extends TestCase
 
         $text = $this->resolve('{{plazo_correos}}|{{plazo_cookies}}');
 
-        $this->assertSame('el que la asociación tiene establecido|el que la asociación tiene establecido', $text);
+        $this->assertSame('el plazo que la asociación tiene establecido|el plazo que la asociación tiene establecido', $text);
     }
 }

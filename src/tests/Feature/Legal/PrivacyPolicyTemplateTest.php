@@ -215,7 +215,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $added = implode("\n", array_column(array_filter($this->template->diffWithSavedText()->lines, static fn (array $line): bool => $line['type'] === 'added'), 'text'));
 
-        $this->assertStringContainsString('Conservación tras dejar de ser socio: 6 años. Al terminar ese plazo', $added);
+        $this->assertStringContainsString('Conservación tras dejar de ser socio: durante 6 años. Al terminar ese plazo', $added);
         $this->assertStringContainsString('se conservan hasta que se solicite su supresión.', $added);
         $this->assertStringNotContainsString('{{plazo_', $added);
     }
@@ -384,8 +384,8 @@ final class PrivacyPolicyTemplateTest extends TestCase
     {
         $content = $this->template->content();
 
-        $this->assertStringContainsString('Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): {{plazo_correos}}. Si se anonimiza su cuenta, su dirección verificada actual se quita del registro enseguida y las anteriores desaparecen al cumplirse ese plazo.', $content);
-        $this->assertStringContainsString('Registro de su elección sobre las cookies: mientras su elección valga y, después, {{plazo_cookies}}.', $content);
+        $this->assertStringContainsString('Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): durante {{plazo_correos}}. Si se anonimiza su cuenta, su dirección verificada actual se quita del registro enseguida y las anteriores desaparecen al cumplirse ese plazo.', $content);
+        $this->assertStringContainsString('Registro de su elección sobre las cookies: mientras su elección valga y, después, durante {{plazo_cookies}}.', $content);
         $this->assertStringNotContainsString('mientras sean necesarios para demostrarlos', $content);
     }
 
@@ -444,17 +444,17 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Si usted lo pide, la asociación puede vaciarla antes de tiempo.', $content);
         $this->assertStringContainsString('Guardamos además la fecha de su última actividad', $content);
         $this->assertStringContainsString('<li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo se guarda 7 días.</li>', $content);
-        $this->assertStringContainsString('Al darse de baja se cancelan sus inscripciones a actividades próximas y se borra la copia de datos que tuviera.', $content);
+        $this->assertStringContainsString('Al darse de baja se cancelan sus inscripciones a eventos próximos y se borra la copia de datos que tuviera.', $content);
         $this->assertStringContainsString('por un interés legítimo de la asociación, y en algunos casos puede no tener fecha de fin', $content);
         $this->assertStringContainsString('<li>Copias de seguridad: lo que se borra puede seguir en ellas hasta que se renuevan.</li>', $content);
         $this->assertStringContainsString('<h3>Prevención de inscripciones repetidas</h3>', $content);
         $this->assertStringContainsString('<h3>Mesas de juego y campañas</h3>', $content);
         $this->assertStringContainsString('<h3>Contactos de otras organizaciones</h3>', $content);
         $this->assertStringContainsString('<h3>Anuncios en otras plataformas</h3>', $content);
-        $this->assertStringContainsString('{{plazo_contactos}} después de archivarla', $content);
+        $this->assertStringContainsString('durante {{plazo_contactos}} desde que se archiva', $content);
         $this->assertStringContainsString('Si da de baja su cuenta, puede seguir recibiéndolo durante el plazo de gracia ({{plazo_baja}})', $content);
         $this->assertStringContainsString('Hasta entonces solo guardamos que la marcó, durante 30 días como máximo.', $content);
-        $this->assertStringContainsString('Si la asociación publica anuncios en otras plataformas, estas también pueden tratar el nombre público del autor', $content);
+        $this->assertStringContainsString('las plataformas de anuncios, que pueden tratar lo que se anuncia, incluido el nombre público del autor de un artículo', $content);
     }
 
     #[Test]
@@ -470,5 +470,30 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Conservación tras dejar de ser socio: la ficha, ya bloqueada, se conserva sin fecha de fin.', $page->content);
         $this->assertStringNotContainsString('Al terminar ese plazo, la ficha se anonimiza', $page->content);
         $this->assertStringNotContainsString('{{', $page->content);
+    }
+
+    #[Test]
+    public function the_third_review_corrects_the_sentences_and_adds_the_missing_blocks(): void
+    {
+        $content = $this->template->content();
+
+        foreach (['Logros', 'Portal de transparencia', 'Propuestas y ventanas emergentes', 'Convivencia y moderación', 'Gestión interna de la web'] as $title) {
+            $this->assertStringContainsString('<h3>'.$title.'</h3>', $content);
+        }
+        $this->assertStringContainsString('Las plazas en mesas y torneos no se cancelan solas, así que conviene cancelarlas antes.', $content);
+        $this->assertStringContainsString('Solo los artículos llevan el nombre público del autor.', $content);
+        $this->assertStringContainsString('Los teléfonos de WhatsApp se guardan hasta que la persona pide que se quiten.', $content);
+        $this->assertStringContainsString('Si participa en un torneo, cualquiera puede ver su nombre en la lista de inscritos', $content);
+        $this->assertStringContainsString('Si dirige una mesa, cualquiera puede ver su nombre, salvo que elija no mostrarlo.', $content);
+        $this->assertStringContainsString('hasta que la encuesta se cierra o, si no se cierra, hasta que termina y pasa el plazo', $content);
+        $this->assertStringContainsString('Las respuestas de las encuestas anónimas no se pueden relacionar con nadie', $content);
+        $this->assertStringContainsString('guardamos un identificador de su correo cifrado. Después, durante 30 días, guardamos una huella', $content);
+        $this->assertStringContainsString('Los servicios de contenido incrustado en el foro (YouTube, Vimeo, Twitch, Reddit, X, Bluesky, Instagram o TikTok), solo si usted carga ese contenido o ha aceptado sus cookies. Reciben su dirección IP.', $content);
+        $this->assertStringContainsString('siguen lo indicado para las personas invitadas en el apartado 7', $content);
+        $this->assertStringContainsString('obtiene una copia de sus datos (derechos de acceso y portabilidad)', $content);
+        $this->assertStringNotContainsString('copia de los datos que tenemos sobre usted', $content);
+        $this->assertStringContainsString('el foro, los mensajes privados, las cookies', $content);
+        $this->assertStringContainsString('Si sigue siendo socio, su ficha se mantiene y solo se separa de su cuenta.', $content);
+        $this->assertStringContainsString('una imagen de cabecera', $content);
     }
 }

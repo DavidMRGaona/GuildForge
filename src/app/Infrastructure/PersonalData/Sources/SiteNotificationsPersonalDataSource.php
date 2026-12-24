@@ -49,12 +49,12 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
             new PersonalDataCategoryDTO(
                 __('personal_data.sources.site_notifications.categories.notices'),
                 __('personal_data.sources.site_notifications.categories.notices_purpose'),
-                PersonalDataLegalBasis::LegitimateInterests,
+                PersonalDataLegalBasis::Contract,
             ),
             new PersonalDataCategoryDTO(
                 __('personal_data.sources.site_notifications.categories.preferences'),
                 __('personal_data.sources.site_notifications.categories.preferences_purpose'),
-                PersonalDataLegalBasis::Consent,
+                PersonalDataLegalBasis::Contract,
             ),
         ];
     }

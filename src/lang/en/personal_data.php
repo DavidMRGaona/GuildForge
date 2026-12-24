@@ -107,8 +107,10 @@ return [
                 'hidden' => 'Only you',
             ],
             'categories' => [
-                'profile' => 'Address, "About me", banner and visibility of the profile',
+                'profile' => 'Address and visibility of the profile',
                 'profile_purpose' => 'Showing your profile to whoever you choose',
+                'profile_content' => '"About me" and banner of the profile',
+                'profile_content_purpose' => 'Publishing on your profile what you write and upload',
             ],
             'fields' => [
                 'handle' => 'Address',
