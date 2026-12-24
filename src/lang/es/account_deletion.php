@@ -42,6 +42,7 @@ return [
         'action' => 'Ir a los módulos',
         'privacy_action' => 'Ir a Privacidad',
         'users_action' => 'Ir a los usuarios',
+        'data_action' => 'Ir a Datos personales',
         'inactive_accounts' => [
             'subject' => 'Cuentas que nadie usa: resumen de hoy',
             'deactivated' => '{1} Se ha desactivado una cuenta que nadie usaba. Sus datos se borrarán el :date.|[2,*] Se han desactivado :count cuentas que nadie usaba. Sus datos se borrarán el :date.',
@@ -88,6 +89,9 @@ return [
             'inactive_what_to_do' => 'Si no vas a volver a usar los que no funcionan, desinstálalos borrando sus datos.',
             'uninstalled_what_to_do' => 'Si no vas a volver a usar los desinstalados, instálalos otra vez y desinstálalos borrando sus datos.',
             'undeclared_what_to_do' => 'Revisa a mano los que no declaran sus datos.',
+            'to_review' => 'Aquí hay datos que nadie ha tocado, porque no se puede saber de quién son: :sections.',
+            'to_review_section' => '{1} :section (1 cuenta)|[2,*] :section (:count cuentas)',
+            'to_review_what_to_do' => 'Revisa a mano lo que nadie ha tocado, en el módulo de cada apartado. Suelen ser fichas con un email repetido o de uso compartido. Borra solo las que sepas que ya no hacen falta: algunas pueden ser de otra persona o hay que conservarlas. Si ya tienes un email, búscalo en "Datos personales" para ver qué más hay.',
         ],
         'blocked_sources' => [
             'subject' => 'Alguien no ha podido darse de baja',

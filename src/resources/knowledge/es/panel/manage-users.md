@@ -118,10 +118,19 @@ Quien tiene el rol `admin` recibe un aviso cuando algo necesita su atención, si
 - **Alguien no ha podido darse de baja**: un módulo falla y el sitio no puede decirle qué pasaría con sus datos. Puede que solo le pase a esa persona. El aviso dice qué revisar.
 - **Ahora nadie puede darse de baja**: no se pueden leer los plazos de la página **Privacidad**.
 - **No se ha podido completar una baja**: el aviso dice qué falla. La cuenta sigue desactivada y el sitio lo vuelve a intentar cada día.
+- **Se ha borrado una cuenta, pero pueden quedar datos en algunos módulos**: el aviso nombra los módulos que han conservado los suyos y lo que hay que revisar a mano. Lo explica **Datos que hay que revisar a mano**, más abajo.
 
 - **Cuentas que nadie usa: resumen de hoy**: el sitio ha desactivado cuentas que llevaban demasiado tiempo sin usarse, no ha podido hacerlo o no consta que les haya llegado el aviso.
 - **Cuentas desactivadas que se van a anonimizar**: cuántas son y desde qué día. Usa **Conservar** en las que quieras guardar más tiempo.
 - **Cuentas desactivadas: resumen de hoy**: ha terminado el plazo de alguna, pero no se han podido borrar sus datos o han quedado algunos en un módulo.
+
+### Datos que hay que revisar a mano
+
+A veces un módulo encuentra datos y no puede saber de quién son, por ejemplo porque dos fichas tienen el mismo email o una está marcada como de uso compartido. Entonces no borra ninguno. Cuando el sitio borra una cuenta de forma automática, el aviso dice en qué apartados ha pasado y en cuántas cuentas, nunca de quién eran.
+
+Revísalo en el módulo de cada apartado: busca las fichas con un email repetido o de uso compartido. Borra solo las que sepas que ya no hacen falta. Algunas pueden ser de otra persona, por ejemplo de un familiar que sigue siendo socio, o hay que conservarlas hasta que acabe su plazo. Si tienes dudas, déjalas como están.
+
+Cuando ya tengas un email, búscalo en **Personas → Datos personales** para ver qué más hay. Esa página solo busca por email: no te dirá qué fichas revisar.
 
 ### Cuentas que nadie usa
 

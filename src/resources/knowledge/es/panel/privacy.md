@@ -72,7 +72,7 @@ Las cuentas de los socios actuales no se tocan. El sitio los reconoce por su rol
 
 ### Qué recibe la administración
 
-Cuando se desactiva alguna cuenta, no se ha podido o no consta que le haya llegado el aviso, la administración recibe un solo resumen de esa pasada, con cuántas son y nunca de quién. Lo que puedes hacer está en la guía **Gestionar usuarios**.
+Cuando se desactiva alguna cuenta, no se ha podido o no consta que le haya llegado el aviso, la administración recibe un solo resumen de esa pasada, con cuántas son y nunca de quién. Cuando sus datos se borran, recibe otro si algún módulo ha conservado los suyos o hay algo que revisar a mano. Lo que puedes hacer está en la guía **Gestionar usuarios**.
 
 ## Cuentas desactivadas desde el panel
 
@@ -83,6 +83,7 @@ Una cuenta que desactiva la administración se guarda durante la **Inactividad d
 - **Si desactivas el plazo**, no se anonimiza ninguna. A partir de la siguiente revisión diaria, los avisos ya dados dejan de valer: cuando lo actives, se avisa de nuevo desde el principio.
 - **Si el aviso no llega a nadie** (el correo no sale, rebota, está en pausa o nadie quiere recibirlo), las cuentas esperan y esta página lo dice arriba, con cuántas son. Se manda otro al día siguiente si el correo no salió, y a los 7 días si rebotó, y la antelación empieza de nuevo. Si la administración tiene los correos en pausa, el plazo espera a que termine: quita la pausa con **Reanudar ahora**, en la pestaña **Avisos** de los ajustes de la cuenta, o, si prefieres mantenerla, apaga el correo de **Bajas de cuentas** y deja encendida la campana. Revisa el envío de correos y los avisos de **Bajas de cuentas** en los ajustes de cuenta de quien administra el sitio.
 - **Si falla un módulo** al borrar los datos de una cuenta, esa cuenta espera al día siguiente y la administración recibe un aviso. Las demás siguen.
+- **Si queda algo por revisar a mano**, porque un módulo no puede saber de quién es, el aviso dice en qué apartado y en cuántas cuentas.
 
 Las bajas que pide cada persona y las que son por falta de uso no siguen este plazo, sino el **Plazo de gracia de la baja**.
 

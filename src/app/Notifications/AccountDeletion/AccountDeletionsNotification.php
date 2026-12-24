@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\AccountDeletion;
 
+use App\Application\AccountDeletion\DTOs\DataToReviewDTO;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Mail\Contracts\HasMailCategory;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
@@ -118,6 +119,24 @@ abstract class AccountDeletionsNotification extends Notification implements HasM
     protected function path(): string
     {
         return ModulesPage::getUrl(isAbsolute: false);
+    }
+
+    /**
+     * What somebody has to look into (core#1272) and how, for the notices that tell of accounts erased.
+     *
+     * @param  list<DataToReviewDTO>  $toReview
+     * @return array{string, string}|null null with nothing to review
+     */
+    protected function aboutDataToReview(array $toReview): ?array
+    {
+        if ($toReview === []) {
+            return null;
+        }
+
+        $key = 'account_deletion.notices.modules_left_out.to_review';
+        $sections = array_map(static fn (DataToReviewDTO $kept): string => trans_choice($key.'_section', $kept->accounts, ['section' => $kept->label, 'count' => $kept->accounts]), $toReview);
+
+        return [(string) __($key, ['sections' => implode(', ', $sections)]), (string) __($key.'_what_to_do')];
     }
 
     protected function text(string $line): string

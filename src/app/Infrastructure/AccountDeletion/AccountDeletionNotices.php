@@ -74,18 +74,19 @@ final readonly class AccountDeletionNotices
     }
 
     /**
-     * Said once, when it is already done: one that is not sent cannot be repeated later.
+     * What the accounts erased in one run left: modules that did not follow and what somebody has to review
+     * (core#1272). Said once, when it is already done: one that is not sent cannot be repeated later.
      *
      * @return bool whether somebody was told
      */
-    public function modulesWereLeftOut(int $accounts, ModulesLeftOutDTO $modules): bool
+    public function dataWasLeft(AccountErasuresDTO $erasures): bool
     {
-        return $this->tell(fn (): ModulesLeftOutNotification => new ModulesLeftOutNotification(
-            $accounts,
-            $this->labels->of($modules->inactive),
-            $this->labels->of($modules->undeclared),
-            $modules->uninstalled,
-        ));
+        return $this->tell(fn (): ModulesLeftOutNotification => (new ModulesLeftOutNotification(
+            $erasures->leavingData,
+            $this->labels->of($erasures->modulesLeftOut->inactive),
+            $this->labels->of($erasures->modulesLeftOut->undeclared),
+            $erasures->modulesLeftOut->uninstalled,
+        ))->reviewing($erasures->toReview));
     }
 
     /**
@@ -251,8 +252,9 @@ final readonly class AccountDeletionNotices
             $this->named($wouldStay),
             $erasures->failed,
             $erasures->failedSources,
-            $erasures->withModulesLeftOut,
+            $erasures->leavingData,
             $this->named($erasures->modulesLeftOut),
+            $erasures->toReview,
         );
     }
 

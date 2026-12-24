@@ -50,8 +50,8 @@ final readonly class DueAccountDeletions implements DueAccountDeletionsInterface
             $this->notices->failed($done->failed, $done->failedSources);
         }
 
-        if ($done->withModulesLeftOut > 0 && ! $this->notices->modulesWereLeftOut($done->withModulesLeftOut, $done->modulesLeftOut)) {
-            $this->eraser->logModulesNobodyWasToldOf($done);
+        if ($done->leavingData > 0 && ! $this->notices->dataWasLeft($done)) {
+            $this->eraser->logWhatNobodyWasToldOf($done);
         }
 
         return new AccountDeletionSweepDTO($done->completed, $done->failed, $done->failedSources, $done->modulesLeftOut);
