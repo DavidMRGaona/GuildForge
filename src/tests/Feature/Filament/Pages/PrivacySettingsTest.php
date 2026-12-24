@@ -87,6 +87,7 @@ final class PrivacySettingsTest extends TestCase
             'email_log_amount' => 90,
             'cookie_consent_log_amount' => 3,
             'archived_contacts_amount' => 2,
+            'data_requests_amount' => 3,
         ]);
     }
 
@@ -196,7 +197,7 @@ final class PrivacySettingsTest extends TestCase
             ->assertFormFieldExists('account_inactivity_enabled')
             ->assertFormFieldExists('former_members_enabled');
 
-        foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log', 'archived_contacts'] as $key) {
+        foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log', 'archived_contacts', 'data_requests'] as $key) {
             $page->assertFormFieldDoesNotExist($key.'_enabled');
         }
     }

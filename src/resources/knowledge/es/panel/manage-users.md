@@ -6,7 +6,7 @@ category: users-and-roles
 audience: panel
 order: 10
 keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, bloquear, restaurar, anonimizar, borrar cuenta, baja, baja pedida, darse de baja, cancelar baja, cuentas inactivas, cuentas sin uso, falta de uso, inactividad, conservar cuenta, cuentas desactivadas, plazo, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
-related: [core.panel.roles-and-permissions, core.panel.association-role, core.panel.bots]
+related: [core.panel.roles-and-permissions, core.panel.association-role, core.panel.bots, core.panel.personal-data]
 conditions:
   permissions:
     all: [users.view_any]
@@ -78,7 +78,9 @@ Están en el mismo menú **⋯** de la fila del usuario:
 - **Anonimizar (GDPR)**: solo en cuentas desactivadas. Borra o anonimiza sus datos personales y conserva su contenido. No borra lo que haya que conservar, un tiempo o sin fecha de fin, por ley o por otro motivo justificado (por ejemplo, el historial de quien ha formado parte de la junta), ni los datos de los módulos que no están en marcha o que no declaran qué guardan. El diálogo nombra esos módulos antes de confirmar: reactívalos o actualízalos primero, porque la anonimización no se puede repetir. Si algo se conserva sin fecha de fin, el aviso que sale al terminar dice qué y por qué. Si tiene artículos, eliges entre **Transferir a otro usuario** o **Mantener como "Anónimo"**.
 
 > [!WARNING]
-> Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos y no pueda darse de baja por su cuenta.
+> Anonimizar no se puede deshacer. Úsalo cuando alguien pida que borren sus datos y no pueda darse de baja por su cuenta. Por eso hay que marcar una casilla antes de continuar.
+
+Con el botón **Datos personales** de la ficha, que solo ve la administración, puedes descargar una copia de los datos de esa persona o borrarlos sin desactivar antes la cuenta. Cada cuenta anonimizada queda apuntada en **Personas → Datos personales**.
 
 El diálogo también nombra los módulos que se desinstalaron sin borrar sus datos, porque pueden conservar los de esa persona. Vuelve a instalarlos y habilítalos antes de anonimizar.
 

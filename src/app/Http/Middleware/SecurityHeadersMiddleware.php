@@ -15,12 +15,13 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The security headers of every page: prepended to the web group and first in the panel's own
  * middleware (core#932, `forPanel()`), so the site and the panel share one policy; the panel's only
- * adds blob workers (workerSrc()) and OpenStreetMap's embedded map (frameSrc()). The web server adds none of them to the application's answers
- * but nosniff, which it sends once in place of this copy.
+ * adds blob workers (workerSrc()), OpenStreetMap's embedded map (frameSrc()) and requests to the
+ * image host (connectSrc()). The web server adds none of them to the application's answers but
+ * nosniff, which it sends once in place of this copy.
  */
 final readonly class SecurityHeadersMiddleware
 {
-    /** The parameter the panel passes: its policy adds blob workers and the map preview frame */
+    /** The parameter the panel passes: its policy adds blob workers, the map preview frame and the image host */
     private const string PANEL = 'panel';
 
     /** OpenStreetMap's embedded map, the location preview of the panel's «Nosotros» settings */
@@ -173,11 +174,18 @@ final readonly class SecurityHeadersMiddleware
     /**
      * Requests to the site itself and, only while real time is on (core#493), the configured
      * WebSocket origin (`wss://host[:port]`, validated by the configuration); usage analytics'
-     * API under the same conditions as its script (scriptSrc()).
+     * API under the same conditions as its script (scriptSrc()). The panel also reaches the image
+     * host: Filament's file upload downloads the stored image with fetch(), and refused, the field
+     * stays loading and the image can neither be removed nor changed (core#1267). The site only
+     * shows its images, which img-src rules.
      */
     private function connectSrc(bool $panel): string
     {
         $sources = "'self'";
+
+        if ($panel) {
+            $sources .= ' https://'.CloudinaryImageUrlBuilder::HOST;
+        }
 
         if (app()->environment('local')) {
             $sources .= ' http://localhost:5173 ws://localhost:5173';

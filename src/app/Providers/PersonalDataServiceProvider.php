@@ -9,6 +9,7 @@ use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
+use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\Events\UserDeactivated;
@@ -22,8 +23,11 @@ use App\Infrastructure\PersonalData\Exports\PersonalDataArchiveBuilder;
 use App\Infrastructure\PersonalData\Observers\ForgetPasswordResetLinks;
 use App\Infrastructure\PersonalData\PersonalDataReader;
 use App\Infrastructure\PersonalData\PersonalDataSourceRegistry;
+use App\Infrastructure\PersonalData\Requests\AddressMark;
+use App\Infrastructure\PersonalData\Requests\PersonalDataRequests;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\DataExportsPersonalDataSource;
+use App\Infrastructure\PersonalData\Sources\DataRequestsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\EmailLogPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\ImpersonationsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\MailPreferencesPersonalDataSource;
@@ -58,6 +62,7 @@ final class PersonalDataServiceProvider extends ServiceProvider
         TwoFactorPersonalDataSource::class,
         DataExportsPersonalDataSource::class,
         EmailLogPersonalDataSource::class,
+        DataRequestsPersonalDataSource::class,
     ];
 
     public function register(): void
@@ -76,6 +81,13 @@ final class PersonalDataServiceProvider extends ServiceProvider
         // «Descargar mis datos» (core#1058); not kept either: the impersonation it asks about is scoped
         $this->app->bind(DataExportsInterface::class, DataExports::class);
         $this->app->bind(AccountPasswordMark::class, static fn (): AccountPasswordMark => new AccountPasswordMark((string) config('app.key')));
+        // «Datos personales» (core#1059); not kept: impersonation and the reader are scoped
+        $this->app->bind(PersonalDataRequestsInterface::class, PersonalDataRequests::class);
+        // The log of what the administration does with somebody's data (core#1059)
+        $this->app->bind(AddressMark::class, static fn (): AddressMark => new AddressMark(
+            (string) config('app.key'),
+            array_values(array_filter((array) config('app.previous_keys', []), is_string(...))),
+        ));
     }
 
     public function boot(): void

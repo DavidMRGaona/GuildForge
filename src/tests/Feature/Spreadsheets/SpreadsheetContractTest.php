@@ -6,6 +6,7 @@ namespace Tests\Feature\Spreadsheets;
 
 use App\Application\Spreadsheets\DTOs\SpreadsheetTemplateDTO;
 use App\Application\Spreadsheets\Services\SpreadsheetReaderInterface;
+use App\Application\Spreadsheets\Services\SpreadsheetRowReaderInterface;
 use App\Application\Spreadsheets\Services\SpreadsheetWriterInterface;
 use App\Domain\Spreadsheets\Exceptions\SpreadsheetReadException;
 use App\Domain\Spreadsheets\SpreadsheetReadFailure;
@@ -22,12 +23,16 @@ final class SpreadsheetContractTest extends TestCase
 
         try {
             $sheet = $this->app->make(SpreadsheetReaderInterface::class)->read($path);
+            $cells = $this->app->make(SpreadsheetRowReaderInterface::class)->rows($path);
         } finally {
             unlink($path);
         }
 
         $this->assertSame(['Nombre', 'Email'], $sheet->headers);
         $this->assertSame(['Nombre' => 'Ana', 'Email' => 'ana@example.org'], $sheet->rows[0]->values);
+        $this->assertSame(['Nombre', 'Email'], $cells->rows[0]->cells);
+        $this->assertSame('ana@example.org', $cells->rows[1]->cell(1));
+        $this->assertSame('', $cells->rows[1]->cell(9));
     }
 
     public function test_every_failure_has_a_message_in_each_language(): void

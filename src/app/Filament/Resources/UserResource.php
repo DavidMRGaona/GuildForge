@@ -11,13 +11,11 @@ use App\Application\Authorization\Services\AssociationMembershipServiceInterface
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\BaseRoleRule;
 use App\Application\Authorization\Services\RoleGrantPolicy;
-use App\Application\DTOs\AnonymizeUserDTO;
 use App\Application\DTOs\ImageOptimizationSettingsDTO;
 use App\Application\Services\ImageOptimizationServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
-use App\Application\Services\UserServiceInterface;
-use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Domain\Profiles\PublicName;
+use App\Filament\Actions\AnonymizeAccountAction;
 use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\KeepDeactivatedAccountAction;
 use App\Filament\Actions\RowDetailsAction;
@@ -28,7 +26,6 @@ use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Filament\Resources\UserResource\RelationManagers\ImpersonationsAsImpersonatorRelationManager;
 use App\Filament\Resources\UserResource\RelationManagers\ImpersonationsAsTargetRelationManager;
 use App\Filament\Resources\UserResource\RelationManagers\RoleAuditRelationManager;
-use App\Filament\Support\AnonymizationNotices;
 use App\Filament\Support\NarrowTable;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Filament\Support\UploadedProfilePictures;
@@ -49,12 +46,9 @@ use Filament\Actions\RestoreAction;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Radio;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
@@ -520,94 +514,7 @@ class UserResource extends BaseResource
                         ->modalDescription(static fn (UserModel $record): string => self::restoreConfirmation($record))
                         ->successNotificationTitle(__('filament.users.actions.restored'))
                         ->after(fn (UserModel $record) => self::dropRolesOverLimitAfterRestore($record)),
-                    Action::make('anonymize')
-                        ->authorize('delete')
-                        ->label(__('filament.users.actions.anonymize'))
-                        ->icon('heroicon-o-eye-slash')
-                        ->color('danger')
-                        ->visible(fn (UserModel $record): bool => $record->trashed() && $record->anonymized_at === null && $record->id !== Auth::id())
-                        ->modalHeading(fn (UserModel $record): string => __('filament.users.actions.anonymizeModal.heading', ['name' => PublicName::orAccountName($record->display_name, $record->name)]))
-                        ->modalDescription(function (UserModel $record): string {
-                            $userService = app(UserServiceInterface::class);
-                            $contentCounts = $userService->countUserContent($record->id);
-                            $articlesCount = $contentCounts['articles'];
-
-                            if ($articlesCount === 0) {
-                                return __('filament.users.actions.anonymizeModal.noContent');
-                            }
-
-                            $contentText = trans_choice('filament.users.actions.anonymizeModal.articlesCount', $articlesCount, ['count' => $articlesCount]);
-
-                            return __('filament.users.actions.anonymizeModal.hasContent', ['content' => $contentText]);
-                        })
-                        ->modalIcon('heroicon-o-exclamation-triangle')
-                        ->modalIconColor('danger')
-                        ->schema(function (UserModel $record): array {
-                            $userService = app(UserServiceInterface::class);
-                            $contentCounts = $userService->countUserContent($record->id);
-                            $articlesCount = $contentCounts['articles'];
-
-                            if ($articlesCount === 0) {
-                                return AnonymizationNotices::beforeConfirming();
-                            }
-
-                            return [
-                                ...AnonymizationNotices::beforeConfirming(),
-                                Radio::make('content_action')
-                                    ->label(__('filament.users.actions.anonymizeModal.contentActionLabel'))
-                                    ->options([
-                                        'transfer' => __('filament.users.actions.anonymizeModal.transfer'),
-                                        'anonymize' => __('filament.users.actions.anonymizeModal.keepAnonymized'),
-                                    ])
-                                    ->default('anonymize')
-                                    ->required()
-                                    ->live(),
-                                Select::make('transfer_to_user_id')
-                                    ->label(__('filament.users.actions.anonymizeModal.transferTo'))
-                                    ->options(fn () => UserModel::query()
-                                        ->whereNull('deleted_at')
-                                        ->whereNull('anonymized_at')
-                                        ->where('id', '!=', $record->id)
-                                        ->pluck('name', 'id'))
-                                    ->searchable()
-                                    ->required()
-                                    ->visible(fn (Get $get): bool => $get('content_action') === 'transfer'),
-                            ];
-                        })
-                        ->modalSubmitActionLabel(__('filament.users.actions.anonymizeModal.confirm'))
-                        ->action(function (UserModel $record, array $data): void {
-                            if ($record->id === Auth::id()) {
-                                Notification::make()
-                                    ->title(__('filament.users.actions.cannotAnonymizeSelf'))
-                                    ->danger()
-                                    ->send();
-
-                                return;
-                            }
-
-                            $userService = app(UserServiceInterface::class);
-                            $contentCounts = $userService->countUserContent($record->id);
-                            $articlesCount = $contentCounts['articles'];
-
-                            try {
-                                if ($articlesCount === 0) {
-                                    $result = $userService->anonymize($record->id);
-                                } else {
-                                    $dto = new AnonymizeUserDTO(
-                                        userId: $record->id,
-                                        contentAction: $data['content_action'] ?? 'anonymize',
-                                        transferToUserId: $data['transfer_to_user_id'] ?? null,
-                                    );
-                                    $result = $userService->anonymizeWithContentTransfer($dto);
-                                }
-                            } catch (PersonalDataErasureFailedException $exception) {
-                                AnonymizationNotices::failed($exception);
-
-                                return;
-                            }
-
-                            AnonymizationNotices::done($result);
-                        }),
+                    AnonymizeAccountAction::make(),
                 ])->icon('heroicon-m-ellipsis-vertical'),
             ])
             ->defaultSort('created_at', 'desc');

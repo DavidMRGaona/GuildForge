@@ -79,6 +79,7 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
         $this->append($page, $this->page->opening($descriptions->sources, $descriptions->inactiveModules, $descriptions->undeclaredModules));
 
         $failed = [];
+        $toReview = [];
         foreach ($sources as $index => ['source' => $source, 'file' => $file]) {
             $result = $this->reader->exportFrom($source->key, $subject);
 
@@ -86,6 +87,9 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
                 // The rest is still read, so the administration learns every source to fix at once
                 $failed[] = $source->key;
             } elseif ($failed === []) {
+                if ($result->export->export->needsReview) {
+                    $toReview[] = $source->key;
+                }
                 $this->writeJson($work.'/'.$index.'.json', $result->export);
                 $this->writeSection($page, $source, $file, $result->export);
             }
@@ -106,7 +110,7 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
             throw PersonalDataArchiveException::notWritten('move');
         }
 
-        return PersonalDataArchiveDTO::written((int) filesize($destination), $descriptions->inactiveModules, $descriptions->undeclaredModules);
+        return PersonalDataArchiveDTO::written((int) filesize($destination), $descriptions->inactiveModules, $descriptions->undeclaredModules, $toReview);
     }
 
     /**
