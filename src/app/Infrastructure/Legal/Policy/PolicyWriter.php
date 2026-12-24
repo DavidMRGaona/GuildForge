@@ -29,11 +29,15 @@ final readonly class PolicyWriter
 
     private PolicyPhrases $slots;
 
+    /** @var list<PolicyPiecesDTO> in the order of the core */
+    private array $modules;
+
     /**
-     * @param  list<PolicyPiecesDTO>  $modules  sorted by module name
+     * @param  list<PolicyPiecesDTO>  $modules  in any order: the core puts them in its own (PolicyModuleOrder)
      */
-    public function __construct(private array $modules)
+    public function __construct(array $modules)
     {
+        $this->modules = PolicyModuleOrder::sort($modules);
         $this->slots = new PolicyPhrases($this->modules);
     }
 
@@ -57,32 +61,46 @@ final readonly class PolicyWriter
 
     private function uses(): string
     {
-        $blocks = [
-            $this->account(),
-            $this->registrations(),
-            $this->duplicateGuard(),
-        ];
+        $blocks = [];
+        $placed = [];
 
-        foreach ($this->modules as $pieces) {
-            foreach ($pieces->uses as $use) {
-                $blocks[] = $this->moduleUse($use);
+        foreach (PolicyModuleOrder::SECTION_FIVE as $step) {
+            if (is_string($step)) {
+                $blocks[] = $this->{$step}();
+
+                continue;
+            }
+
+            foreach ($step as $module) {
+                $placed[$module] = true;
+                array_push($blocks, ...$this->usesOf($module));
             }
         }
-        $blocks[] = $this->proposals();
-        $blocks[] = $this->coexistence();
-        $blocks[] = $this->requests();
-        $blocks[] = $this->rolesHistory();
-        $blocks[] = $this->managed();
-        $blocks[] = $this->contactMessages();
-        $blocks[] = $this->privateMessages();
-        $blocks[] = $this->photographs();
-        $blocks[] = $this->notices();
-        $blocks[] = $this->security();
-        $blocks[] = $this->measurement();
+
+        // The modules the core does not know come last, in order
+        foreach ($this->modules as $pieces) {
+            if (! isset($placed[$pieces->module])) {
+                array_push($blocks, ...$this->usesOf($pieces->module));
+            }
+        }
 
         return "<h2>5. Para qué usamos sus datos</h2>\n"
             .'<p>Para cada uso indicamos qué datos tratamos y para qué, la base legal, si está obligado a darlos y qué ocurre si no lo hace, y cuánto tiempo los guardamos. Los plazos se detallan en el apartado '.self::RETENTION_SECTION.".</p>\n\n"
             .implode("\n", array_filter($blocks, static fn (string $block): bool => $block !== ''));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function usesOf(string $module): array
+    {
+        foreach ($this->modules as $pieces) {
+            if ($pieces->module === $module) {
+                return array_map($this->moduleUse(...), $pieces->uses);
+            }
+        }
+
+        return [];
     }
 
     private function block(string $title, string $data, string $legalBasis, string $mandatory, string $retention): string
@@ -139,7 +157,7 @@ final readonly class PolicyWriter
             $bookings === [] ? null : $this->slots->join(PolicyListSlot::Bookings, true),
         ])), 'es', true);
 
-        $data = 'Los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar '.PolicyEnumeration::join($managed).', y comunicarnos con usted sobre ellos, además de las anotaciones internas que la asociación pueda hacer sobre '.$notes.'.';
+        $data = 'Los datos que le pedimos en el formulario (por ejemplo nombre, correo y teléfono), para gestionar '.PolicyEnumeration::join($managed).', y comunicarnos con usted sobre ello, además de las anotaciones internas que la asociación pueda hacer sobre '.$notes.'.';
 
         if ($places !== [] && $this->slots->hasPhrase(PolicyListSlot::GuestOrigins, 'se inscriben en una actividad')) {
             $data .= ' En algunas actividades puede inscribirse sin cuenta.';
@@ -178,7 +196,7 @@ final readonly class PolicyWriter
         return $this->block(
             'Propuestas',
             'Si propone un evento o un artículo, su propuesta, las notas de la revisión y lo que escriba al pedirla.',
-            'Ejecución del servicio que usted solicita (art. 6.1.b RGPD) para las propuestas.',
+            'Ejecución del servicio que usted solicita (art. 6.1.b RGPD).',
             'No.',
             'Las propuestas rechazadas se borran a los 90 días por defecto, y la asociación puede cambiarlo. Lo que se publica sigue en la web.',
         );
@@ -193,7 +211,7 @@ final readonly class PolicyWriter
         return $this->block(
             'Convivencia y moderación',
             'Las denuncias de mensajes privados, con su motivo y una nota (y también una copia del mensaje y de los cercanos), las retiradas temporales de la mensajería y las decisiones de la moderación con su motivo, para mantener la convivencia y poder revisar esas decisiones.',
-            'Interés legítimo en la convivencia del sitio (art. 6.1.f RGPD), también para las denuncias de mensajes privados.',
+            'Interés legítimo en la convivencia del sitio (art. 6.1.f RGPD).',
             'No. Solo si denuncia o si hay que moderar lo que hace.',
             'Las denuncias de mensajes privados y las retiradas de la mensajería se borran 180 días después de resolverse o terminar.',
         );
@@ -295,7 +313,7 @@ final readonly class PolicyWriter
     {
         return $this->block(
             'Medición de uso',
-            'Si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como crear un hilo o apuntarse a una actividad, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique. Para unir esas acciones a su visita pasamos a la herramienta de medición su dirección IP y su navegador, que la herramienta usa para calcular la sesión y el país. En algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación. Contamos además los errores de la página, sin su mensaje, y qué filtros se usan en los listados, solo con los valores que la web ofrece.',
+            'Si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como apuntarse a una actividad o publicar algo, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique. Para unir esas acciones a su visita pasamos a la herramienta de medición su dirección IP y su navegador, que la herramienta usa para calcular la sesión y el país. En algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación. Contamos además los errores de la página, sin su mensaje, y qué filtros se usan en los listados, solo con los valores que la web ofrece.',
             'La medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f).',
             'No. Si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.',
             'La indicada en el apartado '.self::RETENTION_SECTION.'.',
@@ -306,7 +324,7 @@ final readonly class PolicyWriter
     {
         $items = [
             '<strong>Datos identificativos:</strong> Nombre, apellidos y nombre público.',
-            '<strong>Datos de contacto:</strong> Correo electrónico, teléfono y dirección postal.',
+            '<strong>Datos de contacto:</strong> '.($this->slots->has(PolicyListSlot::Places) || $this->slots->has(PolicyListSlot::Bookings) ? 'Correo electrónico y teléfono.' : 'Correo electrónico.'),
         ];
 
         foreach ($this->modules as $pieces) {
@@ -317,7 +335,10 @@ final readonly class PolicyWriter
 
         $items[] = '<strong>Lo que usted escribe:</strong> '.$this->capital($this->slots->join(PolicyListSlot::Written, false, ['mensajes'])).'.';
         $items[] = '<strong>Datos de imagen:</strong> Fotografías de eventos y actividades, y su foto de perfil.';
-        $items[] = '<strong>Datos de navegación:</strong> '.$this->capital('dirección IP, tipo de navegador, huellas de la IP y del navegador que no permiten recuperarlos, sesiones, páginas visitadas y búsquedas, '.$this->slots->join(PolicyListSlot::NavigationData, false, [], ['sus preferencias de avisos']).' (véase nuestra política de cookies).');
+        $fingerprints = $this->slots->has(PolicyListSlot::DuplicateGuardEnds) || $this->slots->has(PolicyListSlot::NavigationData)
+            ? ['huellas de la IP y del navegador que no permiten recuperarlos']
+            : [];
+        $items[] = '<strong>Datos de navegación:</strong> '.$this->capital(PolicyEnumeration::join(['dirección IP', 'tipo de navegador', ...$fingerprints, 'sesiones', 'páginas visitadas', 'búsquedas', ...$this->slots->of(PolicyListSlot::NavigationData), 'sus preferencias de avisos'])).' (véase nuestra política de cookies).';
 
         if ($this->slots->has(PolicyListSlot::Participation)) {
             $items[] = '<strong>Datos de participación:</strong> '.$this->capital($this->slots->join(PolicyListSlot::Participation)).'.';
@@ -407,7 +428,6 @@ final readonly class PolicyWriter
         $account .= ' La copia de sus datos se genera en un archivo que se borra a los 7 días de estar listo.';
 
         return "<h2>10. Derechos del interesado</h2>\n<p>Como titular de sus datos personales, tiene derecho a:</p>\n".PolicyFixedText::rights()."\n"
-            ."<p>Para ejercer cualquiera de estos derechos, puede dirigirse a {{email_dpo}} indicando el derecho que desea ejercer. Si tenemos dudas razonables sobre su identidad, podremos pedirle información adicional para confirmarla.</p>\n"
             .'<p>'.$account."</p>\n"
             .PolicyFixedText::complaint();
     }

@@ -22,10 +22,10 @@ final class TreasuryReserve extends AbstractPrivacyPolicyPieces
             new PolicyUseDTO(
                 key: 'treasury.accounting',
                 title: 'Contabilidad',
-                data: 'Las anotaciones de la contabilidad de la asociación, que pueden incluir el nombre de quien paga o cobra, la identificación fiscal de quien emite una factura y el nombre de quien las hizo.',
+                data: 'Las anotaciones de la contabilidad de la asociación, que pueden incluir el nombre de quien paga o cobra, la identificación fiscal de quien emite una factura, el nombre de quien las hizo y el texto de los movimientos del banco.',
                 legalBasis: 'Cumplimiento de obligaciones legales (art. 6.1.c RGPD): la contabilidad se lleva por obligación legal.',
                 legalBases: [PersonalDataLegalBasis::LegalObligation],
-                mandatory: 'Sí para quien paga o cobra algo de la asociación, porque la ley obliga a anotarlo.',
+                mandatory: 'No siempre. Se anota cuando hace falta para justificar el movimiento.',
                 retention: 'Lo que obliga la ley, aunque se anonimice la cuenta: las anotaciones siguen llevando el nombre de quien paga o cobra.',
             ),
         ];

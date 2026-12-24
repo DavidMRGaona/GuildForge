@@ -38,7 +38,7 @@ final class MembershipsReserve extends AbstractPrivacyPolicyPieces
     public function categories(): array
     {
         return [
-            new PolicyCategoryDTO('Datos de socios', 'Número de socio, fecha de nacimiento, tipo de socio, fechas de alta y baja, y cuotas.'),
+            new PolicyCategoryDTO('Datos de socios', 'Número de socio, teléfono, dirección postal, fecha de nacimiento, tipo de socio, fechas de alta y baja, y cuotas.'),
         ];
     }
 

@@ -7,10 +7,18 @@ namespace Tests\Feature\Legal;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
+use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Domain\Legal\Enums\PolicyGapReason;
+use App\Domain\Modules\Entities\Module;
+use App\Domain\Modules\Enums\ModuleStatus;
+use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
+use App\Domain\Modules\ValueObjects\ModuleId;
+use App\Domain\Modules\ValueObjects\ModuleName;
+use App\Domain\Modules\ValueObjects\ModuleRequirements;
+use App\Domain\Modules\ValueObjects\ModuleVersion;
 use App\Infrastructure\Legal\Pieces\PiecesBuilder;
 use App\Infrastructure\Legal\Reserves\PolicyReserves;
 use Illuminate\Contracts\Container\Container;
@@ -18,7 +26,9 @@ use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
+use Tests\Support\Legal\OwnAlphaPieces;
 use Tests\Support\Legal\OwnForumPieces;
+use Tests\Support\Legal\OwnZetaPieces;
 use Tests\TestCase;
 
 /**
@@ -38,7 +48,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         'channel-notifications' => ['telegram', 'whatsapp', 'discord'],
         'contacts' => ['otras organizaciones'],
         'cookie-consent' => ['elección sobre las cookies'],
-        'event-registrations' => ['quien organiza'],
+        'event-registrations' => ['quien organiza un evento'],
         'forum' => ['foro'],
         'game-tables' => ['mesa', 'campaña'],
         'inventory' => ['inventario'],
@@ -50,6 +60,13 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         'treasury' => ['contabilidad'],
         'venue-bookings' => ['reservas'],
     ];
+
+    /**
+     * Words the forum alone may read, which no other site reads.
+     *
+     * @var array<string, list<string>>
+     */
+    private const array ONLY_WITH = ['forum' => ['hilo']];
 
     /**
      * @param  list<string>  $modules  modules that offer nothing of their own and may keep data
@@ -94,9 +111,15 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->assertFalse(str_contains($html, $needle), 'The policy reads: '.$needle);
     }
 
+    /**
+     * What a person reads: the retention labels are filled in too. The label of the guests names a survey
+     * whatever the module (lang/es/legal.php, noted in core#1286), so that phrase is left out of the check.
+     */
     private function plain(PolicyAssemblyDTO $assembly): string
     {
-        return mb_strtolower(html_entity_decode(strip_tags($assembly->html)));
+        $text = mb_strtolower(html_entity_decode(strip_tags($this->app->make(RetentionLabelsInterface::class)->resolve($assembly->html))));
+
+        return str_replace('después de que acabe la actividad o la encuesta', '', $text);
     }
 
     #[Test]
@@ -110,7 +133,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->assertSame([], $assembly->reserveModules);
         $this->assertSame([], $assembly->ownTextModules);
 
-        foreach (self::VOCABULARY as $module => $words) {
+        foreach (array_merge_recursive(self::VOCABULARY, self::ONLY_WITH) as $module => $words) {
             foreach ($words as $word) {
                 $this->assertFalse(str_contains($text, $word), "A site without {$module} reads «{$word}»");
             }
@@ -142,7 +165,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->assertTrue($assembly->isComplete(), $module);
         $this->assertSame([$module], $assembly->reserveModules);
 
-        foreach (self::VOCABULARY as $other => $words) {
+        foreach (array_merge_recursive(self::VOCABULARY, self::ONLY_WITH) as $other => $words) {
             if ($other === $module) {
                 continue;
             }
@@ -196,11 +219,11 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->assertTrue($first->isComplete());
         $this->has($html, '<h3>Inscripciones y reservas</h3>');
         $this->has($html, 'para gestionar su plaza en eventos y mesas y sus reservas');
-        $this->has($html, 'como los eventos, los contactos, el inventario o las encuestas');
+        $this->has($html, 'como los eventos, los contactos, las encuestas o el inventario');
         $this->has($html, 'Se borra cuando termina la mesa.');
-        $this->has($html, '<strong>Lo que usted escribe:</strong> Mensajes, publicaciones y respuestas a encuestas.');
-        $this->has($html, 'cuando publica un artículo, un evento o una galería, se crea un tema del foro en una categoría que ella elija o abre una encuesta general');
-        $this->has($html, 'medición de uso (si la asociación la tiene activada) y envío del boletín');
+        $this->has($html, '<strong>Lo que usted escribe:</strong> Mensajes, respuestas a encuestas y publicaciones.');
+        $this->has($html, 'cuando publica un artículo, un evento o una galería, abre una encuesta general o se crea un tema del foro en una categoría que ella elija');
+        $this->has($html, 'medición de uso (si la asociación la tiene activada) y envío del boletín (si está suscrito)');
         $this->lacks($html, 'torneo');
     }
 
@@ -213,7 +236,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->assertTrue($second->isComplete());
         $this->has($html, '<h3>Inscripciones</h3>');
         $this->has($html, 'para gestionar su plaza en eventos y torneos');
-        $this->has($html, 'como los eventos, los contactos, el inventario, las encuestas o los torneos');
+        $this->has($html, 'como los eventos, los torneos, los contactos, las encuestas o el inventario');
         $this->has($html, 'Se borra cuando empieza el torneo.');
         $this->has($html, '<strong>Datos de participación:</strong> Inscripciones y torneos.');
         $this->lacks($html, 'mesa');
@@ -348,6 +371,136 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $assembler = $this->app->make(PrivacyPolicyAssemblerInterface::class);
 
         $this->assertSame($assembler->assemble(), $assembler->assemble());
+    }
+
+    #[Test]
+    public function the_blocks_follow_the_order_of_the_core(): void
+    {
+        $assembly = $this->assemble(PolicyReserves::modules());
+        preg_match_all('/<h3>(.*?)<\/h3>/', $assembly->html, $found);
+
+        $this->assertSame([
+            'Su cuenta en la web',
+            'Inscripciones y reservas',
+            'Socios',
+            'Correo de avisos de quien organiza',
+            'Mesas de juego y campañas',
+            'Historial de inscripciones en mesas',
+            'Resultados de torneos',
+            'Correo de avisos de quien organiza un torneo',
+            'Prevención de inscripciones repetidas',
+            'Contactos de otras organizaciones',
+            'Anuncios en otras plataformas',
+            'Logros',
+            'Portal de transparencia',
+            'Propuestas',
+            'Ventanas emergentes',
+            'Convivencia y moderación',
+            'Peticiones sobre sus datos',
+            'Historial de roles y accesos de la administración',
+            'Quién gestiona cada cosa',
+            'Contabilidad',
+            'Boletín',
+            'Encuestas',
+            'Mensajes de contacto',
+            'Foro',
+            'Moderación del foro',
+            'Mensajes privados',
+            'Fotografías',
+            'Avisos y notificaciones',
+            'Seguridad y registros',
+            'Elección sobre las cookies',
+            'Medición de uso',
+        ], $found[1]);
+    }
+
+    #[Test]
+    public function a_module_the_core_does_not_know_goes_last_in_every_section_in_a_stable_order(): void
+    {
+        $first = $this->assemble(['forum', 'memberships'], ['zeta-club' => OwnZetaPieces::class, 'alpha-club' => OwnAlphaPieces::class]);
+        $html = $first->html;
+
+        $this->assertSame(['alpha-club', 'zeta-club'], $first->ownTextModules);
+        $this->assertGreaterThan(strpos($html, '<h3>Medición de uso</h3>'), strpos($html, '<h3>Club alfa</h3>'));
+        $this->assertGreaterThan(strpos($html, '<h3>Club alfa</h3>'), strpos($html, '<h3>Club zeta</h3>'));
+        $this->assertGreaterThan(strpos($html, 'Registro de Club alfa:'), strpos($html, 'Registro de Club zeta:'));
+        $this->assertGreaterThan(strpos($html, 'Quien lleva Club alfa'), strpos($html, 'Quien lleva Club zeta'));
+        $this->assertGreaterThan(strpos($html, 'Datos de socios:'), strpos($html, 'Datos de Club alfa:'));
+        $this->assertGreaterThan(strpos($html, 'Datos de Club alfa:'), strpos($html, 'Datos de Club zeta:'));
+        $this->assertGreaterThan(strpos($html, 'Datos de Club zeta:'), strpos($html, 'Lo que usted escribe:'), 'Their categories come before what is written, after the known ones');
+
+        // Another order of arrival gives the same text
+        $this->app->forgetInstance(PrivacyPolicyPiecesRegistryInterface::class);
+        $second = $this->assemble(['memberships', 'forum'], ['alpha-club' => OwnAlphaPieces::class, 'zeta-club' => OwnZetaPieces::class]);
+
+        $this->assertSame($html, $second->html);
+    }
+
+    #[Test]
+    public function a_module_that_is_off_and_keeps_nothing_about_people_needs_no_text(): void
+    {
+        $assembly = $this->assembleWithOffModule('link-page', mayKeepData: false);
+
+        $this->assertTrue($assembly->isComplete());
+        $this->assertSame([], $assembly->gaps);
+    }
+
+    #[Test]
+    public function a_module_that_is_off_and_may_keep_data_without_a_reserve_is_named(): void
+    {
+        $assembly = $this->assembleWithOffModule('mystery', mayKeepData: true);
+
+        $this->assertFalse($assembly->isComplete());
+        $this->assertSame('mystery', $assembly->gaps[0]->module);
+        $this->assertSame(PolicyGapReason::NoText, $assembly->gaps[0]->reason);
+    }
+
+    private function assembleWithOffModule(string $name, bool $mayKeepData): PolicyAssemblyDTO
+    {
+        $module = new Module(
+            id: ModuleId::generate(),
+            name: new ModuleName($name),
+            displayName: 'Off',
+            description: 'Off',
+            version: ModuleVersion::fromString('1.0.0'),
+            author: 'Test',
+            requirements: new ModuleRequirements(phpVersion: null, laravelVersion: null, requiredModules: [], requiredExtensions: []),
+            status: ModuleStatus::Disabled,
+            path: '/nowhere',
+        );
+
+        $repository = Mockery::mock(ModuleRepositoryInterface::class);
+        $repository->shouldReceive('findByName')->andReturn($module);
+        $uninstalled = Mockery::mock(UninstalledModulesInterface::class);
+        $uninstalled->shouldReceive('labels')->andReturn([]);
+        $uninstalled->shouldReceive('mayLeavePersonalData')->andReturn($mayKeepData);
+        $this->app->instance(ModuleRepositoryInterface::class, $repository);
+
+        return $this->assemble(running: new ModulesNotRunningDTO([$name], []), uninstalled: $uninstalled);
+    }
+
+    #[Test]
+    public function a_module_that_did_not_load_keeps_the_pieces_it_declared_and_stays_listed(): void
+    {
+        $assembly = $this->assemble(own: ['forum' => OwnForumPieces::class], running: new ModulesNotRunningDTO([], ['forum']));
+
+        $this->assertSame(PolicyGapReason::NotLoaded, $assembly->gaps[0]->reason);
+        $this->assertFalse($assembly->gaps[0]->reserveUsed);
+        $this->assertSame(['forum'], $assembly->ownTextModules);
+        $this->assertSame([], $assembly->reserveModules);
+        $this->has($assembly->html, 'Conversaciones del foro');
+        $this->lacks($assembly->html, '<h3>Foro</h3>');
+    }
+
+    #[Test]
+    public function two_uninstalled_modules_read_alike_are_both_named(): void
+    {
+        $uninstalled = Mockery::mock(UninstalledModulesInterface::class);
+        $uninstalled->shouldReceive('labels')->andReturn(['first-club' => 'Club', 'second-club' => 'Club']);
+
+        $assembly = $this->assemble(running: new ModulesNotRunningDTO(['Club'], [], ['Club']), uninstalled: $uninstalled);
+
+        $this->assertSame(['first-club', 'second-club'], array_map(static fn ($gap): string => $gap->module, $assembly->gaps));
     }
 
     #[Test]

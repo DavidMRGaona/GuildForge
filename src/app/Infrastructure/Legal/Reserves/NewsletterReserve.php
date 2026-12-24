@@ -36,7 +36,7 @@ final class NewsletterReserve extends AbstractPrivacyPolicyPieces
     public function listItems(): array
     {
         return [
-            new PolicyListItemDTO(PolicyListSlot::Processors, 'envío del boletín'),
+            new PolicyListItemDTO(PolicyListSlot::Processors, 'envío del boletín (si está suscrito)'),
             new PolicyListItemDTO(PolicyListSlot::OutsideEeaProviders, 'envío del boletín'),
         ];
     }

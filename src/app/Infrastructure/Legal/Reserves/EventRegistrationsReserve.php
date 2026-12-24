@@ -27,7 +27,7 @@ final class EventRegistrationsReserve extends AbstractPrivacyPolicyPieces
                 legalBasis: 'Interés legítimo en que quien organiza reciba los avisos de su evento (art. 6.1.f RGPD).',
                 legalBases: [PersonalDataLegalBasis::LegitimateInterests],
                 mandatory: 'No. Si no lo indica, no recibe esos avisos.',
-                retention: 'La indicada en el apartado {{apartado_plazos}}.',
+                retention: 'Mientras el evento lo tenga indicado o hasta que pida que se quite.',
                 order: 10,
             ),
         ];

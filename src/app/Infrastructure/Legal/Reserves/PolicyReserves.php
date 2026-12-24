@@ -12,7 +12,12 @@ use App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface;
  * its class. A module that keeps nothing about people (`keepsNoPersonalData()`) needs no line.
  *
  * Reserves are first-party code: they follow the same rules as any module's pieces and are read through
- * the same checks, so one that breaks them is left out and the module is listed as unreadable.
+ * the same checks, so one that breaks them is left out, warned once a day, and the module is listed as
+ * without text.
+ *
+ * No reserve is deleted before core#1288 (the copy saved of what a module said while it is off) and until
+ * the version of the module that brings its pieces is required: with an older version, or with the module
+ * off, the policy would lose what the reserve says.
  */
 final class PolicyReserves
 {

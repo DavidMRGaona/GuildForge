@@ -22,7 +22,7 @@ final class AnnouncementsReserve extends AbstractPrivacyPolicyPieces
             new PolicyUseDTO(
                 key: 'announcements.popups',
                 title: 'Ventanas emergentes',
-                data: 'Cuáles de las ventanas emergentes ha visto o cerrado, para no volver a mostrárselas en otro dispositivo.',
+                data: 'Qué ventanas emergentes ha visto o cerrado, y cuándo, para no volver a mostrárselas en otro dispositivo.',
                 legalBasis: 'Interés legítimo en no molestarle con lo ya visto (art. 6.1.f RGPD).',
                 legalBases: [PersonalDataLegalBasis::LegitimateInterests],
                 mandatory: 'No.',

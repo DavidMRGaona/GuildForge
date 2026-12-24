@@ -12,6 +12,9 @@ use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
 use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Domain\Legal\Enums\PolicyGapReason;
+use App\Domain\Modules\Entities\Module;
+use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
+use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Infrastructure\Legal\Pieces\PiecesBuilder;
 use App\Infrastructure\Legal\Pieces\PiecesRefused;
 use App\Infrastructure\Legal\Reserves\PolicyReserves;
@@ -39,6 +42,7 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
     public function __construct(
         private readonly PrivacyPolicyPiecesReaderInterface $reader,
         private readonly UninstalledModulesInterface $uninstalled,
+        private readonly ModuleRepositoryInterface $modules,
         private readonly Container $container,
         ?Cache $cache = null,
     ) {
@@ -130,7 +134,8 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
      */
     private function stand(string $module, PolicyGapReason $reason, array &$pieces, array &$reserves, array &$gaps, ?string $cause = null, ?string $class = null): void
     {
-        $reserve = $this->reserve($module);
+        // Its own pieces were read before it failed to load: they stay, and the gap stays too
+        $reserve = isset($pieces[$module]) ? null : $this->reserve($module);
 
         if ($reserve instanceof PolicyPiecesDTO) {
             $pieces[$module] = $reserve;
@@ -141,8 +146,10 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
     }
 
     /**
-     * The modules installed that are not running, by their name. An uninstalled one is known by the name people
-     * read, so it is mapped back to its module name when the core can.
+     * The modules installed that are not running and may keep data about people, by their name. An uninstalled
+     * one is known by the name people read, so it is mapped back to its module names when the core can (two
+     * uninstalled modules may be read alike). One that says it keeps nothing about people is left out even when
+     * it is off: its provider is asked, as for the uninstalled ones.
      *
      * @return list<string>
      */
@@ -152,14 +159,44 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
             return [];
         }
 
+        $byLabel = [];
+
         try {
-            $names = array_flip($this->uninstalled->labels());
+            foreach ($this->uninstalled->labels() as $name => $label) {
+                $byLabel[$label][] = (string) $name;
+            }
         } catch (Throwable $exception) {
             $this->warnings->warn('labels', 'The uninstalled modules could not be read, so they are named by what people read.', ['exception' => $exception::class]);
-            $names = [];
         }
 
-        return array_map(static fn (string $module): string => $names[$module] ?? $module, $set->inactive);
+        $names = [];
+
+        foreach ($set->inactive as $entry) {
+            if (isset($byLabel[$entry])) {
+                array_push($names, ...$byLabel[$entry]);
+            } elseif ($this->mayKeepData($entry)) {
+                $names[] = $entry;
+            }
+        }
+
+        $names = array_values(array_unique($names));
+        sort($names, SORT_STRING);
+
+        return $names;
+    }
+
+    /**
+     * Whether a module installed but not running may keep data about people. Anything that cannot be told is yes.
+     */
+    private function mayKeepData(string $name): bool
+    {
+        try {
+            $module = $this->modules->findByName(new ModuleName($name));
+
+            return ! $module instanceof Module || $this->uninstalled->mayLeavePersonalData($module);
+        } catch (Throwable) {
+            return true;
+        }
     }
 
     private function reserve(string $module): ?PolicyPiecesDTO
