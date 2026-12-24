@@ -6,6 +6,7 @@ namespace {{ moduleNamespace }};
 
 use App\Application\Calendar\Contracts\CalendarAttendanceSourceInterface;
 use App\Application\Calendar\Contracts\CalendarEntrySourceInterface;
+use App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface;
 use App\Application\Modules\DTOs\ModuleRouteDTO;
 use App\Application\Modules\DTOs\NavigationItemDTO;
 use App\Application\Modules\DTOs\PagePrefixDTO;
@@ -303,6 +304,19 @@ final class {{ moduleNameStudly }}ServiceProvider extends ModuleServiceProvider
      * @return array<class-string<RegistrationFieldInterface>>
      */
     public function registerRegistrationFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * What this module says in the privacy policy about the personal data it keeps: its uses, categories,
+     * retention, recipients, transfers and what happens when somebody leaves. Classes extending
+     * AbstractPrivacyPolicyPieces. A module that keeps nothing about people returns none and overrides
+     * keepsNoPersonalData() to say so. See docs/modules/privacy-policy-pieces.md.
+     *
+     * @return array<class-string<PrivacyPolicyPiecesInterface>>
+     */
+    public function registerPrivacyPolicyPieces(): array
     {
         return [];
     }

@@ -64,6 +64,10 @@ final class ModuleLoaderAnnouncedContentSourcesTest extends TestCase
     public function test_a_module_without_sources_registers_none(): void
     {
         $this->writeModule('return parent::registerAnnouncedContentSources();');
+        // The module written here has no manifest: what is incompatible is checked elsewhere, and asking would warn a second time
+        $resolver = Mockery::mock(EnabledModulesResolverInterface::class);
+        $resolver->shouldReceive('rejected')->andReturn([]);
+        $this->app->instance(EnabledModulesResolverInterface::class, $resolver);
 
         $this->app->make(ModuleLoader::class)->bootModule($this->module());
 
