@@ -36,7 +36,7 @@ final class TwoFactorPersonalDataSource extends AccountScopedPersonalDataSource
         return [new PersonalDataCategoryDTO(
             __('personal_data.sources.two_factor.categories.two_factor'),
             __('personal_data.sources.two_factor.categories.two_factor_purpose'),
-            PersonalDataLegalBasis::LegitimateInterests,
+            PersonalDataLegalBasis::Contract,
         )];
     }
 

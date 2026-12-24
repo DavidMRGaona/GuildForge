@@ -88,7 +88,7 @@ Las bajas que pide cada persona y las que son por falta de uso no siguen este pl
 
 ## Cambiar un plazo
 
-Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. Pasa lo mismo si la web se ha actualizado mientras tanto y trae un plazo nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo.
+Escribe el nuevo valor y pulsa **Guardar**. Solo se guarda lo que has cambiado. Si otra persona ha cambiado ese mismo plazo mientras tenías la página abierta, no se guarda nada: la página te avisa y muestra el valor actual para que decidas de nuevo. Pasa lo mismo si la web se ha actualizado mientras tanto y trae un plazo nuevo. El cambio vale desde ese momento: la próxima vez que el sitio revise los datos, usará el plazo nuevo. También vale ya en la política de privacidad que trae la web: el plazo que muestra cambia al instante, sin aviso previo a las personas. Si hace falta avisar, hazlo tú, y si tu sitio tiene un texto propio, revisa que diga lo mismo.
 
 Alargar un plazo se guarda sin preguntar. **Acortarlo**, o volver a activar uno que estaba desactivado, abre un diálogo que dice qué plazo cambia y de cuánto a cuánto. Marca **Entiendo que los datos que queden fuera se perderán y no se podrán recuperar** y pulsa **Acortar y guardar** o, si lo vuelves a activar, **Volver a activar y guardar**.
 

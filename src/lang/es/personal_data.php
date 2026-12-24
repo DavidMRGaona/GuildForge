@@ -119,8 +119,10 @@ return [
             'label' => 'Cuenta',
             'record' => 'Tu cuenta',
             'categories' => [
-                'identity' => 'Nombre, nombre público, email y foto',
+                'identity' => 'Nombre, nombre público y email',
                 'identity_purpose' => 'Identificarte en la web y escribirte sobre tu cuenta',
+                'photo' => 'Foto de tu cuenta',
+                'photo_purpose' => 'Mostrar tu foto a quien puede ver tu perfil y tus mensajes',
                 'roles' => 'Roles en la web',
                 'roles_purpose' => 'Decidir qué puedes hacer en la web',
                 'use' => 'Última vez que usaste la cuenta, avisos por no usarla y hasta cuándo se guarda si está desactivada',
@@ -158,8 +160,10 @@ return [
                 'hidden' => 'Solo tú',
             ],
             'categories' => [
-                'profile' => 'Dirección, "Sobre mí", banner y visibilidad del perfil',
+                'profile' => 'Dirección y visibilidad del perfil',
                 'profile_purpose' => 'Mostrar tu perfil a quien tú elijas',
+                'profile_content' => '"Sobre mí" y banner del perfil',
+                'profile_content_purpose' => 'Publicar en tu perfil lo que tú escribes y subes',
             ],
             'fields' => [
                 'handle' => 'Dirección',
@@ -271,8 +275,10 @@ return [
             'label' => 'Mensajes privados',
             'record' => 'Mensaje',
             'categories' => [
-                'messages' => 'Mensajes privados que has escrito, quién puede escribirte, a quién has bloqueado y tus denuncias',
+                'messages' => 'Mensajes privados que has escrito, quién puede escribirte y a quién has bloqueado',
                 'messages_purpose' => 'Hacerlos llegar a las personas a las que escribes',
+                'reports' => 'Tus denuncias de mensajes privados',
+                'reports_purpose' => 'Que la moderación revise los mensajes denunciados',
             ],
             'fields' => [
                 'conversation' => 'Conversación',

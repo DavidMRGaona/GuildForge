@@ -7,6 +7,7 @@ namespace Tests\Unit\Application\Services;
 use App\Application\DTOs\Response\LegalPageResponseDTO;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Infrastructure\Legal\RetentionLabels;
 use App\Infrastructure\Services\LegalPageService;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,7 +27,7 @@ final class LegalPageServiceTest extends TestCase
         parent::setUp();
 
         $this->settings = $this->createStub(SettingsServiceInterface::class);
-        $this->service = new LegalPageService($this->settings);
+        $this->service = new LegalPageService($this->settings, new RetentionLabels);
     }
 
     #[Test]

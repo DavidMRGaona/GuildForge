@@ -298,6 +298,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
 
         Notification::make()
             ->title(__('filament.privacy_settings.saved'))
+            ->body(__('filament.privacy_settings.saved_body'))
             ->success()
             ->send();
     }

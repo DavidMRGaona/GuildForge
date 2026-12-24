@@ -85,4 +85,16 @@ final class LegalMailNoticeServiceTest extends TestCase
         $this->assertSame('hola@example.org', $entity->email);
         $this->assertSame('dpo@example.org', $entity->dpoEmail);
     }
+
+    public function test_without_a_data_protection_email_the_entity_has_none_and_the_general_one_is_not_put_in_its_place(): void
+    {
+        $settings = app(SettingsServiceInterface::class);
+        $settings->set('legal_entity_email', 'hola@example.org');
+        $settings->set('legal_entity_dpo_email', '');
+
+        $entity = app(LegalMailNoticeServiceInterface::class)->entity();
+
+        $this->assertSame('hola@example.org', $entity->email);
+        $this->assertNull($entity->dpoEmail);
+    }
 }

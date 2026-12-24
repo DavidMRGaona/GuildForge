@@ -8,6 +8,7 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
+use App\Application\Search\Services\SearchIndexerInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Mail\Enums\MailPauseDuration;
@@ -24,6 +25,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Privacy\RetentionSettingsStore;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -31,6 +33,7 @@ use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
@@ -686,6 +689,35 @@ final class PrivacySettingsTest extends TestCase
     {
         $service = app(RetentionPolicySettingsInterface::class);
         $service->save($settings, (string) UserModel::factory()->admin()->create()->id, $riskAccepted, $service->current());
+    }
+
+    public function test_saving_says_that_the_published_policy_changes_at_once_also_after_the_dialog(): void
+    {
+        $saved = Notification::make()
+            ->title(__('filament.privacy_settings.saved'))
+            ->body(__('filament.privacy_settings.saved_body'))
+            ->success();
+
+        $this->page()->fillForm(['deletion_grace_amount' => 21])->callAction('save')->assertNotified($saved);
+
+        $this->page()
+            ->fillForm(['email_log_amount' => 31])
+            ->callAction('save', data: ['confirmation' => true])
+            ->assertNotified($saved);
+    }
+
+    public function test_saving_refreshes_every_legal_text_in_the_search_index(): void
+    {
+        $indexer = Mockery::spy(SearchIndexerInterface::class);
+        $this->app->instance(SearchIndexerInterface::class, $indexer);
+
+        $this->page()
+            ->fillForm(['email_log_amount' => 31])
+            ->callAction('save', data: ['confirmation' => true]);
+
+        foreach (['politica-de-privacidad', 'aviso-legal', 'politica-de-cookies', 'terminos-y-condiciones'] as $slug) {
+            $indexer->shouldHaveReceived('refresh')->with('pages', $slug)->once();
+        }
     }
 
     /**

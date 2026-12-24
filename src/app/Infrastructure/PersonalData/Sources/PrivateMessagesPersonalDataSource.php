@@ -41,11 +41,18 @@ final class PrivateMessagesPersonalDataSource extends AccountScopedPersonalDataS
 
     public function describe(): array
     {
-        return [new PersonalDataCategoryDTO(
-            __('personal_data.sources.private_messages.categories.messages'),
-            __('personal_data.sources.private_messages.categories.messages_purpose'),
-            PersonalDataLegalBasis::Contract,
-        )];
+        return [
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.private_messages.categories.messages'),
+                __('personal_data.sources.private_messages.categories.messages_purpose'),
+                PersonalDataLegalBasis::Contract,
+            ),
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.private_messages.categories.reports'),
+                __('personal_data.sources.private_messages.categories.reports_purpose'),
+                PersonalDataLegalBasis::LegitimateInterests,
+            ),
+        ];
     }
 
     protected function exportForAccount(string $userId): PersonalDataExportDTO

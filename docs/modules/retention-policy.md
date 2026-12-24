@@ -89,6 +89,26 @@ public function handle(RetentionPolicyInterface $retention): void
 
 Say in the module's help guides that the period is chosen in «Privacidad», never a fixed number of days.
 
+## The privacy policy follows the periods (core#1061)
+
+The default privacy policy does not carry numbers: it holds labels that the public page fills in when it is shown, so the text follows what «Privacidad» says without anybody editing it.
+
+| Label | Shows |
+|---|---|
+| `{{plazo_socios}}` | a whole clause about the record of a former member: the period and what happens when it ends (anonymized, only the membership periods and fees stay). Read with `period()`, since the period can be switched off: then it says the blocked record is kept without an end date |
+| `{{plazo_baja}}` | the grace period of «Darme de baja» as an amount («14 días») |
+| `{{plazo_inactividad}}` | a whole clause about accounts without activity: the period, the warning beforehand, that an account is not deactivated if the warning does not reach the person, who is left out (current members and accounts with any role besides `member`) and that accounts the administration deactivates are kept the same period and then anonymized; when the period is switched off it only says the data is kept while the account is active and until its owner asks to leave, and that accounts the administration deactivates have no end date |
+| `{{plazo_invitados}}` | a whole clause about guests' data; when switched off, "se conservan hasta que se solicite su supresión" |
+| `{{plazo_correos}}` | how long the log of mails sent to people is kept, as an amount ("90 días") |
+| `{{plazo_cookies}}` | how long the record of a cookie choice is kept once the choice expired, as an amount ("3 años") |
+| `{{plazo_contactos}}` | how long the contact people of an archived organization are kept, as an amount ("2 años") |
+| `{{plazo_peticiones}}` | how long it is kept that the administration answered somebody about their personal data, as an amount ("3 años") |
+| `{{plazo_registros}}` | a whole clause about the records of what the administration does (role history, impersonations and the forum's moderation log): the period counted from the date of each entry, or "sin fecha de fin" when it is switched off. Read with `period()` |
+
+- `LegalPageServiceInterface::getPublishedPage()` fills them in (through `RetentionLabelsInterface`) before the placeholders like `{{nombre}}` and before the HTML is cleaned; the value is escaped. The search index reads the page through the same service, and the four legal texts (privacy, legal notice, cookies and terms, since a label may sit in any of them) are refreshed in the search index when the periods are saved. Code that shows `legal_*_content` any other way must call `RetentionLabelsInterface::resolve()`.
+- The policy is read only when the text holds a label. If it cannot be read (`RetentionPolicyUnavailableException`, or any other failure) each label becomes a sentence with no number ("el plazo que la asociación tiene establecido"…); the page keeps working and never shows the label as written.
+- The text a site saved is its own and never changes by itself. The template lives in `App\Infrastructure\Legal\PrivacyPolicyTemplate` (`VERSION`, `content()`): raise `VERSION` when a change should be read again by every site. The legal pages settings then offer the newer template (the saved text stores the version it is based on in `legal_privacy_template_version`, none before there were versions; «Mantener mi texto» stores `legal_privacy_template_dismissed`), with a text-only comparison of the saved text against the template. Both settings are written by the server from the code's version, never from the form. Applying the template only fills the form; nothing is stored until «Guardar».
+
 ## Tests
 
 `Tests\Support\Privacy\FakeRetentionPolicy` starts with every period at its default. `with($key, $amount)` changes one (bounds are not checked, so a test can use 1), `disabled($key)` switches off one of the four that may be (`formerMembers()` then throws as on a site), and `failing()` makes every read throw (a `RetentionPolicyUnavailableException` unless another failure is given). Bind it over the interface:

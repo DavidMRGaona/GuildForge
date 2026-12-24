@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Services;
 
 use App\Application\DTOs\Response\LegalPageResponseDTO;
+use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Infrastructure\Support\SanitizesHtml;
@@ -25,6 +26,7 @@ final readonly class LegalPageService implements LegalPageServiceInterface
 
     public function __construct(
         private SettingsServiceInterface $settings,
+        private RetentionLabelsInterface $retentionLabels,
     ) {}
 
     public function getPublishedPage(string $slug): ?LegalPageResponseDTO
@@ -43,6 +45,9 @@ final readonly class LegalPageService implements LegalPageServiceInterface
         }
 
         $content = (string) $this->settings->get($prefix.'content', '');
+        // The retention labels first: their text is escaped and holds no placeholder, and an
+        // entity value that happens to look like a label is never filled in by the policy
+        $content = $this->retentionLabels->resolve($content);
         $content = $this->replacePlaceholders($content);
         $content = $this->sanitizeHtml($content);
 
@@ -76,15 +81,56 @@ final readonly class LegalPageService implements LegalPageServiceInterface
         return $value === '1' || $value === 'true';
     }
 
+    /**
+     * Without a data protection contact (a small association may have none) the general address answers,
+     * and with no address at all a phrase that still reads well.
+     */
+    private function dataProtectionEmail(): string
+    {
+        $dpo = trim((string) $this->settings->get('legal_entity_dpo_email', ''));
+
+        if ($dpo !== '') {
+            return $dpo;
+        }
+
+        $general = trim((string) $this->settings->get('legal_entity_email', ''));
+
+        return $general !== '' ? $general : (string) __('legal.contact_fallback');
+    }
+
+    /**
+     * «{{email}} o {{email_dpo}}» (the default cookie policy) would say the same address twice
+     * when there is no data protection contact, and an empty one when there is no general address.
+     */
+    private function mergeRepeatedAddress(string $content): string
+    {
+        $general = trim((string) $this->settings->get('legal_entity_email', ''));
+        $dpo = trim((string) $this->settings->get('legal_entity_dpo_email', ''));
+
+        // Without a general address only the data protection one (or the fallback phrase) is left to say
+        if ($general === '') {
+            return str_replace('{{email}} o {{email_dpo}}', '{{email_dpo}}', $content);
+        }
+
+        if ($dpo === '' || strcasecmp($general, $dpo) === 0) {
+            return str_replace('{{email}} o {{email_dpo}}', '{{email}}', $content);
+        }
+
+        return $content;
+    }
+
     private function replacePlaceholders(string $content): string
     {
+        $content = $this->mergeRepeatedAddress($content);
+
         $placeholders = [
             '{{nombre}}' => (string) $this->settings->get('legal_entity_name', ''),
             '{{cif}}' => (string) $this->settings->get('legal_entity_cif', ''),
             '{{direccion}}' => (string) $this->settings->get('legal_entity_address', ''),
             '{{email}}' => (string) $this->settings->get('legal_entity_email', ''),
             '{{telefono}}' => (string) $this->settings->get('legal_entity_phone', ''),
-            '{{email_dpo}}' => (string) $this->settings->get('legal_entity_dpo_email', ''),
+            // Without a data protection contact (a small association may have none) the general address answers
+            '{{email_dpo}}' => $this->dataProtectionEmail(),
             '{{registro}}' => (string) $this->settings->get('legal_entity_registry', ''),
             '{{dominio}}' => (string) $this->settings->get('legal_entity_domain', ''),
         ];

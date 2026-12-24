@@ -37,11 +37,18 @@ final class PublicProfilePersonalDataSource extends AccountScopedPersonalDataSou
 
     public function describe(): array
     {
-        return [new PersonalDataCategoryDTO(
-            __('personal_data.sources.public_profile.categories.profile'),
-            __('personal_data.sources.public_profile.categories.profile_purpose'),
-            PersonalDataLegalBasis::Consent,
-        )];
+        return [
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.public_profile.categories.profile'),
+                __('personal_data.sources.public_profile.categories.profile_purpose'),
+                PersonalDataLegalBasis::Contract,
+            ),
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.public_profile.categories.profile_content'),
+                __('personal_data.sources.public_profile.categories.profile_content_purpose'),
+                PersonalDataLegalBasis::Consent,
+            ),
+        ];
     }
 
     protected function exportForAccount(string $userId): PersonalDataExportDTO
