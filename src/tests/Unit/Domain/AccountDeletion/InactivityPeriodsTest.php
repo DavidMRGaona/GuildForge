@@ -108,6 +108,23 @@ final class InactivityPeriodsTest extends TestCase
         $this->assertFalse($periods->stands($lastUse, $notice, $leavesAt->modify('+'.(AccountDeletionRules::INACTIVITY_NOTICE_COUNTS_FOR_DAYS + 1).' days')));
     }
 
+    public function test_the_earliest_end_is_the_day_told_unless_the_notice_no_longer_counts(): void
+    {
+        $periods = $this->periods(years: 2, notice: 30);
+        $from = new DateTimeImmutable('2026-03-10');
+        $now = new DateTimeImmutable('2028-03-01');
+        $told = new InactivityNotice(new DateTimeImmutable('2028-02-20'), new DateTimeImmutable('2028-03-21'));
+        $end = static fn (InactivityPeriods $periods, DateTimeImmutable $from, ?InactivityNotice $notice): string => $periods->earliestEnd($from, $notice, $now)->format('Y-m-d');
+
+        $this->assertSame('2028-03-21', $end($periods, $from, $told));
+        // A longer notice is owed in full, counted from when it was given
+        $this->assertSame('2028-04-05', $end($this->periods(years: 2, notice: 45), $from, $told));
+        // None, bounced, or older than the day it counts from: one given now
+        $this->assertSame('2028-03-31', $end($periods, $from, null));
+        $this->assertSame('2028-03-31', $end($periods, $from, new InactivityNotice($told->sentAt, $told->leavesAt, undelivered: true)));
+        $this->assertSame('2030-02-25', $end($periods, new DateTimeImmutable('2028-02-25'), $told));
+    }
+
     public function test_whoever_the_query_finds_is_always_to_be_warned(): void
     {
         $periods = $this->periods(years: 2, notice: 30);

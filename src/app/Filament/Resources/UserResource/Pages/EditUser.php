@@ -8,6 +8,7 @@ use App\Domain\Events\UserPasswordChanged;
 use App\Domain\Events\UserProfileUpdated;
 use App\Filament\Actions\AnonymizeAccountAction;
 use App\Filament\Actions\ImpersonateAction;
+use App\Filament\Actions\KeepDeactivatedAccountAction;
 use App\Filament\Actions\ResetPublicProfileAction;
 use App\Filament\Actions\ResetTwoFactorAction;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
@@ -20,6 +21,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
 use App\Infrastructure\Support\Announcement;
 use App\Notifications\VerifyPendingEmailNotification;
+use DateTimeImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\RestoreAction;
@@ -228,13 +230,14 @@ class EditUser extends EditRecord
         throw (new Halt)->rollBackDatabaseTransaction();
     }
 
-    /** Why a deactivated account is waiting and until when, if it is on its way out (core#1057) */
+    /** Until when the data of a deactivated account stays: on its way out (core#1057) or kept (core#1265) */
     public function getSubheading(): ?string
     {
         /** @var UserModel $user */
         $user = $this->record;
 
-        return UserResource::pendingDeletionText(UserResource::pendingDeletionOf($user));
+        return UserResource::pendingDeletionText(UserResource::pendingDeletionOf($user))
+            ?? UserResource::keptUntilText(UserResource::keptUntil($user));
     }
 
     protected function afterSave(): void
@@ -325,7 +328,7 @@ class EditUser extends EditRecord
                 ->visible(fn (): bool => ! $record->trashed() && $record->id !== Auth::id())
                 ->requiresConfirmation()
                 ->modalHeading(__('filament.users.actions.deactivate'))
-                ->modalDescription(__('filament.users.actions.deactivateConfirm'))
+                ->modalDescription(static fn (): string => UserResource::deactivateConfirmation())
                 ->modalIcon('heroicon-o-no-symbol')
                 ->modalIconColor('warning')
                 ->action(function () use ($record): void {
@@ -336,6 +339,7 @@ class EditUser extends EditRecord
                         ->send();
                     $this->redirect(UserResource::getUrl('index'));
                 }),
+            KeepDeactivatedAccountAction::make(static fn (): bool => UserResource::keptUntil($record) instanceof DateTimeImmutable, static fn (): UserModel => $record),
             RestoreAction::make()
                 ->label(__('filament.users.actions.restore'))
                 ->visible(fn (): bool => $record->trashed() && $record->anonymized_at === null)

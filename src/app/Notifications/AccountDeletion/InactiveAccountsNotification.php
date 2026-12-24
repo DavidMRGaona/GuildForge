@@ -4,19 +4,16 @@ declare(strict_types=1);
 
 namespace App\Notifications\AccountDeletion;
 
+use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\Services\TimezoneServiceInterface;
-use App\Filament\Resources\UserResource;
 use DateTimeImmutable;
 
 /**
  * What one daily run over the accounts nobody uses did (core#1060): one notice for all of them, with a line
  * for each thing there is to say.
  */
-final class InactiveAccountsNotification extends AccountDeletionsNotification
+final class InactiveAccountsNotification extends AccountsRunNotification
 {
-    /** Its lines about modules are the ones of any account about to leave data in them */
-    private const string MODULES = 'account_deletion.notices.modules_to_be_left_out.';
-
     /**
      * @param  string|null  $firstDue  ISO 8601 instant the data of the first one deactivated goes; null with none
      * @param  list<string>  $inactiveModules  as the panel names them
@@ -49,31 +46,7 @@ final class InactiveAccountsNotification extends AccountDeletionsNotification
         return $this->deactivated + $this->failed + $this->unreachable;
     }
 
-    protected function values(): array
-    {
-        return [];
-    }
-
-    protected function facts(): array
-    {
-        return array_column($this->factsWithWhatToDo(), 0);
-    }
-
-    protected function whatToDo(): array
-    {
-        return array_column($this->factsWithWhatToDo(), 1);
-    }
-
-    /** They may be several, about different accounts: each with how to put it right next to it */
-    protected function mailLines(): array
-    {
-        return array_merge(...$this->factsWithWhatToDo());
-    }
-
-    /**
-     * @return list<array{string, string}>
-     */
-    private function factsWithWhatToDo(): array
+    protected function factsWithWhatToDo(): array
     {
         $date = $this->firstDue === null ? '' : app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($this->firstDue), 'd/m/Y');
         $failed = $this->sources === [] ? 'failed' : 'failed_sources';
@@ -81,57 +54,22 @@ final class InactiveAccountsNotification extends AccountDeletionsNotification
         return [
             ...($this->deactivated === 0 ? [] : [$this->pair('deactivated', $this->deactivated, ['date' => $date])]),
             ...($this->unmailed === 0 ? [] : [$this->pair('unmailed', $this->unmailed)]),
-            ...$this->aboutModules(),
+            ...$this->linesOfModules(),
             ...($this->failed === 0 ? [] : [$this->pair($failed, $this->failed, ['sources' => implode(', ', $this->sources)])]),
             ...($this->unreachable === 0 ? [] : [$this->pair('unreachable', $this->unreachable)]),
         ];
     }
 
-    protected function action(): string
+    protected function isAboutModules(): bool
     {
-        return $this->isAboutModules() ? parent::action() : 'account_deletion.notices.users_action';
-    }
-
-    protected function path(): string
-    {
-        return $this->isAboutModules() ? parent::path() : UserResource::getUrl(isAbsolute: false);
-    }
-
-    private function isAboutModules(): bool
-    {
-        return $this->sources !== [] || $this->aboutModules() !== [];
+        return $this->sources !== [] || $this->linesOfModules() !== [];
     }
 
     /**
      * @return list<array{string, string}>
      */
-    private function aboutModules(): array
+    private function linesOfModules(): array
     {
-        $lines = [];
-
-        foreach (['inactive' => $this->inactiveModules, 'uninstalled' => $this->uninstalledModules, 'undeclared' => $this->undeclaredModules] as $kind => $modules) {
-            if ($modules !== []) {
-                $lines[] = [
-                    (string) __(self::MODULES.$kind, [$kind => implode(', ', $modules)]),
-                    (string) __(self::MODULES.$kind.'_what_to_do'),
-                ];
-            }
-        }
-
-        return $lines;
-    }
-
-    /**
-     * What happened and what to do about it.
-     *
-     * @param  array<string, string>  $values
-     * @return array{string, string}
-     */
-    private function pair(string $key, int $count, array $values = []): array
-    {
-        $key = 'account_deletion.notices.'.$this->type().'.'.$key;
-        $values = ['count' => $count, ...$values];
-
-        return [trans_choice($key, $count, $values), trans_choice($key.'_what_to_do', $count, $values)];
+        return $this->aboutModules(self::MODULES_TO_BE_LEFT_OUT, new ModulesLeftOutDTO($this->inactiveModules, $this->undeclaredModules, $this->uninstalledModules));
     }
 }

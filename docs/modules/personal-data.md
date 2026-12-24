@@ -19,7 +19,8 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 11. [The core's own sources](#the-cores-own-sources)
 12. [Accounts on their way out](#accounts-on-their-way-out)
 13. [Accounts nobody uses](#accounts-nobody-uses)
-14. [Answering somebody from the panel](#answering-somebody-from-the-panel)
+14. [Accounts the administration deactivated](#accounts-the-administration-deactivated)
+15. [Answering somebody from the panel](#answering-somebody-from-the-panel)
 
 ## Pieces
 
@@ -373,6 +374,35 @@ An account of somebody who holds the association member role is always left alon
 **The administration** gets one notice for the whole run (`InactiveAccountsNotification`, category `core.account-deletions`), never one per account: how many were deactivated and when their data goes, the modules that would not follow, how many failed and which sources stopped them, how many warnings bounced and how many may not get the link to come back. Never whose they are. Logs carry account ids and numbers only.
 
 A module has nothing to do: it hears `UserDeactivated` and then `UserRestored` or `UserAnonymized`, as for any other account. When an account was last used is private: never show it, nor build anything on it.
+
+## Accounts the administration deactivated
+
+An account deactivated from the panel does not stay for ever (core#1265): `accounts:sweep-deactivated` (`DeactivatedAccountsInterface`, `App\Application\AccountDeletion\Services`), daily after the run above, **anonymizes** it once `account_inactivity` is over, counted from the day it was deactivated. Only accounts with no row in `account_deletions`: whoever asked for their deletion, or left for lack of use, keeps [their own day](#accounts-on-their-way-out). Never bots, anonymized accounts nor accounts in use. Members of the association and accounts with roles are included, since nobody uses them any more.
+
+Its owner cannot sign in to keep it, so it is **the administration that is told**, `inactivity_notice` before, and that may keep it. The dates follow the rules of the accounts nobody uses (`InactivityPeriods`), with the last use replaced by the day it was deactivated or, if later, was last kept. Both must hold, and are checked again with the account locked, right before its data goes: the period is over, and the notice was given with the whole term.
+
+**Keeping one** (`keep()`, «Conservar» on the users list and page, for whoever could restore the account) starts its period again without reactivating it. Refused while impersonating. `keptUntilAmong()` gives the earliest day each one may be anonymized from, empty while the period is switched off or cannot be read. Table `deactivated_accounts`: when it was kept, which notice named it and the day it said. Restored or deactivated again, the row goes and it starts from zero. An account without a row counts all the same, also one deactivated before this existed.
+
+**The notice** (`DeactivatedAccountsNotification`, category `core.account-deletions`), one for the whole run at most, says how many and from which day, never whose, and leads to the list of users filtered by them. Its accounts are taken first, then it is sent at once, never queued and with nothing pending, and only then written down as sent (`deactivated_account_notices`). Each person is told the way they chose: by mail or, for whoever turned these off by mail, in the bell. One person told is enough. The others get it in the bell besides.
+
+| Case | What happens |
+|---|---|
+| Nobody was reached: the mail did not leave, was stopped, or nobody holds `privacy.manage` | Not a notice, and it is not in the bell either. Tried again on the next run |
+| Nobody wants these notices, by mail nor in the bell | No account is anonymized |
+| Everybody who wants them by mail paused their mails | The period waits, and nothing goes into the bell: a pause is no choice of the bell. Told of on the first run after it ends, and the whole term counts from that notice |
+| What somebody chose, by mail or in the bell, or their pause, cannot be read | That person does not count as told and gets no mail. When somebody else is told, the notice still goes into their bell, without counting |
+| It bounced for everybody who was told by mail, or the mail log no longer says what became of it | Not a notice: the accounts stay. No other notice goes for seven days, whatever comes due meanwhile, so that an address that bounces is not written to every day. Then all of them are told of in a new one, whose whole term starts again. After three days without a bounce a notice has arrived for good |
+| The run dies while sending it | Not a notice: told of again on the next run |
+| 30 days after the day it named, and the account is still there | The notice expires and another one is given |
+| Restored, kept, on its way out, or the period is longer now | The notice is forgotten |
+| The period is switched off | Nothing is anonymized, and the next run forgets the notices. Who was kept is not |
+| The period cannot be read | Nothing is done, nothing is forgotten |
+| A source fails for one account | That account waits for the next run and the administration is told which source, in the same notice. The others go on |
+| Two runs at once | The second one waits for the rows of the first and finds them taken, or the account already anonymized |
+
+`waitingForANotice()` counts the accounts kept because no notice arrived, or nobody would learn it: every one that should have been told of a day ago or more. Right after a shorter period, one switched on or the installation, that includes the ones the next daily run will tell of. `mailPaused` says that only a pause stops it. The page «Privacidad» says how many, why and what to do, never who paused. The day the panel shows is the earliest one, and moves on while no notice arrives.
+
+Logs carry account ids and numbers only. A module has nothing to do: it hears `UserAnonymized`, as for any other account.
 
 ## Answering somebody from the panel
 

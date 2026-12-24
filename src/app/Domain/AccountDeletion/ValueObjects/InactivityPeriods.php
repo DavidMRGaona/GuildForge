@@ -12,6 +12,9 @@ use DateTimeImmutable;
  * When an account nobody uses is warned and when it may go (core#1060). The inactivity period counts
  * from the last use, never from the warning: how long before it is warned only decides when the mail
  * goes. An account goes when both hold: its period is over, and it was warned with the whole notice.
+ *
+ * An account the administration deactivated follows the same rules (core#1265): its period counts from the
+ * day it was deactivated, or was last kept, and whoever is warned is the administration.
  */
 final readonly class InactivityPeriods
 {
@@ -66,6 +69,14 @@ final readonly class InactivityPeriods
         return $now >= $notice->leavesAt
             && $this->isOver($lastUse, $now)
             && $now >= $this->notice->after($notice->sentAt);
+    }
+
+    /** The earliest day it may go, with the notice given or, without one that counts, with one given now */
+    public function earliestEnd(DateTimeImmutable $lastUse, ?InactivityNotice $notice, DateTimeImmutable $now): DateTimeImmutable
+    {
+        return $notice instanceof InactivityNotice && ! $notice->undelivered && $this->stands($lastUse, $notice, $now)
+            ? max($notice->leavesAt, $this->leavesAt($lastUse, $notice->sentAt))
+            : $this->leavesAt($lastUse, $now);
     }
 
     public function mayLeave(DateTimeImmutable $lastUse, InactivityNotice $notice, DateTimeImmutable $now): bool
