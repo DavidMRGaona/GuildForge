@@ -291,6 +291,7 @@ final class AccountDeletionRaceTest extends TestCase
             $this->fail('Restoring did not wait for the account to be anonymized.');
         } catch (QueryException $exception) {
             $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
+            $this->assertStringContainsString('for no key update', $exception->getSql(), 'It waits to read the account, not to save it.');
         }
     }
 

@@ -13,6 +13,8 @@ use App\Filament\Resources\UserResource;
 use App\Filament\Resources\UserResource\Pages\EditUser;
 use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Persistence\Eloquent\Models\PermissionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Filament\Actions\RestoreAction;
@@ -80,6 +82,46 @@ final class RestoreAccountRaceTest extends TestCase
         }
     }
 
+    #[DataProvider('pages')]
+    public function test_an_account_that_changed_before_the_button_was_pressed_is_told_of(bool $fromTheList): void
+    {
+        $page = $this->page($fromTheList);
+        $this->anonymize();
+
+        $this->pressRestore($page, $fromTheList)->assertActionNotMounted();
+
+        $this->assertStaysAnonymized($page);
+        if (! $fromTheList) {
+            // The page still showed the name that was erased
+            $page->assertRedirect(UserResource::getUrl('edit', ['record' => $this->deactivated]));
+        }
+    }
+
+    #[DataProvider('pages')]
+    public function test_one_restored_before_the_button_was_pressed_is_no_error(bool $fromTheList): void
+    {
+        $page = $this->page($fromTheList);
+        $this->restoreElsewhere();
+
+        $this->pressRestore($page, $fromTheList)->assertActionNotMounted()->assertNotified('Esta cuenta ya estaba activa');
+    }
+
+    #[DataProvider('pages')]
+    public function test_whoever_may_not_restore_accounts_is_told_nothing(bool $fromTheList): void
+    {
+        $role = RoleModel::query()->create(['name' => 'reader', 'display_name' => 'Lectura']);
+        foreach (['view_any', 'view', 'update'] as $action) {
+            $role->permissions()->attach(PermissionModel::query()->firstOrCreate(['key' => 'users.'.$action], ['label' => $action, 'resource' => 'users', 'action' => $action]));
+        }
+        $reader = UserModel::factory()->create();
+        $reader->roles()->attach($role);
+        $this->actingAs($reader);
+        $page = $this->page($fromTheList);
+        $this->anonymize();
+
+        $this->pressRestore($page, $fromTheList)->assertActionNotMounted()->assertNotNotified()->assertNoRedirect();
+    }
+
     public function test_it_is_told_too_when_the_filters_no_longer_find_the_account(): void
     {
         $dialog = $this->openDialog(true, onlyDeactivated: true);
@@ -145,6 +187,25 @@ final class RestoreAccountRaceTest extends TestCase
         }
 
         return $list->mountAction(TestAction::make(RestoreAction::class)->table($this->deactivated));
+    }
+
+    /**
+     * @return Testable<ListUsers>|Testable<EditUser>
+     */
+    private function page(bool $fromTheList): Testable
+    {
+        return $fromTheList ? Livewire::test(ListUsers::class) : Livewire::test(EditUser::class, ['record' => $this->deactivated->getRouteKey()]);
+    }
+
+    /**
+     * As the browser does with a page drawn before: the button is still there.
+     *
+     * @param  Testable<ListUsers>|Testable<EditUser>  $page
+     * @return Testable<ListUsers>|Testable<EditUser>
+     */
+    private function pressRestore(Testable $page, bool $fromTheList): Testable
+    {
+        return $page->call('mountAction', 'restore', [], $fromTheList ? ['table' => true, 'recordKey' => (string) $this->deactivated->id] : []);
     }
 
     /** After Filament read the account and let the action run, before the service takes its row */

@@ -7,12 +7,10 @@ namespace App\Infrastructure\AccountDeletion;
 use App\Application\AccountDeletion\DTOs\AccountRestorationDTO;
 use App\Application\AccountDeletion\Services\AccountRestorationInterface;
 use App\Domain\AccountDeletion\Enums\AccountRestorationOutcome;
-use App\Infrastructure\Authorization\Services\RoleHolderLimitGuard;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountRowLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 /**
  * Takes the account's row before reading it, as whatever anonymizes accounts does (AccountEraser,
@@ -21,7 +19,7 @@ use RuntimeException;
  */
 final readonly class AccountRestoration implements AccountRestorationInterface
 {
-    public function __construct(private RoleHolderLimitGuard $roleLimits) {}
+    public function __construct(private AccountReturn $return) {}
 
     public function restore(string $userId): AccountRestorationDTO
     {
@@ -38,12 +36,7 @@ final readonly class AccountRestoration implements AccountRestorationInterface
                 return new AccountRestorationDTO($obstacle ?? AccountRestorationOutcome::UnknownAccount);
             }
 
-            // Its request to be deleted, warnings and notices go with it (ForgetStaleAccountDeletion)
-            if (! $user->restore()) {
-                throw new RuntimeException('The account could not be restored.');
-            }
-
-            return new AccountRestorationDTO(AccountRestorationOutcome::Restored, $this->roleLimits->dropRolesOverLimit($user));
+            return new AccountRestorationDTO(AccountRestorationOutcome::Restored, $this->return->of($user));
         });
     }
 

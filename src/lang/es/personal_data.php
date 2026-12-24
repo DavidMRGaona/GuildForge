@@ -46,6 +46,7 @@ return [
             'own_account' => 'No puedes borrar tu propia cuenta desde aquí. Usa "Darme de baja" en los ajustes de tu cuenta.',
             'last_administrator' => 'Es la única cuenta de administración que queda. Da ese rol a otra persona antes de borrarla.',
             'person_changed' => 'Algo ha cambiado en esta persona desde que la buscaste, así que no se ha hecho nada. Vuelve a buscar.',
+            'not_deactivated' => 'Alguien ha restaurado esta cuenta mientras tanto, así que no se ha borrado nada. Si aun así hay que anonimizarla, desactívala antes.',
             'kept_changed' => 'Los datos de esta persona o lo que se conservaría han cambiado desde que abriste el diálogo, así que no se ha borrado nada. Ábrelo de nuevo y revísalo.',
             'transfer_refused' => 'La cuenta elegida no puede recibir los artículos. No se ha borrado nada.',
             'personal_data_unavailable' => 'Una parte de la web no responde, así que no se ha hecho nada.',

@@ -12,20 +12,24 @@ use App\Application\Services\UserServiceInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
 use App\Domain\AccountDeletion\Enums\AccountRestorationOutcome;
 use App\Domain\Events\UserRestored;
+use App\Domain\Events\UserRolesChanged;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Closure;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Mockery;
 use RuntimeException;
+use Tests\Support\Database\ActsOnceAnAccountIsHeld;
 use Tests\TestCase;
 
 /** Bringing a deactivated account back from the panel (core#1271) */
 final class AccountRestorationTest extends TestCase
 {
+    use ActsOnceAnAccountIsHeld;
     use LazilyRefreshDatabase;
 
     public function test_a_deactivated_account_comes_back_and_the_modules_hear_of_it_once(): void
@@ -62,6 +66,39 @@ final class AccountRestorationTest extends TestCase
 
         $this->assertNothingChanges($user, AccountRestorationOutcome::Anonymized);
         $this->assertSoftDeleted($user);
+    }
+
+    public function test_what_was_read_before_holding_the_account_decides_nothing(): void
+    {
+        $user = $this->deactivated();
+        $this->onceAnAccountIsHeld(fn () => $this->app->make(UserServiceInterface::class)->anonymize((string) $user->id));
+
+        $this->assertSame(AccountRestorationOutcome::Anonymized, $this->service()->restore((string) $user->id)->outcome);
+
+        $this->assertSoftDeleted($user);
+        $this->assertNotNull($user->refresh()->anonymized_at);
+    }
+
+    public function test_the_modules_hear_of_the_account_before_the_roles_it_lost(): void
+    {
+        Notification::fake();
+        $ways = [
+            'from the panel' => function (UserModel $user): void {
+                $user->delete();
+                $this->service()->restore((string) $user->id);
+            },
+            'with the link of the mail' => function (UserModel $user): void {
+                $deletions = $this->app->make(AccountDeletionInterface::class);
+                $this->assertTrue($deletions->cancel($deletions->request((string) $user->id, AccountDeletionReason::OwnRequest)->deletion->id));
+            },
+        ];
+
+        foreach ($ways as $way => $comeBack) {
+            $user = UserModel::factory()->create();
+            $this->giveAFullRoleTo($user);
+
+            $this->assertSame([UserRestored::class, UserRolesChanged::class], $this->heardDuring(static fn () => $comeBack($user)), $way);
+        }
     }
 
     public function test_an_active_account_is_left_as_it_is(): void
@@ -134,15 +171,38 @@ final class AccountRestorationTest extends TestCase
         return $user;
     }
 
-    /** The only place of a role was given to somebody else meanwhile */
     private function deactivatedWithAFullRole(): UserModel
     {
-        $role = RoleModel::query()->create(['name' => 'treasurer', 'display_name' => 'Tesorería', 'max_holders' => 1]);
         $user = $this->deactivated();
-        $user->roles()->attach($role);
-        UserModel::factory()->create()->roles()->attach($role);
+        $this->giveAFullRoleTo($user);
 
         return $user;
+    }
+
+    /**
+     * @param  Closure(): void  $change
+     * @return list<string>
+     */
+    private function heardDuring(Closure $change): array
+    {
+        $heard = [];
+        $events = [UserRestored::class, UserRolesChanged::class];
+        Event::listen($events, static function (UserRestored|UserRolesChanged $event) use (&$heard): void {
+            $heard[] = $event::class;
+        });
+
+        $change();
+        array_map(Event::forget(...), $events);
+
+        return $heard;
+    }
+
+    /** Its only place was given to somebody else meanwhile */
+    private function giveAFullRoleTo(UserModel $user): void
+    {
+        $role = RoleModel::query()->firstOrCreate(['name' => 'treasurer'], ['display_name' => 'Tesorería', 'max_holders' => 1]);
+        $user->roles()->attach($role);
+        UserModel::factory()->create()->roles()->attach($role);
     }
 
     private function service(): AccountRestorationInterface
