@@ -34,4 +34,23 @@ final class DashboardSettingsTest extends TestCase
         $this->assertSame(['enabled' => false, 'sort' => 7, 'limit' => 3], $config[self::ABSENT_WIDGET] ?? null);
         $this->assertArrayHasKey(UpcomingEventsWidget::class, $config);
     }
+
+    /**
+     * Without a name here the page shows the widget's class name, in English (core#1314)
+     */
+    public function test_the_widgets_of_the_modules_have_a_name_in_both_languages(): void
+    {
+        $names = [
+            'forum_activity_widget' => ['Actividad del foro', 'Forum activity'],
+            'link_page_stats_overview_widget' => ['Estadísticas de la página de enlaces', 'Link page statistics'],
+            'pending_survey_reviews_widget' => ['Encuestas pendientes de revisión', 'Surveys pending review'],
+            'treasury_balances_widget' => ['Saldos de tesorería', 'Treasury balances'],
+            'grants_to_justify_widget' => ['Subvenciones por justificar', 'Grants to justify'],
+        ];
+
+        foreach ($names as $widget => [$spanish, $english]) {
+            $this->assertSame($spanish, __('filament.dashboard_settings.widgets.'.$widget, locale: 'es'));
+            $this->assertSame($english, __('filament.dashboard_settings.widgets.'.$widget, locale: 'en'));
+        }
+    }
 }
