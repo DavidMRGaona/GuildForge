@@ -23,6 +23,7 @@ final readonly class PolicyAssemblyDTO
      * @param  list<string>  $ownTextModules  modules whose text is their own, sorted
      * @param  bool  $modulesRead  false when the installed modules could not be read: nothing can be said to be complete
      * @param  string  $language  the language of the text (`es`), for the page that shows it to say so (`lang="es"`)
+     * @param  bool  $measurementRead  false when it could not be read whether the site measures its use: the section of statistics is then written, and nothing can be said to be complete
      * @param  array<string, string>  $keptTextModules  modules whose text is the copy kept of what they said => the version that said it, sorted by module (core#1288)
      */
     public function __construct(
@@ -32,6 +33,7 @@ final readonly class PolicyAssemblyDTO
         public array $ownTextModules,
         public bool $modulesRead = true,
         public string $language = self::LANGUAGE,
+        public bool $measurementRead = true,
         public array $keptTextModules = [],
     ) {}
 
@@ -42,7 +44,7 @@ final readonly class PolicyAssemblyDTO
      */
     public function isComplete(): bool
     {
-        return $this->gaps === [] && $this->modulesRead;
+        return $this->gaps === [] && $this->modulesRead && $this->measurementRead;
     }
 
     /**

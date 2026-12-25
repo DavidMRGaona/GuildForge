@@ -9,6 +9,7 @@ use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
+use App\Domain\Analytics\ValueObjects\AnalyticsToolText;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
@@ -16,11 +17,13 @@ use App\Infrastructure\Analytics\AnalyticsHeatmapRule;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Throwable;
@@ -81,6 +84,11 @@ final class AnalyticsSettings extends Page implements HasForms
             'measure_panel' => $current->measurePanel,
             'capture_errors' => $current->captureErrors,
             'heatmap_paths' => implode("\n", $current->heatmapPaths ?? $this->defaultHeatmapPaths()),
+            'tool_name' => $current->toolName,
+            'tool_hosted_in' => $current->toolHostedIn,
+            'tool_provider' => $current->toolProvider,
+            'tool_provider_outside_eea' => $current->toolProviderOutsideEea,
+            'retention_months' => $current->retentionMonths,
         ]);
     }
 
@@ -112,6 +120,37 @@ final class AnalyticsSettings extends Page implements HasForms
                     ->maxLength(AnalyticsPathPattern::MAX_ITEMS * (AnalyticsPathPattern::MAX_LENGTH + 1))
                     // Filament evaluates a closure in rules(): this one hands it the validation rule
                     ->rules([$this->heatmapPathsRule(...)]),
+                Section::make(__('filament.analytics_settings.tool.section'))
+                    ->description(__('filament.analytics_settings.tool.description'))
+                    ->schema([
+                        TextInput::make('tool_name')
+                            ->label(__('filament.analytics_settings.tool.name'))
+                            ->helperText(__('filament.analytics_settings.tool.name_help'))
+                            ->maxLength(AnalyticsToolText::MAX_LENGTH)
+                            ->rules([$this->toolTextRule(...)]),
+                        TextInput::make('tool_hosted_in')
+                            ->label(__('filament.analytics_settings.tool.hosted_in'))
+                            ->helperText(__('filament.analytics_settings.tool.hosted_in_help'))
+                            ->maxLength(AnalyticsToolText::MAX_LENGTH)
+                            ->rules([$this->toolTextRule(...)]),
+                        TextInput::make('tool_provider')
+                            ->label(__('filament.analytics_settings.tool.provider'))
+                            ->helperText(__('filament.analytics_settings.tool.provider_help'))
+                            ->maxLength(AnalyticsToolText::MAX_LENGTH)
+                            ->rules([$this->toolTextRule(...)]),
+                        Toggle::make('tool_provider_outside_eea')
+                            ->label(__('filament.analytics_settings.tool.outside_eea'))
+                            ->helperText(__('filament.analytics_settings.tool.outside_eea_help')),
+                        TextInput::make('retention_months')
+                            ->label(__('filament.analytics_settings.tool.retention_months'))
+                            ->helperText(__('filament.analytics_settings.tool.retention_months_help'))
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(AnalyticsSettingsDTO::MAX_RETENTION_MONTHS)
+                            ->default(AnalyticsSettingsDTO::DEFAULT_RETENTION_MONTHS)
+                            ->required(),
+                    ]),
             ])
             ->statePath('data');
     }
@@ -131,6 +170,11 @@ final class AnalyticsSettings extends Page implements HasForms
                 AnalyticsPathPattern::listFrom(array_values(array_filter($lines, static fn (string $line): bool => trim($line) !== ''))),
             ),
             captureErrors: (bool) ($data['capture_errors'] ?? false),
+            toolName: AnalyticsToolText::from(is_string($data['tool_name'] ?? null) ? $data['tool_name'] : null),
+            toolHostedIn: AnalyticsToolText::from(is_string($data['tool_hosted_in'] ?? null) ? $data['tool_hosted_in'] : null),
+            toolProvider: AnalyticsToolText::from(is_string($data['tool_provider'] ?? null) ? $data['tool_provider'] : null),
+            toolProviderOutsideEea: (bool) ($data['tool_provider_outside_eea'] ?? false),
+            retentionMonths: (int) ($data['retention_months'] ?? AnalyticsSettingsDTO::DEFAULT_RETENTION_MONTHS),
         ));
 
         Notification::make()
@@ -157,6 +201,18 @@ final class AnalyticsSettings extends Page implements HasForms
     protected function getHeaderActions(): array
     {
         return array_filter([$this->knowledgeGuideAction('core.panel.analytics')]);
+    }
+
+    /**
+     * A datum of the tool is plain text on one line: no markup, no braces, no control characters.
+     */
+    private function toolTextRule(): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && ! AnalyticsToolText::isValid($value)) {
+                $fail(__('filament.analytics_settings.tool.invalid'));
+            }
+        };
     }
 
     /**

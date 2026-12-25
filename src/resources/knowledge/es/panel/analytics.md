@@ -33,7 +33,7 @@ La analítica de uso cuenta qué páginas se visitan y qué partes de la web y d
 - Que se ha creado una cuenta, se ha iniciado sesión (con la contraseña o con el código), se ha guardado un perfil público (solo cuántas partes cambiaron, no cuáles), se ha enviado una propuesta (de evento o de artículo), se ha activado el aviso del navegador, se ha abierto un aviso (solo de qué tipo), se ha empezado una conversación privada (solo que ocurrió, nunca con quién ni de qué), se ha enviado el formulario de contacto, se ha leído una guía de ayuda (cuál) y a qué calendario se ha añadido un evento (Google, Outlook o archivo). Nunca quién, ni lo escrito.
 - Qué se busca en el buscador de la web, pero solo si lo escrito no parece un email, un teléfono, una dirección web ni un código o una clave, y siempre en minúsculas y cortado.
 
-Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia cada día y con cada sesión, y que nunca se envía junto a ningún dato de la cuenta.
+Para enlazar las visitas de un mismo día se usa un **seudónimo** que cambia cada día y con cada sesión. No lleva ningún dato de la cuenta, pero sí el tipo de quien mira (invitado, miembro, socio o equipo).
 
 ## Qué no se mide nunca
 
@@ -69,6 +69,22 @@ En esas páginas Umami graba dónde se pulsa y hasta dónde se baja, y guarda gr
 > [!TIP]
 > Al salir de una página con mapa de calor, la siguiente se carga entera. Es normal: así deja de grabarse.
 
+## Datos de la herramienta
+
+Son opcionales y los lee la política de privacidad cada vez que se muestra:
+
+- **Nombre de la herramienta** (por ejemplo, Umami) y **Dónde está alojada**.
+- **Proveedor que la sirve**: si lo rellenas, la política lo nombra entre quienes reciben los datos.
+- **Puede tratar datos fuera del Espacio Económico Europeo**: si lo marcas y has rellenado el proveedor, la política lo cuenta entre las transferencias internacionales y dice que solo se hace con una decisión de adecuación o con las garantías del artículo 46 del RGPD.
+- **Meses que se guardan los datos**: 25 si no dices otra cosa, entre 1 y 120. La política los cita y dice que las reproducciones de visitas se guardan lo mismo.
+
+Cada dato vacío quita su frase del texto. Textos de hasta 80 caracteres, sin formato.
+
+> [!IMPORTANT]
+> La web no borra nada dentro de la herramienta. Quien la administre debe programar allí el borrado de lo que pase de esos meses, reproducciones incluidas, o cambiar los meses al plazo que de verdad se aplique. Lo que dice la política y lo que se hace tienen que coincidir.
+
 ## La política de privacidad
 
-Cuéntalo en tu política de privacidad, en **Sitio web** → **Páginas legales**: que la web mide su uso con estadísticas sin cookies, con un seudónimo que cambia cada día, que se mide qué funciones se usan (registrarse, iniciar sesión, enviar una propuesta, leer una guía…) sin guardar quién ni qué se escribe, que se mide qué filtros se usan y lo que se busca en el buscador (sin emails, teléfonos, direcciones ni claves), que algunas páginas graban dónde se pulsa con los textos ocultos, que se cuentan los errores de JavaScript sin el texto de sus mensajes y que se respeta **No rastrear**.
+La política de privacidad tiene un apartado propio, **Estadísticas de uso**, que cuenta lo que hace el código: qué se mide, que la herramienta no usa cookies, el seudónimo diario, que la dirección IP y el navegador sirven para calcular la sesión y el país sin guardar la dirección, las reproducciones de visitas, los errores del navegador sin su texto, la medición del panel, lo que no se mide, el respeto a **No rastrear** y cuánto se guardan los datos. En la política montada a partir de los módulos aparece solo si la web mide su uso, y las líneas de reproducciones, errores y panel solo si están activadas.
+
+Si tu política es un texto propio, revisa que diga lo mismo. Puedes escribir los datos de la herramienta con las etiquetas que explica la guía de **Páginas legales**.

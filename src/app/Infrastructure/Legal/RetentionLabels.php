@@ -6,6 +6,7 @@ namespace App\Infrastructure\Legal;
 
 use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Application\Proposals\Services\ProposalSettingsServiceInterface;
 use App\Domain\Legal\Enums\RetentionLabel;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
@@ -18,8 +19,15 @@ use Throwable;
  */
 final readonly class RetentionLabels implements RetentionLabelsInterface
 {
+    public function __construct(
+        private UsageStatisticsLabels $statistics = new UsageStatisticsLabels,
+    ) {}
+
     public function resolve(string $html): string
     {
+        // The data of the analytics tool (core#1306) are read when shown too, and sentences of their own
+        $html = $this->statistics->resolve($html);
+
         if (! str_contains(strtolower($html), 'plazo_')) {
             return $html;
         }
@@ -52,6 +60,7 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
                 RetentionLabel::ArchivedContacts => $this->amount($this->required($policy, RetentionPeriodKey::ArchivedContacts)),
                 RetentionLabel::DataRequests => $this->amount($this->required($policy, RetentionPeriodKey::DataRequests)),
                 RetentionLabel::InternalLogs => $this->internalLogs($policy),
+                RetentionLabel::RejectedProposals => $this->days(resolve(ProposalSettingsServiceInterface::class)->settings()->rejectedRetentionDays),
                 RetentionLabel::AccountInactivity => $this->inactivity($policy),
                 RetentionLabel::GuestAnonymization => $this->guests($policy),
             };
@@ -131,6 +140,11 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
     private function amount(RetentionPeriod $period): string
     {
         return trans_choice('legal.retention.'.$period->unit->value, $period->amount, ['count' => $period->amount]);
+    }
+
+    private function days(int $days): string
+    {
+        return trans_choice('legal.retention.days', $days, ['count' => $days]);
     }
 
     private function unavailable(RetentionLabel $label): string

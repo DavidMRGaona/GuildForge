@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Search\Observers;
 
+use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Search\Services\SearchIndexerInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Privacy\RetentionSettingsStore;
+use App\Infrastructure\Proposals\Services\ProposalSettingsService;
 use App\Infrastructure\Search\Sources\PageSearchSource;
 use App\Infrastructure\Services\LegalPageService;
 
@@ -17,6 +19,16 @@ use App\Infrastructure\Services\LegalPageService;
  */
 final class RefreshPageSearchDocumentsObserver
 {
+    /** Settings that a label of the privacy policy reads when it is shown, besides the retention periods */
+    private const array LEGAL_TEXT_KEYS = [
+        AnalyticsSettingsServiceInterface::TOOL_NAME_KEY,
+        AnalyticsSettingsServiceInterface::TOOL_HOSTED_IN_KEY,
+        AnalyticsSettingsServiceInterface::TOOL_PROVIDER_KEY,
+        AnalyticsSettingsServiceInterface::TOOL_PROVIDER_OUTSIDE_EEA_KEY,
+        AnalyticsSettingsServiceInterface::RETENTION_MONTHS_KEY,
+        ProposalSettingsService::REJECTED_RETENTION_DAYS,
+    ];
+
     private const string TYPE = 'pages';
 
     /** Settings that feed the «Sobre nosotros» document */
@@ -105,6 +117,11 @@ final class RefreshPageSearchDocumentsObserver
 
         // The retention labels may sit in any legal text (core#1061), so a change of period refreshes all of them
         if ($key === RetentionSettingsStore::SETTING_KEY) {
+            return array_keys(LegalPageService::LEGAL_PAGES);
+        }
+
+        // So may the data of the analytics tool and the period of rejected proposals (core#1306)
+        if (in_array($key, self::LEGAL_TEXT_KEYS, true)) {
             return array_keys(LegalPageService::LEGAL_PAGES);
         }
 

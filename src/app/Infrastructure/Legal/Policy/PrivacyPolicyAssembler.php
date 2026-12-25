@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Legal\Policy;
 
+use App\Application\Analytics\DTOs\AnalyticsInstallationDTO;
+use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
+use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Legal\DTOs\KeptPolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
 use App\Application\Legal\DTOs\PolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyPiecesSetDTO;
+use App\Application\Legal\DTOs\UsageMeasurementDTO;
 use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
@@ -49,6 +53,7 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
         private readonly KeptPolicyPiecesInterface $kept,
         private readonly UninstalledModulesInterface $uninstalled,
         private readonly ModuleRepositoryInterface $modules,
+        private readonly AnalyticsConfigurationInterface $analytics,
         private readonly ModuleDataVersion $dataVersion,
         private readonly Container $container,
         ?Cache $cache = null,
@@ -135,14 +140,52 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
         sort($reserves);
         sort($ownText);
 
+        $measurementRead = true;
+        $usage = $this->usage($measurementRead);
+
         return new PolicyAssemblyDTO(
-            (new PolicyWriter(array_values($pieces)))->write(),
+            (new PolicyWriter(array_values($pieces), $usage))->write(),
             $gaps,
             $reserves,
             $ownText,
             $set->modulesRead,
+            measurementRead: $measurementRead,
             keptTextModules: $kept,
         );
+    }
+
+    /**
+     * What the site measures of its use. When it cannot be read, the section of statistics is written, without its
+     * optional lines, and the answer says it is not complete: a policy that keeps quiet about a measurement is worse.
+     */
+    private function usage(bool &$read): UsageMeasurementDTO
+    {
+        try {
+            // Without the tool installed nothing is measured, whatever the settings say
+            if (! $this->analytics->installation() instanceof AnalyticsInstallationDTO) {
+                return new UsageMeasurementDTO;
+            }
+
+            // ConfiguredAnalytics answers «off» when the settings cannot be read, so they are read here first:
+            // this one throws, and a site that may be measuring never gets a policy that keeps quiet about it
+            $this->container->make(AnalyticsSettingsServiceInterface::class)->current();
+
+            if (! $this->analytics->enabled()) {
+                return new UsageMeasurementDTO;
+            }
+
+            return new UsageMeasurementDTO(
+                measured: true,
+                heatmaps: $this->analytics->heatmapPaths() !== [],
+                errors: $this->analytics->capturesErrors(false),
+                panel: $this->analytics->measuresPanel(),
+            );
+        } catch (Throwable $exception) {
+            $read = false;
+            $this->warnings->warn('analytics', 'It could not be read whether the site measures its use, so the privacy policy is assembled with its section of statistics.', ['exception' => $exception::class]);
+
+            return new UsageMeasurementDTO(measured: true);
+        }
     }
 
     /**

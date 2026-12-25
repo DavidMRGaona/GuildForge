@@ -34,6 +34,8 @@ If the Umami host sits behind a proxy or a firewall that challenges bots, it mus
 - the Inertia component as its title (`Events/Show`), never the tab's title;
 - the previous page as its referrer, written the same way; another site by its origin alone (`https://example.org/`).
 
+Besides what the core writes, Umami's tracker sends the screen size and the browser's language, and Umami works out the browser, the operating system and the device type from the User-Agent, and the country, region and city from the IP address (which it uses for that and for the session, and does not store). The privacy policy says all of it. `beforeSend` keeps those fields on purpose and only rewrites the address, referrer and title. These are the fields of the Umami version this documentation is written for: check them again when the instance is upgraded and the policy still says the same.
+
 Umami keeps no data on a visit, so each visit goes with an event `core.page.viewed` carrying `module` (the page's owner, from the module page prefixes; `core` otherwise), `page` (the component), `audience` and `origin` (`person`).
 
 **Panel.** One visit per page load to the panel's website, with the route's address as Laravel writes it (`/admin/events/{record}/edit`, never a record), the Filament page as its title (`EventResource/EditEvent`, `SiteSettings`) and the same `core.page.viewed` event, whose `module` is the module owning the page's class and whose `origin` is `staff`. Other panel pages are never named as a referrer.
@@ -149,8 +151,28 @@ Server events go through `UsagePublisherInterface`, which reads who a request is
 
 Nothing in the code names a host: moving to another instance, self-hosted or in the cloud, is changing the variables and restarting. Create the websites there and use their ids. History moves with Umami's own export and import. Features an instance lacks degrade without breaking anything: without the recorder no heatmap, and a tracker that cannot load sends nothing.
 
-## Privacy policy
+## Privacy policy (core#1306)
 
-Say it in the privacy policy (*Sitio web → Páginas legales*). The core's privacy policy template already covers measurement and says its data, session replays included, are kept 25 months. The core cannot delete anything inside the analytics tool, and the tool keeps its data without any time limit unless somebody deletes it. Whoever runs the tool must set up that cleanup (for example a scheduled deletion of data older than 25 months, replays included), or the policy text must be changed to the period actually applied. Both have to say the same thing. An example to adapt:
+The core's privacy policy has its own section, "Estadísticas de uso", with a list that says what the code does: what is measured (the page without parameters or ids, the referrer, the device, browser, operating system, screen size and language, some actions, the search term with its limits, never a name, an email or what somebody writes apart from what is searched for), that the tool sets no cookies, the daily pseudonym and the audience type, that the IP address and the browser are used to work out the session and the approximate location (country, region and city) and that the tool does not store the address, heatmaps and session replays, browser errors without their message, the panel measured apart, what is not measured (the pages of private messages, account settings, notices and password recovery, apart from counting that a conversation was started, a notice opened, browser notifications turned on or the public profile saved, never with whom or what it holds), Do Not Track and Global Privacy Control, what the data are for ("No usamos estos datos para saber qué hace una persona concreta") and how long they are kept. Section 5 keeps the legal basis, whether giving the data is compulsory and refers to it.
 
-> Para saber qué partes de la web se usan, medimos las visitas con Umami, una herramienta de estadísticas sin cookies alojada por [quien la aloje]. A Umami no le enviamos tu nombre, tu email ni nada que escribas, salvo lo que buscas en el buscador de la web: ese término se envía en minúsculas y cortado, y solo si no parece un email ni un teléfono, una dirección web ni un código o una clave. Medimos también qué filtros se usan en los listados, pero solo los valores que la web ofrece, nunca un texto libre. Para enlazar las páginas que visitas en un mismo día usamos un seudónimo que cambia cada día y que nunca va acompañado de tu nombre, tu email ni ningún otro dato que te identifique. En algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con todos los textos y formularios ocultos. También contamos desde nuestro servidor algunas acciones, como crear un hilo o apuntarse a una partida, con ese mismo seudónimo y sin nada de lo que escribes. Para que Umami las una a tu visita le pasamos tu dirección IP y tu navegador, que usa para calcular la sesión y el país. No medimos los mensajes privados, los ajustes de tu cuenta ni tus avisos. También contamos los errores de JavaScript que ocurren en la web, sin el texto de sus mensajes. Los datos de medición, incluidas las reproducciones de visitas, se guardan 25 meses. Si tu navegador pide "No rastrear" (Do Not Track o Global Privacy Control), no medimos nada.
+- **Template** (`PrivacyPolicyTemplate`, `UsageStatisticsSection`): the section is always there, with each optional line prefixed "si la asociación lo ha activado". It sits before "Modificaciones". Its version is 3.
+- **Assembled policy** (`PrivacyPolicyAssembler`): the section is written only if the site measures its use (`AnalyticsConfigurationInterface::enabled()`). The lines about replays, browser errors and the panel appear only if each is on (`heatmapPaths()`, `capturesErrors()`, `measuresPanel()`). Numbering and cross-references hold with and without it. If the measurement cannot be read, the section is written and the policy is not marked complete (`PolicyAssemblyDTO::$measurementRead`).
+
+### Data of the tool
+
+The **Analítica** settings page has an optional block, "Datos de la herramienta", that the policy reads when it is shown, never when it is saved: the tool's name (`analytics_tool_name`), where it is hosted (`analytics_tool_hosted_in`), the provider that serves it (`analytics_tool_provider`), whether that provider may treat data outside the European Economic Area (`analytics_tool_provider_outside_eea`) and the months the data are kept (`analytics_retention_months`, 1 to 120, 25 by default). The texts are plain, at most 80 characters and never markup (`AnalyticsToolText`).
+
+They reach the text through labels that stand for whole sentences, like the `{{plazo_*}}` ones (`UsageStatisticsLabels`, called first by `RetentionLabels`):
+
+| Label | Says |
+|---|---|
+| `{{estadisticas_herramienta}}` | The name, where it is hosted and who serves it, one sentence for each filled datum |
+| `{{estadisticas_proveedor}}` | The provider among the recipients, only if filled |
+| `{{estadisticas_transferencias}}` | The possible transfer outside the EEA with the guarantees (adequacy decision or article 46), only with provider and mark |
+| `{{estadisticas_conservacion}}` | How long the data, replays included, are kept |
+
+An empty datum removes its whole sentence, and its list item or paragraph when the label is alone in it. If the settings cannot be read, the sentence is left out and nothing is invented. A label nobody knows is left as written. `{{plazo_propuestas}}` is the period rejected proposals are kept (`proposals_rejected_retention_days`), in the template and in the assembled policy.
+
+Saving any of these settings refreshes the legal pages in the search index, like the retention periods.
+
+The core cannot delete anything inside the analytics tool, and the tool keeps its data without any time limit unless somebody deletes it. Whoever runs the tool must schedule that cleanup for the months set on the page (replays included), or change the months to the period really applied. Both must say the same thing: the field says so beside it.
