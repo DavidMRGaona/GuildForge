@@ -9,6 +9,7 @@ use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Pages\Settings\AnalyticsSettings;
 use App\Infrastructure\Authorization\CorePermissionDefinitions;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
@@ -102,5 +103,66 @@ final class AnalyticsSettingsTest extends TestCase
         }
 
         $this->assertFalse(app(AnalyticsConfigurationInterface::class)->enabled());
+    }
+
+    public function test_the_tool_data_start_empty_with_25_months(): void
+    {
+        $this->installAnalytics();
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(AnalyticsSettings::class)
+            ->assertFormSet(['tool_name' => null, 'tool_hosted_in' => null, 'tool_provider' => null, 'tool_provider_outside_eea' => false, 'retention_months' => 25]);
+    }
+
+    public function test_the_tool_data_are_saved_for_the_privacy_policy(): void
+    {
+        $this->installAnalytics();
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(AnalyticsSettings::class)
+            ->fillForm(['enabled' => true, 'tool_name' => '  Herramienta   de ejemplo ', 'tool_hosted_in' => 'la Unión Europea', 'tool_provider' => 'Proveedor de ejemplo', 'tool_provider_outside_eea' => true, 'retention_months' => 12])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $settings = app(AnalyticsSettingsServiceInterface::class)->current();
+        $this->assertSame('Herramienta de ejemplo', $settings->toolName);
+        $this->assertSame('la Unión Europea', $settings->toolHostedIn);
+        $this->assertSame('Proveedor de ejemplo', $settings->toolProvider);
+        $this->assertTrue($settings->toolProviderOutsideEea);
+        $this->assertSame(12, $settings->retentionMonths);
+    }
+
+    public function test_a_tool_text_with_markup_or_too_long_is_refused(): void
+    {
+        $this->installAnalytics();
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(AnalyticsSettings::class)
+            ->fillForm(['enabled' => true, 'tool_name' => '<b>Herramienta</b>', 'tool_provider' => str_repeat('a', 81)])
+            ->call('save')
+            ->assertHasFormErrors(['tool_name', 'tool_provider']);
+    }
+
+    public function test_the_months_kept_stay_between_one_and_120(): void
+    {
+        $this->installAnalytics();
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        foreach ([0, 121, null] as $months) {
+            Livewire::test(AnalyticsSettings::class)
+                ->fillForm(['enabled' => true, 'retention_months' => $months])
+                ->call('save')
+                ->assertHasFormErrors(['retention_months']);
+        }
+    }
+
+    public function test_saving_the_page_without_tool_data_stores_no_rows_for_them(): void
+    {
+        $this->installAnalytics();
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        Livewire::test(AnalyticsSettings::class)->fillForm(['enabled' => true])->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame(0, SettingModel::query()->where('key', 'like', 'analytics_tool%')->orWhere('key', 'analytics_retention_months')->count());
     }
 }

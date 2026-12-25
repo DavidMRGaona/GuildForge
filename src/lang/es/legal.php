@@ -26,6 +26,18 @@ return [
         'former_members_off' => 'la ficha, ya bloqueada, se conserva sin fecha de fin',
         'internal_logs_on' => 'durante :period desde la fecha de cada entrada',
         'internal_logs_off' => 'sin fecha de fin',
+        // The sentences about the analytics tool (core#1306): each one is left out when its datum is empty
+        'statistics' => [
+            'months' => '{1} :count mes|[2,*] :count meses',
+            'tool_name' => 'La herramienta es :name.',
+            'tool_hosted_in' => 'Está alojada en :place.',
+            'tool_hosted_in_alone' => 'La herramienta está alojada en :place.',
+            'tool_provider' => 'Se sirve a través de :provider.',
+            'tool_provider_alone' => 'La herramienta se sirve a través de :provider.',
+            'recipient' => 'El proveedor :provider, que sirve la herramienta de estadísticas y recibe lo que se mide.',
+            'transfers' => 'El proveedor :provider, que sirve la herramienta de estadísticas, puede tratar datos fuera del Espacio Económico Europeo. Solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.',
+            'retention' => 'Los datos de medición, incluidas las reproducciones de visitas, se guardan :period.',
+        ],
         'unavailable' => [
             'plazo_socios' => 'durante el plazo que la asociación tiene establecido',
             'plazo_baja' => 'el plazo que la asociación tiene establecido',
@@ -33,6 +45,7 @@ return [
             'plazo_cookies' => 'el plazo que la asociación tiene establecido',
             'plazo_contactos' => 'el plazo que la asociación tiene establecido',
             'plazo_peticiones' => 'el plazo que la asociación tiene establecido',
+            'plazo_propuestas' => 'el plazo que la asociación tiene establecido',
             'plazo_registros' => 'durante el plazo que la asociación tiene establecido',
             'plazo_inactividad' => 'mientras la cuenta esté activa y durante el plazo de inactividad que la asociación tenga establecido',
             'plazo_invitados' => 'durante el plazo que la asociación tenga establecido para ellos',

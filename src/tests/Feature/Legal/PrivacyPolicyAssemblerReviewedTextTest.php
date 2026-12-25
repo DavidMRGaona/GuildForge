@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Legal;
 
+use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
+use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Infrastructure\Legal\PrivacyPolicyTemplate;
 use App\Infrastructure\Legal\Reserves\PolicyReserves;
 use Mockery;
@@ -199,6 +201,23 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 'Avisos y notificaciones > Obligatorio > los avisos sobre su cuenta y sobre lo que usted ha solicitado o le afecta directamente (cuotas, inscripciones, reservas, la fecha elegida en una encuesta y suspensiones del foro), sí',
             ],
         ],
+        'La plantilla dice "si la asociación lo ha activado" de lo que es opcional en las estadísticas de uso, y el texto montado dice lo que el sitio hace. El bloque de medición de uso del apartado 5 se separa del de cookies y remite al apartado 13.' => [
+            'before' => [
+                'Cookies y medición de uso > Datos y finalidad > lo que se mide y cómo está en el apartado 13',
+                '13. Estadísticas de uso >  > si la asociación mide el uso del sitio, usamos una herramienta de estadísticas para saber qué partes de la web se usan',
+                '13. Estadísticas de uso > Reproducciones de la visita > si la asociación lo ha activado, en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación',
+                '13. Estadísticas de uso > Errores del navegador > si la asociación lo ha activado, contamos los errores de la página, sin su mensaje, y en qué página ocurren',
+                '13. Estadísticas de uso > Panel de gestión > si la asociación lo ha activado, medimos también el panel de gestión, aparte de la web pública, para saber qué usa el equipo',
+            ],
+            'after' => [
+                'Medición de uso > Datos y finalidad > medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe',
+                'Medición de uso > Datos y finalidad > lo que se mide y cómo está en el apartado 13',
+                '13. Estadísticas de uso >  > para saber qué partes de la web se usan, medimos las visitas y el uso del sitio con una herramienta de estadísticas',
+                '13. Estadísticas de uso > Reproducciones de la visita > en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación',
+                '13. Estadísticas de uso > Errores del navegador > contamos los errores de la página, sin su mensaje, y en qué página ocurren',
+                '13. Estadísticas de uso > Panel de gestión > medimos también el panel de gestión, aparte de la web pública, para saber qué usa el equipo',
+            ],
+        ],
         'La elección sobre las cookies es un uso propio del módulo de cookies, y la medición de uso es un bloque del core con otro título.' => [
             'before' => [
                 'Cookies y medición de uso > Datos y finalidad > su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección ip que no permite recuperarla, para poder demostrar que la dio',
@@ -217,12 +236,10 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         ],
         'Las categorías recogen lo que pone cada módulo: el número de socio, el teléfono y la dirección van a las categorías de socios, y los contactos de otras organizaciones a las suyas.' => [
             'before' => [
-                'Cookies y medición de uso > Datos y finalidad > para unir esas acciones a su visita pasamos a la herramienta de medición su dirección ip y su navegador, que la herramienta usa para calcular la sesión y el país',
                 '6. Categorías de datos personales > Datos identificativos > nombre, apellidos, nombre público y número de socio',
                 '6. Categorías de datos personales > Datos de contacto > correo electrónico, teléfono y dirección postal, también los de las personas de contacto de otras organizaciones',
             ],
             'after' => [
-                'Medición de uso > Datos y finalidad > para unir esas acciones a su visita pasamos a la herramienta de medición su dirección ip y su navegador, que la herramienta usa para calcular la sesión y el país',
                 '6. Categorías de datos personales > Datos identificativos > nombre, apellidos y nombre público',
                 '6. Categorías de datos personales > Datos de contacto > correo electrónico y teléfono',
                 '6. Categorías de datos personales > Datos de socios > número de socio, teléfono, dirección postal, fecha de nacimiento, tipo de socio, fechas de alta y baja, y cuotas',
@@ -237,7 +254,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 '9. Transferencias internacionales >  > lo mismo ocurre con los servicios de contenido incrustado en el foro y, si la asociación los usa, con las plataformas de anuncios, que pueden tratar lo que se anuncia, incluido el nombre público del autor de un artículo',
             ],
             'after' => [
-                '8. Destinatarios de los datos >  > alojamiento y servidores, envío de correo, almacenamiento de imágenes, medición de uso (si la asociación la tiene activada) y envío del boletín (si está suscrito)',
+                '8. Destinatarios de los datos >  > alojamiento y servidores, envío de correo, almacenamiento de imágenes, medición de uso y envío del boletín (si está suscrito)',
                 '8. Destinatarios de los datos >  > cualquier persona, que puede ver su nombre si dirige una mesa, salvo que elija no mostrarlo',
                 '8. Destinatarios de los datos >  > cualquier persona, que puede ver su nombre si participa en un torneo, en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación',
                 '9. Transferencias internacionales >  > las plataformas de anuncios, si la asociación las usa, también pueden tratar lo que se anuncia, incluido el nombre público del autor de un artículo, fuera del espacio económico europeo',
@@ -267,10 +284,9 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         ],
         'La medición de uso no nombra una función que el sitio puede no tener: en vez de "crear un hilo" dice "publicar algo".' => [
             'before' => [
-                'Cookies y medición de uso > Datos y finalidad > si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como crear un hilo o apuntarse a una actividad, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio:',
+                'Cookies y medición de uso > Datos y finalidad > si la asociación mide el uso del sitio, medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe',
             ],
             'after' => [
-                'Medición de uso > Datos y finalidad > si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como apuntarse a una actividad o publicar algo, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio:',
             ],
         ],
         'Una frase pasa de un bloque o de una línea a otra porque el bloque se reparte o cambia de título (Propuestas y ventanas emergentes, Foro y mensajes privados, Cookies y medición de uso, Datos de socios), o la frase cambia de módulo. La frase en sí no cambia.' => [
@@ -279,7 +295,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 'Logros > Conservación > al anonimizarla se borran',
                 'Propuestas y ventanas emergentes > Datos y finalidad > si propone un evento o un artículo, su propuesta, las notas de la revisión y lo que escriba al pedirla',
                 'Propuestas y ventanas emergentes > Obligatorio > no',
-                'Propuestas y ventanas emergentes > Conservación > las propuestas rechazadas se borran a los 90 días por defecto, y la asociación puede cambiarlo',
+                'Propuestas y ventanas emergentes > Conservación > las propuestas rechazadas se conservan {{plazo_propuestas}} y después se borran',
                 'Propuestas y ventanas emergentes > Conservación > lo que se publica sigue en la web',
                 'Convivencia y moderación > Conservación > no se borran una denuncia abierta, una suspensión en vigor ni la última entrada que explica por qué algo sigue oculto',
                 'Convivencia y moderación > Conservación > al anonimizar la cuenta se quitan los motivos de lo que se decidió sobre ella y queda qué se hizo y cuándo, sin su nombre',
@@ -289,11 +305,6 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 'Foro y mensajes privados > Obligatorio > no',
                 'Foro y mensajes privados > Obligatorio > si no participa, no tratamos estos datos',
                 'Foro y mensajes privados > Conservación > mientras la cuenta esté activa',
-                'Cookies y medición de uso > Datos y finalidad > ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave',
-                'Cookies y medición de uso > Datos y finalidad > para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día',
-                'Cookies y medición de uso > Datos y finalidad > lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique',
-                'Cookies y medición de uso > Datos y finalidad > en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación',
-                'Cookies y medición de uso > Datos y finalidad > contamos además los errores de la página, sin su mensaje, y qué filtros se usan en los listados, solo con los valores que la web ofrece',
                 'Cookies y medición de uso > Base legal > la medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f)',
                 'Cookies y medición de uso > Obligatorio > no',
                 'Cookies y medición de uso > Conservación > la indicada en el apartado 7',
@@ -302,7 +313,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 '7. Plazo de conservación > Datos de socios > si vuelve a hacerse socio, se recupera, siempre que no se haya anonimizado',
                 '7. Plazo de conservación > Datos de socios > si usted lo pide, la asociación puede vaciarla antes de tiempo',
                 '7. Plazo de conservación > Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas > mientras exista la cuenta',
-                '7. Plazo de conservación > Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas > las propuestas de eventos y artículos rechazadas se borran a los 90 días por defecto',
+                '7. Plazo de conservación > Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas > las propuestas de eventos y artículos rechazadas se conservan {{plazo_propuestas}} y después se borran',
                 '7. Plazo de conservación >  > {{plazo_registros}}',
                 '7. Plazo de conservación >  > de un rol que la persona sigue teniendo se conserva la entrada que lo explica',
                 '7. Plazo de conservación >  > los accesos cuentan desde que terminan',
@@ -329,7 +340,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 'Propuestas > Datos y finalidad > si propone un evento o un artículo, su propuesta, las notas de la revisión y lo que escriba al pedirla',
                 'Propuestas > Base legal > ejecución del servicio que usted solicita (art. 6.1.b rgpd)',
                 'Propuestas > Obligatorio > no',
-                'Propuestas > Conservación > las propuestas rechazadas se borran a los 90 días por defecto, y la asociación puede cambiarlo',
+                'Propuestas > Conservación > las propuestas rechazadas se conservan {{plazo_propuestas}} y después se borran',
                 'Propuestas > Conservación > lo que se publica sigue en la web',
                 'Ventanas emergentes > Base legal > interés legítimo en no molestarle con lo ya visto (art. 6.1.f rgpd)',
                 'Ventanas emergentes > Obligatorio > no',
@@ -351,11 +362,6 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 'Mensajes privados > Obligatorio > si no participa, no tratamos estos datos',
                 'Mensajes privados > Conservación > mientras la cuenta esté activa',
                 'Elección sobre las cookies > Obligatorio > no',
-                'Medición de uso > Datos y finalidad > ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave',
-                'Medición de uso > Datos y finalidad > para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día',
-                'Medición de uso > Datos y finalidad > lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique',
-                'Medición de uso > Datos y finalidad > en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación',
-                'Medición de uso > Datos y finalidad > contamos además los errores de la página, sin su mensaje, y qué filtros se usan en los listados, solo con los valores que la web ofrece',
                 'Medición de uso > Base legal > la medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f)',
                 'Medición de uso > Obligatorio > no',
                 'Medición de uso > Conservación > la indicada en el apartado 7',
@@ -368,7 +374,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 '7. Plazo de conservación > Registro de la moderación del foro > las denuncias, desde que se resuelven, y las suspensiones, desde que terminan',
                 '7. Plazo de conservación > Datos de inscripciones, reservas y respuestas a encuestas de quien tiene cuenta > mientras la cuenta exista',
                 '7. Plazo de conservación > Datos de inscripciones, reservas y respuestas a encuestas de quien tiene cuenta > al anonimizarla, quedan sin datos que identifiquen a la persona',
-                '7. Plazo de conservación >  > las propuestas de eventos y artículos rechazadas se borran a los 90 días por defecto',
+                '7. Plazo de conservación >  > las propuestas de eventos y artículos rechazadas se conservan {{plazo_propuestas}} y después se borran',
                 '7. Plazo de conservación > Historial de roles y accesos de la administración como otra cuenta > {{plazo_registros}}',
                 '7. Plazo de conservación > Historial de roles y accesos de la administración como otra cuenta > de un rol que la persona sigue teniendo se conserva la entrada que lo explica',
                 '7. Plazo de conservación > Historial de roles y accesos de la administración como otra cuenta > los accesos cuentan desde que terminan',
@@ -389,6 +395,12 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         $inactive->shouldReceive('read')->andReturn(new ModulesNotRunningDTO([], []));
         $this->app->forgetScopedInstances();
         $this->app->instance(InactiveModulesInterface::class, $inactive);
+        $analytics = Mockery::mock(AnalyticsConfigurationInterface::class);
+        $analytics->shouldReceive('enabled')->andReturn(true);
+        $analytics->shouldReceive('heatmapPaths')->andReturn(AnalyticsPathPattern::listFrom('/eventos'));
+        $analytics->shouldReceive('capturesErrors')->andReturn(true);
+        $analytics->shouldReceive('measuresPanel')->andReturn(true);
+        $this->app->instance(AnalyticsConfigurationInterface::class, $analytics);
 
         $assembled = $this->units($this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble()->html);
         $reviewed = $this->units(PrivacyPolicyTemplate::content());

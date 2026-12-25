@@ -7,6 +7,7 @@ namespace App\Infrastructure\Legal\Policy;
 use App\Application\Legal\DTOs\PolicyLineDTO;
 use App\Application\Legal\DTOs\PolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyUseDTO;
+use App\Application\Legal\DTOs\UsageMeasurementDTO;
 use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\Legal\Text\PolicyEnumeration;
 
@@ -35,7 +36,7 @@ final readonly class PolicyWriter
     /**
      * @param  list<PolicyPiecesDTO>  $modules  in any order: the core puts them in its own (PolicyModuleOrder)
      */
-    public function __construct(array $modules)
+    public function __construct(array $modules, private UsageMeasurementDTO $usage = new UsageMeasurementDTO)
     {
         $this->modules = PolicyModuleOrder::sort($modules);
         $this->slots = new PolicyPhrases($this->modules);
@@ -43,7 +44,7 @@ final readonly class PolicyWriter
 
     public function write(): string
     {
-        $html = implode("\n\n", [
+        $html = implode("\n\n", array_filter([
             PolicyFixedText::opening(),
             $this->uses(),
             $this->categories(),
@@ -51,8 +52,10 @@ final readonly class PolicyWriter
             $this->recipients(),
             $this->transfers(),
             $this->rights(),
-            PolicyFixedText::closing(),
-        ])."\n";
+            PolicyFixedText::minorsAndSecurity(),
+            $this->statistics(),
+            PolicyFixedText::changes($this->usage->measured ? 14 : 13),
+        ], static fn (string $part): bool => $part !== ''))."\n";
 
         $html = str_replace('{{apartado_plazos}}', self::RETENTION_SECTION, $html);
 
@@ -198,7 +201,7 @@ final readonly class PolicyWriter
             'Si propone un evento o un artículo, su propuesta, las notas de la revisión y lo que escriba al pedirla.',
             'Ejecución del servicio que usted solicita (art. 6.1.b RGPD).',
             'No.',
-            'Las propuestas rechazadas se borran a los 90 días por defecto, y la asociación puede cambiarlo. Lo que se publica sigue en la web.',
+            'Las propuestas rechazadas se conservan {{plazo_propuestas}} y después se borran. Lo que se publica sigue en la web.',
         );
     }
 
@@ -311,13 +314,27 @@ final readonly class PolicyWriter
 
     private function measurement(): string
     {
+        if (! $this->usage->measured) {
+            return '';
+        }
+
         return $this->block(
             'Medición de uso',
-            'Si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como apuntarse a una actividad o publicar algo, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique. Para unir esas acciones a su visita pasamos a la herramienta de medición su dirección IP y su navegador, que la herramienta usa para calcular la sesión y el país. En algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación. Contamos además los errores de la página, sin su mensaje, y qué filtros se usan en los listados, solo con los valores que la web ofrece.',
+            'Medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe. Lo que se mide y cómo está en el apartado 13.',
             'La medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f).',
             'No. Si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.',
             'La indicada en el apartado '.self::RETENTION_SECTION.'.',
         );
+    }
+
+    /**
+     * The section of statistics: only when the site measures its use, and only the optional parts that are on.
+     */
+    private function statistics(): string
+    {
+        return $this->usage->measured
+            ? UsageStatisticsSection::html(13, false, $this->usage->heatmaps, $this->usage->errors, $this->usage->panel)
+            : '';
     }
 
     private function categories(): string
@@ -367,7 +384,7 @@ final readonly class PolicyWriter
         if ($this->slots->has(PolicyListSlot::OwnRecords)) {
             $items[] = 'Datos de '.$this->slots->join(PolicyListSlot::OwnRecords).' de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.';
         }
-        $items[] = 'Las propuestas de eventos y artículos rechazadas se borran a los 90 días por defecto.';
+        $items[] = 'Las propuestas de eventos y artículos rechazadas se conservan {{plazo_propuestas}} y después se borran.';
         $items[] = 'Denuncias de mensajes privados y retiradas de la mensajería: 180 días después de resolverse o terminar. Quién creó o cambió cada cosa que se gestiona: mientras exista, sin su nombre tras anonimizar la cuenta.';
         $items[] = 'Historial de roles y accesos de la administración como otra cuenta: {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan.';
         $items[] = 'Imágenes y fotografías: hasta que la persona retire su consentimiento, se oponga o pida que se retire la fotografía.';
@@ -375,7 +392,10 @@ final readonly class PolicyWriter
         $items[] = 'Sesiones: caducan tras un periodo de inactividad. Si elige "Recordarme", su navegador conserva un identificador hasta que cierre sesión o caduque.';
         $items[] = 'Copia de sus datos que usted pide con "Descargar mis datos": el archivo y la fecha en que la pidió se borran a los 7 días de estar lista.';
         $items[] = 'Registros técnicos: la aplicación no guarda un registro de los accesos. Los errores del servidor pueden llevar una dirección IP y se borran, como máximo, a los 14 días. Si la asociación activa el registro de los accesos que bloquea por ser de robots, ese registro también lleva la dirección IP y se borra en el mismo plazo.';
-        $items[] = 'Medición de uso, incluidas las reproducciones de visitas: 25 meses.';
+        if ($this->usage->measured) {
+            $items[] = '{{estadisticas_conservacion}}';
+        }
+
         $items[] = 'Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): durante {{plazo_correos}}. Si se anonimiza su cuenta, su dirección verificada actual se quita del registro enseguida y las anteriores desaparecen al cumplirse ese plazo.';
         $items[] = 'Registro de las peticiones sobre sus datos que ha atendido la administración: durante {{plazo_peticiones}} desde que se atienden.';
         $items[] = 'Copias de seguridad: lo que se borra puede seguir en ellas hasta que se renuevan.';
@@ -385,13 +405,14 @@ final readonly class PolicyWriter
 
     private function recipients(): string
     {
-        $providers = PolicyEnumeration::join(['alojamiento y servidores', 'envío de correo', 'almacenamiento de imágenes', 'medición de uso (si la asociación la tiene activada)', ...$this->slots->of(PolicyListSlot::Processors)]);
+        $providers = PolicyEnumeration::join(['alojamiento y servidores', 'envío de correo', 'almacenamiento de imágenes', ...($this->usage->measured ? ['medición de uso'] : []), ...$this->slots->of(PolicyListSlot::Processors)]);
 
         $items = [
             'Las administraciones públicas, cuando así lo exija la normativa vigente.',
             'Los proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD: '.$providers.'.',
             'El servicio de notificaciones que elige su navegador, si activa las notificaciones del navegador. Solo recibe un identificador del aviso, nunca su contenido.',
             'El servicio de mapas, que recibe la dirección IP de quien abre la página "Nosotros" cuando la asociación ha indicado su ubicación, porque el mapa se carga solo, sin pulsar nada.',
+            ...($this->usage->measured ? ['{{estadisticas_proveedor}}'] : []),
             ...$this->lines(static fn (PolicyPiecesDTO $pieces): array => $pieces->recipients),
             'Las demás personas del sitio, que ven lo que usted publica y su perfil, según lo que tenga elegido.',
         ];
@@ -406,6 +427,7 @@ final readonly class PolicyWriter
         $paragraphs = [
             'Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo ('.$outside.'). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.',
             'El servicio de notificaciones de su navegador y el servicio de mapas también pueden tratar datos fuera del Espacio Económico Europeo. No los contrata la asociación y se rigen por sus propias políticas de privacidad.',
+            ...($this->usage->measured ? ['{{estadisticas_transferencias}}'] : []),
             ...$this->lines(static fn (PolicyPiecesDTO $pieces): array => $pieces->transfers),
         ];
 

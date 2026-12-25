@@ -164,6 +164,34 @@ final class PageSearchSourceTest extends TestCase
         $indexer->shouldHaveReceived('refresh')->times(4);
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function usageTextKeys(): array
+    {
+        return [
+            'tool name' => ['analytics_tool_name', 'Herramienta de ejemplo'],
+            'hosted in' => ['analytics_tool_hosted_in', 'la Unión Europea'],
+            'provider' => ['analytics_tool_provider', 'Proveedor de ejemplo'],
+            'outside the EEA' => ['analytics_tool_provider_outside_eea', '1'],
+            'months kept' => ['analytics_retention_months', '12'],
+            'rejected proposals' => ['proposals_rejected_retention_days', '30'],
+        ];
+    }
+
+    #[DataProvider('usageTextKeys')]
+    public function test_the_data_the_policy_reads_when_shown_refresh_every_legal_page_once(string $key, string $value): void
+    {
+        $indexer = $this->indexerSpy();
+
+        $this->settings->set($key, $value);
+
+        foreach (['politica-de-privacidad', 'aviso-legal', 'politica-de-cookies', 'terminos-y-condiciones'] as $slug) {
+            $indexer->shouldHaveReceived('refresh')->with('pages', $slug)->once();
+        }
+        $indexer->shouldHaveReceived('refresh')->times(4);
+    }
+
     public function test_saving_the_same_value_again_refreshes_nothing(): void
     {
         $this->settings->set('about_tagline', 'Igual');

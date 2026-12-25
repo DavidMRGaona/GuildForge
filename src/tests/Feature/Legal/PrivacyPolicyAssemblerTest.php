@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Legal;
 
+use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
@@ -11,6 +12,7 @@ use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\Modules\Services\UninstalledModulesInterface;
+use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Domain\Legal\Enums\PolicyGapReason;
 use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Enums\ModuleStatus;
@@ -73,8 +75,9 @@ final class PrivacyPolicyAssemblerTest extends TestCase
      * @param  array<string, class-string>  $own  module => class of the pieces it declares
      * @param  list<string>  $unreadable
      */
-    private function assemble(array $modules = [], array $own = [], array $unreadable = [], ?ModulesNotRunningDTO $running = null, ?UninstalledModulesInterface $uninstalled = null): PolicyAssemblyDTO
+    private function assemble(array $modules = [], array $own = [], array $unreadable = [], ?ModulesNotRunningDTO $running = null, ?UninstalledModulesInterface $uninstalled = null, bool $measured = true, bool $heatmaps = true, bool $errors = true, bool $panel = true): PolicyAssemblyDTO
     {
+
         $registry = $this->app->make(PrivacyPolicyPiecesRegistryInterface::class);
 
         foreach ($modules as $module) {
@@ -98,7 +101,19 @@ final class PrivacyPolicyAssemblerTest extends TestCase
             $this->app->instance(UninstalledModulesInterface::class, $uninstalled);
         }
 
+        $this->measure($measured, $heatmaps, $errors, $panel);
+
         return $this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble();
+    }
+
+    private function measure(bool $measured, bool $heatmaps = true, bool $errors = true, bool $panel = true): void
+    {
+        $analytics = Mockery::mock(AnalyticsConfigurationInterface::class);
+        $analytics->shouldReceive('enabled')->andReturn($measured);
+        $analytics->shouldReceive('heatmapPaths')->andReturn($heatmaps ? AnalyticsPathPattern::listFrom('/eventos') : []);
+        $analytics->shouldReceive('capturesErrors')->andReturn($errors);
+        $analytics->shouldReceive('measuresPanel')->andReturn($panel);
+        $this->app->instance(AnalyticsConfigurationInterface::class, $analytics);
     }
 
     private function has(string $html, string $needle): void
@@ -144,7 +159,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         }
 
         $this->has($assembly->html, '<h3>Mensajes privados</h3>');
-        $this->has($assembly->html, '<h2>13. Modificaciones de la política de privacidad</h2>');
+        $this->has($assembly->html, '<h2>14. Modificaciones de la política de privacidad</h2>');
     }
 
     /**
@@ -223,7 +238,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->has($html, 'Se borra cuando termina la mesa.');
         $this->has($html, '<strong>Lo que usted escribe:</strong> Mensajes, respuestas a encuestas y publicaciones.');
         $this->has($html, 'cuando publica un artículo, un evento o una galería, abre una encuesta general o se crea un tema del foro en una categoría que ella elija');
-        $this->has($html, 'medición de uso (si la asociación la tiene activada) y envío del boletín (si está suscrito)');
+        $this->has($html, 'medición de uso y envío del boletín (si está suscrito)');
         $this->lacks($html, 'torneo');
     }
 
@@ -359,6 +374,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
 
         $this->app->setLocale('en');
         $this->app->forgetScopedInstances();
+        $this->measure(true);
         $english = $this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble();
 
         $this->assertSame($spanish, $english->html);
@@ -502,6 +518,74 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $assembly = $this->assemble(running: new ModulesNotRunningDTO(['Club'], [], ['Club']), uninstalled: $uninstalled);
 
         $this->assertSame(['first-club', 'second-club'], array_map(static fn ($gap): string => $gap->module, $assembly->gaps));
+    }
+
+    #[Test]
+    public function the_section_of_statistics_is_there_only_when_the_site_measures_its_use(): void
+    {
+        $off = $this->assemble(['forum'], measured: false)->html;
+
+        $this->lacks($off, 'Estadísticas de uso');
+        $this->lacks($off, '<h3>Medición de uso</h3>');
+        $this->lacks($off, 'estadisticas_');
+        $this->lacks($off, 'apartado 13');
+        $this->has($off, '<h2>13. Modificaciones de la política de privacidad</h2>');
+        $this->lacks($off, 'medición de uso');
+
+        $on = $this->assemble(['forum'])->html;
+
+        $this->has($on, '<h2>13. Estadísticas de uso</h2>');
+        $this->has($on, '<h2>14. Modificaciones de la política de privacidad</h2>');
+        $this->has($on, '<h3>Medición de uso</h3>');
+        $this->has($on, 'Lo que se mide y cómo está en el apartado 13.');
+        $this->has($on, '<li>{{estadisticas_conservacion}}</li>');
+        $this->has($on, '<li>{{estadisticas_proveedor}}</li>');
+        $this->has($on, '<p>{{estadisticas_transferencias}}</p>');
+        $this->has($on, 'La indicada en el apartado 7.');
+    }
+
+    #[Test]
+    public function the_optional_lines_of_the_statistics_follow_what_is_on(): void
+    {
+        $none = $this->assemble(heatmaps: false, errors: false, panel: false)->html;
+
+        $this->lacks($none, 'Reproducciones de la visita');
+        $this->lacks($none, 'Errores del navegador');
+        $this->lacks($none, 'Panel de gestión');
+        $this->has($none, 'No usamos estos datos para saber qué hace una persona concreta.');
+        $this->has($none, 'no guarda la dirección IP');
+        $this->lacks($none, 'nunca se envía junto');
+        $this->lacks($none, 'si la asociación lo ha activado');
+
+        $this->has($this->assemble(heatmaps: true, errors: false, panel: false)->html, '<strong>Reproducciones de la visita:</strong> en algunas páginas públicas se guarda también una reproducción');
+        $this->has($this->assemble(heatmaps: false, errors: true, panel: false)->html, '<strong>Errores del navegador:</strong> contamos los errores de la página, sin su mensaje');
+        $this->has($this->assemble(heatmaps: false, errors: false, panel: true)->html, '<strong>Panel de gestión:</strong> medimos también el panel de gestión');
+    }
+
+    #[Test]
+    public function when_it_cannot_be_read_whether_the_site_measures_the_section_is_written_and_the_text_is_not_complete(): void
+    {
+        $analytics = Mockery::mock(AnalyticsConfigurationInterface::class);
+        $analytics->shouldReceive('enabled')->andThrow(new RuntimeException('no'));
+        $this->app->forgetScopedInstances();
+        $this->app->instance(AnalyticsConfigurationInterface::class, $analytics);
+
+        $assembly = $this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble();
+
+        $this->assertFalse($assembly->measurementRead);
+        $this->assertFalse($assembly->isComplete());
+        $this->has($assembly->html, '<h2>13. Estadísticas de uso</h2>');
+        $this->lacks($assembly->html, 'Panel de gestión');
+    }
+
+    #[Test]
+    public function the_period_of_rejected_proposals_is_a_label_in_the_assembled_text(): void
+    {
+        $html = $this->assemble()->html;
+
+        $this->has($html, 'Las propuestas rechazadas se conservan {{plazo_propuestas}} y después se borran. Lo que se publica sigue en la web.');
+        $this->has($html, 'Las propuestas de eventos y artículos rechazadas se conservan {{plazo_propuestas}} y después se borran.');
+        $this->lacks($html, 'por defecto');
     }
 
     #[Test]

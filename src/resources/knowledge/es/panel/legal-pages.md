@@ -32,7 +32,7 @@ Cada texto tiene su pestaña: **Política de privacidad**, **Aviso legal**, **Po
 
 ### Plazos en la política de privacidad
 
-La política de privacidad que trae la web no escribe los plazos de conservación: usa nueve etiquetas, que se escriben con el nombre entre dobles llaves, y se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
+La política de privacidad que trae la web no escribe los plazos de conservación: usa diez etiquetas, que se escriben con el nombre entre dobles llaves, y se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
 
 | Etiqueta | Qué muestra |
 |---|---|
@@ -46,7 +46,18 @@ La política de privacidad que trae la web no escribe los plazos de conservació
 | `plazo_peticiones` | Los años que se guarda que la administración atendió una petición sobre datos personales. |
 | `plazo_registros` | Una frase sobre el historial de roles, los accesos de la administración como otra cuenta y el registro de la moderación del foro. Si ese plazo está desactivado, dice que se conservan sin fecha de fin. |
 
-La medición de uso no lleva etiqueta: la plantilla dice que sus datos, reproducciones de visitas incluidas, se guardan 25 meses. La web no puede borrarlos en la herramienta de medición, así que si la usas, quien la administra debe configurar allí esa limpieza o debes cambiar ese plazo en tu texto.
+| `plazo_propuestas` | Los días que se guardan las propuestas rechazadas, según **Propuestas**. |
+
+La medición de uso tiene su apartado, **Estadísticas de uso**, y cuatro etiquetas más, que se cambian por lo que hayas escrito en **Analítica** → **Datos de la herramienta**. Cada una es una frase entera, y si el dato está vacío o no se puede leer, la frase desaparece.
+
+| Etiqueta | Qué muestra |
+|---|---|
+| `estadisticas_herramienta` | El nombre de la herramienta, dónde está alojada y quién la sirve, una frase por cada dato rellenado. |
+| `estadisticas_proveedor` | El proveedor que sirve la herramienta, entre quienes reciben los datos. |
+| `estadisticas_transferencias` | Que ese proveedor puede tratar datos fuera del Espacio Económico Europeo, con las garantías. Solo si lo has marcado y hay proveedor. |
+| `estadisticas_conservacion` | Los meses que se guardan los datos de medición, reproducciones de visitas incluidas (25 si no dices otra cosa). |
+
+La web no puede borrar los datos dentro de la herramienta de medición: quien la administra debe configurar allí esa limpieza para los meses que hayas puesto.
 
 Puedes escribirlas con espacios o mayúsculas dentro de las llaves, pero no partidas con formato en medio del nombre. Si los plazos no se pueden leer, se muestra una frase sin números.
 

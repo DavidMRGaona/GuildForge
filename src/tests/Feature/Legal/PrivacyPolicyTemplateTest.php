@@ -396,7 +396,14 @@ final class PrivacyPolicyTemplateTest extends TestCase
 
         $this->assertStringContainsString('medición de uso (si la asociación la tiene activada)', $content);
         $this->assertStringContainsString('una reproducción de la visita', $content);
-        $this->assertStringContainsString('<li>Medición de uso, incluidas las reproducciones de visitas: 25 meses.</li>', $content);
+        $this->assertStringContainsString('<h2>13. Estadísticas de uso</h2>', $content);
+        $this->assertStringContainsString('<h2>14. Modificaciones de la política de privacidad</h2>', $content);
+        $this->assertStringContainsString('<li>{{estadisticas_proveedor}}</li>', $content);
+        $this->assertStringContainsString('<p>{{estadisticas_transferencias}}</p>', $content);
+        $this->assertStringNotContainsString('a los 90 días por defecto', $content);
+        $this->assertStringContainsString('se conservan {{plazo_propuestas}} y después se borran', $content);
+        // The period of the measurement data is read when the page is shown, from the page of analytics (core#1306)
+        $this->assertStringContainsString('<li>{{estadisticas_conservacion}}</li>', $content);
         $this->assertStringContainsString('Si vuelve a hacerse socio, se recupera, siempre que no se haya anonimizado.', $content);
         $this->assertStringContainsString('la aplicación no guarda un registro de los accesos. Los errores del servidor pueden llevar una dirección IP y se borran, como máximo, a los 14 días.', $content);
         $this->assertStringNotContainsString('nunca va junto a ningún dato de su cuenta', $content);

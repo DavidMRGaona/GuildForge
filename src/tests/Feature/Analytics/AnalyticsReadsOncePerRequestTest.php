@@ -23,7 +23,8 @@ final class AnalyticsReadsOncePerRequestTest extends TestCase
     public function test_the_settings_are_read_once_and_again_after_saving(): void
     {
         $stored = Mockery::mock(SettingsServiceInterface::class);
-        $stored->shouldReceive('get')->times(8)->andReturn(null);
+        // Nine settings each time they are read (twice: once, and again after saving), and the five data of the tool compared before they are written
+        $stored->shouldReceive('get')->times(9 + 5 + 9)->andReturn(null);
         $stored->shouldReceive('set');
         $service = new AnalyticsSettingsService($stored);
 
