@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Support\Legal\Pieces;
+namespace App\Infrastructure\Legal\Reserves;
 
 use App\Application\Legal\Contracts\AbstractPrivacyPolicyPieces;
 use App\Application\Legal\DTOs\PolicyListItemDTO;
@@ -11,9 +11,11 @@ use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 
 /**
- * A module whose provider is a processor outside the EEA (core#1278).
+ * Reserve for the newsletter (core#1285): the text the privacy policy had for the module, used while the module offers no pieces of its own.
+ *
+ * Delete this class and its line in PolicyReserves when the module publishes its pieces.
  */
-final class NewsletterPieces extends AbstractPrivacyPolicyPieces
+final class NewsletterReserve extends AbstractPrivacyPolicyPieces
 {
     public function uses(): array
     {
@@ -34,7 +36,7 @@ final class NewsletterPieces extends AbstractPrivacyPolicyPieces
     public function listItems(): array
     {
         return [
-            new PolicyListItemDTO(PolicyListSlot::Processors, 'envío del boletín'),
+            new PolicyListItemDTO(PolicyListSlot::Processors, 'envío del boletín (si está suscrito)'),
             new PolicyListItemDTO(PolicyListSlot::OutsideEeaProviders, 'envío del boletín'),
         ];
     }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Support\Legal\Pieces;
+namespace App\Infrastructure\Legal\Reserves;
 
 use App\Application\Legal\Contracts\AbstractPrivacyPolicyPieces;
 use App\Application\Legal\DTOs\PolicyCategoryDTO;
@@ -13,9 +13,11 @@ use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 
 /**
- * An easy module written against the contract (core#1278): one use, one category, one line of retention with a label, and a phrase.
+ * Reserve for the contacts of other organizations (core#1285): the text the privacy policy had for the module, used while the module offers no pieces of its own.
+ *
+ * Delete this class and its line in PolicyReserves when the module publishes its pieces.
  */
-final class ContactsPieces extends AbstractPrivacyPolicyPieces
+final class ContactsReserve extends AbstractPrivacyPolicyPieces
 {
     public function uses(): array
     {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Support\Legal\Pieces;
+namespace App\Infrastructure\Legal\Reserves;
 
 use App\Application\Legal\Contracts\AbstractPrivacyPolicyPieces;
 use App\Application\Legal\DTOs\PolicyLineDTO;
@@ -12,9 +12,11 @@ use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 
 /**
- * A hard module written against the contract (core#1278): what is its own (who directs, who proposes, the history of changes), and phrases for the blocks of the core it shares with registrations and tournaments.
+ * Reserve for game tables (core#1285): the text the privacy policy had for the module, used while the module offers no pieces of its own.
+ *
+ * Delete this class and its line in PolicyReserves when the module publishes its pieces.
  */
-final class GameTablesPieces extends AbstractPrivacyPolicyPieces
+final class GameTablesReserve extends AbstractPrivacyPolicyPieces
 {
     public function uses(): array
     {
@@ -59,7 +61,7 @@ final class GameTablesPieces extends AbstractPrivacyPolicyPieces
     public function leaving(): array
     {
         return [
-            new PolicyLineDTO('Sale de las campañas que no han terminado y se retira su solicitud pendiente.'),
+            new PolicyLineDTO('Al darse de baja, también sale de las campañas que no han terminado y se retira su solicitud pendiente, y recuperar la cuenta no las devuelve.'),
         ];
     }
 

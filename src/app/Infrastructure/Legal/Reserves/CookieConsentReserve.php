@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Support\Legal\Pieces;
+namespace App\Infrastructure\Legal\Reserves;
 
 use App\Application\Legal\Contracts\AbstractPrivacyPolicyPieces;
 use App\Application\Legal\DTOs\PolicyLineDTO;
@@ -12,9 +12,11 @@ use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 
 /**
- * A module with a use of its own and a phrase among the data of browsing (core#1278).
+ * Reserve for cookie consent (core#1285): the text the privacy policy had for the module, used while the module offers no pieces of its own.
+ *
+ * Delete this class and its line in PolicyReserves when the module publishes its pieces.
  */
-final class CookieConsentPieces extends AbstractPrivacyPolicyPieces
+final class CookieConsentReserve extends AbstractPrivacyPolicyPieces
 {
     public function uses(): array
     {

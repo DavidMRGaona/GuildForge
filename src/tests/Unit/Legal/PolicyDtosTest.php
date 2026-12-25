@@ -51,10 +51,9 @@ final class PolicyDtosTest extends TestCase
     }
 
     #[Test]
-    public function the_slots_have_their_common_phrase_in_each_language(): void
+    public function the_slots_have_their_common_phrase(): void
     {
         $this->assertSame('sus inscripciones', PolicyListSlot::Notes->commonPhrase());
-        $this->assertSame('their registrations', PolicyListSlot::Notes->commonPhrase('en_GB'));
         $this->assertSame('inscripciones', PolicyListSlot::MandatoryNotices->commonPhrase());
         $this->assertNull(PolicyListSlot::Places->commonPhrase());
     }

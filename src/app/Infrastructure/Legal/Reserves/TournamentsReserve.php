@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Support\Legal\Pieces;
+namespace App\Infrastructure\Legal\Reserves;
 
 use App\Application\Legal\Contracts\AbstractPrivacyPolicyPieces;
 use App\Application\Legal\DTOs\PolicyLineDTO;
@@ -12,9 +12,11 @@ use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 
 /**
- * A module written against the contract (core#1278): the results are its own, the rest are phrases in the gaps of the shared blocks.
+ * Reserve for tournaments (core#1285): the text the privacy policy had for the module, used while the module offers no pieces of its own.
+ *
+ * Delete this class and its line in PolicyReserves when the module publishes its pieces.
  */
-final class TournamentsPieces extends AbstractPrivacyPolicyPieces
+final class TournamentsReserve extends AbstractPrivacyPolicyPieces
 {
     public function uses(): array
     {
@@ -28,6 +30,16 @@ final class TournamentsPieces extends AbstractPrivacyPolicyPieces
                 mandatory: 'Sí, si juega en el torneo.',
                 retention: 'La indicada en el apartado {{apartado_plazos}}.',
                 order: 10,
+            ),
+            new PolicyUseDTO(
+                key: 'tournaments.notification_address',
+                title: 'Correo de avisos de quien organiza un torneo',
+                data: 'El correo que quien organiza un torneo indica para recibir sus avisos.',
+                legalBasis: 'Interés legítimo en que quien organiza reciba los avisos de su torneo (art. 6.1.f RGPD).',
+                legalBases: [PersonalDataLegalBasis::LegitimateInterests],
+                mandatory: 'No. Si no lo indica, no recibe esos avisos.',
+                retention: 'Mientras el torneo lo tenga indicado o hasta que pida que se quite.',
+                order: 20,
             ),
         ];
     }

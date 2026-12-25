@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Support\Legal\Pieces;
+namespace App\Infrastructure\Legal\Reserves;
 
 use App\Application\Legal\Contracts\AbstractPrivacyPolicyPieces;
 use App\Application\Legal\DTOs\PolicyCategoryDTO;
@@ -13,9 +13,11 @@ use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 
 /**
- * A module written against the contract (core#1278): a use with a base in the law, a category, retention with a label, and the phrases it puts in the gaps.
+ * Reserve for memberships (core#1285): the text the privacy policy had for the module, used while the module offers no pieces of its own.
+ *
+ * Delete this class and its line in PolicyReserves when the module publishes its pieces.
  */
-final class MembershipsPieces extends AbstractPrivacyPolicyPieces
+final class MembershipsReserve extends AbstractPrivacyPolicyPieces
 {
     public function uses(): array
     {
@@ -36,13 +38,14 @@ final class MembershipsPieces extends AbstractPrivacyPolicyPieces
     public function categories(): array
     {
         return [
-            new PolicyCategoryDTO('Datos de socios', 'Número de socio, fecha de nacimiento, tipo de socio, fechas de alta y baja, y cuotas.'),
+            new PolicyCategoryDTO('Datos de socios', 'Número de socio, teléfono, dirección postal, fecha de nacimiento, tipo de socio, fechas de alta y baja, y cuotas.'),
         ];
     }
 
     public function retention(): array
     {
         return [
+            new PolicyLineDTO(PolicyReserves::FISCAL_RETENTION),
             new PolicyLineDTO('<strong>Datos de socios:</strong> Durante la vigencia de la relación asociativa. Al dejar de ser socio, la ficha se bloquea (art. 32 LOPDGDD): deja de aparecer y de usarse, y solo puede consultarla la persona autorizada. Usted también puede verla si pide una copia de sus datos. Conservación tras dejar de ser socio: {{plazo_socios}}.'),
         ];
     }

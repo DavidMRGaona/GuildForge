@@ -8,9 +8,9 @@ use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Infrastructure\Legal\Reserves\GameTablesReserve;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
-use Tests\Support\Legal\Pieces\GameTablesPieces;
 use Tests\Support\Legal\PrivacyPolicyPiecesContractTests;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\TestCase;
@@ -27,7 +27,7 @@ final class PrivacyPolicyPiecesContractTraitTest extends TestCase
     {
         parent::setUp();
 
-        $this->app->make(PrivacyPolicyPiecesRegistryInterface::class)->register(GameTablesPieces::class, 'game-tables');
+        $this->app->make(PrivacyPolicyPiecesRegistryInterface::class)->register(GameTablesReserve::class, 'game-tables');
         // Its personal data source declares what its uses rely on
         $this->app->bind('game-tables.fake-source', static fn (): FakePersonalDataSource => new FakePersonalDataSource(
             'game-tables.participants',

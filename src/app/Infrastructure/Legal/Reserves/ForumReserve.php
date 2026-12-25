@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Support\Legal\Pieces;
+namespace App\Infrastructure\Legal\Reserves;
 
 use App\Application\Legal\Contracts\AbstractPrivacyPolicyPieces;
 use App\Application\Legal\DTOs\PolicyLineDTO;
@@ -12,9 +12,11 @@ use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 
 /**
- * A hard module written against the contract (core#1278): what it publishes, its moderation with a label of its own, embedded services that receive an address, and what is announced elsewhere.
+ * Reserve for the forum (core#1285): the text the privacy policy had for the module, used while the module offers no pieces of its own.
+ *
+ * Delete this class and its line in PolicyReserves when the module publishes its pieces.
  */
-final class ForumPieces extends AbstractPrivacyPolicyPieces
+final class ForumReserve extends AbstractPrivacyPolicyPieces
 {
     public function uses(): array
     {

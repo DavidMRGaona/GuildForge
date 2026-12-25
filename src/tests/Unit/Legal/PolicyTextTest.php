@@ -175,17 +175,7 @@ final class PolicyTextTest extends TestCase
         $this->assertSame('mesas', PolicyEnumeration::join(['mesas']));
         $this->assertSame('mesas y torneos', PolicyEnumeration::join(['mesas', 'torneos']));
         $this->assertSame('mesas, torneos y reservas', PolicyEnumeration::join(['mesas', 'torneos', 'reservas']));
-        $this->assertSame('mesas, torneos o reservas', PolicyEnumeration::join(['mesas', 'torneos', 'reservas'], 'es', true));
-        $this->assertSame('tables, tournaments and bookings', PolicyEnumeration::join(['tables', 'tournaments', 'bookings'], 'en'));
-        $this->assertSame('tables or bookings', PolicyEnumeration::join(['tables', 'bookings'], 'en', true));
-    }
-
-    #[Test]
-    public function english_is_any_variant_of_english(): void
-    {
-        foreach (['en', 'en_GB', 'EN-us'] as $locale) {
-            $this->assertSame('tables and bookings', PolicyEnumeration::join(['tables', 'bookings'], $locale));
-        }
+        $this->assertSame('mesas, torneos o reservas', PolicyEnumeration::join(['mesas', 'torneos', 'reservas'], true));
     }
 
     #[Test]
@@ -226,6 +216,6 @@ final class PolicyTextTest extends TestCase
     #[Test]
     public function in_spanish_the_word_follows_the_sound(array $items, bool $alternatives, string $expected): void
     {
-        $this->assertSame($expected, PolicyEnumeration::join($items, 'es', $alternatives));
+        $this->assertSame($expected, PolicyEnumeration::join($items, $alternatives));
     }
 }
