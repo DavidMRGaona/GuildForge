@@ -37,6 +37,8 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
     use LazilyRefreshDatabase;
     use WritesPolicyModules;
 
+    private const string BROKEN = 'public function uses(): array { throw new \RuntimeException("no"); }';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -373,6 +375,82 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
         $this->assertTrue($this->assembly()->isComplete());
     }
 
+    /**
+     * The core goes up under it: it is not compatible now, but it was, and its data is its own (core#1319).
+     */
+    public function test_a_broken_version_that_ran_and_stopped_being_compatible_is_still_outdated(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->update('2.0.0', pieces: self::BROKEN);
+
+        $this->stopBeingCompatible('2.0.0');
+        $this->assertOutdated($this->assembly());
+
+        $this->manager()->uninstall(ModuleName::fromString('book-club'));
+        $this->assertSame('2.0.0', UninstalledModuleModel::query()->sole()->version);
+        $this->assertOutdated($this->assembly());
+    }
+
+    public function test_a_good_version_that_stopped_being_compatible_is_described_by_its_own_copy(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->update('2.0.0', 'Las reseñas que escribe.');
+
+        $this->stopBeingCompatible('2.0.0');
+        $this->assertTrue($this->assembly()->isComplete());
+
+        $this->manager()->uninstall(ModuleName::fromString('book-club'));
+        $this->assertSame('2.0.0', UninstalledModuleModel::query()->sole()->version);
+        $this->assertTrue($this->assembly()->isComplete());
+    }
+
+    /**
+     * Three versions, three states: the copy is of the first, the data of the second and the files of the third.
+     */
+    public function test_the_data_is_of_the_last_version_that_ran_and_not_of_the_one_that_never_did(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->update('2.0.0', pieces: self::BROKEN);
+
+        $this->stopBeingCompatible('3.0.0');
+        $this->assertOutdated($this->assembly());
+
+        $this->manager()->uninstall(ModuleName::fromString('book-club'));
+        $this->assertSame('2.0.0', UninstalledModuleModel::query()->sole()->version);
+        $this->assertOutdated($this->assembly());
+    }
+
+    public function test_without_knowing_which_version_ran_the_copy_counts_as_outdated(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->stopBeingCompatible('2.0.0');
+        $this->assertTrue($this->assembly()->isComplete());
+
+        KeptPolicyPiecesModel::query()->update(['ran_version' => null]);
+
+        $this->assertOutdated($this->assembly());
+    }
+
+    /**
+     * Before, because a class that does not fit the contract ends the process there.
+     */
+    public function test_the_version_that_runs_is_noted_before_its_pieces_are_asked(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+
+        $this->update('2.0.0', pieces: "public function uses(): array { config(['policy.seen' => \Illuminate\Support\Facades\DB::table('kept_policy_pieces')->value('ran_version')]); throw new \RuntimeException('no'); }");
+
+        $this->assertSame('2.0.0', config('policy.seen'));
+        $this->assertSame('1.0.0', KeptPolicyPiecesModel::query()->sole()->version);
+    }
+
+    public function test_a_version_that_runs_leaves_no_copy_of_a_module_that_never_said_anything(): void
+    {
+        $this->install('1.0.0', null);
+
+        $this->assertDatabaseEmpty('kept_policy_pieces');
+    }
+
     public function test_a_module_that_contradicts_itself_about_what_it_keeps_never_loses_its_copy(): void
     {
         $this->install('1.0.0', 'Las lecturas que apunta.');
@@ -459,6 +537,17 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
         $this->assertDatabaseHas('modules', ['name' => 'book-club']);
         $this->assertDatabaseCount('kept_policy_pieces', 1);
         $this->assertSame(0, UninstalledModuleModel::query()->count());
+    }
+
+    /**
+     * The files say they need a later core, which is what a module sees when the core changes under it.
+     */
+    private function stopBeingCompatible(string $version): void
+    {
+        $this->writeModule($version, pieces: self::BROKEN, core: '^100.0');
+        $this->startAgain();
+        $this->manager()->discover();
+        $this->review();
     }
 
     private function assertOutdated(PolicyAssemblyDTO $assembly): void

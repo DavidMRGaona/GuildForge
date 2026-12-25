@@ -38,6 +38,12 @@ interface KeptPolicyPiecesInterface
     public function keep(PolicyPiecesDTO $pieces, string $version): bool;
 
     /**
+     * Notes, on the copy a module has, that this version of it could run (core#1319). Without a copy it does
+     * nothing: there is no text whose version would have to be told apart.
+     */
+    public function noteThatRan(string $module, string $version): void;
+
+    /**
      * Answers whether there was a copy.
      */
     public function forget(string $module): bool;
