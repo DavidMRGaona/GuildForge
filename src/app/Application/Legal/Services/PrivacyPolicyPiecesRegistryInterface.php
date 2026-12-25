@@ -23,7 +23,8 @@ interface PrivacyPolicyPiecesRegistryInterface
 
     /**
      * What the module says cannot be trusted: its hook threw (`hook`), or it offers pieces and says it
-     * keeps nothing about people (`contradiction`).
+     * keeps nothing about people (`contradiction`), or it says so and offers personal data sources
+     * (`sources_contradiction`, core#1322).
      */
     public function markUnreadable(string $module, string $reason = 'hook'): void;
 

@@ -727,6 +727,9 @@ final class ModuleLoader
 
             if ($pieces !== [] && $keepsNone) {
                 $registry->markUnreadable($moduleName, 'contradiction');
+            } elseif ($keepsNone && $provider->registerPersonalDataSources() !== []) {
+                // Its sources say it does keep something: silent, the policy would look complete without it (core#1322)
+                $registry->markUnreadable($moduleName, 'sources_contradiction');
             }
 
             return $pieces === [] && ! $keepsNone;

@@ -176,8 +176,12 @@ final readonly class PolicyPiecesKeeper implements PolicyPiecesKeeperInterface
                 throw new PiecesRefused('-', 'hook', $exception::class);
             }
 
-            if ($keepsNothing && ($classes !== [] || $sources !== [])) {
+            if ($keepsNothing && $classes !== []) {
                 throw new PiecesRefused('-', 'contradiction');
+            }
+
+            if ($keepsNothing && $sources !== []) {
+                throw new PiecesRefused('-', 'sources_contradiction');
             }
 
             if ($keepsNothing) {

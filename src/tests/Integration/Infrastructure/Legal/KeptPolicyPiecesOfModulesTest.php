@@ -474,7 +474,31 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
 
         $this->update('2.0.0', text: null, declares: 'public function keepsNoPersonalData(): bool { return true; } public function registerPersonalDataSources(): array { return [self::class]; }');
 
-        $this->assertSame('contradiction', $this->review()->reason);
+        $this->assertSame('sources_contradiction', $this->review()->reason);
+        $this->assertSame('1.0.0', KeptPolicyPiecesModel::query()->sole()->version);
+
+        // Running, it is named, with what it said before in its place (core#1322)
+        $assembly = $this->assembly();
+        $this->assertFalse($assembly->isComplete());
+        $this->assertEquals([new PolicyGapDTO('book-club', PolicyGapReason::Unreadable, false, 'sources_contradiction', '-', keptTextUsed: true)], $assembly->gaps);
+        $this->assertStringContainsString('Las lecturas que apunta.', $assembly->html);
+
+        // Off, it is not asked by the policy, and the copy is not of what it is now
+        $this->manager()->disable(ModuleName::fromString('book-club'));
+        $this->assertOutdated($this->assembly());
+    }
+
+    /**
+     * Off, nobody marked it while loading: only the review itself stands between it and its copy.
+     */
+    public function test_a_module_that_is_off_and_contradicts_itself_never_loses_its_copy(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->manager()->disable(ModuleName::fromString('book-club'));
+
+        $this->update('2.0.0', text: null, declares: 'public function keepsNoPersonalData(): bool { return true; } public function registerPersonalDataSources(): array { return [self::class]; }');
+
+        $this->assertSame('sources_contradiction', $this->review()->reason);
         $this->assertSame('1.0.0', KeptPolicyPiecesModel::query()->sole()->version);
     }
 

@@ -38,7 +38,8 @@ trait PrivacyPolicyPiecesContractTests
         'retention_label' => 'a line of retention does not start with its label in bold, «<strong>Label:</strong> text»',
         'empty' => 'the class says nothing: every list is empty (a module that keeps nothing about people says so with keepsNoPersonalData() and offers no class)',
         'contradiction' => 'the module offers pieces and keepsNoPersonalData() says it keeps nothing about people',
-        'hook' => 'registerPrivacyPolicyPieces() throws',
+        'sources_contradiction' => 'keepsNoPersonalData() says the module keeps nothing about people and registerPersonalDataSources() offers sources: one of them is wrong',
+        'hook' => 'registerPrivacyPolicyPieces(), keepsNoPersonalData() or registerPersonalDataSources() throws',
         'owner_conflict' => 'another module registers the same class',
     ];
 
