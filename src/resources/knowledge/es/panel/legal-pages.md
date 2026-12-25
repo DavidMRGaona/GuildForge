@@ -66,7 +66,7 @@ Si dejas sin rellenar un dato de la asociación, por ejemplo el teléfono, la l�
 
 ### Lo que dicen solas las páginas de cookies y de términos
 
-Las plantillas de la política de cookies y de los términos llevan otras etiquetas, que se rellenan al mostrar la página según los módulos que tengas activos:
+Las plantillas de la política de cookies y de los términos llevan otras etiquetas, que se rellenan al mostrar la página según los módulos que tengas activos. Las cuatro primeras salen en la tabla **Datos que se rellenan solos** de la política de cookies, y la última en la de los términos:
 
 | Etiqueta | Qué muestra |
 |---|---|
