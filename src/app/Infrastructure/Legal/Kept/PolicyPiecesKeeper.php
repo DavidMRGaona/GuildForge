@@ -38,8 +38,8 @@ use Throwable;
  */
 final readonly class PolicyPiecesKeeper implements PolicyPiecesKeeperInterface
 {
-    /** Every module starts like this or is reported elsewhere: nothing to warn about each day */
-    private const array QUIET_REASONS = ['no_code', 'undeclared', 'changing'];
+    /** Reported elsewhere, or over by itself: nothing to warn about each day */
+    private const array QUIET_REASONS = ['no_code', 'changing'];
 
     private PiecesBuilder $builder;
 
@@ -83,7 +83,7 @@ final readonly class PolicyPiecesKeeper implements PolicyPiecesKeeperInterface
         } catch (Throwable $exception) {
             $reason = $exception instanceof PiecesRefused ? $exception->reason : 'failed';
 
-            if (! in_array($reason, self::QUIET_REASONS, true)) {
+            if (! in_array($reason, self::QUIET_REASONS, true) && ($reason !== 'undeclared' || $this->hadSaidSomething($module))) {
                 // Never the message of an exception: a module's text may carry what a person can see
                 $this->warnings->warn('keeper|'.$module.'|'.$reason, 'What a module says in the privacy policy cannot be kept, so its copy stays as it was.', [
                     'module' => $module,
@@ -94,6 +94,16 @@ final readonly class PolicyPiecesKeeper implements PolicyPiecesKeeperInterface
 
             return new PolicyPiecesReviewDTO(PolicyPiecesReviewOutcome::Refused, $reason);
         }
+    }
+
+    /**
+     * Every module starts without declaring anything. One that did and no longer does most likely lost it.
+     */
+    private function hadSaidSomething(string $module): bool
+    {
+        $copies = $this->kept->read([$module]);
+
+        return $copies->texts !== [] || $copies->unreadable !== [];
     }
 
     private function isInstalled(Module $module): bool

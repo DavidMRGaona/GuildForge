@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Infrastructure\Legal;
 
+use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\DTOs\PolicyGapDTO;
 use App\Application\Legal\DTOs\PolicyPiecesReviewDTO;
 use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\PolicyPiecesKeeperInterface;
@@ -17,6 +19,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\KeptPolicyPiecesModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UninstalledModuleModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,10 +41,13 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
     {
         parent::setUp();
         $this->useModulesFolder();
-        // In this process, where the test's database is
-        $this->app->instance(PolicyPiecesKeepRunnerInterface::class, new FakePolicyPiecesKeepRunner(
-            fn (string $module): bool => $this->app->make(PolicyPiecesKeeperInterface::class)->review($module)->outcome !== PolicyPiecesReviewOutcome::NotInstalled,
-        ));
+        // As a process started now would do, but in this one, where the test's database is
+        $this->app->instance(PolicyPiecesKeepRunnerInterface::class, new FakePolicyPiecesKeepRunner(function (string $module): bool {
+            $this->startAgain();
+            $this->app->make(PolicyPiecesKeeperInterface::class)->review($module);
+
+            return true;
+        }));
     }
 
     protected function tearDown(): void
@@ -135,8 +141,9 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
         // It offers a class in which there is nothing
         $this->update('3.0.0', pieces: '');
 
+        // Most likely it lost its declaration: its text goes on, and nobody takes it for good
         $this->assertSame(['book-club' => '1.0.0'], $undeclared->keptTextModules);
-        $this->assertTrue($undeclared->isComplete());
+        $this->assertOutdated($undeclared);
         $this->assertSame('1.0.0', KeptPolicyPiecesModel::query()->sole()->version);
     }
 
@@ -190,6 +197,78 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
 
         $this->assertSame(['book-club' => '1.0.0'], $gone->keptTextModules);
         $this->assertStringContainsString('Las lecturas que apunta.', $gone->html);
+        $this->assertSame('2.0.0', UninstalledModuleModel::query()->sole()->version);
+        $this->assertOutdated($gone);
+    }
+
+    /**
+     * It ran, so its data may be other than what the copy says.
+     */
+    public function test_a_broken_version_turned_off_is_not_described_by_the_copy_of_an_earlier_one(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->update('2.0.0', pieces: 'public function uses(): array { throw new \RuntimeException("no"); }');
+
+        $this->manager()->disable(ModuleName::fromString('book-club'));
+        $off = $this->assembly();
+
+        $this->assertStringContainsString('Las lecturas que apunta.', $off->html);
+        $this->assertOutdated($off);
+
+        // Its files gone, it is no less true that it ran
+        File::deleteDirectory($this->modulesPath.'/book-club');
+        $this->assertOutdated($this->assembly());
+    }
+
+    public function test_losing_the_declaration_is_warned_only_for_a_module_that_had_one(): void
+    {
+        $log = Log::spy();
+        $undeclared = static fn (string $message, array $context = []): bool => ($context['reason'] ?? null) === 'undeclared';
+
+        $this->install('1.0.0', null);
+        $log->shouldNotHaveReceived('warning', $undeclared);
+
+        $this->update('1.1.0', 'Las lecturas que apunta.');
+        $this->update('1.2.0', null);
+        $log->shouldHaveReceived('warning')->withArgs($undeclared)->once();
+    }
+
+    /**
+     * A deployment replaces the files with no update of the panel: module:discover finds the new version.
+     */
+    public function test_a_module_updated_while_it_is_off_is_not_left_behind_until_the_daily_review(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->manager()->disable(ModuleName::fromString('book-club'));
+
+        $this->writeModule('1.1.0', 'Las reseñas que escribe.');
+        $this->manager()->discover();
+        $off = $this->assembly();
+
+        $this->assertSame(['book-club' => '1.1.0'], $off->keptTextModules);
+        $this->assertTrue($off->isComplete());
+    }
+
+    public function test_a_module_uninstalled_before_its_version_was_noted_counts_as_outdated(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->manager()->uninstall(ModuleName::fromString('book-club'));
+        UninstalledModuleModel::query()->update(['version' => null]);
+
+        $this->assertOutdated($this->assembly());
+    }
+
+    public function test_putting_it_back_and_taking_it_away_again_leaves_what_was_noted_the_first_time(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->manager()->uninstall(ModuleName::fromString('book-club'));
+        $this->writeModule('2.0.0');
+        $this->manager()->discover();
+
+        $this->manager()->uninstall(ModuleName::fromString('book-club'));
+
+        $this->assertSame('1.0.0', UninstalledModuleModel::query()->sole()->version);
+        $this->assertTrue($this->assembly()->isComplete());
     }
 
     public function test_uninstalling_a_broken_version_that_never_said_anything_names_the_module(): void
@@ -287,6 +366,41 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
 
         $this->assertSame(['book-club' => '1.0.0'], $assembly->keptTextModules);
         $this->assertTrue($assembly->isComplete());
+
+        // It never ran, so the data an uninstall leaves is that of the version before it
+        $this->manager()->uninstall(ModuleName::fromString('book-club'));
+        $this->assertSame('1.0.0', UninstalledModuleModel::query()->sole()->version);
+        $this->assertTrue($this->assembly()->isComplete());
+    }
+
+    public function test_a_module_that_contradicts_itself_about_what_it_keeps_never_loses_its_copy(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+
+        $this->update('2.0.0', text: null, declares: 'public function keepsNoPersonalData(): bool { return true; } public function registerPersonalDataSources(): array { return [self::class]; }');
+
+        $this->assertSame('contradiction', $this->review()->reason);
+        $this->assertSame('1.0.0', KeptPolicyPiecesModel::query()->sole()->version);
+    }
+
+    public function test_it_is_asked_in_spanish_whatever_the_language_of_the_process(): void
+    {
+        $this->app->setLocale('en');
+
+        $this->install('1.0.0', pieces: "public function recipients(): array { return [new \\App\\Application\\Legal\\DTOs\\PolicyLineDTO('Lo que se lee en '.app()->getLocale().'.')]; }");
+
+        $this->assertStringContainsString('Lo que se lee en es.', KeptPolicyPiecesModel::query()->sole()->pieces);
+        $this->assertSame('en', $this->app->getLocale());
+    }
+
+    /**
+     * What was asked is no longer what is installed: another process changed it meanwhile.
+     */
+    public function test_nothing_is_kept_of_a_version_that_changed_while_it_was_asked(): void
+    {
+        $this->install('1.0.0', pieces: "public function uses(): array { \\Illuminate\\Support\\Facades\\DB::table('modules')->update(['version' => '1.0.1']); ".$this->body(self::uses('Las lecturas que apunta.')).' }');
+
+        $this->assertDatabaseEmpty('kept_policy_pieces');
     }
 
     /**
@@ -345,6 +459,21 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
         $this->assertDatabaseHas('modules', ['name' => 'book-club']);
         $this->assertDatabaseCount('kept_policy_pieces', 1);
         $this->assertSame(0, UninstalledModuleModel::query()->count());
+    }
+
+    private function assertOutdated(PolicyAssemblyDTO $assembly): void
+    {
+        $this->assertFalse($assembly->isComplete());
+        $this->assertEquals([new PolicyGapDTO('book-club', PolicyGapReason::KeptTextOutdated, false, keptTextUsed: true)], $assembly->gaps);
+        $this->assertSame([], $assembly->withoutText());
+    }
+
+    /**
+     * What is between the braces of a method.
+     */
+    private function body(string $method): string
+    {
+        return substr($method, (int) strpos($method, '{') + 1, (int) strrpos($method, '}') - (int) strpos($method, '{') - 1);
     }
 
     private function install(string $version, ?string $text = 'Las lecturas que apunta.', ?string $pieces = null): void

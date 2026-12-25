@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -112,6 +113,17 @@ final class KeptPolicyPiecesTest extends TestCase
         /** @var array<string, mixed> $data */
         $data = json_decode($row->pieces, true, flags: JSON_THROW_ON_ERROR);
         $row->update(['pieces' => json_encode($tamper($data), JSON_THROW_ON_ERROR)]);
+
+        $this->assertUnreadable();
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['latest'])]
+    #[TestWith(['<b>1.0.0</b>'])]
+    public function test_a_copy_that_does_not_say_which_version_said_it_is_never_used(string $version): void
+    {
+        $this->keepContacts();
+        KeptPolicyPiecesModel::query()->sole()->update(['version' => $version]);
 
         $this->assertUnreadable();
     }

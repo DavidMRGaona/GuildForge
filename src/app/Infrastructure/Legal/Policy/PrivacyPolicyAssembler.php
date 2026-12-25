@@ -20,6 +20,7 @@ use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Infrastructure\Legal\Pieces\PiecesBuilder;
 use App\Infrastructure\Legal\Pieces\PiecesRefused;
 use App\Infrastructure\Legal\Reserves\PolicyReserves;
+use App\Infrastructure\Modules\Services\ModuleDataVersion;
 use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
@@ -30,7 +31,8 @@ use Throwable;
  * in this order: the module's own pieces, when it declares them and they can be read, or the copy kept of
  * what it said (core#1288), or the core's reserve for it (PolicyReserves), or nothing, and then the module is
  * listed as without text. A module whose pieces are refused or that did not load is listed too, whatever
- * stands in its place, and so is one whose copy cannot be read: the answer is not complete.
+ * stands in its place, and so is one whose copy cannot be read or is not of the version whose data is there:
+ * the answer is not complete.
  */
 final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
 {
@@ -47,6 +49,7 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
         private readonly KeptPolicyPiecesInterface $kept,
         private readonly UninstalledModulesInterface $uninstalled,
         private readonly ModuleRepositoryInterface $modules,
+        private readonly ModuleDataVersion $dataVersion,
         private readonly Container $container,
         ?Cache $cache = null,
     ) {
@@ -79,7 +82,8 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
         }
 
         $ownText = array_keys($pieces);
-        $silent = [...$set->undeclared, ...$this->inactive($set)];
+        $off = $this->inactive($set);
+        $silent = [...$set->undeclared, ...array_keys($off)];
 
         // Whoever says nothing now: what was kept of it, or the core's reserve
         $wanted = array_values(array_diff([...$set->unreadable, ...$set->broken, ...$silent], $ownText));
@@ -100,6 +104,11 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
 
             if ($text instanceof PolicyPiecesDTO) {
                 $pieces[$module] = $text;
+            }
+
+            // One that runs and says nothing lost its declaration on the way, or changed what it keeps
+            if ($copy instanceof KeptPolicyPiecesDTO && in_array($module, $silent, true) && (! isset($off[$module]) || ! $this->isOfItsData($module, $copy->version, $off[$module]))) {
+                $gaps[] = new PolicyGapDTO($module, PolicyGapReason::KeptTextOutdated, false, keptTextUsed: true);
             }
 
             if (in_array($module, $copies->unreadable, true)) {
@@ -142,7 +151,7 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
      * uninstalled modules may be read alike). One that says it keeps nothing about people is left out even when
      * it is off: its provider is asked, as for the uninstalled ones.
      *
-     * @return list<string>
+     * @return array<string, 'installed'|'uninstalled'> by module, sorted
      */
     private function inactive(PolicyPiecesSetDTO $set): array
     {
@@ -164,16 +173,35 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
 
         foreach ($set->inactive as $entry) {
             if (isset($byLabel[$entry])) {
-                array_push($names, ...$byLabel[$entry]);
+                $names += array_fill_keys($byLabel[$entry], 'uninstalled');
             } elseif ($this->mayKeepData($entry)) {
-                $names[] = $entry;
+                $names[$entry] = 'installed';
             }
         }
 
-        $names = array_values(array_unique($names));
-        sort($names, SORT_STRING);
+        ksort($names, SORT_STRING);
 
         return $names;
+    }
+
+    /**
+     * Whether a copy is of the version whose data is there. Anything that cannot be told is no.
+     *
+     * @param  'installed'|'uninstalled'  $state
+     */
+    private function isOfItsData(string $name, string $version, string $state): bool
+    {
+        try {
+            if ($state === 'uninstalled') {
+                return ($this->uninstalled->versions()[$name] ?? null) === $version;
+            }
+
+            $module = $this->modules->findByName(new ModuleName($name));
+
+            return $module instanceof Module && $this->dataVersion->isOf($module, $version);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**

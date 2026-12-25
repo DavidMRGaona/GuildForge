@@ -23,7 +23,10 @@ use UnexpectedValueException;
  */
 final readonly class StoredPieces implements PrivacyPolicyPiecesInterface
 {
-    /** Raised when the shape changes: a copy in another format is unreadable until the module is asked again */
+    /**
+     * Raised when the shape changes, and then decode() goes on reading every earlier one: nobody can ask an
+     * uninstalled module again, so a copy that stops being readable is lost.
+     */
     private const int FORMAT = 1;
 
     private const array SECTIONS = ['uses', 'categories', 'retention', 'recipients', 'transfers', 'leaving', 'listItems'];

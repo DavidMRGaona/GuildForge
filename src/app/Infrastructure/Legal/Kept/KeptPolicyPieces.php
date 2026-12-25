@@ -8,6 +8,8 @@ use App\Application\Legal\DTOs\KeptPolicyPiecesDTO;
 use App\Application\Legal\DTOs\KeptPolicyPiecesSetDTO;
 use App\Application\Legal\DTOs\PolicyPiecesDTO;
 use App\Application\Legal\Services\KeptPolicyPiecesInterface;
+use App\Domain\Modules\Exceptions\InvalidModuleVersionException;
+use App\Domain\Modules\ValueObjects\ModuleVersion;
 use App\Infrastructure\Legal\Pieces\PiecesBuilder;
 use App\Infrastructure\Legal\Pieces\PiecesRefused;
 use App\Infrastructure\Persistence\Eloquent\Models\KeptPolicyPiecesModel;
@@ -55,8 +57,9 @@ final readonly class KeptPolicyPieces implements KeptPolicyPiecesInterface
 
         foreach ($rows as $row) {
             try {
+                $version = $this->versionOf($row);
                 $pieces = $this->builder->check($row->module, [StoredPieces::class => static fn (): StoredPieces => StoredPieces::decode($row->pieces)]);
-                $texts[$row->module] = new KeptPolicyPiecesDTO($pieces, $row->version);
+                $texts[$row->module] = new KeptPolicyPiecesDTO($pieces, $version);
             } catch (PiecesRefused $refused) {
                 $unreadable[] = $row->module;
                 $this->warnings->warn('copy|'.$row->module.'|'.$refused->reason, 'The copy of what a module said in the privacy policy cannot be used, so the policy is not complete.', ['module' => $row->module, 'reason' => $refused->reason]);
@@ -64,6 +67,20 @@ final readonly class KeptPolicyPieces implements KeptPolicyPiecesInterface
         }
 
         return new KeptPolicyPiecesSetDTO($texts, $unreadable);
+    }
+
+    /**
+     * Whether the copy is of the data that is there is decided by its version, so it is not trusted either.
+     *
+     * @throws PiecesRefused
+     */
+    private function versionOf(KeptPolicyPiecesModel $row): string
+    {
+        try {
+            return ModuleVersion::fromString($row->version)->value();
+        } catch (InvalidModuleVersionException) {
+            throw new PiecesRefused(StoredPieces::class, 'version');
+        }
     }
 
     public function assertAvailable(): void

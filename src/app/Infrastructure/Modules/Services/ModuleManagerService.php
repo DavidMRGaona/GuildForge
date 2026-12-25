@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Modules\Services;
 
 use App\Application\Authorization\Services\PermissionSyncRunnerInterface;
+use App\Application\Legal\DTOs\KeptPolicyPiecesDTO;
 use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
 use App\Application\Modules\DTOs\DependencyCheckResultDTO;
@@ -70,6 +71,7 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
     {
         $manifests = $this->discoveryService->discover();
         $discovered = new ModuleCollection;
+        $changed = [];
 
         foreach ($manifests as $manifest) {
             $moduleName = new ModuleName($manifest->name);
@@ -128,6 +130,11 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
                     $manifestVersion = ModuleVersion::fromString($manifest->version);
                     if (! $existing->version()->isEqualTo($manifestVersion)) {
                         $previousVersion = $existing->version()->value();
+
+                        if ($existing->isEnabled() || $existing->isInstalled()) {
+                            $changed[] = $moduleName->value;
+                        }
+
                         $existing->updateVersion($manifestVersion);
                         $needsSave = true;
 
@@ -206,6 +213,12 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
                 $module->name()->value,
                 $module->version()->value(),
             ));
+        }
+
+        // Files replaced without an update of the panel (a deployment): what is kept of the privacy policy
+        // follows the new version now, or it would count as that of an older one until the daily review
+        foreach ($changed as $name) {
+            $this->piecesKeeper->keep($name);
         }
 
         return $discovered;
@@ -487,6 +500,7 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
         // could anybody read then what it says in the privacy policy (core#1288)
         try {
             $this->uninstalled->labels();
+            $this->uninstalled->versions();
             $this->keptPieces->assertAvailable();
             $leavesPersonalData = ! $deleteData && $this->uninstalled->mayLeavePersonalData($module);
         } catch (\Throwable $e) {
@@ -495,9 +509,12 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             throw ModuleCannotUninstallException::notesUnreadable();
         }
 
+        $dataVersion = null;
+
         // The last chance to read it. One that cannot be read keeps the copy it had
         if ($leavesPersonalData) {
             $this->piecesKeeper->keep($name->value);
+            $dataVersion = $this->versionOfItsData($module);
         }
 
         // Disable if enabled
@@ -550,9 +567,9 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
 
         // Delete from database, in the same step that notes down what it leaves behind: until then
         // the module is still listed as installed, so its data is never left without a name
-        DB::transaction(function () use ($module, $leavesPersonalData, $deleteData): void {
+        DB::transaction(function () use ($module, $leavesPersonalData, $deleteData, $dataVersion): void {
             if ($leavesPersonalData) {
-                $this->uninstalled->remember($module);
+                $this->uninstalled->remember($module, $dataVersion);
             } elseif (! $deleteData) {
                 $this->uninstalled->forget($module->name());
             }
@@ -571,6 +588,25 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             $name->value,
             $version,
         ));
+    }
+
+    /**
+     * Whose data an uninstall leaves: that of the version installed or, when it never ran here, that of the
+     * one before it. A module put back and never turned on again leaves what was noted the first time.
+     */
+    private function versionOfItsData(Module $module): ?string
+    {
+        $name = $module->name()->value;
+
+        if (! $module->isEnabled() && ! $module->isInstalled()) {
+            return $this->uninstalled->versions()[$name] ?? null;
+        }
+
+        $kept = $this->keptPieces->read([$name])->texts[$name] ?? null;
+
+        return $kept instanceof KeptPolicyPiecesDTO && (new ModuleDataVersion($this->compatibility))->isOf($module, $kept->version)
+            ? $kept->version
+            : $module->version()->value();
     }
 
     public function getSettings(ModuleName $name): array

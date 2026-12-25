@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property string $name
  * @property string $display_name
+ * @property string|null $version the one whose data stayed
  * @property Carbon $uninstalled_at
  */
 final class UninstalledModuleModel extends Model
@@ -30,6 +31,7 @@ final class UninstalledModuleModel extends Model
     protected $fillable = [
         'name',
         'display_name',
+        'version',
         'uninstalled_at',
     ];
 

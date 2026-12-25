@@ -14,6 +14,7 @@ use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Domain\Legal\Enums\PolicyGapReason;
 use App\Infrastructure\Legal\Pieces\PiecesBuilder;
 use App\Infrastructure\Persistence\Eloquent\Models\KeptPolicyPiecesModel;
+use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
@@ -31,6 +32,7 @@ final class PrivacyPolicyAssemblerKeptTextsTest extends TestCase
 
     public function test_the_copy_goes_before_the_reserve(): void
     {
+        ModuleModel::factory()->disabled()->create(['name' => 'forum', 'version' => '1.4.0', 'installed_at' => now()]);
         $this->keep('forum', OwnForumPieces::class, '1.4.0');
 
         $assembly = $this->assemble(new ModulesNotRunningDTO(['forum'], []));
