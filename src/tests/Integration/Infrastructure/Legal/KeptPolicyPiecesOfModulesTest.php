@@ -393,6 +393,20 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
         $this->assertOutdated($this->assembly());
     }
 
+    /**
+     * Off, nobody marked it while loading: only the review itself stands between it and its copy.
+     */
+    public function test_a_module_that_is_off_and_contradicts_itself_never_loses_its_copy(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->manager()->disable(ModuleName::fromString('book-club'));
+
+        $this->update('2.0.0', text: null, declares: 'public function keepsNoPersonalData(): bool { return true; } public function registerPersonalDataSources(): array { return [self::class]; }');
+
+        $this->assertSame('sources_contradiction', $this->review()->reason);
+        $this->assertSame('1.0.0', KeptPolicyPiecesModel::query()->sole()->version);
+    }
+
     public function test_it_is_asked_in_spanish_whatever_the_language_of_the_process(): void
     {
         $this->app->setLocale('en');

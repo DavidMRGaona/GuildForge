@@ -93,6 +93,28 @@ final class ModuleLoaderPrivacyPolicyPiecesTest extends TestCase
         $this->assertSame([], $set->undeclared);
     }
 
+    /**
+     * What nearly every module does: only saying that nothing is kept makes its sources a contradiction.
+     */
+    #[Test]
+    public function sources_of_personal_data_alone_are_no_contradiction(): void
+    {
+        $set = $this->boot('only_sources');
+
+        $this->assertSame([], $set->unreadable);
+        $this->assertSame(['policy-pieces-boot'], $set->undeclared);
+    }
+
+    #[Test]
+    public function a_module_with_sources_and_pieces_says_its_own(): void
+    {
+        $set = $this->boot('sources_and_pieces');
+
+        $this->assertSame([], $set->unreadable);
+        $this->assertSame([], $set->undeclared);
+        $this->assertNotNull($set->forModule('policy-pieces-boot'));
+    }
+
     #[Test]
     public function sources_that_cannot_be_told_leave_a_module_that_keeps_nothing_unreadable_too(): void
     {
@@ -139,6 +161,8 @@ final class ModuleLoaderPrivacyPolicyPiecesTest extends TestCase
             'pieces', 'register' => 'public function registerPrivacyPolicyPieces(): array { return [ThingsPieces::class]; }',
             'contradiction' => "public function registerPrivacyPolicyPieces(): array { return [ThingsPieces::class]; }\n    public function keepsNoPersonalData(): bool { return true; }",
             'sources' => 'public function keepsNoPersonalData(): bool { return true; } public function registerPersonalDataSources(): array { return [self::class]; }',
+            'only_sources' => 'public function registerPersonalDataSources(): array { return [self::class]; }',
+            'sources_and_pieces' => 'public function registerPersonalDataSources(): array { return [self::class]; } public function registerPrivacyPolicyPieces(): array { return [ThingsPieces::class]; }',
             'sources_hook' => "public function keepsNoPersonalData(): bool { return true; } public function registerPersonalDataSources(): array { throw new \\RuntimeException('secret detail'); }",
             'nothing' => 'public function keepsNoPersonalData(): bool { return true; }',
             'hook' => "public function registerPrivacyPolicyPieces(): array { throw new \\RuntimeException('secret detail'); }",
