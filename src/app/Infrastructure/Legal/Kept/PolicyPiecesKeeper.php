@@ -32,9 +32,8 @@ use Throwable;
 /**
  * See PolicyPiecesKeeperInterface. Reasons for leaving a copy as it was: those of PiecesBuilder and of the
  * registry and, besides, `no_code` (its files are missing or not compatible, so none of its code runs),
- * `undeclared` (it offers no piece and does not say it keeps nothing), `empty` (it offers classes with nothing
- * in them), `changing` (its files and the database say different versions: an update is halfway, or
- * module:discover has not run since) and `failed`.
+ * `undeclared` (it offers no piece and does not say it keeps nothing), `changing` (its files and the database
+ * say different versions: an update is halfway, or module:discover has not run since) and `failed`.
  */
 final readonly class PolicyPiecesKeeper implements PolicyPiecesKeeperInterface
 {
@@ -176,16 +175,10 @@ final readonly class PolicyPiecesKeeper implements PolicyPiecesKeeperInterface
                 throw new PiecesRefused('-', 'undeclared');
             }
 
-            $pieces = $this->builder->build($name, array_values($classes));
+            return $this->builder->build($name, array_values($classes));
         } finally {
             $this->app->setLocale($language);
         }
-
-        if ([...$pieces->uses, ...$pieces->categories, ...$pieces->retention, ...$pieces->recipients, ...$pieces->transfers, ...$pieces->leaving, ...$pieces->listItems] === []) {
-            throw new PiecesRefused('-', 'empty');
-        }
-
-        return $pieces;
     }
 
     /**
