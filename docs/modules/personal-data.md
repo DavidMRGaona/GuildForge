@@ -177,7 +177,7 @@ public function keepsNoPersonalData(): bool
 }
 ```
 
-Offering sources and returning `true` is a contradiction, a `keepsNoPersonalData()` that throws tells nothing, and a source class somebody else registered already would be in no answer: all count as a broken source, and every call fails with the module's name.
+Offering sources and returning `true` is a contradiction, a `keepsNoPersonalData()` that throws tells nothing, and a source class somebody else registered already would be in no answer: all count as a broken source, and every call fails with the module's name. The first one leaves the privacy policy incomplete too ([privacy policy pieces](./privacy-policy-pieces.md#what-is-checked)).
 
 **Uninstalled modules that left their data** (core#1070). A module uninstalled without deleting its data leaves tables nothing can read: they are neither exported nor erased until the module is installed and turned on again. They block nothing, and every answer names the module in `inactiveModules`, next to the ones that are not running, by the **name people read** (its `displayName`), kept in `uninstalled_modules` because the module is no longer there to be looked up. A consumer that turns module names into labels leaves a name it does not find as it comes; one that has to tell them apart asks `InactiveModulesInterface::read()`, whose `uninstalled` lists only these. Tell them apart whenever you say what to do about them: turning on a module that is not there is no use, it has to be installed again. Account deletions (core#1057) do, in the dialog and in the notices to the administration.
 

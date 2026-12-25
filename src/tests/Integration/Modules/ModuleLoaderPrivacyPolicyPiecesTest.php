@@ -79,6 +79,26 @@ final class ModuleLoaderPrivacyPolicyPiecesTest extends TestCase
         $this->assertNull($set->forModule('policy-pieces-boot'));
     }
 
+    /**
+     * Its sources say it does keep something: silent, it would be missing from a policy that looks complete.
+     */
+    #[Test]
+    public function sources_of_personal_data_together_with_keeps_nothing_leave_the_module_unreadable(): void
+    {
+        $set = $this->boot('sources');
+
+        $this->assertSame(['policy-pieces-boot'], $set->unreadable);
+        $this->assertSame('sources_contradiction', $set->problems['policy-pieces-boot']['reason']);
+        $this->assertFalse($set->isComplete());
+        $this->assertSame([], $set->undeclared);
+    }
+
+    #[Test]
+    public function sources_that_cannot_be_told_leave_a_module_that_keeps_nothing_unreadable_too(): void
+    {
+        $this->assertSame(['policy-pieces-boot'], $this->boot('sources_hook')->unreadable);
+    }
+
     #[Test]
     public function a_hook_that_throws_leaves_the_module_unreadable(): void
     {
@@ -118,6 +138,8 @@ final class ModuleLoaderPrivacyPolicyPiecesTest extends TestCase
         $hook = match ($variant) {
             'pieces', 'register' => 'public function registerPrivacyPolicyPieces(): array { return [ThingsPieces::class]; }',
             'contradiction' => "public function registerPrivacyPolicyPieces(): array { return [ThingsPieces::class]; }\n    public function keepsNoPersonalData(): bool { return true; }",
+            'sources' => 'public function keepsNoPersonalData(): bool { return true; } public function registerPersonalDataSources(): array { return [self::class]; }',
+            'sources_hook' => "public function keepsNoPersonalData(): bool { return true; } public function registerPersonalDataSources(): array { throw new \\RuntimeException('secret detail'); }",
             'nothing' => 'public function keepsNoPersonalData(): bool { return true; }',
             'hook' => "public function registerPrivacyPolicyPieces(): array { throw new \\RuntimeException('secret detail'); }",
             default => '',
