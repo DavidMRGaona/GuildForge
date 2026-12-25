@@ -47,6 +47,7 @@ final readonly class CoreTableRegistry
         'module_update_logs',
         'module_seeder_history',
         'uninstalled_modules',
+        'kept_policy_pieces',
         'core_update_history',
         'core_seeder_history',
         'email_logs',

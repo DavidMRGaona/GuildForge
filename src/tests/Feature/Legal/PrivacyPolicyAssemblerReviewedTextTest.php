@@ -15,6 +15,7 @@ use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Infrastructure\Legal\PrivacyPolicyTemplate;
 use App\Infrastructure\Legal\Reserves\PolicyReserves;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -29,6 +30,8 @@ use Tests\TestCase;
  */
 final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
 {
+    use LazilyRefreshDatabase;
+
     /**
      * Reason => the units of the reviewed text that are gone and the ones that take their place.
      *
