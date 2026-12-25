@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Filament\Pages\Settings;
 
 use App\Application\Legal\DTOs\LegalMailNoticeDTO;
+use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
+use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
+use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\ManagesPageSettings;
@@ -16,6 +19,7 @@ use App\Filament\Forms\RichEditor\EditorImages;
 use App\Filament\Impersonation\ReadOnlyActions;
 use App\Filament\Support\LegalLabels\LegalLabelsCatalog;
 use App\Filament\Support\PanelNavigationGroup;
+use App\Infrastructure\Services\LegalPageService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\RichEditor;
@@ -34,6 +38,8 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 
 /**
@@ -351,8 +357,26 @@ final class LegalPagesSettings extends Page implements HasForms
         }
 
         $formData = $this->form->getState();
-        $this->saveSettings($settingsService, $formData);
-        $this->recordTemplateVersion((string) ($formData['legal_privacy_content'] ?? ''));
+
+        // The text and its version are written together: when the history cannot be written, nothing is saved
+        try {
+            DB::transaction(function () use ($settingsService, $formData): void {
+                $before = $this->storedTexts($settingsService);
+                $this->saveSettings($settingsService, $formData);
+                $this->recordVersions($before, $formData);
+                $this->recordTemplateVersion((string) ($formData['legal_privacy_content'] ?? ''));
+            });
+        } catch (LegalHistoryNotWritableException) {
+            Notification::make()
+                ->title(__('filament.pages.legal.history.not_saved_title'))
+                ->body(__('filament.pages.legal.history.not_saved_body'))
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return;
+        }
+
         $this->loadedPrivacyState = $template->storedState();
 
         foreach ($this->mailNotices() as $notice) {
@@ -366,6 +390,51 @@ final class LegalPagesSettings extends Page implements HasForms
             ->title(__('filament.pages.legal.saved'))
             ->success()
             ->send();
+    }
+
+    /**
+     * The text and the switch of every legal page as they are stored now.
+     *
+     * @return array<string, LegalPageSnapshotDTO> by page slug
+     */
+    private function storedTexts(SettingsServiceInterface $settingsService): array
+    {
+        $texts = [];
+
+        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
+            $texts[$slug] = new LegalPageSnapshotDTO(
+                (string) $settingsService->get($page['prefix'].'content', ''),
+                in_array((string) $settingsService->get($page['prefix'].'published', ''), ['1', 'true'], true),
+            );
+        }
+
+        return $texts;
+    }
+
+    /**
+     * Keeps a version of each page whose text changed with this save (core#1286).
+     *
+     * @param  array<string, LegalPageSnapshotDTO>  $before
+     * @param  array<string, mixed>  $formData
+     */
+    private function recordVersions(array $before, array $formData): void
+    {
+        $versions = app(LegalPageVersionsInterface::class);
+        $actor = Auth::id();
+
+        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
+            // A page the form did not carry is not changed by it
+            if (! array_key_exists($page['prefix'].'content', $formData)) {
+                continue;
+            }
+
+            $versions->recordChange(
+                $slug,
+                $before[$slug],
+                new LegalPageSnapshotDTO((string) $formData[$page['prefix'].'content'], (bool) ($formData[$page['prefix'].'published'] ?? false)),
+                $actor === null ? null : (string) $actor,
+            );
+        }
     }
 
     /**

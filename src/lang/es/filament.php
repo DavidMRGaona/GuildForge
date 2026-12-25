@@ -86,6 +86,10 @@ return [
                 'published' => 'Publicada',
                 'content' => 'Contenido',
             ],
+            'history' => [
+                'not_saved_title' => 'No se ha guardado nada',
+                'not_saved_body' => 'No se ha podido guardar el historial de versiones, así que no se ha guardado ningún cambio. Inténtalo de nuevo y, si sigue pasando, avisa a quien administra el sitio.',
+            ],
             'labels_table' => [
                 'title' => 'Datos que se rellenan solos',
                 'intro' => 'Escribe la etiqueta tal cual, con sus dobles llaves, y la web la cambia por el dato al mostrar la página.',

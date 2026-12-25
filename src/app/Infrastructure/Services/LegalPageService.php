@@ -44,18 +44,21 @@ final readonly class LegalPageService implements LegalPageServiceInterface
             return null;
         }
 
-        $content = (string) $this->settings->get($prefix.'content', '');
+        return new LegalPageResponseDTO(
+            title: __($page['title_key']),
+            content: $this->render((string) $this->settings->get($prefix.'content', '')),
+            lastUpdated: null,
+        );
+    }
+
+    public function render(string $content): string
+    {
         // The retention labels first: their text is escaped and holds no placeholder, and an
         // entity value that happens to look like a label is never filled in by the policy
         $content = $this->retentionLabels->resolve($content);
         $content = $this->replacePlaceholders($content);
-        $content = $this->sanitizeHtml($content);
 
-        return new LegalPageResponseDTO(
-            title: __($page['title_key']),
-            content: $content,
-            lastUpdated: null,
-        );
+        return $this->sanitizeHtml($content);
     }
 
     public function isValidSlug(string $slug): bool

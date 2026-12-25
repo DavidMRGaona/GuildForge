@@ -385,6 +385,31 @@ return [
                 'performed_role_deleted' => 'Eliminaste el rol',
             ],
         ],
+        'legal_page_versions' => [
+            'label' => 'Páginas legales',
+            'record' => 'Página legal que guardaste',
+            'categories' => [
+                'saved' => 'Qué páginas legales guardaste y cuándo, sin su texto',
+                'saved_purpose' => 'Poder demostrar qué decía cada página legal en una fecha y quién la cambió',
+            ],
+            'fields' => [
+                'page' => 'Página',
+                'reason' => 'Qué hiciste',
+                'when' => 'Cuándo',
+            ],
+            'pages' => [
+                'politica-de-privacidad' => 'Política de privacidad',
+                'aviso-legal' => 'Aviso legal',
+                'politica-de-cookies' => 'Política de cookies',
+                'terminos-y-condiciones' => 'Términos y condiciones',
+            ],
+            'reasons' => [
+                'saved' => 'Guardaste un texto nuevo',
+                'restored' => 'Recuperaste una versión antigua',
+                'applied' => 'Aplicaste la política montada',
+                'before_history' => 'Texto anterior al historial',
+            ],
+        ],
         'two_factor' => [
             'label' => 'Doble factor',
             'record' => 'Doble factor',

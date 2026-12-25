@@ -67,6 +67,10 @@ return [
                 'terms' => 'Terms and conditions',
                 'mail_notices' => 'Email notices',
             ],
+            'history' => [
+                'not_saved_title' => 'Nothing has been saved',
+                'not_saved_body' => 'The version history could not be saved, so no change has been saved. Try again and, if it keeps happening, tell whoever runs the site.',
+            ],
             'labels_table' => [
                 'title' => 'Data that fills itself in',
                 'intro' => 'Write the label as it is, with its double braces, and the site swaps it for the datum when the page is shown.',

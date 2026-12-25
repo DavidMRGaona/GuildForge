@@ -385,6 +385,31 @@ return [
                 'performed_role_deleted' => 'You deleted the role',
             ],
         ],
+        'legal_page_versions' => [
+            'label' => 'Legal pages',
+            'record' => 'Legal page you saved',
+            'categories' => [
+                'saved' => 'Which legal pages you saved and when, without their text',
+                'saved_purpose' => 'To be able to prove what each legal page said on a date and who changed it',
+            ],
+            'fields' => [
+                'page' => 'Page',
+                'reason' => 'What you did',
+                'when' => 'When',
+            ],
+            'pages' => [
+                'politica-de-privacidad' => 'Privacy policy',
+                'aviso-legal' => 'Legal notice',
+                'politica-de-cookies' => 'Cookie policy',
+                'terminos-y-condiciones' => 'Terms and conditions',
+            ],
+            'reasons' => [
+                'saved' => 'You saved a new text',
+                'restored' => 'You took an old version back',
+                'applied' => 'You applied the assembled policy',
+                'before_history' => 'Text from before the history',
+            ],
+        ],
         'two_factor' => [
             'label' => 'Two-factor authentication',
             'record' => 'Two-factor authentication',

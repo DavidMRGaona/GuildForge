@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\PersonalData\Sources;
+
+use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
+use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
+use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
+use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
+
+/**
+ * The legal pages a person saved, and when (core#1286), never the text. The history names an account id and
+ * nothing else, and it stays: it is how the association proves what a page said on a day. Once the account is
+ * anonymized the id leads to nobody. Erasing answers Anonymized.
+ */
+final class LegalPageVersionsPersonalDataSource extends AccountScopedPersonalDataSource
+{
+    private const string TEXTS = 'personal_data.sources.legal_page_versions.';
+
+    public function __construct(private readonly PersonalDataValues $values) {}
+
+    public function key(): string
+    {
+        return 'core.legal-page-versions';
+    }
+
+    public function label(): string
+    {
+        return __(self::TEXTS.'label');
+    }
+
+    public function describe(): array
+    {
+        return [
+            new PersonalDataCategoryDTO(
+                __(self::TEXTS.'categories.saved'),
+                __(self::TEXTS.'categories.saved_purpose'),
+                PersonalDataLegalBasis::LegitimateInterests,
+            ),
+        ];
+    }
+
+    protected function exportForAccount(string $userId): PersonalDataExportDTO
+    {
+        $data = [];
+        $records = [];
+
+        foreach (LegalPageVersionModel::query()->where('changed_by', $userId)->orderBy('created_at')->orderBy('id')->get() as $version) {
+            $data[] = ['page' => $version->page, 'reason' => $version->reason, 'at' => $this->values->iso($version->created_at)];
+            $records[] = new PersonalDataRecordDTO(__(self::TEXTS.'record'), [
+                (string) __(self::TEXTS.'fields.page') => (string) __('personal_data.sources.legal_page_versions.pages.'.$version->page),
+                (string) __(self::TEXTS.'fields.reason') => (string) __(self::TEXTS.'reasons.'.$version->reason),
+                (string) __(self::TEXTS.'fields.when') => $this->values->when($version->created_at),
+            ]);
+        }
+
+        return $records === [] ? PersonalDataExportDTO::nothing() : new PersonalDataExportDTO(['versions' => $data], $records);
+    }
+
+    /** The history stays as it is: it names an id alone */
+    protected function eraseForAccount(string $userId): PersonalDataErasureDTO
+    {
+        return PersonalDataErasureDTO::anonymized();
+    }
+}
