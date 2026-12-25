@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Legal\Policy;
 
+use App\Application\Analytics\DTOs\AnalyticsInstallationDTO;
+use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
+use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
+use App\Application\Legal\DTOs\KeptPolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
 use App\Application\Legal\DTOs\PolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyPiecesSetDTO;
+use App\Application\Legal\DTOs\UsageMeasurementDTO;
+use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
 use App\Application\Modules\Services\UninstalledModulesInterface;
@@ -18,6 +24,7 @@ use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Infrastructure\Legal\Pieces\PiecesBuilder;
 use App\Infrastructure\Legal\Pieces\PiecesRefused;
 use App\Infrastructure\Legal\Reserves\PolicyReserves;
+use App\Infrastructure\Modules\Services\ModuleDataVersion;
 use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
@@ -25,9 +32,11 @@ use Throwable;
 
 /**
  * Scoped. See PrivacyPolicyAssemblerInterface. For each module that may keep data about people the text is,
- * in this order: the module's own pieces, when it declares them and they can be read, or the core's reserve
- * for it (PolicyReserves), or nothing, and then the module is listed as without text. A module whose pieces
- * are refused or that did not load is listed too, with its reserve in its place, and the answer is not complete.
+ * in this order: the module's own pieces, when it declares them and they can be read, or the copy kept of
+ * what it said (core#1288), or the core's reserve for it (PolicyReserves), or nothing, and then the module is
+ * listed as without text. A module whose pieces are refused or that did not load is listed too, whatever
+ * stands in its place, and so is one whose copy cannot be read or is not of the version whose data is there:
+ * the answer is not complete.
  */
 final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
 {
@@ -41,8 +50,11 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
 
     public function __construct(
         private readonly PrivacyPolicyPiecesReaderInterface $reader,
+        private readonly KeptPolicyPiecesInterface $kept,
         private readonly UninstalledModulesInterface $uninstalled,
         private readonly ModuleRepositoryInterface $modules,
+        private readonly AnalyticsConfigurationInterface $analytics,
+        private readonly ModuleDataVersion $dataVersion,
         private readonly Container $container,
         ?Cache $cache = null,
     ) {
@@ -75,65 +87,105 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
         }
 
         $ownText = array_keys($pieces);
+        $off = $this->inactive($set);
+        $silent = [...$set->undeclared, ...array_keys($off)];
+
+        // Whoever says nothing now: what was kept of it, or the core's reserve
+        $wanted = array_values(array_diff([...$set->unreadable, ...$set->broken, ...$silent], $ownText));
+        $copies = $this->kept->read($wanted);
+        $kept = [];
         $reserves = [];
         $gaps = [];
 
-        foreach ($set->unreadable as $module) {
-            $this->stand($module, PolicyGapReason::Unreadable, $pieces, $reserves, $gaps, $set->problems[$module]['reason'] ?? null, $set->problems[$module]['class'] ?? null);
-        }
+        foreach (array_unique($wanted) as $module) {
+            $copy = $copies->texts[$module] ?? null;
+            $text = $copy instanceof KeptPolicyPiecesDTO ? $copy->pieces : $this->reserve($module);
 
-        foreach ($set->broken as $module) {
-            $this->stand($module, PolicyGapReason::NotLoaded, $pieces, $reserves, $gaps);
-        }
-
-        // Modules that may keep data and say nothing: the reserve is what they have, and no reserve leaves a gap
-        foreach ([...$set->undeclared, ...$this->inactive($set)] as $module) {
-            if (isset($pieces[$module])) {
-                continue;
+            if ($copy instanceof KeptPolicyPiecesDTO) {
+                $kept[$module] = $copy->version;
+            } elseif ($text instanceof PolicyPiecesDTO) {
+                $reserves[] = $module;
             }
 
-            $reserve = $this->reserve($module);
+            if ($text instanceof PolicyPiecesDTO) {
+                $pieces[$module] = $text;
+            }
 
-            if ($reserve instanceof PolicyPiecesDTO) {
-                $pieces[$module] = $reserve;
-                $reserves[] = $module;
-            } else {
+            // One that runs and says nothing lost its declaration on the way, or changed what it keeps
+            if ($copy instanceof KeptPolicyPiecesDTO && in_array($module, $silent, true) && (! isset($off[$module]) || ! $this->isOfItsData($module, $copy->version, $off[$module]))) {
+                $gaps[] = new PolicyGapDTO($module, PolicyGapReason::KeptTextOutdated, false, keptTextUsed: true);
+            }
+
+            if (in_array($module, $copies->unreadable, true)) {
+                $gaps[] = new PolicyGapDTO($module, PolicyGapReason::KeptTextUnreadable, $text instanceof PolicyPiecesDTO);
+            }
+
+            if (! $text instanceof PolicyPiecesDTO && in_array($module, $silent, true)) {
                 $gaps[] = new PolicyGapDTO($module, PolicyGapReason::NoText, false);
             }
         }
 
+        // Listed whatever stands in for them: what they say now is not known
+        foreach ($set->unreadable as $module) {
+            $gaps[] = new PolicyGapDTO($module, PolicyGapReason::Unreadable, in_array($module, $reserves, true), $set->problems[$module]['reason'] ?? null, $set->problems[$module]['class'] ?? null, isset($kept[$module]));
+        }
+
+        foreach ($set->broken as $module) {
+            $gaps[] = new PolicyGapDTO($module, PolicyGapReason::NotLoaded, in_array($module, $reserves, true), keptTextUsed: isset($kept[$module]));
+        }
+
         ksort($pieces);
+        ksort($kept);
         usort($gaps, static fn (PolicyGapDTO $a, PolicyGapDTO $b): int => [$a->module, $a->reason->value] <=> [$b->module, $b->reason->value]);
         sort($reserves);
         sort($ownText);
 
+        $measurementRead = true;
+        $usage = $this->usage($measurementRead);
+
         return new PolicyAssemblyDTO(
-            (new PolicyWriter(array_values($pieces)))->write(),
+            (new PolicyWriter(array_values($pieces), $usage))->write(),
             $gaps,
-            array_values(array_unique($reserves)),
+            $reserves,
             $ownText,
             $set->modulesRead,
+            measurementRead: $measurementRead,
+            keptTextModules: $kept,
         );
     }
 
     /**
-     * A module that cannot say its own text: its reserve says what the core knows, and the answer says so.
-     *
-     * @param  array<string, PolicyPiecesDTO>  $pieces
-     * @param  list<string>  $reserves
-     * @param  list<PolicyGapDTO>  $gaps
+     * What the site measures of its use. When it cannot be read, the section of statistics is written, without its
+     * optional lines, and the answer says it is not complete: a policy that keeps quiet about a measurement is worse.
      */
-    private function stand(string $module, PolicyGapReason $reason, array &$pieces, array &$reserves, array &$gaps, ?string $cause = null, ?string $class = null): void
+    private function usage(bool &$read): UsageMeasurementDTO
     {
-        // Its own pieces were read before it failed to load: they stay, and the gap stays too
-        $reserve = isset($pieces[$module]) ? null : $this->reserve($module);
+        try {
+            // Without the tool installed nothing is measured, whatever the settings say
+            if (! $this->analytics->installation() instanceof AnalyticsInstallationDTO) {
+                return new UsageMeasurementDTO;
+            }
 
-        if ($reserve instanceof PolicyPiecesDTO) {
-            $pieces[$module] = $reserve;
-            $reserves[] = $module;
+            // ConfiguredAnalytics answers «off» when the settings cannot be read, so they are read here first:
+            // this one throws, and a site that may be measuring never gets a policy that keeps quiet about it
+            $this->container->make(AnalyticsSettingsServiceInterface::class)->current();
+
+            if (! $this->analytics->enabled()) {
+                return new UsageMeasurementDTO;
+            }
+
+            return new UsageMeasurementDTO(
+                measured: true,
+                heatmaps: $this->analytics->heatmapPaths() !== [],
+                errors: $this->analytics->capturesErrors(false),
+                panel: $this->analytics->measuresPanel(),
+            );
+        } catch (Throwable $exception) {
+            $read = false;
+            $this->warnings->warn('analytics', 'It could not be read whether the site measures its use, so the privacy policy is assembled with its section of statistics.', ['exception' => $exception::class]);
+
+            return new UsageMeasurementDTO(measured: true);
         }
-
-        $gaps[] = new PolicyGapDTO($module, $reason, $reserve instanceof PolicyPiecesDTO, $cause, $class);
     }
 
     /**
@@ -142,7 +194,7 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
      * uninstalled modules may be read alike). One that says it keeps nothing about people is left out even when
      * it is off: its provider is asked, as for the uninstalled ones.
      *
-     * @return list<string>
+     * @return array<string, 'installed'|'uninstalled'> by module, sorted
      */
     private function inactive(PolicyPiecesSetDTO $set): array
     {
@@ -164,16 +216,35 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
 
         foreach ($set->inactive as $entry) {
             if (isset($byLabel[$entry])) {
-                array_push($names, ...$byLabel[$entry]);
+                $names += array_fill_keys($byLabel[$entry], 'uninstalled');
             } elseif ($this->mayKeepData($entry)) {
-                $names[] = $entry;
+                $names[$entry] = 'installed';
             }
         }
 
-        $names = array_values(array_unique($names));
-        sort($names, SORT_STRING);
+        ksort($names, SORT_STRING);
 
         return $names;
+    }
+
+    /**
+     * Whether a copy is of the version whose data is there. Anything that cannot be told is no.
+     *
+     * @param  'installed'|'uninstalled'  $state
+     */
+    private function isOfItsData(string $name, string $version, string $state): bool
+    {
+        try {
+            if ($state === 'uninstalled') {
+                return ($this->uninstalled->versions()[$name] ?? null) === $version;
+            }
+
+            $module = $this->modules->findByName(new ModuleName($name));
+
+            return $module instanceof Module && $this->dataVersion->isOf($module, $version);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**

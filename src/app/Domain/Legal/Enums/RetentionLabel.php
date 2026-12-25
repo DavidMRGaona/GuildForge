@@ -38,6 +38,9 @@ enum RetentionLabel: string
     /** A whole clause: how long the records of what the administration does are kept (changes when the period is off) */
     case InternalLogs = 'plazo_registros';
 
+    /** How long a rejected proposal is kept before it is deleted, as an amount («90 días»), from the proposals setting (core#1306) */
+    case RejectedProposals = 'plazo_propuestas';
+
     public function token(): string
     {
         return '{{'.$this->value.'}}';

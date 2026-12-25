@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Legal;
 
+use App\Infrastructure\Legal\Policy\UsageStatisticsSection;
+
 /**
  * The privacy policy the site offers as a starting point (core#1061): the text a form shows when
  * nothing was saved and the one a fresh install is seeded with. The text a site saves is its own:
@@ -18,9 +20,19 @@ namespace App\Infrastructure\Legal;
  */
 final class PrivacyPolicyTemplate
 {
-    public const int VERSION = 2;
+    public const int VERSION = 3;
 
     public static function content(): string
+    {
+        // The section of statistics (core#1306) is written once, for this template and the assembled policy
+        return str_replace(
+            '<h2>13. Modificaciones de la política de privacidad</h2>',
+            UsageStatisticsSection::html(13, true)."\n".'<h2>14. Modificaciones de la política de privacidad</h2>',
+            self::base(),
+        );
+    }
+
+    private static function base(): string
     {
         return <<<'HTML'
 <h2>1. Normativa aplicable</h2>
@@ -132,7 +144,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos y finalidad:</strong> si propone un evento o un artículo, su propuesta, las notas de la revisión y lo que escriba al pedirla. Si el sitio tiene ventanas emergentes, cuáles ha visto o cerrado, para no volver a mostrárselas en otro dispositivo.</li>
 <li><strong>Base legal:</strong> ejecución del servicio que usted solicita (art. 6.1.b RGPD) para las propuestas e interés legítimo en no molestarle con lo ya visto (art. 6.1.f) para las ventanas.</li>
 <li><strong>Obligatorio:</strong> no.</li>
-<li><strong>Conservación:</strong> las propuestas rechazadas se borran a los 90 días por defecto, y la asociación puede cambiarlo. Lo que se publica sigue en la web. Las ventanas vistas, mientras exista la cuenta.</li>
+<li><strong>Conservación:</strong> las propuestas rechazadas se conservan {{plazo_propuestas}} y después se borran. Lo que se publica sigue en la web. Las ventanas vistas, mientras exista la cuenta.</li>
 </ul>
 
 <h3>Convivencia y moderación</h3>
@@ -225,7 +237,7 @@ Datos registrales: {{registro}}</p>
 
 <h3>Cookies y medición de uso</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección IP que no permite recuperarla, para poder demostrar que la dio. Si la asociación mide el uso del sitio, medimos las páginas que visita y algunas acciones, como crear un hilo o apuntarse a una actividad, sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique. Para unir esas acciones a su visita pasamos a la herramienta de medición su dirección IP y su navegador, que la herramienta usa para calcular la sesión y el país. En algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación. Contamos además los errores de la página, sin su mensaje, y qué filtros se usan en los listados, solo con los valores que la web ofrece.</li>
+<li><strong>Datos y finalidad:</strong> su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección IP que no permite recuperarla, para poder demostrar que la dio. Si la asociación mide el uso del sitio, medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio. Lo que se mide y cómo está en el apartado 13.</li>
 <li><strong>Base legal:</strong> cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 RGPD). La medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f).</li>
 <li><strong>Obligatorio:</strong> no. Puede rechazar las cookies que no sean necesarias, y si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.</li>
 <li><strong>Conservación:</strong> la indicada en el apartado 7. Véase nuestra política de cookies.</li>
@@ -253,7 +265,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos de personas invitadas</strong> (quienes se inscriben en una actividad o responden a una encuesta sin tener cuenta): {{plazo_invitados}}.</li>
 <li><strong>Contactos de otras organizaciones:</strong> mientras la organización esté activa. Si se archiva, durante {{plazo_contactos}} desde que se archiva, desde la última anotación de su historial o desde la última persona añadida, lo que sea más reciente. Después se borran esas personas. La organización y sus acuerdos se conservan.</li>
 <li>Datos fiscales y contables: los que la ley obliga a conservar, como mínimo 6 años conforme al Código de Comercio.</li>
-<li>Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas: mientras exista la cuenta. Las propuestas de eventos y artículos rechazadas se borran a los 90 días por defecto.</li>
+<li>Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas: mientras exista la cuenta. Las propuestas de eventos y artículos rechazadas se conservan {{plazo_propuestas}} y después se borran.</li>
 <li>Denuncias de mensajes privados y retiradas de la mensajería: 180 días después de resolverse o terminar. Quién creó o cambió cada cosa que se gestiona: mientras exista, sin su nombre tras anonimizar la cuenta.</li>
 <li>Historial de roles, accesos de la administración como otra cuenta y registro de la moderación del foro: {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan. Las denuncias del foro, desde que se resuelven, y las suspensiones, desde que terminan.</li>
 <li>Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.</li>
@@ -263,7 +275,7 @@ Datos registrales: {{registro}}</p>
 <li>Sesiones: caducan tras un periodo de inactividad. Si elige "Recordarme", su navegador conserva un identificador hasta que cierre sesión o caduque.</li>
 <li>Copia de sus datos que usted pide con "Descargar mis datos": el archivo y la fecha en que la pidió se borran a los 7 días de estar lista.</li>
 <li>Registros técnicos: la aplicación no guarda un registro de los accesos. Los errores del servidor pueden llevar una dirección IP y se borran, como máximo, a los 14 días. Si la asociación activa el registro de los accesos que bloquea por ser de robots, ese registro también lleva la dirección IP y se borra en el mismo plazo.</li>
-<li>Medición de uso, incluidas las reproducciones de visitas: 25 meses.</li>
+<li>{{estadisticas_conservacion}}</li>
 <li>Registro de los correos que le enviamos (destinatario, asunto y estado de cada uno): durante {{plazo_correos}}. Si se anonimiza su cuenta, su dirección verificada actual se quita del registro enseguida y las anteriores desaparecen al cumplirse ese plazo.</li>
 <li>Registro de las peticiones sobre sus datos que ha atendido la administración: durante {{plazo_peticiones}} desde que se atienden.</li>
 <li>Registro de su elección sobre las cookies: mientras su elección valga y, después, durante {{plazo_cookies}}.</li>
@@ -277,6 +289,7 @@ Datos registrales: {{registro}}</p>
 <li>Los proveedores que tratan los datos por encargo nuestro, con el contrato que exige el artículo 28 del RGPD: alojamiento y servidores, envío de correo, almacenamiento de imágenes, medición de uso (si la asociación la tiene activada) y, si está suscrito, envío del boletín.</li>
 <li>El servicio de notificaciones que elige su navegador, si activa las notificaciones del navegador. Solo recibe un identificador del aviso, nunca su contenido.</li>
 <li>El servicio de mapas, que recibe la dirección IP de quien abre la página "Nosotros" cuando la asociación ha indicado su ubicación, porque el mapa se carga solo, sin pulsar nada.</li>
+<li>{{estadisticas_proveedor}}</li>
 <li>Las plataformas de anuncios (Telegram, Discord, Slack o WhatsApp), si la asociación las usa, que reciben lo que se anuncia y, en los artículos, el nombre público del autor.</li>
 <li>Los servicios de contenido incrustado en el foro (YouTube, Vimeo, Twitch, Reddit, X, Bluesky, Instagram o TikTok), solo si usted carga ese contenido o ha aceptado sus cookies. Reciben su dirección IP.</li>
 <li>Las demás personas del sitio, que ven lo que usted publica y su perfil, según lo que tenga elegido. Si participa en un torneo, cualquiera puede ver su nombre en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación. Si dirige una mesa, cualquiera puede ver su nombre, salvo que elija no mostrarlo.</li>
@@ -285,6 +298,7 @@ Datos registrales: {{registro}}</p>
 <h2>9. Transferencias internacionales</h2>
 <p>Algunos proveedores que usamos pueden tratar datos fuera del Espacio Económico Europeo (alojamiento de imágenes, envío de correo y envío del boletín). Cuando es así, solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.</p>
 <p>El servicio de notificaciones de su navegador y el servicio de mapas también pueden tratar datos fuera del Espacio Económico Europeo. No los contrata la asociación y se rigen por sus propias políticas de privacidad.</p>
+<p>{{estadisticas_transferencias}}</p>
 <p>Lo mismo ocurre con los servicios de contenido incrustado en el foro y, si la asociación los usa, con las plataformas de anuncios, que pueden tratar lo que se anuncia, incluido el nombre público del autor de un artículo.</p>
 
 <h2>10. Derechos del interesado</h2>

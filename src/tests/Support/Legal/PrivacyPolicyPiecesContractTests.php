@@ -36,6 +36,7 @@ trait PrivacyPolicyPiecesContractTests
         'duplicate' => 'two uses have the same key',
         'too_many' => 'there are more pieces than the contract allows',
         'retention_label' => 'a line of retention does not start with its label in bold, «<strong>Label:</strong> text»',
+        'empty' => 'the class says nothing: every list is empty (a module that keeps nothing about people says so with keepsNoPersonalData() and offers no class)',
         'contradiction' => 'the module offers pieces and keepsNoPersonalData() says it keeps nothing about people',
         'hook' => 'registerPrivacyPolicyPieces() throws',
         'owner_conflict' => 'another module registers the same class',

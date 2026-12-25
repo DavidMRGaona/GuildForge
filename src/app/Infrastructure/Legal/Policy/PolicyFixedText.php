@@ -72,8 +72,8 @@ HTML;
 HTML;
     }
 
-    /** Sections 11 to 13 */
-    public static function closing(): string
+    /** Sections 11 and 12 */
+    public static function minorsAndSecurity(): string
     {
         return <<<'HTML'
 <h2>11. Protección de menores</h2>
@@ -87,9 +87,15 @@ HTML;
 <li>Copias de seguridad periódicas.</li>
 <li>Revisiones periódicas de los sistemas de información.</li>
 </ul>
-
-<h2>13. Modificaciones de la política de privacidad</h2>
-<p>Nos reservamos el derecho de modificar la presente política de privacidad para adaptarla a novedades legislativas o jurisprudenciales. En tales supuestos, se anunciarán en esta página los cambios introducidos. Los plazos de conservación del apartado 7 se actualizan en esta página en el momento en que cambian.</p>
 HTML;
+    }
+
+    /** The last section, with the number it has (13, or 14 when the site measures its use) */
+    public static function changes(int $number): string
+    {
+        return str_replace('{{number}}', (string) $number, <<<'HTML'
+<h2>{{number}}. Modificaciones de la política de privacidad</h2>
+<p>Nos reservamos el derecho de modificar la presente política de privacidad para adaptarla a novedades legislativas o jurisprudenciales. En tales supuestos, se anunciarán en esta página los cambios introducidos. Los plazos de conservación del apartado 7 se actualizan en esta página en el momento en que cambian.</p>
+HTML);
     }
 }

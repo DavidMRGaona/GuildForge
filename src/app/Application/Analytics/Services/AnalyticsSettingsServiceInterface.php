@@ -19,6 +19,16 @@ interface AnalyticsSettingsServiceInterface
 
     public const string HEATMAP_PATHS_KEY = 'analytics_heatmap_paths';
 
+    public const string TOOL_NAME_KEY = 'analytics_tool_name';
+
+    public const string TOOL_HOSTED_IN_KEY = 'analytics_tool_hosted_in';
+
+    public const string TOOL_PROVIDER_KEY = 'analytics_tool_provider';
+
+    public const string TOOL_PROVIDER_OUTSIDE_EEA_KEY = 'analytics_tool_provider_outside_eea';
+
+    public const string RETENTION_MONTHS_KEY = 'analytics_retention_months';
+
     /**
      * The stored settings. Throws when they cannot be read: callers treat that as off.
      */

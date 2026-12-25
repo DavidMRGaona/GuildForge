@@ -14,6 +14,7 @@ use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\ManagesPageSettings;
 use App\Filament\Forms\RichEditor\EditorImages;
 use App\Filament\Impersonation\ReadOnlyActions;
+use App\Filament\Support\LegalLabels\LegalLabelsCatalog;
 use App\Filament\Support\PanelNavigationGroup;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -30,9 +31,9 @@ use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 
 /**
@@ -279,10 +280,8 @@ final class LegalPagesSettings extends Page implements HasForms
                                     ->label(__('filament.pages.legal.fields.published')),
                                 EditorImages::configure(RichEditor::make('legal_privacy_content')
                                     ->label(__('filament.pages.legal.fields.content'))
-                                    ->helperText(new HtmlString(
-                                        e(__('filament.pages.legal.fields.content_help')).'<br>'.e(__('filament.pages.legal.privacy_labels.help'))
-                                    ))
                                     ->columnSpanFull(), EditorImageOrigin::Legal),
+                                $this->labelsTable(true),
                             ]),
 
                         Tab::make(__('filament.pages.legal.tabs.notice'))
@@ -291,8 +290,8 @@ final class LegalPagesSettings extends Page implements HasForms
                                     ->label(__('filament.pages.legal.fields.published')),
                                 EditorImages::configure(RichEditor::make('legal_notice_content')
                                     ->label(__('filament.pages.legal.fields.content'))
-                                    ->helperText(__('filament.pages.legal.fields.content_help'))
                                     ->columnSpanFull(), EditorImageOrigin::Legal),
+                                $this->labelsTable(false),
                             ]),
 
                         Tab::make(__('filament.pages.legal.tabs.cookies'))
@@ -301,8 +300,8 @@ final class LegalPagesSettings extends Page implements HasForms
                                     ->label(__('filament.pages.legal.fields.published')),
                                 EditorImages::configure(RichEditor::make('legal_cookies_content')
                                     ->label(__('filament.pages.legal.fields.content'))
-                                    ->helperText(__('filament.pages.legal.fields.content_help'))
                                     ->columnSpanFull(), EditorImageOrigin::Legal),
+                                $this->labelsTable(false),
                             ]),
 
                         Tab::make(__('filament.pages.legal.tabs.terms'))
@@ -311,8 +310,8 @@ final class LegalPagesSettings extends Page implements HasForms
                                     ->label(__('filament.pages.legal.fields.published')),
                                 EditorImages::configure(RichEditor::make('legal_terms_content')
                                     ->label(__('filament.pages.legal.fields.content'))
-                                    ->helperText(__('filament.pages.legal.fields.content_help'))
                                     ->columnSpanFull(), EditorImageOrigin::Legal),
+                                $this->labelsTable(false),
                             ]),
 
                         $this->mailNoticesTab(),
@@ -320,6 +319,20 @@ final class LegalPagesSettings extends Page implements HasForms
                     ->columnSpanFull(),
             ])
             ->statePath('data');
+    }
+
+    /**
+     * The table of labels under an editor (core#1306): the privacy policy has the retention periods and the usage
+     * statistics too, the other pages only the data of the association. Worked out when the page is drawn.
+     */
+    private function labelsTable(bool $privacyPolicy): ViewComponent
+    {
+        return ViewComponent::make('filament.components.legal-labels-table')
+            ->viewData(fn (): array => [
+                'groups' => app(LegalLabelsCatalog::class)->groups($privacyPolicy),
+                'note' => (string) __($privacyPolicy ? 'filament.pages.legal.labels_table.retention_note' : 'filament.pages.legal.labels_table.entity_only'),
+            ])
+            ->columnSpanFull();
     }
 
     public function save(SettingsServiceInterface $settingsService): void
