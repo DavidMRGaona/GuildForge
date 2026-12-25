@@ -38,7 +38,14 @@ final class EmptyEntityLines
         'dominio', 'sitio web', 'página web', 'web',
     ];
 
-    private const string TAGS = '(?:<\/?[a-z][^>]*>|\s|&nbsp;)*';
+    /** The labels that name everything on their line, not only the datum next to them */
+    private const array LINE_LABELS = ['datos de contacto', 'contacto'];
+
+    /** What people see without being text: a line or a row that holds it never goes */
+    private const string MEDIA = '(?:img|picture|svg|iframe|video|audio|object|embed|hr)\b';
+
+    /** Format around the words, never what MEDIA names */
+    private const string TAGS = '(?:<\/?(?!'.self::MEDIA.')[a-z][^>]*>|\s|&nbsp;)*';
 
     private const string SPACE = '(?:\s|&nbsp;)';
 
@@ -78,7 +85,7 @@ final class EmptyEntityLines
      */
     private function isEmptyRow(string $row, array $empty): bool
     {
-        if (preg_match_all('/<t[dh]\b[^>]*>(.*?)<\/t[dh]>/is', $row, $cells) < 2) {
+        if ($this->hasMedia($row) || preg_match_all('/<t[dh]\b[^>]*>(.*?)<\/t[dh]>/is', $row, $cells) < 2) {
             return false;
         }
 
@@ -153,17 +160,30 @@ final class EmptyEntityLines
             $line = $this->withoutDatum($line, $token);
         }
 
-        return $this->isLabel($this->text(str_replace($empty, '', $line))) ? null : $line;
+        if (! $this->isLabel($this->text(str_replace($empty, '', $line)))) {
+            return $line;
+        }
+
+        if (! $this->hasMedia($line)) {
+            return null;
+        }
+
+        // The image stays without the label of a datum that is not there
+        foreach ($inLine as $token) {
+            $line = $this->cut($line, '/()('.$this->labelPattern(self::LABELS).'?'.preg_quote($token, '/').'\.?)/iu');
+        }
+
+        return $line;
     }
 
     /**
-     * Takes a datum out of a list of data. After a separator it goes with it and with its own label, when
-     * the datum ends there. At the start of the line the separator is the one that follows.
+     * Takes a datum out of a list of data, with its separator and its own label: after a separator when the
+     * datum ends there, and at the start of the line with the separator that follows.
      */
     private function withoutDatum(string $line, string $token): string
     {
-        $labels = implode('|', array_map(static fn (string $label): string => preg_quote($label, '/'), self::LABELS));
-        $label = '(?:(?:'.$labels.')'.self::TAGS.':?'.self::TAGS.')';
+        $label = $this->labelPattern(self::LABELS);
+        $lineLabel = $this->labelPattern(self::LINE_LABELS);
         $datum = preg_quote($token, '/');
         $comma = ','.self::SPACE.'*';
         // A bar or a dash separates only with spaces around, or a bar between two data: «CIF/NIF» is one word
@@ -171,14 +191,32 @@ final class EmptyEntityLines
         $and = self::SPACE.'+[yo]'.self::SPACE.'+';
         $next = self::TAGS.'(?:'.$label.'|\{\{)';
         $end = '(?='.self::TAGS.'(?:$|[|·,.]|[\/–—-]'.self::SPACE.'|\/\{\{|[yo]'.self::SPACE.'+'.$next.'))';
+        $separator = self::TAGS.'(?:'.$mark.'|'.$comma.')';
 
         // «…, teléfono: {{telefono}}»
-        $line = $this->cut($line, '/()((?:'.$mark.'|'.$comma.'|'.$and.')'.self::TAGS.$label.'?'.$datum.'(?:<\/[a-z][^>]*>)*)'.$end.'/iu');
-        // «Teléfono: {{telefono}} | Correo: …»: the next datum has a label of its own, so this one goes too
-        $line = $this->cut($line, '/^()('.self::TAGS.$label.'?'.$datum.self::TAGS.'(?:'.$mark.'|'.$comma.'))(?='.self::TAGS.$label.')/iu');
+        $line = $this->cut($line, '/()((?:'.$mark.'|'.$comma.'|'.$and.')'.self::TAGS.$label.'?'.$datum.'(?:<\/(?!'.self::MEDIA.')[a-z][^>]*>)*)'.$end.'/iu');
+        // «Contacto: {{telefono}} | hola@example.org»: the label names what is left too, unless that has its own
+        $line = $this->cut($line, '/^('.self::TAGS.$lineLabel.')('.$datum.$separator.')(?!'.self::TAGS.$label.')/iu');
+        // «Teléfono: {{telefono}} | hola@example.org»: this one would call it a telephone
+        $line = $this->cut($line, '/^()('.self::TAGS.$label.$datum.$separator.')/iu');
 
-        // «Contacto: {{telefono}} | …»: the label names the whole line
-        return $this->cut($line, '/^('.self::TAGS.$label.'?)('.$datum.self::TAGS.'(?:'.$mark.'|'.$comma.'(?='.self::TAGS.'\{\{)))/iu');
+        // «{{telefono}} | …», and before a comma only in a list of data, never at the start of a sentence
+        return $this->cut($line, '/^()('.self::TAGS.$datum.self::TAGS.'(?:'.$mark.'|'.$comma.'(?='.$next.')))/iu');
+    }
+
+    /**
+     * @param  list<string>  $labels
+     */
+    private function labelPattern(array $labels): string
+    {
+        $names = implode('|', array_map(static fn (string $label): string => preg_quote($label, '/'), $labels));
+
+        return '(?:(?:'.$names.')'.self::TAGS.':?'.self::TAGS.')';
+    }
+
+    private function hasMedia(string $html): bool
+    {
+        return preg_match('/<'.self::MEDIA.'/i', $html) === 1;
     }
 
     /**
@@ -190,11 +228,11 @@ final class EmptyEntityLines
     }
 
     /**
-     * Nothing at all, or labels of LABELS, whatever their capitals and what separates them.
+     * Nothing at all, or a label of LABELS, whatever its capitals and what is around it.
      */
     private function isLabel(string $text): bool
     {
-        $label = mb_strtolower((string) preg_replace('/^[\s:.,|\/·–—-]+|[\s:,|\/·–—-]+$/u', '', $text));
+        $label = mb_strtolower((string) preg_replace('/^[\s:.,|\/·–—-]+|[\s:.,|\/·–—-]+$/u', '', $text));
 
         return $label === '' || in_array($label, self::LABELS, true);
     }

@@ -153,6 +153,42 @@ final class EmptyEntityLinesTest extends TestCase
                 '<table><tbody><tr><td><p>Teléfono</p></td><td><p>{{telefono}}</p></td></tr><tr><td><p>CIF</p></td><td><p>{{cif}}</p></td></tr></tbody></table>',
                 '<table><tbody><tr><td><p>CIF</p></td><td><p>{{cif}}</p></td></tr></tbody></table>',
             ],
+            'an image on the line of the datum' => [
+                '<p><img src="https://example.org/logo.png" alt="Logo"> Teléfono: {{telefono}}</p>',
+                '<p><img src="https://example.org/logo.png" alt="Logo"> </p>',
+            ],
+            'an image right before a datum of a list' => [
+                '<p>Correo: info@asociacion.org | <img src="a.png">{{telefono}}</p>',
+                '<p>Correo: info@asociacion.org | <img src="a.png">{{telefono}}</p>',
+            ],
+            'a video on the line of the datum' => [
+                '<div><video src="a.mp4"></video>{{telefono}}</div>',
+                '<div><video src="a.mp4"></video></div>',
+            ],
+            'an image alone in the item of the datum' => [
+                '<ul><li><img src="a.png"><p>Teléfono: {{telefono}}</p></li></ul>',
+                '<ul><li><img src="a.png"></li></ul>',
+            ],
+            'a row with an image' => [
+                '<table><tbody><tr><td><img src="a.png"></td><td>{{telefono}}</td></tr></tbody></table>',
+                '<table><tbody><tr><td><img src="a.png"></td><td>{{telefono}}</td></tr></tbody></table>',
+            ],
+            'a label never names the datum of another' => [
+                '<p>Teléfono: {{telefono}} | info@asociacion.org</p>',
+                '<p>info@asociacion.org</p>',
+            ],
+            'nor after a comma' => [
+                '<p><strong>Teléfono:</strong> {{telefono}}, info@asociacion.org</p>',
+                '<p>info@asociacion.org</p>',
+            ],
+            'a label of the whole line stays, also before a comma' => [
+                '<p>Datos de contacto: {{telefono}}, info@asociacion.org</p>',
+                '<p>Datos de contacto: info@asociacion.org</p>',
+            ],
+            'a full stop after the datum' => [
+                '<p>Teléfono: {{telefono}}.</p><p>Tel. {{telefono}}.</p><p>Sigue</p>',
+                '<p>Sigue</p>',
+            ],
             'what is not empty stays as it was written' => [
                 '<p>Titular: {{nombre}}</p><p></p><p>CIF: {{cif}}<br><br>Fin</p>',
                 '<p>Titular: {{nombre}}</p><p></p><p>CIF: {{cif}}<br><br>Fin</p>',
