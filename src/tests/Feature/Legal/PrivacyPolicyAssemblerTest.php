@@ -66,7 +66,6 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         'surveys' => ['encuesta'],
         'tournaments' => ['torneo'],
         'transparency' => ['portal de transparencia'],
-        'treasury' => ['contabilidad'],
         'venue-bookings' => ['reservas'],
     ];
 
@@ -139,14 +138,11 @@ final class PrivacyPolicyAssemblerTest extends TestCase
     }
 
     /**
-     * What a person reads: the retention labels are filled in too. The label of the guests names a survey
-     * whatever the module (lang/es/legal.php, noted in core#1286), so that phrase is left out of the check.
+     * What a person reads: the retention labels are filled in too.
      */
     private function plain(PolicyAssemblyDTO $assembly): string
     {
-        $text = mb_strtolower(html_entity_decode(strip_tags($this->app->make(RetentionLabelsInterface::class)->resolve($assembly->html))));
-
-        return str_replace('después de que acabe la actividad o la encuesta', '', $text);
+        return mb_strtolower(html_entity_decode(strip_tags($this->app->make(RetentionLabelsInterface::class)->resolve($assembly->html))));
     }
 
     #[Test]
@@ -246,7 +242,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->assertTrue($first->isComplete());
         $this->has($html, '<h3>Inscripciones y reservas</h3>');
         $this->has($html, 'para gestionar su plaza en eventos y mesas y sus reservas');
-        $this->has($html, 'como los eventos, los contactos, las encuestas o el inventario');
+        $this->has($html, 'como los eventos, las páginas legales, los contactos, las encuestas o el inventario');
         $this->has($html, 'Se borra cuando termina la mesa.');
         $this->has($html, '<strong>Lo que usted escribe:</strong> Mensajes, respuestas a encuestas y publicaciones.');
         $this->has($html, 'cuando publica un artículo, un evento o una galería, abre una encuesta general o se crea un tema del foro en una categoría que ella elija');
@@ -263,7 +259,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->assertTrue($second->isComplete());
         $this->has($html, '<h3>Inscripciones</h3>');
         $this->has($html, 'para gestionar su plaza en eventos y torneos');
-        $this->has($html, 'como los eventos, los torneos, los contactos, las encuestas o el inventario');
+        $this->has($html, 'como los eventos, las páginas legales, los torneos, los contactos, las encuestas o el inventario');
         $this->has($html, 'Se borra cuando empieza el torneo.');
         $this->has($html, '<strong>Datos de participación:</strong> Inscripciones y torneos.');
         $this->lacks($html, 'mesa');
@@ -440,7 +436,6 @@ final class PrivacyPolicyAssemblerTest extends TestCase
             'Peticiones sobre sus datos',
             'Historial de roles y accesos de la administración',
             'Quién gestiona cada cosa',
-            'Contabilidad',
             'Boletín',
             'Encuestas',
             'Mensajes de contacto',
@@ -675,6 +670,21 @@ final class PrivacyPolicyAssemblerTest extends TestCase
     {
         $assembly = $this->assemble(PolicyReserves::modules());
 
-        $this->assertSame(1, substr_count($assembly->html, '<strong>Datos fiscales y contables:</strong>'));
+        // No number of years the law may not demand (core#1316): the books are kept while they are needed
+        $this->assertStringNotContainsString('Datos fiscales y contables', $assembly->html);
+        $this->assertStringNotContainsString('Código de Comercio', $assembly->html);
+        $this->assertStringNotContainsString('como mínimo 6 años', $assembly->html);
+    }
+
+    #[Test]
+    public function the_lock_of_a_legal_record_is_said_when_the_site_has_members(): void
+    {
+        $this->has($this->assemble(['memberships'])->html, 'Si ya no es socio, su ficha sigue bloqueada hasta que termine el plazo del apartado 7.');
+    }
+
+    #[Test]
+    public function the_lock_of_a_legal_record_is_not_said_without_members(): void
+    {
+        $this->lacks($this->assemble(['forum'])->html, 'se bloquea y no se anonimiza');
     }
 }

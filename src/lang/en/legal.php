@@ -17,10 +17,10 @@ return [
         'days' => '{1} :count day|[2,*] :count days',
         'inactivity_on' => 'while the account is active and for up to :period after its last activity. Its owner will be warned :notice before that period ends and, if they do not sign in again, the web account will be deactivated when it ends and anonymized when the grace period of that deactivation (:grace) is over. If the warning bounces or there is no record that it was sent, the account is not deactivated for inactivity. This does not apply to people who are members at that moment or to accounts with any role or function on the site besides the user one. Accounts the administration deactivates are kept :period after they are deactivated, or after the last time the administration decides to keep them, and then they are anonymized. The administration is warned first',
         'inactivity_off' => 'while the account is active and until its owner asks to close it. Accounts the administration deactivates are kept with no end date, unless the administration anonymizes them',
-        'guests_on' => 'they are anonymized :period after the activity or the survey ends, or is cancelled, and the registration and the answers are kept without data that identifies the person',
+        'guests_on' => 'they are anonymized :period after what they took part in ends, or is cancelled, and what they sent is kept without data that identifies the person',
         'guests_off' => 'they are kept until their deletion is requested',
         'former_members_on' => 'for :period. When that period ends, the record is anonymized: the member number and type, the dates of joining and leaving, the periods and the fees stay, without data that identifies the person',
-        'former_members_off' => 'the record, already blocked, is kept with no end date',
+        'former_members_off' => 'the record, already blocked, is kept with no end date, with its periods and fees',
         'internal_logs_on' => 'for :period from the date of each entry',
         'internal_logs_off' => 'with no end date',
         'statistics' => [

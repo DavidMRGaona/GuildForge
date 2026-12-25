@@ -20,10 +20,10 @@ return [
         'days' => '{1} :count día|[2,*] :count días',
         'inactivity_on' => 'mientras la cuenta esté activa y hasta :period después de su última actividad. Se avisará a su titular :notice antes de que se cumpla ese plazo y, si no vuelve a iniciar sesión, la cuenta web se dará de baja al cumplirse y se anonimizará al terminar el plazo de gracia de esa baja (:grace). Si el aviso rebota o no consta que saliera, la cuenta no se da de baja por inactividad. Esta baja no se aplica a las personas que en ese momento sean socias ni a las cuentas que tengan algún rol o función en el sitio, además del de usuario. Las cuentas que desactiva la administración se conservan :period desde que se desactivan, o desde la última vez que la administración decide conservarlas, y después se anonimizan. Antes se avisa a la administración',
         'inactivity_off' => 'mientras la cuenta esté activa y hasta que su titular solicite la baja de la cuenta. Las cuentas que desactiva la administración se conservan sin fecha de fin, salvo que la administración las anonimice',
-        'guests_on' => 'se anonimizan :period después de que acabe la actividad o la encuesta, o de que se cancele, y la inscripción y las respuestas se conservan sin datos que identifiquen a la persona',
+        'guests_on' => 'se anonimizan :period después de que acabe aquello en lo que participaron, o de que se cancele, y lo que enviaron se conserva sin datos que identifiquen a la persona',
         'guests_off' => 'se conservan hasta que se solicite su supresión',
         'former_members_on' => 'durante :period. Al terminar ese plazo, la ficha se anonimiza: quedan el número y el tipo de socio, las fechas de alta y baja, los periodos y las cuotas, sin datos que identifiquen a la persona',
-        'former_members_off' => 'la ficha, ya bloqueada, se conserva sin fecha de fin',
+        'former_members_off' => 'la ficha, ya bloqueada, se conserva sin fecha de fin, con los periodos y las cuotas',
         'internal_logs_on' => 'durante :period desde la fecha de cada entrada',
         'internal_logs_off' => 'sin fecha de fin',
         // The sentences about the analytics tool (core#1306): each one is left out when its datum is empty

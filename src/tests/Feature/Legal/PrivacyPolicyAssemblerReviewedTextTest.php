@@ -15,7 +15,6 @@ use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
 use App\Infrastructure\Legal\PrivacyPolicyTemplate;
 use App\Infrastructure\Legal\Reserves\PolicyReserves;
-use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -30,8 +29,6 @@ use Tests\TestCase;
  */
 final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
 {
-    use LazilyRefreshDatabase;
-
     /**
      * Reason => the units of the reviewed text that are gone and the ones that take their place.
      *
@@ -159,10 +156,10 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         ],
         '"Quién gestiona cada cosa" enumera las cosas según los módulos que haya.' => [
             'before' => [
-                'Quién gestiona cada cosa > Datos y finalidad > quién creó o cambió cada cosa que se gestiona en la web, como el inventario, los contactos, los eventos, los torneos o las encuestas, para saber quién hizo cada cambio',
+                'Quién gestiona cada cosa > Datos y finalidad > quién creó o cambió cada cosa que se gestiona en la web, como el inventario, los contactos, los eventos, las páginas legales, los torneos o las encuestas, para saber quién hizo cada cambio',
             ],
             'after' => [
-                'Quién gestiona cada cosa > Datos y finalidad > quién creó o cambió cada cosa que se gestiona en la web, como los eventos, los torneos, los contactos, las encuestas o el inventario, para saber quién hizo cada cambio',
+                'Quién gestiona cada cosa > Datos y finalidad > quién creó o cambió cada cosa que se gestiona en la web, como los eventos, las páginas legales, los torneos, los contactos, las encuestas o el inventario, para saber quién hizo cada cambio',
             ],
         ],
         'La contabilidad es un uso propio del módulo de tesorería.' => [
@@ -173,13 +170,6 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 'Cookies y medición de uso > Base legal > cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 rgpd)',
             ],
             'after' => [
-                'Contabilidad > Datos y finalidad > las anotaciones de la contabilidad de la asociación, que pueden incluir el nombre de quien paga o cobra, la identificación fiscal de quien emite una factura, el nombre de quien las hizo y el texto de los movimientos del banco',
-                'Contabilidad > Base legal > cumplimiento de obligaciones legales (art. 6.1.c rgpd):',
-                'Contabilidad > Base legal > la contabilidad se lleva por obligación legal',
-                'Contabilidad > Obligatorio > no siempre',
-                'Contabilidad > Obligatorio > se anota cuando hace falta para justificar el movimiento',
-                'Contabilidad > Conservación > lo que obliga la ley, aunque se anonimice la cuenta:',
-                'Contabilidad > Conservación > las anotaciones siguen llevando el nombre de quien paga o cobra',
                 'Elección sobre las cookies > Base legal > cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 rgpd)',
             ],
         ],
@@ -318,6 +308,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 '6. Categorías de datos personales > Lo que usted escribe > mensajes, publicaciones y respuestas a encuestas',
                 '7. Plazo de conservación > Datos de socios > si vuelve a hacerse socio, se recupera, siempre que no se haya anonimizado',
                 '7. Plazo de conservación > Datos de socios > si usted lo pide, la asociación puede vaciarla antes de tiempo',
+                '7. Plazo de conservación > Datos fiscales y contables > mientras hagan falta para justificar las cuentas, una subvención o una deuda',
                 '7. Plazo de conservación > Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas > mientras exista la cuenta',
                 '7. Plazo de conservación > Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas > las propuestas de eventos y artículos rechazadas se conservan {{plazo_propuestas}} y después se borran',
                 '7. Plazo de conservación >  > {{plazo_registros}}',

@@ -246,7 +246,7 @@ final readonly class PolicyWriter
     {
         return $this->block(
             'Quién gestiona cada cosa',
-            'Quién creó o cambió cada cosa que se gestiona en la web, como '.$this->slots->join(PolicyListSlot::ManagedThings, true, ['los eventos']).', para saber quién hizo cada cambio.',
+            'Quién creó o cambió cada cosa que se gestiona en la web, como '.$this->slots->join(PolicyListSlot::ManagedThings, true, ['los eventos', 'las páginas legales']).', para saber quién hizo cada cambio.',
             'Interés legítimo en el control de los cambios (art. 6.1.f RGPD).',
             'Sí para quien gestiona la web.',
             'Mientras exista lo que se gestiona. Al anonimizar la cuenta, deja de llevar su nombre.',
@@ -442,7 +442,7 @@ final readonly class PolicyWriter
             $account .= ' Se cancelan sus plazas en '.$this->slots->join(PolicyListSlot::Places).' que no han empezado, y recuperar la cuenta no las devuelve.';
         }
 
-        $account .= ' Lo que debamos conservar puede ser por una obligación legal o por un interés legítimo de la asociación, y en algunos casos puede no tener fecha de fin. Si es por ley, se bloquea y no se anonimiza hasta que termine su plazo legal.';
+        $account .= ' Lo que debamos conservar puede ser por una obligación legal o por un interés legítimo de la asociación, y en algunos casos puede no tener fecha de fin.';
 
         foreach ($this->lines(static fn (PolicyPiecesDTO $pieces): array => $pieces->leaving) as $sentence) {
             $account .= ' '.$sentence;
