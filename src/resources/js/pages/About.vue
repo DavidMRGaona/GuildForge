@@ -303,7 +303,7 @@ const heroImageUrl = computed(() => buildFullScreenHeroImageUrl(props.aboutHeroI
         </section>
 
         <!-- Location Section -->
-        <BaseCard :title="t('about.location.title')">
+        <BaseCard v-if="location" :title="t('about.location.title')">
             <div
                 class="h-64 md:h-80 rounded-lg overflow-hidden"
                 :aria-label="t('about.location.title')"

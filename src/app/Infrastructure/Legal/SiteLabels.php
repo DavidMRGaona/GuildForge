@@ -8,6 +8,7 @@ use App\Application\Cookies\DTOs\DeclaredCookieDTO;
 use App\Application\Legal\Services\SiteLabelsInterface;
 use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
 use App\Application\Security\Services\ContentSecurityPolicySourcesInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Cookies\Enums\BrowserStorageKind;
 use App\Domain\Cookies\Enums\CookieType;
 use App\Domain\Legal\Enums\SiteLabel;
@@ -15,6 +16,7 @@ use App\Domain\Legal\Text\PolicyEnumeration;
 use App\Domain\Messaging\Enums\MessagingOpenTo;
 use App\Infrastructure\Cookies\BrowserList;
 use App\Infrastructure\Cookies\BrowserListUnavailableException;
+use App\Infrastructure\Cookies\ConsentModule;
 use App\Infrastructure\Support\DailyWarnings;
 use App\Modules\ModuleLoader;
 use Illuminate\Contracts\Cache\Repository as Cache;
@@ -53,12 +55,28 @@ final readonly class SiteLabels implements SiteLabelsInterface
             return $label instanceof SiteLabel ? $texts[$label->value] ??= $this->html($label) : $match[0];
         };
 
-        // A table cannot go inside a paragraph: one that only holds the label gives way to it
-        $html = preg_replace_callback(
-            '/<p\b[^>]*>(?:\s|&nbsp;)*'.substr(SiteLabel::PATTERN, 1, -2).'(?:\s|&nbsp;)*<\/p>/i',
-            static fn (array $match): string => SiteLabel::fromName($match[1])?->isBlock() === true ? $fill($match) : $match[0],
-            $html,
-        ) ?? $html;
+        // A table cannot go inside a paragraph or a heading: it comes right after the one that holds its
+        // label, which goes when nothing else is in it, whatever format surrounds the label
+        $html = preg_replace_callback('/<(p|h[1-6])\b[^>]*>(?:(?!<\/?\1\b).)*<\/\1>/is', static function (array $match) use ($fill): string {
+            $blocks = '';
+            $rest = preg_replace_callback(SiteLabel::PATTERN, static function (array $label) use ($fill, &$blocks): string {
+                if (SiteLabel::fromName($label[1])?->isBlock() !== true) {
+                    return $label[0];
+                }
+
+                $blocks .= $fill($label);
+
+                return '';
+            }, $match[0]) ?? $match[0];
+
+            if ($blocks === '') {
+                return $match[0];
+            }
+
+            $isBlank = trim(str_replace(['&nbsp;', "\u{00A0}"], ' ', strip_tags($rest))) === '';
+
+            return ($isBlank ? '' : $rest).$blocks;
+        }, $html) ?? $html;
 
         return preg_replace_callback(SiteLabel::PATTERN, $fill, $html) ?? $html;
     }
@@ -119,7 +137,8 @@ final readonly class SiteLabels implements SiteLabelsInterface
     }
 
     /**
-     * The origins the page's security policy lets in frames: a service that is not here cannot load at all.
+     * The map of «Nosotros», drawn only with a location, and the origins the page's security policy lets in
+     * frames: a service that is not here cannot load at all.
      */
     private function embeddedContent(): string
     {
@@ -128,9 +147,15 @@ final readonly class SiteLabels implements SiteLabelsInterface
             $this->container->make(ContentSecurityPolicySourcesInterface::class)->frameOrigins(),
         );
 
-        return $hosts === []
-            ? e((string) __('cookies.embedded.none'))
-            : e((string) __('cookies.embedded.some', ['services' => PolicyEnumeration::join($hosts)]));
+        $sentences = $hosts === []
+            ? [(string) __('cookies.embedded.none')]
+            : [(string) __('cookies.embedded.some', ['services' => PolicyEnumeration::join($hosts)])];
+
+        if ($this->container->make(SettingsServiceInterface::class)->getLocationSettings()->isSet()) {
+            array_unshift($sentences, (string) __('cookies.embedded.map'));
+        }
+
+        return e(implode(' ', $sentences));
     }
 
     /**
@@ -138,19 +163,17 @@ final readonly class SiteLabels implements SiteLabelsInterface
      */
     private function changeCookies(): string
     {
-        foreach ($this->container->make(ModuleLoader::class)->getLoadedProviders() as $module => $provider) {
-            if (! $provider->providesCookieConsent()) {
-                continue;
-            }
+        $module = $this->container->make(ConsentModule::class)->name();
 
-            $route = $module.'.preferences';
-
-            return Route::has($route)
-                ? e((string) __('cookies.change.with_link')).' <a href="'.e(route($route, absolute: false)).'">'.e((string) __('cookies.change.link')).'</a>.'
-                : e((string) __('cookies.change.with_banner'));
+        if ($module === null) {
+            return e((string) __('cookies.change.without_banner'));
         }
 
-        return e((string) __('cookies.change.without_banner'));
+        $route = $module.'.preferences';
+
+        return Route::has($route)
+            ? e((string) __('cookies.change.with_link')).' <a href="'.e(route($route, absolute: false)).'">'.e((string) __('cookies.change.link')).'</a>.'
+            : e((string) __('cookies.change.with_banner'));
     }
 
     private function reportContent(): string

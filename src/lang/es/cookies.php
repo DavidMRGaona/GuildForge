@@ -42,7 +42,9 @@ return [
         'theme' => 'Recuerda si eligió el modo claro, el oscuro o el de su dispositivo.',
         'mail_preferences_view' => 'Recuerda cómo prefiere ver la lista de avisos en los ajustes de la cuenta.',
         'page_reload' => 'Recuerda un momento por dónde iba cuando la página tiene que recargarse entera.',
+        'private_history' => 'Cifra en su navegador las páginas de mensajes privados que ha visto, para que no se puedan recuperar con el botón "Atrás" al cerrar la sesión.',
         'panel' => 'En el panel de administración, recuerda cómo dejó el menú y el modo claro u oscuro.',
+        'panel_notices' => 'En el panel de administración, guarda un momento los avisos al pasar de una página a otra.',
         'web_push' => 'Si activa las notificaciones en este navegador, evita comprobarlas en cada página.',
         'realtime' => 'Recuerda cómo se conectó la última vez para recibir las novedades sin recargar.',
         'usage_errors' => 'Evita contar varias veces el mismo error de la página en las estadísticas de uso.',
@@ -60,6 +62,7 @@ return [
         'survey_draft' => 'Guarda las respuestas de la encuesta que está contestando, por si recarga la página.',
     ],
     'embedded' => [
+        'map' => 'La página "Nosotros" muestra un mapa de OpenStreetMap, que recibe su dirección IP cuando se carga.',
         'none' => 'Este sitio no incrusta vídeos ni publicaciones de otros servicios.',
         'some' => 'Este sitio puede mostrar vídeos y publicaciones de otros servicios, que se sirven desde :services. Ese contenido no se carga solo: hace falta que usted pulse para verlo o que haya aceptado sus cookies. Al cargarlo, el servicio recibe su dirección IP y puede guardar sus propias cookies, que no salen en la tabla porque las decide ese servicio.',
     ],
@@ -78,7 +81,7 @@ return [
     'unavailable' => [
         'tabla_cookies' => 'La lista de cookies no se puede mostrar completa en este momento. Vuelva a intentarlo más tarde o pídala a la asociación.',
         'tabla_almacenamiento' => 'La lista de lo que se guarda en su navegador no se puede mostrar completa en este momento. Vuelva a intentarlo más tarde o pídala a la asociación.',
-        'contenido_incrustado' => 'En algunas páginas puede haber vídeos o publicaciones de otros servicios, que pueden recibir su dirección IP y guardar sus propias cookies al cargarse.',
+        'contenido_incrustado' => 'En algunas páginas puede haber un mapa, vídeos o publicaciones de otros servicios, que pueden recibir su dirección IP y guardar sus propias cookies al cargarse.',
         'cambiar_cookies' => 'Si este sitio le ha mostrado un aviso para elegir cookies, puede cambiar su elección desde sus preferencias de cookies.',
         'denunciar_contenido' => '',
     ],

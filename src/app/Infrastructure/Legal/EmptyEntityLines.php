@@ -8,10 +8,11 @@ namespace App\Infrastructure\Legal;
  * Takes out of a legal text the lines that only give a datum of the association nobody filled in
  * (core#1307): «Teléfono: {{telefono}}» would be published as «Teléfono:» and nothing else.
  *
- * A line is what people see as one: a paragraph, a list item, a table row or what goes between two line
- * breaks. It goes whole when it is a short label and its data, all of them empty. With several data on
- * the line («{{email}} | {{telefono}}») only the empty ones go, each with its separator. A sentence is
- * never touched, whatever it holds: taking words out of it would say something else.
+ * These texts are the association's and hold data the law makes it publish, so what people wrote by hand is
+ * never lost. A line (a paragraph, a list item, a table row or what goes between two line breaks) goes whole
+ * only when all that is left of it is a label of LABELS, or nothing. Otherwise the line stays, and only the
+ * empty datum goes from it, with its separator and its own label («Correo: hola@example.org, teléfono:
+ * {{telefono}}»). A datum in the middle of a sentence is left as written.
  *
  * It works on the text before the labels are filled in and before it is sanitized.
  *
@@ -19,14 +20,27 @@ namespace App\Infrastructure\Legal;
  */
 final class EmptyEntityLines
 {
-    private const string TOKEN = '\{\{[a-z_]+\}\}';
+    /**
+     * What names a datum: the labels of every version of the templates and the usual short forms. A closed
+     * list on purpose: a label that is not here keeps its line, which is better than losing somebody's words.
+     * The longer ones go first, so «CIF/NIF» is never read as «CIF».
+     *
+     * @var list<string>
+     */
+    private const array LABELS = [
+        'titular', 'nombre',
+        'cif/nif', 'nif/cif', 'cif', 'nif',
+        'domicilio social', 'domicilio', 'dirección postal', 'dirección',
+        'correo electrónico', 'correo', 'e-mail', 'email',
+        'teléfono de contacto', 'teléfono', 'tlf.', 'tlf', 'tel.', 'tel', 'tfno.', 'tfno', 'móvil',
+        'datos registrales', 'número de registro', 'registro',
+        'datos de contacto', 'contacto',
+        'dominio', 'sitio web', 'página web', 'web',
+    ];
 
-    private const string SPACE = '(?:\s|&nbsp;)*';
+    private const string TAGS = '(?:<\/?[a-z][^>]*>|\s|&nbsp;)*';
 
-    private const string SEPARATOR = '(?:\s*[|,\/·–—-]\s*|\s+[yo]\s+)';
-
-    /** The label may hold a full stop («Tel.») but never the start of another sentence */
-    private const string DATA_LINE = '/^(?:(?!\.\s+\p{Lu})[^{}]){0,60}?'.self::TOKEN.'(?:'.self::SEPARATOR.self::TOKEN.')*\s*\.?$/u';
+    private const string SPACE = '(?:\s|&nbsp;)';
 
     /** A paragraph, item or division that holds no other block */
     private const string INNER_BLOCK = '/<(p|li|div)\b[^>]*>((?:(?!<\/?(?:p|li|div|ul|ol|table|h[1-6]|blockquote)\b).)*)<\/\1>/is';
@@ -58,6 +72,8 @@ final class EmptyEntityLines
     }
 
     /**
+     * Only a row that is a label and empty data, or empty data alone: any other cell keeps it.
+     *
      * @param  list<string>  $empty
      */
     private function isEmptyRow(string $row, array $empty): bool
@@ -66,9 +82,10 @@ final class EmptyEntityLines
             return false;
         }
 
-        $data = array_slice(array_map($this->text(...), $cells[1]), 1);
+        $texts = array_map($this->text(...), $cells[1]);
+        $isEmpty = static fn (string $cell): bool => in_array($cell, $empty, true);
 
-        return array_all($data, static fn (string $cell): bool => in_array($cell, $empty, true));
+        return array_all(array_slice($texts, 1), $isEmpty) && ($isEmpty($texts[0]) || $this->isLabel($texts[0]));
     }
 
     /**
@@ -120,37 +137,66 @@ final class EmptyEntityLines
     }
 
     /**
-     * The line without its empty data, or null when nothing of it is left to say.
+     * The line without its empty data, or null when only a label is left of it.
      *
      * @param  list<string>  $empty
      */
     private function line(string $line, array $empty): ?string
     {
-        $text = $this->text($line);
-        preg_match_all('/'.self::TOKEN.'/', $text, $tokens);
-        $missing = array_values(array_intersect($empty, $tokens[0]));
+        $inLine = array_filter($empty, static fn (string $token): bool => str_contains($line, $token));
 
-        if ($missing === [] || preg_match(self::DATA_LINE, $text) !== 1) {
+        if ($inLine === []) {
             return $line;
         }
 
-        if (array_diff($tokens[0], $empty) === []) {
-            return null;
+        foreach ($inLine as $token) {
+            $line = $this->withoutDatum($line, $token);
         }
 
-        foreach ($missing as $token) {
-            $datum = '(?:<[a-z][^>]*>)*'.preg_quote($token, '/').'(?:<\/[^>]+>)*';
-            $separator = '(?:'.self::SPACE.'[|,\/·–—-]'.self::SPACE.'|(?:\s|&nbsp;)+[yo](?:\s|&nbsp;)+)';
+        return $this->isLabel($this->text(str_replace($empty, '', $line))) ? null : $line;
+    }
 
-            $line = preg_replace('/'.$separator.$datum.'/u', '', $line, -1, $count) ?? $line;
+    /**
+     * Takes a datum out of a list of data. After a separator it goes with it and with its own label, when
+     * the datum ends there. At the start of the line the separator is the one that follows.
+     */
+    private function withoutDatum(string $line, string $token): string
+    {
+        $labels = implode('|', array_map(static fn (string $label): string => preg_quote($label, '/'), self::LABELS));
+        $label = '(?:(?:'.$labels.')'.self::TAGS.':?'.self::TAGS.')';
+        $datum = preg_quote($token, '/');
+        $comma = ','.self::SPACE.'*';
+        // A bar or a dash separates only with spaces around, or a bar between two data: «CIF/NIF» is one word
+        $mark = '(?:'.self::SPACE.'*[|·]'.self::SPACE.'*|'.self::SPACE.'+[\/–—-]'.self::SPACE.'+|(?<=\}\})\/)';
+        $and = self::SPACE.'+[yo]'.self::SPACE.'+';
+        $next = self::TAGS.'(?:'.$label.'|\{\{)';
+        $end = '(?='.self::TAGS.'(?:$|[|·,.]|[\/–—-]'.self::SPACE.'|\/\{\{|[yo]'.self::SPACE.'+'.$next.'))';
 
-            // The first of the line has its separator after it
-            if ($count === 0) {
-                $line = preg_replace('/'.$datum.$separator.'/u', '', $line) ?? $line;
-            }
-        }
+        // «…, teléfono: {{telefono}}»
+        $line = $this->cut($line, '/()((?:'.$mark.'|'.$comma.'|'.$and.')'.self::TAGS.$label.'?'.$datum.'(?:<\/[a-z][^>]*>)*)'.$end.'/iu');
+        // «Teléfono: {{telefono}} | Correo: …»: the next datum has a label of its own, so this one goes too
+        $line = $this->cut($line, '/^()('.self::TAGS.$label.'?'.$datum.self::TAGS.'(?:'.$mark.'|'.$comma.'))(?='.self::TAGS.$label.')/iu');
 
-        return $line;
+        // «Contacto: {{telefono}} | …»: the label names the whole line
+        return $this->cut($line, '/^('.self::TAGS.$label.'?)('.$datum.self::TAGS.'(?:'.$mark.'|'.$comma.'(?='.self::TAGS.'\{\{)))/iu');
+    }
+
+    /**
+     * Drops the second group of the pattern, but the tags it opens or closes for the rest of the line.
+     */
+    private function cut(string $line, string $pattern): string
+    {
+        return preg_replace_callback($pattern, fn (array $match): string => $match[1].$this->unbalancedTags($match[2]), $line) ?? $line;
+    }
+
+    /**
+     * Nothing at all, or labels of LABELS, whatever their capitals and what separates them.
+     */
+    private function isLabel(string $text): bool
+    {
+        $label = mb_strtolower((string) preg_replace('/^[\s:.,|\/·–—-]+|[\s:,|\/·–—-]+$/u', '', $text));
+
+        return $label === '' || in_array($label, self::LABELS, true);
     }
 
     private function text(string $html): string

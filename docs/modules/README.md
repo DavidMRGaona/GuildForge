@@ -1994,9 +1994,9 @@ A legal page may hold these labels (`App\Domain\Legal\Enums\SiteLabel`), worked 
 
 | Label | What it shows |
 |---|---|
-| `{{tabla_cookies}}` | The table of declared cookies: name, type, purpose and duration |
+| `{{tabla_cookies}}` | The table of declared cookies: name, type, purpose and duration. Without a module that declares `providesCookieConsent()`, only the `necessary` ones: the others are never set |
 | `{{tabla_almacenamiento}}` | The table of what is kept in the browser without a cookie |
-| `{{contenido_incrustado}}` | The services pages may embed, from the origins registered for `frame-src` (see [Content Security Policy](./content-security-policy.md)), or that there is none |
+| `{{contenido_incrustado}}` | The map of «Nosotros» when the site has a location, and the services pages may embed, from the origins registered for `frame-src` (see [Content Security Policy](./content-security-policy.md)), or that there is none |
 | `{{cambiar_cookies}}` | How to change the choice of cookies. With a module that declares `providesCookieConsent()`, a link to its route `<module>.preferences` when it exists |
 | `{{denunciar_contenido}}` | Where a message can be reported from the site, or nothing |
 

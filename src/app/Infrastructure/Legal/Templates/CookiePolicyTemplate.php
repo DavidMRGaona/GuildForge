@@ -32,11 +32,11 @@ final class CookiePolicyTemplate
 <p>{{tabla_almacenamiento}}</p>
 
 <h2>5. Contenido de otros servicios</h2>
-<p>La página "Nosotros" muestra un mapa de OpenStreetMap, que recibe su dirección IP cuando se carga.</p>
+<p>Las imágenes del sitio las sirve nuestro proveedor de almacenamiento de imágenes, que recibe su dirección IP al mostrarlas.</p>
 <p>{{contenido_incrustado}}</p>
 
 <h2>6. Estadísticas de uso</h2>
-<p>Si la asociación mide el uso del sitio, lo hace sin cookies. La política de privacidad explica qué se mide, para qué y cómo evitarlo.</p>
+<p>Las estadísticas propias del sitio, si la asociación las tiene activadas, no usan cookies. La política de privacidad explica qué se mide, para qué y cómo evitarlo. Si el sitio usa además otro servicio de análisis que pone cookies, están en la tabla del apartado 3 y solo se guardan si usted las acepta.</p>
 
 <h2>7. Cómo cambiar su elección o borrar las cookies</h2>
 <p>{{cambiar_cookies}}</p>

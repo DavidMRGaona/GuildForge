@@ -51,6 +51,7 @@ final class SiteLabelsTest extends TestCase
     #[Test]
     public function what_a_module_declares_is_listed_and_escaped(): void
     {
+        $this->registerBootedProvider($this->module('any-consent', consent: true));
         $registry = $this->app->make(CookieDeclarationRegistryInterface::class);
         $registry->declare(new DeclaredCookieDTO('guests', 'preferences', 'Dados', 'Recuerda <script>alert(1)</script> & más', '90 días'));
         $registry->declare(new DeclaredCookieDTO('_other', 'own-category', 'Vídeos S.A.', 'Mide', type: CookieType::ThirdParty));
@@ -59,6 +60,20 @@ final class SiteLabelsTest extends TestCase
 
         $this->assertStringContainsString('<tr><td>guests</td><td>De preferencias (propia)</td><td>Recuerda &lt;script&gt;alert(1)&lt;/script&gt; &amp; más</td><td>90 días</td></tr>', $html);
         $this->assertStringContainsString('<tr><td>_other</td><td>De terceros: Vídeos S.A.</td><td>Mide</td><td>Sin indicar</td></tr>', $html);
+    }
+
+    #[Test]
+    public function without_a_module_that_asks_the_cookies_that_need_consent_are_not_listed(): void
+    {
+        $registry = $this->app->make(CookieDeclarationRegistryInterface::class);
+        $registry->declare(new DeclaredCookieDTO('guests', 'preferences', 'Dados', 'Recuerda', '90 días'));
+
+        // They are never set, as the page says in «Cómo cambiar su elección»
+        $this->assertStringNotContainsString('guests', $this->resolve('{{tabla_cookies}}'));
+        $this->assertStringContainsString('XSRF-TOKEN', $this->resolve('{{tabla_cookies}}'));
+
+        $this->registerBootedProvider($this->module('any-consent', consent: true));
+        $this->assertStringContainsString('<td>guests</td>', $this->resolve('{{tabla_cookies}}'));
     }
 
     #[Test]
@@ -126,6 +141,8 @@ final class SiteLabelsTest extends TestCase
     {
         $html = $this->resolve('{{tabla_almacenamiento}}');
         $this->assertStringContainsString('<td>themeMode</td>', $html);
+        $this->assertStringContainsString('<td>historyKey</td>', $html);
+        $this->assertStringContainsString('<td>filament.notifications.redirect</td>', $html);
         $this->assertStringContainsString('<td>Hasta que borre los datos del navegador</td>', $html);
         $this->assertStringNotContainsString('forum', $html);
         // Usage analytics, real time and push are off here
@@ -153,6 +170,21 @@ final class SiteLabelsTest extends TestCase
             ->allowFrames(fn (): array => ['https://player.example.com', 'https://embed.example.org']);
 
         $this->assertStringContainsString('se sirven desde embed.example.org y player.example.com.', $this->resolve('{{contenido_incrustado}}'));
+    }
+
+    #[Test]
+    public function the_map_is_named_only_when_the_site_shows_it(): void
+    {
+        $this->assertStringNotContainsString('OpenStreetMap', $this->resolve('{{contenido_incrustado}}'));
+
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('location_lat', '42.5956');
+        $settings->set('location_lng', '-8.7644');
+
+        $this->assertSame(
+            'La página &quot;Nosotros&quot; muestra un mapa de OpenStreetMap, que recibe su dirección IP cuando se carga. Este sitio no incrusta vídeos ni publicaciones de otros servicios.',
+            $this->resolve('{{contenido_incrustado}}'),
+        );
     }
 
     #[Test]
@@ -185,11 +217,32 @@ final class SiteLabelsTest extends TestCase
     {
         $this->assertStringStartsWith('<table>', $this->resolve('<p style="text-align: start">{{ Tabla_Cookies }}</p>'));
         $this->assertStringStartsWith('<table>', $this->resolve('<p>{{<strong>tabla_cookies</strong>}}</p>'));
+        // Whatever format the editor left around, and next to other text
+        $this->assertStringStartsWith('<table>', $this->resolve('<p><strong>{{tabla_cookies}}</strong></p>'));
+        $this->assertStringStartsWith('<table>', $this->resolve('<p><span style="color: red"><em>{{tabla_cookies}}</em></span><br>&nbsp;</p>'));
+        $this->assertStringStartsWith('<table>', $this->resolve('<h3>{{tabla_cookies}}</h3>'));
+        $this->assertStringStartsWith('<p>Son <strong>estas: </strong></p><table>', $this->resolve('<p>Son <strong>estas: {{tabla_cookies}}</strong></p>'));
         $this->assertSame('<p>{{nombre}} {{plazo_baja}} {{tabla_galletas}}</p>', $this->resolve('<p>{{nombre}} {{plazo_baja}} {{tabla_galletas}}</p>'));
     }
 
     #[Test]
-    public function the_public_page_shows_the_table_after_it_is_sanitized(): void
+    public function what_the_labels_give_is_sanitized_with_the_rest_of_the_page(): void
+    {
+        $labels = $this->createStub(SiteLabelsInterface::class);
+        $labels->method('resolve')->willReturn('<p onclick="alert(1)">Texto</p><script>alert(1)</script>');
+        $this->app->instance(SiteLabelsInterface::class, $labels);
+        $this->app->forgetInstance(LegalPageServiceInterface::class);
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('legal_cookies_published', '1');
+        $settings->set('legal_cookies_content', '<p>{{tabla_cookies}}</p>');
+
+        $content = $this->app->make(LegalPageServiceInterface::class)->getPublishedPage('politica-de-cookies')->content ?? '';
+
+        $this->assertSame('<p>Texto</p>', $content);
+    }
+
+    #[Test]
+    public function the_public_page_keeps_the_table(): void
     {
         $settings = $this->app->make(SettingsServiceInterface::class);
         $settings->set('legal_cookies_published', '1');

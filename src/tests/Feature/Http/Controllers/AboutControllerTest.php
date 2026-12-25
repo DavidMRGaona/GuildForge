@@ -292,4 +292,20 @@ final class AboutControllerTest extends TestCase
                 ->where('location.zoom', 15)
         );
     }
+
+    /**
+     * Without a location there is no map to draw: 0, 0 is a point in the sea, and drawing it would send the
+     * visitor's address to the map service for nothing.
+     */
+    public function test_about_page_has_no_location_until_the_association_gives_it(): void
+    {
+        $this->get('/nosotros')->assertInertia(fn (Assert $page) => $page->component('About')->where('location', null));
+
+        $settings = app(SettingsServiceInterface::class);
+        $settings->set('location_name', 'Test HQ');
+        $settings->set('location_lat', '');
+        $settings->set('location_lng', '');
+
+        $this->get('/nosotros')->assertInertia(fn (Assert $page) => $page->where('location', null));
+    }
 }

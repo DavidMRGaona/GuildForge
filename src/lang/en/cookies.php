@@ -40,7 +40,9 @@ return [
         'theme' => 'Remembers whether you chose the light mode, the dark one or the one of your device.',
         'mail_preferences_view' => 'Remembers how you prefer to see the list of notices in your account settings.',
         'page_reload' => 'Remembers for a moment where you were when the page has to reload in full.',
+        'private_history' => 'Encrypts in your browser the pages of private messages you have seen, so they cannot be recovered with the "Back" button after you sign out.',
         'panel' => 'In the admin panel, remembers how you left the menu and the light or dark mode.',
+        'panel_notices' => 'In the admin panel, keeps the notices for a moment while going from one page to another.',
         'web_push' => 'If you turn on notifications in this browser, avoids checking them on every page.',
         'realtime' => 'Remembers how it last connected to receive news without reloading.',
         'usage_errors' => 'Avoids counting the same page error several times in the usage statistics.',
@@ -58,6 +60,7 @@ return [
         'survey_draft' => 'Keeps the answers of the survey you are filling in, in case you reload the page.',
     ],
     'embedded' => [
+        'map' => 'The "About us" page shows an OpenStreetMap map, which receives your IP address when it loads.',
         'none' => 'This site does not embed videos or posts from other services.',
         'some' => 'This site may show videos and posts from other services, served from :services. That content does not load by itself: you have to click to see it or have accepted its cookies. When it loads, the service receives your IP address and may set its own cookies, which are not in the table because that service decides them.',
     ],
@@ -75,7 +78,7 @@ return [
     'unavailable' => [
         'tabla_cookies' => 'The full list of cookies cannot be shown right now. Try again later or ask the association for it.',
         'tabla_almacenamiento' => 'The full list of what is kept in your browser cannot be shown right now. Try again later or ask the association for it.',
-        'contenido_incrustado' => 'Some pages may have videos or posts from other services, which may receive your IP address and set their own cookies when they load.',
+        'contenido_incrustado' => 'Some pages may have a map, videos or posts from other services, which may receive your IP address and set their own cookies when they load.',
         'cambiar_cookies' => 'If this site has shown you a notice to choose cookies, you can change your choice from its cookie preferences.',
         'denunciar_contenido' => '',
     ],

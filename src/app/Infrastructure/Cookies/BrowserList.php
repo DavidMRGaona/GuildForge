@@ -53,6 +53,11 @@ final readonly class BrowserList
                 }
             }
 
+            // Nobody asks for the choice, so the cookies that need it are never set (core#1307)
+            if ($this->container->make(ConsentModule::class)->name() === null) {
+                $cookies = array_filter($cookies, static fn (DeclaredCookieDTO $cookie): bool => $cookie->categorySlug === CoreCookies::CATEGORY);
+            }
+
             return array_values($cookies);
         });
     }
@@ -78,8 +83,9 @@ final readonly class BrowserList
     }
 
     /**
-     * What the core's own pages keep, and the libraries they load. BrowserStorageKeysTest fails when a file
-     * of the core starts using the browser's storage without a line here.
+     * What the core's own pages keep, and the libraries they load (Inertia, pusher-js and Filament).
+     * BrowserStorageKeysTest fails when a file of the core or of Filament uses a key that is not known, and
+     * browserStorageLibraries.spec.ts when a library of the site's pages starts keeping something.
      *
      * @return list<DeclaredBrowserStorageDTO>
      */
@@ -91,7 +97,10 @@ final readonly class BrowserList
             $this->item('themeMode', 'theme', $local),
             $this->item('mail-preferences-view', 'mail_preferences_view', $local),
             $this->item('inertiaLocationVisit', 'page_reload', $session),
+            // Inertia::encryptHistory(), on the pages of private messages
+            $this->item('historyKey', 'private_history', $session),
             $this->item('filament:*', 'panel', $local),
+            $this->item('filament.notifications.redirect', 'panel_notices', $session),
         ];
 
         if ($this->container->make(WebPushConfigurationInterface::class)->enabled()) {

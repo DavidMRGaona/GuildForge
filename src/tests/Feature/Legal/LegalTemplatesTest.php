@@ -110,6 +110,15 @@ final class LegalTemplatesTest extends TestCase
         $this->assertStringNotContainsString('conocimiento y aceptación', $terms);
     }
 
+    #[Test]
+    public function the_legal_notice_and_the_terms_say_the_same_about_accepting_and_about_what_people_publish(): void
+    {
+        $notice = strip_tags(LegalNoticeTemplate::content());
+
+        $this->assertStringNotContainsString('sin reservas', $notice);
+        $this->assertStringContainsString('Lo que publican las personas que usan el sitio se rige por los términos y condiciones.', $notice);
+    }
+
     /**
      * @param  array<string, string>  $entity
      */
