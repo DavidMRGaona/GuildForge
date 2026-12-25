@@ -26,13 +26,13 @@ Los textos legales pueden mostrar estos datos sin que los repitas en cada uno: b
 Cada texto tiene su pestaña: **Política de privacidad**, **Aviso legal**, **Política de cookies** y **Términos y condiciones**.
 
 1. Abre su pestaña.
-2. Revisa el **Contenido**. Debajo del campo tienes la lista de huecos que puedes usar, como el nombre o el CIF: al publicar, se cambian por los datos de la asociación.
+2. Revisa el **Contenido**. Debajo del campo tienes la tabla plegable **Datos que se rellenan solos**, con las etiquetas que puedes usar, como el nombre o el CIF. Cada fila tiene un botón para copiar la etiqueta, qué es y lo que mostraría ahora mismo. Si falta el dato, lo dice y te lleva a donde se rellena. Al publicar, las etiquetas se cambian por los datos.
 3. Activa **Publicada**.
 4. Pulsa **Guardar**.
 
 ### Plazos en la política de privacidad
 
-La política de privacidad que trae la web no escribe los plazos de conservación: usa diez etiquetas, que se escriben con el nombre entre dobles llaves, y se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
+Las etiquetas de plazos y de estadísticas de uso solo valen en la política de privacidad. La que trae la web no escribe los plazos de conservación: usa diez etiquetas, que se escriben con el nombre entre dobles llaves, y se cambian por lo que hayas elegido en **Privacidad** al mostrar la página (si los cambias allí, la política cambia al instante).
 
 | Etiqueta | Qué muestra |
 |---|---|
