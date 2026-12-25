@@ -8,10 +8,14 @@ use App\Application\Cookies\DTOs\DeclaredCookieDTO;
 use App\Application\Cookies\Services\CookieDeclarationRegistryInterface;
 use App\Domain\Cookies\Enums\CookieType;
 use App\Infrastructure\Cookies\CookieDeclarationRegistry;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
 
 final class CookieDeclarationRegistryTest extends TestCase
 {
+    // The core names the site in the cookies it declares, read from the settings
+    use LazilyRefreshDatabase;
+
     public function test_declared_cookies_are_listed_in_declaration_order(): void
     {
         $registry = new CookieDeclarationRegistry;
@@ -44,8 +48,9 @@ final class CookieDeclarationRegistryTest extends TestCase
     {
         $this->app->make(CookieDeclarationRegistryInterface::class)->declare($this->cookie('shared_cookie'));
 
-        $this->assertSame(
-            ['shared_cookie'],
+        // Next to the ones the core declares itself (CoreCookieDeclarationsTest)
+        $this->assertContains(
+            'shared_cookie',
             array_map(
                 static fn (DeclaredCookieDTO $cookie): string => $cookie->name,
                 $this->app->make(CookieDeclarationRegistryInterface::class)->all(),

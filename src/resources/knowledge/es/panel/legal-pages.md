@@ -50,6 +50,24 @@ La medición de uso no lleva etiqueta: la plantilla dice que sus datos, reproduc
 
 Puedes escribirlas con espacios o mayúsculas dentro de las llaves, pero no partidas con formato en medio del nombre. Si los plazos no se pueden leer, se muestra una frase sin números.
 
+### Datos vacíos
+
+Si dejas sin rellenar un dato de la asociación, por ejemplo el teléfono, la línea que solo lleva ese dato no sale en la página publicada.
+
+### Lo que dicen solas las páginas de cookies y de términos
+
+Las plantillas de la política de cookies y de los términos llevan otras etiquetas, que se rellenan al mostrar la página según los módulos que tengas activos:
+
+| Etiqueta | Qué muestra |
+|---|---|
+| `tabla_cookies` | La tabla de cookies del sitio, con su tipo, su finalidad y su duración. |
+| `tabla_almacenamiento` | La tabla de lo que el sitio guarda en el navegador sin ser cookies. |
+| `contenido_incrustado` | Los servicios de los que el sitio puede mostrar vídeos o publicaciones, o que no hay ninguno. |
+| `cambiar_cookies` | Cómo cambiar la elección sobre las cookies, con el enlace si el sitio tiene banner. |
+| `denunciar_contenido` | Dónde se puede denunciar un mensaje desde el propio sitio. Si no hay dónde, no muestra nada. |
+
+Las dos tablas van solas en su párrafo. Si alguna no se puede mostrar completa, sale una frase que lo dice en lugar de una tabla a medias.
+
 ### Plantilla de la política más nueva
 
 El texto que guardas es tuyo y no cambia solo. Cuando la web trae una versión más nueva de la plantilla de la política de privacidad, en su pestaña aparece un aviso (también si guardaste tu texto hace tiempo) con tres botones:

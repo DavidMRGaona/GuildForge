@@ -113,7 +113,7 @@ return [
                 'entity_phone' => 'Phone',
                 'entity_dpo_email' => 'DPO email',
                 'entity_dpo_email_help' => 'It can stay empty if there is no data protection officer. The legal texts then use the contact email.',
-                'entity_registry' => 'Registry',
+                'entity_registry' => 'Register of associations and registration number',
                 'entity_domain' => 'Web domain',
                 'published' => 'Published',
                 'content' => 'Content',

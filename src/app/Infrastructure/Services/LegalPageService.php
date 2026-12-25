@@ -6,8 +6,10 @@ namespace App\Infrastructure\Services;
 
 use App\Application\DTOs\Response\LegalPageResponseDTO;
 use App\Application\Legal\Services\RetentionLabelsInterface;
+use App\Application\Legal\Services\SiteLabelsInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Infrastructure\Legal\EmptyEntityLines;
 use App\Infrastructure\Support\SanitizesHtml;
 
 final readonly class LegalPageService implements LegalPageServiceInterface
@@ -27,6 +29,7 @@ final readonly class LegalPageService implements LegalPageServiceInterface
     public function __construct(
         private SettingsServiceInterface $settings,
         private RetentionLabelsInterface $retentionLabels,
+        private SiteLabelsInterface $siteLabels,
     ) {}
 
     public function getPublishedPage(string $slug): ?LegalPageResponseDTO
@@ -45,9 +48,10 @@ final readonly class LegalPageService implements LegalPageServiceInterface
         }
 
         $content = (string) $this->settings->get($prefix.'content', '');
-        // The retention labels first: their text is escaped and holds no placeholder, and an
-        // entity value that happens to look like a label is never filled in by the policy
+        // The labels first: their text is escaped, and an entity value that happens to look like a
+        // label is never filled in by them
         $content = $this->retentionLabels->resolve($content);
+        $content = $this->siteLabels->resolve($content);
         $content = $this->replacePlaceholders($content);
         $content = $this->sanitizeHtml($content);
 
@@ -119,11 +123,15 @@ final readonly class LegalPageService implements LegalPageServiceInterface
         return $content;
     }
 
+    /**
+     * A line that only gives a datum nobody filled in goes whole (core#1307). In a sentence the address
+     * falls back to a phrase that still reads well; the rest is left blank, as written.
+     */
     private function replacePlaceholders(string $content): string
     {
         $content = $this->mergeRepeatedAddress($content);
 
-        $placeholders = [
+        $values = [
             '{{nombre}}' => (string) $this->settings->get('legal_entity_name', ''),
             '{{cif}}' => (string) $this->settings->get('legal_entity_cif', ''),
             '{{direccion}}' => (string) $this->settings->get('legal_entity_address', ''),
@@ -135,10 +143,13 @@ final readonly class LegalPageService implements LegalPageServiceInterface
             '{{dominio}}' => (string) $this->settings->get('legal_entity_domain', ''),
         ];
 
-        return str_replace(
-            array_keys($placeholders),
-            array_values($placeholders),
-            $content,
-        );
+        $empty = array_keys(array_filter($values, static fn (string $value): bool => trim($value) === ''));
+        $content = (new EmptyEntityLines)->remove($content, $empty);
+
+        if (in_array('{{email}}', $empty, true)) {
+            $values['{{email}}'] = (string) __('legal.contact_fallback');
+        }
+
+        return str_replace(array_keys($values), array_values($values), $content);
     }
 }

@@ -81,7 +81,7 @@ return [
                 'entity_phone' => 'Teléfono',
                 'entity_dpo_email' => 'Email del DPO',
                 'entity_dpo_email_help' => 'Puede quedarse vacío si no hay delegado de protección de datos. En ese caso, los textos legales usan el email de contacto.',
-                'entity_registry' => 'Registro',
+                'entity_registry' => 'Registro de asociaciones y número de inscripción',
                 'entity_domain' => 'Dominio web',
                 'published' => 'Publicada',
                 'content' => 'Contenido',
