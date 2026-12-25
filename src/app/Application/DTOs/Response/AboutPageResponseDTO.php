@@ -47,7 +47,7 @@ final readonly class AboutPageResponseDTO
      *     socialWhatsapp: string,
      *     socialYoutube: string,
      *     socialTwitch: string,
-     *     location: array{name: string, address: string, lat: float, lng: float, zoom: int},
+     *     location: array{name: string, address: string, lat: float, lng: float, zoom: int}|null,
      * }
      */
     public function toArray(): array
@@ -78,7 +78,8 @@ final readonly class AboutPageResponseDTO
             'socialWhatsapp' => $this->socialLinks->whatsapp,
             'socialYoutube' => $this->socialLinks->youtube,
             'socialTwitch' => $this->socialLinks->twitch,
-            'location' => $this->location->toArray(),
+            // Without one there is no map, so nothing is asked of the map service (the privacy policy says so)
+            'location' => $this->location->isSet() ? $this->location->toArray() : null,
         ];
     }
 }

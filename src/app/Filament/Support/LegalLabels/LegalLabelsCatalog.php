@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Filament\Support\LegalLabels;
 
 use App\Application\Legal\Services\RetentionLabelsInterface;
+use App\Application\Legal\Services\SiteLabelsInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\LegalEntityLabel;
 use App\Domain\Legal\Enums\RetentionLabel;
+use App\Domain\Legal\Enums\SiteLabel;
 use App\Domain\Legal\Enums\UsageStatisticsLabel;
 use App\Filament\Pages\Settings\AnalyticsSettings;
 use App\Filament\Pages\Settings\PrivacySettings;
@@ -20,26 +22,31 @@ use Throwable;
  * editors of «Páginas legales», and for the editor of a text of one's own (core#1286). The lists come from
  * the enums that already name the labels, so a label added there and not described in `lang` fails a test.
  *
- * The labels of the retention periods and of the usage statistics only work in the privacy policy: the other
- * pages ask for the groups of the association alone.
+ * The labels of the retention periods and of the usage statistics are offered for the privacy policy alone, and
+ * each label of what the site does (core#1307) only for the page it belongs to (see LegalTextPage).
  */
 final readonly class LegalLabelsCatalog
 {
     public function __construct(
         private SettingsServiceInterface $settings,
         private RetentionLabelsInterface $retention,
+        private SiteLabelsInterface $site,
     ) {}
 
     /**
      * @return list<LegalLabelGroup>
      */
-    public function groups(bool $privacyPolicy): array
+    public function groups(LegalTextPage $page): array
     {
         $groups = [new LegalLabelGroup(__('filament.pages.legal.labels_table.groups.entity'), $this->entityRows())];
 
-        if ($privacyPolicy) {
+        if ($page === LegalTextPage::PrivacyPolicy) {
             $groups[] = new LegalLabelGroup(__('filament.pages.legal.labels_table.groups.retention'), $this->retentionRows());
             $groups[] = new LegalLabelGroup(__('filament.pages.legal.labels_table.groups.usage'), $this->usageRows());
+        }
+
+        if ($page->siteLabels() !== []) {
+            $groups[] = new LegalLabelGroup(__('filament.pages.legal.labels_table.groups.site'), $this->siteRows($page->siteLabels()));
         }
 
         return $groups;
@@ -142,6 +149,41 @@ final readonly class LegalLabelsCatalog
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  list<SiteLabel>  $labels
+     * @return list<LegalLabelRow>
+     */
+    private function siteRows(array $labels): array
+    {
+        return array_map(fn (SiteLabel $label): LegalLabelRow => new LegalLabelRow(
+            token: $label->token(),
+            description: (string) __('filament.pages.legal.labels_table.site.'.$label->value),
+            value: $this->siteValue($label),
+            missing: (string) __('filament.pages.legal.labels_table.missing.site.'.$label->value),
+        ), $labels);
+    }
+
+    /**
+     * A sentence as it is; of a table, how many rows it has and their names. Null when the page would say
+     * that it cannot be read, or nothing at all.
+     */
+    private function siteValue(SiteLabel $label): ?string
+    {
+        $html = $this->site->resolve($label->token());
+
+        if (! $label->isBlock()) {
+            $value = $this->plain($html);
+
+            return $value === '' || $value === __('cookies.unavailable.'.$label->value) ? null : $value;
+        }
+
+        preg_match_all('/<tr><td>(.*?)<\/td>/s', $html, $rows);
+
+        return $rows[1] === [] ? null : trans_choice('filament.pages.legal.labels_table.table_rows', count($rows[1]), [
+            'names' => implode(', ', array_map($this->plain(...), $rows[1])),
+        ]);
     }
 
     /**

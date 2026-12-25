@@ -31,6 +31,14 @@ final readonly class LocationSettingsDTO
     }
 
     /**
+     * Whether the association gave its location. The settings read 0, 0 when it did not, a point in the sea.
+     */
+    public function isSet(): bool
+    {
+        return $this->lat !== 0.0 || $this->lng !== 0.0;
+    }
+
+    /**
      * Convert to array for frontend consumption.
      *
      * @return array{name: string, address: string, lat: float, lng: float, zoom: int}

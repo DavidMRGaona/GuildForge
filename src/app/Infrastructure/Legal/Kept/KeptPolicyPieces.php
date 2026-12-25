@@ -57,9 +57,10 @@ final readonly class KeptPolicyPieces implements KeptPolicyPiecesInterface
 
         foreach ($rows as $row) {
             try {
-                $version = $this->versionOf($row);
+                $version = $this->version($row->version);
+                $ran = $row->ran_version === null ? null : $this->version($row->ran_version);
                 $pieces = $this->builder->check($row->module, [StoredPieces::class => static fn (): StoredPieces => StoredPieces::decode($row->pieces)]);
-                $texts[$row->module] = new KeptPolicyPiecesDTO($pieces, $version);
+                $texts[$row->module] = new KeptPolicyPiecesDTO($pieces, $version, $ran);
             } catch (PiecesRefused $refused) {
                 $unreadable[] = $row->module;
                 $this->warnings->warn('copy|'.$row->module.'|'.$refused->reason, 'The copy of what a module said in the privacy policy cannot be used, so the policy is not complete.', ['module' => $row->module, 'reason' => $refused->reason]);
@@ -70,22 +71,27 @@ final readonly class KeptPolicyPieces implements KeptPolicyPiecesInterface
     }
 
     /**
-     * Whether the copy is of the data that is there is decided by its version, so it is not trusted either.
+     * Whether the copy is of the data that is there is decided by its versions, so they are not trusted either.
      *
      * @throws PiecesRefused
      */
-    private function versionOf(KeptPolicyPiecesModel $row): string
+    private function version(string $stored): string
     {
         try {
-            return ModuleVersion::fromString($row->version)->value();
+            return ModuleVersion::fromString($stored)->value();
         } catch (InvalidModuleVersionException) {
             throw new PiecesRefused(StoredPieces::class, 'version');
         }
     }
 
+    /**
+     * Naming the columns finds the table missing on any database, and a column missing (a deployment whose
+     * migrations did not all run) only on PostgreSQL, the one of the sites: SQLite reads the quoted name of a
+     * column it does not have as a text, and goes on.
+     */
     public function assertAvailable(): void
     {
-        KeptPolicyPiecesModel::query()->toBase()->select('module', 'version', 'pieces', 'kept_at')->limit(1)->get();
+        KeptPolicyPiecesModel::query()->toBase()->select('module', 'version', 'ran_version', 'pieces', 'kept_at')->limit(1)->get();
     }
 
     public function keep(PolicyPiecesDTO $pieces, string $version): bool
@@ -97,7 +103,13 @@ final readonly class KeptPolicyPieces implements KeptPolicyPiecesInterface
             return false;
         }
 
-        return $row->fill(['kept_at' => now()])->save();
+        // What a module says now is what runs now
+        return $row->fill(['ran_version' => $version, 'kept_at' => now()])->save();
+    }
+
+    public function noteThatRan(string $module, string $version): void
+    {
+        KeptPolicyPiecesModel::query()->whereKey($module)->update(['ran_version' => $version]);
     }
 
     public function forget(string $module): bool

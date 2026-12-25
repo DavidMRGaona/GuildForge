@@ -105,6 +105,20 @@ final class PrivacyPolicyPiecesContractTraitTest extends TestCase
     }
 
     #[Test]
+    public function a_module_that_keeps_nothing_and_has_sources_is_told_which_one_to_take_away(): void
+    {
+        $this->app->make(PrivacyPolicyPiecesRegistryInterface::class)->markUnreadable('game-tables', 'sources_contradiction');
+
+        try {
+            $this->policyPieces();
+            $this->fail('A module that contradicts itself was accepted.');
+        } catch (AssertionFailedError $failure) {
+            $this->assertStringContainsString('registerPersonalDataSources()', $failure->getMessage());
+            $this->assertStringContainsString('keepsNoPersonalData()', $failure->getMessage());
+        }
+    }
+
+    #[Test]
     public function a_module_that_registers_nothing_is_told_so(): void
     {
         $this->app->make(PrivacyPolicyPiecesRegistryInterface::class)->unregisterModule('game-tables');

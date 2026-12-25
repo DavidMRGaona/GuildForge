@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Application\Services;
 
 use App\Application\DTOs\Response\LegalPageResponseDTO;
+use App\Application\Legal\Services\SiteLabelsInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Infrastructure\Legal\RetentionLabels;
@@ -27,7 +28,7 @@ final class LegalPageServiceTest extends TestCase
         parent::setUp();
 
         $this->settings = $this->createStub(SettingsServiceInterface::class);
-        $this->service = new LegalPageService($this->settings, new RetentionLabels);
+        $this->service = new LegalPageService($this->settings, new RetentionLabels, $this->app->make(SiteLabelsInterface::class));
     }
 
     #[Test]

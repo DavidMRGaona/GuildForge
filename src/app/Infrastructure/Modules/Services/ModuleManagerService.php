@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Infrastructure\Modules\Services;
 
 use App\Application\Authorization\Services\PermissionSyncRunnerInterface;
-use App\Application\Legal\DTOs\KeptPolicyPiecesDTO;
 use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
 use App\Application\Modules\DTOs\DependencyCheckResultDTO;
@@ -591,8 +590,8 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
     }
 
     /**
-     * Whose data an uninstall leaves: that of the version installed or, when it never ran here, that of the
-     * one before it. A module put back and never turned on again leaves what was noted the first time.
+     * Whose data an uninstall leaves: that of the version installed or, when it cannot run here, that of the
+     * last one that did. A module put back and never turned on again leaves what was noted the first time.
      */
     private function versionOfItsData(Module $module): ?string
     {
@@ -604,9 +603,7 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
 
         $kept = $this->keptPieces->read([$name])->texts[$name] ?? null;
 
-        return $kept instanceof KeptPolicyPiecesDTO && (new ModuleDataVersion($this->compatibility))->isOf($module, $kept->version)
-            ? $kept->version
-            : $module->version()->value();
+        return (new ModuleDataVersion($this->compatibility))->of($module, $kept?->ranVersion);
     }
 
     public function getSettings(ModuleName $name): array

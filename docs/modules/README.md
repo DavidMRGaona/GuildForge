@@ -1943,7 +1943,7 @@ public function toMail(object $notifiable): MailMessage
 
 ## Cookies set by a module
 
-A module that sets its own cookie declares it in the core's registry (core ^3.18), so a cookie consent module can list it in the banner and the cookie policy. Declaring needs nothing else installed: without a cookie consent module nobody reads the list. Never import another module's classes for this.
+A module that sets its own cookie declares it in the core's registry (core ^3.18), so a cookie consent module can list it in the banner, and the cookie policy lists it by itself (core ≥ the release with #1307, see [Labels of the cookie policy](#labels-of-the-cookie-policy)). Declaring needs nothing else installed. Never import another module's classes for this.
 
 ```php
 use App\Application\Cookies\DTOs\DeclaredCookieDTO;
@@ -1965,6 +1965,42 @@ $this->callAfterResolving(CookieDeclarationRegistryInterface::class, function (C
 
 - Declaring the same name again replaces the earlier entry.
 - The cookie consent module creates each declared cookie once, in its category; after that the administrators manage it from the panel.
+- The purpose is published text, read by visitors: one or two short sentences that say what it is for and when it exists.
+- The core declares its own the same way (`App\Infrastructure\Cookies\CoreCookies`, category `necessary`): the session, `XSRF-TOKEN`, `remember_<guard>_*` and `two_factor_remember`, with the names and lifetimes of the configuration. A test that counts what the registry holds counts them too.
+
+### What a module keeps in the browser without a cookie
+
+`localStorage` and `sessionStorage` are declared too (core ≥ the release with #1307), so the cookie policy lists them next to the cookies:
+
+```php
+use App\Application\Cookies\DTOs\DeclaredBrowserStorageDTO;
+use App\Application\Cookies\Services\BrowserStorageRegistryInterface;
+use App\Domain\Cookies\Enums\BrowserStorageKind;
+
+$this->callAfterResolving(BrowserStorageRegistryInterface::class, function (BrowserStorageRegistryInterface $registry): void {
+    $registry->declare('my-module', new DeclaredBrowserStorageDTO(
+        name: 'my_module_draft_*',                 // the key, ending in * when it changes
+        purpose: (string) __('my-module::messages.storage.draft'),
+        kind: BrowserStorageKind::Session,         // Session: until the tab closes. Local: until the data is cleared
+    ));
+});
+```
+
+Until a module declares its own, the core speaks for the ones it knows (`App\Infrastructure\Cookies\ModuleReserves`). The first declaration of a module replaces everything the core said for it, so declare all its keys at once.
+
+### Labels of the cookie policy
+
+A legal page may hold these labels (`App\Domain\Legal\Enums\SiteLabel`), worked out each time it is shown from the modules running at that moment:
+
+| Label | What it shows |
+|---|---|
+| `{{tabla_cookies}}` | The table of declared cookies: name, type, purpose and duration. Without a module that declares `providesCookieConsent()`, only the `necessary` ones: the others are never set |
+| `{{tabla_almacenamiento}}` | The table of what is kept in the browser without a cookie |
+| `{{contenido_incrustado}}` | The map of «Nosotros» when the site has a location, and the services pages may embed, from the origins registered for `frame-src` (see [Content Security Policy](./content-security-policy.md)), or that there is none |
+| `{{cambiar_cookies}}` | How to change the choice of cookies. With a module that declares `providesCookieConsent()`, a link to its route `<module>.preferences` when it exists |
+| `{{denunciar_contenido}}` | Where a message can be reported from the site, or nothing |
+
+A list is whole or not shown: when a declaration throws, or an enabled module did not load, the page shows a sentence that says so and a warning is logged once a day (`site_labels:warned:`).
 
 ### Cookie consent in the browser
 
