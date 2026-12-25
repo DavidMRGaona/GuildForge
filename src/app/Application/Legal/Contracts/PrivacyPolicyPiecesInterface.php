@@ -23,8 +23,8 @@ use App\Application\Legal\DTOs\PolicyUseDTO;
  * A module that keeps nothing about people says so with keepsNoPersonalData() and offers no piece.
  *
  * Anything a method returns that is not valid (a text too long, markup, a key that is not the module's,
- * a repeated key) makes the whole module unreadable: a module with a part missing would keep a
- * treatment quiet. Extend AbstractPrivacyPolicyPieces and override only what the module has.
+ * a repeated key) makes the whole module unreadable, and so does a class with nothing in it: a module with a
+ * part missing would keep a treatment quiet. Extend AbstractPrivacyPolicyPieces and override only what the module has.
  */
 interface PrivacyPolicyPiecesInterface
 {

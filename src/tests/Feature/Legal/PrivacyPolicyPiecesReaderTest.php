@@ -34,6 +34,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use stdClass;
+use Tests\Support\Legal\EmptyPieces;
 use Tests\Support\Legal\LocaleAwarePieces;
 use Tests\TestCase;
 
@@ -171,6 +172,7 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
         yield 'something that is not a piece in the list' => [WrongShapePieces::class, 'shape'];
         yield 'too many phrases in a slot' => [TooManyItemsPieces::class, 'too_many'];
         yield 'a line of retention without its label' => [NoLabelPieces::class, 'retention_label'];
+        yield 'a class that says nothing' => [EmptyPieces::class, 'empty'];
         yield 'a class that is not there' => ['Nobody\\Nowhere\\Gone', 'build'];
     }
 
@@ -192,6 +194,20 @@ final class PrivacyPolicyPiecesReaderTest extends TestCase
         // The module with a part missing contributes nothing, not even what was valid. Another module is unaffected
         $this->assertNull($set->forModule('forum'));
         $this->assertNotNull($set->forModule('contacts'));
+    }
+
+    /**
+     * One forgotten among others that do say something is a part missing all the same.
+     */
+    #[Test]
+    public function a_class_that_says_nothing_is_named_even_among_others_that_do(): void
+    {
+        $this->registry->registerMany([ForumReserve::class, EmptyPieces::class], 'forum');
+
+        $set = $this->read();
+
+        $this->assertSame(['class' => EmptyPieces::class, 'reason' => 'empty'], $set->problems['forum']);
+        $this->assertNull($set->forModule('forum'));
     }
 
     #[Test]

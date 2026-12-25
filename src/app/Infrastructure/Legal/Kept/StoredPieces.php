@@ -87,11 +87,6 @@ final readonly class StoredPieces implements PrivacyPolicyPiecesInterface
             }
         }
 
-        // Nothing at all is never kept, so nobody wrote this: taken as it is, the module would look described
-        if ($sections === []) {
-            throw new UnexpectedValueException('There is nothing in it.');
-        }
-
         return new self($sections);
     }
 
