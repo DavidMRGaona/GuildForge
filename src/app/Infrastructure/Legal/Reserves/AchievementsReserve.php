@@ -22,7 +22,7 @@ final class AchievementsReserve extends AbstractPrivacyPolicyPieces
             new PolicyUseDTO(
                 key: 'achievements.achievements',
                 title: 'Logros',
-                data: 'Las actividades en las que participa (con su papel y la fecha), los logros, los puntos y los retos que consigue, y los reconocimientos que da o recibe de otras personas, y el historial de lo que se concede o se retira, con el motivo que escribe el equipo, para calcular sus logros. Las demás personas ven sus logros con el mes en que los consiguió y sus totales, nunca la actividad concreta. Puede ocultar sus logros y salir de la clasificación.',
+                data: 'Las actividades en las que participa (con su papel y la fecha), los logros, los puntos y los retos que consigue, y los reconocimientos que da o recibe de otras personas, para calcular sus logros. Guardamos también el historial de lo que se concede o se retira, con el motivo que escribe el equipo. Las demás personas ven sus logros con el mes en que los consiguió y sus totales, nunca la actividad concreta. Puede ocultar sus logros y salir de la clasificación.',
                 legalBasis: 'Interés legítimo de la asociación en reconocer la participación (art. 6.1.f RGPD). Para anunciar los logros poco frecuentes hace falta su consentimiento (art. 6.1.a), que viene desactivado.',
                 legalBases: [PersonalDataLegalBasis::LegitimateInterests, PersonalDataLegalBasis::Consent],
                 mandatory: 'No.',

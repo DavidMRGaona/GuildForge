@@ -61,7 +61,7 @@ final class GameTablesReserve extends AbstractPrivacyPolicyPieces
     public function leaving(): array
     {
         return [
-            new PolicyLineDTO('Sale de las campañas que no han terminado y se retira su solicitud pendiente.'),
+            new PolicyLineDTO('Al darse de baja, también sale de las campañas que no han terminado y se retira su solicitud pendiente, y recuperar la cuenta no las devuelve.'),
         ];
     }
 

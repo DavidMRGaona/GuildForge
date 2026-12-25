@@ -17,8 +17,8 @@ use App\Domain\Legal\Text\PolicyEnumeration;
  * No sentence names a module, so what the policy says follows what the site has. The retention labels
  * ({{plazo_*}}) and the data of the association ({{nombre}}…) stay as gaps for when the page is shown.
  *
- * Modules come in order of name and each module's pieces in their own order, so the text is the same for the
- * same set of modules. Pure: it reads nothing, the assembler decides which modules and where their text comes from.
+ * Modules come in the order of the core (PolicyModuleOrder) and each module's pieces in their own order, so the
+ * text is the same for the same set of modules. Pure: it reads nothing, the assembler decides which modules and where their text comes from.
  *
  * @internal
  */
@@ -361,7 +361,8 @@ final readonly class PolicyWriter
             $items[] = '<strong>Datos de personas invitadas</strong> (quienes '.$this->slots->join(PolicyListSlot::GuestOrigins, true).' sin tener cuenta): {{plazo_invitados}}.';
         }
 
-        array_push($items, ...$this->lines(static fn (PolicyPiecesDTO $pieces): array => $pieces->retention));
+        // After the label the line goes on in lower case, as the lines of the core do
+        array_push($items, ...array_map($this->lowerAfterLabel(...), $this->lines(static fn (PolicyPiecesDTO $pieces): array => $pieces->retention)));
 
         if ($this->slots->has(PolicyListSlot::OwnRecords)) {
             $items[] = 'Datos de '.$this->slots->join(PolicyListSlot::OwnRecords).' de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.';
@@ -457,6 +458,14 @@ final readonly class PolicyWriter
     private function list(array $items): string
     {
         return "<ul>\n".implode('', array_map(static fn (string $item): string => '<li>'.$item."</li>\n", $items))."</ul>\n";
+    }
+
+    /**
+     * «<strong>Label:</strong> Mientras…» becomes «<strong>Label:</strong> mientras…». An acronym stays as it is.
+     */
+    private function lowerAfterLabel(string $line): string
+    {
+        return (string) preg_replace_callback('/^(<strong>[^<]+:<\/strong> )(\p{Lu})(\p{Ll})/u', static fn (array $match): string => $match[1].mb_strtolower($match[2]).$match[3], $line);
     }
 
     private function capital(string $text): string
