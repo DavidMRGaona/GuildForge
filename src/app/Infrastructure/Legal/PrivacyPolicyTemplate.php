@@ -173,7 +173,7 @@ Datos registrales: {{registro}}</p>
 
 <h3>Quién gestiona cada cosa</h3>
 <ul>
-<li><strong>Datos y finalidad:</strong> quién creó o cambió cada cosa que se gestiona en la web, como el inventario, los contactos, los eventos, los torneos o las encuestas, para saber quién hizo cada cambio. Si el sitio lleva la contabilidad de la asociación, sus anotaciones pueden incluir el nombre de quien paga o cobra, la identificación fiscal de quien emite una factura y el nombre de quien las hizo.</li>
+<li><strong>Datos y finalidad:</strong> quién creó o cambió cada cosa que se gestiona en la web, como el inventario, los contactos, los eventos, las páginas legales, los torneos o las encuestas, para saber quién hizo cada cambio. Si el sitio lleva la contabilidad de la asociación, sus anotaciones pueden incluir el nombre de quien paga o cobra, la identificación fiscal de quien emite una factura y el nombre de quien las hizo.</li>
 <li><strong>Base legal:</strong> interés legítimo en el control de los cambios (art. 6.1.f RGPD). La contabilidad se lleva por obligación legal (art. 6.1.c).</li>
 <li><strong>Obligatorio:</strong> sí para quien gestiona la web.</li>
 <li><strong>Conservación:</strong> mientras exista lo que se gestiona. Al anonimizar la cuenta, deja de llevar su nombre. La contabilidad es distinta: sus anotaciones se conservan lo que obliga la ley, aunque se anonimice la cuenta, y siguen llevando el nombre de quien paga o cobra.</li>

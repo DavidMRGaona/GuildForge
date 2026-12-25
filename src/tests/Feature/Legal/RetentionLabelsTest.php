@@ -80,7 +80,7 @@ final class RetentionLabelsTest extends TestCase
     {
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::GuestAnonymization, 120));
         $guests = $this->resolve('{{plazo_invitados}}');
-        $this->assertStringContainsString('se anonimizan 120 días después de que acabe la actividad o la encuesta, o de que se cancele,', $guests);
+        $this->assertStringContainsString('se anonimizan 120 días después de que acabe aquello en lo que participaron, o de que se cancele,', $guests);
         $this->assertStringNotContainsString('inscripción se cancele', $guests);
 
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::GuestAnonymization));

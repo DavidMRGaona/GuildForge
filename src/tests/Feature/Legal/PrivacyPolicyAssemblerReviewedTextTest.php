@@ -156,10 +156,10 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         ],
         '"Quién gestiona cada cosa" enumera las cosas según los módulos que haya.' => [
             'before' => [
-                'Quién gestiona cada cosa > Datos y finalidad > quién creó o cambió cada cosa que se gestiona en la web, como el inventario, los contactos, los eventos, los torneos o las encuestas, para saber quién hizo cada cambio',
+                'Quién gestiona cada cosa > Datos y finalidad > quién creó o cambió cada cosa que se gestiona en la web, como el inventario, los contactos, los eventos, las páginas legales, los torneos o las encuestas, para saber quién hizo cada cambio',
             ],
             'after' => [
-                'Quién gestiona cada cosa > Datos y finalidad > quién creó o cambió cada cosa que se gestiona en la web, como los eventos, los torneos, los contactos, las encuestas o el inventario, para saber quién hizo cada cambio',
+                'Quién gestiona cada cosa > Datos y finalidad > quién creó o cambió cada cosa que se gestiona en la web, como los eventos, las páginas legales, los torneos, los contactos, las encuestas o el inventario, para saber quién hizo cada cambio',
             ],
         ],
         'La contabilidad es un uso propio del módulo de tesorería.' => [

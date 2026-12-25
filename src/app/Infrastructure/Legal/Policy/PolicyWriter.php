@@ -246,7 +246,7 @@ final readonly class PolicyWriter
     {
         return $this->block(
             'Quién gestiona cada cosa',
-            'Quién creó o cambió cada cosa que se gestiona en la web, como '.$this->slots->join(PolicyListSlot::ManagedThings, true, ['los eventos']).', para saber quién hizo cada cambio.',
+            'Quién creó o cambió cada cosa que se gestiona en la web, como '.$this->slots->join(PolicyListSlot::ManagedThings, true, ['los eventos', 'las páginas legales']).', para saber quién hizo cada cambio.',
             'Interés legítimo en el control de los cambios (art. 6.1.f RGPD).',
             'Sí para quien gestiona la web.',
             'Mientras exista lo que se gestiona. Al anonimizar la cuenta, deja de llevar su nombre.',

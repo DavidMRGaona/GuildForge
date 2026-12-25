@@ -526,6 +526,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Si elige "Recordarme"', $content);
         $this->assertStringContainsString('Datos fiscales y contables: mientras hagan falta para justificar las cuentas, una subvención o una deuda.', $content);
         $this->assertStringNotContainsString('Código de Comercio', $content);
+        $this->assertStringContainsString('como el inventario, los contactos, los eventos, las páginas legales, los torneos o las encuestas', $content);
         $this->assertStringContainsString('Si ya no es socio, su ficha sigue bloqueada hasta que termine el plazo del apartado 7. Si sigue siendo socio, su ficha se mantiene', $content);
         $this->assertStringNotContainsString('. Si es por ley, se bloquea', $content);
         $this->assertStringContainsString('Si sabe que se ha registrado un menor de 14 años sin ese consentimiento, borrará sus datos.', $content);
