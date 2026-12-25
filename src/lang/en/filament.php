@@ -1270,6 +1270,11 @@ return [
             'consent_stats_widget' => 'Consent statistics',
             'search_misses_widget' => 'Searches without results',
             'pending_proposals_widget' => 'Pending proposals',
+            'forum_activity_widget' => 'Forum activity',
+            'link_page_stats_overview_widget' => 'Link page statistics',
+            'pending_survey_reviews_widget' => 'Surveys pending review',
+            'treasury_balances_widget' => 'Treasury balances',
+            'grants_to_justify_widget' => 'Grants to justify',
         ],
     ],
     'events' => [

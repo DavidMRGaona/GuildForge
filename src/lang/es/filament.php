@@ -1270,6 +1270,11 @@ return [
             'consent_stats_widget' => 'Estadísticas de consentimiento',
             'search_misses_widget' => 'Búsquedas sin resultados',
             'pending_proposals_widget' => 'Propuestas pendientes',
+            'forum_activity_widget' => 'Actividad del foro',
+            'link_page_stats_overview_widget' => 'Estadísticas de la página de enlaces',
+            'pending_survey_reviews_widget' => 'Encuestas pendientes de revisión',
+            'treasury_balances_widget' => 'Saldos de tesorería',
+            'grants_to_justify_widget' => 'Subvenciones por justificar',
         ],
     ],
     'events' => [
