@@ -63,6 +63,16 @@ final class LegalLabelsTableTest extends TestCase
 
     public function test_the_entity_labels_are_the_ones_the_public_page_fills_in(): void
     {
+        // In both directions: a slot added to the page and not to the enum, or the other way round, fails
+        $source = (string) file_get_contents(base_path('app/Infrastructure/Services/LegalPageService.php'));
+        preg_match_all("/'\{\{(\w+)\}\}'\s*=>/", $source, $found);
+
+        $this->assertEqualsCanonicalizing(
+            array_map(static fn (LegalEntityLabel $label): string => $label->value, LegalEntityLabel::cases()),
+            $found[1],
+            'LegalEntityLabel and the labels LegalPageService fills in differ',
+        );
+
         $settings = $this->app->make(SettingsServiceInterface::class);
         $settings->set('legal_privacy_published', '1');
         $content = '';
@@ -139,8 +149,9 @@ final class LegalLabelsTableTest extends TestCase
         $html = Livewire::test(LegalPagesSettings::class)->html();
 
         $this->assertStringContainsString('Datos que se rellenan solos', $html);
-        $this->assertMatchesRegularExpression('/<details class="fi-legal-labels[^>]*>/', $html);
-        $this->assertDoesNotMatchRegularExpression('/<details class="fi-legal-labels[^>]*\sopen/', $html);
+        $this->assertMatchesRegularExpression('/<details[^>]*class="fi-legal-labels[^>]*>/', $html);
+        $this->assertMatchesRegularExpression('/<details[^>]*wire:ignore\.self/', $html);
+        $this->assertDoesNotMatchRegularExpression('/<details[^>]*class="fi-legal-labels[^>]*\sopen/', $html);
         $this->assertStringContainsString('&lt;b&gt;Dados&lt;/b&gt; &amp; Co', $html);
         $this->assertStringContainsString('{{estadisticas_herramienta}}', $html);
         $this->assertStringNotContainsStringIgnoringCase('placeholders', $html);
@@ -155,5 +166,18 @@ final class LegalLabelsTableTest extends TestCase
 
         $this->assertStringContainsString('Ver entero', $html);
         $this->assertStringContainsString('FINAL', $html);
+    }
+
+    public function test_what_it_shows_now_follows_a_save_while_the_table_keeps_its_own_state(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        $page = Livewire::test(LegalPagesSettings::class);
+        $this->assertStringNotContainsString('Asociación Nueva', $page->html());
+
+        $page->fillForm(['legal_entity_name' => 'Asociación Nueva'])->call('save')->assertHasNoFormErrors();
+
+        $this->assertStringContainsString('Asociación Nueva', $page->html());
+        $this->assertMatchesRegularExpression('/<details[^>]*wire:ignore\.self[^>]*class="fi-legal-labels/', $page->html());
     }
 }

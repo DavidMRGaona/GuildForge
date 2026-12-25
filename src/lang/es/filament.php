@@ -142,7 +142,7 @@ return [
                     'estadisticas_herramienta' => 'Frases con el nombre de la herramienta, dónde está alojada y quién la sirve.',
                     'estadisticas_proveedor' => 'El proveedor de la herramienta, entre quienes reciben los datos.',
                     'estadisticas_transferencias' => 'Que ese proveedor puede tratar datos fuera del EEE, con las garantías.',
-                    'estadisticas_conservacion' => 'Cuánto se guardan los datos de medición, reproducciones incluidas.',
+                    'estadisticas_conservacion' => 'Cuánto se guardan los datos de medición.',
                 ],
             ],
             'template_notice' => [

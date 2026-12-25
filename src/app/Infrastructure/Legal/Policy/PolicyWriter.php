@@ -320,7 +320,7 @@ final readonly class PolicyWriter
 
         return $this->block(
             'Medición de uso',
-            'Medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe. Lo que se mide y cómo está en el apartado 13.',
+            'Medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio. Lo que se mide y cómo está en el apartado 13.',
             'La medición de uso se basa en el interés legítimo de mejorar el sitio (art. 6.1.f).',
             'No. Si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.',
             'La indicada en el apartado '.self::RETENTION_SECTION.'.',

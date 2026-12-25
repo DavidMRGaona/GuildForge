@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Legal;
 
+use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
+use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
@@ -114,6 +116,10 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $analytics->shouldReceive('capturesErrors')->andReturn($errors);
         $analytics->shouldReceive('measuresPanel')->andReturn($panel);
         $this->app->instance(AnalyticsConfigurationInterface::class, $analytics);
+
+        $settings = Mockery::mock(AnalyticsSettingsServiceInterface::class);
+        $settings->shouldReceive('current')->andReturn(new AnalyticsSettingsDTO);
+        $this->app->instance(AnalyticsSettingsServiceInterface::class, $settings);
     }
 
     private function has(string $html, string $needle): void
@@ -563,12 +569,37 @@ final class PrivacyPolicyAssemblerTest extends TestCase
     }
 
     #[Test]
+    public function the_replays_are_only_mentioned_where_there_are_pages_with_one(): void
+    {
+        $with = $this->assemble(heatmaps: true)->html;
+        $without = $this->assemble(heatmaps: false)->html;
+
+        $this->has($with, 'Se guardan el mismo plazo que el resto de los datos de medición.');
+        $this->lacks($without, 'reproducción');
+        $this->lacks($without, 'reproducciones');
+        $this->has($without, '{{estadisticas_conservacion}}');
+    }
+
+    #[Test]
+    public function the_statistics_section_keeps_the_search_caveat_and_what_the_tool_derives(): void
+    {
+        $html = $this->assemble()->html;
+
+        $this->has($html, 'salvo lo que busca en el buscador del sitio');
+        $this->has($html, 'el sistema operativo, el tamaño de pantalla y el idioma');
+        $this->has($html, 'su ubicación aproximada (país, región y ciudad)');
+        $this->has($html, 'ningún otro dato que le identifique');
+        $this->has($html, 'De esas funciones solo contamos que se ha empezado una conversación, abierto un aviso');
+    }
+
+    #[Test]
     public function when_it_cannot_be_read_whether_the_site_measures_the_section_is_written_and_the_text_is_not_complete(): void
     {
-        $analytics = Mockery::mock(AnalyticsConfigurationInterface::class);
-        $analytics->shouldReceive('enabled')->andThrow(new RuntimeException('no'));
+        // The real configuration: it answers «off» when the settings fail, so the assembly reads the settings itself
+        $settings = Mockery::mock(AnalyticsSettingsServiceInterface::class);
+        $settings->shouldReceive('current')->andThrow(new RuntimeException('no'));
         $this->app->forgetScopedInstances();
-        $this->app->instance(AnalyticsConfigurationInterface::class, $analytics);
+        $this->app->instance(AnalyticsSettingsServiceInterface::class, $settings);
 
         $assembly = $this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble();
 

@@ -8,7 +8,7 @@
 @php
     $limit = 110;
 @endphp
-<details class="fi-legal-labels group rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
+<details wire:ignore.self class="fi-legal-labels group rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
     <summary class="flex cursor-pointer select-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-gray-950 dark:text-white">
         <span>{{ __('filament.pages.legal.labels_table.title') }}</span>
         <x-filament::icon icon="heroicon-m-chevron-down" class="h-5 w-5 shrink-0 text-gray-400 transition group-open:rotate-180" />

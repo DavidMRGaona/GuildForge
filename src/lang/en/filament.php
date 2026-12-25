@@ -123,7 +123,7 @@ return [
                     'estadisticas_herramienta' => 'Sentences with the name of the tool, where it is hosted and who serves it.',
                     'estadisticas_proveedor' => 'The provider of the tool, among those who receive the data.',
                     'estadisticas_transferencias' => 'That this provider may treat data outside the EEA, with the guarantees.',
-                    'estadisticas_conservacion' => 'How long the measurement data are kept, replays included.',
+                    'estadisticas_conservacion' => 'How long the measurement data are kept.',
                 ],
             ],
             'template_notice' => [

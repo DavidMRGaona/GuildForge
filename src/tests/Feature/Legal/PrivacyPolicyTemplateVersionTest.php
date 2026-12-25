@@ -25,7 +25,7 @@ final class PrivacyPolicyTemplateVersionTest extends TestCase
     private const array FINGERPRINTS = [
         1 => 'c2e3b91eb6e84e29defacb3e9cf88c985f66fedd48be234d708d18f26549fff1',
         2 => '908e5f10d6e70e31d021b4a08cb4c58e2887caf0f8f85ed079440e2422df8255',
-        3 => 'a6a0edafd14ac6cc8ef79250e2851f68f44985bcfefc381709b4ed24a55a0632',
+        3 => 'e981ebe6e3acdcb843943b959cb4e186fd82f2c1ff7887af2410af34022686e3',
     ];
 
     #[Test]

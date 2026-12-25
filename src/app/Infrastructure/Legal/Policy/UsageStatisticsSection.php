@@ -23,15 +23,15 @@ final class UsageStatisticsSection
 
         $items = [
             '{{estadisticas_herramienta}}',
-            '<strong>Qué medimos:</strong> la página que visita, sin parámetros ni identificadores (las direcciones que llevan una cifra o un código se cuentan como una sola), la página de la que viene (si es de otro sitio, solo su origen), el tipo de dispositivo y de navegador, que la herramienta deduce de su navegador, y algunas acciones, como apuntarse a una actividad o publicar algo. Nunca su nombre, su correo ni lo que escribe.',
+            '<strong>Qué medimos:</strong> la página que visita, sin parámetros ni identificadores (las direcciones que llevan una cifra o un código se cuentan como una sola), la página de la que viene (si es de otro sitio, solo su origen), el tipo de dispositivo, el navegador, el sistema operativo, el tamaño de pantalla y el idioma, que la herramienta recibe de su navegador, y algunas acciones, como apuntarse a una actividad o publicar algo. Nunca su nombre, su correo ni lo que escribe, salvo lo que busca en el buscador del sitio.',
             '<strong>Búsquedas y filtros:</strong> lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Contamos además qué filtros se usan en los listados, solo con los valores que la web ofrece.',
             '<strong>Cookies:</strong> la herramienta no usa cookies.',
-            '<strong>Seudónimo:</strong> para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que la identifique.',
-            '<strong>Dirección IP y navegador:</strong> para unir a su visita las acciones que contamos desde nuestro servidor, pasamos a la herramienta su dirección IP y su navegador. La herramienta los usa para calcular la sesión y el país, y no guarda la dirección IP.',
+            '<strong>Seudónimo:</strong> para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que le identifique.',
+            '<strong>Dirección IP y navegador:</strong> para unir a su visita las acciones que contamos desde nuestro servidor, pasamos a la herramienta su dirección IP y su navegador. La herramienta los usa para calcular la sesión y su ubicación aproximada (país, región y ciudad), y no guarda la dirección IP.',
         ];
 
         if ($heatmaps) {
-            $items[] = '<strong>Reproducciones de la visita:</strong> '.self::optional($template, 'en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación.');
+            $items[] = '<strong>Reproducciones de la visita:</strong> '.self::optional($template, 'en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación. Se guardan el mismo plazo que el resto de los datos de medición.');
         }
 
         if ($errors) {
@@ -41,7 +41,7 @@ final class UsageStatisticsSection
         if ($panel) {
             $items[] = '<strong>Panel de gestión:</strong> '.self::optional($template, 'medimos también el panel de gestión, aparte de la web pública, para saber qué usa el equipo. Esas visitas no se mezclan con las del público.');
         }
-        $items[] = '<strong>Lo que no medimos:</strong> los mensajes privados, los ajustes de la cuenta, los avisos y la recuperación de la contraseña, ni lo que ocurre mientras la administración ve la web como otra cuenta.';
+        $items[] = '<strong>Lo que no medimos:</strong> las páginas de mensajes privados, de ajustes de la cuenta, de avisos y de recuperación de la contraseña, ni lo que ocurre mientras la administración ve la web como otra cuenta. De esas funciones solo contamos que se ha empezado una conversación, abierto un aviso (con su categoría), activado las notificaciones del navegador o guardado el perfil público (con cuántas partes cambiaron), nunca con quién ni su contenido.';
         $items[] = '<strong>No rastrear:</strong> si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.';
         $items[] = '<strong>Para qué usamos estos datos:</strong> para saber qué se usa y qué no. No usamos estos datos para saber qué hace una persona concreta.';
         $items[] = '{{estadisticas_conservacion}}';

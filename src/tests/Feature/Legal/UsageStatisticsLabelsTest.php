@@ -50,7 +50,7 @@ final class UsageStatisticsLabelsTest extends TestCase
         $this->save(new AnalyticsSettingsDTO(toolName: 'Herramienta de ejemplo', toolHostedIn: 'la Unión Europea', toolProvider: 'Proveedor de ejemplo'));
 
         $this->assertSame(
-            '<li>La herramienta es Herramienta de ejemplo. Está alojada en la Unión Europea. Se sirve a través de Proveedor de ejemplo.</li>'."\n",
+            '<li>La herramienta es Herramienta de ejemplo. Está alojada en la Unión Europea. Se sirve a través de Proveedor de ejemplo.</li>',
             $this->resolve('<li>{{estadisticas_herramienta}}</li>'),
         );
     }
@@ -99,7 +99,7 @@ final class UsageStatisticsLabelsTest extends TestCase
     #[Test]
     public function the_months_kept_are_25_until_somebody_says_otherwise_and_read_in_the_singular(): void
     {
-        $this->assertSame('Los datos de medición, incluidas las reproducciones de visitas, se guardan 25 meses.', $this->resolve('{{estadisticas_conservacion}}'));
+        $this->assertSame('<strong>Conservación:</strong> los datos de medición se guardan 25 meses.', $this->resolve('{{estadisticas_conservacion}}'));
 
         $this->save(new AnalyticsSettingsDTO(retentionMonths: 1));
         $this->assertStringEndsWith('se guardan 1 mes.', $this->resolve('{{estadisticas_conservacion}}'));
@@ -185,5 +185,42 @@ final class UsageStatisticsLabelsTest extends TestCase
         $this->app->instance(ProposalSettingsServiceInterface::class, $service);
 
         $this->assertSame('el plazo que la asociación tiene establecido', $this->resolve('{{plazo_propuestas}}'));
+    }
+
+    #[Test]
+    public function the_html_the_editor_saves_loses_its_empty_list_items(): void
+    {
+        // What the panel's editor stores: every list item holds a paragraph
+        $html = '<ul><li><p>Antes.</p></li><li><p>{{estadisticas_herramienta}}</p></li><li><p>{{estadisticas_proveedor}}</p></li><li><p>Después.</p></li></ul>'
+            .'<p>{{estadisticas_transferencias}}</p><p class="x" style="text-align: left">{{ estadisticas_transferencias }}</p>';
+
+        $this->assertSame('<ul><li><p>Antes.</p></li><li><p>Después.</p></li></ul>', $this->resolve($html));
+    }
+
+    #[Test]
+    public function the_html_the_editor_saves_keeps_its_structure_when_there_is_something_to_say(): void
+    {
+        $this->save(new AnalyticsSettingsDTO(toolName: 'Herramienta de ejemplo', toolProvider: 'Proveedor de ejemplo'));
+
+        $html = '<ul><li class="a"><p style="text-align: left"><strong>{{estadisticas_proveedor}}</strong></p></li></ul>';
+
+        $this->assertSame(
+            '<ul><li class="a"><p style="text-align: left"><strong>El proveedor Proveedor de ejemplo, que sirve la herramienta de estadísticas y recibe lo que se mide.</strong></p></li></ul>',
+            $this->resolve($html),
+        );
+    }
+
+    #[Test]
+    public function a_list_item_with_other_text_keeps_it_when_its_label_is_empty(): void
+    {
+        $this->assertSame('<ul><li><p>Dato: </p></li></ul>', $this->resolve('<ul><li><p>Dato: {{estadisticas_proveedor}}</p></li></ul>'));
+    }
+
+    #[Test]
+    public function a_label_inside_a_list_item_never_eats_the_neighbour_items(): void
+    {
+        $html = '<ul><li><p>A</p></li><li><p>{{estadisticas_herramienta}}</p></li></ul><ul><li><p>B</p></li></ul>';
+
+        $this->assertSame('<ul><li><p>A</p></li></ul><ul><li><p>B</p></li></ul>', $this->resolve($html));
     }
 }

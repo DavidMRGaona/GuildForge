@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Legal\Policy;
 
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
+use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
 use App\Application\Legal\DTOs\PolicyPiecesDTO;
@@ -130,6 +131,10 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
     private function usage(bool &$read): UsageMeasurementDTO
     {
         try {
+            // ConfiguredAnalytics answers «off» when the settings cannot be read, so they are read here first:
+            // this one throws, and a site that may be measuring never gets a policy that keeps quiet about it
+            $this->container->make(AnalyticsSettingsServiceInterface::class)->current();
+
             if (! $this->analytics->enabled()) {
                 return new UsageMeasurementDTO;
             }

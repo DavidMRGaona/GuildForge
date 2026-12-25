@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Legal;
 
+use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
+use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
@@ -210,7 +212,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 '13. Estadísticas de uso > Panel de gestión > si la asociación lo ha activado, medimos también el panel de gestión, aparte de la web pública, para saber qué usa el equipo',
             ],
             'after' => [
-                'Medición de uso > Datos y finalidad > medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe',
+                'Medición de uso > Datos y finalidad > medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio',
                 'Medición de uso > Datos y finalidad > lo que se mide y cómo está en el apartado 13',
                 '13. Estadísticas de uso >  > para saber qué partes de la web se usan, medimos las visitas y el uso del sitio con una herramienta de estadísticas',
                 '13. Estadísticas de uso > Reproducciones de la visita > en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación',
@@ -284,7 +286,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         ],
         'La medición de uso no nombra una función que el sitio puede no tener: en vez de "crear un hilo" dice "publicar algo".' => [
             'before' => [
-                'Cookies y medición de uso > Datos y finalidad > si la asociación mide el uso del sitio, medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe',
+                'Cookies y medición de uso > Datos y finalidad > si la asociación mide el uso del sitio, medimos las visitas y algunas acciones sin su nombre, su correo ni nada de lo que escribe, salvo lo que busca en el buscador del sitio',
             ],
             'after' => [
             ],
@@ -401,6 +403,9 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         $analytics->shouldReceive('capturesErrors')->andReturn(true);
         $analytics->shouldReceive('measuresPanel')->andReturn(true);
         $this->app->instance(AnalyticsConfigurationInterface::class, $analytics);
+        $settings = Mockery::mock(AnalyticsSettingsServiceInterface::class);
+        $settings->shouldReceive('current')->andReturn(new AnalyticsSettingsDTO);
+        $this->app->instance(AnalyticsSettingsServiceInterface::class, $settings);
 
         $assembled = $this->units($this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble()->html);
         $reviewed = $this->units(PrivacyPolicyTemplate::content());

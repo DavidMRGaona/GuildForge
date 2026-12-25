@@ -26,9 +26,14 @@ final readonly class UsageStatisticsLabels
         }
 
         $texts = null;
+        // Tags that may wrap the label inside its element: the editor saves a list item as `<li><p>…</p></li>`
+        $wrap = '(?:\\s|&nbsp;|<(?!/?(?:li|ul|ol)\\b)[^>]*>)*';
 
-        // Alone in its list item or paragraph: the whole element goes when there is nothing to say
-        $html = (string) preg_replace_callback('#<(li|p)>(?:\s|&nbsp;)*('.UsageStatisticsLabel::PATTERN_SOURCE.')(?:\s|&nbsp;)*</\1>\n?#i', function (array $match) use (&$texts): string {
+        // Alone in its list item or paragraph (with whatever the editor wraps it in): the whole element goes
+        // when there is nothing to say
+        $alone = '#<(li|p)\\b[^>]*>'.$wrap.'('.UsageStatisticsLabel::PATTERN_SOURCE.')'.$wrap.'</\\1>(\\n?)#i';
+
+        $resolved = preg_replace_callback($alone, function (array $match) use (&$texts): string {
             // Not one of ours: the element stays exactly as written
             if (! UsageStatisticsLabel::fromName($match[3]) instanceof UsageStatisticsLabel) {
                 return $match[0];
@@ -36,12 +41,12 @@ final readonly class UsageStatisticsLabels
 
             $text = $this->text($match[3], $texts);
 
-            return $text === '' ? '' : '<'.$match[1].'>'.$text.'</'.$match[1].">\n";
-        }, $html);
+            return $text === '' ? '' : str_replace($match[2], $text, $match[0]);
+        }, $html) ?? $html;
 
-        return (string) preg_replace_callback(UsageStatisticsLabel::PATTERN, function (array $match) use (&$texts): string {
+        return preg_replace_callback(UsageStatisticsLabel::PATTERN, function (array $match) use (&$texts): string {
             return $this->text($match[1], $texts);
-        }, $html);
+        }, $resolved) ?? $resolved;
     }
 
     /**

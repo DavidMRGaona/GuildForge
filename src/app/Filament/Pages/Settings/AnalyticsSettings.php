@@ -204,10 +204,6 @@ final class AnalyticsSettings extends Page implements HasForms
     }
 
     /**
-     * One path per line, each a plain path or a prefix, never a page that names somebody or
-     * something secret (AnalyticsHeatmapRule): Umami's recorder keeps whole addresses.
-     */
-    /**
      * A datum of the tool is plain text on one line: no markup, no braces, no control characters.
      */
     private function toolTextRule(): Closure
@@ -219,6 +215,10 @@ final class AnalyticsSettings extends Page implements HasForms
         };
     }
 
+    /**
+     * One path per line, each a plain path or a prefix, never a page that names somebody or
+     * something secret (AnalyticsHeatmapRule): Umami's recorder keeps whole addresses.
+     */
     private function heatmapPathsRule(): Closure
     {
         return static function (string $attribute, mixed $value, Closure $fail): void {
