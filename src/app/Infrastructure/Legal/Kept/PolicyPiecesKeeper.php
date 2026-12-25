@@ -9,6 +9,7 @@ use App\Application\Legal\DTOs\PolicyPiecesReviewDTO;
 use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\PolicyPiecesKeeperInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
+use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Domain\Legal\Enums\PolicyPiecesReviewOutcome;
 use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
@@ -49,6 +50,7 @@ final readonly class PolicyPiecesKeeper implements PolicyPiecesKeeperInterface
         private ModuleRepositoryInterface $modules,
         private ModuleLoader $loader,
         private PrivacyPolicyPiecesRegistryInterface $registry,
+        private ModuleCompatibilityServiceInterface $compatibility,
         private Application $app,
         private ModulePathResolver $paths = new ModulePathResolver,
         private ModuleManifestReader $manifests = new ModuleManifestReader,
@@ -117,6 +119,17 @@ final readonly class PolicyPiecesKeeper implements PolicyPiecesKeeperInterface
         if ($this->versionOnDisk($module) !== $version) {
             throw new PiecesRefused('-', 'changing');
         }
+
+        if (! $this->compatibility->checkInstalled($module->name())->isCompatible()) {
+            throw new PiecesRefused('-', 'no_code');
+        }
+
+        // Before its code is asked, which may end the process: whatever it says, the data is this version's now
+        $this->whileItStays($module, function () use ($module, $version): bool {
+            $this->kept->noteThatRan($module->name()->value, $version);
+
+            return true;
+        });
 
         $pieces = $this->ask($module);
 

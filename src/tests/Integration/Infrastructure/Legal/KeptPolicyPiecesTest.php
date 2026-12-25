@@ -128,6 +128,30 @@ final class KeptPolicyPiecesTest extends TestCase
         $this->assertUnreadable();
     }
 
+    public function test_a_copy_that_says_wrong_which_version_ran_last_is_never_used(): void
+    {
+        $this->keepContacts();
+        KeptPolicyPiecesModel::query()->sole()->update(['ran_version' => 'latest']);
+
+        $this->assertUnreadable();
+    }
+
+    public function test_noting_the_version_that_ran_changes_nothing_else_and_makes_no_copy(): void
+    {
+        $this->kept()->noteThatRan('contacts', '1.0.0');
+        $this->assertDatabaseEmpty('kept_policy_pieces');
+
+        $this->keepContacts();
+        $before = $this->kept()->read(['contacts'])->texts['contacts'];
+        $this->assertSame('1.0.0', $before->ranVersion);
+
+        $this->kept()->noteThatRan('contacts', '2.0.0');
+        $after = $this->kept()->read(['contacts'])->texts['contacts'];
+        $this->assertSame('2.0.0', $after->ranVersion);
+        $this->assertSame('1.0.0', $after->version);
+        $this->assertEquals($before->pieces, $after->pieces);
+    }
+
     public function test_a_copy_that_is_not_json_is_never_used(): void
     {
         $this->keepContacts();

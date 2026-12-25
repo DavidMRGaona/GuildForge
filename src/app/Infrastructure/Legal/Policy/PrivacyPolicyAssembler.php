@@ -112,7 +112,7 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
             }
 
             // One that runs and says nothing lost its declaration on the way, or changed what it keeps
-            if ($copy instanceof KeptPolicyPiecesDTO && in_array($module, $silent, true) && (! isset($off[$module]) || ! $this->isOfItsData($module, $copy->version, $off[$module]))) {
+            if ($copy instanceof KeptPolicyPiecesDTO && in_array($module, $silent, true) && (! isset($off[$module]) || ! $this->isOfItsData($module, $copy, $off[$module]))) {
                 $gaps[] = new PolicyGapDTO($module, PolicyGapReason::KeptTextOutdated, false, keptTextUsed: true);
             }
 
@@ -232,16 +232,16 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
      *
      * @param  'installed'|'uninstalled'  $state
      */
-    private function isOfItsData(string $name, string $version, string $state): bool
+    private function isOfItsData(string $name, KeptPolicyPiecesDTO $copy, string $state): bool
     {
         try {
             if ($state === 'uninstalled') {
-                return ($this->uninstalled->versions()[$name] ?? null) === $version;
+                return ($this->uninstalled->versions()[$name] ?? null) === $copy->version;
             }
 
             $module = $this->modules->findByName(new ModuleName($name));
 
-            return $module instanceof Module && $this->dataVersion->isOf($module, $version);
+            return $module instanceof Module && $this->dataVersion->of($module, $copy->ranVersion) === $copy->version;
         } catch (Throwable) {
             return false;
         }
