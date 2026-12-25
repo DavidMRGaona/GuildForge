@@ -41,7 +41,7 @@ final class UsageStatisticsSection
         if ($panel) {
             $items[] = '<strong>Panel de gestión:</strong> '.self::optional($template, 'medimos también el panel de gestión, aparte de la web pública, para saber qué usa el equipo. Esas visitas no se mezclan con las del público.');
         }
-        $items[] = '<strong>Lo que no medimos:</strong> las páginas de mensajes privados, de ajustes de la cuenta, de avisos y de recuperación de la contraseña, ni lo que ocurre mientras la administración ve la web como otra cuenta. De esas funciones solo contamos que se ha empezado una conversación, abierto un aviso (con su categoría), activado las notificaciones del navegador o guardado el perfil público (con cuántas partes cambiaron), nunca con quién ni su contenido.';
+        $items[] = '<strong>Lo que no medimos:</strong> las páginas de mensajes privados, de ajustes de la cuenta, de avisos y de recuperación de la contraseña, ni lo que ocurre mientras la administración ve la web como otra cuenta. De esas funciones contamos algunas acciones, como empezar una conversación, abrir un aviso (con su categoría), activar las notificaciones del navegador, guardar el perfil público o cambiar una preferencia, nunca con quién ni su contenido.';
         $items[] = '<strong>No rastrear:</strong> si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.';
         $items[] = '<strong>Para qué usamos estos datos:</strong> para saber qué se usa y qué no. No usamos estos datos para saber qué hace una persona concreta.';
         $items[] = '{{estadisticas_conservacion}}';

@@ -99,7 +99,7 @@ final class UsageStatisticsLabelsTest extends TestCase
     #[Test]
     public function the_months_kept_are_25_until_somebody_says_otherwise_and_read_in_the_singular(): void
     {
-        $this->assertSame('<strong>Conservación:</strong> los datos de medición se guardan 25 meses.', $this->resolve('{{estadisticas_conservacion}}'));
+        $this->assertSame('Los datos de medición se guardan 25 meses.', $this->resolve('{{estadisticas_conservacion}}'));
 
         $this->save(new AnalyticsSettingsDTO(retentionMonths: 1));
         $this->assertStringEndsWith('se guardan 1 mes.', $this->resolve('{{estadisticas_conservacion}}'));
@@ -222,5 +222,39 @@ final class UsageStatisticsLabelsTest extends TestCase
         $html = '<ul><li><p>A</p></li><li><p>{{estadisticas_herramienta}}</p></li></ul><ul><li><p>B</p></li></ul>';
 
         $this->assertSame('<ul><li><p>A</p></li></ul><ul><li><p>B</p></li></ul>', $this->resolve($html));
+    }
+
+    #[Test]
+    public function an_empty_label_never_takes_images_rules_cells_or_neighbours_with_it(): void
+    {
+        $cases = [
+            'image in the paragraph before' => '<p><img src="/a.png" alt="a"></p><p>{{estadisticas_transferencias}}</p>',
+            'image in the paragraph after' => '<p>{{estadisticas_transferencias}}</p><p><img src="/a.png" alt="a"></p>',
+            'image in the same paragraph' => '<p><img src="/a.png" alt="a">{{estadisticas_transferencias}}</p>',
+            'image inside the same item' => '<ul><li><p>{{estadisticas_herramienta}}</p><img src="/a.png" alt="a"></li></ul>',
+            'neighbour cell' => '<table><tr><td>{{estadisticas_transferencias}}</td><td>Otra celda</td></tr></table>',
+            'rule' => '<hr><p>{{estadisticas_transferencias}}</p><hr>',
+            'sublist' => '<ul><li><p>{{estadisticas_herramienta}}</p><ul><li><p>Hija</p></li></ul></li></ul>',
+            'break' => '<p>Antes<br>{{estadisticas_transferencias}}</p>',
+        ];
+
+        foreach ($cases as $name => $html) {
+            $resolved = $this->resolve($html);
+
+            foreach (['<img src="/a.png" alt="a">', '<hr>', '<td>Otra celda</td>', 'Hija', '<br>'] as $kept) {
+                if (str_contains($html, $kept)) {
+                    $this->assertStringContainsString($kept, $resolved, 'Lost '.$kept.' in: '.$name);
+                }
+            }
+            $this->assertStringNotContainsString('estadisticas_', $resolved, $name);
+        }
+    }
+
+    #[Test]
+    public function only_the_label_and_its_inline_wrapper_go_when_it_is_empty(): void
+    {
+        $this->assertSame('<p>A</p><p>B</p>', $this->resolve('<p>A</p><p><strong>{{estadisticas_transferencias}}</strong></p><p>B</p>'));
+        $this->assertSame('<p>A</p><p>B</p>', $this->resolve('<p>A</p><p><a href="/x"><em>{{estadisticas_transferencias}}</em></a></p><p>B</p>'));
+        $this->assertSame('<ul><li><p>A</p></li></ul>', $this->resolve('<ul><li><p>A</p></li><li><p><span style="x">{{estadisticas_proveedor}}</span></p></li></ul>'));
     }
 }

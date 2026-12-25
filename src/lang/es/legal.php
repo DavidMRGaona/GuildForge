@@ -36,7 +36,7 @@ return [
             'tool_provider_alone' => 'La herramienta se sirve a través de :provider.',
             'recipient' => 'El proveedor :provider, que sirve la herramienta de estadísticas y recibe lo que se mide.',
             'transfers' => 'El proveedor :provider, que sirve la herramienta de estadísticas, puede tratar datos fuera del Espacio Económico Europeo. Solo lo hacemos con una decisión de adecuación de la Comisión Europea o con las garantías adecuadas del artículo 46 del RGPD.',
-            'retention' => '<strong>Conservación:</strong> los datos de medición se guardan :period.',
+            'retention' => 'Los datos de medición se guardan :period.',
         ],
         'unavailable' => [
             'plazo_socios' => 'durante el plazo que la asociación tiene establecido',

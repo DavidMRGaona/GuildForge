@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Legal;
 
+use App\Application\Analytics\DTOs\AnalyticsInstallationDTO;
 use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
@@ -111,6 +112,7 @@ final class PrivacyPolicyAssemblerTest extends TestCase
     private function measure(bool $measured, bool $heatmaps = true, bool $errors = true, bool $panel = true): void
     {
         $analytics = Mockery::mock(AnalyticsConfigurationInterface::class);
+        $analytics->shouldReceive('installation')->andReturn(new AnalyticsInstallationDTO('https://stats.example.test/script.js', '0190a8d2-7c1e-7cc4-9f3e-0123456789ab', null, 'https://stats.example.test'));
         $analytics->shouldReceive('enabled')->andReturn($measured);
         $analytics->shouldReceive('heatmapPaths')->andReturn($heatmaps ? AnalyticsPathPattern::listFrom('/eventos') : []);
         $analytics->shouldReceive('capturesErrors')->andReturn($errors);
@@ -589,13 +591,14 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->has($html, 'el sistema operativo, el tamaño de pantalla y el idioma');
         $this->has($html, 'su ubicación aproximada (país, región y ciudad)');
         $this->has($html, 'ningún otro dato que le identifique');
-        $this->has($html, 'De esas funciones solo contamos que se ha empezado una conversación, abierto un aviso');
+        $this->has($html, 'De esas funciones contamos algunas acciones, como empezar una conversación, abrir un aviso');
     }
 
     #[Test]
     public function when_it_cannot_be_read_whether_the_site_measures_the_section_is_written_and_the_text_is_not_complete(): void
     {
         // The real configuration: it answers «off» when the settings fail, so the assembly reads the settings itself
+        config(['analytics.script_url' => 'https://stats.example.test/script.js', 'analytics.website_id' => '0190a8d2-7c1e-7cc4-9f3e-0123456789ab']);
         $settings = Mockery::mock(AnalyticsSettingsServiceInterface::class);
         $settings->shouldReceive('current')->andThrow(new RuntimeException('no'));
         $this->app->forgetScopedInstances();
@@ -607,6 +610,21 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->assertFalse($assembly->isComplete());
         $this->has($assembly->html, '<h2>13. Estadísticas de uso</h2>');
         $this->lacks($assembly->html, 'Panel de gestión');
+    }
+
+    #[Test]
+    public function a_site_without_the_tool_installed_does_not_measure_whatever_its_settings_do(): void
+    {
+        config(['analytics.script_url' => null, 'analytics.website_id' => null]);
+        $settings = Mockery::mock(AnalyticsSettingsServiceInterface::class);
+        $settings->shouldReceive('current')->andThrow(new RuntimeException('no'));
+        $this->app->forgetScopedInstances();
+        $this->app->instance(AnalyticsSettingsServiceInterface::class, $settings);
+
+        $assembly = $this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble();
+
+        $this->assertTrue($assembly->measurementRead);
+        $this->lacks($assembly->html, 'Estadísticas de uso');
     }
 
     #[Test]

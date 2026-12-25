@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Legal;
 
+use App\Application\Analytics\DTOs\AnalyticsInstallationDTO;
 use App\Application\Analytics\DTOs\AnalyticsSettingsDTO;
 use App\Application\Analytics\Services\AnalyticsConfigurationInterface;
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
@@ -399,6 +400,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         $this->app->instance(InactiveModulesInterface::class, $inactive);
         $analytics = Mockery::mock(AnalyticsConfigurationInterface::class);
         $analytics->shouldReceive('enabled')->andReturn(true);
+        $analytics->shouldReceive('installation')->andReturn(new AnalyticsInstallationDTO('https://stats.example.test/script.js', '0190a8d2-7c1e-7cc4-9f3e-0123456789ab', null, 'https://stats.example.test'));
         $analytics->shouldReceive('heatmapPaths')->andReturn(AnalyticsPathPattern::listFrom('/eventos'));
         $analytics->shouldReceive('capturesErrors')->andReturn(true);
         $analytics->shouldReceive('measuresPanel')->andReturn(true);

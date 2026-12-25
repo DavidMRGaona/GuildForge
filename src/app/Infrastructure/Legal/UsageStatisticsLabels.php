@@ -26,23 +26,32 @@ final readonly class UsageStatisticsLabels
         }
 
         $texts = null;
-        // Tags that may wrap the label inside its element: the editor saves a list item as `<li><p>…</p></li>`
-        $wrap = '(?:\\s|&nbsp;|<(?!/?(?:li|ul|ol)\\b)[^>]*>)*';
+        // Only inline formatting may wrap the label inside its element (the editor puts it in bold, in a link…):
+        // never a break, an image, a rule, another paragraph or a cell, so nothing but the label goes with it
+        $inline = '(?:\\s|&nbsp;|</?(?:strong|em|b|i|u|s|span|a|code|mark|small)\\b[^>]*>)*';
+        $label = '('.UsageStatisticsLabel::PATTERN_SOURCE.')';
 
-        // Alone in its list item or paragraph (with whatever the editor wraps it in): the whole element goes
-        // when there is nothing to say
-        $alone = '#<(li|p)\\b[^>]*>'.$wrap.'('.UsageStatisticsLabel::PATTERN_SOURCE.')'.$wrap.'</\\1>(\\n?)#i';
+        // A list item the editor saved as `<li><p>label</p></li>`, then a list item or paragraph with the label alone
+        $patterns = [
+            ['#<li\\b[^>]*>\\s*<p\\b[^>]*>'.$inline.$label.$inline.'</p>\\s*</li>(\\n?)#i', 2],
+            ['#<(li|p)\\b[^>]*>'.$inline.$label.$inline.'</\\1>(\\n?)#i', 3],
+        ];
 
-        $resolved = preg_replace_callback($alone, function (array $match) use (&$texts): string {
-            // Not one of ours: the element stays exactly as written
-            if (! UsageStatisticsLabel::fromName($match[3]) instanceof UsageStatisticsLabel) {
-                return $match[0];
-            }
+        $resolved = $html;
 
-            $text = $this->text($match[3], $texts);
+        foreach ($patterns as [$pattern, $nameGroup]) {
+            $resolved = preg_replace_callback($pattern, function (array $match) use (&$texts, $nameGroup): string {
+                // Not one of ours: the element stays exactly as written
+                if (! UsageStatisticsLabel::fromName($match[$nameGroup]) instanceof UsageStatisticsLabel) {
+                    return $match[0];
+                }
 
-            return $text === '' ? '' : str_replace($match[2], $text, $match[0]);
-        }, $html) ?? $html;
+                $text = $this->text($match[$nameGroup], $texts);
+
+                // With nothing to say the element goes, and only the element; otherwise the label is replaced in place
+                return $text === '' ? '' : str_replace($match[$nameGroup - 1], $text, $match[0]);
+            }, $resolved) ?? $resolved;
+        }
 
         return preg_replace_callback(UsageStatisticsLabel::PATTERN, function (array $match) use (&$texts): string {
             return $this->text($match[1], $texts);

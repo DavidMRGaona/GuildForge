@@ -32,7 +32,7 @@ return [
             'tool_provider_alone' => 'The tool is served through :provider.',
             'recipient' => 'The provider :provider, which serves the statistics tool and receives what is measured.',
             'transfers' => 'The provider :provider, which serves the statistics tool, may treat data outside the European Economic Area. We only do so with an adequacy decision of the European Commission or with the appropriate safeguards of article 46 of the GDPR.',
-            'retention' => '<strong>Retention:</strong> the measurement data is kept :period.',
+            'retention' => 'The measurement data is kept :period.',
         ],
         'unavailable' => [
             'plazo_socios' => 'for the period the association has set',
