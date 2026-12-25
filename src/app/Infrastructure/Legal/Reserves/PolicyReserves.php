@@ -37,7 +37,6 @@ final class PolicyReserves
         'surveys' => SurveysReserve::class,
         'tournaments' => TournamentsReserve::class,
         'transparency' => TransparencyReserve::class,
-        'treasury' => TreasuryReserve::class,
         'venue-bookings' => VenueBookingsReserve::class,
     ];
 

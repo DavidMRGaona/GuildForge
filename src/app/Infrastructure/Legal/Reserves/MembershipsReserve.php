@@ -52,7 +52,7 @@ final class MembershipsReserve extends AbstractPrivacyPolicyPieces
     public function leaving(): array
     {
         return [
-            new PolicyLineDTO('La ficha de socio, si la ley obliga a conservarla, se bloquea y no se anonimiza hasta que termine su plazo legal.', 10),
+            new PolicyLineDTO('Si ya no es socio, su ficha sigue bloqueada hasta que termine el plazo del apartado {{apartado_plazos}}.', 10),
             new PolicyLineDTO('Si sigue siendo socio, su ficha se mantiene y solo se separa de su cuenta.', 20),
             new PolicyLineDTO('Darse de baja de la cuenta no es la baja como socio: para eso, escriba a la asociación.', 30),
         ];

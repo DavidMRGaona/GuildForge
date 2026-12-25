@@ -20,7 +20,7 @@ return [
         'guests_on' => 'they are anonymized :period after the activity or the survey ends, or is cancelled, and the registration and the answers are kept without data that identifies the person',
         'guests_off' => 'they are kept until their deletion is requested',
         'former_members_on' => 'for :period. When that period ends, the record is anonymized: the member number and type, the dates of joining and leaving, the periods and the fees stay, without data that identifies the person',
-        'former_members_off' => 'the record, already blocked, is kept with no end date',
+        'former_members_off' => 'the record, already blocked, is kept with no end date, with its periods and fees',
         'internal_logs_on' => 'for :period from the date of each entry',
         'internal_logs_off' => 'with no end date',
         'statistics' => [

@@ -23,7 +23,7 @@ return [
         'guests_on' => 'se anonimizan :period después de que acabe la actividad o la encuesta, o de que se cancele, y la inscripción y las respuestas se conservan sin datos que identifiquen a la persona',
         'guests_off' => 'se conservan hasta que se solicite su supresión',
         'former_members_on' => 'durante :period. Al terminar ese plazo, la ficha se anonimiza: quedan el número y el tipo de socio, las fechas de alta y baja, los periodos y las cuotas, sin datos que identifiquen a la persona',
-        'former_members_off' => 'la ficha, ya bloqueada, se conserva sin fecha de fin',
+        'former_members_off' => 'la ficha, ya bloqueada, se conserva sin fecha de fin, con los periodos y las cuotas',
         'internal_logs_on' => 'durante :period desde la fecha de cada entrada',
         'internal_logs_off' => 'sin fecha de fin',
         // The sentences about the analytics tool (core#1306): each one is left out when its datum is empty

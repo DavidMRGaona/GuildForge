@@ -474,7 +474,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $page = $this->app->make(LegalPageServiceInterface::class)->getPublishedPage('politica-de-privacidad');
 
         $this->assertNotNull($page);
-        $this->assertStringContainsString('Conservación tras dejar de ser socio: la ficha, ya bloqueada, se conserva sin fecha de fin.', $page->content);
+        $this->assertStringContainsString('Conservación tras dejar de ser socio: la ficha, ya bloqueada, se conserva sin fecha de fin, con los periodos y las cuotas.', $page->content);
         $this->assertStringNotContainsString('Al terminar ese plazo, la ficha se anonimiza', $page->content);
         $this->assertStringNotContainsString('{{', $page->content);
     }
@@ -526,7 +526,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Si elige "Recordarme"', $content);
         $this->assertStringContainsString('Datos fiscales y contables: mientras hagan falta para justificar las cuentas, una subvención o una deuda.', $content);
         $this->assertStringNotContainsString('Código de Comercio', $content);
-        $this->assertStringContainsString('La ficha de socio, si la ley obliga a conservarla, se bloquea y no se anonimiza hasta que termine su plazo legal.', $content);
+        $this->assertStringContainsString('Si ya no es socio, su ficha sigue bloqueada hasta que termine el plazo del apartado 7. Si sigue siendo socio, su ficha se mantiene', $content);
         $this->assertStringNotContainsString('. Si es por ley, se bloquea', $content);
         $this->assertStringContainsString('Si sabe que se ha registrado un menor de 14 años sin ese consentimiento, borrará sus datos.', $content);
         $this->assertStringContainsString('salvo que la asociación haya desactivado ese plazo', $content);

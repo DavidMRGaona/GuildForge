@@ -66,7 +66,6 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         'surveys' => ['encuesta'],
         'tournaments' => ['torneo'],
         'transparency' => ['portal de transparencia'],
-        'treasury' => ['contabilidad'],
         'venue-bookings' => ['reservas'],
     ];
 
@@ -440,8 +439,6 @@ final class PrivacyPolicyAssemblerTest extends TestCase
             'Peticiones sobre sus datos',
             'Historial de roles y accesos de la administración',
             'Quién gestiona cada cosa',
-            'Contabilidad',
-            'Quién lleva las cuentas',
             'Boletín',
             'Encuestas',
             'Mensajes de contacto',
@@ -683,22 +680,9 @@ final class PrivacyPolicyAssemblerTest extends TestCase
     }
 
     #[Test]
-    public function the_treasury_says_its_approved_text_without_a_number_of_years(): void
-    {
-        $html = $this->assemble(['treasury'])->html;
-
-        $this->has($html, '<strong>Cuentas y justificantes:</strong> mientras hagan falta para justificar las cuentas, una subvención o una deuda.');
-        $this->has($html, '<strong>Historial de cambios de las cuentas:</strong> {{plazo_registros}}.');
-        $this->has($html, 'justificar las subvenciones (Ley 38/2003)');
-        $this->has($html, 'Las entidades que conceden una subvención');
-        $this->has($html, 'Las cuentas de la asociación no cambian, pero lo que usted hizo en ellas deja de llevar su nombre.');
-        $this->lacks($html, 'años conforme');
-    }
-
-    #[Test]
     public function the_lock_of_a_legal_record_is_said_when_the_site_has_members(): void
     {
-        $this->has($this->assemble(['memberships'])->html, 'La ficha de socio, si la ley obliga a conservarla, se bloquea y no se anonimiza hasta que termine su plazo legal.');
+        $this->has($this->assemble(['memberships'])->html, 'Si ya no es socio, su ficha sigue bloqueada hasta que termine el plazo del apartado 7.');
     }
 
     #[Test]

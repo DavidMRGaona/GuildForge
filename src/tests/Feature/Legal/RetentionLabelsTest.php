@@ -101,7 +101,7 @@ final class RetentionLabelsTest extends TestCase
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::FormerMembers));
         $off = $this->resolve('{{plazo_socios}}');
 
-        $this->assertSame('la ficha, ya bloqueada, se conserva sin fecha de fin', $off);
+        $this->assertSame('la ficha, ya bloqueada, se conserva sin fecha de fin, con los periodos y las cuotas', $off);
         $this->assertStringNotContainsString('anonimiza', $off);
         $this->assertDoesNotMatchRegularExpression('/\d/', $off);
     }
