@@ -60,6 +60,24 @@ La web no puede borrar los datos dentro de la herramienta de medición: quien la
 
 Puedes escribirlas con espacios o mayúsculas dentro de las llaves, pero no partidas con formato en medio del nombre. Si los plazos no se pueden leer, se muestra una frase sin números.
 
+### Datos vacíos
+
+Si dejas sin rellenar un dato de la asociación, por ejemplo el teléfono, la línea que solo lleva ese dato no sale en la página publicada. Si en la línea hay algo más, por ejemplo un correo escrito a mano, se queda y solo se quita el dato vacío.
+
+### Lo que dicen solas las páginas de cookies y de términos
+
+Las plantillas de la política de cookies y de los términos llevan otras etiquetas, que se rellenan al mostrar la página según los módulos que tengas activos. Las cuatro primeras salen en la tabla **Datos que se rellenan solos** de la política de cookies, y la última en la de los términos:
+
+| Etiqueta | Qué muestra |
+|---|---|
+| `tabla_cookies` | La tabla de cookies del sitio, con su tipo, su finalidad y su duración. |
+| `tabla_almacenamiento` | La tabla de lo que el sitio guarda en el navegador sin ser cookies. |
+| `contenido_incrustado` | El mapa de la página "Nosotros", si has indicado la ubicación, y los servicios de los que el sitio puede mostrar vídeos o publicaciones, o que no hay ninguno. |
+| `cambiar_cookies` | Cómo cambiar la elección sobre las cookies, con el enlace si el sitio tiene banner. |
+| `denunciar_contenido` | Dónde se puede denunciar un mensaje desde el propio sitio. Si no hay dónde, no muestra nada. |
+
+Las dos tablas salen justo después del párrafo donde escribas su etiqueta. Si el sitio no tiene un banner para elegir cookies, la primera solo lista las necesarias, porque las demás no se guardan. Si alguna no se puede mostrar completa, sale una frase que lo dice en lugar de una tabla a medias.
+
 ### Plantilla de la política más nueva
 
 El texto que guardas es tuyo y no cambia solo. Cuando la web trae una versión más nueva de la plantilla de la política de privacidad, en su pestaña aparece un aviso (también si guardaste tu texto hace tiempo) con tres botones:
