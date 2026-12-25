@@ -66,25 +66,24 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
 
     public function forPage(string $page, int $limit = 100): array
     {
-        return LegalPageVersionModel::query()
+        $rows = LegalPageVersionModel::query()
             ->where('page', $page)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(max(1, $limit))
-            ->get()
-            ->map(static fn (LegalPageVersionModel $row): LegalPageVersionDTO => new LegalPageVersionDTO(
-                id: $row->id,
-                page: $row->page,
-                kind: LegalTextKind::from($row->kind),
-                reason: LegalVersionReason::from($row->reason),
-                content: $row->content,
-                rendered: $row->rendered,
-                published: $row->published,
-                changedBy: $row->changed_by,
-                createdAt: DateTimeImmutable::createFromInterface($row->created_at),
-            ))
-            ->values()
-            ->all();
+            ->get();
+
+        return array_values($rows->map(static fn (LegalPageVersionModel $row): LegalPageVersionDTO => new LegalPageVersionDTO(
+            id: $row->id,
+            page: $row->page,
+            kind: LegalTextKind::from($row->kind),
+            reason: LegalVersionReason::from($row->reason),
+            content: $row->content,
+            rendered: $row->rendered,
+            published: $row->published,
+            changedBy: $row->changed_by,
+            createdAt: DateTimeImmutable::createFromInterface($row->created_at),
+        ))->all());
     }
 
     private function write(string $page, LegalTextKind $kind, LegalVersionReason $reason, LegalPageSnapshotDTO $text, ?string $actorId): void
