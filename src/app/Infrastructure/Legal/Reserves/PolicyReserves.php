@@ -21,9 +21,6 @@ use App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface;
  */
 final class PolicyReserves
 {
-    /** Said by memberships and the treasury alike: a line said twice is said once */
-    public const string FISCAL_RETENTION = '<strong>Datos fiscales y contables:</strong> Los que la ley obliga a conservar, como mínimo 6 años conforme al Código de Comercio.';
-
     /** @var array<string, class-string<PrivacyPolicyPiecesInterface>> */
     private const array BY_MODULE = [
         'achievements' => AchievementsReserve::class,

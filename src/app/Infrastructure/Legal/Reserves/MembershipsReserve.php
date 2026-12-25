@@ -45,7 +45,6 @@ final class MembershipsReserve extends AbstractPrivacyPolicyPieces
     public function retention(): array
     {
         return [
-            new PolicyLineDTO(PolicyReserves::FISCAL_RETENTION),
             new PolicyLineDTO('<strong>Datos de socios:</strong> Durante la vigencia de la relación asociativa. Al dejar de ser socio, la ficha se bloquea (art. 32 LOPDGDD): deja de aparecer y de usarse, y solo puede consultarla la persona autorizada. Usted también puede verla si pide una copia de sus datos. Conservación tras dejar de ser socio: {{plazo_socios}}.'),
         ];
     }
@@ -53,8 +52,9 @@ final class MembershipsReserve extends AbstractPrivacyPolicyPieces
     public function leaving(): array
     {
         return [
-            new PolicyLineDTO('Si sigue siendo socio, su ficha se mantiene y solo se separa de su cuenta.'),
-            new PolicyLineDTO('Darse de baja de la cuenta no es la baja como socio: para eso, escriba a la asociación.'),
+            new PolicyLineDTO('La ficha de socio, si la ley obliga a conservarla, se bloquea y no se anonimiza hasta que termine su plazo legal.', 10),
+            new PolicyLineDTO('Si sigue siendo socio, su ficha se mantiene y solo se separa de su cuenta.', 20),
+            new PolicyLineDTO('Darse de baja de la cuenta no es la baja como socio: para eso, escriba a la asociación.', 30),
         ];
     }
 

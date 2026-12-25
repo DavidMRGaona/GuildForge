@@ -35,6 +35,26 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
      * @var array<string, array{before: list<string>, after: list<string>}>
      */
     private const array CHANGES = [
+        'La tesorería dice el texto aprobado en la issue de ese módulo (sin número de años): sus dos usos, sus plazos, quién recibe la relación de gastos y qué pasa con lo que cada persona hizo en las cuentas (core#1316).' => [
+            'before' => [
+            ],
+            'after' => [
+                'Contabilidad > Datos y finalidad > el nombre de proveedores y de quien paga o cobra, la identificación fiscal de quien emite una factura, los justificantes, las notas y el texto de los movimientos del banco, para llevar las cuentas de la asociación y justificar las subvenciones',
+                'Contabilidad > Datos y finalidad > los números de cuenta y de tarjeta de esos movimientos se guardan tapados',
+                'Contabilidad > Base legal > cumplimiento de obligaciones legales (art. 6.1.c rgpd), como llevar la contabilidad (art. 14 de la ley orgánica 1/2002) y justificar las subvenciones (ley 38/2003)',
+                'Contabilidad > Obligatorio > solo los datos que hacen falta para justificar un cobro o un pago',
+                'Quién lleva las cuentas > Datos y finalidad > quién apuntó, cambió, comprobó, cerró o aprobó cada cosa en las cuentas, y cuándo, para saber quién hizo cada una',
+                'Quién lleva las cuentas > Base legal > interés legítimo de la asociación en el control de sus cuentas (art. 6.1.f rgpd)',
+                'Quién lleva las cuentas > Obligatorio > sí, para quien lleva las cuentas',
+                'Quién lleva las cuentas > Conservación > mientras se conserven las cuentas',
+                '6. Categorías de datos personales > Datos de las cuentas > nombre e identificación fiscal de proveedores y de quien paga o cobra, justificantes y textos de los movimientos del banco',
+                '8. Destinatarios de los datos >  > alojamiento y servidores, envío de correo, almacenamiento de imágenes, medición de uso, almacenamiento de justificantes y envío del boletín (si está suscrito)',
+                '8. Destinatarios de los datos >  > las entidades que conceden una subvención, que reciben la relación de gastos con el nombre y la identificación fiscal de los proveedores, y los justificantes que pidan',
+                '9. Transferencias internacionales >  > algunos proveedores que usamos pueden tratar datos fuera del espacio económico europeo (alojamiento de imágenes, envío de correo, almacenamiento de justificantes y envío del boletín)',
+                '10. Derechos del interesado >  > las cuentas de la asociación no cambian, pero lo que usted hizo en ellas deja de llevar su nombre',
+                '10. Derechos del interesado >  > si algún texto le nombra, la asociación lo revisa y decide si puede quitarlo',
+            ],
+        ],
         'El texto ya no dice "si el sitio tiene…": cada función solo aparece si el sitio la tiene, así que se quitan la introducción de las funciones y los comienzos condicionales.' => [
             'before' => [
                 '5. Para qué usamos sus datos >  > algunos usos solo existen si el sitio tiene la función correspondiente, como los socios, el boletín, las encuestas, los torneos, las mesas de juego, las reservas, el foro, los mensajes privados, las cookies, los contactos de otras organizaciones o los anuncios en otras plataformas',
@@ -170,13 +190,6 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 'Cookies y medición de uso > Base legal > cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 rgpd)',
             ],
             'after' => [
-                'Contabilidad > Datos y finalidad > las anotaciones de la contabilidad de la asociación, que pueden incluir el nombre de quien paga o cobra, la identificación fiscal de quien emite una factura, el nombre de quien las hizo y el texto de los movimientos del banco',
-                'Contabilidad > Base legal > cumplimiento de obligaciones legales (art. 6.1.c rgpd):',
-                'Contabilidad > Base legal > la contabilidad se lleva por obligación legal',
-                'Contabilidad > Obligatorio > no siempre',
-                'Contabilidad > Obligatorio > se anota cuando hace falta para justificar el movimiento',
-                'Contabilidad > Conservación > lo que obliga la ley, aunque se anonimice la cuenta:',
-                'Contabilidad > Conservación > las anotaciones siguen llevando el nombre de quien paga o cobra',
                 'Elección sobre las cookies > Base legal > cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 rgpd)',
             ],
         ],
@@ -257,7 +270,6 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 '9. Transferencias internacionales >  > lo mismo ocurre con los servicios de contenido incrustado en el foro y, si la asociación los usa, con las plataformas de anuncios, que pueden tratar lo que se anuncia, incluido el nombre público del autor de un artículo',
             ],
             'after' => [
-                '8. Destinatarios de los datos >  > alojamiento y servidores, envío de correo, almacenamiento de imágenes, medición de uso y envío del boletín (si está suscrito)',
                 '8. Destinatarios de los datos >  > cualquier persona, que puede ver su nombre si dirige una mesa, salvo que elija no mostrarlo',
                 '8. Destinatarios de los datos >  > cualquier persona, que puede ver su nombre si participa en un torneo, en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación',
                 '9. Transferencias internacionales >  > las plataformas de anuncios, si la asociación las usa, también pueden tratar lo que se anuncia, incluido el nombre público del autor de un artículo, fuera del espacio económico europeo',
@@ -315,6 +327,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 '6. Categorías de datos personales > Lo que usted escribe > mensajes, publicaciones y respuestas a encuestas',
                 '7. Plazo de conservación > Datos de socios > si vuelve a hacerse socio, se recupera, siempre que no se haya anonimizado',
                 '7. Plazo de conservación > Datos de socios > si usted lo pide, la asociación puede vaciarla antes de tiempo',
+                '7. Plazo de conservación > Datos fiscales y contables > mientras hagan falta para justificar las cuentas, una subvención o una deuda',
                 '7. Plazo de conservación > Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas > mientras exista la cuenta',
                 '7. Plazo de conservación > Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas > las propuestas de eventos y artículos rechazadas se conservan {{plazo_propuestas}} y después se borran',
                 '7. Plazo de conservación >  > {{plazo_registros}}',
@@ -323,6 +336,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 '7. Plazo de conservación > Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta > mientras la cuenta exista',
                 '7. Plazo de conservación > Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta > al anonimizarla, quedan sin datos que identifiquen a la persona',
                 '7. Plazo de conservación > Conversaciones de mensajes privados ligadas a una actividad > se borran 180 días después de cerrarse',
+                '9. Transferencias internacionales >  > algunos proveedores que usamos pueden tratar datos fuera del espacio económico europeo (alojamiento de imágenes, envío de correo y envío del boletín)',
                 '10. Derechos del interesado >  > no es la baja como socio:',
                 '10. Derechos del interesado >  > recuperar la cuenta no las devuelve',
             ],
@@ -349,6 +363,9 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 'Ventanas emergentes > Obligatorio > no',
                 'Ventanas emergentes > Conservación > mientras exista la cuenta',
                 'Convivencia y moderación > Base legal > interés legítimo en la convivencia del sitio (art. 6.1.f rgpd)',
+                'Contabilidad > Conservación > la indicada en el apartado 7',
+                'Quién lleva las cuentas > Obligatorio > se anota solo al usarlas',
+                'Quién lleva las cuentas > Conservación > al anonimizar la cuenta de usuario, deja de llevar su nombre',
                 'Foro > Base legal > ejecución del servicio que usted solicita (art. 6.1.b rgpd)',
                 'Foro > Obligatorio > no',
                 'Foro > Obligatorio > si no participa, no tratamos estos datos',
@@ -373,6 +390,13 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 '7. Plazo de conservación > Registro de logros > mientras exista la cuenta',
                 '7. Plazo de conservación > Registro de solicitudes y propuestas al portal de transparencia > mientras exista la cuenta',
                 '7. Plazo de conservación > Registro de ventanas emergentes vistas > mientras exista la cuenta',
+                '7. Plazo de conservación > Cuentas y justificantes > mientras hagan falta para justificar las cuentas, una subvención o una deuda',
+                '7. Plazo de conservación > Cuentas y justificantes > no se borran solos',
+                '7. Plazo de conservación > Cuentas y justificantes > si usted pide que se borren sus datos, la asociación lo revisa y puede retirar su nombre, también de unas cuentas ya aprobadas, sin cambiar las cifras',
+                '7. Plazo de conservación > Movimientos del banco > su texto se borra al aprobarse las cuentas de su ejercicio',
+                '7. Plazo de conservación > Movimientos del banco > el de un movimiento sin resolver, al aprobarse las del siguiente',
+                '7. Plazo de conservación > Historial de cambios de las cuentas > {{plazo_registros}}',
+                '7. Plazo de conservación > Historial de cambios de las cuentas > nunca se borra lo posterior a las últimas cuentas aprobadas',
                 '7. Plazo de conservación > Registro de la moderación del foro > {{plazo_registros}}',
                 '7. Plazo de conservación > Registro de la moderación del foro > las denuncias, desde que se resuelven, y las suspensiones, desde que terminan',
                 '7. Plazo de conservación > Datos de inscripciones, reservas y respuestas a encuestas de quien tiene cuenta > mientras la cuenta exista',

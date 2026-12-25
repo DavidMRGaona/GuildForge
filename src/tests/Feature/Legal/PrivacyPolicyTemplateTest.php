@@ -524,7 +524,10 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('consentimiento (art. 6.1.a) para quien da su teléfono. Para las imágenes, lo indicado en "Fotografías".', $content);
         $this->assertStringContainsString('Sus preferencias se guardan para prestarle el servicio como usted lo elige (art. 6.1.b).', $content);
         $this->assertStringContainsString('Si elige "Recordarme"', $content);
-        $this->assertStringContainsString('los que la ley obliga a conservar, como mínimo 6 años', $content);
+        $this->assertStringContainsString('Datos fiscales y contables: mientras hagan falta para justificar las cuentas, una subvención o una deuda.', $content);
+        $this->assertStringNotContainsString('Código de Comercio', $content);
+        $this->assertStringContainsString('La ficha de socio, si la ley obliga a conservarla, se bloquea y no se anonimiza hasta que termine su plazo legal.', $content);
+        $this->assertStringNotContainsString('. Si es por ley, se bloquea', $content);
         $this->assertStringContainsString('Si sabe que se ha registrado un menor de 14 años sin ese consentimiento, borrará sus datos.', $content);
         $this->assertStringContainsString('salvo que la asociación haya desactivado ese plazo', $content);
         $this->assertStringContainsString('quién de la administración lo atendió', $content);

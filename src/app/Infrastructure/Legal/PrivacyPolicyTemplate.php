@@ -20,7 +20,7 @@ use App\Infrastructure\Legal\Policy\UsageStatisticsSection;
  */
 final class PrivacyPolicyTemplate
 {
-    public const int VERSION = 3;
+    public const int VERSION = 4;
 
     public static function content(): string
     {
@@ -264,7 +264,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Datos de usuarios web:</strong> {{plazo_inactividad}}.</li>
 <li><strong>Datos de personas invitadas</strong> (quienes se inscriben en una actividad o responden a una encuesta sin tener cuenta): {{plazo_invitados}}.</li>
 <li><strong>Contactos de otras organizaciones:</strong> mientras la organización esté activa. Si se archiva, durante {{plazo_contactos}} desde que se archiva, desde la última anotación de su historial o desde la última persona añadida, lo que sea más reciente. Después se borran esas personas. La organización y sus acuerdos se conservan.</li>
-<li>Datos fiscales y contables: los que la ley obliga a conservar, como mínimo 6 años conforme al Código de Comercio.</li>
+<li>Datos fiscales y contables: mientras hagan falta para justificar las cuentas, una subvención o una deuda.</li>
 <li>Logros, solicitudes y propuestas al portal de transparencia y ventanas emergentes vistas: mientras exista la cuenta. Las propuestas de eventos y artículos rechazadas se conservan {{plazo_propuestas}} y después se borran.</li>
 <li>Denuncias de mensajes privados y retiradas de la mensajería: 180 días después de resolverse o terminar. Quién creó o cambió cada cosa que se gestiona: mientras exista, sin su nombre tras anonimizar la cuenta.</li>
 <li>Historial de roles, accesos de la administración como otra cuenta y registro de la moderación del foro: {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan. Las denuncias del foro, desde que se resuelven, y las suspensiones, desde que terminan.</li>
@@ -314,7 +314,7 @@ Datos registrales: {{registro}}</p>
 <li><strong>Derecho a retirar el consentimiento:</strong> retirar el consentimiento prestado en cualquier momento, sin que ello afecte a la licitud del tratamiento basado en el consentimiento previo a su retirada.</li>
 </ul>
 <p>Para ejercer cualquiera de estos derechos, puede dirigirse a {{email_dpo}} indicando el derecho que desea ejercer. Si tenemos dudas razonables sobre su identidad, podremos pedirle información adicional para confirmarla.</p>
-<p>Si tiene una cuenta en este sitio web, puede ejercer algunos de estos derechos directamente desde los "Ajustes de la cuenta" (<em>/perfil</em>): con "Descargar mis datos" obtiene una copia de sus datos (derechos de acceso y portabilidad) y con "Darme de baja" solicita la supresión de su cuenta. Esto cierra su cuenta en la web. No es la baja como socio: para eso, escriba a la asociación. Al darse de baja, su cuenta se desactiva al momento y se anonimiza cuando termina un plazo de gracia ({{plazo_baja}}). Hasta entonces puede cancelar la baja desde el correo que le enviaremos. Al darse de baja se borra la copia de datos que tuviera y se cancelan sus plazas en eventos, mesas y torneos que no han empezado. También sale de las campañas que no han terminado y se retira su solicitud pendiente. Recuperar la cuenta no las devuelve. Lo que debamos conservar puede ser por una obligación legal o por un interés legítimo de la asociación, y en algunos casos puede no tener fecha de fin. Si es por ley, se bloquea y no se anonimiza hasta que termine su plazo legal. Si sigue siendo socio, su ficha se mantiene y solo se separa de su cuenta. La copia de sus datos se genera en un archivo que se borra a los 7 días de estar listo.</p>
+<p>Si tiene una cuenta en este sitio web, puede ejercer algunos de estos derechos directamente desde los "Ajustes de la cuenta" (<em>/perfil</em>): con "Descargar mis datos" obtiene una copia de sus datos (derechos de acceso y portabilidad) y con "Darme de baja" solicita la supresión de su cuenta. Esto cierra su cuenta en la web. No es la baja como socio: para eso, escriba a la asociación. Al darse de baja, su cuenta se desactiva al momento y se anonimiza cuando termina un plazo de gracia ({{plazo_baja}}). Hasta entonces puede cancelar la baja desde el correo que le enviaremos. Al darse de baja se borra la copia de datos que tuviera y se cancelan sus plazas en eventos, mesas y torneos que no han empezado. También sale de las campañas que no han terminado y se retira su solicitud pendiente. Recuperar la cuenta no las devuelve. Lo que debamos conservar puede ser por una obligación legal o por un interés legítimo de la asociación, y en algunos casos puede no tener fecha de fin. La ficha de socio, si la ley obliga a conservarla, se bloquea y no se anonimiza hasta que termine su plazo legal. Si sigue siendo socio, su ficha se mantiene y solo se separa de su cuenta. La copia de sus datos se genera en un archivo que se borra a los 7 días de estar listo.</p>
 <p>Asimismo, le informamos de su derecho a presentar una reclamación ante la Agencia Española de Protección de Datos (AEPD), con sede en C/ Jorge Juan, 6, 28001 Madrid, si considera que el tratamiento de sus datos no se ajusta a la normativa vigente. Sitio web: <em>www.aepd.es</em></p>
 
 <h2>11. Protección de menores</h2>
