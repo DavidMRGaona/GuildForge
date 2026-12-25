@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Infrastructure\Modules\Services;
 
 use App\Application\Authorization\Services\PermissionSyncRunnerInterface;
+use App\Application\Legal\Services\KeptPolicyPiecesInterface;
+use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
 use App\Application\Modules\DTOs\DependencyCheckResultDTO;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\ModuleChangeWindowInterface;
@@ -51,6 +53,8 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
         private PermissionSyncRunnerInterface $permissionSync,
         private ModuleChangeWindowInterface $changeWindow,
         private UninstalledModulesInterface $uninstalled,
+        private KeptPolicyPiecesInterface $keptPieces,
+        private PolicyPiecesKeepRunnerInterface $piecesKeeper,
         private ModulePathResolver $paths = new ModulePathResolver,
     ) {}
 
@@ -479,14 +483,21 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
         }
 
         // Before anything is touched: whether it could be noted down what the module leaves behind, and
-        // whether it leaves something, which nobody could tell once its files are gone (core#1070)
+        // whether it leaves something, which nobody could tell once its files are gone (core#1070). Nor
+        // could anybody read then what it says in the privacy policy (core#1288)
         try {
             $this->uninstalled->labels();
+            $this->keptPieces->assertAvailable();
             $leavesPersonalData = ! $deleteData && $this->uninstalled->mayLeavePersonalData($module);
         } catch (\Throwable $e) {
             report($e);
 
             throw ModuleCannotUninstallException::notesUnreadable();
+        }
+
+        // The last chance to read it. One that cannot be read keeps the copy it had
+        if ($leavesPersonalData) {
+            $this->piecesKeeper->keep($name->value);
         }
 
         // Disable if enabled
@@ -547,6 +558,12 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             }
 
             $this->repository->delete($module);
+
+            // What it said in the privacy policy stays exactly while it is noted that it may have left data
+            // (core#1288). After the row, which whoever keeps a text locks: none is written behind this
+            if (! array_key_exists($module->name()->value, $this->uninstalled->labels())) {
+                $this->keptPieces->forget($module->name()->value);
+            }
         });
 
         // Dispatch event

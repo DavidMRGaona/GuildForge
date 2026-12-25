@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Legal\Policy;
 
+use App\Application\Legal\DTOs\KeptPolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
 use App\Application\Legal\DTOs\PolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyPiecesSetDTO;
+use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
 use App\Application\Modules\Services\UninstalledModulesInterface;
@@ -25,9 +27,10 @@ use Throwable;
 
 /**
  * Scoped. See PrivacyPolicyAssemblerInterface. For each module that may keep data about people the text is,
- * in this order: the module's own pieces, when it declares them and they can be read, or the core's reserve
- * for it (PolicyReserves), or nothing, and then the module is listed as without text. A module whose pieces
- * are refused or that did not load is listed too, with its reserve in its place, and the answer is not complete.
+ * in this order: the module's own pieces, when it declares them and they can be read, or the copy kept of
+ * what it said (core#1288), or the core's reserve for it (PolicyReserves), or nothing, and then the module is
+ * listed as without text. A module whose pieces are refused or that did not load is listed too, whatever
+ * stands in its place, and so is one whose copy cannot be read: the answer is not complete.
  */
 final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
 {
@@ -41,6 +44,7 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
 
     public function __construct(
         private readonly PrivacyPolicyPiecesReaderInterface $reader,
+        private readonly KeptPolicyPiecesInterface $kept,
         private readonly UninstalledModulesInterface $uninstalled,
         private readonly ModuleRepositoryInterface $modules,
         private readonly Container $container,
@@ -75,34 +79,49 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
         }
 
         $ownText = array_keys($pieces);
+        $silent = [...$set->undeclared, ...$this->inactive($set)];
+
+        // Whoever says nothing now: what was kept of it, or the core's reserve
+        $wanted = array_values(array_diff([...$set->unreadable, ...$set->broken, ...$silent], $ownText));
+        $copies = $this->kept->read($wanted);
+        $kept = [];
         $reserves = [];
         $gaps = [];
 
-        foreach ($set->unreadable as $module) {
-            $this->stand($module, PolicyGapReason::Unreadable, $pieces, $reserves, $gaps, $set->problems[$module]['reason'] ?? null, $set->problems[$module]['class'] ?? null);
-        }
+        foreach (array_unique($wanted) as $module) {
+            $copy = $copies->texts[$module] ?? null;
+            $text = $copy instanceof KeptPolicyPiecesDTO ? $copy->pieces : $this->reserve($module);
 
-        foreach ($set->broken as $module) {
-            $this->stand($module, PolicyGapReason::NotLoaded, $pieces, $reserves, $gaps);
-        }
-
-        // Modules that may keep data and say nothing: the reserve is what they have, and no reserve leaves a gap
-        foreach ([...$set->undeclared, ...$this->inactive($set)] as $module) {
-            if (isset($pieces[$module])) {
-                continue;
+            if ($copy instanceof KeptPolicyPiecesDTO) {
+                $kept[$module] = $copy->version;
+            } elseif ($text instanceof PolicyPiecesDTO) {
+                $reserves[] = $module;
             }
 
-            $reserve = $this->reserve($module);
+            if ($text instanceof PolicyPiecesDTO) {
+                $pieces[$module] = $text;
+            }
 
-            if ($reserve instanceof PolicyPiecesDTO) {
-                $pieces[$module] = $reserve;
-                $reserves[] = $module;
-            } else {
+            if (in_array($module, $copies->unreadable, true)) {
+                $gaps[] = new PolicyGapDTO($module, PolicyGapReason::KeptTextUnreadable, $text instanceof PolicyPiecesDTO);
+            }
+
+            if (! $text instanceof PolicyPiecesDTO && in_array($module, $silent, true)) {
                 $gaps[] = new PolicyGapDTO($module, PolicyGapReason::NoText, false);
             }
         }
 
+        // Listed whatever stands in for them: what they say now is not known
+        foreach ($set->unreadable as $module) {
+            $gaps[] = new PolicyGapDTO($module, PolicyGapReason::Unreadable, in_array($module, $reserves, true), $set->problems[$module]['reason'] ?? null, $set->problems[$module]['class'] ?? null, isset($kept[$module]));
+        }
+
+        foreach ($set->broken as $module) {
+            $gaps[] = new PolicyGapDTO($module, PolicyGapReason::NotLoaded, in_array($module, $reserves, true), keptTextUsed: isset($kept[$module]));
+        }
+
         ksort($pieces);
+        ksort($kept);
         usort($gaps, static fn (PolicyGapDTO $a, PolicyGapDTO $b): int => [$a->module, $a->reason->value] <=> [$b->module, $b->reason->value]);
         sort($reserves);
         sort($ownText);
@@ -110,30 +129,11 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
         return new PolicyAssemblyDTO(
             (new PolicyWriter(array_values($pieces)))->write(),
             $gaps,
-            array_values(array_unique($reserves)),
+            $reserves,
             $ownText,
             $set->modulesRead,
+            keptTextModules: $kept,
         );
-    }
-
-    /**
-     * A module that cannot say its own text: its reserve says what the core knows, and the answer says so.
-     *
-     * @param  array<string, PolicyPiecesDTO>  $pieces
-     * @param  list<string>  $reserves
-     * @param  list<PolicyGapDTO>  $gaps
-     */
-    private function stand(string $module, PolicyGapReason $reason, array &$pieces, array &$reserves, array &$gaps, ?string $cause = null, ?string $class = null): void
-    {
-        // Its own pieces were read before it failed to load: they stay, and the gap stays too
-        $reserve = isset($pieces[$module]) ? null : $this->reserve($module);
-
-        if ($reserve instanceof PolicyPiecesDTO) {
-            $pieces[$module] = $reserve;
-            $reserves[] = $module;
-        }
-
-        $gaps[] = new PolicyGapDTO($module, $reason, $reserve instanceof PolicyPiecesDTO, $cause, $class);
     }
 
     /**

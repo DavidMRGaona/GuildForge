@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Infrastructure\Modules\Services;
 
+use App\Application\Legal\Services\KeptPolicyPiecesInterface;
+use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleMigrationAnalyzerInterface;
@@ -85,6 +87,8 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
             $this->permissionSync,
             new RecordingModuleChangeWindow,
             Mockery::mock(UninstalledModulesInterface::class),
+            Mockery::mock(KeptPolicyPiecesInterface::class),
+            Mockery::mock(PolicyPiecesKeepRunnerInterface::class),
         );
 
         $module = $this->createModule('test-module', '1.0.0', ModuleStatus::Enabled, new \DateTimeImmutable);
@@ -157,6 +161,8 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
             $this->permissionSync,
             new RecordingModuleChangeWindow,
             Mockery::mock(UninstalledModulesInterface::class),
+            Mockery::mock(KeptPolicyPiecesInterface::class),
+            Mockery::mock(PolicyPiecesKeepRunnerInterface::class),
         );
 
         $module = $this->createModule('test-module', '1.0.0', ModuleStatus::Disabled, null);
@@ -225,6 +231,8 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
             $this->permissionSync,
             new RecordingModuleChangeWindow,
             Mockery::mock(UninstalledModulesInterface::class),
+            Mockery::mock(KeptPolicyPiecesInterface::class),
+            Mockery::mock(PolicyPiecesKeepRunnerInterface::class),
         );
 
         // Module entity with a path that does NOT exist on disk

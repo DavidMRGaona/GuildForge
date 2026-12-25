@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use App\Application\Authorization\Services\PermissionSyncRunnerInterface;
+use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
 use App\Application\Media\Services\MediaCatalogInterface;
 use App\Application\Media\Services\MediaOriginalsInterface;
 use App\Application\PrivateFiles\Services\PrivateFileStoreInterface;
@@ -19,6 +20,7 @@ use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\AssertionFailedError;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Authorization\FakePermissionSyncRunner;
+use Tests\Support\Legal\FakePolicyPiecesKeepRunner;
 use Tests\Support\Media\InMemoryMediaCatalog;
 use Tests\Support\Media\InMemoryMediaOriginals;
 use Tests\Support\PrivateFiles\InMemoryPrivateFileStore;
@@ -71,6 +73,7 @@ abstract class TestCase extends BaseTestCase
 
         $this->app->instance(PermissionSyncRunnerInterface::class, new FakePermissionSyncRunner);
         $this->app->instance(SearchSyncRunnerInterface::class, new FakeSearchSyncRunner);
+        $this->app->instance(PolicyPiecesKeepRunnerInterface::class, new FakePolicyPiecesKeepRunner);
         $mediaCatalog = new InMemoryMediaCatalog;
         $this->app->instance(MediaCatalogInterface::class, $mediaCatalog);
         $this->app->instance(MediaOriginalsInterface::class, new InMemoryMediaOriginals($mediaCatalog));
