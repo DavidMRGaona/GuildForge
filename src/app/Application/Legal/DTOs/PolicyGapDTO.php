@@ -18,6 +18,7 @@ final readonly class PolicyGapDTO
      * @param  bool  $reserveUsed  the core's reserve stands in for the module, so the text says something about it
      * @param  string|null  $cause  for an unreadable module, the closed reason of the refusal
      * @param  string|null  $class  for an unreadable module, the class that failed (`-` when it is the module)
+     * @param  bool  $keptTextUsed  the copy kept of what the module said stands in for it (core#1288), from the version in PolicyAssemblyDTO::$keptTextModules
      */
     public function __construct(
         public string $module,
@@ -25,5 +26,6 @@ final readonly class PolicyGapDTO
         public bool $reserveUsed,
         public ?string $cause = null,
         public ?string $class = null,
+        public bool $keptTextUsed = false,
     ) {}
 }

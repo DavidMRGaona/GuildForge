@@ -33,6 +33,17 @@ final readonly class UninstalledModules implements UninstalledModulesInterface
         return $labels;
     }
 
+    public function versions(): array
+    {
+        $versions = [];
+
+        foreach (UninstalledModuleModel::query()->whereNotNull('version')->orderBy('name')->get() as $module) {
+            $versions[$module->name] = (string) $module->version;
+        }
+
+        return $versions;
+    }
+
     public function mayLeavePersonalData(Module $module): bool
     {
         // Discovered, never turned on: only what an earlier installation left behind
@@ -53,13 +64,13 @@ final readonly class UninstalledModules implements UninstalledModulesInterface
         }
     }
 
-    public function remember(Module $module): void
+    public function remember(Module $module, ?string $version): void
     {
         $label = trim($module->displayName());
 
         UninstalledModuleModel::query()->updateOrCreate(
             ['name' => $module->name()->value],
-            ['display_name' => $label !== '' ? $label : $module->name()->value, 'uninstalled_at' => now()],
+            ['display_name' => $label !== '' ? $label : $module->name()->value, 'version' => $version, 'uninstalled_at' => now()],
         );
     }
 
