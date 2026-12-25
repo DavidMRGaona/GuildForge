@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\PersonalData\Sources;
+
+use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Domain\PersonalData\PersonalDataErasureOutcome;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Sources\LegalPageVersionsPersonalDataSource;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\PersonalData\PersonalDataPerson;
+use Tests\Support\PersonalData\PersonalDataSourceContractTests;
+use Tests\TestCase;
+
+final class LegalPageVersionsPersonalDataSourceTest extends TestCase
+{
+    use PersonalDataSourceContractTests;
+    use RefreshDatabase;
+
+    protected function personalDataSource(): PersonalDataSourceInterface
+    {
+        return $this->app->make(LegalPageVersionsPersonalDataSource::class);
+    }
+
+    protected function personalDataSourceOwner(): string
+    {
+        return 'core';
+    }
+
+    protected function personalDataTables(): array
+    {
+        return ['legal_page_versions'];
+    }
+
+    protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
+    {
+        $this->version('politica-de-cookies', 'saved', $subject->userId(), '<p>Texto</p>');
+    }
+
+    public function test_it_tells_which_pages_the_person_saved_and_when_never_the_text(): void
+    {
+        app()->setLocale('es');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $other = (string) UserModel::factory()->create()->id;
+        $this->version('aviso-legal', 'saved', $subject->userId(), '<p>Secreto del aviso</p>', '2026-03-01 10:00:00');
+        $this->version('aviso-legal', 'restored', $subject->userId(), '<p>Otro</p>', '2026-04-01 10:00:00');
+        $this->version('aviso-legal', 'saved', $other, '<p>De otra persona</p>', '2026-05-01 10:00:00');
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertSame(['saved', 'restored'], array_column($export->data['versions'], 'reason'));
+        $this->assertCount(2, $export->records);
+        $everything = (string) json_encode($export);
+        $this->assertStringNotContainsString('Secreto del aviso', $everything);
+        $this->assertStringNotContainsString($other, $everything);
+        $this->assertStringNotContainsString('personal_data.sources', $everything, 'Every page and reason has its words.');
+    }
+
+    public function test_the_history_stays_when_the_person_is_erased(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $this->version('aviso-legal', 'saved', $subject->userId(), '<p>Texto</p>');
+
+        $erasure = DB::transaction(fn () => $this->personalDataSource()->eraseFor($subject));
+
+        $this->assertSame(PersonalDataErasureOutcome::Anonymized, $erasure->outcome);
+        $this->assertDatabaseHas('legal_page_versions', ['changed_by' => $subject->userId()]);
+    }
+
+    private function version(string $page, string $reason, ?string $userId, string $content, string $at = '2026-01-01 10:00:00'): void
+    {
+        DB::table('legal_page_versions')->insert([
+            'id' => (string) Str::uuid7(), 'page' => $page, 'kind' => 'own', 'reason' => $reason, 'content' => $content,
+            'rendered' => $content, 'published' => true, 'changed_by' => $userId, 'created_at' => $at,
+        ]);
+    }
+}

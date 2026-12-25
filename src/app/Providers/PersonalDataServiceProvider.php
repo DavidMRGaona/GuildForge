@@ -30,6 +30,7 @@ use App\Infrastructure\PersonalData\Sources\DataExportsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\DataRequestsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\EmailLogPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\ImpersonationsPersonalDataSource;
+use App\Infrastructure\PersonalData\Sources\LegalPageVersionsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\MailPreferencesPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\MailSubjectMutesPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\PrivateMessagesPersonalDataSource;
@@ -61,6 +62,7 @@ final class PersonalDataServiceProvider extends ServiceProvider
         ProposalsPersonalDataSource::class,
         ImpersonationsPersonalDataSource::class,
         RoleHistoryPersonalDataSource::class,
+        LegalPageVersionsPersonalDataSource::class,
         TwoFactorPersonalDataSource::class,
         DataExportsPersonalDataSource::class,
         EmailLogPersonalDataSource::class,
