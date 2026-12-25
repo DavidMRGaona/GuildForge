@@ -84,6 +84,11 @@ final readonly class KeptPolicyPieces implements KeptPolicyPiecesInterface
         }
     }
 
+    /**
+     * Naming the columns finds the table missing on any database, and a column missing (a deployment whose
+     * migrations did not all run) only on PostgreSQL, the one of the sites: SQLite reads the quoted name of a
+     * column it does not have as a text, and goes on.
+     */
     public function assertAvailable(): void
     {
         KeptPolicyPiecesModel::query()->toBase()->select('module', 'version', 'ran_version', 'pieces', 'kept_at')->limit(1)->get();

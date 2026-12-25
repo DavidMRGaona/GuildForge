@@ -420,6 +420,23 @@ final class KeptPolicyPiecesOfModulesTest extends TestCase
         $this->assertOutdated($this->assembly());
     }
 
+    /**
+     * It could run, so its data may be its own, whatever was noted: the process that notes it did not end well.
+     */
+    public function test_a_version_that_can_run_counts_even_when_nobody_noted_it(): void
+    {
+        $this->install('1.0.0', 'Las lecturas que apunta.');
+        $this->manager()->disable(ModuleName::fromString('book-club'));
+        $this->app->instance(PolicyPiecesKeepRunnerInterface::class, new FakePolicyPiecesKeepRunner(static fn (): bool => false));
+        $this->app->forgetInstance(ModuleManagerServiceInterface::class);
+
+        $this->writeModule('2.0.0', pieces: self::BROKEN);
+        $this->manager()->discover();
+
+        $this->assertSame('1.0.0', KeptPolicyPiecesModel::query()->sole()->ran_version);
+        $this->assertOutdated($this->assembly());
+    }
+
     public function test_without_knowing_which_version_ran_the_copy_counts_as_outdated(): void
     {
         $this->install('1.0.0', 'Las lecturas que apunta.');
