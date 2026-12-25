@@ -26,6 +26,7 @@ use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
+use Tests\Support\Legal\EmptyPieces;
 use Tests\Support\Legal\OwnAlphaPieces;
 use Tests\Support\Legal\OwnForumPieces;
 use Tests\Support\Legal\OwnZetaPieces;
@@ -280,6 +281,18 @@ final class PrivacyPolicyAssemblerTest extends TestCase
         $this->assertTrue($assembly->gaps[0]->reserveUsed);
         $this->assertSame('hook', $assembly->gaps[0]->cause);
         $this->assertSame([], $assembly->withoutText());
+        $this->has($assembly->html, '<h3>Foro</h3>');
+    }
+
+    #[Test]
+    public function a_module_that_declares_a_class_with_nothing_in_it_is_never_taken_for_described(): void
+    {
+        $assembly = $this->assemble(own: ['forum' => EmptyPieces::class]);
+
+        $this->assertFalse($assembly->isComplete());
+        $this->assertSame([], $assembly->ownTextModules);
+        $this->assertSame(['forum'], $assembly->reserveModules);
+        $this->assertSame('empty', $assembly->gaps[0]->cause);
         $this->has($assembly->html, '<h3>Foro</h3>');
     }
 

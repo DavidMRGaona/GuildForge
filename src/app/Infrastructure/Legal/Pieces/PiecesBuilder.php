@@ -44,6 +44,7 @@ final readonly class PiecesBuilder
         $uses = $categories = $retention = $recipients = $transfers = $leaving = $items = [];
         $keys = [];
         $perSlot = [];
+        $said = 0;
 
         foreach ($classes as $class) {
             try {
@@ -95,6 +96,15 @@ final readonly class PiecesBuilder
 
                 if (count($uses) > self::MAX_USES || count($categories) > self::MAX_CATEGORIES || max(count($retention), count($recipients), count($transfers), count($leaving)) > self::MAX_LINES) {
                     throw new PiecesRefused($class, 'too_many');
+                }
+
+                // A class with nothing in it (core#1312) would pass the module off as described. One that
+                // keeps nothing about people says so with keepsNoPersonalData()
+                $before = $said;
+                $said = count($uses) + count($categories) + count($retention) + count($recipients) + count($transfers) + count($leaving) + count($items);
+
+                if ($said === $before) {
+                    throw new PiecesRefused($class, 'empty');
                 }
             } catch (PiecesRefused $refused) {
                 throw $refused;

@@ -11,6 +11,7 @@ use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Legal\Reserves\GameTablesReserve;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\Legal\EmptyPieces;
 use Tests\Support\Legal\PrivacyPolicyPiecesContractTests;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\TestCase;
@@ -113,6 +114,20 @@ final class PrivacyPolicyPiecesContractTraitTest extends TestCase
             $this->fail('A module without pieces was accepted.');
         } catch (AssertionFailedError $failure) {
             $this->assertStringContainsString('registerPrivacyPolicyPieces', $failure->getMessage());
+        }
+    }
+
+    #[Test]
+    public function a_class_that_says_nothing_is_told_with_what_to_do_instead(): void
+    {
+        $this->app->make(PrivacyPolicyPiecesRegistryInterface::class)->register(EmptyPieces::class, 'game-tables');
+
+        try {
+            $this->policyPieces();
+            $this->fail('A class that says nothing was accepted.');
+        } catch (AssertionFailedError $failure) {
+            $this->assertStringContainsString('keepsNoPersonalData()', $failure->getMessage());
+            $this->assertStringContainsString(EmptyPieces::class, $failure->getMessage());
         }
     }
 }
