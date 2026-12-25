@@ -31,8 +31,11 @@ use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInt
 use App\Application\Factories\ResponseDTOFactoryInterface;
 use App\Application\Footer\Services\FooterLayoutServiceInterface;
 use App\Application\Footer\Services\FooterRendererInterface;
+use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalMailNoticeServiceInterface;
+use App\Application\Legal\Services\PolicyPiecesKeeperInterface;
+use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
@@ -127,6 +130,7 @@ use App\Domain\Repositories\PhotoRepositoryInterface;
 use App\Domain\Repositories\SlugRedirectRepositoryInterface;
 use App\Domain\Repositories\UserRepositoryInterface;
 use App\Domain\TwoFactor\TwoFactorChallengeRule;
+use App\Domain\Updates\Events\ModuleUpdateCompleted;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
@@ -170,6 +174,9 @@ use App\Infrastructure\Factories\EloquentResponseDTOFactory;
 use App\Infrastructure\Footer\FooterRenderer;
 use App\Infrastructure\Footer\SettingsFooterLayoutService;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
+use App\Infrastructure\Legal\Kept\KeptPolicyPieces;
+use App\Infrastructure\Legal\Kept\PolicyPiecesKeeper;
+use App\Infrastructure\Legal\Kept\ProcessPolicyPiecesKeepRunner;
 use App\Infrastructure\Legal\LegalMailNoticeRegistry;
 use App\Infrastructure\Legal\LegalMailNoticeService;
 use App\Infrastructure\Legal\Pieces\PrivacyPolicyPiecesReader;
@@ -194,6 +201,7 @@ use App\Infrastructure\Mail\Ses\SnsMessageValidator;
 use App\Infrastructure\Mail\Ses\SnsMessageValidatorInterface;
 use App\Infrastructure\Modules\Listeners\BuildModuleAssetsOnEnabled;
 use App\Infrastructure\Modules\Listeners\ClearCachesOnModuleChange;
+use App\Infrastructure\Modules\Listeners\KeepPolicyPiecesOnModuleChange;
 use App\Infrastructure\Modules\Listeners\SyncPermissionsOnModuleChange;
 use App\Infrastructure\Modules\Services\EnabledModulesResolver;
 use App\Infrastructure\Modules\Services\HostEnvironmentProvider;
@@ -400,6 +408,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(PrivacyPolicyPiecesRegistryInterface::class, PrivacyPolicyPiecesRegistry::class);
         $this->app->scoped(PrivacyPolicyPiecesReaderInterface::class, PrivacyPolicyPiecesReader::class);
         $this->app->scoped(PrivacyPolicyAssemblerInterface::class, PrivacyPolicyAssembler::class);
+        // What a module said is kept for when its code is not there to say it (core#1288)
+        $this->app->bind(KeptPolicyPiecesInterface::class, KeptPolicyPieces::class);
+        $this->app->bind(PolicyPiecesKeeperInterface::class, PolicyPiecesKeeper::class);
+        $this->app->bind(PolicyPiecesKeepRunnerInterface::class, ProcessPolicyPiecesKeepRunner::class);
         $this->app->singleton(ContactServiceInterface::class, ContactService::class);
 
         // Mail system bindings
@@ -849,6 +861,8 @@ class AppServiceProvider extends ServiceProvider
             ModuleUpdated::class,
             SyncPermissionsOnModuleChange::class,
         );
+        // What the module says in the privacy policy is kept, for when it is not there to say it (core#1288)
+        Event::listen([ModuleEnabled::class, ModuleUpdated::class, ModuleUpdateCompleted::class], KeepPolicyPiecesOnModuleChange::class);
         Event::listen(
             ModuleUninstalled::class,
             DeleteMenuItemsOnModuleUninstalled::class,

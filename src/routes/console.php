@@ -127,6 +127,11 @@ Schedule::command('mail:prune-log')
     ->daily()
     ->withoutOverlapping();
 
+// Privacy policy (core#1288): what each installed module says now is kept, for when its code is not there to say it
+Schedule::command('privacy-policy:keep-pieces')
+    ->daily()
+    ->withoutOverlapping();
+
 // Links to reset a password (core#1204): the expired ones go, and with them the address each was asked for
 Schedule::command('auth:clear-resets')
     ->daily()

@@ -7,9 +7,10 @@ namespace App\Application\Legal\DTOs;
 use App\Domain\Legal\Enums\PolicyGapReason;
 
 /**
- * The privacy policy put together from what the modules say and the core's reserves (core#1285), and, apart
- * from the text, what is missing and why. The text keeps the retention labels ({{plazo_*}}) and the data of
- * the association ({{nombre}}…) as gaps, filled in when the page is shown.
+ * The privacy policy put together from what the modules say, the copies kept of what they said (core#1288)
+ * and the core's reserves (core#1285), and, apart from the text, what is missing and why. The text keeps the
+ * retention labels ({{plazo_*}}) and the data of the association ({{nombre}}…) as gaps, filled in when the
+ * page is shown.
  */
 final readonly class PolicyAssemblyDTO
 {
@@ -23,6 +24,7 @@ final readonly class PolicyAssemblyDTO
      * @param  bool  $modulesRead  false when the installed modules could not be read: nothing can be said to be complete
      * @param  string  $language  the language of the text (`es`), for the page that shows it to say so (`lang="es"`)
      * @param  bool  $measurementRead  false when it could not be read whether the site measures its use: the section of statistics is then written, and nothing can be said to be complete
+     * @param  array<string, string>  $keptTextModules  modules whose text is the copy kept of what they said => the version that said it, sorted by module (core#1288)
      */
     public function __construct(
         public string $html,
@@ -32,11 +34,13 @@ final readonly class PolicyAssemblyDTO
         public bool $modulesRead = true,
         public string $language = self::LANGUAGE,
         public bool $measurementRead = true,
+        public array $keptTextModules = [],
     ) {}
 
     /**
      * Complete means every module that may keep data about people is in the text, and every one of them could
-     * be read as it is (a module whose pieces are refused or not loaded stands in with its reserve at best).
+     * be read as it is (a module whose pieces are refused or not loaded stands in with its copy or its reserve
+     * at best).
      */
     public function isComplete(): bool
     {
