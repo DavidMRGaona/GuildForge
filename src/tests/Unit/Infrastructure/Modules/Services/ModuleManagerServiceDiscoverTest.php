@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Infrastructure\Modules\Services;
 
+use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleMigrationAnalyzerInterface;
@@ -31,6 +32,7 @@ use Illuminate\Support\Facades\Log;
 use Mockery;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\Authorization\FakePermissionSyncRunner;
+use Tests\Support\Legal\FakePolicyPiecesKeepRunner;
 use Tests\Support\Modules\RecordingModuleChangeWindow;
 use Tests\TestCase;
 
@@ -40,10 +42,13 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
 
     private FakePermissionSyncRunner $permissionSync;
 
+    private FakePolicyPiecesKeepRunner $piecesKeeper;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->permissionSync = new FakePermissionSyncRunner;
+        $this->piecesKeeper = new FakePolicyPiecesKeepRunner;
         $this->tempModulesPath = sys_get_temp_dir().'/test-modules-'.bin2hex(random_bytes(8));
         mkdir($this->tempModulesPath, 0755, true);
     }
@@ -85,6 +90,8 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
             $this->permissionSync,
             new RecordingModuleChangeWindow,
             Mockery::mock(UninstalledModulesInterface::class),
+            Mockery::mock(KeptPolicyPiecesInterface::class),
+            $this->piecesKeeper,
         );
 
         $module = $this->createModule('test-module', '1.0.0', ModuleStatus::Enabled, new \DateTimeImmutable);
@@ -126,6 +133,7 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
         // Verify the module version was updated
         $this->assertSame('1.1.0', $module->version()->value());
         $this->assertSame(1, $this->permissionSync->runs, 'The new version may declare new permissions');
+        $this->assertSame(['test-module'], $this->piecesKeeper->modules, 'It may say something else in the privacy policy');
     }
 
     #[Test]
@@ -157,6 +165,8 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
             $this->permissionSync,
             new RecordingModuleChangeWindow,
             Mockery::mock(UninstalledModulesInterface::class),
+            Mockery::mock(KeptPolicyPiecesInterface::class),
+            $this->piecesKeeper,
         );
 
         $module = $this->createModule('test-module', '1.0.0', ModuleStatus::Disabled, null);
@@ -225,6 +235,8 @@ final class ModuleManagerServiceDiscoverTest extends TestCase
             $this->permissionSync,
             new RecordingModuleChangeWindow,
             Mockery::mock(UninstalledModulesInterface::class),
+            Mockery::mock(KeptPolicyPiecesInterface::class),
+            $this->piecesKeeper,
         );
 
         // Module entity with a path that does NOT exist on disk

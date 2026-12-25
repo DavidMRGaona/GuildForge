@@ -22,6 +22,7 @@ use App\Domain\Modules\ValueObjects\ModuleVersion;
 use App\Infrastructure\Legal\Pieces\PiecesBuilder;
 use App\Infrastructure\Legal\Reserves\PolicyReserves;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -38,6 +39,8 @@ use Tests\TestCase;
  */
 final class PrivacyPolicyAssemblerTest extends TestCase
 {
+    use LazilyRefreshDatabase;
+
     /**
      * Words only one module has reason to use: a site without the module never reads them.
      *

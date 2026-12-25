@@ -12,13 +12,15 @@ use App\Application\Legal\DTOs\PolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyUseDTO;
 use App\Domain\Legal\Exceptions\InvalidPolicyPieceException;
 use App\Domain\SiteBlocks\ValueObjects\SiteBlockKey;
+use Closure;
 use Illuminate\Contracts\Container\Container;
 use Throwable;
 
 /**
  * Builds and checks the pieces of one module (core#1278): the rules of the contract in one place, for the
- * pieces a module offers and for the reserves the core keeps for a module that does not offer them yet
- * (core#1285). Throws PiecesRefused, with a closed reason, for anything that cannot be trusted.
+ * pieces a module offers, for the reserves the core keeps for a module that does not offer them yet
+ * (core#1285) and for the copies kept of what a module said (core#1288). Throws PiecesRefused, with a
+ * closed reason, for anything that cannot be trusted.
  *
  * @internal
  */
@@ -41,14 +43,30 @@ final readonly class PiecesBuilder
      */
     public function build(string $module, array $classes): PolicyPiecesDTO
     {
+        $makers = [];
+
+        foreach ($classes as $class) {
+            $makers[$class] = fn (): mixed => $this->container->make($class);
+        }
+
+        return $this->check($module, $makers);
+    }
+
+    /**
+     * The same for pieces that are not built by the container.
+     *
+     * @param  array<class-string, Closure(): mixed>  $makers  the class to blame => what gives its pieces
+     */
+    public function check(string $module, array $makers): PolicyPiecesDTO
+    {
         $uses = $categories = $retention = $recipients = $transfers = $leaving = $items = [];
         $keys = [];
         $perSlot = [];
         $said = 0;
 
-        foreach ($classes as $class) {
+        foreach ($makers as $class => $make) {
             try {
-                $pieces = $this->container->make($class);
+                $pieces = $make();
 
                 if (! $pieces instanceof PrivacyPolicyPiecesInterface) {
                     throw new PiecesRefused($class, 'contract');

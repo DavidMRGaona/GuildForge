@@ -31,7 +31,18 @@ interface UninstalledModulesInterface
      */
     public function mayLeavePersonalData(Module $module): bool;
 
-    public function remember(Module $module): void;
+    /**
+     * Module name => the version of the module whose data stayed (core#1288). Only the ones it is known of: a
+     * module uninstalled before it was noted is in labels() and not here. Throws like labels().
+     *
+     * @return array<string, string>
+     */
+    public function versions(): array;
+
+    /**
+     * @param  string|null  $version  the one whose data stays, null when nobody knows
+     */
+    public function remember(Module $module, ?string $version): void;
 
     public function forget(ModuleName $name): void;
 }
