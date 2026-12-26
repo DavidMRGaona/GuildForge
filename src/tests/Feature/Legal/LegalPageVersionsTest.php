@@ -7,12 +7,19 @@ namespace Tests\Feature\Legal;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
+use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
+use App\Infrastructure\Legal\PrivacyPolicyTemplate;
+use App\Infrastructure\Legal\Templates\CookiePolicyTemplate;
+use App\Infrastructure\Legal\Templates\LegalNoticeTemplate;
+use App\Infrastructure\Legal\Templates\TermsTemplate;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Services\LegalPageService;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
@@ -29,67 +36,146 @@ final class LegalPageVersionsTest extends TestCase
         return $this->app->make(LegalPageVersionsInterface::class);
     }
 
+    private function settings(): SettingsServiceInterface
+    {
+        return $this->app->make(SettingsServiceInterface::class);
+    }
+
+    /**
+     * @return list<LegalPageVersionModel> oldest first
+     */
+    private function rows(string $page = self::PAGE): array
+    {
+        return LegalPageVersionModel::query()->where('page', $page)->orderBy('created_at')->orderBy('id')->get()->all();
+    }
+
+    private function snapshot(string $content, bool $published = false): LegalPageSnapshotDTO
+    {
+        return new LegalPageSnapshotDTO($content, $published);
+    }
+
     public function test_a_change_keeps_a_version_with_who_and_how_the_page_showed_it(): void
     {
-        $this->app->make(SettingsServiceInterface::class)->set('legal_entity_name', 'Asociación Dados');
+        $this->settings()->set('legal_entity_name', 'Asociación Dados');
         $actor = UserModel::factory()->admin()->create();
 
-        $written = $this->versions()->recordChange(
-            self::PAGE,
-            new LegalPageSnapshotDTO('', false),
-            new LegalPageSnapshotDTO('<p>Somos {{nombre}}</p><script>alert(1)</script>', true),
-            (string) $actor->id,
-        );
+        $written = $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $this->snapshot('<p>Somos {{nombre}}</p><script>alert(1)</script>', true), (string) $actor->id);
 
         $this->assertTrue($written);
-        $version = $this->versions()->forPage(self::PAGE)[0];
+        [$version] = $this->rows();
         $this->assertSame('<p>Somos {{nombre}}</p><script>alert(1)</script>', $version->content);
         $this->assertStringContainsString('Somos Asociación Dados', $version->rendered);
         $this->assertStringNotContainsString('<script>', $version->rendered);
-        $this->assertSame((string) $actor->id, $version->changedBy);
-        $this->assertSame(LegalVersionReason::Saved, $version->reason);
-        $this->assertSame(LegalTextKind::Own, $version->kind);
+        $this->assertSame((string) $actor->id, $version->changed_by);
+        $this->assertSame(LegalVersionReason::Saved->value, $version->reason);
+        $this->assertSame(LegalTextKind::Own->value, $version->kind);
         $this->assertTrue($version->published);
+        $this->assertNull($version->redacted_at);
     }
 
-    public function test_saving_without_changes_keeps_nothing_and_line_endings_are_no_change(): void
+    public function test_saving_without_changes_keeps_nothing_and_the_way_the_editor_writes_it_is_no_change(): void
     {
-        $this->assertFalse($this->versions()->recordChange(self::PAGE, new LegalPageSnapshotDTO("<p>a</p>\r\n", false), new LegalPageSnapshotDTO("<p>a</p>\n", true), null));
+        $this->assertFalse($this->versions()->recordChange(self::PAGE, $this->snapshot("<p>a</p>\r\n<p></p>", false), $this->snapshot("<p>a</p>\n", false), null));
+        $this->assertFalse($this->versions()->recordChange(self::PAGE, $this->snapshot('<p>a</p> <p>b</p>', true), $this->snapshot("<p>a</p>\n<p>b</p><p><br></p>", true), null));
         $this->assertSame(0, LegalPageVersionModel::query()->count());
     }
 
-    public function test_the_text_from_before_the_history_is_the_first_version_once(): void
+    public function test_the_text_from_before_the_history_is_the_first_version_once_with_the_page_as_it_was_shown(): void
     {
-        $this->versions()->recordChange(self::PAGE, new LegalPageSnapshotDTO('<p>Antiguo</p>', true), new LegalPageSnapshotDTO('<p>Nuevo</p>', true), null);
-        $this->versions()->recordChange(self::PAGE, new LegalPageSnapshotDTO('<p>Nuevo</p>', true), new LegalPageSnapshotDTO('<p>Otro</p>', true), null);
+        $this->settings()->set('legal_entity_name', 'Nombre nuevo');
+        // Worked out before the save wrote anything: the old name, as the page showed it then
+        $before = new LegalPageSnapshotDTO('<p>Somos {{nombre}}</p>', true, '<p>Somos Nombre antiguo</p>');
 
-        $reasons = array_map(static fn ($v): string => $v->reason->value.':'.$v->content, array_reverse($this->versions()->forPage(self::PAGE)));
+        $this->versions()->recordChange(self::PAGE, $before, $this->snapshot('<p>Somos {{nombre}} y más</p>', true), null);
+        $this->versions()->recordChange(self::PAGE, $this->snapshot('<p>Somos {{nombre}} y más</p>', true), $this->snapshot('<p>Otro</p>', true), null);
 
-        $this->assertSame(['before_history:<p>Antiguo</p>', 'saved:<p>Nuevo</p>', 'saved:<p>Otro</p>'], $reasons);
-        $this->assertNull($this->versions()->forPage(self::PAGE)[2]->changedBy, 'The old text names nobody');
+        $rows = $this->rows();
+        $this->assertSame(['before_history', 'saved', 'saved'], array_map(static fn ($v): string => $v->reason, $rows));
+        $this->assertStringContainsString('Nombre antiguo', $rows[0]->rendered);
+        $this->assertStringNotContainsString('Nombre nuevo', $rows[0]->rendered);
+        $this->assertTrue($rows[0]->published, 'The text from before keeps whether it was published');
+        $this->assertNull($rows[0]->changed_by, 'It names nobody');
     }
 
-    public function test_an_empty_text_before_has_no_first_version(): void
+    public function test_a_save_that_changes_nothing_of_the_text_but_the_switch_keeps_a_version(): void
     {
-        $this->versions()->recordChange(self::PAGE, new LegalPageSnapshotDTO('  ', false), new LegalPageSnapshotDTO('<p>Nuevo</p>', false), null);
+        $this->versions()->recordChange(self::PAGE, $this->snapshot('', false), $this->snapshot('<p>Texto</p>', false), null);
+        $this->assertFalse($this->versions()->recordChange(self::PAGE, $this->snapshot('<p>Texto</p>', false), $this->snapshot('<p>Texto</p>', false), null));
 
-        $this->assertCount(1, $this->versions()->forPage(self::PAGE));
+        $this->assertTrue($this->versions()->recordChange(self::PAGE, $this->snapshot('<p>Texto</p>', false), $this->snapshot('<p>Texto</p>', true), null));
+
+        $published = array_map(static fn ($v): bool => $v->published, $this->rows());
+        $this->assertSame([false, true], $published);
     }
 
-    public function test_pages_keep_their_own_history(): void
+    public function test_a_change_of_the_data_of_the_association_the_page_shows_keeps_a_version(): void
     {
-        $this->versions()->recordChange(self::PAGE, new LegalPageSnapshotDTO('', false), new LegalPageSnapshotDTO('<p>Uno</p>', false), null);
-        $this->versions()->recordChange('aviso-legal', new LegalPageSnapshotDTO('', false), new LegalPageSnapshotDTO('<p>Dos</p>', false), null);
+        $this->settings()->set('legal_entity_name', 'Primera');
+        $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $this->snapshot('<p>{{nombre}}</p>', true), null);
+        $this->settings()->set('legal_entity_name', 'Segunda');
 
-        $this->assertCount(1, $this->versions()->forPage(self::PAGE));
-        $this->assertCount(1, $this->versions()->forPage('aviso-legal'));
+        $written = $this->versions()->recordChange(self::PAGE, $this->snapshot('<p>{{nombre}}</p>', true), $this->snapshot('<p>{{nombre}}</p>', true), null);
+
+        $this->assertTrue($written);
+        $rows = $this->rows();
+        $this->assertCount(2, $rows);
+        $this->assertStringContainsString('Segunda', $rows[1]->rendered);
+        $this->assertSame($rows[1]->content, $rows[0]->content);
     }
 
-    public function test_the_restoring_reason_is_kept(): void
+    public function test_an_empty_text_before_has_no_first_version_and_two_empty_texts_are_no_change(): void
     {
-        $this->versions()->recordChange(self::PAGE, new LegalPageSnapshotDTO('<p>a</p>', false), new LegalPageSnapshotDTO('<p>b</p>', false), null, LegalVersionReason::Restored);
+        $this->assertFalse($this->versions()->recordChange(self::PAGE, $this->snapshot('  ', false), $this->snapshot('<p></p>', true), null));
 
-        $this->assertSame(LegalVersionReason::Restored, $this->versions()->forPage(self::PAGE)[0]->reason);
+        $this->versions()->recordChange(self::PAGE, $this->snapshot('  ', false), $this->snapshot('<p>Nuevo</p>', false), null);
+
+        $this->assertCount(1, $this->rows());
+    }
+
+    public function test_pages_keep_their_own_history_and_the_restoring_reason_is_kept(): void
+    {
+        $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $this->snapshot('<p>Uno</p>'), null, LegalVersionReason::Restored);
+        $this->versions()->recordChange('aviso-legal', $this->snapshot(''), $this->snapshot('<p>Dos</p>'), null);
+
+        $this->assertCount(1, $this->rows(self::PAGE));
+        $this->assertCount(1, $this->rows('aviso-legal'));
+        $this->assertSame('restored', $this->rows(self::PAGE)[0]->reason);
+    }
+
+    public function test_the_list_of_versions_never_carries_the_texts(): void
+    {
+        $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $this->snapshot('<p>Un texto largo</p>'), null);
+
+        $list = $this->versions()->forPage(self::PAGE);
+
+        $this->assertCount(1, $list);
+        $this->assertFalse(property_exists($list[0], 'content'));
+        $this->assertFalse(property_exists($list[0], 'rendered'));
+        $this->assertSame(LegalVersionReason::Saved, $list[0]->reason);
+    }
+
+    public function test_the_daily_review_keeps_the_text_of_a_page_with_no_history_and_then_only_what_changed_by_itself(): void
+    {
+        $this->settings()->set('legal_entity_name', 'Primera');
+        $current = $this->snapshot('<p>{{nombre}}</p>', true);
+
+        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE, $current));
+        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE, $current), 'Nothing changed');
+
+        $this->settings()->set('legal_entity_name', 'Segunda');
+        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE, $current));
+        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE, $current));
+
+        $rows = $this->rows();
+        $this->assertSame(['before_history', 'reviewed'], array_map(static fn ($v): string => $v->reason, $rows));
+        $this->assertSame([null, null], array_map(static fn ($v): ?string => $v->changed_by, $rows));
+        $this->assertStringContainsString('Segunda', $rows[1]->rendered);
+    }
+
+    public function test_the_daily_review_ignores_an_empty_page(): void
+    {
+        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE, $this->snapshot('', false)));
+        $this->assertSame(0, LegalPageVersionModel::query()->count());
     }
 
     public function test_it_refuses_while_impersonating_in_any_mode(): void
@@ -98,13 +184,14 @@ final class LegalPageVersionsTest extends TestCase
         $context->shouldReceive('isActive')->andReturn(true);
         $this->app->instance(ImpersonationContextInterface::class, $context);
 
-        $this->expectException(LegalHistoryNotWritableException::class);
-
         try {
-            $this->versions()->recordChange(self::PAGE, new LegalPageSnapshotDTO('', false), new LegalPageSnapshotDTO('<p>x</p>', false), null);
-        } finally {
-            $this->assertSame(0, LegalPageVersionModel::query()->count());
+            $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $this->snapshot('<p>x</p>'), null);
+            $this->fail('It should refuse');
+        } catch (LegalHistoryNotWritableException $exception) {
+            $this->assertTrue($exception->isImpersonation());
         }
+
+        $this->assertSame(0, LegalPageVersionModel::query()->count());
     }
 
     public function test_when_the_version_cannot_be_written_it_throws_and_leaves_nothing(): void
@@ -113,6 +200,28 @@ final class LegalPageVersionsTest extends TestCase
 
         $this->expectException(LegalHistoryNotWritableException::class);
 
-        $this->versions()->recordChange(self::PAGE, new LegalPageSnapshotDTO('', false), new LegalPageSnapshotDTO('<p>x</p>', false), null);
+        $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $this->snapshot('<p>x</p>'), null);
+    }
+
+    public function test_the_text_a_version_keeps_as_shown_is_what_the_page_shows_for_the_four_templates(): void
+    {
+        $settings = $this->settings();
+        $settings->set('legal_entity_name', 'Asociación Dados');
+        $settings->set('legal_entity_email', 'hola@example.test');
+        $templates = [
+            'politica-de-privacidad' => PrivacyPolicyTemplate::content(),
+            'aviso-legal' => LegalNoticeTemplate::content(),
+            'politica-de-cookies' => CookiePolicyTemplate::content(),
+            'terminos-y-condiciones' => TermsTemplate::content(),
+        ];
+        $pages = $this->app->make(LegalPageServiceInterface::class);
+
+        foreach ($templates as $slug => $content) {
+            $prefix = LegalPageService::LEGAL_PAGES[$slug]['prefix'];
+            $settings->set($prefix.'content', $content);
+            $settings->set($prefix.'published', '1');
+
+            $this->assertSame($pages->getPublishedPage($slug)?->content, $this->app->make(LegalTextRendererInterface::class)->render($content), $slug);
+        }
     }
 }

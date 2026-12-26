@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Content\Services;
 
 use App\Application\Content\Contracts\EditorTextSourceInterface;
+use App\Application\Content\Contracts\ReadsEditorTextsOnly;
 use App\Application\Content\DTOs\EditorImageMoveReportDTO;
 use App\Application\Content\DTOs\EditorTextDTO;
 use App\Application\Content\Services\EditorImageMoverInterface;
@@ -78,7 +79,8 @@ final readonly class EditorImageMover implements EditorImageMoverInterface
         $checked = 0;
 
         foreach ($this->sources->sources() as $textSource) {
-            $selected = $source === null || $textSource->type() === $source;
+            // A source of texts that are never rewritten only says which local files are still named
+            $selected = ($source === null || $textSource->type() === $source) && ! $textSource instanceof ReadsEditorTextsOnly;
 
             try {
                 $texts = $this->read($textSource);

@@ -8,10 +8,12 @@ use App\Application\Legal\DTOs\LegalMailNoticeDTO;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
+use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
+use App\Domain\Legal\Text\LegalTextFingerprint;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\ManagesPageSettings;
@@ -23,6 +25,7 @@ use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Legal\Templates\CookiePolicyTemplate;
 use App\Infrastructure\Legal\Templates\LegalNoticeTemplate;
 use App\Infrastructure\Legal\Templates\TermsTemplate;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Services\LegalPageService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -93,6 +96,13 @@ final class LegalPagesSettings extends Page implements HasForms
     #[Locked]
     public string $loadedPrivacyState = '';
 
+    /**
+     * The four texts and their switches as they were when the page opened (a fingerprint): saving is refused when
+     * another save changed them meanwhile (core#1286).
+     */
+    #[Locked]
+    public string $loadedTextsState = '';
+
     /** The section holding the template notice's actions (core#1061) */
     public const string TEMPLATE_NOTICE_KEY = 'privacyTemplateNotice';
 
@@ -127,6 +137,7 @@ final class LegalPagesSettings extends Page implements HasForms
         }
 
         $this->loadedPrivacyState = app(PrivacyPolicyTemplateInterface::class)->storedState();
+        $this->loadedTextsState = $this->textsState($this->readTexts());
         $this->form->fill($data);
     }
 
@@ -364,16 +375,32 @@ final class LegalPagesSettings extends Page implements HasForms
 
         // The text and its version are written together: when the history cannot be written, nothing is saved
         try {
-            DB::transaction(function () use ($settingsService, $formData): void {
-                $before = $this->storedTexts($settingsService);
+            $stale = DB::transaction(function () use ($settingsService, $formData): bool {
+                // The rows of the four texts are locked and read from the table, so two people saving at once
+                // never undo each other, and a page opened with an older text never overwrites a newer one
+                $stored = $this->readTexts(lock: true);
+
+                if ($this->textsState($stored) !== $this->loadedTextsState) {
+                    return true;
+                }
+
+                $before = [];
+
+                foreach ($stored as $slug => $snapshot) {
+                    $before[$slug] = new LegalPageSnapshotDTO($snapshot->content, $snapshot->published, app(LegalTextRendererInterface::class)->render($snapshot->content));
+                }
+
+                $formData = $this->keepTextsNotEdited($before, $formData);
                 $this->saveSettings($settingsService, $formData);
                 $this->recordVersions($before, $formData);
                 $this->recordTemplateVersion((string) ($formData['legal_privacy_content'] ?? ''));
+
+                return false;
             });
-        } catch (LegalHistoryNotWritableException) {
+        } catch (LegalHistoryNotWritableException $exception) {
             Notification::make()
-                ->title(__('filament.pages.legal.history.not_saved_title'))
-                ->body(__('filament.pages.legal.history.not_saved_body'))
+                ->title(__($exception->isImpersonation() ? 'filament.pages.legal.history.impersonating_title' : 'filament.pages.legal.history.not_saved_title'))
+                ->body(__($exception->isImpersonation() ? 'filament.pages.legal.history.impersonating_body' : 'filament.pages.legal.history.not_saved_body'))
                 ->danger()
                 ->persistent()
                 ->send();
@@ -381,6 +408,18 @@ final class LegalPagesSettings extends Page implements HasForms
             return;
         }
 
+        if ($stale) {
+            Notification::make()
+                ->title(__('filament.pages.legal.history.stale_title'))
+                ->body(__('filament.pages.legal.history.stale_body'))
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return;
+        }
+
+        $this->loadedTextsState = $this->textsState($this->readTexts());
         $this->loadedPrivacyState = $template->storedState();
 
         foreach ($this->mailNotices() as $notice) {
@@ -397,18 +436,33 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
-     * The text and the switch of every legal page as they are stored now.
+     * The text and the switch of every legal page as they are stored now, read from the table and never from the
+     * cache. With `$lock`, the rows are locked until the end of the transaction.
      *
      * @return array<string, LegalPageSnapshotDTO> by page slug
      */
-    private function storedTexts(SettingsServiceInterface $settingsService): array
+    private function readTexts(bool $lock = false): array
     {
+        $keys = [];
+
+        foreach (LegalPageService::LEGAL_PAGES as $page) {
+            $keys[] = $page['prefix'].'content';
+            $keys[] = $page['prefix'].'published';
+        }
+
+        $query = SettingModel::query()->whereIn('key', $keys);
+
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        $rows = $query->pluck('value', 'key');
         $texts = [];
 
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
             $texts[$slug] = new LegalPageSnapshotDTO(
-                (string) $settingsService->get($page['prefix'].'content', ''),
-                in_array((string) $settingsService->get($page['prefix'].'published', ''), ['1', 'true'], true),
+                (string) ($rows[$page['prefix'].'content'] ?? ''),
+                in_array((string) ($rows[$page['prefix'].'published'] ?? ''), ['1', 'true'], true),
             );
         }
 
@@ -416,7 +470,39 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
-     * Keeps a version of each page whose text changed with this save (core#1286).
+     * What the four texts are, to know whether another save changed them since this page opened.
+     *
+     * @param  array<string, LegalPageSnapshotDTO>  $texts
+     */
+    private function textsState(array $texts): string
+    {
+        return hash('sha256', (string) json_encode(array_map(static fn (LegalPageSnapshotDTO $text): array => [$text->content, $text->published], $texts)));
+    }
+
+    /**
+     * A text the form carries as the editor wrote it again, with nothing different to read, stays as it was stored:
+     * saving another field never rewrites a text that was not edited, nor makes a version in anybody's name.
+     *
+     * @param  array<string, LegalPageSnapshotDTO>  $before
+     * @param  array<string, mixed>  $formData
+     * @return array<string, mixed>
+     */
+    private function keepTextsNotEdited(array $before, array $formData): array
+    {
+        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
+            $key = $page['prefix'].'content';
+
+            if (array_key_exists($key, $formData) && LegalTextFingerprint::normalise((string) $formData[$key]) === LegalTextFingerprint::normalise($before[$slug]->content)) {
+                $formData[$key] = $before[$slug]->content;
+            }
+        }
+
+        return $formData;
+    }
+
+    /**
+     * Keeps a version of each page whose shown text changed with this save (core#1286): a new text, the data of
+     * the association it fills in, or the switch.
      *
      * @param  array<string, LegalPageSnapshotDTO>  $before
      * @param  array<string, mixed>  $formData
@@ -427,17 +513,11 @@ final class LegalPagesSettings extends Page implements HasForms
         $actor = Auth::id();
 
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
-            // A page the form did not carry is not changed by it
-            if (! array_key_exists($page['prefix'].'content', $formData)) {
-                continue;
-            }
+            // The text the page holds after this save: the form's, or what it already held
+            $content = array_key_exists($page['prefix'].'content', $formData) ? (string) $formData[$page['prefix'].'content'] : $before[$slug]->content;
+            $published = array_key_exists($page['prefix'].'published', $formData) ? (bool) $formData[$page['prefix'].'published'] : $before[$slug]->published;
 
-            $versions->recordChange(
-                $slug,
-                $before[$slug],
-                new LegalPageSnapshotDTO((string) $formData[$page['prefix'].'content'], (bool) ($formData[$page['prefix'].'published'] ?? false)),
-                $actor === null ? null : (string) $actor,
-            );
+            $versions->recordChange($slug, $before[$slug], new LegalPageSnapshotDTO($content, $published), $actor === null ? null : (string) $actor);
         }
     }
 

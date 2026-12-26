@@ -25,6 +25,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use JsonException;
@@ -70,6 +71,9 @@ final readonly class RichTextMediaSource implements MediaUsageSourceInterface, R
     private const string SETTINGS_PERMISSION = 'pages.manage';
 
     private const string SETTINGS_KIND = 'settings';
+
+    /** The saved versions of the legal pages (core#1286): an old text still names its images */
+    private const string VERSIONS_KIND = 'legal_versions';
 
     /** Rows of text read at a time */
     private const int CHUNK_SIZE = 200;
@@ -125,6 +129,10 @@ final readonly class RichTextMediaSource implements MediaUsageSourceInterface, R
         foreach (array_keys(self::SETTING_PAGES) as $key) {
             yield from $this->usagesOfSetting($key);
         }
+
+        foreach (DB::table('legal_page_versions')->select(['id', 'page', 'content'])->lazyById(self::CHUNK_SIZE) as $version) {
+            yield from $this->usagesOfVersion((string) $version->id, (string) $version->page, $version->content);
+        }
     }
 
     /**
@@ -136,6 +144,12 @@ final readonly class RichTextMediaSource implements MediaUsageSourceInterface, R
 
         if ($kind === self::SETTINGS_KIND) {
             return array_key_exists($id, self::SETTING_PAGES) ? $this->usagesOfSetting($id) : [];
+        }
+
+        if ($kind === self::VERSIONS_KIND) {
+            $version = Str::isUuid($id) ? DB::table('legal_page_versions')->select(['id', 'page', 'content'])->where('id', $id)->first() : null;
+
+            return $version === null ? [] : $this->usagesOfVersion((string) $version->id, (string) $version->page, $version->content);
         }
 
         $record = $this->find($kind, $id);
@@ -163,7 +177,26 @@ final readonly class RichTextMediaSource implements MediaUsageSourceInterface, R
         }
 
         // A deletion is decided on this answer: read the table, never a cache that may lag behind a save
-        return array_any(array_keys(self::SETTING_PAGES), fn (string $key): bool => isset($this->urls->fileIdsIn($this->settings->getStored($key))[$file->value]));
+        if (array_any(array_keys(self::SETTING_PAGES), fn (string $key): bool => isset($this->urls->fileIdsIn($this->settings->getStored($key))[$file->value]))) {
+            return true;
+        }
+
+        // The old versions of the legal pages keep naming what they showed
+        $versions = DB::table('legal_page_versions')->select(['content'])->whereNotNull('content')->orderBy('id');
+        $like = StoredMediaIdPrefilter::likeClause($versions->getGrammar(), 'content', $file);
+
+        if ($like !== null) {
+            // @phpstan-ignore argument.type
+            $versions->whereRaw($like[0], $like[1]);
+        }
+
+        foreach ($versions->lazy(self::CHUNK_SIZE) as $version) {
+            if (isset($this->urls->fileIdsIn($version->content)[$file->value])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function editUrl(string $recordId, object $user): ?string
@@ -174,6 +207,10 @@ final readonly class RichTextMediaSource implements MediaUsageSourceInterface, R
             $page = self::SETTING_PAGES[$id] ?? null;
 
             return $page !== null && $this->authorization->can($user, self::SETTINGS_PERMISSION) ? $page::getUrl() : null;
+        }
+
+        if ($kind === self::VERSIONS_KIND) {
+            return $this->authorization->can($user, self::SETTINGS_PERMISSION) ? LegalPagesSettings::getUrl() : null;
         }
 
         $record = $this->find($kind, $id);
@@ -282,6 +319,18 @@ final readonly class RichTextMediaSource implements MediaUsageSourceInterface, R
         }
 
         return $conditions !== [];
+    }
+
+    /**
+     * @return list<MediaUsageDTO>
+     */
+    private function usagesOfVersion(string $id, string $page, mixed $content): array
+    {
+        return $this->usagesIn(
+            $content,
+            self::VERSIONS_KIND.':'.$id,
+            __('filament.media_library.legal_version_title', ['page' => (string) __('personal_data.sources.legal_page_versions.pages.'.$page)]),
+        );
     }
 
     /**

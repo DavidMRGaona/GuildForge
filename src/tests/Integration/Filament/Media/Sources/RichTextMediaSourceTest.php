@@ -26,6 +26,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -427,5 +428,32 @@ final class RichTextMediaSourceTest extends TestCase
         $usage = $this->source()->usagesFor('articles:'.$proposal->id)[0];
         $this->assertSame('Propuesta enviada', $usage->title);
         $this->assertFalse($usage->hidden);
+    }
+
+    private function legalVersion(string $content, string $page = 'aviso-legal'): string
+    {
+        $id = (string) Str::uuid7();
+        DB::table('legal_page_versions')->insert(['id' => $id, 'page' => $page, 'kind' => 'own', 'reason' => 'saved', 'content' => $content, 'rendered' => $content, 'published' => true, 'fingerprint' => str_repeat('a', 64), 'created_at' => '2026-01-01 10:00:00']);
+
+        return $id;
+    }
+
+    public function test_an_old_version_of_a_legal_page_still_uses_its_images(): void
+    {
+        $id = $this->legalVersion('<p><img src="'.self::BASE.'guildforge/legal/content/2026/01/old.png" data-id="legal/content/2026/01/old.png"></p>');
+
+        $this->assertTrue($this->source()->usesFile(new MediaFileId('legal/content/2026/01/old')));
+        $this->assertFalse($this->source()->usesFile(new MediaFileId('legal/content/2026/01/other')));
+        $this->assertContains('legal_versions:'.$id, array_column($this->usages(), 1));
+        $this->assertCount(1, $this->source()->usagesFor('legal_versions:'.$id));
+        $this->assertSame([], $this->source()->usagesFor('legal_versions:not-an-id'));
+    }
+
+    public function test_the_edit_link_of_a_version_leads_to_the_legal_pages_only_for_whoever_manages_them(): void
+    {
+        $id = $this->legalVersion('<p>Texto</p>');
+
+        $this->assertSame(LegalPagesSettings::getUrl(), $this->source()->editUrl('legal_versions:'.$id, $this->editorWithPermissions(['pages.manage'])));
+        $this->assertNull($this->source()->editUrl('legal_versions:'.$id, $this->editorWithPermissions(['events.view_any'])));
     }
 }

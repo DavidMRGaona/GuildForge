@@ -16,8 +16,11 @@ use Illuminate\Support\Carbon;
  * @property string $content
  * @property string $rendered
  * @property bool $published
+ * @property string $fingerprint
  * @property string|null $changed_by account id only, never a name
  * @property Carbon $created_at
+ * @property Carbon|null $redacted_at
+ * @property string|null $redacted_by
  */
 final class LegalPageVersionModel extends Model
 {
@@ -39,8 +42,11 @@ final class LegalPageVersionModel extends Model
         'content',
         'rendered',
         'published',
+        'fingerprint',
         'changed_by',
         'created_at',
+        'redacted_at',
+        'redacted_by',
     ];
 
     /**
@@ -51,6 +57,7 @@ final class LegalPageVersionModel extends Model
         return [
             'published' => 'boolean',
             'created_at' => 'datetime',
+            'redacted_at' => 'datetime',
         ];
     }
 }

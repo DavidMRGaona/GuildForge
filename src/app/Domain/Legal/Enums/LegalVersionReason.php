@@ -20,4 +20,7 @@ enum LegalVersionReason: string
 
     /** A policy put together by the code was applied */
     case Applied = 'applied';
+
+    /** The daily review found the page showing something else, with nobody saving it: a period, the analytics tool, a module */
+    case Reviewed = 'reviewed';
 }

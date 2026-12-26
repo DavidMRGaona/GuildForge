@@ -75,7 +75,7 @@ final class LegalPageVersionsPersonalDataSourceTest extends TestCase
     {
         DB::table('legal_page_versions')->insert([
             'id' => (string) Str::uuid7(), 'page' => $page, 'kind' => 'own', 'reason' => $reason, 'content' => $content,
-            'rendered' => $content, 'published' => true, 'changed_by' => $userId, 'created_at' => $at,
+            'rendered' => $content, 'published' => true, 'fingerprint' => str_repeat('a', 64), 'changed_by' => $userId, 'created_at' => $at,
         ]);
     }
 }

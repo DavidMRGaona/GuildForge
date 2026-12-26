@@ -68,6 +68,10 @@ return [
                 'mail_notices' => 'Email notices',
             ],
             'history' => [
+                'stale_title' => 'Somebody changed a legal text meanwhile',
+                'stale_body' => 'While you had this page open, another person saved a legal text or changed whether it is published. Nothing has been saved so their change is not undone. Reload the page and make your changes again.',
+                'impersonating_title' => 'Nothing is saved while impersonating',
+                'impersonating_body' => 'Impersonating does not allow changing the legal pages, not even simulating. Go back to your account to save them.',
                 'not_saved_title' => 'Nothing has been saved',
                 'not_saved_body' => 'The version history could not be saved, so no change has been saved. Try again and, if it keeps happening, tell whoever runs the site.',
             ],
@@ -1683,6 +1687,7 @@ return [
             'text' => 'Footer · text of column :column',
         ],
         'unsubmitted_proposal' => 'Proposal not sent yet',
+        'legal_version_title' => 'Earlier version of :page',
         'rich_text_titles' => [
             'legal_privacy_content' => 'Privacy policy',
             'legal_notice_content' => 'Legal notice',

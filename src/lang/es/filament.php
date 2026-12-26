@@ -87,6 +87,10 @@ return [
                 'content' => 'Contenido',
             ],
             'history' => [
+                'stale_title' => 'Alguien ha cambiado un texto legal mientras tanto',
+                'stale_body' => 'Mientras tenías esta página abierta, otra persona ha guardado un texto legal o ha cambiado si está publicado. No se ha guardado nada para no deshacer su cambio. Recarga la página y vuelve a hacer tus cambios.',
+                'impersonating_title' => 'No se guarda mientras impersonas',
+                'impersonating_body' => 'Impersonar no deja cambiar las páginas legales, ni siquiera simulando. Vuelve a tu cuenta para guardarlas.',
                 'not_saved_title' => 'No se ha guardado nada',
                 'not_saved_body' => 'No se ha podido guardar el historial de versiones, así que no se ha guardado ningún cambio. Inténtalo de nuevo y, si sigue pasando, avisa a quien administra el sitio.',
             ],
@@ -1683,6 +1687,7 @@ return [
             'text' => 'Pie de página · texto de la columna :column',
         ],
         'unsubmitted_proposal' => 'Propuesta sin enviar',
+        'legal_version_title' => 'Versión anterior de :page',
         'rich_text_titles' => [
             'legal_privacy_content' => 'Política de privacidad',
             'legal_notice_content' => 'Aviso legal',

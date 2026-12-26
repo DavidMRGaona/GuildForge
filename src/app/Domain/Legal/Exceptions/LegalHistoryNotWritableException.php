@@ -11,9 +11,19 @@ use RuntimeException;
  */
 final class LegalHistoryNotWritableException extends RuntimeException
 {
+    private bool $impersonating = false;
+
     public static function impersonating(): self
     {
-        return new self('The legal pages are not changed while impersonating.');
+        $exception = new self('The legal pages are not changed while impersonating.');
+        $exception->impersonating = true;
+
+        return $exception;
+    }
+
+    public function isImpersonation(): bool
+    {
+        return $this->impersonating;
     }
 
     public static function unavailable(): self

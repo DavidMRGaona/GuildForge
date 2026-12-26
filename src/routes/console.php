@@ -158,3 +158,9 @@ Schedule::command('uploads:prune-temporary')
 Schedule::command('private-files:prune-copies')
     ->hourly()
     ->withoutOverlapping(55);
+
+// Legal pages (core#1286): a version of each page that shows something else than its last version, for what
+// changes with nobody saving it (a period, the analytics tool, a module)
+Schedule::command('legal-pages:review-versions')
+    ->daily()
+    ->withoutOverlapping();

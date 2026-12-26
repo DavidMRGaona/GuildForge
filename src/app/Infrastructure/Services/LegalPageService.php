@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Services;
 
 use App\Application\DTOs\Response\LegalPageResponseDTO;
+use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Legal\Services\SiteLabelsInterface;
 use App\Application\Services\LegalPageServiceInterface;
@@ -12,7 +13,7 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Infrastructure\Legal\EmptyEntityLines;
 use App\Infrastructure\Support\SanitizesHtml;
 
-final readonly class LegalPageService implements LegalPageServiceInterface
+final readonly class LegalPageService implements LegalPageServiceInterface, LegalTextRendererInterface
 {
     use SanitizesHtml;
 

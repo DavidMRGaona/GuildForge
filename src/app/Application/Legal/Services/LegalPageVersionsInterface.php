@@ -11,17 +11,20 @@ use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 
 /**
- * The history of the legal pages (core#1286). Every text saved with changes is kept with the day, who saved it
- * (an account id only) and how the page showed it, so it can be proved later what a page said on a date.
- * Versions are never deleted by the application.
+ * The history of the legal pages (core#1286). It exists to prove what a page said on a date, so a version is
+ * kept whenever what the page shows, or whether it is published, is not what the last version says: a new text,
+ * but also a change of the data of the association or of the switch. Each version keeps the text as written,
+ * the page as it showed it, the account id that saved it (an id only) and the moment. Versions are never
+ * deleted by the application.
  */
 interface LegalPageVersionsInterface
 {
     /**
-     * Keeps the version a save makes, when the text changed (the publish switch alone is not a change). Called
-     * inside the same transaction that writes the text, so when it cannot write, the change is not saved:
-     * it throws. The first time a page changes with no history, the text it had is kept first, as
-     * `BeforeHistory`. Refuses while impersonating, in any mode.
+     * Keeps the version a save makes, when what the page shows changed since the last version. Called inside the
+     * same transaction that writes the text, so when it cannot write, the change is not saved either: it throws.
+     * The first time a page changes with no history, the text it had is kept first, as `BeforeHistory`.
+     * `$before` is the page as it was before the save, worked out before anything was written. Refuses while
+     * impersonating, in any mode.
      *
      * @return bool whether a version was written
      *
@@ -37,7 +40,16 @@ interface LegalPageVersionsInterface
     ): bool;
 
     /**
-     * The versions of a page, the newest first.
+     * The daily review: what the page shows now against the last version, for the changes nobody saved (a
+     * period, the analytics tool, a module, a command that moves images or converts content). A page with no
+     * version gets its text as the first one. Writes with no account and the reason `Reviewed`.
+     *
+     * @return bool whether a version was written
+     */
+    public function reviewCurrent(string $page, LegalPageSnapshotDTO $current): bool;
+
+    /**
+     * The versions of a page, the newest first, without their texts.
      *
      * @return list<LegalPageVersionDTO>
      */

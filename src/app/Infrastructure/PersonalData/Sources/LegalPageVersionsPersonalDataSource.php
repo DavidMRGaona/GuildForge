@@ -48,7 +48,7 @@ final class LegalPageVersionsPersonalDataSource extends AccountScopedPersonalDat
         $data = [];
         $records = [];
 
-        foreach (LegalPageVersionModel::query()->where('changed_by', $userId)->orderBy('created_at')->orderBy('id')->get() as $version) {
+        foreach (LegalPageVersionModel::query()->select(['id', 'page', 'reason', 'created_at'])->where('changed_by', $userId)->orderBy('created_at')->orderBy('id')->get() as $version) {
             $data[] = ['page' => $version->page, 'reason' => $version->reason, 'at' => $this->values->iso($version->created_at)];
             $records[] = new PersonalDataRecordDTO(__(self::TEXTS.'record'), [
                 (string) __(self::TEXTS.'fields.page') => (string) __('personal_data.sources.legal_page_versions.pages.'.$version->page),
