@@ -893,6 +893,7 @@ export default {
     },
     auth: {
         backToHome: 'Back to home',
+        access: 'Sign in',
         register: {
             title: 'Create account',
             subtitle: 'Join our community',

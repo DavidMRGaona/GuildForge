@@ -49,26 +49,22 @@ function handleNavigate(): void {
         </div>
     </template>
 
-    <!-- Desktop layout -->
+    <!-- Desktop layout: one button, so the header keeps room for the menu -->
     <template v-else>
-        <div class="flex items-center space-x-2 whitespace-nowrap">
-            <Link
-                v-if="authSettings.registrationEnabled"
-                :href="routes.auth.register"
-                :class="
-                    authSettings.loginEnabled
-                        ? 'rounded-md px-3 py-2 text-sm font-medium text-base-primary hover:bg-muted'
-                        : 'rounded-md bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600'
-                "
-            >
-                {{ t('auth.register.title') }}
-            </Link>
+        <div class="whitespace-nowrap">
             <Link
                 v-if="authSettings.loginEnabled"
                 :href="routes.auth.login"
                 class="rounded-md bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600"
             >
-                {{ t('auth.login.title') }}
+                {{ t('auth.access') }}
+            </Link>
+            <Link
+                v-else-if="authSettings.registrationEnabled"
+                :href="routes.auth.register"
+                class="rounded-md bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600"
+            >
+                {{ t('auth.register.title') }}
             </Link>
         </div>
     </template>
