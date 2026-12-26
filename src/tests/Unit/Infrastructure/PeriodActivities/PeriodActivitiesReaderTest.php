@@ -127,6 +127,7 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->assertTrue($result->find('tournaments.tournament')?->isRead());
         $this->assertFalse($result->isComplete());
         $this->assertWarned('threw', [
+            'type' => 'game-tables.table',
             'module' => 'game-tables',
             'exception' => RuntimeException::class,
         ]);
@@ -715,8 +716,8 @@ final class PeriodActivitiesReaderTest extends TestCase
     private function assertWarned(string $reason, array $context = []): void
     {
         $this->log->shouldHaveReceived('warning')->withArgs(function (string $message, array $given) use ($reason, $context): bool {
-            // Class, module, reason, exception class, and the activity and rule at fault: never a message or a title
-            $this->assertSame([], array_diff(array_keys($given), ['source', 'module', 'reason', 'exception', 'activity', 'rule']));
+            // Class, type, module, reason, exception class, and the activity and rule at fault: never a message or a title
+            $this->assertSame([], array_diff(array_keys($given), ['source', 'type', 'module', 'reason', 'exception', 'activity', 'rule']));
             $this->assertStringNotContainsString('ana@example.test', $message.json_encode($given));
 
             return ($given['reason'] ?? null) === $reason && array_intersect_assoc($context, $given) === $context;

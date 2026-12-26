@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\PeriodActivities\Contracts;
 
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
+use App\Application\PeriodSources\Contracts\PeriodSourceInterface;
 use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
 
 /**
@@ -27,14 +28,8 @@ use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
  *   only totals ever leave this contract: consumers never show nor store the ids.
  * - What it does not know, as unknown (null, ActivityAttendanceDTO::unknown()), never as 0.
  */
-interface PeriodActivitySourceInterface
+interface PeriodActivitySourceInterface extends PeriodSourceInterface
 {
-    /** `<module>.<thing>` (`core.` for the core), see PeriodActivitySourceType. Consumers store it: it never changes */
-    public function type(): string;
-
-    /** Translated plural name of what it reports: «Partidas» */
-    public function label(): string;
-
     /**
      * Every activity that STARTS in the period, each once, in one list; whether it is over by now
      * does not matter. One that started before the period and goes on into it belongs to the
