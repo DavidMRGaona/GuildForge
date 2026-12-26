@@ -187,7 +187,7 @@ final class LegalPageVersionsTest extends TestCase
     public function test_turning_the_key_keeps_one_version_without_author_at_the_next_review_and_then_nothing(): void
     {
         $current = $this->snapshot('<p>Texto</p>', true);
-        $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $current, 'a-user');
+        $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $current, '0197a000-0000-7000-8000-000000000001');
 
         config(['app.key' => 'base64:'.base64_encode(str_repeat('k', 32))]);
 
