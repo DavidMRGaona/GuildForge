@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Modules;
 
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
+use App\Application\Association\Grants\Contracts\ReceivedGrantsProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
@@ -16,6 +17,7 @@ use Mockery;
 use ReflectionMethod;
 use RuntimeException;
 use Tests\Support\Association\Fees\FakeFeeScheduleProvider;
+use Tests\Support\Association\Grants\FakeReceivedGrantsProvider;
 use Tests\Support\Authorization\FakeAssociationMemberCountProvider;
 use Tests\Support\Authorization\FakeAssociationMemberHistoryProvider;
 use Tests\TestCase;
@@ -130,6 +132,48 @@ final class ModuleLoaderSingleProvidersTest extends TestCase
         );
     }
 
+    public function test_registers_the_modules_received_grants_provider_and_a_hook_that_throws_leaves_it_offered_but_broken(): void
+    {
+        $registry = $this->app->make(SingleProviderRegistryInterface::class);
+        $this->registerSingleProviders(new class($this->app) extends ModuleServiceProvider
+        {
+            public function moduleName(): string
+            {
+                return 'example-module';
+            }
+
+            public function registerReceivedGrantsProvider(): string
+            {
+                return FakeReceivedGrantsProvider::class;
+            }
+        });
+
+        $this->assertSame(
+            ['example-module' => FakeReceivedGrantsProvider::class],
+            $registry->registrationsOf(ReceivedGrantsProviderInterface::class),
+        );
+        $this->assertSame([], $registry->registrationsOf(FeeScheduleProviderInterface::class));
+
+        $registry->clear();
+        $this->registerSingleProviders(new class($this->app) extends ModuleServiceProvider
+        {
+            public function moduleName(): string
+            {
+                return 'example-module';
+            }
+
+            public function registerReceivedGrantsProvider(): string
+            {
+                throw new RuntimeException('Broken hook.');
+            }
+        });
+
+        $this->assertSame(
+            ['example-module' => UnreadableProviderHook::class],
+            $registry->registrationsOf(ReceivedGrantsProviderInterface::class),
+        );
+    }
+
     public function test_a_fee_schedule_hook_that_throws_keeps_the_member_count_and_leaves_the_fees_offered_but_broken(): void
     {
         $provider = new class($this->app) extends ModuleServiceProvider
@@ -211,6 +255,7 @@ final class ModuleLoaderSingleProvidersTest extends TestCase
         $this->assertSame([], $this->app->make(SingleProviderRegistryInterface::class)->registrationsOf(FeeScheduleProviderInterface::class));
         $this->assertSame([], $this->app->make(SingleProviderRegistryInterface::class)->registrationsOf(AssociationMemberCountProviderInterface::class));
         $this->assertSame([], $this->app->make(SingleProviderRegistryInterface::class)->registrationsOf(AssociationMemberHistoryProviderInterface::class));
+        $this->assertSame([], $this->app->make(SingleProviderRegistryInterface::class)->registrationsOf(ReceivedGrantsProviderInterface::class));
     }
 
     private function registerSingleProviders(ModuleServiceProvider $provider): void

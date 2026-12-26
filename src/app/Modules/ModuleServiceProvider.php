@@ -9,6 +9,7 @@ use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
 use App\Application\Analytics\DTOs\UsageFilterDTO;
 use App\Application\AnnouncedContent\Contracts\AnnouncedContentSourceInterface;
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
+use App\Application\Association\Grants\Contracts\ReceivedGrantsProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterface;
 use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
 use App\Application\Bots\Contracts\BotInterface;
@@ -380,6 +381,19 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return class-string<FeeScheduleProviderInterface>|null
      */
     public function registerFeeScheduleProvider(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The provider of the grants the association receives this module offers, if any (core#1026): what
+     * was awarded, received and returned, for the transparency portal and any other consumer, which
+     * read them through ReceivedGrantsInterface. One module at most may offer it: when two do, neither
+     * counts and the grants are unavailable.
+     *
+     * @return class-string<ReceivedGrantsProviderInterface>|null
+     */
+    public function registerReceivedGrantsProvider(): ?string
     {
         return null;
     }
