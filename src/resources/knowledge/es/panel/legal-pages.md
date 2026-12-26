@@ -112,11 +112,11 @@ Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie
 Un texto antiguo puede nombrar algo que no debía, como una dirección privada o un nombre. Para quitarlo de una versión sin borrar la versión:
 
 1. Abre el menú de esa versión y pulsa **Tapar un dato personal**.
-2. Escribe el dato tal cual aparece. La ventana dice cuántas veces aparece en esa versión y en cuántas más.
+2. Escribe el dato. Da igual si en el texto está en mayúsculas o minúsculas. La ventana dice cuántas veces aparece en esa versión y en cuántas más.
 3. Si quieres, marca **Tapar también en las otras versiones donde aparece**.
 4. Marca que entiendes que no se puede deshacer y pulsa **Tapar el dato**.
 
-El dato se cambia por "[dato retirado]" en todo lo que guarda la versión. La versión dice el día en que se hizo. La web solo guarda ese día y quién lo hizo, nunca el dato. Si el dato está escrito en un sitio donde taparlo rompería el texto, como la dirección de una imagen, no se cambia nada y la ventana lo explica.
+El dato se cambia por "[dato retirado]" en todo lo que guarda la versión. La versión dice el día en que se hizo. La web solo guarda ese día y quién lo hizo, nunca el dato. Si el dato está escrito en un enlace, el enlace pierde su dirección y conserva su texto. Si está escrito en un sitio donde taparlo rompería el texto, como la dirección de una imagen, no se cambia nada y la ventana lo explica.
 
 Esto solo cambia las versiones. Si el dato sigue en el texto que hay ahora, la ventana te lo avisa y debes quitarlo tú en el editor. Si restauras una versión con un dato retirado, el editor te recuerda que debes sustituir "[dato retirado]" antes de publicar.
 

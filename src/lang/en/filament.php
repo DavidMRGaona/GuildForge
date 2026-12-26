@@ -145,7 +145,7 @@ return [
                     'heading' => 'Cover a personal datum',
                     'description' => 'Replaces a datum with ":mark" in what this version keeps. It cannot be undone. Only the day and who did it are kept, never the datum.',
                     'datum' => 'Datum to cover',
-                    'datum_help' => 'Write it as it appears, for example an email, an address or a name.',
+                    'datum_help' => 'Write it as it appears, for example an email, an address or a name. Capitals do not matter.',
                     'submit' => 'Cover the datum',
                     'in_version' => '{1} It appears :count time in this version.|[2,*] It appears :count times in this version.',
                     'in_others' => '{0} It does not appear in other versions.|{1} It also appears in :count more version.|[2,*] It also appears in :count more versions.',

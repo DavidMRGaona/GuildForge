@@ -196,6 +196,26 @@ final class LegalVersionRedactionTest extends TestCase
         $this->assertSame(1, LegalPageVersionModel::query()->count());
     }
 
+    public function test_a_version_with_the_datum_where_it_cannot_be_covered_is_refused_and_never_marked(): void
+    {
+        $version = $this->version('<p>Texto</p><script>var a = "'.self::DATUM.'";</script>');
+
+        $this->assertSame(LegalRedactionRefusal::UnsafePlace, $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $version->id, self::DATUM, everywhere: false)));
+        $this->assertSame(LegalRedactionRefusal::UnsafePlace, $this->refusal(fn () => $this->redaction()->preview($this->admin->id, $version->id, self::DATUM)));
+        $this->assertNull($this->reload($version)->redacted_at);
+        $this->assertStringContainsString(self::DATUM, $this->reload($version)->content);
+    }
+
+    public function test_it_covers_the_datum_in_another_case_in_both_texts(): void
+    {
+        $version = $this->version('<p>Escriba a '.strtoupper(self::DATUM).'</p>', rendered: '<p>Escriba a <a href="mailto:'.rawurlencode(self::DATUM).'">'.self::DATUM.'</a></p>');
+
+        $this->redaction()->cover($this->admin->id, $version->id, self::DATUM, everywhere: false);
+
+        $this->assertSame('<p>Escriba a [dato retirado]</p>', $this->reload($version)->content);
+        $this->assertSame('<p>Escriba a <a>[dato retirado]</a></p>', $this->reload($version)->rendered);
+    }
+
     public function test_a_second_covering_keeps_the_first_day(): void
     {
         $one = $this->version('<p>Uno '.self::DATUM.' y Calle Mayor 1</p>');

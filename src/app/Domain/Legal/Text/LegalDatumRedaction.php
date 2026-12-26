@@ -43,13 +43,19 @@ final class LegalDatumRedaction
     {
         $needle = self::needle($datum);
 
-        if ($needle === null || ! mb_check_encoding($html, 'UTF-8')) {
+        if ($needle === null) {
             return 0;
         }
 
-        $parsed = self::parse($html);
+        if (! mb_check_encoding($html, 'UTF-8')) {
+            return self::residue($html, $needle) ? 1 : 0;
+        }
 
-        return count(self::matches($parsed, $needle)) + self::attributeHits($parsed, $needle);
+        $parsed = self::parse($html);
+        $found = count(self::matches($parsed, $needle)) + self::attributeHits($parsed, $needle);
+
+        // Written where nobody reads it (a comment, a script, a tag, an encoded address) it still counts as one
+        return $found > 0 ? $found : (self::residue($html, $needle) ? 1 : 0);
     }
 
     /**
@@ -62,16 +68,15 @@ final class LegalDatumRedaction
         $needle = self::validated($datum);
 
         if (! mb_check_encoding($html, 'UTF-8')) {
-            throw LegalRedactionRefusedException::because(str_contains($html, $datum) ? LegalRedactionRefusal::UnsafePlace : LegalRedactionRefusal::NotFound);
+            throw LegalRedactionRefusedException::because(self::residue($html, $needle) ? LegalRedactionRefusal::UnsafePlace : LegalRedactionRefusal::NotFound);
+        }
+
+        if (self::count($html, $datum) === 0) {
+            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NotFound);
         }
 
         $parsed = self::parse($html);
         $matches = self::matches($parsed, $needle);
-        $attributes = self::attributeHits($parsed, $needle);
-
-        if ($matches === [] && $attributes === 0 && ! self::hidesIn($parsed, $needle)) {
-            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NotFound);
-        }
 
         if (self::touchesALabel($parsed, $matches)) {
             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
@@ -79,8 +84,9 @@ final class LegalDatumRedaction
 
         $result = self::rebuild($parsed, $needle, $matches);
 
-        // Nothing may be left: neither read, nor in an attribute, nor written anywhere else in the text
-        if (self::count($result, $datum) > 0 || str_contains($result, $datum)) {
+        // Nothing may be left: neither read, nor in an attribute, nor written anywhere else in the text, in any case or
+        // encoding: what cannot be covered safely stops the whole thing
+        if (self::count($result, $datum) > 0) {
             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
         }
 
@@ -226,7 +232,7 @@ final class LegalDatumRedaction
         $length = mb_strlen($needle);
         $offset = 0;
 
-        while (($at = mb_strpos($stream, $needle, $offset)) !== false) {
+        while (($at = mb_stripos($stream, $needle, $offset)) !== false) {
             $found[] = ['start' => $at, 'end' => $at + $length];
             $offset = $at + $length;
         }
@@ -235,13 +241,17 @@ final class LegalDatumRedaction
     }
 
     /**
-     * The datum inside what no one reads (a comment, a script, a style).
-     *
-     * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
+     * Whether the datum is anywhere in the text as it is written, in any case: literally, as entities or as a
+     * percent-encoded address. It finds what the parts that read the text do not (a comment, a script, a tag).
      */
-    private static function hidesIn(array $parsed, string $needle): bool
+    private static function residue(string $html, string $needle): bool
     {
-        return array_any($parsed, fn ($segment) => ($segment['raw_element'] || $segment['type'] === 'comment') && str_contains($segment['raw'], $needle));
+        return array_any([$html, rawurldecode($html), self::decoded($html), self::decoded(rawurldecode($html))], fn ($variant) => self::contains($variant, $needle));
+    }
+
+    private static function contains(string $text, string $needle): bool
+    {
+        return mb_check_encoding($text, 'UTF-8') ? mb_stripos($text, $needle) !== false : stripos($text, $needle) !== false;
     }
 
     /**
@@ -257,7 +267,7 @@ final class LegalDatumRedaction
             }
 
             foreach (self::attributes($segment['raw']) as $attribute) {
-                $hits += substr_count(self::decoded($attribute['value']), $needle);
+                $hits += self::occurrencesIn($attribute['value'], $needle);
             }
         }
 
@@ -281,6 +291,19 @@ final class LegalDatumRedaction
         }
 
         return $attributes;
+    }
+
+    /**
+     * How many times an attribute value says it, in any case, as written or percent-encoded.
+     */
+    private static function occurrencesIn(string $value, string $needle): int
+    {
+        $decoded = self::decoded($value);
+
+        return max(
+            mb_substr_count(mb_strtolower($decoded), mb_strtolower($needle)),
+            mb_substr_count(mb_strtolower(rawurldecode($decoded)), mb_strtolower($needle)),
+        );
     }
 
     private static function decoded(string $value): string
@@ -354,7 +377,7 @@ final class LegalDatumRedaction
             }
 
             $result .= match (true) {
-                $segment['type'] === 'comment' => str_replace($needle, self::MARK, $segment['raw']),
+                $segment['type'] === 'comment' => (string) preg_replace('/'.preg_quote($needle, '/').'/iu', self::MARK, $segment['raw']),
                 $segment['type'] === 'tag' && ! str_starts_with($segment['raw'], '</') => self::cleanTag($segment['raw'], $needle),
                 default => $segment['raw'],
             };
@@ -395,14 +418,14 @@ final class LegalDatumRedaction
         foreach (self::attributes($tag) as $attribute) {
             $decoded = self::decoded($attribute['value']);
 
-            if (! str_contains($decoded, $needle)) {
+            if (self::occurrencesIn($attribute['value'], $needle) === 0) {
                 continue;
             }
 
             if (in_array($attribute['name'], self::LINK_ATTRIBUTES, true)) {
                 $tag = str_replace($attribute['raw'], '', $tag);
             } elseif (in_array($attribute['name'], self::TEXT_ATTRIBUTES, true)) {
-                $tag = str_replace($attribute['raw'], ' '.$attribute['name'].'="'.htmlspecialchars(str_replace($needle, self::MARK, $decoded), ENT_QUOTES | ENT_HTML5, 'UTF-8').'"', $tag);
+                $tag = str_replace($attribute['raw'], ' '.$attribute['name'].'="'.htmlspecialchars((string) preg_replace('/'.preg_quote($needle, '/').'/iu', self::MARK, $decoded), ENT_QUOTES | ENT_HTML5, 'UTF-8').'"', $tag);
             } else {
                 throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
             }

@@ -188,6 +188,11 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
 
             if (LegalDatumRedaction::count($text, $needle) > 0) {
                 $covered[$column] = LegalDatumRedaction::cover($text, $needle);
+
+                // What is stored must not say it any more, whatever the case or the way it is written
+                if (LegalDatumRedaction::count($covered[$column], $needle) > 0) {
+                    throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
+                }
             }
         }
 

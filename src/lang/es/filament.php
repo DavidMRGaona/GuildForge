@@ -164,7 +164,7 @@ return [
                     'heading' => 'Tapar un dato personal',
                     'description' => 'Sustituye un dato por ":mark" en lo que guarda esta versión. No se puede deshacer. Solo se guarda el día y quién lo hizo, nunca el dato.',
                     'datum' => 'Dato que hay que tapar',
-                    'datum_help' => 'Escríbelo tal cual aparece, por ejemplo un email, una dirección o un nombre.',
+                    'datum_help' => 'Escríbelo como aparece, por ejemplo un email, una dirección o un nombre. Da igual si está en mayúsculas o minúsculas.',
                     'submit' => 'Tapar el dato',
                     'in_version' => '{1} Aparece :count vez en esta versión.|[2,*] Aparece :count veces en esta versión.',
                     'in_others' => '{0} No aparece en otras versiones.|{1} Aparece también en :count versión más.|[2,*] Aparece también en :count versiones más.',

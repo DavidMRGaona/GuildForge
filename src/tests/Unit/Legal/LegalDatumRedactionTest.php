@@ -83,6 +83,30 @@ final class LegalDatumRedactionTest extends TestCase
         $this->assertSame('<p>Hola</p><!-- '.self::MARK.' -->', LegalDatumRedaction::cover('<p>Hola</p><!-- Ana Pérez -->', 'Ana Pérez'));
     }
 
+    public function test_it_covers_the_datum_whatever_the_case_it_is_written_in(): void
+    {
+        $html = '<p>Escriba a Ana.Perez@EJEMPLO.org o a ANA.PEREZ@ejemplo.ORG</p>';
+
+        $this->assertSame(2, LegalDatumRedaction::count($html, 'ana.perez@ejemplo.org'));
+        $this->assertSame('<p>Escriba a '.self::MARK.' o a '.self::MARK.'</p>', LegalDatumRedaction::cover($html, 'ana.perez@ejemplo.org'));
+    }
+
+    public function test_a_link_with_the_datum_percent_encoded_loses_its_address(): void
+    {
+        $html = '<p><a href="mailto:ana.perez%40ejemplo.org">escribir</a> y <a href="https://ejemplo.org/?q=ANA.PEREZ@ejemplo.org">buscar</a></p>';
+
+        $this->assertSame(2, LegalDatumRedaction::count($html, 'ana.perez@ejemplo.org'));
+        $this->assertSame('<p><a>escribir</a> y <a>buscar</a></p>', LegalDatumRedaction::cover($html, 'ana.perez@ejemplo.org'));
+    }
+
+    public function test_a_datum_written_where_nobody_reads_it_still_counts_and_is_never_left_behind(): void
+    {
+        foreach (['<p>Hola</p><script>var a = "ana.perez@ejemplo.org";</script>', '<p data-owner="ana.perez%40ejemplo.org">Hola</p>', '<ana.perez@ejemplo.org>Hola'] as $html) {
+            $this->assertSame(1, LegalDatumRedaction::count($html, 'ana.perez@ejemplo.org'), $html);
+            $this->assertRefused(LegalRedactionRefusal::UnsafePlace, $html, 'ana.perez@ejemplo.org');
+        }
+    }
+
     private function assertRefused(LegalRedactionRefusal $reason, string $html, string $datum): void
     {
         try {
