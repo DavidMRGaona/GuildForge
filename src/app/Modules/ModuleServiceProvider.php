@@ -35,6 +35,7 @@ use App\Application\Modules\DTOs\SlotRegistrationDTO;
 use App\Application\Modules\Services\ModuleSettingsConfigInterface;
 use App\Application\Payments\Contracts\PaymentSourceInterface;
 use App\Application\PeriodActivities\Contracts\PeriodActivitySourceInterface;
+use App\Application\PeriodTotals\Contracts\PeriodTotalsSourceInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\Profiles\Contracts\ProfileBadgeSourceInterface;
 use App\Application\Profiles\Contracts\ProfileSectionInterface;
@@ -369,6 +370,20 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<PeriodActivitySourceInterface>>
      */
     public function registerPeriodActivitySources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the period totals sources this module offers (core#1333): how much there was of what
+     * it keeps in a period (surveys answered, forum posts, bookings), only as figures, for the yearly
+     * activity report and any other summary, which read them through PeriodTotalsInterface. Each type
+     * starts with the module name and a dot (`<module>.activity`); never an id, a name or a title.
+     * See docs/modules/period-totals.md.
+     *
+     * @return array<class-string<PeriodTotalsSourceInterface>>
+     */
+    public function registerPeriodTotalsSources(): array
     {
         return [];
     }
