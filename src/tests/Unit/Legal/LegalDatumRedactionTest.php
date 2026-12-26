@@ -118,6 +118,10 @@ final class LegalDatumRedactionTest extends TestCase
 
     public function test_the_datum_encoded_that_way_where_nobody_reads_it_is_refused(): void
     {
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p>Texto</p><script>var u = "?q=Calle+Mayor+1";</script>', 'Calle Mayor 1');
+        $this->assertSame('<p>Texto</p><!-- ?q='.self::MARK.' -->', LegalDatumRedaction::cover('<p>Texto</p><!-- ?q=Calle Mayor 1 -->', 'Calle Mayor 1'));
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p>Texto</p><!-- ?q=Calle+Mayor+1 -->', 'Calle Mayor 1');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-q="Calle&#43;Mayor&#43;1">Texto</p>', 'Calle Mayor 1');
         $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-q="Calle+Mayor+1">Texto</p>', 'Calle Mayor 1');
     }
 

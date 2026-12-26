@@ -246,7 +246,19 @@ final class LegalDatumRedaction
      */
     private static function residue(string $html, string $needle): bool
     {
-        return array_any([$html, rawurldecode($html), self::decoded($html), self::decoded(rawurldecode($html))], fn ($variant) => self::contains($variant, $needle));
+        // As written, with its entities decoded and percent- or form-decoded (`%40`, `+`), in either order
+        $variants = [
+            $html,
+            rawurldecode($html),
+            urldecode($html),
+            self::decoded($html),
+            self::decoded(rawurldecode($html)),
+            self::decoded(urldecode($html)),
+            rawurldecode(self::decoded($html)),
+            urldecode(self::decoded($html)),
+        ];
+
+        return array_any($variants, fn (string $variant): bool => self::contains($variant, $needle));
     }
 
     private static function contains(string $text, string $needle): bool
