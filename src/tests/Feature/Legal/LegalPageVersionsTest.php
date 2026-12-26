@@ -46,7 +46,7 @@ final class LegalPageVersionsTest extends TestCase
      */
     private function rows(string $page = self::PAGE): array
     {
-        return LegalPageVersionModel::query()->where('page', $page)->orderBy('created_at')->orderBy('id')->get()->all();
+        return array_values(LegalPageVersionModel::query()->where('page', $page)->orderBy('created_at')->orderBy('id')->get()->all());
     }
 
     private function snapshot(string $content, bool $published = false): LegalPageSnapshotDTO
@@ -149,8 +149,10 @@ final class LegalPageVersionsTest extends TestCase
         $list = $this->versions()->forPage(self::PAGE);
 
         $this->assertCount(1, $list);
-        $this->assertFalse(property_exists($list[0], 'content'));
-        $this->assertFalse(property_exists($list[0], 'rendered'));
+        $this->assertSame(
+            ['id', 'page', 'kind', 'reason', 'published', 'changedBy', 'createdAt', 'redactedAt'],
+            array_keys(get_object_vars($list[0])),
+        );
         $this->assertSame(LegalVersionReason::Saved, $list[0]->reason);
     }
 

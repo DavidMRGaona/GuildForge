@@ -18,9 +18,9 @@ final class LegalTextFingerprint
     {
         $text = str_replace(["\r\n", "\r"], "\n", $html);
         // An empty paragraph is no text: the editor writes one where there is nothing
-        $text = (string) preg_replace('#<p\b[^>]*>(?:\s|&nbsp;|<br\s*/?>)*</p>#i', '', $text);
-        $text = (string) preg_replace('#>\s+<#', '><', $text);
-        $text = (string) preg_replace('#\s+#u', ' ', $text);
+        $text = self::replace('#<p\b[^>]*+>(?:\s++|&nbsp;|<br\s*+/?+>)*+</p>#i', '', $text);
+        $text = self::replace('#>\s++<#', '><', $text);
+        $text = self::replace('#\s++#u', ' ', $text);
 
         return trim($text);
     }
@@ -36,5 +36,14 @@ final class LegalTextFingerprint
     public static function of(string $rendered, bool $published): string
     {
         return hash('sha256', self::normalise($rendered)."\n".($published ? '1' : '0'));
+    }
+
+    /**
+     * A step that cannot run (bytes that are not UTF-8, the engine's limits) leaves the text as it was: turning it
+     * into an empty one would make any text look blank, and two different texts look the same.
+     */
+    private static function replace(string $pattern, string $replacement, string $text): string
+    {
+        return preg_replace($pattern, $replacement, $text) ?? $text;
     }
 }

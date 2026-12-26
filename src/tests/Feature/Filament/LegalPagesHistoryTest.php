@@ -42,7 +42,7 @@ final class LegalPagesHistoryTest extends TestCase
      */
     private function rows(string $page): array
     {
-        return LegalPageVersionModel::query()->where('page', $page)->orderBy('created_at')->orderBy('id')->get()->all();
+        return array_values(LegalPageVersionModel::query()->where('page', $page)->orderBy('created_at')->orderBy('id')->get()->all());
     }
 
     public function test_saving_a_new_text_keeps_a_version_with_the_account_that_saved_it_and_that_it_was_published(): void

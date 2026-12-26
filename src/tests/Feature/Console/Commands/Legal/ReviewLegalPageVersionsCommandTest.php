@@ -8,6 +8,7 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
 
 final class ReviewLegalPageVersionsCommandTest extends TestCase
@@ -21,16 +22,16 @@ final class ReviewLegalPageVersionsCommandTest extends TestCase
         $settings->set('legal_notice_content', '<p>{{nombre}}</p>');
         $settings->set('legal_notice_published', '1');
 
-        $this->artisan('legal-pages:review-versions')->expectsOutput('Versions written: 1')->assertSuccessful();
-        $this->artisan('legal-pages:review-versions')->expectsOutput('Versions written: 0')->assertSuccessful();
+        $this->review(1);
+        $this->review(0);
 
         $settings->set('legal_entity_name', 'Segunda');
-        $this->artisan('legal-pages:review-versions')->expectsOutput('Versions written: 1')->assertSuccessful();
+        $this->review(1);
 
         $rows = LegalPageVersionModel::query()->where('page', 'aviso-legal')->orderBy('created_at')->orderBy('id')->get();
         $this->assertSame(['before_history', 'reviewed'], $rows->pluck('reason')->all());
         $this->assertSame([null, null], $rows->pluck('changed_by')->all());
-        $this->assertTrue($rows[0]->published);
+        $this->assertTrue($rows->first()?->published);
     }
 
     public function test_it_is_scheduled_daily(): void
@@ -38,6 +39,13 @@ final class ReviewLegalPageVersionsCommandTest extends TestCase
         $events = collect($this->app->make(Schedule::class)->events())->filter(static fn ($event): bool => str_contains((string) $event->command, 'legal-pages:review-versions'));
 
         $this->assertCount(1, $events);
-        $this->assertSame('0 0 * * *', $events->first()->expression);
+        $this->assertSame('0 0 * * *', $events->first()?->expression);
+    }
+
+    private function review(int $written): void
+    {
+        $command = $this->artisan('legal-pages:review-versions');
+        $this->assertInstanceOf(PendingCommand::class, $command);
+        $command->expectsOutput('Versions written: '.$written)->assertSuccessful();
     }
 }
