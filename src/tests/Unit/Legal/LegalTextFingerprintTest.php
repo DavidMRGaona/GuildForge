@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Tests\Unit\Legal;
 
 use App\Domain\Legal\Text\LegalTextFingerprint;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class LegalTextFingerprintTest extends TestCase
 {
+    private const string KEY = 'a-key';
+
     public function test_the_way_the_editor_writes_a_text_does_not_change_it(): void
     {
         $this->assertSame(
-            LegalTextFingerprint::of('<p>Uno</p><p>Dos</p>', true),
-            LegalTextFingerprint::of("<p>Uno</p>\r\n  <p>&nbsp;</p>\n<p>Dos</p>", true),
+            LegalTextFingerprint::of('<p>Uno</p><p>Dos</p>', true, self::KEY),
+            LegalTextFingerprint::of("<p>Uno</p>\r\n  <p>&nbsp;</p>\n<p>Dos</p>", true, self::KEY),
         );
     }
 
@@ -25,7 +28,7 @@ final class LegalTextFingerprintTest extends TestCase
 
     public function test_the_switch_is_part_of_the_fingerprint(): void
     {
-        $this->assertNotSame(LegalTextFingerprint::of('<p>Uno</p>', true), LegalTextFingerprint::of('<p>Uno</p>', false));
+        $this->assertNotSame(LegalTextFingerprint::of('<p>Uno</p>', true, self::KEY), LegalTextFingerprint::of('<p>Uno</p>', false, self::KEY));
     }
 
     public function test_bytes_that_are_not_utf8_never_make_a_text_look_blank_or_equal_to_another(): void
@@ -34,6 +37,15 @@ final class LegalTextFingerprintTest extends TestCase
         $other = "<p>Otro \xB1\xFF distinto</p>";
 
         $this->assertFalse(LegalTextFingerprint::blank($broken));
-        $this->assertNotSame(LegalTextFingerprint::of($broken, true), LegalTextFingerprint::of($other, true));
+        $this->assertNotSame(LegalTextFingerprint::of($broken, true, self::KEY), LegalTextFingerprint::of($other, true, self::KEY));
+    }
+
+    public function test_another_key_gives_another_fingerprint_and_no_key_is_refused(): void
+    {
+        $this->assertNotSame(LegalTextFingerprint::of('<p>Uno</p>', true, 'a'), LegalTextFingerprint::of('<p>Uno</p>', true, 'b'));
+        $this->assertNotSame(hash('sha256', "<p>Uno</p>\n1"), LegalTextFingerprint::of('<p>Uno</p>', true, self::KEY));
+
+        $this->expectException(InvalidArgumentException::class);
+        LegalTextFingerprint::of('<p>Uno</p>', true, '');
     }
 }

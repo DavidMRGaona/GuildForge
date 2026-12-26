@@ -174,6 +174,41 @@ final class LegalPageVersionsTest extends TestCase
         $this->assertStringContainsString('Segunda', $rows[1]->rendered);
     }
 
+    public function test_the_fingerprint_is_keyed_with_the_key_of_the_site_so_a_guessed_text_cannot_be_checked_against_it(): void
+    {
+        $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $this->snapshot('<p>Texto</p>', true), null);
+        $stored = $this->rows()[0]->fingerprint;
+
+        $this->assertSame(64, strlen($stored));
+        $this->assertNotSame(hash('sha256', "<p>Texto</p>\n1"), $stored);
+        $this->assertSame(hash_hmac('sha256', "<p>Texto</p>\n1", 'legal-text-fingerprint|'.config('app.key')), $stored);
+    }
+
+    public function test_turning_the_key_keeps_one_version_without_author_at_the_next_review_and_then_nothing(): void
+    {
+        $current = $this->snapshot('<p>Texto</p>', true);
+        $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $current, 'a-user');
+
+        config(['app.key' => 'base64:'.base64_encode(str_repeat('k', 32))]);
+
+        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE, $current));
+        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE, $current));
+        $this->assertSame(['saved', 'reviewed'], array_map(static fn ($v): string => $v->reason, $this->rows()));
+    }
+
+    public function test_without_a_key_nothing_is_written_and_it_says_so(): void
+    {
+        config(['app.key' => '']);
+
+        $this->expectException(LegalHistoryNotWritableException::class);
+
+        try {
+            $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $this->snapshot('<p>Texto</p>'), null);
+        } finally {
+            $this->assertSame(0, LegalPageVersionModel::query()->count());
+        }
+    }
+
     public function test_the_daily_review_ignores_an_empty_page(): void
     {
         $this->assertFalse($this->versions()->reviewCurrent(self::PAGE, $this->snapshot('', false)));

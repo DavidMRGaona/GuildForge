@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Legal\Text;
 
+use InvalidArgumentException;
+
 /**
  * What a legal page shows, reduced to a fingerprint (core#1286): two texts that read the same, whatever the
  * editor did to their HTML (spaces between tags, empty paragraphs, line endings), have the same one. A version is
@@ -31,11 +33,17 @@ final class LegalTextFingerprint
     }
 
     /**
-     * Of what the page shows and whether it is published.
+     * Of what the page shows and whether it is published, keyed: the fingerprint stays in a version when a datum
+     * of it is covered later, and without a key it would let anybody who reads the table check a guessed value
+     * against it. The key is the site's own, so the same text has another fingerprint on every installation.
      */
-    public static function of(string $rendered, bool $published): string
+    public static function of(string $rendered, bool $published, string $key): string
     {
-        return hash('sha256', self::normalise($rendered)."\n".($published ? '1' : '0'));
+        if ($key === '') {
+            throw new InvalidArgumentException('A fingerprint needs a key.');
+        }
+
+        return hash_hmac('sha256', self::normalise($rendered)."\n".($published ? '1' : '0'), $key);
     }
 
     /**

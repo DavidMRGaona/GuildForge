@@ -40,7 +40,7 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
         LegalTextKind $kind = LegalTextKind::Own,
     ): bool {
         $afterShown = $after->rendered ?? $this->renderer->render($after->content);
-        $afterFingerprint = LegalTextFingerprint::of($afterShown, $after->published);
+        $afterFingerprint = $this->fingerprintOf($afterShown, $after->published);
         $last = $this->lastFingerprint($page);
         $beforeShown = null;
 
@@ -52,7 +52,7 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
             // No history: the text the page had is the first version, when the save changes what the page shows
             $beforeShown = $before->rendered ?? $this->renderer->render($before->content);
 
-            if (LegalTextFingerprint::of($beforeShown, $before->published) === $afterFingerprint || (LegalTextFingerprint::blank($before->content) && LegalTextFingerprint::blank($after->content))) {
+            if ($this->fingerprintOf($beforeShown, $before->published) === $afterFingerprint || (LegalTextFingerprint::blank($before->content) && LegalTextFingerprint::blank($after->content))) {
                 return false;
             }
         }
@@ -75,7 +75,7 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
     public function reviewCurrent(string $page, LegalPageSnapshotDTO $current): bool
     {
         $shown = $current->rendered ?? $this->renderer->render($current->content);
-        $fingerprint = LegalTextFingerprint::of($shown, $current->published);
+        $fingerprint = $this->fingerprintOf($shown, $current->published);
         $last = $this->lastFingerprint($page);
 
         if ($last === $fingerprint) {
@@ -158,6 +158,23 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
         }
     }
 
+    /**
+     * Keyed with the site's own key (a value kept in a version cannot be checked against a guessed text), apart
+     * from the key's other uses. Turning the key means the next review keeps one version per page, with no author.
+     */
+    private function fingerprintOf(string $shown, bool $published): string
+    {
+        $key = config('app.key');
+
+        if (! is_string($key) || $key === '') {
+            Log::warning('A legal text could not be fingerprinted: the application key is missing');
+
+            throw LegalHistoryNotWritableException::unavailable();
+        }
+
+        return LegalTextFingerprint::of($shown, $published, 'legal-text-fingerprint|'.$key);
+    }
+
     private function insert(string $page, LegalTextKind $kind, LegalVersionReason $reason, string $content, string $shown, bool $published, ?string $actorId, ?string $fingerprint = null): void
     {
         LegalPageVersionModel::query()->create([
@@ -168,7 +185,7 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
             'content' => $content,
             'rendered' => $shown,
             'published' => $published,
-            'fingerprint' => $fingerprint ?? LegalTextFingerprint::of($shown, $published),
+            'fingerprint' => $fingerprint ?? $this->fingerprintOf($shown, $published),
             'changed_by' => $actorId,
             'created_at' => now(),
         ]);
