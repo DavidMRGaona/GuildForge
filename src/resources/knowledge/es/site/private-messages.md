@@ -6,7 +6,7 @@ summary: Cómo escribir a otras personas del sitio, quién puede leer tus conver
 category: account
 audience: site
 order: 43
-keywords: [mensajes, mensajes privados, privados, conversaciones, conversación, escribir a alguien, mandar un mensaje, sobre, bandeja, nueva conversación, añadir personas, salir de la conversación, borrar mensaje, bloquear, desbloquear, ignorar, quién puede escribirme, silenciar, avisos de mensajes, denunciar, denuncia, acoso, spam, mensaje ocultado, moderación, no puedo escribir, privacidad]
+keywords: [mensajes, mensajes privados, privados, conversaciones, conversación, escribir a alguien, mandar un mensaje, sobre, bandeja, nueva conversación, añadir personas, salir de la conversación, borrar mensaje, bloquear, desbloquear, ignorar, quién puede escribirme, silenciar, avisos de mensajes, denunciar, denuncia, acoso, spam, mensaje ocultado, mensajes retirados, motivo, moderación, revisión, no puedo escribir, privacidad]
 related: [core.account.site-notifications, core.account.mail-preferences, core.site.public-profile]
 ---
 En {{site_name}} puedes escribir mensajes privados a otras personas del sitio. Solo las personas de la conversación la leen: nadie de la administración puede abrirla, ni desde el panel ni de ninguna otra forma. Si denuncias un mensaje, la moderación ve una copia de ese mensaje y de unos pocos de alrededor, nada más.
@@ -90,11 +90,15 @@ La moderación del sitio ve una copia de ese mensaje y de hasta tres antes y tre
 
 La moderación puede:
 
-- **Ocultar el mensaje**: en su lugar se ve "Mensaje ocultado por la moderación". Solo quien lo escribió ve el motivo.
+- **Ocultar el mensaje**: en su lugar se ve "Mensaje ocultado por la moderación". Solo quien lo escribió recibe el motivo.
 - **Dejarlo como está**, si no hay nada que corregir.
 - **Retirar los mensajes privados** durante unos días a quien lo escribió: sigue leyendo sus conversaciones, pero no puede escribir en ninguna ni abrir otras.
 
 Si alguien te molesta, también puedes **bloquearlo** (más arriba), con denuncia o sin ella.
+
+### Si la decisión es sobre ti
+
+Si la moderación oculta un mensaje tuyo o te retira los mensajes privados, recibes un aviso en la campana y por correo. Dice qué se ha decidido, el motivo, hasta cuándo si es una retirada y cómo pedir que se revise si no estás de acuerdo. Si te devuelven los mensajes antes de tiempo, también se te avisa. Estos avisos se envían siempre.
 
 ## Privacidad
 

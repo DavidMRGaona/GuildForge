@@ -39,7 +39,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
             'before' => [
                 '5. Para qué usamos sus datos >  > algunos usos solo existen si el sitio tiene la función correspondiente, como los socios, el boletín, las encuestas, los torneos, las mesas de juego, las reservas, el foro, los mensajes privados, las cookies, los contactos de otras organizaciones o los anuncios en otras plataformas',
                 'Mesas de juego y campañas > Datos y finalidad > si el sitio tiene mesas de juego, el nombre, los apellidos, el correo, el teléfono y las notas de quien dirige una mesa o una campaña sin tener cuenta, para mostrar quién dirige y avisarle de lo que pasa en su mesa',
-                'Prevención de inscripciones repetidas > Datos y finalidad > si el sitio tiene torneos o mesas de juego, cuando se inscribe desde la web guardamos una huella de su dirección ip y de su navegador que no permite recuperarlos, para detectar inscripciones repetidas',
+                'Prevención de inscripciones repetidas > Datos y finalidad > si el sitio tiene torneos o mesas de juego, cuando se inscribe desde la web guardamos una huella de su dirección ip y de su navegador que por sí sola no permite recuperarlos, para detectar inscripciones repetidas',
                 'Contactos de otras organizaciones > Datos y finalidad > si el sitio lleva un registro de contactos, el nombre, el cargo, el correo, el teléfono y las notas de quien atiende a la asociación en otras organizaciones, como tiendas, proveedores o instituciones, y lo hablado con su organización',
                 'Logros > Datos y finalidad > si el sitio tiene logros, las actividades en las que participa (con su papel y la fecha), los logros, los puntos y los retos que consigue, y los reconocimientos que da o recibe de otras personas, para calcular sus logros',
                 'Portal de transparencia > Datos y finalidad > si el sitio tiene portal de transparencia, las solicitudes de documentación o información a la junta y su respuesta, las propuestas para el orden del día y su respuesta, y el nombre, el cargo y las fechas de quienes forman la junta',
@@ -114,7 +114,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
                 'Prevención de inscripciones repetidas > Conservación > se borra cuando empieza el torneo o termina la mesa',
             ],
             'after' => [
-                'Prevención de inscripciones repetidas > Datos y finalidad > cuando se inscribe desde la web guardamos una huella de su dirección ip y de su navegador que no permite recuperarlos, para detectar inscripciones repetidas',
+                'Prevención de inscripciones repetidas > Datos y finalidad > cuando se inscribe desde la web guardamos una huella de su dirección ip y de su navegador que por sí sola no permite recuperarlos, para detectar inscripciones repetidas',
                 'Prevención de inscripciones repetidas > Conservación > se borra cuando termina la mesa o empieza el torneo',
             ],
         ],
@@ -216,18 +216,18 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         ],
         'La elección sobre las cookies es un uso propio del módulo de cookies, y la medición de uso es un bloque del core con otro título.' => [
             'before' => [
-                'Cookies y medición de uso > Datos y finalidad > su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección ip que no permite recuperarla, para poder demostrar que la dio',
+                'Cookies y medición de uso > Datos y finalidad > su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección ip que por sí sola no permite recuperarla, para poder demostrar que la dio',
                 'Cookies y medición de uso > Obligatorio > puede rechazar las cookies que no sean necesarias, y si su navegador pide no ser rastreado (do not track o global privacy control), no medimos nada',
                 'Cookies y medición de uso > Conservación > véase nuestra política de cookies',
-                '6. Categorías de datos personales > Datos de navegación > dirección ip, tipo de navegador, huellas de la ip y del navegador que no permiten recuperarlos, sesiones, páginas visitadas y búsquedas, su elección sobre las cookies y sus preferencias de avisos (véase nuestra política de cookies)',
+                '6. Categorías de datos personales > Datos de navegación > dirección ip, tipo de navegador, huellas de la ip y del navegador que por sí solas no permiten recuperarlos, sesiones, páginas visitadas y búsquedas, su elección sobre las cookies y sus preferencias de avisos (véase nuestra política de cookies)',
             ],
             'after' => [
-                'Elección sobre las cookies > Datos y finalidad > su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección ip que no permite recuperarla, para poder demostrar que la dio',
+                'Elección sobre las cookies > Datos y finalidad > su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección ip que por sí sola no permite recuperarla, para poder demostrar que la dio',
                 'Elección sobre las cookies > Obligatorio > puede rechazar las cookies que no sean necesarias',
                 'Elección sobre las cookies > Conservación > mientras su elección valga y, después, durante {{plazo_cookies}}',
                 'Elección sobre las cookies > Conservación > véase nuestra política de cookies',
                 'Medición de uso > Obligatorio > si su navegador pide no ser rastreado (do not track o global privacy control), no medimos nada',
-                '6. Categorías de datos personales > Datos de navegación > dirección ip, tipo de navegador, huellas de la ip y del navegador que no permiten recuperarlos, sesiones, páginas visitadas, búsquedas, su elección sobre las cookies y sus preferencias de avisos (véase nuestra política de cookies)',
+                '6. Categorías de datos personales > Datos de navegación > dirección ip, tipo de navegador, huellas de la ip y del navegador que por sí solas no permiten recuperarlos, sesiones, páginas visitadas, búsquedas, su elección sobre las cookies y sus preferencias de avisos (véase nuestra política de cookies)',
             ],
         ],
         'Las categorías recogen lo que pone cada módulo: el número de socio, el teléfono y la dirección van a las categorías de socios, y los contactos de otras organizaciones a las suyas.' => [

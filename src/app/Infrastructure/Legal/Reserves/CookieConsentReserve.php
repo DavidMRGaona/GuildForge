@@ -24,7 +24,7 @@ final class CookieConsentReserve extends AbstractPrivacyPolicyPieces
             new PolicyUseDTO(
                 key: 'cookie-consent.choice',
                 title: 'Elección sobre las cookies',
-                data: 'Su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección IP que no permite recuperarla, para poder demostrar que la dio.',
+                data: 'Su elección sobre las cookies, que guardamos junto con un identificador de visitante, su cuenta si tiene la sesión iniciada, los datos de su navegador y una huella de su dirección IP que por sí sola no permite recuperarla, para poder demostrar que la dio.',
                 legalBasis: 'Cumplimiento de obligaciones legales, como poder demostrar su consentimiento (art. 6.1.c y art. 7.1 RGPD).',
                 legalBases: [PersonalDataLegalBasis::LegalObligation],
                 mandatory: 'No. Puede rechazar las cookies que no sean necesarias.',

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Application\AccountDeletion\Services\AccountDeactivationInterface;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\AccountRestorationInterface;
 use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
 use App\Application\AccountDeletion\Services\DueAccountDeletionsInterface;
 use App\Application\AccountDeletion\Services\InactiveAccountsInterface;
+use App\Infrastructure\AccountDeletion\AccountDeactivation;
 use App\Infrastructure\AccountDeletion\AccountDeletionService;
 use App\Infrastructure\AccountDeletion\AccountRestoration;
 use App\Infrastructure\AccountDeletion\AccountUse;
@@ -30,6 +32,7 @@ final class AccountDeletionServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(AccountDeletionInterface::class, AccountDeletionService::class);
+        $this->app->bind(AccountDeactivationInterface::class, AccountDeactivation::class);
         $this->app->bind(AccountRestorationInterface::class, AccountRestoration::class);
         $this->app->bind(DueAccountDeletionsInterface::class, DueAccountDeletions::class);
         $this->app->bind(InactiveAccountsInterface::class, InactiveAccounts::class);

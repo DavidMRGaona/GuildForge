@@ -30,6 +30,11 @@ return [
                 'description' => 'Doble factor activado o desactivado, códigos de recuperación usados o generados de nuevo, copias de tus datos pedidas y baja de la cuenta.',
                 'reason' => 'Avisos de seguridad de tu cuenta: si no has sido tú, así te enteras a tiempo.',
             ],
+            'decisions' => [
+                'label' => 'Decisiones sobre ti',
+                'description' => 'Cuando la moderación oculta un mensaje privado tuyo o te retira los mensajes privados, y cuando la administración desactiva tu cuenta, con el motivo.',
+                'reason' => 'Siempre se envía: te avisa de una decisión sobre ti o sobre algo que has escrito.',
+            ],
             'role_management' => [
                 'label' => 'Roles inactivos',
                 'description' => 'Aviso cuando una persona a la que puedes conceder roles se queda con alguno inactivo.',
