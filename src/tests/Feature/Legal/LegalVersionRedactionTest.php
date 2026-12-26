@@ -116,7 +116,7 @@ final class LegalVersionRedactionTest extends TestCase
         $this->assertSame($this->admin->id, $one->redacted_by);
         $this->assertNotNull($one->redacted_at);
         $this->assertSame('00:00:00', $one->redacted_at->setTimezone(app(TimezoneServiceInterface::class)->displayTimezone())->format('H:i:s'));
-        $this->assertSame(str_repeat('a', 64), $one->fingerprint, 'The fingerprint is kept as it was');
+        $this->assertSame('', $one->fingerprint, 'The fingerprint of what it said before goes with the datum');
         $this->assertStringContainsString(self::DATUM, (string) $this->reload($other)->content);
         $this->assertNull($this->reload($other)->redacted_at);
     }

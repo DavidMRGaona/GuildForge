@@ -113,7 +113,9 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
                 $day = Carbon::instance($this->timezone->toStorage($this->timezone->today()));
 
                 foreach ($targets as $target) {
-                    $target->forceFill($changes[$target->id]);
+                    // The fingerprint goes too: it was made of the text with the datum, and only the latest version's is
+                    // ever compared (a version that is not the latest is the only kind that is covered)
+                    $target->forceFill($changes[$target->id] + ['fingerprint' => '']);
                     $target->redacted_at ??= $day;
                     $target->redacted_by ??= $accountId;
                     $target->save();
