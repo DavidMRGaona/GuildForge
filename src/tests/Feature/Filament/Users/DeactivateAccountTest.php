@@ -87,6 +87,31 @@ final class DeactivateAccountTest extends TestCase
         $this->assertSame(0, AccountDeactivationReasonModel::query()->count());
     }
 
+    #[DataProvider('places')]
+    public function test_one_deactivated_while_the_dialog_was_open_is_said_to_be_so(bool $onPage): void
+    {
+        $dialog = $onPage
+            ? Livewire::test(EditUser::class, ['record' => $this->person->id])->mountAction('deactivate')
+            : Livewire::test(ListUsers::class)->mountAction(TestAction::make('deactivate')->table($this->person));
+        $dialog->fillForm(['notice' => DeactivateAccountAction::TELL])->fillForm(['reason' => 'Has enviado spam.']);
+        UserModel::query()->findOrFail($this->person->id)->delete();
+
+        $dialog->callMountedAction()->assertNotified(__('filament.users.actions.deactivateModal.already'));
+
+        $this->assertSame([], $this->mailsTo($this->person));
+        $this->assertSame(0, AccountDeactivationReasonModel::query()->count());
+    }
+
+    #[DataProvider('places')]
+    public function test_a_deactivated_account_is_not_offered_to_be_deactivated(bool $onPage): void
+    {
+        $this->person->delete();
+
+        $onPage
+            ? Livewire::test(EditUser::class, ['record' => $this->person->id])->assertActionHidden('deactivate')
+            : Livewire::test(ListUsers::class)->assertActionHidden(TestAction::make('deactivate')->table($this->person));
+    }
+
     public function test_a_choice_that_is_not_offered_is_refused(): void
     {
         $this->deactivate(false, ['notice' => 'whatever'])->assertHasFormErrors(['notice']);

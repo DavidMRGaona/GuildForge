@@ -16,6 +16,7 @@ use Filament\Forms\Components\Radio;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
@@ -42,7 +43,8 @@ final class DeactivateAccountAction
             ->label(__('filament.users.actions.deactivate'))
             ->icon('heroicon-o-no-symbol')
             ->color('warning')
-            ->visible(static fn (UserModel $record): bool => ! $record->trashed() && $record->id !== Auth::id())
+            ->visible(static fn (UserModel $record, Component $livewire): bool => $record->id !== Auth::id()
+                && (! $record->trashed() || self::isOpenFor($record, $livewire)))
             ->modalHeading(__('filament.users.actions.deactivate'))
             ->modalDescription(static fn (): string => UserResource::deactivateConfirmation())
             ->modalIcon('heroicon-o-no-symbol')
@@ -66,6 +68,20 @@ final class DeactivateAccountAction
             });
 
         return $recordResolver instanceof Closure ? $action->record($recordResolver) : $action;
+    }
+
+    /**
+     * Whether its dialog is open for that account. Filament drops without a word the confirmation of an action
+     * that no longer shows: one deactivated meanwhile has to reach the service, which says so.
+     */
+    private static function isOpenFor(UserModel $record, Component $livewire): bool
+    {
+        $mounted = Arr::last((array) data_get($livewire, 'mountedActions'));
+
+        return is_array($mounted)
+            && ($mounted['name'] ?? null) === self::NAME
+            // A page has no key in the context: its account is the only one
+            && data_get($mounted, 'context.recordKey', $record->id) === $record->id;
     }
 
     /**

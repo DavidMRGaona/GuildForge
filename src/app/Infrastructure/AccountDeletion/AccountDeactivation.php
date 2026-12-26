@@ -16,6 +16,7 @@ use App\Notifications\Moderation\AccountDeactivatedNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * The account's row is held and read again: one its owner deleted, or somebody else deactivated, while the
@@ -49,9 +50,7 @@ final readonly class AccountDeactivation implements AccountDeactivationInterface
                 Log::info('Account deactivated from the panel', ['actor_id' => $actorId, 'user_id' => (string) $user->id, 'told' => $written instanceof AccountDeactivationReasonModel]);
 
                 if ($written instanceof AccountDeactivationReasonModel) {
-                    $told = $this->notices->tell((string) $user->id, new AccountDeactivatedNotification($written->id))
-                        // Queued, but what the mail settings stop is dropped later without an error
-                        && $this->mail->whyMailWouldNotLeave() === null;
+                    $told = $this->tell($user, $written);
                 }
             });
 
@@ -66,5 +65,25 @@ final readonly class AccountDeactivation implements AccountDeactivationInterface
         });
 
         return new AccountDeactivationDTO($deactivated, $deactivated && ! $told);
+    }
+
+    /**
+     * Whether the mail will leave, as far as it can be told now. Never throws: the account is already
+     * deactivated, and an error here would also stop UserDeactivated, which comes after it.
+     */
+    private function tell(UserModel $user, AccountDeactivationReasonModel $written): bool
+    {
+        if (! $this->notices->tell((string) $user->id, new AccountDeactivatedNotification($written->id))) {
+            return false;
+        }
+
+        try {
+            // Queued, but what the mail settings stop is dropped later without an error
+            return $this->mail->whyMailWouldNotLeave() === null;
+        } catch (Throwable $exception) {
+            Log::warning('Whether the mail of a deactivated account will leave could not be checked.', ['user_id' => (string) $user->id, 'exception' => $exception::class]);
+
+            return false;
+        }
     }
 }

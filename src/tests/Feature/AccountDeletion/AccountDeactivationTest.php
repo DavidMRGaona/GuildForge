@@ -8,6 +8,7 @@ use App\Application\AccountDeletion\DTOs\AccountDeactivationDTO;
 use App\Application\AccountDeletion\Services\AccountDeactivationInterface;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\AccountRestorationInterface;
+use App\Application\Mail\Services\MailTestServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\AccountDeletion\Enums\AccountDeletionReason;
@@ -19,6 +20,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use RuntimeException;
 use Tests\Support\Moderation\ReadsDecisionNotices;
 use Tests\TestCase;
 
@@ -171,6 +173,19 @@ final class AccountDeactivationTest extends TestCase
 
         $this->assertTrue($result->deactivated);
         $this->assertTrue($result->mailFailed);
+    }
+
+    public function test_a_failure_while_checking_the_mail_neither_shows_an_error_nor_stops_what_follows(): void
+    {
+        Event::fake([UserDeactivated::class]);
+        $this->mock(MailTestServiceInterface::class)->shouldReceive('whyMailWouldNotLeave')->andThrow(new RuntimeException('The settings cannot be read.'));
+
+        $result = app(AccountDeactivationInterface::class)->deactivate((string) $this->actor->id, (string) $this->person->id, self::REASON);
+
+        $this->assertTrue($result->deactivated);
+        $this->assertTrue($result->mailFailed);
+        $this->assertTrue($this->person->refresh()->trashed());
+        Event::assertDispatched(UserDeactivated::class, fn (UserDeactivated $event): bool => $event->userId === (string) $this->person->id);
     }
 
     private function deactivate(?string $reason): AccountDeactivationDTO
