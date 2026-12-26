@@ -483,7 +483,7 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
-     * A text whose editor holds exactly what it held when the page opened was not edited: the form carries it as
+     * A stored text whose editor holds exactly what it held when the page opened was not edited: the form carries it as
      * the editor writes it, which may not be how it was stored, so it stays as it was stored. Saving another field
      * never rewrites such a text, nor makes a version in anybody's name. Any change in the editor, even a blank
      * line or a space between two words in bold and a link, is an edit and is saved as written.
@@ -499,7 +499,8 @@ final class LegalPagesSettings extends Page implements HasForms
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
             $key = $page['prefix'].'content';
 
-            if (array_key_exists($key, $formData) && ($this->loadedEditorStates[$slug] ?? null) === $now[$slug]) {
+            // With nothing stored the form offers the template: leaving it as it is accepts it, and it is saved
+            if (array_key_exists($key, $formData) && trim($before[$slug]->content) !== '' && ($this->loadedEditorStates[$slug] ?? null) === $now[$slug]) {
                 $formData[$key] = $before[$slug]->content;
             }
         }
