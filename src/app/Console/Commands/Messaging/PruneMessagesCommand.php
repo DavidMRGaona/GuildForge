@@ -40,7 +40,7 @@ final class PruneMessagesCommand extends Command
         // Resolved reports and withdrawals that ended, after the same time (core#906)
         $before = Carbon::now()->subDays(MessagingRules::REPORT_RETENTION_DAYS);
         $reports = MessagingReportModel::query()->whereNotNull('resolution')->where('resolved_at', '<', $before)->delete();
-        $restrictions = MessagingRestrictionModel::query()->where('until', '<', $before)->delete();
+        $restrictions = MessagingRestrictionModel::query()->where('until', '<', $before)->orWhere('ended_at', '<', $before)->delete();
 
         $this->info('Pruned: '.$pruned.' conversations, '.$reports.' reports, '.$restrictions.' withdrawals');
 

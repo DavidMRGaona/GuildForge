@@ -7,6 +7,7 @@ namespace App\Filament\Resources\UserResource\Pages;
 use App\Domain\Events\UserPasswordChanged;
 use App\Domain\Events\UserProfileUpdated;
 use App\Filament\Actions\AnonymizeAccountAction;
+use App\Filament\Actions\DeactivateAccountAction;
 use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\KeepDeactivatedAccountAction;
 use App\Filament\Actions\ResetPublicProfileAction;
@@ -31,10 +32,12 @@ use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Exceptions\Halt;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 
 class EditUser extends EditRecord
@@ -237,14 +240,18 @@ class EditUser extends EditRecord
         throw (new Halt)->rollBackDatabaseTransaction();
     }
 
-    /** Until when the data of a deactivated account stays: on its way out (core#1057) or kept (core#1265) */
-    public function getSubheading(): ?string
+    /** Until when the data of a deactivated account stays, on its way out (core#1057) or kept (core#1265), and why it was deactivated (core#1317) */
+    public function getSubheading(): string|Htmlable|null
     {
         /** @var UserModel $user */
         $user = $this->record;
 
-        return UserResource::pendingDeletionText(UserResource::pendingDeletionOf($user))
+        $until = UserResource::pendingDeletionText(UserResource::pendingDeletionOf($user))
             ?? UserResource::keptUntilText(UserResource::keptUntil($user));
+        $reason = UserResource::deactivationReasonText($user);
+
+        // The reason on a line of its own; both are escaped here
+        return $reason === null ? $until : new HtmlString(implode('<br>', array_map(e(...), array_filter([$until, $reason]))));
     }
 
     protected function afterSave(): void
@@ -327,25 +334,7 @@ class EditUser extends EditRecord
                 ->color('gray')
                 ->visible(fn (): bool => $record->anonymized_at === null && PersonalDataPage::canAccess())
                 ->url(fn (): string => PersonalDataPage::getUrl([PersonalDataPage::ACCOUNT_PARAMETER => $record->id])),
-            Action::make('deactivate')
-                ->authorize('delete')
-                ->label(__('filament.users.actions.deactivate'))
-                ->icon('heroicon-o-no-symbol')
-                ->color('warning')
-                ->visible(fn (): bool => ! $record->trashed() && $record->id !== Auth::id())
-                ->requiresConfirmation()
-                ->modalHeading(__('filament.users.actions.deactivate'))
-                ->modalDescription(static fn (): string => UserResource::deactivateConfirmation())
-                ->modalIcon('heroicon-o-no-symbol')
-                ->modalIconColor('warning')
-                ->action(function () use ($record): void {
-                    $record->delete();
-                    Notification::make()
-                        ->title(__('filament.users.actions.deactivated'))
-                        ->success()
-                        ->send();
-                    $this->redirect(UserResource::getUrl('index'));
-                }),
+            DeactivateAccountAction::make(static fn (): UserModel => $record),
             KeepDeactivatedAccountAction::make(static fn (): bool => UserResource::keptUntil($record) instanceof DateTimeImmutable, static fn (): UserModel => $record),
             RestoreAccountAction::make(),
             AnonymizeAccountAction::make(static fn (): UserModel => $record),

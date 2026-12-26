@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AccountDeletion;
 
+use App\Infrastructure\Persistence\Eloquent\Models\AccountDeactivationReasonModel;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
@@ -19,7 +20,8 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * The warning for lack of use (core#1060) goes both times too: deactivated, its owner could not sign in to
  * keep the account, so once back it is owed a whole new one. So do how long a deactivated account was kept and
- * the notice about it (core#1265): deactivated again, it starts from zero.
+ * the notice about it (core#1265): deactivated again, it starts from zero. And why it was deactivated
+ * (core#1317), which its owner was told while it was.
  */
 final class ForgetStaleAccountDeletion
 {
@@ -50,6 +52,7 @@ final class ForgetStaleAccountDeletion
     private function forgetDeactivation(UserModel $user): void
     {
         DeactivatedAccountModel::query()->whereKey($user->getKey())->delete();
+        AccountDeactivationReasonModel::query()->where('user_id', (string) $user->getKey())->delete();
     }
 
     /**

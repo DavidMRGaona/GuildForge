@@ -54,6 +54,7 @@ Algunos tipos aparecen al final de su tarjeta, con un candado y sin interruptor,
 - confirman algo que has hecho tú, como una inscripción o un cambio de contraseña
 - te avisan de algo que cambia tus planes, como una cancelación
 - te piden que hagas algo para seguir usando tu cuenta, como verificar tu email
+- te explican una decisión sobre ti, como ocultar un mensaje privado tuyo o desactivar tu cuenta
 
 Te los mostramos para que veas todo lo que puede llegarte, aunque no puedas apagarlos.
 

@@ -16,6 +16,7 @@ use App\Application\Services\ImageOptimizationServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\AnonymizeAccountAction;
+use App\Filament\Actions\DeactivateAccountAction;
 use App\Filament\Actions\ImpersonateAction;
 use App\Filament\Actions\KeepDeactivatedAccountAction;
 use App\Filament\Actions\RestoreAccountAction;
@@ -34,6 +35,7 @@ use App\Http\Rules\PublicNameIsFilled;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
 use App\Infrastructure\Authorization\Services\TwoFactorHolders;
 use App\Infrastructure\Images\AvatarPath;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountDeactivationReasonModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -475,32 +477,7 @@ class UserResource extends BaseResource
                             }
                         }),
                     ImpersonateAction::make(),
-                    Action::make('deactivate')
-                        ->authorize('delete')
-                        ->label(__('filament.users.actions.deactivate'))
-                        ->icon('heroicon-o-no-symbol')
-                        ->color('warning')
-                        ->visible(fn (UserModel $record): bool => ! $record->trashed() && $record->id !== Auth::id())
-                        ->requiresConfirmation()
-                        ->modalHeading(__('filament.users.actions.deactivate'))
-                        ->modalDescription(static fn (): string => self::deactivateConfirmation())
-                        ->modalIcon('heroicon-o-no-symbol')
-                        ->modalIconColor('warning')
-                        ->action(function (UserModel $record): void {
-                            if ($record->id === Auth::id()) {
-                                Notification::make()
-                                    ->title(__('filament.users.actions.cannotDeactivateSelf'))
-                                    ->danger()
-                                    ->send();
-
-                                return;
-                            }
-                            $record->delete();
-                            Notification::make()
-                                ->title(__('filament.users.actions.deactivated'))
-                                ->success()
-                                ->send();
-                        }),
+                    DeactivateAccountAction::make(),
                     KeepDeactivatedAccountAction::make(static fn (UserModel $record, HasTable $livewire): bool => $keptUntil($record, $livewire) instanceof DateTimeImmutable)
                         // The list is drawn again in the same request
                         ->after(static function () use (&$keptUntilOf): void {
@@ -574,6 +551,18 @@ class UserResource extends BaseResource
                 ? __('filament.users.actions.deactivateConfirmPeriod', ['date' => app(TimezoneServiceInterface::class)->format($until, 'd/m/Y')])
                 : null,
         ]));
+    }
+
+    /**
+     * Why it was deactivated, as its owner was told (core#1317), for whoever is asked to look at it again.
+     */
+    public static function deactivationReasonText(UserModel $record): ?string
+    {
+        $reason = $record->trashed() && $record->anonymized_at === null
+            ? AccountDeactivationReasonModel::query()->where('user_id', (string) $record->getKey())->value('reason')
+            : null;
+
+        return is_string($reason) ? (string) __('filament.users.deactivationReason', ['reason' => $reason]) : null;
     }
 
     /**

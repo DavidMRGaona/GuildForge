@@ -11,15 +11,20 @@ use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Domain\Messaging\Enums\EntryKind;
 use App\Domain\Messaging\Enums\ParticipantKind;
 use App\Domain\Messaging\Enums\ReportResolution;
-use App\Domain\Messaging\MessagingRules;
 use App\Domain\Messaging\ValueObjects\ParticipantRef;
+use App\Domain\Moderation\ValueObjects\DecisionReason;
 use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Messaging\Realtime\MessagingRealtime;
+use App\Infrastructure\Moderation\DecisionNotices;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingReportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Notifications\Messaging\MessageReportedNotification;
+use App\Notifications\Moderation\DecisionNotification;
+use App\Notifications\Moderation\PrivateMessageHiddenNotification;
+use App\Notifications\Moderation\PrivateMessagesGivenBackNotification;
+use App\Notifications\Moderation\PrivateMessagesWithdrawnNotification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -34,6 +39,7 @@ final readonly class MessageModeration implements MessageModerationInterface
         private SiteNotificationServiceInterface $notices,
         private RoleGrantPolicy $grants,
         private MessagingRealtime $realtime,
+        private DecisionNotices $decisions,
     ) {}
 
     public function copy(string $reportId): ?ReportedCopyDTO
@@ -89,6 +95,7 @@ final readonly class MessageModeration implements MessageModerationInterface
 
     public function hide(string $actorId, string $reportId, string $reason): bool
     {
+        $why = DecisionReason::fromInput($reason);
         $report = $this->findFor($actorId, $reportId);
         if (! $report instanceof MessagingReportModel || $report->resolution !== null || $report->message_id === null) {
             return false;
@@ -96,7 +103,7 @@ final readonly class MessageModeration implements MessageModerationInterface
 
         $messageId = $report->message_id;
         $resolution = ['resolution' => ReportResolution::Hidden->value, 'resolved_by' => $actorId, 'resolved_at' => Carbon::now()];
-        $done = DB::transaction(function () use ($report, $messageId, $resolution, $reason): bool {
+        $done = DB::transaction(function () use ($report, $messageId, $resolution, $why): bool {
             // Only while it is still open: another moderator may have answered it meanwhile
             if (MessagingReportModel::query()->whereKey($report->id)->whereNull('resolution')->update($resolution) === 0) {
                 return false;
@@ -104,7 +111,7 @@ final readonly class MessageModeration implements MessageModerationInterface
             MessagingEntryModel::query()->whereKey($messageId)->update([
                 'body' => null,
                 'hidden_at' => Carbon::now(),
-                'hidden_reason' => mb_substr(trim($reason), 0, MessagingRules::REPORT_NOTE_MAX_LENGTH),
+                'hidden_reason' => $why->text,
             ]);
             // Every other open report of that message is answered at once
             MessagingReportModel::query()->where('message_id', $messageId)->whereNull('resolution')->update($resolution);
@@ -116,9 +123,10 @@ final readonly class MessageModeration implements MessageModerationInterface
         }
 
         $this->resolveNotices($messageId);
-        $entry = MessagingEntryModel::query()->find($messageId, ['conversation_id', 'number']);
+        $entry = MessagingEntryModel::query()->find($messageId, ['conversation_id', 'number', 'author_user_id']);
         if ($entry instanceof MessagingEntryModel) {
             $this->realtime->entryChanged($entry->conversation_id, $entry->number);
+            $this->tell($entry->author_user_id, new PrivateMessageHiddenNotification($messageId));
         }
         Log::info('A reported private message was hidden.', ['actor_id' => $actorId, 'report_id' => $report->id]);
 
@@ -150,13 +158,15 @@ final readonly class MessageModeration implements MessageModerationInterface
 
     public function restrict(string $actorId, string $reportId, int $days, string $reason): bool
     {
+        $why = DecisionReason::fromInput($reason);
         $report = $this->findFor($actorId, $reportId);
         $authorId = $report?->message_author_id;
         if ($authorId === null || ! $this->mayRestrict($actorId, $authorId)) {
             return false;
         }
 
-        $this->restrictions->restrict($authorId, $days, $actorId, $reason);
+        $restriction = $this->restrictions->restrict($authorId, $days, $actorId, $why);
+        $this->tell($authorId, new PrivateMessagesWithdrawnNotification($restriction->id));
         Log::info('Private messages were withdrawn from an account.', ['actor_id' => $actorId, 'report_id' => $report->id, 'user_id' => $authorId]);
 
         return true;
@@ -178,6 +188,38 @@ final readonly class MessageModeration implements MessageModerationInterface
             Log::warning('Whether private messages may be withdrawn could not be decided.', ['exception' => $exception::class]);
 
             return false;
+        }
+    }
+
+    public function giveBack(string $actorId, string $reportId): bool
+    {
+        $report = $this->findFor($actorId, $reportId);
+        $authorId = $report?->message_author_id;
+        if ($authorId === null || ! $this->mayRestrict($actorId, $authorId)) {
+            return false;
+        }
+
+        $ended = $this->restrictions->end($authorId);
+        if ($ended === null) {
+            return false;
+        }
+
+        $this->tell($authorId, new PrivateMessagesGivenBackNotification($ended));
+        Log::info('Private messages were given back to an account.', ['actor_id' => $actorId, 'report_id' => $report->id, 'user_id' => $authorId]);
+
+        return true;
+    }
+
+    public function mayGiveBack(string $actorId, string $authorId): bool
+    {
+        return $this->restrictions->isRestricted($authorId) && $this->mayRestrict($actorId, $authorId);
+    }
+
+    /** After the commit, when the caller has a transaction of its own */
+    private function tell(?string $userId, DecisionNotification $notice): void
+    {
+        if ($userId !== null) {
+            DB::afterCommit(fn (): bool => $this->decisions->tell($userId, $notice));
         }
     }
 

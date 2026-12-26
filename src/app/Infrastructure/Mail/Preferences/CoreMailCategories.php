@@ -40,6 +40,12 @@ final class CoreMailCategories
      */
     public const string ACCOUNT_SECURITY = 'core.account-security';
 
+    /**
+     * Decisions about the person, with the reason (core#1317): a private message hidden, private messages
+     * withdrawn or given back, their account deactivated. Always sent.
+     */
+    public const string DECISIONS = 'core.decisions';
+
     /** Inactive roles of someone the person can grant roles to. */
     public const string ROLE_MANAGEMENT = 'core.role-management';
 
@@ -99,6 +105,15 @@ final class CoreMailCategories
                 description: 'mail.preferences.categories.account_security.description',
                 reason: 'mail.preferences.categories.account_security.reason',
                 icon: 'shield-check',
+            ),
+            MailCategoryDTO::mandatory(
+                key: self::DECISIONS,
+                section: 'mail.preferences.sections.account',
+                label: 'mail.preferences.categories.decisions.label',
+                description: 'mail.preferences.categories.decisions.description',
+                reason: 'mail.preferences.categories.decisions.reason',
+                icon: 'ban',
+                site: true,
             ),
             MailCategoryDTO::optional(
                 key: self::ROLE_MANAGEMENT,

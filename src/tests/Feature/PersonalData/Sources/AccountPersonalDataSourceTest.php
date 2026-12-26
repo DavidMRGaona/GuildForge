@@ -35,7 +35,7 @@ final class AccountPersonalDataSourceTest extends TestCase
 
     protected function personalDataTables(): array
     {
-        return ['users', 'password_reset_tokens', 'account_inactivity_notices', 'deactivated_accounts'];
+        return ['users', 'password_reset_tokens', 'account_inactivity_notices', 'deactivated_accounts', 'account_deactivation_reasons'];
     }
 
     protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
@@ -45,6 +45,24 @@ final class AccountPersonalDataSourceTest extends TestCase
         $this->askForResetLink($person->email);
         $this->warnForLackOfUse((string) $subject->userId());
         $this->keepDeactivated((string) $subject->userId());
+        DB::table('account_deactivation_reasons')->insert(['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'reason' => 'Publicó el teléfono '.$person->phone, 'created_at' => now()]);
+    }
+
+    public function test_why_it_was_deactivated_is_in_the_copy_and_goes_with_it(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $field = __('personal_data.sources.account.fields.deactivation_reason');
+        $this->assertArrayNotHasKey($field, $this->personalDataSource()->exportFor($subject)->records[0]->fields);
+        DB::table('account_deactivation_reasons')->insert(['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'reason' => 'Has enviado spam.', 'created_at' => now()]);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertSame('Has enviado spam.', $export->data['deactivation_reason']);
+        $this->assertSame('Has enviado spam.', $export->records[0]->fields[$field]);
+
+        DB::transaction(fn (): mixed => $this->personalDataSource()->eraseFor($subject));
+
+        $this->assertDatabaseCount('account_deactivation_reasons', 0);
     }
 
     public function test_until_when_a_deactivated_account_is_kept_is_in_the_copy_and_goes_with_it(): void

@@ -15,6 +15,7 @@ final readonly class CoreTableRegistry
         // Accounts
         'user_two_factor',
         'account_deletions',
+        'account_deactivation_reasons',
         'account_inactivity_notices',
         'deactivated_accounts',
         'deactivated_account_notices',
