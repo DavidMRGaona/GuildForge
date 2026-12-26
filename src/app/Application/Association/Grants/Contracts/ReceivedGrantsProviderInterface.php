@@ -18,7 +18,8 @@ interface ReceivedGrantsProviderInterface
 {
     /**
      * Every grant somebody awarded, whatever its date, as it is now; an empty list when there are
-     * none. One still asked for or rejected is left out.
+     * none. Once justified or closed it goes on in the list for good: one that is not there any more
+     * reads as withdrawn. Only one still asked for or rejected is left out.
      *
      * @return list<ReceivedGrantDTO>
      */

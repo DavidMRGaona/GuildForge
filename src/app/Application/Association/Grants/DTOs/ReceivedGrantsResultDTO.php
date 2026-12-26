@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Association\Grants\DTOs;
 
 use App\Application\Association\Grants\Enums\ReceivedGrantsOutcome;
+use App\Domain\Activity\ActivityIdentifierRule;
 
 /**
  * The grants received, as the reader found them (core#1026). Only a Read result is an answer: any
@@ -48,10 +49,13 @@ final readonly class ReceivedGrantsResultDTO
     }
 
     /**
-     * Null says that it is not awarded any more only in a Read result of the module that gave the id
+     * Null says that it is not awarded any more only in a Read result of the module that gave the id.
+     * A UUID is found in capitals too.
      */
     public function find(string $id): ?ReceivedGrantDTO
     {
+        $id = ActivityIdentifierRule::stableId($id) ?? $id;
+
         return array_find($this->grants, static fn (ReceivedGrantDTO $grant): bool => $grant->id === $id);
     }
 }

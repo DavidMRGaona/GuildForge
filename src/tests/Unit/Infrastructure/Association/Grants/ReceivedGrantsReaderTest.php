@@ -10,18 +10,22 @@ use App\Application\Association\Grants\DTOs\ReceivedGrantsResultDTO;
 use App\Application\Association\Grants\Enums\ReceivedGrantsOutcome;
 use App\Application\Association\Grants\Services\ReceivedGrantsInterface;
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
+use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
+use App\Domain\Association\Grants\Exceptions\InvalidReceivedGrantException;
 use App\Infrastructure\Association\Grants\ReceivedGrantsReader;
 use App\Infrastructure\Modules\SingleProviders\SingleProvider;
 use App\Infrastructure\Modules\SingleProviders\SingleProviderRegistry;
 use App\Infrastructure\Modules\SingleProviders\UnreadableProviderHook;
+use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Support\DailyWarnings;
 use Closure;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Log;
+use Mockery;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -78,6 +82,18 @@ final class ReceivedGrantsReaderTest extends TestCase
         $this->assertSame($grants[1], $result->find('grant-1'));
         $this->assertNull($result->find('grant-3'));
         $this->assertSame(1, $provider->calls);
+    }
+
+    /** Null says that it is not awarded any more: an id written another way must never say so */
+    public function test_a_uuid_is_found_however_it_is_written(): void
+    {
+        $grant = self::grant('0193c1f0-0000-7000-8000-00000000abcd');
+        $this->offer(new FakeReceivedGrantsProvider([$grant]));
+
+        $result = $this->read();
+
+        $this->assertSame($grant, $result->find('0193C1F0-0000-7000-8000-00000000ABCD'));
+        $this->assertNull($result->find('not a stable id'));
     }
 
     public function test_a_provider_without_grants_is_read_as_none(): void
@@ -154,9 +170,10 @@ final class ReceivedGrantsReaderTest extends TestCase
 
     /**
      * @param  Closure(): mixed  $answer
+     * @param  array<string, string>  $told  the rest of the warning: enough to find the grant to mend, never its texts or amounts
      */
     #[DataProvider('brokenAnswers')]
-    public function test_an_answer_that_breaks_the_contract_is_refused_whole(Closure $answer, string $reason): void
+    public function test_an_answer_that_breaks_the_contract_is_refused_whole(Closure $answer, array $told): void
     {
         $this->app->bind(FakeReceivedGrantsProvider::class, static fn (): FakeReceivedGrantsProvider => new class($answer) extends FakeReceivedGrantsProvider
         {
@@ -170,41 +187,73 @@ final class ReceivedGrantsReaderTest extends TestCase
 
             public function receivedGrants(): array
             {
-                /** @phpstan-ignore return.type (what a careless provider could answer) */
                 return ($this->answer)();
             }
         });
         $this->registry->register(ReceivedGrantsProviderInterface::class, FakeReceivedGrantsProvider::class, 'treasury');
 
         $this->assertUnavailable();
+        $this->assertWarned([
+            'contract' => ReceivedGrantsProviderInterface::class,
+            'provider' => FakeReceivedGrantsProvider::class,
+            'module' => 'treasury',
+            ...$told,
+        ]);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(): mixed, array<string, string>}>
+     */
+    public static function brokenAnswers(): iterable
+    {
+        yield 'a grant that breaks a rule' => [
+            static fn (): array => [self::grant('grant-1'), self::grant('grant-2', awarded: 0)],
+            ['reason' => 'broke_contract', 'rule' => 'nothing_awarded', 'grant' => 'grant-2', 'exception' => InvalidReceivedGrantException::class],
+        ];
+        yield 'an id that may be a title' => [
+            static fn (): array => [self::grant('Ayuda para Ana')],
+            ['reason' => 'broke_contract', 'rule' => 'unstable_id', 'exception' => InvalidReceivedGrantException::class],
+        ];
+        yield 'a grant given the wrong types' => [
+            /** @phpstan-ignore argument.type (what a careless provider could pass) */
+            static fn (): array => [new ReceivedGrantDTO('grant-1', 'Ayuntamiento', 'Ayudas 2027', null, '2027-03-15', '3000,00', 0, 0)],
+            ['reason' => 'broke_contract', 'exception' => TypeError::class],
+        ];
+        yield 'something other than grants' => [static fn (): array => [new stdClass], ['reason' => 'broke_contract']];
+        yield 'grants keyed by their id' => [static fn (): array => ['grant-1' => self::grant('grant-1')], ['reason' => 'broke_contract']];
+        yield 'one grant twice' => [static fn (): array => [self::grant('grant-1'), self::grant('grant-1')], ['reason' => 'repeated_id', 'grant' => 'grant-1']];
+        yield 'a type error of its own' => [static fn (): array => throw new TypeError('Not of a grant'), ['reason' => 'threw', 'exception' => TypeError::class]];
+    }
+
+    #[DataProvider('unusableProviders')]
+    public function test_a_provider_that_cannot_be_used_leaves_the_grants_unavailable(string $class, string $reason): void
+    {
+        $this->registry->register(ReceivedGrantsProviderInterface::class, $class, 'treasury');
+
+        $this->assertUnavailable();
         $this->assertWarnedReason($reason);
     }
 
     /**
-     * @return iterable<string, array{Closure(): mixed, string}>
+     * @return iterable<string, array{string, string}>
      */
-    public static function brokenAnswers(): iterable
+    public static function unusableProviders(): iterable
     {
-        yield 'a grant that breaks a rule' => [static fn (): array => [self::grant('grant-1'), self::grant('grant-2', awarded: 0)], 'broke_contract'];
-        yield 'a grant given the wrong types' => [
-            /** @phpstan-ignore argument.type (what a careless provider could pass) */
-            static fn (): array => [new ReceivedGrantDTO('grant-1', 'Ayuntamiento', 'Ayudas 2027', null, '2027-03-15', '3000,00', 0, 0)],
-            'broke_contract',
-        ];
-        yield 'something other than grants' => [static fn (): array => [new stdClass], 'broke_contract'];
-        yield 'grants keyed by their id' => [static fn (): array => ['grant-1' => self::grant('grant-1')], 'broke_contract'];
-        yield 'one grant twice' => [static fn (): array => [self::grant('grant-1'), self::grant('grant-1')], 'repeated_id'];
-        yield 'a type error of its own' => [static fn (): array => throw new TypeError('Not of a grant'), 'threw'];
+        yield 'a class that does not exist' => ['Modules\\Missing\\GrantsProvider', 'unbuildable'];
+        yield 'a hook that threw' => [UnreadableProviderHook::class, 'unbuildable'];
+        yield 'a class that is no provider' => [stdClass::class, 'not_a_provider'];
     }
 
-    public function test_a_provider_that_cannot_be_built_leaves_the_grants_unavailable(): void
+    /** Once the first broken grant is mended, the next one is told the same day */
+    public function test_each_broken_grant_is_warned_on_its_own_once_a_day(): void
     {
-        foreach (['Modules\\Missing\\GrantsProvider', stdClass::class, UnreadableProviderHook::class] as $class) {
-            $this->registry->clear();
-            $this->registry->register(ReceivedGrantsProviderInterface::class, $class, 'treasury');
-
-            $this->assertUnavailable();
+        $provider = $this->offer(new FakeReceivedGrantsProvider);
+        foreach (['grant-1', 'grant-1', 'grant-2'] as $id) {
+            $provider->grants = [self::grant($id), self::grant($id)];
+            $this->read();
         }
+
+        $this->log->shouldHaveReceived('warning')->twice();
     }
 
     public function test_a_failure_is_warned_once_a_day(): void
@@ -233,6 +282,19 @@ final class ReceivedGrantsReaderTest extends TestCase
         $this->app->forgetScopedInstances();
 
         $this->assertSame(ReceivedGrantsOutcome::NotOffered, $this->app->make(ReceivedGrantsInterface::class)->current()->outcome);
+    }
+
+    /** As the site binds it, asking the modules it really has: enabled and compatible, and never loaded */
+    public function test_the_bound_reader_does_not_take_a_module_that_did_not_load_for_none(): void
+    {
+        $this->withoutReceivedGrants();
+        ModuleModel::factory()->enabled()->create(['name' => 'treasury', 'installed_at' => now()]);
+        // It has no files here to check whether it is compatible
+        $resolver = Mockery::mock(EnabledModulesResolverInterface::class);
+        $resolver->shouldReceive('rejected')->andReturn([]);
+        $this->app->instance(EnabledModulesResolverInterface::class, $resolver);
+
+        $this->assertSame(ReceivedGrantsOutcome::Unavailable, $this->app->make(ReceivedGrantsInterface::class)->current()->outcome);
     }
 
     private static function grant(string $id, int $awarded = 300_000): ReceivedGrantDTO

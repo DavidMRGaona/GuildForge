@@ -4,41 +4,29 @@ declare(strict_types=1);
 
 namespace App\Domain\Association\Grants\Exceptions;
 
+use App\Domain\Association\Grants\ReceivedGrantRule;
 use InvalidArgumentException;
 
 /**
- * A received grant that breaks the contract (core#1026). Its message names the rule, never the value
- * given.
+ * A received grant that breaks a rule of the contract (core#1026). `$grantId` says which one, so
+ * whoever reads the log finds the row to mend; it is null when the id itself is the problem, since
+ * it may be a title. Neither the message nor the properties carry a text or an amount.
  */
 final class InvalidReceivedGrantException extends InvalidArgumentException
 {
-    public static function unstableId(): self
-    {
-        return new self('A received grant needs a stable id.');
+    private function __construct(
+        string $message,
+        public readonly ReceivedGrantRule $rule,
+        public readonly ?string $grantId,
+    ) {
+        parent::__construct($message);
     }
 
-    public static function withoutGrantor(): self
+    /**
+     * @param  string|null  $grantId  only a stable id
+     */
+    public static function breaking(ReceivedGrantRule $rule, ?string $grantId): self
     {
-        return new self('A received grant says who gives it.');
-    }
-
-    public static function withoutReference(): self
-    {
-        return new self('A received grant says which call it is of.');
-    }
-
-    public static function invalidDay(): self
-    {
-        return new self('A received grant was awarded on a calendar day, YYYY-MM-DD.');
-    }
-
-    public static function nothingAwarded(): self
-    {
-        return new self('What was awarded is above zero.');
-    }
-
-    public static function negativeAmount(): self
-    {
-        return new self('What was received or returned cannot be negative.');
+        return new self(sprintf('%s breaks a rule: %s.', $grantId === null ? 'A received grant' : 'The received grant '.$grantId, $rule->value), $rule, $grantId);
     }
 }

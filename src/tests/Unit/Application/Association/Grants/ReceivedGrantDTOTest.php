@@ -6,6 +6,7 @@ namespace Tests\Unit\Application\Association\Grants;
 
 use App\Application\Association\Grants\DTOs\ReceivedGrantDTO;
 use App\Domain\Association\Grants\Exceptions\InvalidReceivedGrantException;
+use App\Domain\Association\Grants\ReceivedGrantRule;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -61,28 +62,35 @@ final class ReceivedGrantDTOTest extends TestCase
      * @param  Closure(self): ReceivedGrantDTO  $build
      */
     #[DataProvider('brokenGrants')]
-    public function test_it_refuses_what_breaks_the_contract(Closure $build, string $message): void
+    public function test_it_refuses_what_breaks_the_contract(Closure $build, ReceivedGrantRule $rule, ?string $grantId = 'grant-1'): void
     {
-        $this->expectException(InvalidReceivedGrantException::class);
-        $this->expectExceptionMessageIs($message);
+        try {
+            $build($this);
+        } catch (InvalidReceivedGrantException $exception) {
+            $this->assertSame($rule, $exception->rule);
+            $this->assertSame($grantId, $exception->grantId);
+            $this->assertStringNotContainsString('Ayuda', $exception->getMessage());
 
-        $build($this);
+            return;
+        }
+
+        $this->fail('The grant should have been refused.');
     }
 
     /**
-     * @return iterable<string, array{Closure(self): ReceivedGrantDTO, string}>
+     * @return iterable<string, array{0: Closure(self): ReceivedGrantDTO, 1: ReceivedGrantRule, 2?: null}>
      */
     public static function brokenGrants(): iterable
     {
-        yield 'an id that is a title' => [static fn (self $test): ReceivedGrantDTO => $test->grant(id: 'Ayuda 1'), 'A received grant needs a stable id.'];
-        yield 'nobody gives it' => [static fn (self $test): ReceivedGrantDTO => $test->grant(grantor: " \u{200B}"), 'A received grant says who gives it.'];
-        yield 'text that is not UTF-8' => [static fn (self $test): ReceivedGrantDTO => $test->grant(grantor: "\xC3\x28"), 'A received grant says who gives it.'];
-        yield 'no call' => [static fn (self $test): ReceivedGrantDTO => $test->grant(reference: ''), 'A received grant says which call it is of.'];
-        yield 'a day that does not exist' => [static fn (self $test): ReceivedGrantDTO => $test->grant(awardedOn: '2027-02-30'), 'A received grant was awarded on a calendar day, YYYY-MM-DD.'];
-        yield 'an instant' => [static fn (self $test): ReceivedGrantDTO => $test->grant(awardedOn: '2027-02-20 10:00'), 'A received grant was awarded on a calendar day, YYYY-MM-DD.'];
-        yield 'nothing awarded' => [static fn (self $test): ReceivedGrantDTO => $test->grant(awarded: 0), 'What was awarded is above zero.'];
-        yield 'less than nothing received' => [static fn (self $test): ReceivedGrantDTO => $test->grant(received: -1), 'What was received or returned cannot be negative.'];
-        yield 'less than nothing returned' => [static fn (self $test): ReceivedGrantDTO => $test->grant(returned: -1), 'What was received or returned cannot be negative.'];
+        yield 'an id that is a title' => [static fn (self $test): ReceivedGrantDTO => $test->grant(id: 'Ayuda 1'), ReceivedGrantRule::UnstableId, null];
+        yield 'nobody gives it' => [static fn (self $test): ReceivedGrantDTO => $test->grant(grantor: " \u{200B}"), ReceivedGrantRule::BlankGrantor];
+        yield 'text that is not UTF-8' => [static fn (self $test): ReceivedGrantDTO => $test->grant(grantor: "\xC3\x28"), ReceivedGrantRule::BlankGrantor];
+        yield 'no call' => [static fn (self $test): ReceivedGrantDTO => $test->grant(reference: ''), ReceivedGrantRule::BlankReference];
+        yield 'a day that does not exist' => [static fn (self $test): ReceivedGrantDTO => $test->grant(awardedOn: '2027-02-30'), ReceivedGrantRule::InvalidDay];
+        yield 'an instant' => [static fn (self $test): ReceivedGrantDTO => $test->grant(awardedOn: '2027-02-20 10:00'), ReceivedGrantRule::InvalidDay];
+        yield 'nothing awarded' => [static fn (self $test): ReceivedGrantDTO => $test->grant(awarded: 0), ReceivedGrantRule::NothingAwarded];
+        yield 'less than nothing received' => [static fn (self $test): ReceivedGrantDTO => $test->grant(received: -1), ReceivedGrantRule::NegativeAmount];
+        yield 'less than nothing returned' => [static fn (self $test): ReceivedGrantDTO => $test->grant(returned: -1), ReceivedGrantRule::NegativeAmount];
     }
 
     private function grant(

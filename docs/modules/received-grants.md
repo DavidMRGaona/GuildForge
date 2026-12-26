@@ -35,7 +35,7 @@ public function registerReceivedGrantsProvider(): ?string
 }
 ```
 
-`receivedGrants()` returns **every grant somebody awarded, whatever its date**, as it is now. One still asked for or rejected is left out. An empty list means that there are none: never throw for that, and never return an empty list for a failure (let the exception go up).
+`receivedGrants()` returns **every grant somebody awarded, whatever its date**, as it is now. **One justified or closed goes on in the list for good**: consumers take one that is not there any more as withdrawn, and stop showing it. Only one still asked for or rejected is left out. An empty list means that there are none: never throw for that, and never return an empty list for a failure (let the exception go up).
 
 `ReceivedGrantDTO` takes:
 
@@ -59,7 +59,7 @@ public function registerReceivedGrantsProvider(): ?string
 - Work the figures out in one query, not one per grant.
 - The core builds the provider on every call: never bind it as a singleton holding state, and never inject `ReceivedGrantsInterface` into it.
 
-The DTO throws `InvalidReceivedGrantException` when a rule is broken. One broken grant makes the whole answer unavailable: a list that silently misses one reads as complete.
+The DTO throws `InvalidReceivedGrantException` when a rule is broken. **One broken grant makes the whole answer unavailable**: a list that silently misses one reads as complete. So a provider makes sure that nothing its module accepts breaks a rule here. Watch the texts: a grantor or a reference that holds only an invisible character (a zero-width space, a soft hyphen) is blank once cleaned, and `InvalidReceivedGrantException` is thrown.
 
 ## Reading the grants
 
@@ -89,13 +89,13 @@ $grant = $result->find($published->source_grant_id);
 
 A page visited by many should show the figures it keeps and refresh them from a scheduled command, so a provider that fails never leaves it empty.
 
-`Unavailable` covers two providers, one that cannot be built, does not implement the contract, throws or breaks the contract (an invalid grant, something other than a list, an id repeated) and, when nobody offers the grants, a module that is enabled and compatible but not loaded, or modules that cannot be read: any of them may be the one that keeps the grants.
+`Unavailable` covers two providers, one that cannot be built, does not implement the contract, throws or breaks the contract (an invalid grant, something other than a list, an id repeated) and, when nobody offers the grants, a module that is enabled and compatible but not loaded, or modules that cannot be read. The core does not know which module keeps the grants, so **any broken module is enough**, also on a site where nobody keeps them: a consumer must not wait for `NotOffered` to let people go on by hand.
 
-The reader is bound per request or job. Problems are logged once a day each, with the contract, the reason (`several_providers`, `unbuildable`, `not_a_provider`, `threw`, `broke_contract`, `repeated_id`, `module_not_loaded`, `modules_unreadable`), the provider class, its module and the exception class only, never its message, a text or an amount. A site where nobody keeps grants logs nothing: that is not a fault.
+The reader is bound per request or job. Problems are logged once a day each, with the contract, the reason (`several_providers`, `unbuildable`, `not_a_provider`, `threw`, `broke_contract`, `repeated_id`, `module_not_loaded`, `modules_unreadable`), the provider class, its module, the exception class and, when one grant is at fault and it is known, its id (`grant`) and the rule it breaks (`rule`). Never an exception's message, a text or an amount. The first broken grant is the one named; once it is mended, the next one is told the same day. Rules (`ReceivedGrantRule`): `unstable_id` (told without the id, since it may be a title), `blank_grantor`, `blank_reference`, `invalid_day`, `nothing_awarded`, `negative_amount`. A value of the wrong type is told without the id. A site where nobody keeps grants logs nothing: that is not a fault.
 
 ## Testing
 
 The support is in `Tests\Support\Association\Grants`:
 
-- **The module that offers the grants** extends `ReceivedGrantsProviderTestCase` (a `ModuleTestCase` that enables the module) with `$moduleName`, and says how to build its provider and its grants (`receivedGrantsProvider()`, `createAwardedGrant()`, `createGrantsNotAwarded()`). The checks, in `ReceivedGrantsProviderContractTests`, make sure the module registers the provider, the core reads it, no grants are read as an empty list, what nobody awarded is left out and the answer is the same for a guest, a signed-in account, an association member and an administrator. What they cannot check: that the amounts are right.
+- **The module that offers the grants** extends `ReceivedGrantsProviderTestCase` (a `ModuleTestCase` that enables the module) with `$moduleName`, and says how to build its provider and its grants (`receivedGrantsProvider()`, `createAwardedGrants()`, with one in every state it goes through once awarded, and `createGrantsNotAwarded()`). The checks, in `ReceivedGrantsProviderContractTests`, make sure the module registers the provider, the core reads it, no grants are read as an empty list, the ones justified and closed are still offered, what nobody awarded is left out and the answer is the same for a guest, a signed-in account, an association member and an administrator. What they cannot check: that the amounts are right, and that no state was forgotten in `createAwardedGrants()`.
 - **Consumers** use the trait `FakesReceivedGrants` (in any `Tests\TestCase`): `fakeReceivedGrants($grants, $failure, $module)` makes a `FakeReceivedGrantsProvider` the only provider and returns it, so a test may change its `$grants` or its `$failure` afterwards. With a failure the outcome is `Unavailable`, and `withoutReceivedGrants()` leaves the site without a provider (`NotOffered`). Test the three outcomes.

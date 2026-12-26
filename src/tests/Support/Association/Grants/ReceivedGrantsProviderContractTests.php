@@ -25,9 +25,13 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
  *             return $this->app->make(TreasuryReceivedGrantsProvider::class);
  *         }
  *
- *         protected function createAwardedGrant(): string
+ *         protected function createAwardedGrants(): array
  *         {
- *             return $this->grantIn(GrantStatus::Granted)->id;
+ *             return [
+ *                 $this->grantIn(GrantStatus::Granted)->id,
+ *                 $this->grantIn(GrantStatus::Justified)->id,
+ *                 $this->grantIn(GrantStatus::Closed)->id,
+ *             ];
  *         }
  *
  *         protected function createGrantsNotAwarded(): void
@@ -49,8 +53,13 @@ trait ReceivedGrantsProviderContractTests
     /** The module that registers the provider */
     abstract protected function receivedGrantsProviderOwner(): string;
 
-    /** Creates a grant somebody awarded, which the provider must offer, and returns its id */
-    abstract protected function createAwardedGrant(): string;
+    /**
+     * Creates one grant in every state it goes through once awarded (in force, justified, closed),
+     * all of which the provider must offer: one it stopped offering would read as withdrawn.
+     *
+     * @return non-empty-list<string> their ids
+     */
+    abstract protected function createAwardedGrants(): array;
 
     /** Creates one grant of each kind the provider must leave out: still asked for, rejected */
     abstract protected function createGrantsNotAwarded(): void;
@@ -65,13 +74,13 @@ trait ReceivedGrantsProviderContractTests
 
     public function test_received_grants_are_read_by_the_core(): void
     {
-        $ids = [$this->createAwardedGrant(), $this->createAwardedGrant()];
+        $ids = $this->createAwardedGrants();
 
         $result = $this->app->make(ReceivedGrantsInterface::class)->current();
 
         $this->assertTrue($result->isRead(), 'The core could not read the grants: see the warning in the log.');
         $this->assertSame($this->receivedGrantsProviderOwner(), $result->module);
-        $this->assertEqualsCanonicalizing($ids, $this->receivedGrantIds());
+        $this->assertEqualsCanonicalizing($ids, $this->receivedGrantIds(), 'Every grant awarded must be offered, also once justified or closed.');
         $this->assertEquals($this->receivedGrantsProvider()->receivedGrants(), $result->grants);
     }
 
@@ -87,15 +96,15 @@ trait ReceivedGrantsProviderContractTests
 
     public function test_received_grants_leave_out_what_nobody_awarded(): void
     {
-        $id = $this->createAwardedGrant();
+        $ids = $this->createAwardedGrants();
         $this->createGrantsNotAwarded();
 
-        $this->assertSame([$id], $this->receivedGrantIds());
+        $this->assertEqualsCanonicalizing($ids, $this->receivedGrantIds());
     }
 
     public function test_received_grants_are_the_same_for_everybody(): void
     {
-        $this->createAwardedGrant();
+        $this->createAwardedGrants();
         $asGuest = $this->receivedGrantsProvider()->receivedGrants();
 
         $associationRole = RoleModel::query()->firstOrCreate(

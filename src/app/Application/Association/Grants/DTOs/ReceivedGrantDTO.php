@@ -7,6 +7,7 @@ namespace App\Application\Association\Grants\DTOs;
 use App\Application\Payments\PaymentDay;
 use App\Domain\Activity\ActivityIdentifierRule;
 use App\Domain\Association\Grants\Exceptions\InvalidReceivedGrantException;
+use App\Domain\Association\Grants\ReceivedGrantRule;
 
 /**
  * A grant somebody awarded to the association, as it is now (core#1026). Never what it was spent
@@ -55,21 +56,21 @@ final readonly class ReceivedGrantDTO
         public int $receivedCents,
         public int $returnedCents,
     ) {
-        $this->id = ActivityIdentifierRule::stableId($id) ?? throw InvalidReceivedGrantException::unstableId();
-        $this->grantor = $this->oneLine($grantor, self::GRANTOR_MAX_LENGTH) ?? throw InvalidReceivedGrantException::withoutGrantor();
-        $this->reference = $this->oneLine($reference, self::REFERENCE_MAX_LENGTH) ?? throw InvalidReceivedGrantException::withoutReference();
+        $this->id = ActivityIdentifierRule::stableId($id) ?? throw InvalidReceivedGrantException::breaking(ReceivedGrantRule::UnstableId, null);
+        $this->grantor = $this->oneLine($grantor, self::GRANTOR_MAX_LENGTH) ?? throw InvalidReceivedGrantException::breaking(ReceivedGrantRule::BlankGrantor, $this->id);
+        $this->reference = $this->oneLine($reference, self::REFERENCE_MAX_LENGTH) ?? throw InvalidReceivedGrantException::breaking(ReceivedGrantRule::BlankReference, $this->id);
         $this->purpose = $this->oneLine((string) $purpose, self::PURPOSE_MAX_LENGTH);
 
         if (! PaymentDay::isValid($awardedOn)) {
-            throw InvalidReceivedGrantException::invalidDay();
+            throw InvalidReceivedGrantException::breaking(ReceivedGrantRule::InvalidDay, $this->id);
         }
 
         if ($awardedCents <= 0) {
-            throw InvalidReceivedGrantException::nothingAwarded();
+            throw InvalidReceivedGrantException::breaking(ReceivedGrantRule::NothingAwarded, $this->id);
         }
 
         if ($receivedCents < 0 || $returnedCents < 0) {
-            throw InvalidReceivedGrantException::negativeAmount();
+            throw InvalidReceivedGrantException::breaking(ReceivedGrantRule::NegativeAmount, $this->id);
         }
     }
 

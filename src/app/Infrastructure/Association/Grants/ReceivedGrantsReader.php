@@ -21,7 +21,8 @@ use TypeError;
  * call; anything that goes wrong gives Unavailable, never a partial or empty list.
  *
  * With nobody offering them, the modules are asked too (core#1055): one that should be running and
- * is not may be the one that keeps them.
+ * is not may be the one that keeps them. Which module does is not known here, so any broken one is
+ * enough.
  */
 final readonly class ReceivedGrantsReader implements ReceivedGrantsInterface
 {
@@ -52,14 +53,19 @@ final readonly class ReceivedGrantsReader implements ReceivedGrantsInterface
         try {
             $grants = $resolved->instance->receivedGrants();
         } catch (Throwable $exception) {
-            $this->provider->warn($resolved, $this->buildsAnInvalidGrant($exception) ? 'broke_contract' : 'threw', $exception);
+            $broken = $exception instanceof InvalidReceivedGrantException ? $exception : null;
+            $this->provider->warn($resolved, $this->buildsAnInvalidGrant($exception) ? 'broke_contract' : 'threw', $exception, [
+                'rule' => $broken?->rule->value,
+                'grant' => $broken?->grantId,
+            ]);
 
             return ReceivedGrantsResultDTO::unavailable();
         }
 
         $problem = $this->problemOf($grants);
         if ($problem !== null) {
-            $this->provider->warn($resolved, $problem);
+            [$reason, $grantId] = $problem;
+            $this->provider->warn($resolved, $reason, details: ['grant' => $grantId]);
 
             return ReceivedGrantsResultDTO::unavailable();
         }
@@ -113,17 +119,26 @@ final readonly class ReceivedGrantsReader implements ReceivedGrantsInterface
     }
 
     /**
-     * Why the answer is refused, or null when it is right. Read as mixed: a module may answer
-     * anything, whatever its PHPDoc says.
+     * Why the answer is refused and the grant at fault, or null when it is right. Read as mixed: a
+     * module may answer anything, whatever its PHPDoc says.
+     *
+     * @return array{string, string|null}|null
      */
-    private function problemOf(mixed $grants): ?string
+    private function problemOf(mixed $grants): ?array
     {
         if (! is_array($grants) || ! array_is_list($grants) || ! array_all($grants, static fn (mixed $grant): bool => $grant instanceof ReceivedGrantDTO)) {
-            return 'broke_contract';
+            return ['broke_contract', null];
         }
 
-        $ids = array_map(static fn (ReceivedGrantDTO $grant): string => $grant->id, $grants);
+        $seen = [];
+        foreach ($grants as $grant) {
+            if (isset($seen[$grant->id])) {
+                return ['repeated_id', $grant->id];
+            }
 
-        return count(array_unique($ids)) === count($ids) ? null : 'repeated_id';
+            $seen[$grant->id] = true;
+        }
+
+        return null;
     }
 }
