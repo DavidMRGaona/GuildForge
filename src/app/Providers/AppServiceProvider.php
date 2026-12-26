@@ -6,6 +6,8 @@ namespace App\Providers;
 
 use App\Application\Association\Fees\Contracts\FeeScheduleProviderInterface;
 use App\Application\Association\Fees\Services\FeeScheduleInterface;
+use App\Application\Association\Grants\Contracts\ReceivedGrantsProviderInterface;
+use App\Application\Association\Grants\Services\ReceivedGrantsInterface;
 use App\Application\Calendar\Services\AddToCalendarLinksFactoryInterface;
 use App\Application\Calendar\Services\CalendarAggregatorServiceInterface;
 use App\Application\Calendar\Services\CalendarAttendanceSourceRegistryInterface;
@@ -37,6 +39,7 @@ use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalMailNoticeServiceInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\LegalVersionRedactionInterface;
 use App\Application\Legal\Services\PolicyPiecesKeeperInterface;
 use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
@@ -146,6 +149,7 @@ use App\Filament\Support\SentenceCase;
 use App\Filament\Support\UploadedProfilePictures;
 use App\Filament\View\ReadableButtonComponent;
 use App\Infrastructure\Association\Fees\FeeScheduleReader;
+use App\Infrastructure\Association\Grants\ReceivedGrantsReader;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
 use App\Infrastructure\Calendar\Export\AddToCalendarLinksFactory;
 use App\Infrastructure\Calendar\Export\ICalendarWriter;
@@ -183,6 +187,7 @@ use App\Infrastructure\Footer\FooterRenderer;
 use App\Infrastructure\Footer\SettingsFooterLayoutService;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
 use App\Infrastructure\Legal\History\LegalPageVersions;
+use App\Infrastructure\Legal\History\LegalTextStore;
 use App\Infrastructure\Legal\History\LegalVersionRedaction;
 use App\Infrastructure\Legal\Kept\KeptPolicyPieces;
 use App\Infrastructure\Legal\Kept\PolicyPiecesKeeper;
@@ -422,6 +427,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(LegalTextRendererInterface::class, static fn ($app) => $app->make(LegalPageServiceInterface::class));
         $this->app->bind(LegalPageVersionsInterface::class, LegalPageVersions::class);
         $this->app->bind(LegalVersionRedactionInterface::class, LegalVersionRedaction::class);
+        $this->app->bind(LegalTextStoreInterface::class, LegalTextStore::class);
         $this->app->singleton(RetentionLabelsInterface::class, RetentionLabels::class);
         $this->app->singleton(SiteLabelsInterface::class, SiteLabels::class);
         $this->app->singleton(PrivacyPolicyTemplateInterface::class, PrivacyPolicyTemplateService::class);
@@ -583,6 +589,22 @@ class AppServiceProvider extends ServiceProvider
             new DailyWarnings(FeeScheduleReader::WARNING_PREFIX, static fn () => Cache::store()),
             FeeScheduleReader::WARNING_MESSAGE,
         )));
+        // The grants received, from the module that keeps them (core#1026)
+        $this->app->scoped(ReceivedGrantsInterface::class, static function ($app): ReceivedGrantsReader {
+            $warnings = new DailyWarnings(ReceivedGrantsReader::WARNING_PREFIX, static fn () => Cache::store());
+
+            return new ReceivedGrantsReader(
+                new SingleProvider(
+                    ReceivedGrantsProviderInterface::class,
+                    $app->make(SingleProviderRegistryInterface::class),
+                    $app,
+                    $warnings,
+                    ReceivedGrantsReader::WARNING_MESSAGE,
+                ),
+                $app->make(InactiveModulesInterface::class),
+                $warnings,
+            );
+        });
 
         // The retention periods of the privacy policy (core#1056): read from the table on every call
         $this->app->scoped(RetentionPolicyInterface::class, static fn ($app): RetentionPolicy => new RetentionPolicy(

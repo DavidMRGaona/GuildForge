@@ -42,6 +42,12 @@ final class LegalPageHistoryTest extends TestCase
         $this->actingAs($this->admin);
     }
 
+    /** A newer version, so the one under test is not the latest of its page, which is not covered */
+    private function newest(string $page = self::PAGE): void
+    {
+        $this->version('<p>Sin datos</p>', $page, at: now()->addHour()->toDateTimeString());
+    }
+
     private function version(string $content, string $page = self::PAGE, ?string $by = null, ?string $at = null): LegalPageVersionModel
     {
         return LegalPageVersionModel::query()->create([
@@ -190,6 +196,7 @@ final class LegalPageHistoryTest extends TestCase
 
     public function test_covering_a_datum_asks_before_and_changes_the_version(): void
     {
+        $this->newest();
         $version = $this->version('<p>Escriba a ana@ejemplo.org</p>');
         $this->version('<p>Otra vez ana@ejemplo.org</p>', 'aviso-legal');
 
@@ -212,6 +219,7 @@ final class LegalPageHistoryTest extends TestCase
 
     public function test_it_says_when_the_datum_is_not_there_and_changes_nothing(): void
     {
+        $this->newest();
         $version = $this->version('<p>Texto</p>');
 
         Livewire::test(LegalPageHistory::class)

@@ -12,11 +12,28 @@ final class LegalTextFingerprintTest extends TestCase
 {
     private const string KEY = 'a-key';
 
-    public function test_the_way_the_editor_writes_a_text_does_not_change_it(): void
+    public function test_how_the_blocks_are_laid_out_does_not_change_a_text(): void
     {
         $this->assertSame(
-            LegalTextFingerprint::of('<p>Uno</p><p>Dos</p>', true, self::KEY),
-            LegalTextFingerprint::of("<p>Uno</p>\r\n  <p>&nbsp;</p>\n<p>Dos</p>", true, self::KEY),
+            LegalTextFingerprint::of('<p>Uno</p><p>Dos <strong>tres</strong></p><ul><li>a</li></ul>', true, self::KEY),
+            LegalTextFingerprint::of("<p>Uno</p>\r\n  <p>Dos   <strong>tres</strong> </p>\n<ul>\n  <li>a</li>\n</ul>", true, self::KEY),
+        );
+    }
+
+    public function test_a_real_edit_changes_the_fingerprint_even_when_it_shows_little(): void
+    {
+        $text = LegalTextFingerprint::of('<p>Uno</p><p>Dos</p>', true, self::KEY);
+
+        // A blank line, a space between a bold word and a link
+        $this->assertNotSame($text, LegalTextFingerprint::of('<p>Uno</p><p></p><p>Dos</p>', true, self::KEY));
+        $this->assertNotSame(
+            LegalTextFingerprint::of('<p><strong>a</strong><a href="https://ejemplo.org">b</a></p>', true, self::KEY),
+            LegalTextFingerprint::of('<p><strong>a</strong> <a href="https://ejemplo.org">b</a></p>', true, self::KEY),
+        );
+        $this->assertSame(
+            LegalTextFingerprint::of('<p>Uno dos</p>', true, self::KEY),
+            LegalTextFingerprint::of('<p>Uno   dos</p>', true, self::KEY),
+            'A run of spaces shows as one',
         );
     }
 

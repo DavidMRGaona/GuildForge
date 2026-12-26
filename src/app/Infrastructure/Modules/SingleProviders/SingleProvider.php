@@ -105,22 +105,29 @@ final readonly class SingleProvider
      *
      * @param  ResolvedSingleProvider<T>  $provider
      * @param  string  $reason  snake_case (`threw`, `broke_contract`)
+     * @param  array<string, string|null>  $details  what else finds the fault (the rule broken, the id of
+     *                                               the record), left out when null; each different one is
+     *                                               warned on its own. Never anything a person entered
      */
-    public function warn(ResolvedSingleProvider $provider, string $reason, ?Throwable $exception = null): void
+    public function warn(ResolvedSingleProvider $provider, string $reason, ?Throwable $exception = null, array $details = []): void
     {
-        $this->warnAbout($provider->class, $provider->module, $reason, $exception);
+        $this->warnAbout($provider->class, $provider->module, $reason, $exception, $details);
     }
 
-    private function warnAbout(string $class, string $module, string $reason, ?Throwable $exception = null): void
+    /**
+     * @param  array<string, string|null>  $details
+     */
+    private function warnAbout(string $class, string $module, string $reason, ?Throwable $exception = null, array $details = []): void
     {
         $this->warnings->warn(
-            $this->contract.'|'.$class.'|'.$reason,
+            implode('|', [$this->contract, $class, $reason, ...array_values($details)]),
             $this->warningMessage,
             array_filter([
                 'contract' => $this->contract,
                 'provider' => $class,
                 'module' => $module,
                 'reason' => $reason,
+                ...$details,
                 // Its class only: a message may carry what a person entered
                 'exception' => $exception instanceof Throwable ? $exception::class : null,
             ]),

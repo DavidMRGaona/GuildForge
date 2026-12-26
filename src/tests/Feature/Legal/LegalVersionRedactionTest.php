@@ -58,6 +58,17 @@ final class LegalVersionRedactionTest extends TestCase
         ]);
     }
 
+    /**
+     * The newest version of the pages the test uses, with no datum: the one under test is never the latest of its page,
+     * which is not covered.
+     */
+    private function newest(): void
+    {
+        foreach ([self::PAGE, 'aviso-legal'] as $page) {
+            $this->version('<p>Sin datos</p>', $page)->forceFill(['created_at' => now()->addHour()])->save();
+        }
+    }
+
     private function refusal(callable $call): LegalRedactionRefusal
     {
         try {
@@ -71,6 +82,7 @@ final class LegalVersionRedactionTest extends TestCase
 
     public function test_it_counts_before_it_covers_and_changes_nothing(): void
     {
+        $this->newest();
         $one = $this->version('<p>Escriba a '.self::DATUM.'</p>');
         $this->version('<p>Otra vez '.self::DATUM.' y '.self::DATUM.'</p>', 'aviso-legal');
         $this->version('<p>Nada</p>');
@@ -91,6 +103,7 @@ final class LegalVersionRedactionTest extends TestCase
 
     public function test_it_covers_the_version_in_everything_it_stores_and_keeps_only_the_day_and_the_account(): void
     {
+        $this->newest();
         $one = $this->version('<p>Escriba a {{email}} o a '.self::DATUM.'</p>', rendered: '<p>Escriba a '.self::DATUM.' o a '.self::DATUM.'</p>');
         $other = $this->version('<p>Otra vez '.self::DATUM.'</p>');
 
@@ -110,6 +123,7 @@ final class LegalVersionRedactionTest extends TestCase
 
     public function test_it_covers_every_version_that_says_it_when_asked(): void
     {
+        $this->newest();
         $one = $this->version('<p>'.self::DATUM.'</p>');
         $other = $this->version('<p>Otra '.self::DATUM.'</p>', 'aviso-legal');
         $clean = $this->version('<p>Nada</p>', 'aviso-legal');
@@ -123,6 +137,7 @@ final class LegalVersionRedactionTest extends TestCase
 
     public function test_one_version_that_cannot_be_covered_safely_stops_all_of_it(): void
     {
+        $this->newest();
         $one = $this->version('<p>'.self::DATUM.'</p>');
         $unsafe = $this->version('<p><img src="https://ejemplo.org/'.self::DATUM.'.png" alt=""></p>', 'aviso-legal');
 
@@ -135,6 +150,7 @@ final class LegalVersionRedactionTest extends TestCase
 
     public function test_a_datum_that_is_not_there_changes_nothing_and_says_so(): void
     {
+        $this->newest();
         $one = $this->version('<p>Texto</p>');
 
         $this->assertSame(LegalRedactionRefusal::NotFound, $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $one->id, self::DATUM, everywhere: false)));
@@ -168,6 +184,7 @@ final class LegalVersionRedactionTest extends TestCase
 
     public function test_the_datum_is_never_written_in_the_logs(): void
     {
+        $this->newest();
         $one = $this->version('<p>'.self::DATUM.'</p>');
         $messages = [];
         Log::listen(static function ($event) use (&$messages): void {
@@ -180,24 +197,45 @@ final class LegalVersionRedactionTest extends TestCase
         $this->assertStringNotContainsString(self::DATUM, implode("\n", $messages));
     }
 
-    public function test_covering_a_datum_makes_no_new_version_in_the_daily_review(): void
+    public function test_the_latest_version_of_a_page_is_not_covered_until_the_datum_is_out_of_the_text(): void
     {
         $versions = $this->app->make(LegalPageVersionsInterface::class);
-        $before = new LegalPageSnapshotDTO('', false);
-        $after = new LegalPageSnapshotDTO('<p>Escriba a '.self::DATUM.'</p>', true);
-        $versions->recordChange(self::PAGE, $before, $after, $this->admin->id);
-        $this->settings()->set('legal_privacy_content', $after->content);
+        $with = new LegalPageSnapshotDTO('<p>Escriba a '.self::DATUM.'</p>', true);
+        $without = new LegalPageSnapshotDTO('<p>Escriba a la asociación</p>', true);
+        $this->settings()->set('legal_privacy_content', $with->content);
         $this->settings()->set('legal_privacy_published', '1');
+        $versions->recordChange(self::PAGE, new LegalPageSnapshotDTO('', false), $with, $this->admin->id);
         $first = LegalPageVersionModel::query()->firstOrFail();
 
+        $this->assertSame(LegalRedactionRefusal::LatestVersion, $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $first->id, self::DATUM, everywhere: false)));
+        $this->assertSame(LegalRedactionRefusal::LatestVersion, $this->refusal(fn () => $this->redaction()->preview($this->admin->id, $first->id, self::DATUM)));
+        $this->assertNull($this->reload($first)->redacted_at);
+
+        // The datum is taken out of the text: a new version is kept and the old one can be covered
+        $this->settings()->set('legal_privacy_content', $without->content);
+        $versions->recordChange(self::PAGE, $with, $without, $this->admin->id);
         $this->redaction()->cover($this->admin->id, $first->id, self::DATUM, everywhere: false);
 
-        $this->assertFalse($versions->reviewCurrent(self::PAGE, $after));
-        $this->assertSame(1, LegalPageVersionModel::query()->count());
+        $this->assertSame('<p>Escriba a [dato retirado]</p>', $this->reload($first)->content);
+        $this->assertFalse($versions->reviewCurrent(self::PAGE), 'Covering a datum makes no version in the daily review');
+        $this->assertSame(2, LegalPageVersionModel::query()->count());
+    }
+
+    public function test_covering_everywhere_is_refused_when_it_would_reach_the_latest_version_of_a_page(): void
+    {
+        $old = $this->version('<p>'.self::DATUM.'</p>');
+        $this->version('<p>Nada</p>');
+        $latest = $this->version('<p>'.self::DATUM.'</p>', 'aviso-legal');
+        $latest->forceFill(['created_at' => now()->addHour()])->save();
+        $this->version('<p>Nada</p>', 'aviso-legal')->forceFill(['created_at' => now()->subYears(20)])->save();
+
+        $this->assertSame(LegalRedactionRefusal::LatestVersion, $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $old->id, self::DATUM, everywhere: true)));
+        $this->assertStringContainsString(self::DATUM, $this->reload($old)->content);
     }
 
     public function test_a_version_with_the_datum_where_it_cannot_be_covered_is_refused_and_never_marked(): void
     {
+        $this->newest();
         $version = $this->version('<p>Texto</p><script>var a = "'.self::DATUM.'";</script>');
 
         $this->assertSame(LegalRedactionRefusal::UnsafePlace, $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $version->id, self::DATUM, everywhere: false)));
@@ -208,6 +246,7 @@ final class LegalVersionRedactionTest extends TestCase
 
     public function test_it_covers_the_datum_in_another_case_in_both_texts(): void
     {
+        $this->newest();
         $version = $this->version('<p>Escriba a '.strtoupper(self::DATUM).'</p>', rendered: '<p>Escriba a <a href="mailto:'.rawurlencode(self::DATUM).'">'.self::DATUM.'</a></p>');
 
         $this->redaction()->cover($this->admin->id, $version->id, self::DATUM, everywhere: false);
@@ -218,6 +257,7 @@ final class LegalVersionRedactionTest extends TestCase
 
     public function test_a_second_covering_keeps_the_first_day(): void
     {
+        $this->newest();
         $one = $this->version('<p>Uno '.self::DATUM.' y Calle Mayor 1</p>');
         $this->redaction()->cover($this->admin->id, $one->id, self::DATUM, everywhere: false);
         $first = $this->reload($one)->redacted_at;

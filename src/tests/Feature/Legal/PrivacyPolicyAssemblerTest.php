@@ -204,6 +204,25 @@ final class PrivacyPolicyAssemblerTest extends TestCase
     }
 
     #[Test]
+    public function every_site_says_the_reasons_it_keeps_of_what_it_decides_about_somebody(): void
+    {
+        $html = $this->assemble()->html;
+
+        $this->has($html, 'Si la administración desactiva su cuenta y le comunica el motivo, también lo guardamos.');
+        $this->has($html, 'El motivo de un mensaje ocultado se guarda mientras exista el mensaje, y el de una cuenta desactivada, mientras siga desactivada. Los dos se borran al anonimizar la cuenta.');
+        $this->has($html, '<li>El motivo de un mensaje privado ocultado: mientras exista el mensaje.');
+    }
+
+    #[Test]
+    public function no_fingerprint_is_said_to_be_impossible_to_undo(): void
+    {
+        $html = $this->assemble(['game-tables', 'newsletter', 'cookie-consent', 'surveys'])->html;
+
+        $this->assertDoesNotMatchRegularExpression('/huellas?[^.<]{0,80} que no permiten? recuperar/u', $html);
+        $this->assertSame(7, preg_match_all('/huellas?[^.<]{0,80} que por sí solas? no permiten? recuperar/u', $html));
+    }
+
+    #[Test]
     public function several_modules_share_the_blocks_and_join_their_phrases(): void
     {
         $assembly = $this->assemble(['venue-bookings', 'tournaments', 'event-registrations']);

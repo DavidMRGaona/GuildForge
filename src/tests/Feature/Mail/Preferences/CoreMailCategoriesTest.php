@@ -18,6 +18,10 @@ use App\Notifications\AccountDeletion\DeletionsFailedNotification;
 use App\Notifications\AccountDeletion\InactiveAccountsNotification;
 use App\Notifications\InactiveRolesManagerNotification;
 use App\Notifications\InactiveRolesNotification;
+use App\Notifications\Moderation\AccountDeactivatedNotification;
+use App\Notifications\Moderation\PrivateMessageHiddenNotification;
+use App\Notifications\Moderation\PrivateMessagesGivenBackNotification;
+use App\Notifications\Moderation\PrivateMessagesWithdrawnNotification;
 use App\Notifications\SiteNewsNotification;
 use App\Notifications\TwoFactor\RecoveryCodesRegeneratedNotification;
 use App\Notifications\TwoFactor\RecoveryCodeUsedNotification;
@@ -42,6 +46,16 @@ final class CoreMailCategoriesTest extends TestCase
 
         $this->assertTrue($registry->find(CoreMailCategories::ACCOUNT)?->isMandatory());
         $this->assertFalse($registry->find(CoreMailCategories::ROLE_MANAGEMENT)?->isMandatory());
+    }
+
+    public function test_nobody_turns_off_the_decisions_about_them_nor_gets_them_in_the_digest(): void
+    {
+        $category = $this->app->make(MailCategoryRegistryInterface::class)->find(CoreMailCategories::DECISIONS);
+
+        $this->assertTrue($category?->isMandatory());
+        $this->assertTrue($category->mail);
+        $this->assertTrue($category->site);
+        $this->assertFalse($category->digestible);
     }
 
     public function test_inactive_role_notices_to_managers_can_wait_for_the_daily_digest(): void
@@ -78,6 +92,10 @@ final class CoreMailCategoriesTest extends TestCase
         yield 'two-factor turned off' => [new TwoFactorDisabledNotification('Example site', '2027-01-15T10:00:00+00:00'), CoreMailCategories::ACCOUNT_SECURITY];
         yield 'recovery code used' => [new RecoveryCodeUsedNotification('Example site', '2027-01-15T10:00:00+00:00', 7), CoreMailCategories::ACCOUNT_SECURITY];
         yield 'recovery codes regenerated' => [new RecoveryCodesRegeneratedNotification('Example site', '2027-01-15T10:00:00+00:00'), CoreMailCategories::ACCOUNT_SECURITY];
+        yield 'private message hidden' => [new PrivateMessageHiddenNotification('id'), CoreMailCategories::DECISIONS];
+        yield 'private messages withdrawn' => [new PrivateMessagesWithdrawnNotification('id'), CoreMailCategories::DECISIONS];
+        yield 'private messages given back' => [new PrivateMessagesGivenBackNotification('id'), CoreMailCategories::DECISIONS];
+        yield 'account deactivated' => [new AccountDeactivatedNotification('id'), CoreMailCategories::DECISIONS];
         yield 'site news' => [new SiteNewsNotification(SiteNewsKind::Event, '00000000-0000-4000-8000-000000000000'), CoreMailCategories::SITE_NEWS];
     }
 

@@ -224,7 +224,7 @@ final class MessageReportsTest extends TestCase
         $this->reports->report($eva, $first, ReportReason::Spam, null);
         $report = (string) MessagingReportModel::query()->where('reporter_id', $luis->id)->value('id');
 
-        $this->assertTrue($this->moderation->hide((string) $moderator->id, $report, 'Publicidad'));
+        $this->assertTrue($this->moderation->hide((string) $moderator->id, $report, 'Publicidad')->isDone());
 
         $entry = MessagingEntryModel::query()->findOrFail($first);
         $this->assertNull($entry->body);
@@ -238,7 +238,7 @@ final class MessageReportsTest extends TestCase
         $this->assertFalse($reader->entries($luis, $id, null, null)->entries[0]->canReport);
 
         // A report already answered is not answered again
-        $this->assertFalse($this->moderation->hide((string) $moderator->id, $report, 'Otra vez'));
+        $this->assertFalse($this->moderation->hide((string) $moderator->id, $report, 'Otra vez')->isDone());
         $this->assertFalse($this->moderation->dismiss((string) $moderator->id, $report));
         $this->assertSame(ReportResolution::Hidden, MessagingReportModel::query()->findOrFail($report)->resolution);
     }
@@ -253,7 +253,7 @@ final class MessageReportsTest extends TestCase
         $report = (string) MessagingReportModel::query()->value('id');
 
         $this->assertTrue($this->moderation->dismiss((string) $moderator->id, $report));
-        $this->assertFalse($this->moderation->hide((string) $moderator->id, $report, 'Tarde'));
+        $this->assertFalse($this->moderation->hide((string) $moderator->id, $report, 'Tarde')->isDone());
 
         $this->assertSame(ReportResolution::NoAction, MessagingReportModel::query()->sole()->resolution);
         $this->assertNull(MessagingEntryModel::query()->findOrFail($this->firstEntryId($id))->hidden_at);
@@ -294,7 +294,7 @@ final class MessageReportsTest extends TestCase
         $id = $this->messages->start($ana, null, [$this->handle($luis)], 'Hola');
         $this->reports->report($luis, $this->firstEntryId($id), ReportReason::Harassment, null);
 
-        $this->assertTrue($this->moderation->restrict((string) $moderator->id, (string) MessagingReportModel::query()->value('id'), 7, 'Acoso repetido'));
+        $this->assertTrue($this->moderation->restrict((string) $moderator->id, (string) MessagingReportModel::query()->value('id'), 7, 'Acoso repetido')->isDone());
 
         $this->assertRefused(ConversationRefusedException::BARRED, fn () => $this->messages->post($ana, $id, 'Otra vez'));
         $this->assertRefused(ConversationRefusedException::BARRED, fn () => $this->messages->start($ana, null, [$this->handle($eva)], 'Hola'));
@@ -321,7 +321,7 @@ final class MessageReportsTest extends TestCase
         $report = (string) MessagingReportModel::query()->value('id');
 
         $this->assertFalse($this->moderation->mayRestrict((string) $moderator->id, (string) $admin->id));
-        $this->assertFalse($this->moderation->restrict((string) $moderator->id, $report, 7, 'No'));
+        $this->assertFalse($this->moderation->restrict((string) $moderator->id, $report, 7, 'No')->isDone());
         $this->assertSame(0, MessagingRestrictionModel::query()->count());
     }
 
@@ -351,9 +351,9 @@ final class MessageReportsTest extends TestCase
         $this->reports->report($luis, $this->firstEntryId($id), ReportReason::Spam, null);
         $report = (string) MessagingReportModel::query()->value('id');
 
-        $this->assertFalse($this->moderation->hide((string) $ana->id, $report, 'Nada'));
+        $this->assertFalse($this->moderation->hide((string) $ana->id, $report, 'Nada')->isDone());
         $this->assertFalse($this->moderation->dismiss((string) $ana->id, $report));
-        $this->assertFalse($this->moderation->restrict((string) $ana->id, $report, 3, 'Nada'));
+        $this->assertFalse($this->moderation->restrict((string) $ana->id, $report, 3, 'Nada')->isDone());
         $this->assertNull(MessagingReportModel::query()->sole()->resolution);
         $this->assertSame(0, MessagingRestrictionModel::query()->count());
     }

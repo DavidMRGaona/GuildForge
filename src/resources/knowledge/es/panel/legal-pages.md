@@ -95,7 +95,7 @@ Si otra persona guarda la política mientras tienes la página abierta, tu guard
 
 Cada vez que cambia lo que muestra una página legal, o si está publicada, la web guarda una versión. Cuenta un texto nuevo, pero también un cambio en los datos de la asociación que el texto rellena y el interruptor **Publicada**. Una vez al día la web comprueba si algo ha cambiado por otro camino, como un plazo de **Privacidad**, y guarda una versión sin autor.
 
-Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie las borra.
+Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie las borra. La fecha de la primera versión de cada página es la de cuando se anotó, no la de desde cuándo estaba publicada.
 
 1. En **Páginas legales**, pulsa **Historial de versiones**.
 2. Elige la página en el selector. La lista dice qué pasó, cuándo y quién, y si estaba publicada.
@@ -117,6 +117,8 @@ Un texto antiguo puede nombrar algo que no debía, como una dirección privada o
 4. Marca que entiendes que no se puede deshacer y pulsa **Tapar el dato**.
 
 El dato se cambia por "[dato retirado]" en todo lo que guarda la versión. La versión dice el día en que se hizo. La web solo guarda ese día y quién lo hizo, nunca el dato. Si el dato está escrito en un enlace, el enlace pierde su dirección y conserva su texto. Si está escrito en un sitio donde taparlo rompería el texto, como la dirección de una imagen, no se cambia nada y la ventana lo explica.
+
+No se puede tapar la última versión de una página, porque dice lo que la página dice ahora. Quita primero el dato del texto en el editor y guarda: se guarda una versión nueva y la anterior ya se puede tapar.
 
 Esto solo cambia las versiones. Si el dato sigue en el texto que hay ahora, la ventana te lo avisa y debes quitarlo tú en el editor. Si restauras una versión con un dato retirado, el editor te recuerda que debes sustituir "[dato retirado]" antes de publicar.
 

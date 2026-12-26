@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Application\Messaging\Services\MessageModerationInterface;
+use App\Domain\Messaging\Enums\ModerationOutcome;
 use App\Domain\Messaging\Enums\ReportReason;
 use App\Domain\Messaging\Enums\ReportResolution;
 use App\Domain\Messaging\MessagingRules;
@@ -14,13 +15,13 @@ use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Impersonation\ReadOnlyActions;
 use App\Filament\Resources\UserResource;
+use App\Filament\Support\DecisionReasonFields;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingReportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Checkbox;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -38,8 +39,8 @@ use Illuminate\Support\Facades\Auth;
  * «Mensajes denunciados» (core#906): reports of private messages, never the conversations. The
  * moderation reads only the frozen copy taken when each one was reported, with the account that
  * really wrote the message, and can hide it, leave it, or withdraw private messages from its author
- * for a while. Every action needs `messages.moderate`, asks for a box to be ticked and is logged with
- * ids only.
+ * for a while and give them back. The author is told why (core#1317). Every action needs
+ * `messages.moderate`, asks for a box to be ticked and is logged with ids only.
  */
 final class MessageReportsPage extends Page implements HasTable
 {
@@ -163,6 +164,7 @@ final class MessageReportsPage extends Page implements HasTable
                     $this->hideAction(),
                     $this->dismissAction(),
                     $this->restrictAction(),
+                    $this->giveBackAction(),
                 ]),
             ])
             ->recordAction('viewCopy')
@@ -207,16 +209,12 @@ final class MessageReportsPage extends Page implements HasTable
             ->modalDescription(__('filament.message_reports.actions.hide_description'))
             ->modalSubmitActionLabel(__('filament.message_reports.actions.hide'))
             ->schema([
-                Textarea::make('reason')
-                    ->label(__('filament.message_reports.fields.hide_reason'))
-                    ->helperText(__('filament.message_reports.fields.hide_reason_help'))
-                    ->required()
-                    ->maxLength(MessagingRules::REPORT_NOTE_MAX_LENGTH),
+                ...DecisionReasonFields::make('message', __('filament.message_reports.fields.hide_reason_help')),
                 $this->confirmation(),
             ])
             ->action(static function (MessagingReportModel $record, array $data): void {
-                $done = app(MessageModerationInterface::class)->hide((string) Auth::id(), $record->id, (string) ($data['reason'] ?? ''));
-                self::tell($done, 'filament.message_reports.actions.hidden');
+                $outcome = app(MessageModerationInterface::class)->hide((string) Auth::id(), $record->id, (string) ($data['reason'] ?? ''));
+                self::tellOutcome($outcome, 'filament.message_reports.actions.hidden');
             });
     }
 
@@ -257,15 +255,30 @@ final class MessageReportsPage extends Page implements HasTable
                     ->minValue(MessagingRules::RESTRICTION_MIN_DAYS)
                     ->maxValue(MessagingRules::RESTRICTION_MAX_DAYS)
                     ->default(7),
-                Textarea::make('reason')
-                    ->label(__('filament.message_reports.fields.restrict_reason'))
-                    ->required()
-                    ->maxLength(MessagingRules::REPORT_NOTE_MAX_LENGTH),
+                ...DecisionReasonFields::make('withdrawal', __('filament.message_reports.fields.restrict_reason_help')),
                 $this->confirmation(),
             ])
             ->action(static function (MessagingReportModel $record, array $data): void {
-                $done = app(MessageModerationInterface::class)->restrict((string) Auth::id(), $record->id, (int) ($data['days'] ?? 0), (string) ($data['reason'] ?? ''));
-                self::tell($done, 'filament.message_reports.actions.restricted');
+                $outcome = app(MessageModerationInterface::class)->restrict((string) Auth::id(), $record->id, (int) ($data['days'] ?? 0), (string) ($data['reason'] ?? ''));
+                self::tellOutcome($outcome, 'filament.message_reports.actions.restricted');
+            });
+    }
+
+    private function giveBackAction(): Action
+    {
+        return Action::make('giveBackToAuthor')
+            ->label(__('filament.message_reports.actions.give_back'))
+            ->icon('heroicon-o-lock-open')
+            ->authorize(static fn (): bool => self::userCan(MessageModerationInterface::PERMISSION))
+            ->visible(static fn (MessagingReportModel $record): bool => $record->message_author_id !== null
+                && app(MessageModerationInterface::class)->mayGiveBack((string) Auth::id(), $record->message_author_id))
+            ->modalHeading(__('filament.message_reports.actions.give_back_heading'))
+            ->modalDescription(__('filament.message_reports.actions.give_back_description'))
+            ->modalSubmitActionLabel(__('filament.message_reports.actions.give_back'))
+            ->schema([$this->confirmation()])
+            ->action(static function (MessagingReportModel $record): void {
+                $outcome = app(MessageModerationInterface::class)->giveBack((string) Auth::id(), $record->id);
+                self::tellOutcome($outcome, 'filament.message_reports.actions.given_back');
             });
     }
 
@@ -282,6 +295,22 @@ final class MessageReportsPage extends Page implements HasTable
         $done
             ? Notification::make()->success()->title(__($key))->send()
             : Notification::make()->warning()->title(__('filament.message_reports.actions.gone'))->send();
+    }
+
+    private static function tellOutcome(ModerationOutcome $outcome, string $key): void
+    {
+        if ($outcome !== ModerationOutcome::DoneWithoutTelling) {
+            self::tell($outcome->isDone(), $key);
+
+            return;
+        }
+
+        Notification::make()
+            ->title(__($key))
+            ->body(__('filament.message_reports.actions.not_told'))
+            ->warning()
+            ->persistent()
+            ->send();
     }
 
     private static function authorUrl(string $userId): ?string

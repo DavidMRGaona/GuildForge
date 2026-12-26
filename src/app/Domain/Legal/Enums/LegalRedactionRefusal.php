@@ -17,4 +17,5 @@ enum LegalRedactionRefusal: string
     case NotAllowed = 'not_allowed';
     case Unavailable = 'unavailable';
     case VersionNotFound = 'version_not_found';
+    case LatestVersion = 'latest_version';
 }

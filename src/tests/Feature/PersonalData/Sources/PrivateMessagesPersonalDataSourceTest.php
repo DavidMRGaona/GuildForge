@@ -32,7 +32,7 @@ final class PrivateMessagesPersonalDataSourceTest extends TestCase
 
     protected function personalDataTables(): array
     {
-        return ['messaging_entries', 'messaging_reports', 'messaging_preferences', 'messaging_blocks'];
+        return ['messaging_entries', 'messaging_reports', 'messaging_preferences', 'messaging_blocks', 'messaging_restrictions'];
     }
 
     protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
@@ -46,6 +46,34 @@ final class PrivateMessagesPersonalDataSourceTest extends TestCase
         $blocked = UserModel::factory()->create(['display_name' => 'Persona molesta']);
         DB::table('messaging_blocks')->insert(['blocker_user_id' => $subject->userId(), 'blocked_user_id' => $blocked->id, 'created_at' => now()]);
         DB::table('messaging_reports')->insert(['id' => (string) Str::uuid(), 'message_author_id' => $blocked->id, 'reporter_id' => $subject->userId(), 'reason' => 'harassment', 'note' => 'Llamadme al '.$person->phone, 'context' => json_encode([]), 'created_at' => now()]);
+        DB::table('messaging_entries')->insert(['id' => (string) Str::uuid(), 'conversation_id' => $conversation, 'number' => 2, 'kind' => 'message', 'participant_id' => $participant, 'author_user_id' => $subject->userId(), 'body' => null, 'hidden_at' => now(), 'hidden_reason' => 'Contiene el teléfono '.$person->phone, 'created_at' => now()]);
+        DB::table('messaging_restrictions')->insert(['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'until' => now()->addDays(7), 'reason' => 'Repite el teléfono '.$person->phone, 'for_person' => true, 'created_at' => now()]);
+    }
+
+    public function test_the_export_holds_what_the_moderation_decided_with_the_reasons_written_for_the_person(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = $this->personalDataAccountSubject($person);
+        $this->seedPersonalData($subject, $person);
+
+        $data = $this->personalDataSource()->exportFor($subject)->data;
+
+        $this->assertSame('Contiene el teléfono '.$person->phone, $data['hidden_messages'][0]['reason']);
+        $this->assertSame('Repite el teléfono '.$person->phone, $data['withdrawals'][0]['reason']);
+        $this->assertFalse($data['withdrawals'][0]['has_reason_not_told']);
+    }
+
+    /** Before core#1317 it was a note of the moderation, which may name whoever reported */
+    public function test_a_reason_never_written_for_the_person_is_only_said_to_exist(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        DB::table('messaging_restrictions')->insert(['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'until' => now()->addDays(7), 'reason' => 'Se ha quejado Luisa', 'created_at' => now()]);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertNull($export->data['withdrawals'][0]['reason']);
+        $this->assertTrue($export->data['withdrawals'][0]['has_reason_not_told']);
+        $this->assertStringNotContainsString('Luisa', json_encode([$export->data, $export->records], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     public function test_the_export_holds_the_preference_the_blocks_and_the_reports(): void

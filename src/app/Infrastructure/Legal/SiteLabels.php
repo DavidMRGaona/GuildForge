@@ -92,6 +92,7 @@ final readonly class SiteLabels implements SiteLabelsInterface
                 SiteLabel::ReportContent => $this->reportContent(),
             };
         } catch (Throwable $exception) {
+            LabelFailures::note();
             $this->warn($label, $exception);
             $text = e((string) __('cookies.unavailable.'.$label->value));
 

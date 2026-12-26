@@ -54,6 +54,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
 
         try {
             $version = $this->version($versionId);
+            $this->assertNotTheLatest($version);
             $inVersion = $this->occurrences($version, $needle);
 
             if ($inVersion === 0) {
@@ -85,6 +86,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
         try {
             $covered = DB::transaction(function () use ($accountId, $versionId, $needle, $everywhere): int {
                 $version = $this->version($versionId, lock: true);
+                $this->assertNotTheLatest($version);
 
                 if ($this->occurrences($version, $needle) === 0) {
                     throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NotFound);
@@ -95,6 +97,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
                 if ($everywhere) {
                     foreach ($this->lockedOthers($version->id) as $other) {
                         if ($this->occurrences($other, $needle) > 0) {
+                            $this->assertNotTheLatest($other);
                             $targets[] = $other;
                         }
                     }
@@ -143,6 +146,27 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
             || ! $this->authorization->can($account, self::PERMISSION)
             || ! $this->authorization->can($account, self::PAGES_PERMISSION)) {
             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NotAllowed);
+        }
+    }
+
+    /**
+     * The last version of a page is what the fingerprint of the daily review is compared with, and it is what the page
+     * says now: the datum is taken out of the text first, which keeps a new version, and then the old one may be covered.
+     */
+    private function assertNotTheLatest(LegalPageVersionModel $version): void
+    {
+        $newer = LegalPageVersionModel::query()
+            ->where('page', $version->page)
+            ->where(static function ($query) use ($version): void {
+                $query->where('created_at', '>', $version->created_at)
+                    ->orWhere(static function ($same) use ($version): void {
+                        $same->where('created_at', $version->created_at)->where('id', '>', $version->id);
+                    });
+            })
+            ->exists();
+
+        if (! $newer) {
+            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::LatestVersion);
         }
     }
 

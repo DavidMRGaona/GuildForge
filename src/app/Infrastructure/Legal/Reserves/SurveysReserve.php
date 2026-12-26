@@ -23,7 +23,7 @@ final class SurveysReserve extends AbstractPrivacyPolicyPieces
             new PolicyUseDTO(
                 key: 'surveys.answers',
                 title: 'Encuestas',
-                data: 'Sus respuestas y los archivos que suba, para conocer su opinión y mejorar las actividades de la asociación. Si pide el enlace público de una encuesta, también su correo. Si le invitamos a una encuesta sin que tenga cuenta, también el nombre y el correo a los que enviamos la invitación (el correo se borra al cerrar la encuesta) y, hasta que sus datos se anonimicen, una huella de su correo que no permite recuperarlo, para poder localizar sus datos si los pide.',
+                data: 'Sus respuestas y los archivos que suba, para conocer su opinión y mejorar las actividades de la asociación. Si pide el enlace público de una encuesta, también su correo. Si le invitamos a una encuesta sin que tenga cuenta, también el nombre y el correo a los que enviamos la invitación (el correo se borra al cerrar la encuesta) y, hasta que sus datos se anonimicen, una huella de su correo que por sí sola no permite recuperarlo, para poder localizar sus datos si los pide.',
                 legalBasis: 'Su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera. Las invitaciones por correo a quien no tiene cuenta se envían por el interés legítimo de la asociación en consultar a su comunidad (art. 6.1.f RGPD).',
                 legalBases: [PersonalDataLegalBasis::Consent, PersonalDataLegalBasis::LegitimateInterests],
                 mandatory: 'No. Si no responde, no pasa nada. En las encuestas anónimas el sitio apunta que ha respondido, sin relacionarlo con sus respuestas.',

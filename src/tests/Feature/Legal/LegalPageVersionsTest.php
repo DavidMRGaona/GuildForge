@@ -8,6 +8,7 @@ use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\LegalTextKind;
@@ -20,9 +21,11 @@ use App\Infrastructure\Legal\Templates\TermsTemplate;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Services\LegalPageService;
+use ArrayObject;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 final class LegalPageVersionsTest extends TestCase
@@ -73,10 +76,10 @@ final class LegalPageVersionsTest extends TestCase
         $this->assertNull($version->redacted_at);
     }
 
-    public function test_saving_without_changes_keeps_nothing_and_the_way_the_editor_writes_it_is_no_change(): void
+    public function test_saving_without_changes_keeps_nothing_and_the_way_the_blocks_are_laid_out_is_no_change(): void
     {
-        $this->assertFalse($this->versions()->recordChange(self::PAGE, $this->snapshot("<p>a</p>\r\n<p></p>", false), $this->snapshot("<p>a</p>\n", false), null));
-        $this->assertFalse($this->versions()->recordChange(self::PAGE, $this->snapshot('<p>a</p> <p>b</p>', true), $this->snapshot("<p>a</p>\n<p>b</p><p><br></p>", true), null));
+        $this->assertFalse($this->versions()->recordChange(self::PAGE, $this->snapshot("<p>a</p>\r\n<p>b</p>", false), $this->snapshot("<p>a</p>\n  <p>b</p>\n", false), null));
+        $this->assertFalse($this->versions()->recordChange(self::PAGE, $this->snapshot('<p>a</p> <p>b</p>', true), $this->snapshot("<p>a</p>\n<p>b</p>", true), null));
         $this->assertSame(0, LegalPageVersionModel::query()->count());
     }
 
@@ -156,22 +159,117 @@ final class LegalPageVersionsTest extends TestCase
         $this->assertSame(LegalVersionReason::Saved, $list[0]->reason);
     }
 
+    private function store(string $content, bool $published, string $slug = self::PAGE): void
+    {
+        $prefix = LegalPageService::LEGAL_PAGES[$slug]['prefix'];
+        $this->settings()->set($prefix.'content', $content);
+        $this->settings()->set($prefix.'published', $published ? '1' : '0');
+    }
+
     public function test_the_daily_review_keeps_the_text_of_a_page_with_no_history_and_then_only_what_changed_by_itself(): void
     {
         $this->settings()->set('legal_entity_name', 'Primera');
-        $current = $this->snapshot('<p>{{nombre}}</p>', true);
+        $this->store('<p>{{nombre}}</p>', true);
 
-        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE, $current));
-        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE, $current), 'Nothing changed');
+        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE));
+        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE), 'Nothing changed');
 
         $this->settings()->set('legal_entity_name', 'Segunda');
-        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE, $current));
-        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE, $current));
+        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE));
+        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE));
 
         $rows = $this->rows();
         $this->assertSame(['before_history', 'reviewed'], array_map(static fn ($v): string => $v->reason, $rows));
         $this->assertSame([null, null], array_map(static fn ($v): ?string => $v->changed_by, $rows));
         $this->assertStringContainsString('Segunda', $rows[1]->rendered);
+        $this->assertTrue($rows[1]->published);
+    }
+
+    public function test_the_daily_review_reads_what_is_stored_now_and_never_a_snapshot_taken_before(): void
+    {
+        $this->store('<p>Viejo</p>', true);
+        $this->versions()->reviewCurrent(self::PAGE);
+        $this->store('<p>Nuevo</p>', true);
+        $this->versions()->recordChange(self::PAGE, $this->snapshot('<p>Viejo</p>', true), $this->snapshot('<p>Nuevo</p>', true), '0197a000-0000-7000-8000-000000000001');
+
+        // A review that read the page before the save would write old, new, old
+        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE));
+        $this->assertSame(['before_history', 'saved'], array_map(static fn ($v): string => $v->reason, $this->rows()));
+    }
+
+    public function test_the_review_writes_nothing_when_a_label_cannot_be_read_and_the_next_night_it_does(): void
+    {
+        $this->store('<p>Guardamos sus datos {{plazo_baja}}</p>', true);
+        $this->versions()->reviewCurrent(self::PAGE);
+        $this->store('<p>Guardamos sus datos {{plazo_baja}}</p><p>Más</p>', true);
+
+        $original = $this->app->make(RetentionPolicyInterface::class);
+        $state = new ArrayObject(['broken' => true]);
+        $this->app->bind(RetentionPolicyInterface::class, static function () use ($state, $original): RetentionPolicyInterface {
+            if ($state['broken']) {
+                throw new RuntimeException('the periods cannot be read');
+            }
+
+            return $original;
+        });
+
+        try {
+            $this->versions()->reviewCurrent(self::PAGE);
+            $this->fail('It should refuse');
+        } catch (LegalHistoryNotWritableException $exception) {
+            $this->assertSame('unreadable', $exception->reason);
+        }
+
+        $this->assertCount(1, $this->rows(), 'The sentence that stands in for the label is never kept as the text');
+
+        $state['broken'] = false;
+        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE));
+        $this->assertStringNotContainsString('no se puede', $this->rows()[1]->rendered);
+    }
+
+    public function test_a_save_is_refused_when_a_label_of_the_page_cannot_be_read_and_keeps_nothing(): void
+    {
+        $this->app->bind(RetentionPolicyInterface::class, static function (): never {
+            throw new RuntimeException('the periods cannot be read');
+        });
+
+        $this->expectException(LegalHistoryNotWritableException::class);
+
+        try {
+            $this->versions()->recordChange(self::PAGE, $this->snapshot('', false), $this->snapshot('<p>{{plazo_baja}}</p>', true), null);
+        } finally {
+            $this->assertSame(0, LegalPageVersionModel::query()->count());
+        }
+    }
+
+    public function test_a_page_that_changed_by_itself_before_a_save_keeps_that_in_nobodys_name_first(): void
+    {
+        $this->settings()->set('legal_entity_name', 'Primera');
+        $text = '<p>Somos {{nombre}}</p>';
+        $editor = '0197a000-0000-7000-8000-000000000001';
+        $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $this->snapshot($text, true), $editor);
+
+        // The name changes in another place, and somebody saves another field: the text is the same
+        $this->settings()->set('legal_entity_name', 'Segunda');
+        $this->assertTrue($this->versions()->recordChange(self::PAGE, $this->snapshot($text, true), $this->snapshot($text, true), $editor));
+
+        $this->assertSame(['saved', 'reviewed'], array_map(static fn ($v): string => $v->reason, $this->rows()));
+        $this->assertSame([$editor, null], array_map(static fn ($v): ?string => $v->changed_by, $this->rows()));
+        $this->assertStringContainsString('Segunda', $this->rows()[1]->rendered);
+
+        // The page changes by itself again and the save changes the text: what changed by itself, then the save
+        $this->settings()->set('legal_entity_name', 'Tercera');
+        $this->assertTrue($this->versions()->recordChange(self::PAGE, $this->snapshot($text, true), $this->snapshot('<p>Otro texto</p>', true), $editor));
+
+        $rows = $this->rows();
+        $this->assertSame(['saved', 'reviewed', 'reviewed', 'saved'], array_map(static fn ($v): string => $v->reason, $rows));
+        $this->assertSame([$editor, null, null, $editor], array_map(static fn ($v): ?string => $v->changed_by, $rows));
+        $this->assertStringContainsString('Tercera', $rows[2]->rendered);
+        $this->assertStringContainsString('Otro texto', $rows[3]->rendered);
+
+        // Nothing happened by itself and nothing is saved: nothing is kept
+        $this->assertFalse($this->versions()->recordChange(self::PAGE, $this->snapshot('<p>Otro texto</p>', true), $this->snapshot('<p>Otro texto</p>', true), $editor));
+        $this->assertCount(4, $this->rows());
     }
 
     public function test_the_fingerprint_is_keyed_with_the_key_of_the_site_so_a_guessed_text_cannot_be_checked_against_it(): void
@@ -187,12 +285,13 @@ final class LegalPageVersionsTest extends TestCase
     public function test_turning_the_key_keeps_one_version_without_author_at_the_next_review_and_then_nothing(): void
     {
         $current = $this->snapshot('<p>Texto</p>', true);
+        $this->store('<p>Texto</p>', true);
         $this->versions()->recordChange(self::PAGE, $this->snapshot(''), $current, '0197a000-0000-7000-8000-000000000001');
 
         config(['app.key' => 'base64:'.base64_encode(str_repeat('k', 32))]);
 
-        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE, $current));
-        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE, $current));
+        $this->assertTrue($this->versions()->reviewCurrent(self::PAGE));
+        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE));
         $this->assertSame(['saved', 'reviewed'], array_map(static fn ($v): string => $v->reason, $this->rows()));
     }
 
@@ -211,7 +310,7 @@ final class LegalPageVersionsTest extends TestCase
 
     public function test_the_daily_review_ignores_an_empty_page(): void
     {
-        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE, $this->snapshot('', false)));
+        $this->assertFalse($this->versions()->reviewCurrent(self::PAGE));
         $this->assertSame(0, LegalPageVersionModel::query()->count());
     }
 

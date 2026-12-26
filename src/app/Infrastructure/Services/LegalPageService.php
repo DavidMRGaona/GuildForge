@@ -10,7 +10,9 @@ use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Legal\Services\SiteLabelsInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Infrastructure\Legal\EmptyEntityLines;
+use App\Infrastructure\Legal\LabelFailures;
 use App\Infrastructure\Support\SanitizesHtml;
 
 final readonly class LegalPageService implements LegalPageServiceInterface, LegalTextRendererInterface
@@ -64,6 +66,18 @@ final readonly class LegalPageService implements LegalPageServiceInterface, Lega
         $content = $this->replacePlaceholders($content);
 
         return $this->sanitizeHtml($content);
+    }
+
+    public function renderReadable(string $content): string
+    {
+        $failures = LabelFailures::count();
+        $html = $this->render($content);
+
+        if (LabelFailures::count() > $failures) {
+            throw LegalHistoryNotWritableException::unreadable();
+        }
+
+        return $html;
     }
 
     public function isValidSlug(string $slug): bool

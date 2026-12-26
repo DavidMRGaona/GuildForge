@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Legal\Services;
 
+use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
+
 /**
  * A legal text as the page shows it (core#1286): the labels filled in and the HTML cleaned. It reads the data it
  * fills in now, never the page's own text, and says nothing of whether a page is published.
@@ -11,4 +13,12 @@ namespace App\Application\Legal\Services;
 interface LegalTextRendererInterface
 {
     public function render(string $content): string;
+
+    /**
+     * The same, for what a version keeps: a label that could not be worked out would show as a sentence saying so,
+     * and that sentence must not be kept as the text of a page.
+     *
+     * @throws LegalHistoryNotWritableException when any label could not be read now
+     */
+    public function renderReadable(string $content): string;
 }
