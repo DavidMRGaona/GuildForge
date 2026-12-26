@@ -9,11 +9,11 @@ use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
-use App\Domain\Legal\Text\LegalTextFingerprint;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\ManagesPageSettings;
@@ -25,7 +25,6 @@ use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Legal\Templates\CookiePolicyTemplate;
 use App\Infrastructure\Legal\Templates\LegalNoticeTemplate;
 use App\Infrastructure\Legal\Templates\TermsTemplate;
-use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Services\LegalPageService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -103,6 +102,14 @@ final class LegalPagesSettings extends Page implements HasForms
     #[Locked]
     public string $loadedTextsState = '';
 
+    /**
+     * What each editor held when the page opened (a fingerprint per page): a text still held that way was not edited.
+     *
+     * @var array<string, string>
+     */
+    #[Locked]
+    public array $loadedEditorStates = [];
+
     /** The section holding the template notice's actions (core#1061) */
     public const string TEMPLATE_NOTICE_KEY = 'privacyTemplateNotice';
 
@@ -139,6 +146,7 @@ final class LegalPagesSettings extends Page implements HasForms
         $this->loadedPrivacyState = app(PrivacyPolicyTemplateInterface::class)->storedState();
         $this->loadedTextsState = $this->textsState($this->readTexts());
         $this->form->fill($data);
+        $this->loadedEditorStates = $this->editorStates();
     }
 
     /**
@@ -387,7 +395,7 @@ final class LegalPagesSettings extends Page implements HasForms
                 $before = [];
 
                 foreach ($stored as $slug => $snapshot) {
-                    $before[$slug] = new LegalPageSnapshotDTO($snapshot->content, $snapshot->published, app(LegalTextRendererInterface::class)->render($snapshot->content));
+                    $before[$slug] = new LegalPageSnapshotDTO($snapshot->content, $snapshot->published, app(LegalTextRendererInterface::class)->renderReadable($snapshot->content));
                 }
 
                 $formData = $this->keepTextsNotEdited($before, $formData);
@@ -421,6 +429,7 @@ final class LegalPagesSettings extends Page implements HasForms
 
         $this->loadedTextsState = $this->textsState($this->readTexts());
         $this->loadedPrivacyState = $template->storedState();
+        $this->loadedEditorStates = $this->editorStates();
 
         foreach ($this->mailNotices() as $notice) {
             $settingsService->set(
@@ -437,36 +446,13 @@ final class LegalPagesSettings extends Page implements HasForms
 
     /**
      * The text and the switch of every legal page as they are stored now, read from the table and never from the
-     * cache. With `$lock`, the rows are locked until the end of the transaction.
+     * cache. With `$lock`, the rows are locked until the end of the transaction, as the daily review locks them.
      *
      * @return array<string, LegalPageSnapshotDTO> by page slug
      */
     private function readTexts(bool $lock = false): array
     {
-        $keys = [];
-
-        foreach (LegalPageService::LEGAL_PAGES as $page) {
-            $keys[] = $page['prefix'].'content';
-            $keys[] = $page['prefix'].'published';
-        }
-
-        $query = SettingModel::query()->whereIn('key', $keys);
-
-        if ($lock) {
-            $query->lockForUpdate();
-        }
-
-        $rows = $query->pluck('value', 'key');
-        $texts = [];
-
-        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
-            $texts[$slug] = new LegalPageSnapshotDTO(
-                (string) ($rows[$page['prefix'].'content'] ?? ''),
-                in_array((string) ($rows[$page['prefix'].'published'] ?? ''), ['1', 'true'], true),
-            );
-        }
-
-        return $texts;
+        return app(LegalTextStoreInterface::class)->read($lock);
     }
 
     /**
@@ -480,8 +466,27 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
-     * A text the form carries as the editor wrote it again, with nothing different to read, stays as it was stored:
-     * saving another field never rewrites a text that was not edited, nor makes a version in anybody's name.
+     * What each editor held when the page opened, as the editor itself keeps it (a fingerprint): the stored text the
+     * way the editor read it, before anyone touched it.
+     *
+     * @return array<string, string> by page slug
+     */
+    private function editorStates(): array
+    {
+        $states = [];
+
+        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
+            $states[$slug] = hash('sha256', (string) json_encode($this->data[$page['prefix'].'content'] ?? null));
+        }
+
+        return $states;
+    }
+
+    /**
+     * A text whose editor holds exactly what it held when the page opened was not edited: the form carries it as
+     * the editor writes it, which may not be how it was stored, so it stays as it was stored. Saving another field
+     * never rewrites such a text, nor makes a version in anybody's name. Any change in the editor, even a blank
+     * line or a space between two words in bold and a link, is an edit and is saved as written.
      *
      * @param  array<string, LegalPageSnapshotDTO>  $before
      * @param  array<string, mixed>  $formData
@@ -489,10 +494,12 @@ final class LegalPagesSettings extends Page implements HasForms
      */
     private function keepTextsNotEdited(array $before, array $formData): array
     {
+        $now = $this->editorStates();
+
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
             $key = $page['prefix'].'content';
 
-            if (array_key_exists($key, $formData) && LegalTextFingerprint::normalise((string) $formData[$key]) === LegalTextFingerprint::normalise($before[$slug]->content)) {
+            if (array_key_exists($key, $formData) && ($this->loadedEditorStates[$slug] ?? null) === $now[$slug]) {
                 $formData[$key] = $before[$slug]->content;
             }
         }

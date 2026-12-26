@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
-use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
@@ -88,8 +87,8 @@ final class LegalPagesHistoryTest extends TestCase
         $this->settings()->set('legal_entity_name', 'Antes');
         $this->settings()->set('legal_notice_content', '<p>Sin ningún dato</p>');
         $versions = $this->app->make(LegalPageVersionsInterface::class);
-        $versions->reviewCurrent('terminos-y-condiciones', new LegalPageSnapshotDTO('<p>{{nombre}}</p>', false));
-        $versions->reviewCurrent('aviso-legal', new LegalPageSnapshotDTO('<p>Sin ningún dato</p>', false));
+        $versions->reviewCurrent('terminos-y-condiciones');
+        $versions->reviewCurrent('aviso-legal');
 
         Livewire::test(LegalPagesSettings::class)
             ->fillForm(['legal_entity_name' => 'Después'])
@@ -102,16 +101,34 @@ final class LegalPagesHistoryTest extends TestCase
         $this->assertCount(1, $this->rows('aviso-legal'), 'A page that shows no datum has no new version');
     }
 
-    public function test_a_text_the_editor_wrote_again_is_not_rewritten_nor_versioned_when_another_field_is_saved(): void
+    public function test_a_text_that_was_not_edited_stays_as_it_was_stored_when_another_field_is_saved(): void
     {
-        $this->settings()->set('legal_terms_content', "<p>Igual</p>\n<p></p>");
+        // Stored the way no editor writes it: it would come back wrapped and with its lines changed
+        $this->settings()->set('legal_terms_content', "Texto plano\nsin párrafos <strong>y</strong> <a href=\"https://ejemplo.org\">enlace</a>");
 
         Livewire::test(LegalPagesSettings::class)
-            ->fillForm(['legal_terms_content' => '<p>Igual</p>', 'legal_entity_phone' => '600000000'])
+            ->fillForm(['legal_entity_phone' => '600000000'])
             ->call('save');
 
-        $this->assertSame("<p>Igual</p>\n<p></p>", $this->settings()->getStored('legal_terms_content'));
+        $this->assertSame("Texto plano\nsin párrafos <strong>y</strong> <a href=\"https://ejemplo.org\">enlace</a>", $this->settings()->getStored('legal_terms_content'));
         $this->assertSame([], $this->rows('terminos-y-condiciones'));
+    }
+
+    public function test_the_edits_that_show_little_are_edits_and_are_saved_and_kept(): void
+    {
+        $this->settings()->set('legal_terms_content', '<p>Uno</p><p><strong>a</strong><a href="https://ejemplo.org">b</a></p>');
+        $this->settings()->set('legal_notice_content', '<p>Uno</p><p>Dos</p>');
+
+        Livewire::test(LegalPagesSettings::class)
+            // A space between a bold word and a link, and a blank line
+            ->set('data.legal_terms_content', '<p>Uno</p><p><strong>a</strong> <a href="https://ejemplo.org">b</a></p>')
+            ->set('data.legal_notice_content', '<p>Uno</p><p></p><p>Dos</p>')
+            ->call('save');
+
+        $this->assertStringContainsString('</strong> <a', (string) $this->settings()->getStored('legal_terms_content'));
+        $this->assertStringContainsString('<p></p>', (string) $this->settings()->getStored('legal_notice_content'));
+        $this->assertCount(2, $this->rows('terminos-y-condiciones'), 'The first version of the page, then the space');
+        $this->assertNotSame([], $this->rows('aviso-legal'));
     }
 
     public function test_saving_the_page_without_touching_a_text_keeps_no_version_of_it(): void

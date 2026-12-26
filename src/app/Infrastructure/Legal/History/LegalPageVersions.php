@@ -9,6 +9,7 @@ use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\DTOs\LegalPageVersionDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
@@ -29,6 +30,7 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
     public function __construct(
         private LegalTextRendererInterface $renderer,
         private ImpersonationContextInterface $impersonation,
+        private LegalTextStoreInterface $store,
     ) {}
 
     public function recordChange(
@@ -39,67 +41,92 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
         LegalVersionReason $reason = LegalVersionReason::Saved,
         LegalTextKind $kind = LegalTextKind::Own,
     ): bool {
-        $afterShown = $after->rendered ?? $this->renderer->render($after->content);
+        $afterShown = $after->rendered ?? $this->renderer->renderReadable($after->content);
+        $beforeShown = $before->rendered ?? $this->renderer->renderReadable($before->content);
         $afterFingerprint = $this->fingerprintOf($afterShown, $after->published);
+        $beforeFingerprint = $this->fingerprintOf($beforeShown, $before->published);
         $last = $this->lastFingerprint($page);
-        $beforeShown = null;
 
-        if ($last !== null) {
-            if ($last === $afterFingerprint) {
+        if ($last === null) {
+            // No history: the text the page had is the first version, when the save changes what the page shows
+            if ($beforeFingerprint === $afterFingerprint || (LegalTextFingerprint::blank($before->content) && LegalTextFingerprint::blank($after->content))) {
                 return false;
             }
-        } else {
-            // No history: the text the page had is the first version, when the save changes what the page shows
-            $beforeShown = $before->rendered ?? $this->renderer->render($before->content);
 
-            if ($this->fingerprintOf($beforeShown, $before->published) === $afterFingerprint || (LegalTextFingerprint::blank($before->content) && LegalTextFingerprint::blank($after->content))) {
+            $baseline = ! LegalTextFingerprint::blank($before->content);
+            $unseen = false;
+        } else {
+            // The page may have changed by itself since the last version (a period, a module): that is not this save's
+            $baseline = false;
+            $unseen = $last !== $beforeFingerprint;
+
+            if (! $unseen && $afterFingerprint === $beforeFingerprint) {
                 return false;
             }
         }
+
+        $saves = $afterFingerprint !== $beforeFingerprint || $last === null;
 
         if ($this->impersonation->isActive()) {
             throw LegalHistoryNotWritableException::impersonating();
         }
 
-        $this->write(function () use ($page, $kind, $reason, $before, $beforeShown, $after, $afterShown, $afterFingerprint, $actorId, $last): void {
-            if ($last === null && ! LegalTextFingerprint::blank($before->content)) {
-                $this->insert($page, $kind, LegalVersionReason::BeforeHistory, $before->content, (string) $beforeShown, $before->published, null);
+        $this->write(function () use ($page, $kind, $reason, $before, $beforeShown, $beforeFingerprint, $after, $afterShown, $afterFingerprint, $actorId, $baseline, $unseen, $saves): void {
+            if ($baseline) {
+                $this->insert($page, $kind, LegalVersionReason::BeforeHistory, $before->content, $beforeShown, $before->published, null, $beforeFingerprint);
             }
 
-            $this->insert($page, $kind, $reason, $after->content, $afterShown, $after->published, $actorId, $afterFingerprint);
+            if ($unseen) {
+                $this->insert($page, $kind, LegalVersionReason::Reviewed, $before->content, $beforeShown, $before->published, null, $beforeFingerprint);
+            }
+
+            if ($saves) {
+                $this->insert($page, $kind, $reason, $after->content, $afterShown, $after->published, $actorId, $afterFingerprint);
+            }
         }, $page);
 
         return true;
     }
 
-    public function reviewCurrent(string $page, LegalPageSnapshotDTO $current): bool
+    public function reviewCurrent(string $page): bool
     {
-        $shown = $current->rendered ?? $this->renderer->render($current->content);
-        $fingerprint = $this->fingerprintOf($shown, $current->published);
-        $last = $this->lastFingerprint($page);
+        try {
+            return DB::transaction(function () use ($page): bool {
+                // The same rows a save locks: read, render and compare while no save can come between them
+                $current = $this->store->read(lock: true)[$page] ?? null;
 
-        if ($last === $fingerprint) {
-            return false;
+                if ($current === null) {
+                    return false;
+                }
+
+                $shown = $this->renderer->renderReadable($current->content);
+                $fingerprint = $this->fingerprintOf($shown, $current->published);
+                $last = $this->lastFingerprint($page);
+
+                if ($last === $fingerprint || ($last === null && LegalTextFingerprint::blank($current->content))) {
+                    return false;
+                }
+
+                $this->insert(
+                    $page,
+                    LegalTextKind::Own,
+                    $last === null ? LegalVersionReason::BeforeHistory : LegalVersionReason::Reviewed,
+                    $current->content,
+                    $shown,
+                    $current->published,
+                    null,
+                    $fingerprint,
+                );
+
+                return true;
+            });
+        } catch (LegalHistoryNotWritableException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::warning('A version of a legal page could not be written', ['page' => $page, 'exception' => $exception::class]);
+
+            throw LegalHistoryNotWritableException::unavailable();
         }
-
-        if ($last === null && LegalTextFingerprint::blank($current->content)) {
-            return false;
-        }
-
-        $this->write(function () use ($page, $current, $shown, $fingerprint, $last): void {
-            $this->insert(
-                $page,
-                LegalTextKind::Own,
-                $last === null ? LegalVersionReason::BeforeHistory : LegalVersionReason::Reviewed,
-                $current->content,
-                $shown,
-                $current->published,
-                null,
-                $fingerprint,
-            );
-        }, $page);
-
-        return true;
     }
 
     public function forPage(string $page, int $limit = 100): array

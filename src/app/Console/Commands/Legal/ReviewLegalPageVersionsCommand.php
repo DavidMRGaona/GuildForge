@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Console\Commands\Legal;
 
-use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
-use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Infrastructure\Services\LegalPageService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -23,23 +23,25 @@ final class ReviewLegalPageVersionsCommand extends Command
 
     protected $description = 'Keep a version of each legal page that shows something other than its last version';
 
-    public function handle(LegalPageVersionsInterface $versions, SettingsServiceInterface $settings): int
+    public function handle(LegalPageVersionsInterface $versions): int
     {
         $written = 0;
         $failed = [];
 
-        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
+        foreach (array_keys(LegalPageService::LEGAL_PAGES) as $slug) {
             try {
-                $current = new LegalPageSnapshotDTO(
-                    (string) $settings->getStored($page['prefix'].'content', ''),
-                    in_array((string) $settings->getStored($page['prefix'].'published', ''), ['1', 'true'], true),
-                );
-
-                if ($versions->reviewCurrent($slug, $current)) {
+                if ($versions->reviewCurrent($slug)) {
                     $written++;
                 }
-            } catch (Throwable) {
+            } catch (Throwable $exception) {
+                // Nothing is written for a page that cannot be reviewed tonight, and the next night tries again. Only
+                // the page, the class and a fixed reason: never the message, which may carry what was being read
                 $failed[] = $slug;
+                Log::warning('A legal page could not be reviewed', [
+                    'page' => $slug,
+                    'exception' => $exception::class,
+                    'reason' => $exception instanceof LegalHistoryNotWritableException ? $exception->reason : 'failed',
+                ]);
             }
         }
 

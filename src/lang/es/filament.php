@@ -88,7 +88,7 @@ return [
             ],
             'history' => [
                 'stale_title' => 'Alguien ha cambiado un texto legal mientras tanto',
-                'stale_body' => 'Mientras tenías esta página abierta, otra persona ha guardado un texto legal o ha cambiado si está publicado. No se ha guardado nada para no deshacer su cambio. Recarga la página y vuelve a hacer tus cambios.',
+                'stale_body' => 'Mientras tenías esta página abierta, otra persona ha guardado un texto legal o ha cambiado si está publicado. No se ha guardado nada para no deshacer su cambio. Copia antes lo que hayas escrito, porque al recargar la página se pierde. Después recarga y vuelve a hacer tus cambios.',
                 'impersonating_title' => 'No se guarda mientras impersonas',
                 'impersonating_body' => 'Impersonar no deja cambiar las páginas legales, ni siquiera simulando. Vuelve a tu cuenta para guardarlas.',
                 'not_saved_title' => 'No se ha guardado nada',
@@ -196,7 +196,7 @@ return [
                 'apply_checkbox' => 'Entiendo que se sustituye el texto del formulario por la plantilla',
                 'apply_checkbox_required' => 'Tienes que marcar la casilla para aplicar la plantilla.',
                 'stale_title' => 'No se ha guardado nada',
-                'stale_body' => 'La política de privacidad ha cambiado desde que abriste esta página (otra persona la ha guardado o ha aplicado la plantilla). Recarga la página y vuelve a hacer tus cambios.',
+                'stale_body' => 'La política de privacidad ha cambiado desde que abriste esta página (otra persona la ha guardado o ha aplicado la plantilla). Copia antes lo que hayas escrito, porque al recargar la página se pierde. Después recarga y vuelve a hacer tus cambios.',
                 'applied_title' => 'Plantilla aplicada, falta guardar',
                 'applied_body' => 'El texto de la política de privacidad todavía no está guardado: pulsa "Guardar" para publicarlo. Hasta entonces sigue publicado el anterior.',
             ],

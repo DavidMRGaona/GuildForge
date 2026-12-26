@@ -86,6 +86,8 @@ final readonly class UsageStatisticsLabels
             };
         } catch (Throwable) {
             // Whatever fails, the page keeps working and says nothing it cannot back
+            LabelFailures::note();
+
             return '';
         }
     }

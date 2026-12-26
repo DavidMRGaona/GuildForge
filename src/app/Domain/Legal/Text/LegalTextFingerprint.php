@@ -8,28 +8,36 @@ use InvalidArgumentException;
 
 /**
  * What a legal page shows, reduced to a fingerprint (core#1286): two texts that read the same, whatever the
- * editor did to their HTML (spaces between tags, empty paragraphs, line endings), have the same one. A version is
- * written when the fingerprint changes, and never because the editor wrote the same text another way.
+ * way their HTML is laid out between blocks (line endings, indentation, runs of spaces), have the same one. A
+ * space between two inline tags, an empty paragraph or a blank line is an edit like any other and changes it. A
+ * version is written when the fingerprint changes.
  */
 final class LegalTextFingerprint
 {
+    /** Tags that make a block (or a break): the white space around them shows nothing */
+    private const string BLOCKS = 'p|div|h[1-6]|ul|ol|li|table|thead|tbody|tfoot|tr|td|th|blockquote|pre|hr|br|figure';
+
     /**
      * The text as the comparison reads it.
      */
     public static function normalise(string $html): string
     {
         $text = str_replace(["\r\n", "\r"], "\n", $html);
-        // An empty paragraph is no text: the editor writes one where there is nothing
-        $text = self::replace('#<p\b[^>]*+>(?:\s++|&nbsp;|<br\s*+/?+>)*+</p>#i', '', $text);
-        $text = self::replace('#>\s++<#', '><', $text);
         $text = self::replace('#\s++#u', ' ', $text);
+        // Only around blocks: between two inline tags (`</strong> <a>`) the space is part of the text
+        $text = self::replace('#\s*+(</?+(?:'.self::BLOCKS.')\b[^>]*+>)\s*+#i', '$1', $text);
 
         return trim($text);
     }
 
+    /**
+     * Whether there is nothing to read: no text, or only the empty paragraphs the editor leaves.
+     */
     public static function blank(string $html): bool
     {
-        return self::normalise($html) === '';
+        $text = self::replace('#<p\b[^>]*+>(?:\s++|&nbsp;|<br\s*+/?+>)*+</p>#i', '', $html);
+
+        return self::normalise($text) === '';
     }
 
     /**

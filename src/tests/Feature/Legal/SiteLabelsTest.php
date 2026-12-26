@@ -63,6 +63,23 @@ final class SiteLabelsTest extends TestCase
     }
 
     #[Test]
+    public function the_cookies_are_listed_by_name_whatever_the_order_they_were_declared_in(): void
+    {
+        $this->registerBootedProvider($this->module('any-consent', consent: true));
+        $registry = $this->app->make(CookieDeclarationRegistryInterface::class);
+        $registry->declare(new DeclaredCookieDTO('zeta', 'preferences', 'Dados', 'Una', '1 día'));
+        $registry->declare(new DeclaredCookieDTO('alfa', 'preferences', 'Dados', 'Otra', '1 día'));
+
+        $html = $this->resolve('{{tabla_cookies}}');
+        preg_match_all('#<tr><td>([^<]+)</td>#', $html, $found);
+        $sorted = $found[1];
+        sort($sorted);
+
+        $this->assertSame($sorted, $found[1]);
+        $this->assertContains('alfa', $found[1]);
+    }
+
+    #[Test]
     public function without_a_module_that_asks_the_cookies_that_need_consent_are_not_listed(): void
     {
         $registry = $this->app->make(CookieDeclarationRegistryInterface::class);

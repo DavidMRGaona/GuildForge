@@ -23,8 +23,10 @@ interface LegalPageVersionsInterface
      * Keeps the version a save makes, when what the page shows changed since the last version. Called inside the
      * same transaction that writes the text, so when it cannot write, the change is not saved either: it throws.
      * The first time a page changes with no history, the text it had is kept first, as `BeforeHistory`.
-     * `$before` is the page as it was before the save, worked out before anything was written. Refuses while
-     * impersonating, in any mode.
+     * `$before` is the page as it was before the save, worked out before anything was written. When the last
+     * version is not what `$before` shows (the page changed by itself since: a period, a module), that is kept
+     * first as a `Reviewed` version with no account, so the save is never credited with it, and `Saved` follows
+     * only when `$after` differs from `$before`. Refuses while impersonating, in any mode.
      *
      * @return bool whether a version was written
      *
@@ -41,12 +43,16 @@ interface LegalPageVersionsInterface
 
     /**
      * The daily review: what the page shows now against the last version, for the changes nobody saved (a
-     * period, the analytics tool, a module, a command that moves images or converts content). A page with no
-     * version gets its text as the first one. Writes with no account and the reason `Reviewed`.
+     * period, the analytics tool, a module, a command that moves images or converts content). It reads the text,
+     * renders it and compares it in one transaction that locks the same rows a save locks, so a save made at that
+     * moment is never undone nor repeated. A page with no version gets its text as the first one. Writes with no
+     * account and the reason `Reviewed`. When a label of the page cannot be read now, nothing is written for it.
      *
      * @return bool whether a version was written
+     *
+     * @throws LegalHistoryNotWritableException
      */
-    public function reviewCurrent(string $page, LegalPageSnapshotDTO $current): bool;
+    public function reviewCurrent(string $page): bool;
 
     /**
      * The versions of a page, the newest first, without their texts.
