@@ -140,6 +140,7 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
                     ->query(static fn (Builder $query, array $data): Builder => $query->where('page', self::validPage($data['value'] ?? null))),
             ])
             ->filtersLayout(FiltersLayout::AboveContent)
+            ->filtersFormColumns(2)
             ->recordActions([
                 ActionGroup::make([
                     $this->viewAction(),
