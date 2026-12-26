@@ -35,10 +35,11 @@ final class PrivateMessagesWithdrawnNotification extends DecisionNotification im
         }
 
         $restrictions = app(MessagingRestrictions::class);
-        $this->withdrawal = $restrictions->claimNotice($this->decisionId, (string) $person->id);
         $this->until = $restrictions->until((string) $person->id);
+        // The claim last: once claimed it is told, so that nobody hears only that they have them back
+        $this->withdrawal = $this->until instanceof Carbon ? $restrictions->claimNotice($this->decisionId, (string) $person->id) : null;
 
-        return $this->withdrawal instanceof MessagingRestrictionModel && $this->until instanceof Carbon;
+        return $this->withdrawal instanceof MessagingRestrictionModel;
     }
 
     public function toMail(object $notifiable): MailMessage

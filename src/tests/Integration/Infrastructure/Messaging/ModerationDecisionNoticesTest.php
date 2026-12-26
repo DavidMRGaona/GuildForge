@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Infrastructure\Messaging;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Messaging\Services\MessageModerationInterface;
 use App\Application\Messaging\Services\MessageReportsInterface;
 use App\Application\Messaging\Services\MessagingErasureInterface;
@@ -13,18 +14,22 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Domain\Messaging\Enums\MessagingOpenTo;
+use App\Domain\Messaging\Enums\ModerationOutcome;
 use App\Domain\Messaging\Enums\ReportReason;
 use App\Domain\Messaging\Exceptions\ConversationRefusedException;
 use App\Domain\Messaging\ValueObjects\ConversationId;
 use App\Domain\Moderation\Exceptions\InvalidDecisionReasonException;
 use App\Infrastructure\Mail\Preferences\CoreMailCategories;
 use App\Infrastructure\Messaging\Services\MessagingRestrictions;
+use App\Infrastructure\Moderation\DecisionNotices;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingReportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\MessagingRestrictionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SiteNotificationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
+use App\Notifications\Moderation\PrivateMessagesWithdrawnNotification;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\Artisan;
@@ -255,6 +260,89 @@ final class ModerationDecisionNoticesTest extends TestCase
         $this->assertSame(0, DB::table('failed_jobs')->count());
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function decisionsAndWhoIsNotTold(): iterable
+    {
+        foreach (['hide', 'restrict', 'giveBack'] as $decide) {
+            foreach (['deactivated', 'anonymized', 'bot', 'impersonating'] as $meanwhile) {
+                yield $decide.', '.$meanwhile => [$decide, $meanwhile];
+            }
+        }
+    }
+
+    #[DataProvider('decisionsAndWhoIsNotTold')]
+    public function test_no_decision_is_told_to_whoever_cannot_be_told_when_it_is_delivered(string $decide, string $meanwhile): void
+    {
+        if ($decide === 'giveBack') {
+            $this->restrict();
+            $this->forgetMailsSent();
+        }
+        $told = count($this->bell());
+        $this->holdTheQueue();
+        $this->assertTrue($this->{$decide}());
+        match ($meanwhile) {
+            'deactivated' => $this->author->delete(),
+            'anonymized' => app(UserServiceInterface::class)->anonymize((string) $this->author->id),
+            'bot' => DB::table('users')->where('id', $this->author->id)->update(['bot_key' => 'core.test']),
+            default => $this->mock(ImpersonationContextInterface::class)->shouldReceive('isActive')->andReturnTrue(),
+        };
+
+        $this->workTheQueue();
+
+        $this->assertSame([], $this->mailsTo($this->author));
+        $this->assertLessThanOrEqual($told, count($this->bell()));
+        $this->assertSame(0, DB::table('failed_jobs')->count());
+    }
+
+    public function test_given_back_while_the_withdrawal_is_being_told_never_says_only_the_second(): void
+    {
+        $this->holdTheQueue();
+        $this->restrict();
+        $ended = false;
+        DB::listen(function (QueryExecuted $query) use (&$ended): void {
+            if (! $ended && str_contains($query->sql, 'update') && str_contains($query->sql, 'told_at')) {
+                $ended = true;
+                $this->giveBack();
+            }
+        });
+
+        $this->workTheQueue();
+
+        $this->assertTrue($ended);
+        $this->assertSame([
+            'La moderación te ha retirado los mensajes privados hasta el 02/01/2027 11:00',
+            'Ya puedes volver a escribir mensajes privados',
+        ], array_column($this->mailsTo($this->author), 'subject'));
+    }
+
+    public function test_a_failure_while_reading_what_to_say_loses_neither_the_mail_nor_the_bell(): void
+    {
+        $this->holdTheQueue();
+        $this->hide();
+        $failures = 2;
+        DB::listen(static function (QueryExecuted $query) use (&$failures): void {
+            if (str_contains($query->sql, 'messaging_participants') && $failures-- > 0) {
+                throw new RuntimeException('The database went away.');
+            }
+        });
+
+        $this->workTheQueue();
+
+        $this->assertCount(1, $this->mailsTo($this->author));
+        $this->assertCount(1, $this->bell());
+    }
+
+    public function test_whoever_decides_hears_that_the_notice_could_not_wait_in_the_queue(): void
+    {
+        config()->set('queue.default', 'nowhere');
+
+        $this->assertSame(ModerationOutcome::DoneWithoutTelling, $this->moderation->hide((string) $this->moderator->id, $this->report, self::REASON));
+        $this->assertSame(ModerationOutcome::DoneWithoutTelling, $this->moderation->restrict((string) $this->moderator->id, $this->report, 7, self::REASON));
+        $this->assertSame(ModerationOutcome::DoneWithoutTelling, $this->moderation->giveBack((string) $this->moderator->id, $this->report));
+    }
+
     public function test_a_message_its_author_had_deleted_already_tells_nothing(): void
     {
         app(PrivateMessagesInterface::class)->deleteMessage($this->author, $this->message);
@@ -368,6 +456,16 @@ final class ModerationDecisionNoticesTest extends TestCase
         $this->assertSame([], $this->bell());
     }
 
+    public function test_the_reason_of_an_old_withdrawal_never_leaves_even_when_asked_for(): void
+    {
+        $this->oldWithdrawal();
+
+        app(DecisionNotices::class)->tell((string) $this->author->id, new PrivateMessagesWithdrawnNotification((string) MessagingRestrictionModel::query()->value('id')));
+
+        $this->assertSame([], $this->mailsTo($this->author));
+        $this->assertSame([], $this->bell());
+    }
+
     public function test_only_whoever_could_take_them_away_gives_them_back(): void
     {
         $this->restrict();
@@ -376,12 +474,12 @@ final class ModerationDecisionNoticesTest extends TestCase
         app(MessagingRestrictions::class)->restrict((string) $admin->id, 7, null, null);
 
         $this->assertFalse($this->moderation->mayGiveBack((string) $this->moderator->id, (string) $admin->id));
-        $this->assertFalse($this->moderation->giveBack((string) $this->moderator->id, $theirs->id));
+        $this->assertFalse($this->moderation->giveBack((string) $this->moderator->id, $theirs->id)->isDone());
         $this->assertTrue(app(MessagingRestrictions::class)->isRestricted((string) $admin->id));
         // Nor does anybody to themselves
-        $this->assertFalse($this->moderation->giveBack((string) $this->author->id, $this->report));
+        $this->assertFalse($this->moderation->giveBack((string) $this->author->id, $this->report)->isDone());
         $this->assertTrue(app(MessagingRestrictions::class)->isRestricted((string) $this->author->id));
-        $this->assertFalse($this->moderation->giveBack((string) $this->moderator->id, (string) Str::uuid()));
+        $this->assertFalse($this->moderation->giveBack((string) $this->moderator->id, (string) Str::uuid())->isDone());
     }
 
     public function test_a_withdrawal_given_back_is_forgotten_after_its_time(): void
@@ -415,17 +513,17 @@ final class ModerationDecisionNoticesTest extends TestCase
 
     private function hide(string $reason = self::REASON): bool
     {
-        return $this->moderation->hide((string) $this->moderator->id, $this->report, $reason);
+        return $this->moderation->hide((string) $this->moderator->id, $this->report, $reason)->isDone();
     }
 
     private function restrict(string $reason = self::REASON, int $days = 7): bool
     {
-        return $this->moderation->restrict((string) $this->moderator->id, $this->report, $days, $reason);
+        return $this->moderation->restrict((string) $this->moderator->id, $this->report, $days, $reason)->isDone();
     }
 
     private function giveBack(): bool
     {
-        return $this->moderation->giveBack((string) $this->moderator->id, $this->report);
+        return $this->moderation->giveBack((string) $this->moderator->id, $this->report)->isDone();
     }
 
     private function restrictAndGiveBack(string $reason = self::REASON): bool

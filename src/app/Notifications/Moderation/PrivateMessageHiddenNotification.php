@@ -21,6 +21,8 @@ final class PrivateMessageHiddenNotification extends DecisionNotification implem
 {
     private ?MessagingEntryModel $message = null;
 
+    private bool $stillReads = false;
+
     public function via(): array
     {
         return ['mail', HasSiteNotification::CHANNEL];
@@ -41,6 +43,7 @@ final class PrivateMessageHiddenNotification extends DecisionNotification implem
         }
 
         $this->message = $message;
+        $this->stillReads = app(ConversationReaders::class)->readAs((string) $person->id, $message->conversation_id) instanceof MessagingParticipantModel;
 
         return true;
     }
@@ -48,7 +51,6 @@ final class PrivateMessageHiddenNotification extends DecisionNotification implem
     public function toMail(object $notifiable): MailMessage
     {
         $writtenAt = $this->message()->created_at;
-        $reads = $this->stillReads($notifiable);
 
         $mail = (new MailMessage)
             ->subject(__('moderation.message_hidden.title'))
@@ -57,14 +59,14 @@ final class PrivateMessageHiddenNotification extends DecisionNotification implem
                 : __('moderation.message_hidden.body_written_at', ['when' => app(TimezoneServiceInterface::class)->format($writtenAt)]));
 
         return $this->explain($mail, (string) $this->message()->hidden_reason)
-            ->action(__($reads ? 'moderation.message_hidden.open' : 'moderation.open_messages'), url($this->path($reads)));
+            ->action(__($this->stillReads ? 'moderation.message_hidden.open' : 'moderation.open_messages'), url($this->path()));
     }
 
     public function toSiteNotification(object $notifiable): SiteNotificationDTO
     {
         return new SiteNotificationDTO(
             title: __('moderation.message_hidden.title'),
-            url: $this->path($this->stillReads($notifiable)),
+            url: $this->path(),
             body: $this->explanation((string) $this->message()->hidden_reason),
             icon: 'ban',
             private: true,
@@ -77,14 +79,8 @@ final class PrivateMessageHiddenNotification extends DecisionNotification implem
         return $this->message ??= MessagingEntryModel::query()->findOrFail($this->decisionId);
     }
 
-    private function stillReads(object $notifiable): bool
+    private function path(): string
     {
-        return $notifiable instanceof UserModel
-            && app(ConversationReaders::class)->readAs((string) $notifiable->id, $this->message()->conversation_id) instanceof MessagingParticipantModel;
-    }
-
-    private function path(bool $reads): string
-    {
-        return $reads ? '/mensajes/'.$this->message()->conversation_id : '/mensajes';
+        return $this->stillReads ? '/mensajes/'.$this->message()->conversation_id : '/mensajes';
     }
 }

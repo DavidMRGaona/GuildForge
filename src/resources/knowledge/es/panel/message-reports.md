@@ -35,7 +35,7 @@ Todas las decisiones piden marcar una casilla de confirmación. Si otra persona 
 - **No hacer nada**: el mensaje se queda como está y la denuncia queda resuelta. Úsalo cuando no hay nada que corregir.
 - **Retirar los mensajes privados**: quien escribió el mensaje no puede abrir conversaciones ni escribir en ninguna durante los días que elijas, de 1 a 90. Sigue leyendo las suyas. Recibe un aviso con el motivo y hasta cuándo. Pasado el plazo, vuelve a escribir sin que nadie haga nada. Solo aparece si puedes editar esa cuenta: por ejemplo, a una cuenta de la administración solo le retira los mensajes otra de la administración.
 
-- **Devolver los mensajes privados**: termina la retirada antes de tiempo y la persona puede volver a escribir en ese momento. Solo aparece mientras los tiene retirados. Está en el menú **⋯** de cualquier denuncia sobre sus mensajes, también de las resueltas.
+- **Devolver los mensajes privados**: termina la retirada antes de tiempo y la persona puede volver a escribir en ese momento. Solo aparece mientras los tiene retirados. Está en el menú **⋯** de cualquier denuncia sobre sus mensajes, también de las resueltas. Si ya no queda ninguna, la retirada termina sola en su fecha.
 
 > [!TIP]
 > Si el mensaje firma un grupo (por ejemplo, la dirección de una campaña), la copia te dice también qué cuenta lo escribió, para que retires los mensajes a esa persona y no al grupo.

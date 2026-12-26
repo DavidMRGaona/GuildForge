@@ -18,12 +18,15 @@ use Illuminate\Support\Str;
 /**
  * Tells somebody of a decision about them, why, and how to ask for it to be looked at again (core#1317). It
  * never says who decided it, who reported it nor what a message said. It carries the id of the decision only:
- * everything is read when it is delivered, and nothing leaves when it is no longer true.
+ * everything is read when it is delivered, and nothing leaves when it is no longer true. What it says is read in
+ * shouldSend(), never while it is written: the bell's channel drops a notice that fails there, without a retry.
  *
  * Sent through DecisionNotices, which queues each channel on its own.
  */
 abstract class DecisionNotification extends Notification implements HasMailCategory
 {
+    private ?string $reviewAddress = null;
+
     public function __construct(public readonly string $decisionId) {}
 
     /**
@@ -33,11 +36,13 @@ abstract class DecisionNotification extends Notification implements HasMailCateg
 
     abstract public function toMail(object $notifiable): MailMessage;
 
-    /** Whether the decision still stands and this person is to be told of it now, by this channel */
+    /** Whether the decision still stands and this person is to be told of it now. It reads whatever the notice says */
     abstract protected function standsFor(UserModel $person): bool;
 
     public function shouldSend(object $notifiable, string $channel): bool
     {
+        $this->reviewAddress = app(ReviewAddress::class)->get();
+
         return $notifiable instanceof UserModel
             && $notifiable->anonymized_at === null
             && ! $notifiable->isBot()
@@ -53,7 +58,7 @@ abstract class DecisionNotification extends Notification implements HasMailCateg
     /** The reason, as written, and how to ask for a review */
     protected function explain(MailMessage $mail, string $reason): MailMessage
     {
-        $address = app(ReviewAddress::class)->get();
+        $address = $this->reviewAddress;
 
         return $mail
             ->line(LiteralMailLine::translated('moderation.reason', ['reason' => $reason]))
@@ -66,7 +71,7 @@ abstract class DecisionNotification extends Notification implements HasMailCateg
      */
     protected function explanation(string $reason): string
     {
-        $address = app(ReviewAddress::class)->get();
+        $address = $this->reviewAddress;
         $review = (string) ($address === null ? __('moderation.review') : __('moderation.review_at', ['email' => $address]));
         $text = Str::squish($reason);
         // Another sentence follows it on the same line

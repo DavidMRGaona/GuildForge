@@ -2071,6 +2071,7 @@ return [
             'give_back_heading' => 'Give private messages back to the author?',
             'give_back_description' => 'They can write again right away. If they were told of losing them, they are told of this too.',
             'given_back' => 'Private messages given back',
+            'not_told' => 'The notice to the person could not be sent. Tell them some other way.',
             'gone' => 'Nothing left to change: the message or its author no longer exist, or the report was resolved.',
         ],
         'copy' => [

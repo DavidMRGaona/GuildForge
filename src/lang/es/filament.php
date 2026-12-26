@@ -2071,6 +2071,7 @@ return [
             'give_back_heading' => '¿Devolver los mensajes privados a su autor?',
             'give_back_description' => 'Podrá volver a escribir desde ahora mismo. Si se le avisó de que los perdía, se le avisa también de esto.',
             'given_back' => 'Mensajes privados devueltos',
+            'not_told' => 'No se ha podido enviar el aviso a la persona. Avísala por otro medio.',
             'gone' => 'Ya no queda nada que cambiar: el mensaje o su autor ya no existen, o la denuncia estaba resuelta.',
         ],
         'copy' => [

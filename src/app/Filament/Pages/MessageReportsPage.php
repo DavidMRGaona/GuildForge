@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Application\Messaging\Services\MessageModerationInterface;
+use App\Domain\Messaging\Enums\ModerationOutcome;
 use App\Domain\Messaging\Enums\ReportReason;
 use App\Domain\Messaging\Enums\ReportResolution;
 use App\Domain\Messaging\MessagingRules;
@@ -212,8 +213,8 @@ final class MessageReportsPage extends Page implements HasTable
                 $this->confirmation(),
             ])
             ->action(static function (MessagingReportModel $record, array $data): void {
-                $done = app(MessageModerationInterface::class)->hide((string) Auth::id(), $record->id, (string) ($data['reason'] ?? ''));
-                self::tell($done, 'filament.message_reports.actions.hidden');
+                $outcome = app(MessageModerationInterface::class)->hide((string) Auth::id(), $record->id, (string) ($data['reason'] ?? ''));
+                self::tellOutcome($outcome, 'filament.message_reports.actions.hidden');
             });
     }
 
@@ -258,8 +259,8 @@ final class MessageReportsPage extends Page implements HasTable
                 $this->confirmation(),
             ])
             ->action(static function (MessagingReportModel $record, array $data): void {
-                $done = app(MessageModerationInterface::class)->restrict((string) Auth::id(), $record->id, (int) ($data['days'] ?? 0), (string) ($data['reason'] ?? ''));
-                self::tell($done, 'filament.message_reports.actions.restricted');
+                $outcome = app(MessageModerationInterface::class)->restrict((string) Auth::id(), $record->id, (int) ($data['days'] ?? 0), (string) ($data['reason'] ?? ''));
+                self::tellOutcome($outcome, 'filament.message_reports.actions.restricted');
             });
     }
 
@@ -276,8 +277,8 @@ final class MessageReportsPage extends Page implements HasTable
             ->modalSubmitActionLabel(__('filament.message_reports.actions.give_back'))
             ->schema([$this->confirmation()])
             ->action(static function (MessagingReportModel $record): void {
-                $done = app(MessageModerationInterface::class)->giveBack((string) Auth::id(), $record->id);
-                self::tell($done, 'filament.message_reports.actions.given_back');
+                $outcome = app(MessageModerationInterface::class)->giveBack((string) Auth::id(), $record->id);
+                self::tellOutcome($outcome, 'filament.message_reports.actions.given_back');
             });
     }
 
@@ -294,6 +295,22 @@ final class MessageReportsPage extends Page implements HasTable
         $done
             ? Notification::make()->success()->title(__($key))->send()
             : Notification::make()->warning()->title(__('filament.message_reports.actions.gone'))->send();
+    }
+
+    private static function tellOutcome(ModerationOutcome $outcome, string $key): void
+    {
+        if ($outcome !== ModerationOutcome::DoneWithoutTelling) {
+            self::tell($outcome->isDone(), $key);
+
+            return;
+        }
+
+        Notification::make()
+            ->title(__($key))
+            ->body(__('filament.message_reports.actions.not_told'))
+            ->warning()
+            ->persistent()
+            ->send();
     }
 
     private static function authorUrl(string $userId): ?string
