@@ -5,7 +5,7 @@ summary: Busca cuentas, crea usuarios, dales roles, desactívalas y, si hace fal
 category: users-and-roles
 audience: panel
 order: 10
-keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, bloquear, restaurar, anonimizar, borrar cuenta, baja, baja pedida, darse de baja, cancelar baja, cuentas inactivas, cuentas sin uso, falta de uso, inactividad, conservar cuenta, cuentas desactivadas, plazo, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
+keywords: [usuarios, usuario, cuentas, cuenta, crear usuario, dar rol, asignar rol, quitar rol, desactivar, avisar al desactivar, motivo, bloquear, restaurar, anonimizar, borrar cuenta, baja, baja pedida, darse de baja, cancelar baja, cuentas inactivas, cuentas sin uso, falta de uso, inactividad, conservar cuenta, cuentas desactivadas, plazo, rgpd, gdpr, contraseña olvidada, verificación, cambiar correo, cambiar email, correo verificado, perfil público, restablecer perfil, sobre mí, banner, moderar perfil, doble factor, restablecer doble factor, perdió el móvil, códigos de recuperación, 2fa]
 related: [core.panel.roles-and-permissions, core.panel.association-role, core.panel.bots, core.panel.personal-data]
 conditions:
   permissions:
@@ -72,7 +72,7 @@ Para cambiarle la contraseña tú, escríbela en **Contraseña** y guarda. Si de
 
 Están en el mismo menú **⋯** de la fila del usuario:
 
-- **Desactivar**: la persona ya no puede iniciar sesión. No puedes desactivar tu propia cuenta. Sus datos no se guardan para siempre: lo explica **Cuánto se guarda una cuenta desactivada**, más abajo.
+- **Desactivar**: la persona ya no puede iniciar sesión. Antes eliges si se le avisa: lo explica **Avisar a la persona al desactivar su cuenta**, más abajo. No puedes desactivar tu propia cuenta. Sus datos no se guardan para siempre: lo explica **Cuánto se guarda una cuenta desactivada**, más abajo.
 - **Conservar**: solo en cuentas desactivadas. Vuelve a empezar el plazo para borrar sus datos, sin reactivar la cuenta.
 - **Restaurar**: reactiva una cuenta desactivada. Si alguno de sus roles ya está al máximo de personas, la cuenta vuelve sin ese rol y te lo avisa. Una cuenta anonimizada no se puede restaurar: si sus datos se borran justo cuando la estás restaurando, no cambia nada y te lo avisa.
 - **Anonimizar (GDPR)**: solo en cuentas desactivadas. Borra o anonimiza sus datos personales y conserva su contenido. No borra lo que haya que conservar, un tiempo o sin fecha de fin, por ley o por otro motivo justificado (por ejemplo, el historial de quien ha formado parte de la junta), ni los datos de los módulos que no están en marcha o que no declaran qué guardan. El diálogo nombra esos módulos antes de confirmar: reactívalos o actualízalos primero, porque la anonimización no se puede repetir. Si algo se conserva sin fecha de fin, el aviso que sale al terminar dice qué y por qué. Si alguien restaura la cuenta mientras tienes el diálogo abierto, no se borra nada. Si tiene artículos, eliges entre **Transferir a otro usuario** o **Mantener como "Anónimo"**.
@@ -85,6 +85,20 @@ Con el botón **Datos personales** de la ficha, que solo ve la administración, 
 El diálogo también nombra los módulos que se desinstalaron sin borrar sus datos, porque pueden conservar los de esa persona. Vuelve a instalarlos y habilítalos antes de anonimizar.
 
 La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya no se puede editar. Si la tenías abierta de antes y pulsas **Guardar cambios**, no se guarda nada y te lo avisa.
+
+### Avisar a la persona al desactivar su cuenta
+
+Al desactivar una cuenta tienes que elegir:
+
+- **Avisarle por correo, con el motivo**: cuando lo decide la asociación, por ejemplo por no cumplir las normas o porque la cuenta se hace pasar por otra persona. Quien pierde su cuenta tiene derecho a saber por qué.
+- **No avisarle**: solo cuando no es una decisión sobre lo que ha hecho. Por ejemplo, te lo ha pedido la propia persona, o es una cuenta de prueba o repetida.
+
+Si avisas, el **Motivo** es obligatorio. Elige uno en **Motivo habitual**, que puedes cambiar, o escribe el tuyo. La persona lo lee en un correo, que dice también cómo pedir que se revise: escribiendo al correo de las páginas legales o, si no hay, al de contacto. No dice quién lo ha decidido, y en el motivo no debes nombrar a otras personas.
+
+- El aviso va solo por correo, porque la persona ya no puede entrar a ver la campana. Si el correo del sitio está apagado o ha llegado a su límite, te lo dice al desactivar, para que le avises por otro medio.
+- Si restauras la cuenta antes de que salga el correo, no se envía.
+- El motivo se ve en la ficha de la cuenta mientras está desactivada, por si la persona pide que se revise. Se borra al restaurarla o al anonimizarla.
+- Quien se da de baja por su cuenta, o la pierde por no usarla, recibe su propio correo y no este.
 
 ### Cuánto se guarda una cuenta desactivada
 

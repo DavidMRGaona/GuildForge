@@ -30,6 +30,11 @@ return [
                 'description' => 'Two-factor authentication turned on or off, recovery codes used or generated again, copies of your data requested, and your account being deleted.',
                 'reason' => 'Security notices about your account: if it was not you, this is how you find out in time.',
             ],
+            'decisions' => [
+                'label' => 'Decisions about you',
+                'description' => 'When moderation hides a private message of yours or withdraws your private messages, and when the administration deactivates your account, with the reason.',
+                'reason' => 'Always sent: it tells you of a decision about you or about something you wrote.',
+            ],
             'role_management' => [
                 'label' => 'Inactive roles',
                 'description' => 'Notice when someone you can grant roles to is left with an inactive one.',

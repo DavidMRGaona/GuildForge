@@ -332,7 +332,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('lo que publicó en el foro se conserva sin su nombre, para no dejar huecos en las conversaciones de otras personas', $content);
         $this->assertStringContainsString('los avisos sobre su cuenta y sobre lo que usted ha solicitado o le afecta directamente (inscripciones, reservas, cuotas, suspensiones del foro o la fecha elegida en una encuesta), sí. Los demás puede elegirlos en sus ajustes.', $content);
         $this->assertStringContainsString('Inscripciones, reservas y respuestas a encuestas de quien tiene cuenta: mientras la cuenta exista. Al anonimizarla, quedan sin datos que identifiquen a la persona.', $content);
-        $this->assertStringContainsString('una huella de su dirección IP que no permite recuperarla', $content);
+        $this->assertStringContainsString('una huella de su dirección IP que por sí sola no permite recuperarla', $content);
         $this->assertStringNotContainsString('irreversible', $content);
         $this->assertStringContainsString('seudónimo que cambia cada día', $content);
         $this->assertStringContainsString('dónde se pulsa y hasta dónde se baja', $content);
@@ -510,9 +510,29 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $content = $this->template->content();
 
         $this->assertStringContainsString('<h3>Peticiones sobre sus datos</h3>', $content);
-        $this->assertStringContainsString('una huella de su correo que no permite recuperarlo', $content);
+        $this->assertStringContainsString('una huella de su correo que por sí sola no permite recuperarlo', $content);
         $this->assertStringContainsString('No guardamos el correo ni el resto de sus datos.', $content);
         $this->assertStringContainsString('durante {{plazo_peticiones}} desde que se atienden', $content);
+    }
+
+    #[Test]
+    public function the_reasons_of_what_is_decided_about_somebody_and_how_long_they_stay_are_in_the_template(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertStringContainsString('Si la administración desactiva su cuenta y le comunica el motivo, también lo guardamos.', $content);
+        $this->assertStringContainsString('El motivo de un mensaje ocultado se guarda mientras exista el mensaje, y el de una cuenta desactivada, mientras siga desactivada.', $content);
+        $this->assertStringContainsString('<li>El motivo de un mensaje privado ocultado: mientras exista el mensaje.', $content);
+    }
+
+    /** They carry a key of the site: with the key somebody could try values until one matches (core#1326) */
+    #[Test]
+    public function no_fingerprint_is_said_to_be_impossible_to_undo(): void
+    {
+        $content = $this->template->content();
+
+        $this->assertDoesNotMatchRegularExpression('/huellas?[^.<]{0,80} que no permiten? recuperar/u', $content);
+        $this->assertSame(7, preg_match_all('/huellas?[^.<]{0,80} que por sí solas? no permiten? recuperar/u', $content));
     }
 
     #[Test]

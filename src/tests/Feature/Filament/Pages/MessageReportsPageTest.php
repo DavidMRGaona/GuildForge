@@ -176,6 +176,49 @@ final class MessageReportsPageTest extends TestCase
         $this->assertTrue(app(MessagingRestrictions::class)->isRestricted((string) $report->message_author_id));
     }
 
+    public function test_a_withdrawal_needs_a_reason_the_author_will_read(): void
+    {
+        $report = $this->reported();
+        $this->actingAs($this->moderator);
+
+        foreach (['', "\u{200B}"] as $blank) {
+            Livewire::test(MessageReportsPage::class)
+                ->callAction(TestAction::make('restrictAuthor')->table($report), ['days' => 7, 'reason' => $blank, 'confirmation' => true])
+                ->assertHasFormErrors(['reason']);
+        }
+
+        $this->assertFalse(app(MessagingRestrictions::class)->isRestricted((string) $report->message_author_id));
+    }
+
+    public function test_private_messages_are_given_back_only_while_they_are_withdrawn_and_with_the_box(): void
+    {
+        $report = $this->reported();
+        $this->actingAs($this->moderator);
+        $offered = function () use ($report): bool {
+            $page = Livewire::test(MessageReportsPage::class)->instance();
+            $this->assertInstanceOf(MessageReportsPage::class, $page);
+            $action = $page->getTable()->getAction('giveBackToAuthor');
+            $this->assertNotNull($action);
+
+            return ! $action->record($report)->isHidden();
+        };
+        $this->assertFalse($offered());
+        app(MessageModerationInterface::class)->restrict((string) $this->moderator->id, $report->id, 7, 'Has enviado spam.');
+        $this->assertTrue($offered());
+
+        Livewire::test(MessageReportsPage::class)
+            ->callAction(TestAction::make('giveBackToAuthor')->table($report), ['confirmation' => false])
+            ->assertHasFormErrors(['confirmation']);
+        $this->assertTrue(app(MessagingRestrictions::class)->isRestricted((string) $report->message_author_id));
+
+        Livewire::test(MessageReportsPage::class)
+            ->callAction(TestAction::make('giveBackToAuthor')->table($report), ['confirmation' => true])
+            ->assertHasNoFormErrors()
+            ->assertNotified(__('filament.message_reports.actions.given_back'));
+        $this->assertFalse(app(MessagingRestrictions::class)->isRestricted((string) $report->message_author_id));
+        $this->assertFalse($offered());
+    }
+
     private function reported(?UserModel $author = null): MessagingReportModel
     {
         $author ??= $this->person('Ana');

@@ -17,6 +17,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon $until
  * @property string|null $by
  * @property string|null $reason
+ * @property bool $for_person whether the reason was written for the person (core#1317); before, it was a note of the moderation
+ * @property Carbon|null $told_at when its notice was about to leave
+ * @property Carbon|null $ended_at given back before `until`
  * @property Carbon|null $created_at
  */
 final class MessagingRestrictionModel extends Model
@@ -33,6 +36,7 @@ final class MessagingRestrictionModel extends Model
         'until',
         'by',
         'reason',
+        'for_person',
         'created_at',
     ];
 
@@ -43,6 +47,9 @@ final class MessagingRestrictionModel extends Model
     {
         return [
             'until' => 'datetime',
+            'for_person' => 'boolean',
+            'told_at' => 'datetime',
+            'ended_at' => 'datetime',
         ];
     }
 }

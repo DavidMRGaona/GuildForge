@@ -187,7 +187,7 @@ final readonly class PolicyWriter
 
         return $this->block(
             'Prevención de inscripciones repetidas',
-            'Cuando se inscribe desde la web guardamos una huella de su dirección IP y de su navegador que no permite recuperarlos, para detectar inscripciones repetidas.',
+            'Cuando se inscribe desde la web guardamos una huella de su dirección IP y de su navegador que por sí sola no permite recuperarlos, para detectar inscripciones repetidas.',
             'Interés legítimo en evitar inscripciones duplicadas (art. 6.1.f RGPD).',
             'Sí, la web la crea al inscribirse. Sin ella no podemos comprobar que la inscripción no está repetida.',
             'Se borra cuando '.$this->slots->join(PolicyListSlot::DuplicateGuardEnds, true).'.',
@@ -206,17 +206,17 @@ final readonly class PolicyWriter
     }
 
     /**
-     * What the core keeps to look after coexistence: only what is about private messages. The modules that
+     * What the core keeps to look after coexistence: what is about private messages and accounts. The modules that
      * moderate something of their own (the forum) say it in their own block.
      */
     private function coexistence(): string
     {
         return $this->block(
             'Convivencia y moderación',
-            'Las denuncias de mensajes privados, con su motivo y una nota (y también una copia del mensaje y de los cercanos), las retiradas temporales de la mensajería y las decisiones de la moderación con su motivo, para mantener la convivencia y poder revisar esas decisiones.',
+            'Las denuncias de mensajes privados, con su motivo y una nota (y también una copia del mensaje y de los cercanos), las retiradas temporales de la mensajería y las decisiones de la moderación con su motivo, para mantener la convivencia y poder revisar esas decisiones. Si la administración desactiva su cuenta y le comunica el motivo, también lo guardamos.',
             'Interés legítimo en la convivencia del sitio (art. 6.1.f RGPD).',
             'No. Solo si denuncia o si hay que moderar lo que hace.',
-            'Las denuncias de mensajes privados y las retiradas de la mensajería se borran 180 días después de resolverse o terminar.',
+            'Las denuncias de mensajes privados y las retiradas de la mensajería se borran 180 días después de resolverse o terminar. El motivo de un mensaje ocultado se guarda mientras exista el mensaje, y el de una cuenta desactivada, mientras siga desactivada. Los dos se borran al anonimizar la cuenta.',
         );
     }
 
@@ -224,7 +224,7 @@ final readonly class PolicyWriter
     {
         return $this->block(
             'Peticiones sobre sus datos',
-            'Cuando la administración atiende una petición suya sobre sus datos, por ejemplo entregarle una copia o borrarlos, guardamos qué se hizo, qué día y quién de la administración lo atendió, una huella de su correo que no permite recuperarlo y, si tenía cuenta, su identificador. No guardamos el correo ni el resto de sus datos. Sirve para poder demostrar que se atendió su petición.',
+            'Cuando la administración atiende una petición suya sobre sus datos, por ejemplo entregarle una copia o borrarlos, guardamos qué se hizo, qué día y quién de la administración lo atendió, una huella de su correo que por sí sola no permite recuperarlo y, si tenía cuenta, su identificador. No guardamos el correo ni el resto de sus datos. Sirve para poder demostrar que se atendió su petición.',
             'Obligación legal de poder demostrar el cumplimiento del tratamiento (art. 6.1.c y art. 5.2 RGPD).',
             'No. Solo existe si usted hace una petición.',
             'La indicada en el apartado '.self::RETENTION_SECTION.'.',
@@ -353,7 +353,7 @@ final readonly class PolicyWriter
         $items[] = '<strong>Lo que usted escribe:</strong> '.$this->capital($this->slots->join(PolicyListSlot::Written, false, ['mensajes'])).'.';
         $items[] = '<strong>Datos de imagen:</strong> Fotografías de eventos y actividades, y su foto de perfil.';
         $fingerprints = $this->slots->has(PolicyListSlot::DuplicateGuardEnds) || $this->slots->has(PolicyListSlot::NavigationData)
-            ? ['huellas de la IP y del navegador que no permiten recuperarlos']
+            ? ['huellas de la IP y del navegador que por sí solas no permiten recuperarlos']
             : [];
         $items[] = '<strong>Datos de navegación:</strong> '.$this->capital(PolicyEnumeration::join(['dirección IP', 'tipo de navegador', ...$fingerprints, 'sesiones', 'páginas visitadas', 'búsquedas', ...$this->slots->of(PolicyListSlot::NavigationData), 'sus preferencias de avisos'])).' (véase nuestra política de cookies).';
 
@@ -386,6 +386,7 @@ final readonly class PolicyWriter
         }
         $items[] = 'Las propuestas de eventos y artículos rechazadas se conservan {{plazo_propuestas}} y después se borran.';
         $items[] = 'Denuncias de mensajes privados y retiradas de la mensajería: 180 días después de resolverse o terminar. Quién creó o cambió cada cosa que se gestiona: mientras exista, sin su nombre tras anonimizar la cuenta.';
+        $items[] = 'El motivo de un mensaje privado ocultado: mientras exista el mensaje. El de una cuenta desactivada: mientras siga desactivada. Los dos se borran al anonimizar la cuenta.';
         $items[] = 'Historial de roles y accesos de la administración como otra cuenta: {{plazo_registros}}. De un rol que la persona sigue teniendo se conserva la entrada que lo explica. Los accesos cuentan desde que terminan.';
         $items[] = 'Imágenes y fotografías: hasta que la persona retire su consentimiento, se oponga o pida que se retire la fotografía.';
         $items[] = 'Avisos en la web: se borran a los 90 días si están leídos y a los 180 si no lo están. La suscripción a las notificaciones del navegador se borra si no se usa durante 90 días.';

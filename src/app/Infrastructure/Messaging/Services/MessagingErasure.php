@@ -42,11 +42,11 @@ final readonly class MessagingErasure implements MessagingErasureInterface
                 ->where('kind', EntryKind::Message->value)
                 ->whereNull('deleted_at')
                 ->update(['body' => null, 'deleted_at' => Carbon::now()]);
-            // Hidden ones too lose their text, if any was left
+            // Hidden ones too lose their text, if any was left, and why they were hidden
             MessagingEntryModel::query()
                 ->where('author_user_id', $userId)
-                ->whereNotNull('body')
-                ->update(['body' => null]);
+                ->where(static fn ($entries) => $entries->whereNotNull('body')->orWhereNotNull('hidden_reason'))
+                ->update(['body' => null, 'hidden_reason' => null]);
 
             $conversations = DB::table('messaging_participants as p')
                 ->join('messaging_conversations as c', 'c.id', '=', 'p.conversation_id')
