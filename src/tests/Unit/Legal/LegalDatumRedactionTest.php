@@ -107,6 +107,20 @@ final class LegalDatumRedactionTest extends TestCase
         }
     }
 
+    public function test_a_link_with_the_datum_as_a_form_encodes_it_loses_its_address_and_a_plus_in_the_datum_is_still_found(): void
+    {
+        $html = '<p><a href="https://ejemplo.org/mapa?q=Calle+Mayor+1">Calle Mayor 1</a> y <a href="https://ejemplo.org/mapa?q=Calle%20Mayor%201">otra</a></p>';
+
+        $this->assertSame(3, LegalDatumRedaction::count($html, 'Calle Mayor 1'));
+        $this->assertSame('<p><a>'.self::MARK.'</a> y <a>otra</a></p>', LegalDatumRedaction::cover($html, 'Calle Mayor 1'));
+        $this->assertSame('<p><a>'.self::MARK.'</a></p>', LegalDatumRedaction::cover('<p><a href="mailto:ana+x@ejemplo.org">ana+x@ejemplo.org</a></p>', 'ana+x@ejemplo.org'));
+    }
+
+    public function test_the_datum_encoded_that_way_where_nobody_reads_it_is_refused(): void
+    {
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-q="Calle+Mayor+1">Texto</p>', 'Calle Mayor 1');
+    }
+
     private function assertRefused(LegalRedactionRefusal $reason, string $html, string $datum): void
     {
         try {

@@ -300,9 +300,11 @@ final class LegalDatumRedaction
     {
         $decoded = self::decoded($value);
 
+        // As written, percent-encoded (`%40`) and as a form encodes it, where `+` is a space (`?q=Calle+Mayor`)
         return max(
             mb_substr_count(mb_strtolower($decoded), mb_strtolower($needle)),
             mb_substr_count(mb_strtolower(rawurldecode($decoded)), mb_strtolower($needle)),
+            mb_substr_count(mb_strtolower(urldecode($decoded)), mb_strtolower($needle)),
         );
     }
 
