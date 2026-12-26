@@ -388,9 +388,12 @@ return [
         'legal_page_versions' => [
             'label' => 'Páginas legales',
             'record' => 'Página legal que guardaste',
+            'record_covered' => 'Dato retirado de una página legal que hiciste',
             'categories' => [
                 'saved' => 'Qué páginas legales guardaste y cuándo, sin su texto',
                 'saved_purpose' => 'Poder demostrar qué decía cada página legal en una fecha y quién la cambió',
+                'covered' => 'Qué páginas legales te tocó cubrir un dato en una versión antigua y cuándo, sin lo que decía',
+                'covered_purpose' => 'Poder demostrar quién retiró un dato personal de una versión antigua y cuándo',
             ],
             'fields' => [
                 'page' => 'Página',

@@ -11,8 +11,11 @@ use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
+use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
+use App\Domain\Legal\Text\LegalDatumRedaction;
 use App\Domain\Legal\Text\LegalTextFingerprint;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
@@ -47,7 +50,9 @@ use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Locked;
+use Throwable;
 
 /**
  * @property Schema $form
@@ -103,6 +108,19 @@ final class LegalPagesSettings extends Page implements HasForms
     #[Locked]
     public string $loadedTextsState = '';
 
+    /**
+     * The version put in the editor from the history (core#1286), and the page it belongs to: saving records that the
+     * text is a restored one while it is still that version's. Only the server sets them (never a form field).
+     */
+    #[Locked]
+    public string $restoredVersion = '';
+
+    #[Locked]
+    public string $restoredPage = '';
+
+    /** The address parameter that brings a version of the history to the editor */
+    public const string RESTORE_QUERY = 'restaurar';
+
     /** The section holding the template notice's actions (core#1061) */
     public const string TEMPLATE_NOTICE_KEY = 'privacyTemplateNotice';
 
@@ -138,7 +156,73 @@ final class LegalPagesSettings extends Page implements HasForms
 
         $this->loadedPrivacyState = app(PrivacyPolicyTemplateInterface::class)->storedState();
         $this->loadedTextsState = $this->textsState($this->readTexts());
+        $this->restoreFromHistory($data);
         $this->form->fill($data);
+    }
+
+    /**
+     * Puts the text of a version of the history in the editor, when the address asks for it (core#1286). It only fills
+     * the form: nothing is saved or published until the person saves, and the switch is left as it is.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function restoreFromHistory(array &$data): void
+    {
+        $id = request()->query(self::RESTORE_QUERY);
+
+        if (! is_string($id) || $id === '') {
+            return;
+        }
+
+        // The address no longer asks for it, so reloading or saving never brings the old text back over a newer one
+        $this->js("window.history.replaceState(window.history.state, '', window.location.pathname)");
+
+        try {
+            $version = app(LegalPageVersionsInterface::class)->find($id);
+        } catch (Throwable $exception) {
+            Log::warning('A version of a legal page could not be read to restore it', ['exception' => $exception::class]);
+            $version = null;
+        }
+
+        $prefix = $version === null ? null : (LegalPageService::LEGAL_PAGES[$version->page]['prefix'] ?? null);
+
+        if ($version === null || $prefix === null) {
+            Notification::make()->title(__('filament.pages.legal.history.restored.missing'))->warning()->send();
+
+            return;
+        }
+
+        $data[$prefix.'content'] = $version->content;
+        $this->restoredVersion = $version->id;
+        $this->restoredPage = $version->page;
+
+        Notification::make()
+            ->title(__('filament.pages.legal.history.restored.title'))
+            ->body(__('filament.pages.legal.history.restored.body', [
+                'date' => app(TimezoneServiceInterface::class)->format($version->createdAt, 'd/m/Y H:i'),
+                'page' => __('filament.pages.legal.history.pages.'.$version->page),
+            ]))
+            ->success()
+            ->send();
+
+        if ($version->redactedAt !== null) {
+            Notification::make()
+                ->title(__('filament.pages.legal.history.restored.covered_body', ['mark' => LegalDatumRedaction::MARK]))
+                ->warning()
+                ->persistent()
+                ->send();
+        }
+    }
+
+    /**
+     * The tab to open: the restored page's, or the first.
+     */
+    private function activeTabNumber(): int
+    {
+        $position = array_search($this->restoredPage, array_keys(LegalPageService::LEGAL_PAGES), true);
+
+        // The first tab holds the data of the association, the legal pages follow in order
+        return $position === false ? 1 : $position + 2;
     }
 
     /**
@@ -259,6 +343,7 @@ final class LegalPagesSettings extends Page implements HasForms
         return $schema
             ->components([
                 Tabs::make('Tabs')
+                    ->activeTab(fn (): int => $this->activeTabNumber())
                     ->tabs(array_filter([
                         Tab::make(__('filament.pages.legal.tabs.entity'))
                             ->schema([
@@ -421,6 +506,8 @@ final class LegalPagesSettings extends Page implements HasForms
 
         $this->loadedTextsState = $this->textsState($this->readTexts());
         $this->loadedPrivacyState = $template->storedState();
+        $this->restoredVersion = '';
+        $this->restoredPage = '';
 
         foreach ($this->mailNotices() as $notice) {
             $settingsService->set(
@@ -517,8 +604,24 @@ final class LegalPagesSettings extends Page implements HasForms
             $content = array_key_exists($page['prefix'].'content', $formData) ? (string) $formData[$page['prefix'].'content'] : $before[$slug]->content;
             $published = array_key_exists($page['prefix'].'published', $formData) ? (bool) $formData[$page['prefix'].'published'] : $before[$slug]->published;
 
-            $versions->recordChange($slug, $before[$slug], new LegalPageSnapshotDTO($content, $published), $actor === null ? null : (string) $actor);
+            $reason = $this->restoredFrom($slug, $content) ? LegalVersionReason::Restored : LegalVersionReason::Saved;
+
+            $versions->recordChange($slug, $before[$slug], new LegalPageSnapshotDTO($content, $published), $actor === null ? null : (string) $actor, $reason);
         }
+    }
+
+    /**
+     * Whether the text of a page is still the one restored from the history: edited further, it is a new text.
+     */
+    private function restoredFrom(string $slug, string $content): bool
+    {
+        if ($this->restoredVersion === '' || $this->restoredPage !== $slug) {
+            return false;
+        }
+
+        $version = app(LegalPageVersionsInterface::class)->find($this->restoredVersion);
+
+        return $version !== null && LegalTextFingerprint::normalise($version->content) === LegalTextFingerprint::normalise($content);
     }
 
     /**
@@ -721,6 +824,13 @@ final class LegalPagesSettings extends Page implements HasForms
      */
     protected function getHeaderActions(): array
     {
-        return array_filter([$this->knowledgeGuideAction('core.panel.legal-pages')]);
+        return array_filter([
+            ReadOnlyActions::allow(Action::make('history')
+                ->label(__('filament.pages.legal.history.button'))
+                ->icon('heroicon-o-clock')
+                ->color('gray')
+                ->url(LegalPageHistory::getUrl())),
+            $this->knowledgeGuideAction('core.panel.legal-pages'),
+        ]);
     }
 }

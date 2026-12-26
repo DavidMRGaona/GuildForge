@@ -6,6 +6,7 @@ namespace App\Application\Legal\Services;
 
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\DTOs\LegalPageVersionDTO;
+use App\Application\Legal\DTOs\LegalPageVersionTextsDTO;
 use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
@@ -54,4 +55,9 @@ interface LegalPageVersionsInterface
      * @return list<LegalPageVersionDTO>
      */
     public function forPage(string $page, int $limit = 100): array;
+
+    /**
+     * One version with its two texts, for the screens that open it. Null when there is none.
+     */
+    public function find(string $id): ?LegalPageVersionTextsDTO;
 }

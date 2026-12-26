@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Eloquent\Models;
 
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
@@ -21,6 +23,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon|null $redacted_at
  * @property string|null $redacted_by
+ * @property-read UserModel|null $actor
+ *
+ * @method static Builder<LegalPageVersionModel> withoutTexts()
  */
 final class LegalPageVersionModel extends Model
 {
@@ -59,5 +64,23 @@ final class LegalPageVersionModel extends Model
             'created_at' => 'datetime',
             'redacted_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Only the columns a list needs: the two texts of each version are never loaded in a list.
+     *
+     * @param  Builder<LegalPageVersionModel>  $query
+     */
+    public function scopeWithoutTexts(Builder $query): void
+    {
+        $query->select(['id', 'page', 'kind', 'reason', 'published', 'changed_by', 'created_at', 'redacted_at']);
+    }
+
+    /**
+     * @return BelongsTo<UserModel, $this>
+     */
+    public function actor(): BelongsTo
+    {
+        return $this->belongsTo(UserModel::class, 'changed_by');
     }
 }

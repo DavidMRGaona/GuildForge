@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Legal;
+
+use App\Domain\Legal\Enums\LegalRedactionRefusal;
+use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
+use App\Domain\Legal\Text\LegalDatumRedaction;
+use PHPUnit\Framework\TestCase;
+
+final class LegalDatumRedactionTest extends TestCase
+{
+    private const string MARK = '[dato retirado]';
+
+    public function test_it_covers_a_datum_written_in_plain_text_and_counts_it(): void
+    {
+        $html = '<p>Escriba a ana@ejemplo.org o a ana@ejemplo.org.</p>';
+
+        $this->assertSame(2, LegalDatumRedaction::count($html, 'ana@ejemplo.org'));
+        $this->assertSame('<p>Escriba a '.self::MARK.' o a '.self::MARK.'.</p>', LegalDatumRedaction::cover($html, 'ana@ejemplo.org'));
+    }
+
+    public function test_it_finds_a_datum_split_by_inline_tags(): void
+    {
+        $html = '<p>Escriba a <strong>ana</strong>@<em>ejemplo.org</em> hoy</p>';
+
+        $this->assertSame(1, LegalDatumRedaction::count($html, 'ana@ejemplo.org'));
+        $this->assertSame('<p>Escriba a <strong>'.self::MARK.'</strong><em></em> hoy</p>', LegalDatumRedaction::cover($html, 'ana@ejemplo.org'));
+    }
+
+    public function test_it_finds_a_datum_written_with_entities_and_non_breaking_spaces(): void
+    {
+        $html = '<p>Calle&nbsp;Mayor 1, Ma&#100;rid y ana&#64;ejemplo.org</p>';
+
+        $this->assertSame(1, LegalDatumRedaction::count($html, 'Calle Mayor 1'));
+        $this->assertSame('<p>'.self::MARK.', Ma&#100;rid y ana&#64;ejemplo.org</p>', LegalDatumRedaction::cover($html, 'Calle Mayor 1'));
+        $this->assertSame('<p>Calle&nbsp;Mayor 1, Ma&#100;rid y '.self::MARK.'</p>', LegalDatumRedaction::cover($html, 'ana@ejemplo.org'));
+    }
+
+    public function test_a_link_that_held_the_datum_loses_its_address_and_keeps_its_text(): void
+    {
+        $html = '<p><a href="mailto:ana@ejemplo.org" class="x">ana@ejemplo.org</a></p>';
+
+        $this->assertSame('<p><a class="x">'.self::MARK.'</a></p>', LegalDatumRedaction::cover($html, 'ana@ejemplo.org'));
+    }
+
+    public function test_a_title_or_an_alt_text_gets_the_mark(): void
+    {
+        $html = '<p><abbr title="Ana Pérez">AP</abbr></p>';
+
+        $this->assertSame('<p><abbr title="'.self::MARK.'">AP</abbr></p>', LegalDatumRedaction::cover($html, 'Ana Pérez'));
+    }
+
+    public function test_it_refuses_a_datum_in_a_place_it_cannot_cover_without_breaking_the_text(): void
+    {
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p><img src="https://ejemplo.org/ana-perez.png" alt="x"></p>', 'ana-perez');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-owner="Ana Pérez">Texto</p>', 'Ana Pérez');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p>Escriba a {{email}}</p>', '{{email}}');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, "<p>Hola</p>\xB1\xFF ana@ejemplo.org", 'ana@ejemplo.org');
+    }
+
+    public function test_it_says_when_the_datum_is_not_there_and_changes_nothing(): void
+    {
+        $this->assertSame(0, LegalDatumRedaction::count('<p>Texto</p>', 'ana@ejemplo.org'));
+        $this->assertRefused(LegalRedactionRefusal::NotFound, '<p>Texto</p>', 'ana@ejemplo.org');
+    }
+
+    public function test_it_never_crosses_a_paragraph(): void
+    {
+        $this->assertSame(0, LegalDatumRedaction::count('<p>Calle</p><p>Mayor</p>', 'CalleMayor'));
+        $this->assertSame(0, LegalDatumRedaction::count('<p>Calle</p><p>Mayor</p>', 'Calle Mayor'));
+    }
+
+    public function test_a_datum_too_short_or_too_long_is_refused(): void
+    {
+        $this->assertRefused(LegalRedactionRefusal::TooShort, '<p>Texto</p>', ' ab ');
+        $this->assertRefused(LegalRedactionRefusal::TooLong, '<p>Texto</p>', str_repeat('a', 201));
+    }
+
+    public function test_it_covers_a_datum_in_a_comment_without_touching_the_rest(): void
+    {
+        $this->assertSame('<p>Hola</p><!-- '.self::MARK.' -->', LegalDatumRedaction::cover('<p>Hola</p><!-- Ana Pérez -->', 'Ana Pérez'));
+    }
+
+    private function assertRefused(LegalRedactionRefusal $reason, string $html, string $datum): void
+    {
+        try {
+            LegalDatumRedaction::cover($html, $datum);
+            $this->fail('It should refuse');
+        } catch (LegalRedactionRefusedException $exception) {
+            $this->assertSame($reason, $exception->reason);
+        }
+    }
+}
