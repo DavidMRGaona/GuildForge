@@ -29,6 +29,12 @@ final class PrivacyPolicyKeys
     /** What the applied policy was made of (AppliedPolicyRecord): no text */
     public const string APPLIED_RECORD = 'legal_privacy_applied_record';
 
+    /** What the last check found that the applied policy no longer fits (AppliedPolicyReviewNotes): no text */
+    public const string REVIEW = 'legal_privacy_review';
+
+    /** The changes somebody put aside, keeping the applied policy */
+    public const string REVIEW_KEPT = 'legal_privacy_review_kept';
+
     /** The ones that decide what the page shows */
     public const array SHOWN = [self::OWN_TEXT, self::PUBLISHED, self::MODE, self::APPLIED_TEXT, self::ADDENDUM];
 }

@@ -138,6 +138,12 @@ Schedule::command('privacy-policy:keep-pieces')
     ->daily()
     ->withoutOverlapping();
 
+// And whether the applied policy still fits the site (core#1287). After the copies above, which it may use, and what
+// finds a change of the core's own text once a new version is deployed
+Schedule::command('privacy-policy:review')
+    ->daily()
+    ->withoutOverlapping();
+
 // Cache kept in the database (core#1170): what expired goes, and with it the short-lived traces of whoever
 // did not come back, such as a digest of their address in a rate limit
 Schedule::command('cache:prune-expired')

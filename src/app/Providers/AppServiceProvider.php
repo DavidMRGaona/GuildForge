@@ -34,6 +34,7 @@ use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInt
 use App\Application\Factories\ResponseDTOFactoryInterface;
 use App\Application\Footer\Services\FooterLayoutServiceInterface;
 use App\Application\Footer\Services\FooterRendererInterface;
+use App\Application\Legal\Services\AppliedPolicyReviewInterface;
 use App\Application\Legal\Services\AssembledPolicyInterface;
 use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
@@ -205,6 +206,7 @@ use App\Infrastructure\Legal\LegalMailNoticeRegistry;
 use App\Infrastructure\Legal\LegalMailNoticeService;
 use App\Infrastructure\Legal\Pieces\PrivacyPolicyPiecesReader;
 use App\Infrastructure\Legal\Pieces\PrivacyPolicyPiecesRegistry;
+use App\Infrastructure\Legal\Policy\AppliedPolicyReview;
 use App\Infrastructure\Legal\Policy\AssembledPolicy;
 use App\Infrastructure\Legal\Policy\PrivacyPolicyAssembler;
 use App\Infrastructure\Legal\Policy\ProcessPolicyAssemblyRunner;
@@ -231,6 +233,7 @@ use App\Infrastructure\Modules\Listeners\BuildModuleAssetsOnEnabled;
 use App\Infrastructure\Modules\Listeners\ClearCachesOnModuleChange;
 use App\Infrastructure\Modules\Listeners\ForgetAssembledPolicyOnModuleChange;
 use App\Infrastructure\Modules\Listeners\KeepPolicyPiecesOnModuleChange;
+use App\Infrastructure\Modules\Listeners\ReviewAppliedPolicyOnSiteChange;
 use App\Infrastructure\Modules\Listeners\SyncPermissionsOnModuleChange;
 use App\Infrastructure\Modules\Services\EnabledModulesResolver;
 use App\Infrastructure\Modules\Services\HostEnvironmentProvider;
@@ -451,6 +454,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(LegalVersionRedactionInterface::class, LegalVersionRedaction::class);
         $this->app->bind(LegalTextStoreInterface::class, LegalTextStore::class);
         $this->app->bind(LegalTemplatesInterface::class, LegalTemplates::class);
+        $this->app->bind(AppliedPolicyReviewInterface::class, AppliedPolicyReview::class);
         $this->app->singleton(RetentionLabelsInterface::class, RetentionLabels::class);
         $this->app->singleton(SiteLabelsInterface::class, SiteLabels::class);
         $this->app->singleton(PrivacyPolicyPiecesRegistryInterface::class, PrivacyPolicyPiecesRegistry::class);
@@ -962,6 +966,10 @@ class AppServiceProvider extends ServiceProvider
         Event::listen([ModuleEnabled::class, ModuleDisabled::class, ModuleUpdated::class, ModuleUninstalled::class, ModuleUpdateCompleted::class], ForgetAssembledPolicyOnModuleChange::class);
         SettingModel::saved(static fn (SettingModel $setting) => resolve(ForgetAssembledPolicyOnModuleChange::class)->settingChanged($setting));
         SettingModel::deleted(static fn (SettingModel $setting) => resolve(ForgetAssembledPolicyOnModuleChange::class)->settingChanged($setting));
+        // Nor may the applied one fit the site any more (core#1287)
+        Event::listen([ModuleEnabled::class, ModuleDisabled::class, ModuleUpdated::class, ModuleUninstalled::class, ModuleUpdateCompleted::class], ReviewAppliedPolicyOnSiteChange::class);
+        SettingModel::saved(static fn (SettingModel $setting) => resolve(ReviewAppliedPolicyOnSiteChange::class)->settingChanged($setting));
+        SettingModel::deleted(static fn (SettingModel $setting) => resolve(ReviewAppliedPolicyOnSiteChange::class)->settingChanged($setting));
         Event::listen(
             ModuleUninstalled::class,
             DeleteMenuItemsOnModuleUninstalled::class,

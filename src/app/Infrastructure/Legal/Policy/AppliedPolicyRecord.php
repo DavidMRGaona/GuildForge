@@ -6,6 +6,8 @@ namespace App\Infrastructure\Legal\Policy;
 
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
+use App\Application\Legal\DTOs\PolicyModuleTextDTO;
+use App\Application\Legal\DTOs\UsageMeasurementDTO;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Throwable;
@@ -17,7 +19,7 @@ use Throwable;
  */
 final class AppliedPolicyRecord
 {
-    private const int FORMAT = 1;
+    private const int FORMAT = 2;
 
     public static function encode(PolicyAssemblyDTO $assembly, DateTimeInterface $appliedAt): string
     {
@@ -29,6 +31,8 @@ final class AppliedPolicyRecord
             'texts' => $data['texts'],
             'gaps' => $data['gaps'],
             'measurement_read' => $assembly->measurementRead,
+            'core' => $data['core'],
+            'usage' => $data['usage'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     }
 
@@ -41,6 +45,30 @@ final class AppliedPolicyRecord
             $data = json_decode((string) $record, true, flags: JSON_THROW_ON_ERROR);
 
             return is_array($data) && is_string($data['applied_at'] ?? null) ? new DateTimeImmutable($data['applied_at']) : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * The pieces it was made of: the modules by name, the parts of the core's text and what it says is measured. Null
+     * when any of it is not noted (one applied before core#1287) or cannot be read: half of it would tell changes that
+     * nobody can be sure of.
+     *
+     * @return array{texts: array<string, PolicyModuleTextDTO>, core: non-empty-array<string, string>, usage: UsageMeasurementDTO}|null
+     */
+    public static function madeOf(?string $record): ?array
+    {
+        try {
+            $data = json_decode((string) $record, true, flags: JSON_THROW_ON_ERROR);
+            $data = is_array($data) ? $data : [];
+            $core = PolicyAssemblyOutput::coreTexts($data['core'] ?? null);
+
+            return $core === [] ? null : [
+                'texts' => array_column(PolicyAssemblyOutput::moduleTexts($data['texts'] ?? null), null, 'module'),
+                'core' => $core,
+                'usage' => PolicyAssemblyOutput::usage($data['usage'] ?? null),
+            ];
         } catch (Throwable) {
             return null;
         }

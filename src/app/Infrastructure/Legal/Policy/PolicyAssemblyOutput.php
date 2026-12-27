@@ -7,6 +7,7 @@ namespace App\Infrastructure\Legal\Policy;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
 use App\Application\Legal\DTOs\PolicyModuleTextDTO;
+use App\Application\Legal\DTOs\UsageMeasurementDTO;
 use App\Domain\Legal\Enums\PolicyGapReason;
 use App\Domain\Legal\Enums\PolicyTextOrigin;
 use Throwable;
@@ -70,6 +71,8 @@ final class PolicyAssemblyOutput
                 'version' => $text->version,
                 'fingerprint' => $text->fingerprint,
             ], $assembly->moduleTexts),
+            'core' => (object) $assembly->coreTexts,
+            'usage' => (array) $assembly->usage,
         ];
     }
 
@@ -94,12 +97,9 @@ final class PolicyAssemblyOutput
                 language: self::text($data['language'] ?? null),
                 measurementRead: self::flag($data['measurement_read'] ?? null),
                 keptTextModules: $kept,
-                moduleTexts: array_map(static fn (array $text): PolicyModuleTextDTO => new PolicyModuleTextDTO(
-                    self::text($text['module'] ?? null),
-                    PolicyTextOrigin::from(self::text($text['origin'] ?? null)),
-                    self::optionalText($text['version'] ?? null),
-                    self::text($text['fingerprint'] ?? null),
-                ), self::rows($data['texts'] ?? null)),
+                moduleTexts: self::moduleTexts($data['texts'] ?? null),
+                coreTexts: self::coreTexts($data['core'] ?? null),
+                usage: self::usage($data['usage'] ?? null),
             );
         } catch (Throwable) {
             return null;
@@ -123,6 +123,52 @@ final class PolicyAssemblyOutput
             self::optionalText($gap['class'] ?? null),
             self::flag($gap['kept'] ?? null),
         ), self::rows($value));
+    }
+
+    /**
+     * @return list<PolicyModuleTextDTO>
+     *
+     * @throws Throwable when they are not what toArray() writes
+     */
+    public static function moduleTexts(mixed $value): array
+    {
+        return array_map(static fn (array $text): PolicyModuleTextDTO => new PolicyModuleTextDTO(
+            self::text($text['module'] ?? null),
+            PolicyTextOrigin::from(self::text($text['origin'] ?? null)),
+            self::optionalText($text['version'] ?? null),
+            self::text($text['fingerprint'] ?? null),
+        ), self::rows($value));
+    }
+
+    /**
+     * @return array<string, string>
+     *
+     * @throws Throwable when they are not what toArray() writes
+     */
+    public static function coreTexts(mixed $value): array
+    {
+        $texts = [];
+
+        foreach ($value === null ? throw new UnexpectedValueException : (array) $value as $part => $fingerprint) {
+            $texts[(string) $part] = self::text($fingerprint);
+        }
+
+        return $texts;
+    }
+
+    /**
+     * @throws Throwable when it is not what toArray() writes
+     */
+    public static function usage(mixed $value): UsageMeasurementDTO
+    {
+        $value = is_array($value) ? $value : throw new UnexpectedValueException;
+
+        return new UsageMeasurementDTO(
+            self::flag($value['measured'] ?? null),
+            self::flag($value['heatmaps'] ?? null),
+            self::flag($value['errors'] ?? null),
+            self::flag($value['panel'] ?? null),
+        );
     }
 
     private static function text(mixed $value): string
