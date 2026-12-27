@@ -16,11 +16,12 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 8. [Failing closed](#failing-closed)
 9. [Handing a copy over](#handing-a-copy-over)
 10. [Testing](#testing)
-11. [The core's own sources](#the-cores-own-sources)
-12. [Accounts on their way out](#accounts-on-their-way-out)
-13. [Accounts nobody uses](#accounts-nobody-uses)
-14. [Accounts the administration deactivated](#accounts-the-administration-deactivated)
-15. [Answering somebody from the panel](#answering-somebody-from-the-panel)
+11. [Short-lived technical traces](#short-lived-technical-traces)
+12. [The core's own sources](#the-cores-own-sources)
+13. [Accounts on their way out](#accounts-on-their-way-out)
+14. [Accounts nobody uses](#accounts-nobody-uses)
+15. [Accounts the administration deactivated](#accounts-the-administration-deactivated)
+16. [Answering somebody from the panel](#answering-somebody-from-the-panel)
 
 ## Pieces
 
@@ -289,10 +290,23 @@ What it cannot read needs a reason too, under the name the failure gives: a migr
 - an own `id` the module fills with an account's, when no foreign key says so (one row per account);
 - the module's **settings** (`getSettingsSchema()`, its settings pages): accounts' ids or somebody's email, such as who receives a notice;
 - **data sent to an external service**: it counts as keeping it, even when the module has no table at all (a mailing provider, a chat, a spreadsheet);
-- what it writes into the core's tables, the cache, files or logs;
+- what it writes into the core's tables, the cache, files or logs (for the cache, see [short-lived technical traces](#short-lived-technical-traces));
 - whether a reason is true.
 
 Any of these with personal data means the module offers a source for it instead.
+
+## Short-lived technical traces
+
+Rate limits and counters that must not count the same visitor twice remember who came for a while: a digest of the IP address, or an account's id, under a key of the cache. A digest of an address is still personal data, but it is there for minutes or hours and says only that somebody came, so it is gone before anybody could be given a copy of it. It therefore needs **no source**, and a module that keeps nothing else may still return `true` from `keepsNoPersonalData()`, as long as all of this holds:
+
+- it lives **only in the cache**, never in a table, a file, a setting or a log;
+- it is stored **with an expiry of a day at most**, never with `forever()` nor `rememberForever()`;
+- neither the key nor the value holds an address, an email or a name as it is. Named limits (`RateLimiter::for()`) are digested by Laravel. What you store yourself (`RateLimiter::hit()`, `Cache::add()`) is stored as you write it: digest it first with a key, `hash_hmac('sha256', $request->ip(), config('app.key'))`;
+- it is used only to limit or to avoid counting twice, never to tell who somebody is, nor copied elsewhere.
+
+Anything else (a longer time, a table of the module, a trace next to what somebody did) is personal data like any other and needs a source.
+
+**When it is really deleted** depends on the store. With the database, the default one, Laravel deletes an expired row only when the same key is asked for again, so the core runs `cache:prune-expired` every day (core#1170): it deletes the expired rows of the cache and of its locks, in batches, and never waits for a page: a row in use at that moment is left for the next day. A trace is therefore there for its expiry and, normally, up to a day more: longer when its row was in use, a run failed or the scheduler was stopped, until a later run deletes it. It cleans the tables of every store with the `database` driver in `config/cache.php`, also when the site uses another one now, since moving to it leaves the old rows behind. Redis deletes what expires by itself. The `file` store does not, and nothing cleans it: do not use it on a real site.
 
 ## The core's own sources
 
