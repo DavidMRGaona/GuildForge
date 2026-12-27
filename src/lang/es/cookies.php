@@ -81,6 +81,8 @@ return [
     'reasons' => [
         'without_forum' => 'Cuando la asociación oculta un mensaje privado suyo o le retira los mensajes privados durante un tiempo, le dice el motivo sin que tenga que pedirlo.',
         'with_forum' => 'Cuando la asociación oculta, borra o no aprueba algo que ha escrito en el foro, le suspende en él, oculta un mensaje privado suyo o le retira los mensajes privados durante un tiempo, le dice el motivo sin que tenga que pedirlo. Si oculta o borra un tema entero, el motivo lo recibe quien lo abrió, y a quienes solo escribieron en él se les avisa.',
+        // The panel makes whoever deactivates an account choose, and asks to tell whoever broke the rules
+        'account' => 'Si desactiva su cuenta por incumplir estas condiciones, también le dice el motivo, por correo.',
     ],
     // When something cannot be read: a sentence that says so, never part of a list
     'unavailable' => [

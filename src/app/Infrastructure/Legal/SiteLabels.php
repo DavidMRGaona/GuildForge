@@ -219,7 +219,7 @@ final readonly class SiteLabels implements SiteLabelsInterface
             $this->warn(SiteLabel::DecisionReasons, $exception);
         }
 
-        return e((string) __('cookies.reasons.'.($forum ? 'with_forum' : 'without_forum')));
+        return e(__('cookies.reasons.'.($forum ? 'with_forum' : 'without_forum')).' '.__('cookies.reasons.account'));
     }
 
     private function forumTellsReasons(): bool

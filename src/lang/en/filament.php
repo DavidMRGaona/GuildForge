@@ -122,6 +122,7 @@ return [
                     'saved' => 'Saved in the editor',
                     'restored' => 'Restored from an old version',
                     'applied' => 'Assembled policy applied',
+                    'template_applied' => 'Template of the site applied',
                     'reviewed' => 'What the page shows changed',
                     'replaced' => 'Own text kept before replacing it',
                 ],

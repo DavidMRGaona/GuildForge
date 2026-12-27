@@ -141,6 +141,7 @@ return [
                     'saved' => 'Guardado en el editor',
                     'restored' => 'Restaurado de una versión antigua',
                     'applied' => 'Política montada aplicada',
+                    'template_applied' => 'Plantilla de la web aplicada',
                     'replaced' => 'Texto propio guardado antes de sustituirlo',
                     'reviewed' => 'Cambió lo que muestra la página',
                 ],
