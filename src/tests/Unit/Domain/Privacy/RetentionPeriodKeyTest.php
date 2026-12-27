@@ -31,6 +31,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'archived contacts' => [RetentionPeriodKey::ArchivedContacts, RetentionUnit::Years, 2, 1, 6, false],
             'data requests' => [RetentionPeriodKey::DataRequests, RetentionUnit::Years, 3, 1, 6, false],
             'internal logs' => [RetentionPeriodKey::InternalLogs, RetentionUnit::Years, 3, 1, 6, true],
+            'accounting records' => [RetentionPeriodKey::AccountingRecords, RetentionUnit::Years, 10, 6, 15, true],
         ];
     }
 
@@ -74,6 +75,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'archived contacts' => ['archived_contacts', RetentionPeriodKey::ArchivedContacts],
             'data requests' => ['data_requests', RetentionPeriodKey::DataRequests],
             'internal logs' => ['internal_logs', RetentionPeriodKey::InternalLogs],
+            'accounting records' => ['accounting_records', RetentionPeriodKey::AccountingRecords],
         ];
     }
 
@@ -101,6 +103,7 @@ final class RetentionPeriodKeyTest extends TestCase
             'archived contacts' => [RetentionPeriodKey::ArchivedContacts, true],
             'data requests' => [RetentionPeriodKey::DataRequests, true],
             'internal logs' => [RetentionPeriodKey::InternalLogs, true],
+            'accounting records' => [RetentionPeriodKey::AccountingRecords, true],
         ];
     }
 

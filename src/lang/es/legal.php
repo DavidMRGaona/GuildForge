@@ -26,6 +26,8 @@ return [
         'former_members_off' => 'la ficha, ya bloqueada, se conserva sin fecha de fin, con los periodos y las cuotas',
         'internal_logs_on' => 'durante :period desde la fecha de cada entrada',
         'internal_logs_off' => 'sin fecha de fin',
+        'accounting_records_on' => 'durante :period desde que se aprueban las cuentas del ejercicio. Los de una subvención, además, hasta que esté cerrada y pase ese tiempo desde el fin de su justificación. Los de un préstamo, una fianza o dinero de otras personas, al menos hasta que se devuelva',
+        'accounting_records_off' => 'sin fecha de fin',
         // The sentences about the analytics tool (core#1306): each one is left out when its datum is empty
         'statistics' => [
             'months' => '{1} :count mes|[2,*] :count meses',
@@ -47,6 +49,7 @@ return [
             'plazo_peticiones' => 'el plazo que la asociación tiene establecido',
             'plazo_propuestas' => 'el plazo que la asociación tiene establecido',
             'plazo_registros' => 'durante el plazo que la asociación tiene establecido',
+            'plazo_contabilidad' => 'durante el plazo que la asociación tiene establecido',
             'plazo_inactividad' => 'mientras la cuenta esté activa y durante el plazo de inactividad que la asociación tenga establecido',
             'plazo_invitados' => 'durante el plazo que la asociación tenga establecido para ellos',
         ],

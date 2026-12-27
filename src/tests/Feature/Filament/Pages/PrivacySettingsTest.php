@@ -98,6 +98,8 @@ final class PrivacySettingsTest extends TestCase
             'data_requests_amount' => 3,
             'internal_logs_enabled' => true,
             'internal_logs_amount' => 3,
+            'accounting_records_enabled' => true,
+            'accounting_records_amount' => 10,
         ]);
     }
 
@@ -224,6 +226,50 @@ final class PrivacySettingsTest extends TestCase
         $this->assertNull(app(RetentionPolicyInterface::class)->period($key));
     }
 
+    public function test_shortening_the_accounting_records_needs_the_box_and_never_below_six_years(): void
+    {
+        $key = RetentionPeriodKey::AccountingRecords;
+        $this->page()
+            ->assertSee('Proveedores y justificantes de la contabilidad')
+            ->assertSee('Solo se aplica si el sitio lleva la tesorería.')
+            ->fillForm(['accounting_records_amount' => 5])
+            ->callAction('save')
+            ->assertHasFormErrors(['accounting_records_amount'], 'form');
+
+        $this->page()
+            ->fillForm(['accounting_records_amount' => 6])
+            ->mountAction('save')
+            ->assertMountedActionModalSee('"Proveedores y justificantes de la contabilidad", de 10 años a 6 años')
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+
+        $this->assertSame(10, app(RetentionPolicyInterface::class)->period($key)?->amount);
+    }
+
+    public function test_the_accounting_records_can_be_switched_off_and_back_on_only_with_the_box(): void
+    {
+        $key = RetentionPeriodKey::AccountingRecords;
+        $page = $this->page()
+            ->fillForm(['accounting_records_enabled' => false])
+            ->mountAction('save')
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+        $this->assertNotNull(app(RetentionPolicyInterface::class)->period($key));
+
+        $page->setActionData(['confirmation' => true])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+        $this->assertNull(app(RetentionPolicyInterface::class)->period($key));
+
+        // As the browser does it: right after an action, fillForm() still points at its dialog
+        $page->set('data.accounting_records_enabled', true)
+            ->mountAction('save')
+            ->assertMountedActionModalSee(__('filament.privacy_settings.risk.reactivate.heading'))
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+        $this->assertNull(app(RetentionPolicyInterface::class)->period($key));
+    }
+
     public function test_shortening_the_archived_contacts_needs_the_box(): void
     {
         $this->page()
@@ -242,7 +288,8 @@ final class PrivacySettingsTest extends TestCase
             ->assertFormFieldExists('guest_anonymization_enabled')
             ->assertFormFieldExists('account_inactivity_enabled')
             ->assertFormFieldExists('former_members_enabled')
-            ->assertFormFieldExists('internal_logs_enabled');
+            ->assertFormFieldExists('internal_logs_enabled')
+            ->assertFormFieldExists('accounting_records_enabled');
 
         foreach (['inactivity_notice', 'deletion_grace', 'email_log', 'cookie_consent_log', 'archived_contacts', 'data_requests'] as $key) {
             $page->assertFormFieldDoesNotExist($key.'_enabled');

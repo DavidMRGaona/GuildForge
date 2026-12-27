@@ -17,7 +17,7 @@ use App\Domain\Privacy\ValueObjects\RetentionPeriod;
  * - `null`: the period is switched off, on purpose, by the administration: keep the data, erase nothing.
  * - RetentionPolicyUnavailableException: the policy cannot be read now (database, an untrustworthy
  *   stored value). Stop and erase nothing this time; never fall back to a default. A daily warning
- *   is logged. Only the guest, inactivity and former members' periods can be switched off.
+ *   is logged. Only the periods whose key says so can be switched off (RetentionPeriodKey::canBeDisabled()).
  *
  * Read it when the decision is made (each run of a job), not once in a constructor: an
  * administrator may change it at any moment.
