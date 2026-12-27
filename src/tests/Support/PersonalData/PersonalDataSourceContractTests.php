@@ -124,8 +124,9 @@ trait PersonalDataSourceContractTests
      * For a source that cannot always tell whose something is (core#1059): store that case first, as in the
      * module's own test, and this erases it as the core does and checks that needsReview() says what was
      * done, since the panel, the notices and the answer for the person repeat it. Without `restErased` no row
-     * may change; with it (core#1381) something went, and nothing names the person outside `$left`, the
-     * columns of what could not be told apart (table => columns).
+     * may change; with it (core#1381) something went, and what names the person is only in `$left`, the
+     * columns of what could not be told apart (table => columns). There must be something there: a source
+     * that erased everything answers erased().
      *
      * @param  array<string, list<string>>  $left
      */
@@ -151,6 +152,13 @@ trait PersonalDataSourceContractTests
                 $this->fail("Table '{$table}' still holds the person's {$found}, and eraseFor() says that the rest was erased.");
             }
         }
+
+        // Nothing is outside $left by now, so whatever is found is in it
+        $this->assertNotSame(
+            [],
+            array_merge(...array_map(fn (string $table): array => $this->personalDataLeftIn($table, $person, []), $this->personalDataTables())),
+            'eraseFor() asks for a review and left nothing to look into: answer erased() or anonymized().',
+        );
 
         return $erasure;
     }

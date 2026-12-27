@@ -196,6 +196,7 @@ final class GuestPersonalDataSourceContractTest extends TestCase
 
         yield 'something went and it is not said' => [$forget, false, [], 'say so with restErased'];
         yield 'nothing went and it says so' => [static fn (): null => null, true, ['personal_data_guests' => ['name', 'email']], 'but nothing was'];
+        yield 'everything went and nothing is left to look into' => [static fn (Builder $rows): int => $rows->delete(), true, ['personal_data_guests' => ['name']], 'left nothing to look into'];
         yield 'more is left than it declares' => [static fn (Builder $rows): int => $rows->update(['name' => 'Anónimo']), true, ['personal_data_guests' => ['name']], 'and eraseFor() says that the rest was erased'];
     }
 

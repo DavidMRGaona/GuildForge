@@ -364,6 +364,32 @@ final class DueAccountDeletionsTest extends TestCase
             && $context === ['accounts' => 2, 'inactive_modules' => [], 'undeclared_modules' => [], 'uninstalled_modules' => [], 'to_review' => ['contacts.people' => 2]])->once();
     }
 
+    /** core#1381: one source may leave some accounts untouched and others but for a part, all of them to look into */
+    public function test_the_record_adds_up_both_kinds_of_review_of_a_source(): void
+    {
+        $ana = UserModel::factory()->create();
+        $this->leave($ana);
+        $this->leave(UserModel::factory()->create());
+        $this->leave(UserModel::factory()->create());
+        $this->offerPersonalData(
+            $this->app->make(AccountPersonalDataSource::class),
+            new FakePersonalDataSource('contacts.people', erase: static fn (PersonalDataSubject $subject): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(
+                Carbon::now()->addMonth(),
+                'No se sabe de quién es',
+                restErased: $subject->userId() !== (string) $ana->id,
+            ), label: 'Personas de contacto'),
+        );
+        $this->withInactiveModules([]);
+        Carbon::setTestNow('2027-01-06');
+        $log = Log::spy();
+        Notification::shouldReceive('send')->andThrow(new RuntimeException('queue down'));
+
+        $this->assertSame(3, $this->due()->complete()->completed);
+
+        $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, 'nobody was told')
+            && $context['to_review'] === ['contacts.people' => 3])->once();
+    }
+
     /** Queued by the version before core#1272, and sent by this one */
     public function test_a_notice_queued_before_there_was_anything_to_review_is_still_sent(): void
     {
