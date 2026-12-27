@@ -218,6 +218,15 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->assertWarned('no_label');
     }
 
+    /** Unlike the period totals, which keep it on one short line: this contract has always given it as it is */
+    public function test_the_label_of_a_source_is_only_trimmed(): void
+    {
+        $label = "Partidas\nde\u{200B}  mesa ".str_repeat('a', 200);
+        $this->register('game-tables', new FakePeriodActivitySource('game-tables.table', label: "  {$label}\n"));
+
+        $this->assertSame($label, $this->read()->find('game-tables.table')?->label);
+    }
+
     public function test_a_source_that_cannot_be_built_leaves_its_module_unavailable(): void
     {
         $this->log = Log::spy();

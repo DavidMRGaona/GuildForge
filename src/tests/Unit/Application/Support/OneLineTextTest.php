@@ -21,9 +21,11 @@ final class OneLineTextTest extends TestCase
         yield 'only a hard space' => ["\u{00A0}", ''];
         yield 'only a zero-width space' => ["\u{200B}", ''];
         yield 'control and direction characters' => ["Men\x07sajes\u{202E}", 'Mensajes'];
+        yield 'spaces a control character kept apart' => ["Mensajes \x07 nuevos", 'Mensajes nuevos'];
         yield 'not UTF-8' => ["Mensajes \xB1\x31", ''];
         yield 'as long as it may be' => [str_repeat('ñ', 20), str_repeat('ñ', 20)];
         yield 'too long' => [str_repeat('ñ', 21), str_repeat('ñ', 19).'…'];
+        yield 'too long, cut after a space' => [str_repeat('ñ', 18).' '.str_repeat('a', 5), str_repeat('ñ', 18).'…'];
     }
 
     #[DataProvider('texts')]
