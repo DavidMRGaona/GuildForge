@@ -46,6 +46,7 @@ use App\Application\Realtime\Contracts\RealtimeChannelInterface;
 use App\Application\Registration\Contracts\RegistrationFieldInterface;
 use App\Application\Search\Contracts\IndexedSearchSourceInterface;
 use App\Application\SiteBlocks\Contracts\SiteBlockInterface;
+use App\Application\SiteNotifications\Contracts\NamedPeopleSourceInterface;
 use App\Application\Surveys\Contracts\SurveySubjectSourceInterface;
 use App\Domain\Modules\Enums\ModuleRemoval;
 use Filament\Pages\Page;
@@ -344,6 +345,19 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<AnnouncedContentSourceInterface>>
      */
     public function registerAnnouncedContentSources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the sources that say which records of this module still are somebody (core#1216), one per
+     * type its notices name with PersonReference::of(). With one, a notice stored while the person is
+     * being erased is forgotten too. Without it, that notice keeps the name until its time is up. See
+     * docs/modules/site-notifications.md.
+     *
+     * @return array<class-string<NamedPeopleSourceInterface>>
+     */
+    public function registerNamedPeopleSources(): array
     {
         return [];
     }

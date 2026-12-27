@@ -8,6 +8,7 @@ use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
+use App\Application\PersonalData\Services\PersonalDataBatchReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
@@ -25,6 +26,7 @@ use App\Infrastructure\PersonalData\PersonalDataReader;
 use App\Infrastructure\PersonalData\PersonalDataSourceRegistry;
 use App\Infrastructure\PersonalData\Requests\AddressMark;
 use App\Infrastructure\PersonalData\Requests\PersonalDataRequests;
+use App\Infrastructure\PersonalData\SourceReadingWatch;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\DataExportsPersonalDataSource;
 use App\Infrastructure\PersonalData\Sources\DataRequestsPersonalDataSource;
@@ -79,6 +81,14 @@ final class PersonalDataServiceProvider extends ServiceProvider
             return $registry;
         });
         $this->app->scoped(PersonalDataReaderInterface::class, PersonalDataReader::class);
+        // The same one, one batch at a time (core#1093)
+        $this->app->bind(PersonalDataBatchReaderInterface::class, static function ($app): PersonalDataBatchReaderInterface {
+            $reader = $app->make(PersonalDataReaderInterface::class);
+
+            return $reader instanceof PersonalDataBatchReaderInterface ? $reader : $app->make(PersonalDataReader::class);
+        });
+        // What the process is reading when it dies: one per process
+        $this->app->singleton(SourceReadingWatch::class);
         $this->app->scoped(InactiveModulesInterface::class, InactiveModules::class);
         // The ZIP of a person's data (core#1058); not kept, since it uses the scoped reader
         $this->app->bind(PersonalDataArchiveBuilderInterface::class, PersonalDataArchiveBuilder::class);
