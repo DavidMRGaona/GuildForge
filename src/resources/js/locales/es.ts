@@ -1206,6 +1206,7 @@ export default {
                     retained: 'Esto lo conservamos un tiempo',
                     date: 'Fecha orientativa: {date}.',
                     atLeastDate: 'Al menos hasta el {date}.',
+                    onlyAPart: 'Solo una parte. Lo demás se borra.',
                     withoutEnd: 'Sin fecha de fin.',
                     inactiveModules:
                         'Estas partes de la web están apagadas ahora, y sus datos no se borrarían: {modules}. Avisaremos a la administración para que las encienda antes de que acabe el plazo.',

@@ -193,6 +193,12 @@ return [
             'delete_data_label' => 'Also delete module data',
             'delete_data_help' => 'If checked, the tables and data created by the module will be deleted. If unchecked, the data will be preserved in case you want to reinstall the module in the future.',
             'personal_data_warning' => 'This module may keep personal data. If you keep it, it will be left out of personal data exports and erasures until you install and enable the module again.',
+            'disable_title' => 'Disable :name?',
+            'disable_confirm' => 'Yes, disable',
+            'unchecked_disable' => 'It could not be checked whether this module leaves anything pending. You can disable it anyway.',
+            'unchecked_uninstall' => 'It could not be checked whether this module leaves anything pending. You can uninstall it anyway.',
+            'accept_loss_label' => 'I have read the warning and want to delete the data',
+            'accept_loss_required' => 'Confirm that you have read the warning before deleting the data.',
         ],
         'empty' => [
             'title' => 'No modules',

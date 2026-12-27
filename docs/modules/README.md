@@ -1557,6 +1557,36 @@ Steps:
 
 Uninstalling with data only cleans what the module keeps in its own tables and in `module_settings:<name>`: store every setting of your own there (or in a table of the module), never under other keys of `settings`, or it stays behind.
 
+### Warning before a module stops running
+
+A module may have work half done that waits for good once it is off, or that is lost with its data: deletions still to be made at a provider, messages not sent yet. It says so with an optional method of its provider (core ≥ the release with #1379):
+
+```php
+use App\Domain\Modules\Enums\ModuleRemoval;
+
+public function warningsBeforeRemoval(ModuleRemoval $removal): array
+{
+    $pending = DB::table('mymodule_pending')->count();
+
+    if ($pending === 0) {
+        return [];
+    }
+
+    return [trans_choice($removal === ModuleRemoval::UninstallDeletingData
+        ? 'my-module::messages.pending_lost'
+        : 'my-module::messages.pending_waits', $pending, ['count' => $pending])];
+}
+```
+
+- `$removal` says what is about to happen: `Disable`, `UninstallKeepingData` or `UninstallDeletingData`. What waits in the first two may be lost in the third, so give each its own text.
+- Return one short text for each thing (up to 5, cut to 400 characters), in plain words and with its number. They are always drawn as text: no HTML and no Markdown. Return an empty list when there is nothing to say, and the module is turned off at once, as any other.
+- **It only warns.** Whoever is in charge may go on. Uninstalling with `UninstallDeletingData` asks them to tick a box first when there is any text. `module:disable` writes the texts and goes on.
+- **When it is not asked**: a module just discovered, never turned on and with none of its migrations run, has nothing to say; one put back over the data of an earlier installation is asked. Nor is a module that others need asked before turning it off, since it cannot be turned off, nor any module before an update, a rollback or a deployment.
+- **It is asked of a module that is off too**, which is how it is uninstalled, on a provider that was neither registered nor booted. Read your tables with the query builder and use your translations; your configuration, settings (`config()`), routes and container bindings are not there. Never call another service: somebody is waiting for the dialog. It is only a question: whatever you write in the database is undone and what you leave for `DB::afterCommit()` never runs, unless you call `DB::commit()` without a transaction of your own or use another connection. On PostgreSQL a query gives up after 5 seconds, or 2 waiting for a lock.
+- If it throws, returns something that is not a text or cannot be read (broken UTF-8), or the module cannot run on this core, people are told that it could not be checked and can go on all the same. The texts that can be read are still shown. The log keeps the module and the exception's class, never its message.
+
+The core asks through `App\Application\Modules\Services\ModuleRemovalWarningsInterface`, which never throws. What no code can catch (a PHP fatal error, running out of memory, an endless loop) breaks the dialog: `php artisan module:disable <name> --without-asking` turns such a module off. Uninstalling it asks it again, so its dialog does not open: install first a version of the module that answers (**Instalar / actualizar**, with the module still off) and uninstall that one.
+
 ### Module events
 
 | Event | Fields | Dispatched |
@@ -2618,7 +2648,7 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `module:discover` | Register the modules found on disk |
 | `module:enable {module}` | Enable a module (runs migrations and seeders the first time) |
 | `module:enable {module} --migrate --seed` | Enable and run pending migrations and seeders |
-| `module:disable {module}` | Disable a module |
+| `module:disable {module} {--without-asking}` | Disable a module, saying first what it leaves pending; `--without-asking` does not ask it, for one that breaks or hangs when asked |
 | `module:migrate {module}` | Run module migrations |
 | `module:migrate {module} --rollback [--step=N]` | Roll back module migrations |
 | `module:seed {module}` | Run the seeders that have not run yet |
@@ -2679,6 +2709,7 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `registerPersonalDataSources()` | `class-string<PersonalDataSourceInterface>[]` | What the module keeps about people, to hand it over and erase it; keys start with the module, read by consumers through a reader that fails closed as a whole (see [Personal data sources](./personal-data.md)) |
 | `registerPrivacyPolicyPieces()` | `class-string<PrivacyPolicyPiecesInterface>[]` | What the module says in the privacy policy about what it keeps: uses, categories, retention, recipients, transfers, what happens when somebody leaves and the phrases it adds to the core's lists. A single invalid part makes the module unreadable (see [Privacy policy pieces](./privacy-policy-pieces.md)) |
 | `keepsNoPersonalData()` | `bool` (`false`) | Return `true` only when the module keeps nothing about people and offers no personal data source; until then it is named as undeclared in every export and erasure (see [Personal data sources](./personal-data.md#failing-closed)) |
+| `warningsBeforeRemoval(ModuleRemoval)` | `string[]` | What the module leaves pending or takes with it, said before turning it off or uninstalling it; asked of a module that is off too, only warns (see [Warning before a module stops running](#warning-before-a-module-stops-running)) |
 | `registerPaymentSources()` | `class-string<PaymentSourceInterface>[]` | The payments the module received, for the treasury module; types start with the module, a payment never says who paid it, `withdrawn` is the only sign of an annulment, read by consumers through a reader that fails closed (see [Payment sources](./payment-sources.md)) |
 | `registerEventParticipantSources()` | `class-string<EventParticipantSourceInterface>[]` | Who takes part in an event through the module (registrations, players and directors of its tables), read by consumers through `EventParticipantsInterface`, which joins every source and fails closed (see [Event participants](./event-participants.md)) |
 | `registerPeriodActivitySources()` | `class-string<PeriodActivitySourceInterface>[]` | The activities the association held through the module in a period, asked by date for reports; types start with the module, nothing in draft or cancelled, read by consumers through `PeriodActivitiesInterface`, which fails closed per source; it hands over account ids to work out figures with, and only the figures may be shown or stored (see [Period activities](./period-activities.md)) |

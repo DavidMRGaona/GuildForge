@@ -125,7 +125,7 @@ final class AccountDeletionController extends Controller
     }
 
     /**
-     * @return array{dueAt: string|null, retained: list<array{label: string, until: string|null, atLeast: bool, reason: string|null}>, inactiveModules: list<string>, undeclaredModules: list<string>, uninstalledModules: list<string>, associationMember: bool}
+     * @return array{dueAt: string|null, retained: list<array{label: string, until: string|null, atLeast: bool, restErased: bool, reason: string|null}>, inactiveModules: list<string>, undeclaredModules: list<string>, uninstalledModules: list<string>, associationMember: bool}
      */
     private function describe(AccountDeletionPreviewDTO $preview): array
     {
@@ -136,6 +136,8 @@ final class AccountDeletionController extends Controller
                 // A calendar day, not an instant: no time zone may move it. Null when it has no end
                 'until' => $source->erasure->retainedUntil?->format('Y-m-d'),
                 'atLeast' => $source->erasure->atLeast,
+                // Only a part of it stays, the one nobody can tell whose it is (core#1381)
+                'restErased' => $source->erasure->restErased,
                 // Never `forStaff`: only whoever answers a request reads it
                 'reason' => $source->erasure->retentionReason,
             ], $preview->retained),

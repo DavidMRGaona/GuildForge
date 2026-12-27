@@ -144,6 +144,8 @@ A veces un módulo encuentra datos y no puede saber de quién son, por ejemplo p
 
 Revísalo en el módulo de cada apartado: busca las fichas con un email repetido o de uso compartido. Borra solo las que sepas que ya no hacen falta. Algunas pueden ser de otra persona, por ejemplo de un familiar que sigue siendo socio, o hay que conservarlas hasta que acabe su plazo. Si tienes dudas, déjalas como están.
 
+Si el aviso dice que **se ha borrado todo menos una parte**, las fichas de esa persona ya no están. Suele quedar un dato escrito junto a los de otras personas, como un teléfono en una lista. Quítalo solo si sabes que ya no hace falta.
+
 Cuando ya tengas un email, búscalo en **Personas → Datos personales** para ver qué más hay. Esa página solo busca por email: no te dirá qué fichas revisar.
 
 ### Cuentas que nadie usa

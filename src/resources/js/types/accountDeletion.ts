@@ -5,6 +5,8 @@ export interface RetainedData {
     until: string | null;
     /** The day is only the earliest one: nobody can say yet when it will be (core#1165). */
     atLeast: boolean;
+    /** Only a part stays, because nobody can tell whose it is: the rest goes (core#1381). */
+    restErased: boolean;
     reason: string | null;
 }
 

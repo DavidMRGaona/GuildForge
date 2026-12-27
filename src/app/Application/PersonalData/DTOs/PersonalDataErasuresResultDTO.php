@@ -77,8 +77,8 @@ final readonly class PersonalDataErasuresResultDTO
     }
 
     /**
-     * Of what the site keeps, what nobody touched because its source cannot tell whose it is (core#1059):
-     * the request is not answered until somebody looks into it.
+     * Of what the site keeps, what is left because its source cannot tell whose it is (core#1059), everything
+     * it has or only a part: the request is not answered until somebody looks into it.
      *
      * @return list<PersonalDataSourceErasureDTO>
      */

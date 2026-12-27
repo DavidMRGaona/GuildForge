@@ -83,7 +83,6 @@ final class DeactivatedAccountsNotification extends AccountsRunNotification
     {
         $date = $this->firstErasesAt === null ? '' : app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($this->firstErasesAt), 'd/m/Y');
         $failed = $this->sources === [] ? 'failed' : 'failed_sources';
-        $review = $this->aboutDataToReview($this->toReview);
 
         return [
             ...($this->upcoming === 0 ? [] : [
@@ -94,7 +93,7 @@ final class DeactivatedAccountsNotification extends AccountsRunNotification
             ...($this->leavingData === 0 ? [] : [
                 $this->pair('leaving_data', $this->leavingData),
                 ...$this->aboutModules(self::MODULES_LEFT_OUT, $this->stayed),
-                ...($review === null ? [] : [$review]),
+                ...$this->aboutDataToReview($this->toReview),
             ]),
         ];
     }
