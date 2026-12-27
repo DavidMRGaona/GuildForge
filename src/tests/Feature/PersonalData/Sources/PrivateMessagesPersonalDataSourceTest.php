@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Feature\PersonalData\Sources;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Batches\RowsInBatches;
 use App\Infrastructure\PersonalData\Sources\PrivateMessagesPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +50,54 @@ final class PrivateMessagesPersonalDataSourceTest extends TestCase
         DB::table('messaging_reports')->insert(['id' => (string) Str::uuid(), 'message_author_id' => $blocked->id, 'reporter_id' => $subject->userId(), 'reason' => 'harassment', 'note' => 'Llamadme al '.$person->phone, 'context' => json_encode([]), 'created_at' => now()]);
         DB::table('messaging_entries')->insert(['id' => (string) Str::uuid(), 'conversation_id' => $conversation, 'number' => 2, 'kind' => 'message', 'participant_id' => $participant, 'author_user_id' => $subject->userId(), 'body' => null, 'hidden_at' => now(), 'hidden_reason' => 'Contiene el teléfono '.$person->phone, 'created_at' => now()]);
         DB::table('messaging_restrictions')->insert(['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'until' => now()->addDays(7), 'reason' => 'Repite el teléfono '.$person->phone, 'for_person' => true, 'created_at' => now()]);
+    }
+
+    /** core#1093: more than fit in a batch, all of the same second, with the titles of their conversations */
+    public function test_every_message_comes_once_however_many_there_are(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $conversations = [];
+        foreach (['Primera', 'Segunda'] as $title) {
+            $conversations[] = $id = (string) Str::uuid();
+            DB::table('messaging_conversations')->insert(['id' => $id, 'kind' => 'free', 'title' => $title, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $rows = 2 * RowsInBatches::SIZE + 5;
+        DB::table('messaging_entries')->insert(array_map(static fn (int $n): array => [
+            'id' => (string) Str::uuid(), 'conversation_id' => $conversations[$n % 2], 'number' => $n, 'kind' => 'message', 'author_user_id' => $subject->userId(), 'body' => 'Mensaje '.$n, 'created_at' => '2026-01-01 10:00:00',
+        ], range(1, $rows)));
+
+        $batches = [...$this->app->make(PrivateMessagesPersonalDataSource::class)->exportInBatches($subject)];
+        $export = $this->personalDataExportedFor($subject);
+
+        $this->assertGreaterThan(2, count($batches));
+        $this->assertLessThanOrEqual(RowsInBatches::SIZE, max(array_map(static fn (PersonalDataExportDTO $batch): int => count($batch->records), $batches)));
+        $this->assertCount($rows, $export->records);
+        $numbers = array_column($export->data['messages'], 'conversation_title', 'number');
+        ksort($numbers);
+        $this->assertSame(range(1, $rows), array_keys($numbers));
+        $this->assertSame(['Segunda', 'Primera'], [$numbers[1], $numbers[2]]);
+    }
+
+    /** The shape of before: every key is there, with its empty value, unless there is nothing at all */
+    public function test_the_json_keeps_its_shape_whatever_is_missing(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $this->assertSame([], $this->personalDataExportedFor($subject)->data);
+
+        DB::table('messaging_preferences')->insert(['user_id' => $subject->userId(), 'who_can_write' => 'nobody', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->assertSame(
+            ['messages' => [], 'who_can_write' => 'nobody', 'blocks' => [], 'reports' => [], 'hidden_messages' => [], 'withdrawals' => []],
+            $this->personalDataExportedFor($subject)->data,
+        );
+
+        DB::table('messaging_preferences')->delete();
+        DB::table('messaging_restrictions')->insert(['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'until' => now()->addDays(7), 'reason' => 'x', 'for_person' => true, 'created_at' => now()]);
+        $data = $this->personalDataExportedFor($subject)->data;
+
+        $this->assertSame(['messages', 'who_can_write', 'blocks', 'reports', 'hidden_messages', 'withdrawals'], array_keys($data));
+        $this->assertNull($data['who_can_write']);
+        $this->assertCount(1, $data['withdrawals']);
     }
 
     public function test_the_export_holds_what_the_moderation_decided_with_the_reasons_written_for_the_person(): void

@@ -1894,6 +1894,10 @@ return [
             'heading' => '{1} Hay una cuenta con este email sin confirmar|[2,*] Hay :count cuentas con este email sin confirmar',
             'description' => 'Sus datos no se incluyen, porque nada demuestra que el email sea suyo. Si la persona también pide los de la cuenta, compruébalo con ella y ábrelos desde su ficha.',
         ],
+        'unfinished' => [
+            'heading' => 'La web se paró al consultar datos personales',
+            'description' => 'Pasó el :when, mientras consultaba ":source". Lo más probable es que una persona tenga ahí tantos datos que se agota la memoria o el tiempo. Avisa a quien administra el servidor y dile qué parte es.',
+        ],
         'review' => [
             'heading' => 'Pendiente de revisar: :source',
             'description' => 'No se puede saber de quién es lo que hay, así que no se entrega ni se borra. Acláralo en ese módulo y vuelve a buscar. A la persona se le dice: ":notice"',
@@ -2058,6 +2062,8 @@ return [
             'heading' => 'Hay copias de "Descargar mis datos" que no se han podido preparar',
             'sources' => 'La última se pidió el :when. Fallan estas fuentes de datos personales: :sources. Mientras fallen, nadie puede descargar sus datos: el detalle está en el registro del servidor.',
             'no_source' => 'La última se pidió el :when. No ha fallado ninguna fuente de datos: mira en "Errores" y en el registro del servidor si falta espacio en el disco, si la cola está parada o si la cuenta tiene tantos datos que la copia agota la memoria o el tiempo del trabajo.',
+            'stopped' => 'La última se pidió el :when. El proceso se paró mientras leía esta parte: :sources. Lo más probable es que una persona tenga ahí tantos datos que la copia agota la memoria o el tiempo del trabajo. Avisa a quien administra el servidor.',
+            'also_stopped' => 'Además, alguna copia se paró mientras leía esta parte: :sources.',
         ],
         'units' => [
             'days' => '{1} :count día|[2,*] :count días',

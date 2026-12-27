@@ -8,6 +8,7 @@ use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Batches\RowsInBatches;
 use App\Infrastructure\PersonalData\Sources\SiteNotificationsPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -93,5 +94,21 @@ final class SiteNotificationsPersonalDataSourceTest extends TestCase
         $this->assertStringNotContainsString('Palabras de otra persona', (string) json_encode([$export->data, $export->records], JSON_UNESCAPED_UNICODE));
         $this->assertArrayNotHasKey('body', $export->data['notices'][0]);
         $this->assertCount(3, $export->records[0]->fields, 'Title, date and whether it was read.');
+    }
+
+    /** core#1093: more than fit in a batch, all of the same second, and the shape of before */
+    public function test_every_notice_comes_once_however_many_there_are(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $this->assertSame([], $this->personalDataExportedFor($subject)->data);
+        $rows = RowsInBatches::SIZE + 5;
+        DB::table('site_notifications')->insert(array_map(static fn (int $n): array => ['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'category' => 'core.messages', 'title' => 'Aviso '.$n, 'url' => '/avisos', 'notified_at' => '2026-01-01 10:00:00', 'sort_key' => $n, 'created_at' => now(), 'updated_at' => now()], range(1, $rows)));
+
+        $export = $this->personalDataExportedFor($subject);
+
+        $this->assertSame(['notices', 'preferences'], array_keys($export->data));
+        $this->assertSame([], $export->data['preferences']);
+        $this->assertCount($rows, array_unique(array_column($export->data['notices'], 'title')));
+        $this->assertCount($rows, $export->records);
     }
 }

@@ -235,7 +235,7 @@ final readonly class DataExports implements DataExportsInterface
         $failed = PersonalDataExportModel::query()
             ->where('status', DataExportStatus::Failed)
             ->orderByDesc('requested_at')
-            ->get(['id', 'requested_at', 'failed_sources']);
+            ->get(['id', 'requested_at', 'failed_sources', 'reading_source']);
         $last = $failed->first();
 
         if (! $last instanceof PersonalDataExportModel) {
@@ -244,7 +244,10 @@ final readonly class DataExports implements DataExportsInterface
 
         $sources = $failed->flatMap(static fn (PersonalDataExportModel $export): array => $export->failed_sources ?? [])->unique()->sort()->all();
 
-        return new DataExportFailuresDTO($last->requested_at->toDateTimeImmutable(), array_values($sources));
+        /** @var list<string> $stoppedAt */
+        $stoppedAt = $failed->pluck('reading_source')->filter()->unique()->sort()->values()->all();
+
+        return new DataExportFailuresDTO($last->requested_at->toDateTimeImmutable(), array_values($sources), $stoppedAt);
     }
 
     /**

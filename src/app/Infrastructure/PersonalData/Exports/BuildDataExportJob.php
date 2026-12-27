@@ -13,6 +13,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\AccountPersonalDataSubject;
 use App\Infrastructure\PersonalData\AccountRowLock;
+use App\Infrastructure\PersonalData\SourceReadingWatch;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -31,7 +32,8 @@ use Throwable;
  * Every attempt writes a new file and only the one that finds the request still pending keeps it, so
  * repeating it, or two workers at once, is harmless. What fails is thrown as a
  * PersonalDataArchiveException, which holds nothing of the person, to be tried again; after the last
- * attempt the request is failed (it does not count for the day) and the person told.
+ * attempt the request is failed (it does not count for the day) and the person told. One that dies out of
+ * memory or of time throws nothing: `reading_source` says which source it was reading (core#1093).
  */
 final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
 {
@@ -59,7 +61,7 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
         return [60, 300];
     }
 
-    public function handle(PersonalDataArchiveBuilderInterface $archive, DataExportFiles $files, DataExportNotices $notices, AccountPasswordMark $password): void
+    public function handle(PersonalDataArchiveBuilderInterface $archive, DataExportFiles $files, DataExportNotices $notices, AccountPasswordMark $password, SourceReadingWatch $watch): void
     {
         $name = null;
 
@@ -79,7 +81,12 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
             }
 
             $name = $files->newName();
-            $result = $archive->build(AccountPersonalDataSubject::of($user), $files->pathForNew($name));
+            $path = $files->pathForNew($name);
+            // Before each source, since a process that runs out of memory or of time says nothing afterwards
+            $result = $watch->telling(
+                fn (string $key) => $this->reading($key),
+                static fn (): PersonalDataArchiveDTO => $archive->build(AccountPersonalDataSubject::of($user), $path),
+            );
 
             if (! $result->written) {
                 throw PersonalDataArchiveException::forSources($result->failedSources);
@@ -88,6 +95,8 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
             $expiresAt = $this->handOver($export, $name, $result, $files, $password);
         } catch (Throwable $exception) {
             $files->delete($name);
+            // It did not die: what it says is what failed, and the source it had got to is to blame for nothing
+            $this->reading(null);
 
             throw $exception instanceof PersonalDataArchiveException ? $exception : PersonalDataArchiveException::unexpected($exception);
         }
@@ -125,9 +134,16 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
             'user_id' => $export->user_id,
             'export_id' => $export->id,
             'failed_sources' => $sources,
+            // Where it stopped without a word, if it did
+            'reading_source' => $export->reading_source,
             'exception' => $exception instanceof Throwable ? $exception::class : null,
         ]);
         resolve(DataExportNotices::class)->failed($export->user_id);
+    }
+
+    private function reading(?string $key): void
+    {
+        PersonalDataExportModel::query()->whereKey($this->exportId)->where('status', DataExportStatus::Pending)->update(['reading_source' => $key]);
     }
 
     /**
@@ -152,6 +168,7 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
                 'ready_at' => $readyAt,
                 'expires_at' => $expiresAt,
                 'file' => $name,
+                'reading_source' => null,
                 'inactive_modules' => $archive->inactiveModules,
                 'undeclared_modules' => $archive->undeclaredModules,
             ]);

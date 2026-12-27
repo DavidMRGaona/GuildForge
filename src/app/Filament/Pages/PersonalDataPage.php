@@ -10,6 +10,7 @@ use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
 use App\Application\PersonalData\DTOs\PersonalDataFindingDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataTargetDTO;
+use App\Application\PersonalData\DTOs\UnfinishedReadingDTO;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Application\Services\TimezoneServiceInterface;
@@ -33,6 +34,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\ModuleLabels;
 use App\Infrastructure\PersonalData\Requests\ErasureReply;
 use App\Infrastructure\PersonalData\Requests\PersonalDataRequestLog;
+use App\Infrastructure\PersonalData\SourceReadingWatch;
 use Closure;
 use DateTimeImmutable;
 use Filament\Actions\Action;
@@ -180,6 +182,24 @@ final class PersonalDataPage extends Page implements HasTable
         $this->reply = null;
         $this->form->fill();
         $this->resetTable();
+    }
+
+    /**
+     * The process died looking somebody up, or making their copy (core#1093): the page itself could say
+     * nothing then, so it is said the next time.
+     */
+    public function unfinished(Schema $schema): Schema
+    {
+        $unfinished = app(SourceReadingWatch::class)->lastUnfinished();
+
+        return $schema->components($unfinished instanceof UnfinishedReadingDTO ? [
+            Callout::make(__(self::TEXTS.'unfinished.heading'))
+                ->description(__(self::TEXTS.'unfinished.description', [
+                    'when' => app(TimezoneServiceInterface::class)->format($unfinished->at),
+                    'source' => $this->sourceLabel($unfinished->source),
+                ]))
+                ->danger(),
+        ] : []);
     }
 
     /** Who it is and where there is something */

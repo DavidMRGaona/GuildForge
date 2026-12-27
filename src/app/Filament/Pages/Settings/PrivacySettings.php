@@ -428,9 +428,17 @@ final class PrivacySettings extends Page implements HasForms, HasTable
 
         $when = app(TimezoneServiceInterface::class)->format($failures->lastAt);
 
-        return $failures->sources === []
-            ? __('filament.privacy_settings.export_failures.no_source', ['when' => $when])
-            : __('filament.privacy_settings.export_failures.sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]);
+        $texts = 'filament.privacy_settings.export_failures.';
+        $stopped = implode(', ', $failures->stoppedAt);
+
+        return match (true) {
+            $failures->sources !== [] => implode(' ', array_filter([
+                __($texts.'sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]),
+                $stopped === '' ? null : __($texts.'also_stopped', ['sources' => $stopped]),
+            ])),
+            $stopped !== '' => __($texts.'stopped', ['when' => $when, 'sources' => $stopped]),
+            default => __($texts.'no_source', ['when' => $when]),
+        };
     }
 
     private function whyDeactivatedWait(): string

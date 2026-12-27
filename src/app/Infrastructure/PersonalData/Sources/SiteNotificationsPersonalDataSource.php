@@ -6,7 +6,6 @@ namespace App\Infrastructure\PersonalData\Sources;
 
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
-use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
@@ -16,6 +15,9 @@ use App\Domain\SiteNotifications\Repositories\SiteNotificationRepositoryInterfac
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\SiteNotificationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserSiteNotificationPreferenceModel;
+use App\Infrastructure\PersonalData\Batches\RowsInBatches;
+use App\Infrastructure\PersonalData\Batches\SectionsInBatches;
+use Generator;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  * choices. Never the text under the title nor where it leads: it may quote what somebody else wrote. Erasing also deletes the notices other people got because of this account (they name
  * it, core#537) and the mark of what the person last looked at.
  */
-final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDataSource
+final class SiteNotificationsPersonalDataSource extends AccountScopedBatchPersonalDataSource
 {
     public function __construct(
         private readonly SiteNotificationRepositoryInterface $notices,
@@ -59,45 +61,63 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedPersonalDat
         ];
     }
 
-    protected function exportForAccount(string $userId): PersonalDataExportDTO
+    protected function batchesForAccount(string $userId): iterable
     {
-        $notices = SiteNotificationModel::query()->where('user_id', $userId)->orderBy('notified_at')->get();
-        $preferences = UserSiteNotificationPreferenceModel::query()->where('user_id', $userId)->orderBy('category')->get();
+        return SectionsInBatches::of([
+            'notices' => [[], $this->noticesOf($userId)],
+            'preferences' => [[], $this->preferencesOf($userId)],
+        ]);
+    }
 
-        if ($notices->isEmpty() && $preferences->isEmpty()) {
-            return PersonalDataExportDTO::nothing();
+    /**
+     * @return Generator<int, array{0: list<array<string, string|null>>, 1: list<PersonalDataRecordDTO>}>
+     */
+    private function noticesOf(string $userId): Generator
+    {
+        foreach (RowsInBatches::of(SiteNotificationModel::query()->where('user_id', $userId), 'notified_at') as $notices) {
+            $data = [];
+            $records = [];
+
+            foreach ($notices as $notice) {
+                $data[] = [
+                    'category' => $notice->category,
+                    'title' => $notice->title,
+                    'notified_at' => $this->values->iso($notice->notified_at),
+                    'read_at' => $this->values->iso($notice->read_at),
+                    'hidden_at' => $this->values->iso($notice->hidden_at),
+                ];
+                $records[] = new PersonalDataRecordDTO(__('personal_data.sources.site_notifications.record'), [
+                    $this->field('title') => $notice->title,
+                    $this->field('notified_at') => $this->values->when($notice->notified_at),
+                    $this->field('read_at') => $this->values->when($notice->read_at),
+                ]);
+            }
+
+            yield [$data, $records];
         }
+    }
 
-        $field = static fn (string $name): string => __('personal_data.sources.site_notifications.fields.'.$name);
-        $data = ['notices' => [], 'preferences' => []];
-        $records = [];
-
-        foreach ($notices as $notice) {
-            $data['notices'][] = [
-                'category' => $notice->category,
-                'title' => $notice->title,
-                'notified_at' => $this->values->iso($notice->notified_at),
-                'read_at' => $this->values->iso($notice->read_at),
-                'hidden_at' => $this->values->iso($notice->hidden_at),
-            ];
-            $records[] = new PersonalDataRecordDTO(__('personal_data.sources.site_notifications.record'), [
-                $field('title') => $notice->title,
-                $field('notified_at') => $this->values->when($notice->notified_at),
-                $field('read_at') => $this->values->when($notice->read_at),
-            ]);
-        }
-
+    /**
+     * @return Generator<int, array{0: list<array{category: string, enabled: bool}>, 1: list<PersonalDataRecordDTO>}>
+     */
+    private function preferencesOf(string $userId): Generator
+    {
+        $data = [];
         $fields = [];
-        foreach ($preferences as $preference) {
-            $data['preferences'][] = ['category' => $preference->category, 'enabled' => (bool) $preference->enabled];
+
+        foreach (UserSiteNotificationPreferenceModel::query()->where('user_id', $userId)->orderBy('category')->get() as $preference) {
+            $data[] = ['category' => $preference->category, 'enabled' => (bool) $preference->enabled];
             $fields[$preference->category] = $this->values->yesNo((bool) $preference->enabled);
         }
 
-        if ($fields !== []) {
-            $records[] = new PersonalDataRecordDTO(__('personal_data.sources.site_notifications.preferences_record'), $this->categories->fields($fields));
+        if ($data !== []) {
+            yield [$data, [new PersonalDataRecordDTO(__('personal_data.sources.site_notifications.preferences_record'), $this->categories->fields($fields))]];
         }
+    }
 
-        return new PersonalDataExportDTO($data, $records);
+    private function field(string $name): string
+    {
+        return __('personal_data.sources.site_notifications.fields.'.$name);
     }
 
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO

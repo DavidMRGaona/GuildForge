@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property list<string>|null $inactive_modules
  * @property list<string>|null $undeclared_modules
  * @property list<string>|null $failed_sources
+ * @property string|null $reading_source the one being read, or where its process died (core#1093)
  */
 final class PersonalDataExportModel extends Model
 {
@@ -45,6 +46,7 @@ final class PersonalDataExportModel extends Model
         'inactive_modules',
         'undeclared_modules',
         'failed_sources',
+        'reading_source',
     ];
 
     /** @var list<string> */

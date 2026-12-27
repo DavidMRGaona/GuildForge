@@ -142,6 +142,24 @@ final class PrivacySettingsTest extends TestCase
         $this->page()->assertSee('No ha fallado ninguna fuente de datos');
     }
 
+    /** core#1093: a source that is right may hold too much of one person, and nobody else is kept from theirs */
+    public function test_a_copy_that_died_says_where_it_stopped_apart_from_what_fails(): void
+    {
+        $failed = static fn (array $attributes) => PersonalDataExportModel::query()->create(['user_id' => UserModel::factory()->create()->id, 'status' => DataExportStatus::Failed, 'requested_at' => now(), 'failed_sources' => [], ...$attributes]);
+        $failed(['reading_source' => 'core.private-messages']);
+
+        $this->page()
+            ->assertSee('El proceso se paró mientras leía esta parte: core.private-messages.')
+            ->assertDontSee('Fallan estas fuentes')
+            ->assertDontSee('No ha fallado ninguna fuente');
+
+        $failed(['failed_sources' => ['forum.posts']]);
+
+        $this->page()
+            ->assertSee('Fallan estas fuentes de datos personales: forum.posts.')
+            ->assertSee('Además, alguna copia se paró mientras leía esta parte: core.private-messages.');
+    }
+
     public function test_saving_changes_a_period_and_shows_the_change_in_the_history(): void
     {
         $this->page()

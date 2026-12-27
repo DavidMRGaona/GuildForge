@@ -36,6 +36,9 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 | `PersonalDataErasureDTO` | same | `erased()`, `anonymized()`, `retainedByLaw($until, $reason)`, `retainedAtLeastUntil($until, $reason)`, `retainedIndefinitely($reason)` or `needsReview($answerBy, $reason, $forStaff)`; `retainedUntil`, `atLeast`, `retentionReason`, `isRetainedIndefinitely()`, `needsReview`, `forStaff` |
 | `PersonalDataSourceRegistryInterface` | `App\Application\PersonalData\Services` | The registered sources as classes: `resolve()` (offered and unavailable from one lookup), `all()`, `find($key)`, `unavailable()` |
 | `PersonalDataReaderInterface` | same | How consumers read sources: `describe()`, `exportFor($subject)`, `exportFrom($key, $subject)`, `eraseFor($subject)`, `previewErasure($subject)`; never throws, fails closed |
+| `PersonalDataBatchReaderInterface` | same | One source batch by batch, for whoever writes it down or counts it (core#1093): `readInBatches($key, $subject, $take)` |
+| `ExportsPersonalDataInBatches` | `App\Application\PersonalData\Contracts` | Optional, for a source that may hold thousands of rows of one person: `exportInBatches($subject)` ([below](#a-source-with-thousands-of-rows)) |
+| `PersonalDataBatches` | `App\Application\PersonalData` | `collect($batches)` joins them into one export, for `exportFor()` |
 | `PersonalDataErasureFailedException` | `App\Domain\PersonalData\Exceptions` | Thrown by the anonymizers when the reader could not erase: `failedSources` (keys or classes, never the person) |
 
 ## The subject
@@ -115,6 +118,39 @@ Return `PersonalDataExportDTO::nothing()` when the source keeps nothing of the s
 
 Hand over what the person gave or what is about them. Never secrets (passwords, keys, tokens, endpoints), and never other people's personal data: what others wrote to the person (also quoted in a notice or an excerpt), who else signed up, who did something to the person's record when that is the staff's own data.
 
+### A source with thousands of rows
+
+`exportFor()` has everything of the person in memory at once: as rows, as `data` and as `records`. Some 40,000 messages, or 20,000 long ones, are more than a process may take, and then there is no copy at all for that person. A source whose rows grow with what one person does (messages, posts, notices, a log) also implements `ExportsPersonalDataInBatches` (core#1093), and a copy takes the memory of one batch:
+
+```php
+final readonly class PostsPersonalDataSource implements ExportsPersonalDataInBatches, PersonalDataSourceInterface
+{
+    public function exportFor(PersonalDataSubject $subject): PersonalDataExportDTO
+    {
+        return PersonalDataBatches::collect($this->exportInBatches($subject));
+    }
+
+    public function exportInBatches(PersonalDataSubject $subject): iterable
+    {
+        foreach (RowsInBatches::of($this->postsOf($subject), 'created_at') as $posts) {
+            yield new PersonalDataExportDTO(
+                ['posts' => $posts->map($this->asData(...))->all()],
+                $posts->map($this->asRecord(...))->all(),
+            );
+        }
+    }
+}
+```
+
+- The person gets **the same file**. The lists of a key that goes on in the next batch are joined; only the last key of a batch may go on, and only as a list. Once another key begins it is closed. Any other value goes whole in one batch. A batch that breaks this fails the source: joining it would lose or mix something.
+- `RowsInBatches::of($query, $dateColumn)` (`App\Infrastructure\PersonalData\Batches`) walks the rows by that date and the id, 200 at a time, rows without the date last. Never `chunk()` or an offset: rows that come or go meanwhile would be skipped or repeated. The query brings no order of its own.
+- With several keys, `SectionsInBatches::of()` (same place) gives one after another, and those with nothing with their empty value, as when all is built at once.
+- Read what belongs to the rows (titles, names) for each batch, never for all of them before.
+- `needsReview()` is the only batch. No batches, or empty ones, are nothing.
+- An exception half way fails the source like any other: no file is left.
+
+A source with a few rows per person (a member record, preferences, bookings) needs none of this. A module that uses it requires the core version that brings it.
+
 ## Erasing
 
 `eraseFor($subject)` makes sure nothing the source keeps names the person any more, and says how:
@@ -148,6 +184,7 @@ Consumers (the anonymizers, «Descargar mis datos», the panel's personal data p
 | `describe()` | `PersonalDataDescriptionsResultDTO`: every source with its key, label, owner and categories |
 | `exportFor($subject)` | `PersonalDataExportsResultDTO`: every source's export, empty ones included, sorted by key |
 | `exportFrom($key, $subject)` | `PersonalDataSourceExportResultDTO`: one source; `Missing` when no module registers the key; `Failed` while anything registered cannot be offered |
+| `PersonalDataBatchReaderInterface::readInBatches($key, $subject, $take)` | The outcome alone: each batch goes to `$take` as it comes, one for a source without batches and none when there is nothing. `Failed` may come after some were taken: throw them all away. What `$take` throws goes up and is not blamed on the source |
 | `eraseFor($subject)` | `PersonalDataErasuresResultDTO`: what every source did, all or nothing in the database |
 | `previewErasure($subject)` | The same `PersonalDataErasuresResultDTO` that `eraseFor()` would answer now, erasing nothing |
 
@@ -205,7 +242,9 @@ Since core#1058 a person downloads a copy of their own data from their account s
 
 The page never says until when something is kept, since `exportFor()` does not tell it. A source that keeps something of whoever left says it in that record, as the member record does: why, and until which day, «at least until» when that day is not known yet, or that there is no date when the administration switched its period off.
 
-**Memory.** Sources are read one by one, written to disk and let go, so what counts is the largest one. A source that may hold many thousands of rows reads them in chunks and hands over plain values, never models.
+**Memory.** Sources are read one by one and each batch by batch, written to disk and let go, so what counts is the largest batch (core#1093): 45,000 private messages take what 20,000 do. A source that gives everything at once is one batch: [when to do otherwise](#a-source-with-thousands-of-rows).
+
+**A process that dies.** Out of memory or of time there is nothing to catch, so the reader says which source it reads before reading it (`SourceReadingWatch`). A copy keeps it in `personal_data_exports.reading_source`, and *Privacidad* names it apart from the sources that fail: that one may be right, and hold too much of one person. Any other process PHP itself ends leaves it in the log and, for a week, on *Datos personales*. Always the key, never whose data it was.
 
 **The builder** writes in a folder of its own next to the destination and moves the ZIP into place once whole, with mode `0600`. The caller chooses a destination no web server serves, decides who may ask and hands the file over. `PersonalDataArchiveException` never carries the person's data: it names sources by key, or an unexpected exception by class and place.
 
@@ -262,6 +301,7 @@ Account subjects come with an account of the person (name, public name and verif
 - the export of a seeded person holds data and records and encodes as JSON, and never holds anything of another person;
 - after `eraseFor()` none of the person's first name, last name, email or phone digits is left in any column of `personalDataTables()`, except the columns listed in `retainedPersonalDataColumns()` (table → columns) when the answer is `RetainedByLaw` (with its reason, and a date in the future unless it is kept without an end); whole tables cannot be exempted; an `Erased` source exports nothing afterwards, an `Anonymized` one nothing that names the person; another person's data stays;
 - `eraseFor()` can run twice: the second call does not fail and leaves every row of `personalDataTables()` as the first one left it, every date included. It runs one day later; only `updated_at` may move, since a row may be saved again with what it already held. It may answer `erased()` where the first one said `retainedByLaw()`, never the other way round;
+- a source with batches gives in them the same data and records as `exportFor()`, in the same order. The seed seldom fills more than one: test in the module's own test that more rows than fit in a batch, all of the same second, come once each;
 - a note for whoever answers (`forStaff`, core#1165) is neither in the reason nor in the export. The common checks seldom reach the case a source cannot tell: call `assertPersonalDataNoteStaysApart($answer)` with both answers in the test of that case
 - the core can preview it: every row stays as it was, and no file is written or deleted, no job queued or run, no mail, notification or HTTP request sent meanwhile. Never call `Queue::fake()`, `Mail::fake()`, `Notification::fake()`, `Event::fake()` or `Bus::fake()` in `setUp()` or `seedPersonalData()`: the test would pass without seeing anything. Cache writes and your own HTTP clients (Guzzle used directly, an SDK) are never seen: check those in a test of yours;
 - with `storesDataOfEmailsWithoutAccount()`, the same for an email subject written with other capitals and spaces; without it, an email subject finds nothing and erasing it is harmless.
@@ -452,7 +492,7 @@ Logs carry account ids and numbers only. A module has nothing to do: it hears `U
 
 From a user page the account is asked for by its id, with its address only when it is verified. Asking with `forEmail()` for the address of an account would leave data out without saying so: sources that go by account answer that there is nothing.
 
-- **Looking up** says how many records each source has, never what they are. It reads one source at a time.
+- **Looking up** says how many records each source has, never what they are. It reads one source at a time, batch by batch.
 - **A copy** is the ZIP of [`PersonalDataArchiveBuilderInterface`](#handing-a-copy-over), at most `PersonalDataRequestRules::MAX_COPY_BYTES`. It is deleted from the disk as soon as it is open, before a byte is sent, so a download cut short leaves nothing behind; what a dead process leaves goes with the hourly `personal-data:prune-exports`. The entry of the log is written before it is handed over.
 - **Erasing** counts again what each source has and shows `previewErasure()`, and the erasure carries what was shown (`PersonalDataErasurePreviewDTO::acceptance()`). Inside its transaction it finds the person and counts again, erases, and undoes everything when what there is, what is kept or the modules left out is no longer what was accepted. An account in use is deactivated first and anonymized by `UserService`, through `AccountAnonymizer`, which the user pages share: the last administrator and one's own account are refused.
 - **The password**, and a code with two-factor authentication on, are asked for both, on the limit `two-factor-manage` of the account settings (`App\Filament\Support\IdentityProof`).

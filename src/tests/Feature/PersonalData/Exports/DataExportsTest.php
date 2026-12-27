@@ -13,6 +13,7 @@ use App\Application\Services\UserServiceInterface;
 use App\Domain\PersonalData\Exceptions\DataExportRefusedException;
 use App\Domain\PersonalData\Exceptions\PersonalDataArchiveException;
 use App\Domain\PersonalData\Exports\DataExportRefusal;
+use App\Domain\PersonalData\Exports\DataExportRules;
 use App\Domain\PersonalData\Exports\DataExportStatus;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Filament\Resources\UserResource\Pages\EditUser;
@@ -23,6 +24,7 @@ use App\Infrastructure\PersonalData\Exports\BuildDataExportJob;
 use App\Infrastructure\PersonalData\Exports\DataExportFiles;
 use App\Infrastructure\PersonalData\Exports\DataExportNotices;
 use App\Infrastructure\PersonalData\Exports\DataExports;
+use App\Infrastructure\PersonalData\SourceReadingWatch;
 use App\Notifications\PersonalData\DataExportFailedNotification;
 use App\Notifications\PersonalData\DataExportReadyNotification;
 use App\Notifications\PersonalData\DataExportRequestedNotification;
@@ -444,7 +446,7 @@ final class DataExportsTest extends TestCase
         $archive->shouldReceive('build')->andThrow(new RuntimeException('ana@example.com'));
 
         try {
-            (new BuildDataExportJob($export->id))->handle($archive, new DataExportFiles, $this->app->make(DataExportNotices::class), $this->app->make(AccountPasswordMark::class));
+            (new BuildDataExportJob($export->id))->handle($archive, new DataExportFiles, $this->app->make(DataExportNotices::class), $this->app->make(AccountPasswordMark::class), $this->app->make(SourceReadingWatch::class));
             $this->fail('Expected an exception');
         } catch (PersonalDataArchiveException $exception) {
             $this->assertStringNotContainsString('ana@example.com', (string) $exception);
@@ -481,6 +483,71 @@ final class DataExportsTest extends TestCase
         Notification::assertSentToTimes($user, DataExportFailedNotification::class, 1);
         $this->assertNotNull($this->dataExports()->recentFailures());
         $this->assertNull($this->refusal($user), 'It does not count for the day.');
+    }
+
+    /** core#1093: each source is written down before it is read, since a process that dies says nothing after */
+    public function test_it_says_which_source_it_is_reading_and_forgets_it_once_it_ends(): void
+    {
+        $user = UserModel::factory()->create();
+        $seen = [];
+        $note = static function () use (&$seen): PersonalDataExportDTO {
+            $seen[] = PersonalDataExportModel::query()->sole()->reading_source;
+
+            return PersonalDataExportDTO::nothing();
+        };
+        $this->offerPersonalData(new FakePersonalDataSource('core.account', export: $note), new FakePersonalDataSource('forum.posts', export: $note));
+
+        $this->askForCopy($user);
+
+        $this->assertSame(['core.account', 'forum.posts'], $seen);
+        $export = PersonalDataExportModel::query()->sole();
+        $this->assertSame(DataExportStatus::Ready, $export->status);
+        $this->assertNull($export->reading_source);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(PersonalDataExportModel): void}>
+     */
+    public static function waysToDie(): iterable
+    {
+        yield 'out of memory, every time' => [static fn (PersonalDataExportModel $export) => (new BuildDataExportJob($export->id))->failed(new MaxAttemptsExceededException('x'))];
+        yield 'out of time' => [static fn (PersonalDataExportModel $export) => (new BuildDataExportJob($export->id))->failed(new TimeoutExceededException('x'))];
+        yield 'with nobody to say it' => [static function (PersonalDataExportModel $export): void {
+            $export->forceFill(['requested_at' => now()->subHours(DataExportRules::ABANDONED_AFTER_HOURS + 1)])->save();
+            app(DataExportsInterface::class)->prune();
+        }];
+    }
+
+    /**
+     * @param  Closure(PersonalDataExportModel): void  $die
+     */
+    #[DataProvider('waysToDie')]
+    public function test_one_that_dies_tells_the_administration_where_it_stopped(Closure $die): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->queued($user);
+        $export->forceFill(['reading_source' => 'forum.posts'])->save();
+
+        $die($export);
+
+        $this->assertSame(DataExportStatus::Failed, $export->refresh()->status);
+        $failures = $this->dataExports()->recentFailures();
+        $this->assertSame(['forum.posts'], $failures?->stoppedAt);
+        $this->assertSame([], $failures->sources, 'It did not say that it fails.');
+        Notification::assertSentToTimes($user, DataExportFailedNotification::class, 1);
+    }
+
+    /** What an attempt says is what failed: the source it had got to is to blame for nothing */
+    public function test_an_attempt_that_fails_without_dying_blames_only_what_failed(): void
+    {
+        $user = UserModel::factory()->create();
+        $this->offerPersonalData($this->failingSource(), new FakePersonalDataSource('surveys.answers'));
+
+        $this->askForCopy($user);
+
+        $failures = $this->dataExports()->recentFailures();
+        $this->assertSame(['forum.posts'], $failures?->sources);
+        $this->assertSame([], $failures->stoppedAt);
     }
 
     public function test_one_the_queue_gives_up_after_another_worker_handed_it_over_stays_ready(): void
