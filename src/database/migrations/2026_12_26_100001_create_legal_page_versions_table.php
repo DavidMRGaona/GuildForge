@@ -30,8 +30,8 @@ return new class extends Migration
             $table->longText('rendered');
             $table->boolean('published')->default(false);
             // Of what the page showed and whether it was published, kept as it was when saved: the daily review
-            // compares what the page shows now with it, so it never loads the texts, and covering a datum of an
-            // old version does not change it
+            // compares what the page shows now with it, so it never loads the texts. Covering a datum of an old
+            // version empties it
             $table->string('fingerprint', 64);
             $table->uuid('changed_by')->nullable()->index();
             // A personal datum covered in this version afterwards: when and by which account, never what it said
