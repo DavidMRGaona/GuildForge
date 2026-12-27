@@ -10,6 +10,7 @@ use App\Domain\Footer\ValueObjects\FooterBlock;
 use App\Domain\Footer\ValueObjects\FooterColumn;
 use App\Domain\Footer\ValueObjects\FooterLayout;
 use App\Domain\Navigation\Enums\MenuLocation;
+use App\Domain\Navigation\Repositories\MenuItemRepositoryInterface;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use Database\Seeders\MenuItemSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -70,6 +71,22 @@ final class DefaultFooterLinksTest extends TestCase
         $this->app->instance(MenuServiceInterface::class, $menus);
 
         $this->assertFooter(links: 0, ownMenu: true);
+    }
+
+    /**
+     * Only that question fails: the header, read already, is not lost with it
+     */
+    public function test_not_knowing_whether_there_are_footer_links_costs_neither_the_header_nor_adds_links(): void
+    {
+        MenuItemModel::factory()->create(['location' => MenuLocation::Header, 'label' => 'Eventos', 'url' => '/eventos']);
+        $menus = Mockery::mock(app(MenuItemRepositoryInterface::class));
+        $menus->allows('findByLocation')->andThrow(new RuntimeException('down'));
+        $this->app->instance(MenuItemRepositoryInterface::class, $menus);
+
+        $this->assertFooter(links: 0, ownMenu: true);
+        $this->get('/')->assertInertia(fn (Assert $page): Assert => $page
+            ->has('navigation.header', 1)
+            ->where('navigation.header.0.label', 'Eventos'));
     }
 
     private function assertFooter(int $links, bool $ownMenu): void

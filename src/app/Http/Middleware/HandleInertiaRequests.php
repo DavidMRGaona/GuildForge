@@ -1004,7 +1004,7 @@ final class HandleInertiaRequests extends Middleware
                 'footer' => array_map(fn ($item) => $item->toArray(), $footerItems),
                 'hasOwnFooterMenu' => $isConfigured
                     || $footerItems !== []
-                    || app(MenuItemRepositoryInterface::class)->findByLocation(MenuLocation::Footer) !== [],
+                    || $this->keepsFooterLinks(),
             ];
         } catch (\Throwable $e) {
             $this->logDebugError('getNavigation', $e);
@@ -1015,6 +1015,21 @@ final class HandleInertiaRequests extends Middleware
                 // Not known: nothing is put in its place
                 'hasOwnFooterMenu' => true,
             ];
+        }
+    }
+
+    /**
+     * Whether the site keeps any link for the fixed footer, turned off or not. A failure here alone never costs the
+     * menus already read, and counts as yes: not known, nothing is put in their place.
+     */
+    private function keepsFooterLinks(): bool
+    {
+        try {
+            return app(MenuItemRepositoryInterface::class)->findByLocation(MenuLocation::Footer) !== [];
+        } catch (\Throwable $e) {
+            $this->logDebugError('keepsFooterLinks', $e);
+
+            return true;
         }
     }
 
