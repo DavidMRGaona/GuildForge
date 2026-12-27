@@ -57,7 +57,8 @@ interface PaymentSourceInterface
      * How to show the payments asked for to `$viewer` (null: a guest), keyed by payment id, decided
      * with the module's own access rule: the payer's name and a link to the panel for who may see
      * them, a neutral title without a link («Cuota de socio») for anybody else. Leave out unknown ids.
-     * Never an email or any other contact detail, whoever is viewing.
+     * Never an email or any other contact detail, whoever is viewing. The account name is only for who
+     * may read it in the panel; anybody else gets the public one at most (see PaymentDescriptionDTO).
      *
      * @param  list<string>  $paymentIds
      * @return array<string, PaymentDescriptionDTO>

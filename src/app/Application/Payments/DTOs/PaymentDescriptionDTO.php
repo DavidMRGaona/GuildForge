@@ -12,6 +12,10 @@ use App\Domain\Activity\ActivityIdentifierRule;
  * How a payment is shown to the person viewing (core#1024): the payer's name and, optionally, a link to
  * the panel when they may see it; otherwise a neutral title («Cuota de socio») and no link. Never an
  * email, a phone or an address: a description holding an email is dropped by the core.
+ *
+ * Which name (core#1341): the account name (`users.name`), or the one in the source's own records, only
+ * for whoever may already read it in the panel. Anybody else the source lets know who paid gets the
+ * public name (`display_name`), and the neutral title when there is none: never the account name instead.
  */
 final readonly class PaymentDescriptionDTO
 {
