@@ -66,6 +66,12 @@ Schedule::command('site-notifications:prune')
     ->daily()
     ->withoutOverlapping();
 
+// Notices that name somebody erased while they were being stored (core#1216): only what the check made
+// then could not see to the end
+Schedule::command('site-notifications:recheck-people')
+    ->hourlyAt(35)
+    ->withoutOverlapping();
+
 // Server errors (core#955): the request or job that failed only writes the error; this tells about new
 // ones and resolved ones that came back, with an hourly limit
 Schedule::command('system-errors:notify')
