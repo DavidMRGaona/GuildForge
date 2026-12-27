@@ -6,6 +6,7 @@ namespace Tests\Unit\Infrastructure\PeriodTotals;
 
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
+use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
 use App\Application\PeriodTotals\Contracts\PeriodTotalsSourceInterface;
 use App\Application\PeriodTotals\DTOs\PeriodTotalDTO;
 use App\Application\PeriodTotals\DTOs\PeriodTotalsResultDTO;
@@ -20,6 +21,7 @@ use App\Infrastructure\PeriodTotals\PeriodTotalsSourceRegistry;
 use App\Infrastructure\Support\DailyWarnings;
 use Closure;
 use DateTimeImmutable;
+use Error;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Support\Facades\Log;
@@ -28,8 +30,10 @@ use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
+use Tests\Support\PeriodActivities\FakePeriodActivitySource;
 use Tests\Support\PeriodTotals\FakePeriodTotalsSource;
 use Tests\TestCase;
+use TypeError;
 
 final class PeriodTotalsReaderTest extends TestCase
 {
@@ -137,6 +141,8 @@ final class PeriodTotalsReaderTest extends TestCase
 
         yield 'something else in the list' => [static fn (): array => [$posts(), new stdClass], 'broke_contract', null];
         yield 'a map' => [static fn (): array => ['posts' => $posts()], 'broke_contract', null];
+        // The likeliest mistake of a module: an Error, not an Exception
+        yield 'not even a list' => [static fn (): ?array => null, 'threw', TypeError::class];
         yield 'nothing at all' => [static fn (): array => [], 'no_totals', null];
         yield 'a key twice' => [static fn (): array => [$posts(1), $posts(2)], 'repeated_key', null];
         yield 'fewer than none' => [static fn (): array => [$posts(-1)], 'negative_count', InvalidPeriodTotalException::class];
@@ -215,7 +221,7 @@ final class PeriodTotalsReaderTest extends TestCase
     /** Not even a source of the sibling contract: it gives activities, with accounts in them */
     public function test_a_class_that_is_not_a_source_leaves_its_module_unavailable(): void
     {
-        $this->app->bind('forum.source', static fn (): stdClass => new stdClass);
+        $this->app->bind('forum.source', static fn (): FakePeriodActivitySource => new FakePeriodActivitySource('forum.activity'));
         $this->registry->register('forum.source', 'forum');
 
         $result = $this->read();
@@ -226,6 +232,66 @@ final class PeriodTotalsReaderTest extends TestCase
         $this->assertSame(PeriodTotalsOutcome::Failed, $result->outcomeOf('forum.activity'));
         $this->assertSame(PeriodTotalsOutcome::Missing, $result->outcomeOf('surveys.survey'));
         $this->assertWarnedOnce(['module' => 'forum', 'reason' => 'not_a_source']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, list<string>}>
+     */
+    public static function brokenMethods(): iterable
+    {
+        yield 'its type' => ['type', 'unbuildable', ['forum']];
+        yield 'its name' => ['label', 'no_label', []];
+    }
+
+    /**
+     * An Error, as code that calls a method that is not there throws, never leaves the reader
+     *
+     * @param  list<string>  $unavailable
+     */
+    #[DataProvider('brokenMethods')]
+    public function test_a_source_with_a_broken_method_fails_alone(string $method, string $reason, array $unavailable): void
+    {
+        $this->register('forum', new class($method) extends FakePeriodTotalsSource
+        {
+            public function __construct(private readonly string $broken)
+            {
+                parent::__construct('forum.activity');
+            }
+
+            public function type(): string
+            {
+                return $this->broken === 'type' ? throw new Error('ana@example.test') : parent::type();
+            }
+
+            public function label(): string
+            {
+                return $this->broken === 'label' ? throw new Error('ana@example.test') : parent::label();
+            }
+        });
+        $this->register('surveys', new FakePeriodTotalsSource('surveys.survey'));
+
+        $result = $this->read();
+
+        $this->assertSame($unavailable, $result->unavailableModules);
+        $this->assertSame(PeriodTotalsOutcome::Failed, $result->outcomeOf('forum.activity'));
+        $this->assertTrue($result->find('surveys.survey')?->isRead());
+        $this->assertWarnedOnce(array_filter([
+            'type' => $method === 'type' ? null : 'forum.activity',
+            'module' => 'forum',
+            'reason' => $reason,
+            'exception' => Error::class,
+        ]));
+    }
+
+    public function test_the_name_of_a_source_is_one_short_line_of_plain_text(): void
+    {
+        $this->register('forum', new FakePeriodTotalsSource('forum.activity', label: "Foro\n\u{202E}".str_repeat('a', 200)));
+        $this->register('surveys', new FakePeriodTotalsSource('surveys.survey', label: "\u{200B}"));
+
+        $result = $this->read();
+
+        $this->assertSame('Foro '.str_repeat('a', 114).'…', $result->find('forum.activity')?->label);
+        $this->assertSame(PeriodTotalsOutcome::Failed, $result->outcomeOf('surveys.survey'));
     }
 
     public function test_modules_that_cannot_be_asked_that_are_off_and_that_are_gone_are_told_apart(): void
@@ -253,7 +319,7 @@ final class PeriodTotalsReaderTest extends TestCase
 
     public function test_while_the_modules_cannot_be_read_no_type_is_missing(): void
     {
-        $this->modulesNotRunning = static fn () => throw new RuntimeException('ana@example.test');
+        $this->modulesNotRunning = static fn () => throw new Error('ana@example.test');
         $this->register('surveys', new FakePeriodTotalsSource('surveys.survey'));
 
         $result = $this->read();
@@ -262,7 +328,7 @@ final class PeriodTotalsReaderTest extends TestCase
         $this->assertFalse($result->isComplete());
         $this->assertSame(PeriodTotalsOutcome::Read, $result->outcomeOf('surveys.survey'));
         $this->assertSame(PeriodTotalsOutcome::Failed, $result->outcomeOf('forum.activity'));
-        $this->assertWarnedOnce(['reason' => 'modules_unreadable', 'exception' => RuntimeException::class]);
+        $this->assertWarnedOnce(['reason' => 'modules_unreadable', 'exception' => Error::class]);
     }
 
     public function test_a_failure_is_warned_once_a_day(): void
@@ -273,6 +339,41 @@ final class PeriodTotalsReaderTest extends TestCase
         $this->read();
 
         $this->log->shouldHaveReceived('warning')->once();
+    }
+
+    public function test_another_failure_of_the_same_source_is_warned_too(): void
+    {
+        $forum = new class('forum.activity') extends FakePeriodTotalsSource
+        {
+            public bool $isDown = true;
+
+            public function totals(ActivityPeriod $period): array
+            {
+                return $this->isDown ? throw new RuntimeException : [...parent::totals($period), ...parent::totals($period)];
+            }
+        };
+        $this->register('forum', $forum);
+
+        $this->read();
+        $forum->isDown = false;
+        $this->read();
+
+        $this->log->shouldHaveReceived('warning')->twice();
+    }
+
+    /** The two period contracts fail alike: each says its own, and neither keeps the other quiet */
+    public function test_a_failure_shared_with_the_period_activities_is_warned_by_each(): void
+    {
+        $modules = Mockery::mock(InactiveModulesInterface::class);
+        $modules->shouldReceive('read')->andThrow(new RuntimeException);
+        $this->app->instance(InactiveModulesInterface::class, $modules);
+
+        $this->app->make(PeriodActivitiesInterface::class)->activities($this->year());
+        $this->app->make(PeriodTotalsInterface::class)->totals($this->year());
+
+        $context = ['reason' => 'modules_unreadable', 'exception' => RuntimeException::class];
+        $this->log->shouldHaveReceived('warning')->with('Period activities could not be read from a source', $context)->once();
+        $this->log->shouldHaveReceived('warning')->with('Period totals could not be read from a source', $context)->once();
     }
 
     private function read(): PeriodTotalsResultDTO
@@ -354,7 +455,7 @@ final class PeriodTotalsReaderTest extends TestCase
         $this->log->shouldHaveReceived('warning')->once()->withArgs(function (string $message, array $given) use ($context): bool {
             unset($given['source']);
             $this->assertEquals($context, $given);
-            $this->assertStringNotContainsString('ana@example.test', $message);
+            $this->assertSame('Period totals could not be read from a source', $message);
 
             return true;
         });

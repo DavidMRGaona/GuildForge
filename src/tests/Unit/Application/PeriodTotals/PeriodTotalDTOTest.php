@@ -23,6 +23,14 @@ final class PeriodTotalDTOTest extends TestCase
         );
     }
 
+    public function test_its_name_is_one_short_line_of_plain_text(): void
+    {
+        $total = new PeriodTotalDTO('posts', "Mensajes\n\u{202E}".str_repeat('a', 200), 1);
+
+        $this->assertSame('Mensajes '.str_repeat('a', 110).'…', $total->label);
+        $this->assertJson(json_encode($total, JSON_THROW_ON_ERROR));
+    }
+
     /**
      * @return iterable<string, array{string, string, int, PeriodTotalRule}>
      */
@@ -35,6 +43,8 @@ final class PeriodTotalDTOTest extends TestCase
         yield 'a key with a trailing newline' => ["posts\n", 'Mensajes', 1, PeriodTotalRule::InvalidKey];
         yield 'a key that is too long' => [str_repeat('a', 65), 'Mensajes', 1, PeriodTotalRule::InvalidKey];
         yield 'a blank name' => ['posts', ' ', 1, PeriodTotalRule::BlankLabel];
+        yield 'a name nobody can see' => ['posts', "\u{00A0}\u{200B}", 1, PeriodTotalRule::BlankLabel];
+        yield 'a name that is not UTF-8' => ['posts', "Mensajes \xB1\x31", 1, PeriodTotalRule::BlankLabel];
         yield 'fewer than none' => ['posts', 'Mensajes', -1, PeriodTotalRule::NegativeCount];
     }
 

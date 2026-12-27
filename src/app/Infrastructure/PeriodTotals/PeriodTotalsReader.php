@@ -10,13 +10,16 @@ use App\Application\PeriodTotals\Contracts\PeriodTotalsSourceInterface;
 use App\Application\PeriodTotals\DTOs\PeriodTotalDTO;
 use App\Application\PeriodTotals\DTOs\PeriodTotalsResultDTO;
 use App\Application\PeriodTotals\DTOs\PeriodTotalsSourceResultDTO;
+use App\Application\PeriodTotals\PeriodTotalsAnswerRule;
 use App\Application\PeriodTotals\Services\PeriodTotalsInterface;
 use App\Application\PeriodTotals\Services\PeriodTotalsSourceRegistryInterface;
+use App\Application\Support\OneLineText;
 use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
 use App\Domain\PeriodTotals\Exceptions\InvalidPeriodTotalException;
 use App\Infrastructure\PeriodSources\PeriodSourcesReader;
 use App\Infrastructure\Support\DailyWarnings;
 use Illuminate\Contracts\Container\Container;
+use Override;
 use Throwable;
 
 /**
@@ -66,6 +69,12 @@ final readonly class PeriodTotalsReader extends PeriodSourcesReader implements P
         return 'Period totals could not be read from a source';
     }
 
+    #[Override]
+    protected function cleanLabel(string $label): string
+    {
+        return OneLineText::of($label, PeriodTotalDTO::LABEL_MAX_LENGTH);
+    }
+
     /**
      * What the source answers for the period, or null (warned) when anything in it is wrong.
      *
@@ -81,7 +90,7 @@ final readonly class PeriodTotalsReader extends PeriodSourcesReader implements P
             return null;
         }
 
-        $problem = $this->problemOf($totals);
+        $problem = PeriodTotalsAnswerRule::problemOf($totals);
         if ($problem !== null) {
             $this->warn($registration, $problem, $type);
 
@@ -89,23 +98,5 @@ final readonly class PeriodTotalsReader extends PeriodSourcesReader implements P
         }
 
         return $totals;
-    }
-
-    /**
-     * Why the answer is refused, or null when it is right. Read as mixed: a module may answer
-     * anything, whatever its PHPDoc says.
-     */
-    private function problemOf(mixed $totals): ?string
-    {
-        if (! is_array($totals) || ! array_is_list($totals) || ! array_all($totals, static fn (mixed $total): bool => $total instanceof PeriodTotalDTO)) {
-            return 'broke_contract';
-        }
-
-        // Nothing there was is a 0 with its name; nothing said would leave a hole nobody sees
-        if ($totals === []) {
-            return 'no_totals';
-        }
-
-        return count(array_unique(array_column($totals, 'key'))) === count($totals) ? null : 'repeated_key';
     }
 }

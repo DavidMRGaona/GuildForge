@@ -44,6 +44,12 @@ abstract readonly class PeriodSourcesReader
     /** What a warning of this contract says */
     abstract protected function warningMessage(): string;
 
+    /** The name of a source as consumers get it; what comes out empty is no name */
+    protected function cleanLabel(string $label): string
+    {
+        return trim($label);
+    }
+
     /**
      * @template TAnswer
      *
@@ -198,7 +204,7 @@ abstract readonly class PeriodSourcesReader
     private function label(PeriodSourceRegistrationDTO $registration, PeriodSourceInterface $source, string $type): ?string
     {
         try {
-            $label = trim($source->label());
+            $label = $this->cleanLabel($source->label());
         } catch (Throwable $exception) {
             $this->warn($registration, 'no_label', $type, $exception::class);
 

@@ -8,7 +8,10 @@ use App\Application\PeriodTotals\DTOs\PeriodTotalDTO;
 use App\Application\PeriodTotals\DTOs\PeriodTotalsSourceResultDTO;
 use App\Application\PeriodTotals\Enums\PeriodTotalsOutcome;
 use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
+use Closure;
 use DateTimeImmutable;
+use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\PeriodTotals\FakePeriodTotals;
 
@@ -45,6 +48,33 @@ final class FakePeriodTotalsTest extends TestCase
 
         $this->assertFalse($result->isComplete());
         $this->assertSame(PeriodTotalsOutcome::Failed, $result->outcomeOf('forum.activity'));
+    }
+
+    /**
+     * @return iterable<string, array{Closure(FakePeriodTotals): mixed}>
+     */
+    public static function answersTheCoreNeverGives(): iterable
+    {
+        $posts = new PeriodTotalDTO('posts', 'Mensajes', 412);
+
+        // @phpstan-ignore argument.type (what a consumer's test may get wrong)
+        yield 'no totals' => [static fn (FakePeriodTotals $fake): FakePeriodTotals => $fake->read('forum.activity', 'Foro', [])];
+        yield 'a key twice' => [static fn (FakePeriodTotals $fake): FakePeriodTotals => $fake->read('forum.activity', 'Foro', [$posts, $posts])];
+        yield 'a type that is not one' => [static fn (FakePeriodTotals $fake): FakePeriodTotals => $fake->read('Foro', 'Foro', [$posts])];
+        yield 'a blank name' => [static fn (FakePeriodTotals $fake): FakePeriodTotals => $fake->read('forum.activity', "\u{200B}", [$posts])];
+        yield 'a failed type that is not one' => [static fn (FakePeriodTotals $fake): FakePeriodTotals => $fake->failed('Foro', 'Foro')];
+        yield 'a failed blank name' => [static fn (FakePeriodTotals $fake): FakePeriodTotals => $fake->failed('forum.activity', '')];
+    }
+
+    /**
+     * @param  Closure(FakePeriodTotals): mixed  $say
+     */
+    #[DataProvider('answersTheCoreNeverGives')]
+    public function test_it_refuses_what_the_core_never_answers(Closure $say): void
+    {
+        $this->expectException(LogicException::class);
+
+        $say(new FakePeriodTotals);
     }
 
     private function year(): ActivityPeriod
