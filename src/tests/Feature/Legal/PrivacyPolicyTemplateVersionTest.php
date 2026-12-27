@@ -28,7 +28,7 @@ final class PrivacyPolicyTemplateVersionTest extends TestCase
         3 => '35a56e8d7c4fb89d28d20c4a20f98ea29373658b0e982ed76ae13870c2057b97',
         4 => 'd966df0ed557ee743d7955a2844cf48c09bc96ddc671d717bc2ae4355546ea66',
         5 => 'c03370aff484d1a84a2c95c30d761b5bf96acbee2f91eb19647c26c63cd9a49b',
-        6 => '53f913c0584f2094081f60ebe4b6316aec4415d5c0492b2edeab4bd95229f33c',
+        6 => '92edfd3a49f4e8c70b11b58d6c2b947ada2155921d73988d0b6c669abf23045b',
     ];
 
     #[Test]

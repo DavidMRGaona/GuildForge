@@ -23,10 +23,10 @@ final class NewsletterReserve extends AbstractPrivacyPolicyPieces
             new PolicyUseDTO(
                 key: 'newsletter.subscription',
                 title: 'Boletín',
-                data: 'Su correo electrónico y su nombre, para enviarle el boletín con las novedades de la asociación. El proveedor del envío anota además su dirección IP, su ubicación aproximada, su idioma y qué correos abre y en qué enlaces pulsa, para demostrar su consentimiento y saber si los correos llegan y se leen. Si marca la casilla del boletín al registrarse, solo se le apunta cuando verifica su correo. Hasta entonces solo guardamos que la marcó, durante 30 días como máximo.',
+                data: 'Su correo electrónico y, si nos lo da, su nombre (el público, si tiene cuenta), para enviarle el boletín con las novedades de la asociación. El proveedor del envío anota además su dirección IP, su ubicación aproximada, su idioma y qué correos abre y en qué enlaces pulsa, para demostrar su consentimiento y saber si los correos llegan y se leen. Si marca la casilla del boletín al registrarse, solo se le apunta cuando verifica su correo. Hasta entonces solo guardamos que la marcó, durante 30 días como máximo.',
                 legalBasis: 'Su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera.',
                 legalBases: [PersonalDataLegalBasis::Consent],
-                mandatory: 'No. Si no nos lo da, no recibirá el boletín.',
+                mandatory: 'No. Si no nos da su correo, no recibirá el boletín.',
                 retention: 'Hasta que se dé de baja del boletín o retire su consentimiento. Al darse de baja, el proveedor guarda su dirección marcada como baja para no volver a escribirle, y la borra del todo cuando se suprimen sus datos. Si da de baja su cuenta, puede seguir recibiéndolo durante el plazo de gracia ({{plazo_baja}}), hasta que la cuenta se anonimiza. Mientras el proveedor termina de borrar sus datos, guardamos un identificador de su correo cifrado. Después, durante 30 días, guardamos una huella que por sí sola no permite recuperar el correo, para no volver a apuntarle por error.',
                 order: 10,
             ),
