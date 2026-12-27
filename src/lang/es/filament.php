@@ -15,6 +15,10 @@ return [
         'title' => 'El texto tiene demasiados niveles',
         'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Deja menos listas, citas o tablas unas dentro de otras y vuelve a guardar.',
     ],
+    'too_many_changes_refused' => [
+        'title' => 'Hay demasiados cambios a la vez',
+        'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Deshaz el último cambio grande, guarda y hazlo después por partes.',
+    ],
     'hero_slides' => [
         'navigation' => 'Hero slides',
         'label' => 'slide',

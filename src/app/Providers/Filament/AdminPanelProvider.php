@@ -112,6 +112,12 @@ class AdminPanelProvider extends PanelProvider
                 body: static fn (): string => __('filament.nested_text_refused.body'),
                 statusCode: Response::HTTP_UNPROCESSABLE_ENTITY,
             )
+            // LimitLivewireRequests (core#1351)
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.too_many_changes_refused.title'),
+                body: static fn (): string => __('filament.too_many_changes_refused.body'),
+                statusCode: Response::HTTP_REQUEST_ENTITY_TOO_LARGE,
+            )
             ->globalSearch(PanelGlobalSearchProvider::class)
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->globalSearchFieldKeyBindingSuffix()

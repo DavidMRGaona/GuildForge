@@ -343,7 +343,7 @@ To add a target, add its secret and a line to `WEBHOOKS` in `deploy.yml`; it is 
 | `QUEUE_CONNECTION` | Queue driver | `database` |
 | `SESSION_DRIVER` | Session driver | `database` |
 | `SESSION_SECURE_COOKIE` | HTTPS-only cookies | `true` |
-| `TRUSTED_PROXIES` | Trusted proxy IPs (do not use `*` in production) | `192.168.1.0/24` |
+| `TRUSTED_PROXIES` | Proxies between the visitor and the application, separated by commas. `*` trusts only the last one: enough with a single proxy, wrong with more (see [The visitor's address](#the-visitors-address-behind-proxies)) | `192.168.1.0/24` |
 | `MAIL_MAILER` | Mail driver | `resend` or `ses` |
 | `MAIL_FROM_ADDRESS` | Sender address | `noreply@guildforge.example.com` |
 | `MAIL_FROM_NAME` | Sender name | `GuildForge` |
@@ -758,6 +758,28 @@ Relevant configuration from `docker/prod/nginx.conf`:
 - Hidden files denied (except `.well-known`)
 - `/health` endpoint for health checks
 - `/app/` (the real-time WebSocket) goes to the Reverb process on `127.0.0.1:8080`, with the upgrade headers and a 120 s read timeout; it answers 502 while real time is off. Reverb's publishing API (`/apps/…`) is not exposed
+
+### The visitor's address behind proxies
+
+Several limits count requests by the visitor's address (`Request::ip()`): signing in, the contact form, the search and, since core#1351, the Livewire requests of whoever has not signed in to the panel (120 a minute). When the application reads the address of a proxy instead, every visitor shares one count and a busy moment, or one person on purpose, keeps the others out.
+
+The address comes from `X-Forwarded-For`, read from the end: each trusted proxy is skipped and the first address that is not one is the visitor's.
+
+| Between the visitor and the application | `TRUSTED_PROXIES` | Address read |
+|---|---|---|
+| One proxy | `*` or its address | The visitor's |
+| Two or more (a CDN and a reverse proxy, two reverse proxies) | `*` | **The second-to-last proxy's**: `*` trusts only the one that calls the application |
+| Two or more | All of them, by address or range | The visitor's |
+| Any | Not set to the one that calls | The proxy's, the same for everybody |
+
+To check an installation, reading only:
+
+1. **Count the proxies**: where the domain's DNS records point (the server itself, or a CDN), and what passes the request on from there to the container.
+2. **Compare with the `TRUSTED_PROXIES` the container has**, not the one written in a file: with the configuration cached, `.env` is not read for it.
+3. **Look at an address the site wrote**: the newest rows of `impersonation_log`, those of `sessions` when they are kept in the database, or the `ip` of a refused bot in the log (with `bot-protection.log_blocks` on). It must be the public address of whoever it was. A private address (`10.…`, `172.16.…` to `172.31.…`, `192.168.…`), the server's own or one of the CDN's means the proxies are not all trusted.
+4. **The first proxy must drop the `X-Forwarded-For` a visitor sends**, unless it comes from another trusted proxy, and the application must not be reachable without going through it. Otherwise anybody writes the address they like and no limit by address holds.
+
+In IPv6 the Livewire limit counts by the first 64 bits, since one line has that many addresses to use.
 
 ### Modules as separate repositories
 

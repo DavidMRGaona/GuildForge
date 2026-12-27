@@ -287,6 +287,16 @@ return [
         // keeps a request from creating, and a page from storing, structures nobody would write
         'max_nesting_depth' => 52,
 
+        // The two below are the core's own, checked by LimitLivewireRequests (core#1351).
+        //
+        // Changes per request, those of every component together. The browser joins the changes of a
+        // text into one whenever a block is added or taken away; the most it sends is one per block,
+        // when a block of a long text is moved. A thousand blocks of ordinary length fill max_size
+        'max_updates' => 1000,
+
+        // Bytes of a request from somebody who has not signed in: the sign-in form takes under 2 KB
+        'guest_max_size' => 64 * 1024,
+
         'max_calls' => 50,           // Maximum method calls per request
         'max_components' => 200,     // Maximum components per batch request
     ],

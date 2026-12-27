@@ -37,6 +37,8 @@ It stores each image on the `images` disk in the folder of the current month wit
 
 The browser sends each correction with its path inside the document, and `payload.max_nesting_depth` in `config/livewire.php` limits how long it can be (core#1349). It leaves room for nine levels of lists in an editor whose state path has up to 8 steps (`data.columns.<id>.blocks.<id>.data.settings.content`). An editor placed deeper gets fewer levels: past the limit nothing is saved and the panel says so.
 
+`payload.max_updates` limits how many changes a request carries (1000, core#1351). The browser sends a text whole, as one change, when a block is added or taken away, and one change per block when one is moved, so only moving a block across more than a thousand others reaches it: nothing is saved, what was written stays on the page and the panel explains it.
+
 ## 3. Moving the old images: editor text sources
 
 Before core#481 every editor, of the core and of the modules, stored its images at the root of the local `public` disk. The same local file may be named by texts of different scopes: an image copied from an article to an announcement keeps its `/storage/…` URL. `php artisan content:move-editor-images-to-cloudinary` moves the images of every **editor text source** registered by the core and by the loaded modules, and deletes a local copy only once every text naming it, in every source, has been saved. A module therefore needs no move command of its own: it registers its texts.

@@ -15,6 +15,10 @@ return [
         'title' => 'The text has too many levels',
         'body' => 'Nothing has been saved, but what you wrote is still here. Leave fewer lists, quotes or tables inside one another and save again.',
     ],
+    'too_many_changes_refused' => [
+        'title' => 'There are too many changes at once',
+        'body' => 'Nothing has been saved, but what you wrote is still here. Undo the last large change, save, and then make it in parts.',
+    ],
     'hero_slides' => [
         'navigation' => 'Hero slides',
         'label' => 'slide',
