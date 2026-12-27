@@ -91,7 +91,11 @@ final readonly class ErasureReply
     {
         $until = $source->erasure->retainedUntil;
 
-        return __(self::TEXTS.($until instanceof CarbonImmutable ? 'kept_until' : 'kept_without_end'), [
+        return __(self::TEXTS.match (true) {
+            ! $until instanceof CarbonImmutable => 'kept_without_end',
+            $source->erasure->atLeast => 'kept_at_least_until',
+            default => 'kept_until',
+        }, [
             'what' => $source->label,
             'why' => (string) $source->erasure->retentionReason,
             'day' => $until?->format('d/m/Y') ?? '',

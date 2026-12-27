@@ -1,5 +1,5 @@
 @php
-    /** @var array{kept: list<array{label: string, reason: string, until: string|null, review: bool}>, erased: list<string>} $preview */
+    /** @var array{kept: list<array{label: string, reason: string, until: string|null, atLeast: bool, review: bool, forStaff: string|null}>, erased: list<string>} $preview */
     $review = array_filter($preview['kept'], static fn (array $kept): bool => $kept['review']);
     $kept = array_diff_key($preview['kept'], $review);
 @endphp
@@ -23,11 +23,14 @@
                     @foreach ($sources as $source)
                         <li class="border-s-2 ps-3 [overflow-wrap:anywhere] {{ $kind === 'review' ? 'border-warning-500' : 'border-gray-300 dark:border-white/20' }}">
                             <p class="font-medium text-gray-950 dark:text-white">{{ $source['label'] }}</p>
+                            @if ($source['forStaff'] !== null)
+                                <p>{{ __('filament.data_requests.review.for_staff', ['note' => $source['forStaff']]) }}</p>
+                            @endif
                             <p>{{ __('filament.data_requests.erase.reason', ['reason' => $source['reason']]) }}</p>
                             <p>
                                 {{ $source['until'] === null
                                     ? __('filament.data_requests.erase.no_end')
-                                    : __('filament.data_requests.erase.until', ['day' => $source['until']]) }}
+                                    : __('filament.data_requests.erase.'.($source['atLeast'] ? 'at_least_until' : 'until'), ['day' => $source['until']]) }}
                             </p>
                         </li>
                     @endforeach
