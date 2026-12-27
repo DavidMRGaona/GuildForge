@@ -2019,7 +2019,7 @@ return [
             ],
             'former_members' => [
                 'label' => 'Former members kept',
-                'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position.',
+                'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted.',
             ],
             'email_log' => [
                 'label' => 'Log of mails sent',
@@ -2103,15 +2103,15 @@ return [
             'former_members' => [
                 'off' => [
                     'heading' => 'What never deleting the records of former members means',
-                    'description' => 'Personal data of people who are no longer members will be kept without an end date. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position. Data protection asks not to keep it longer than needed, so the association must be able to justify why it does. If somebody asks for theirs to be deleted, it must be dealt with all the same. Before switching it off, update the members module: with a version that does not understand it, the account of anybody with a member record, current or former, cannot be deleted.',
+                    'description' => 'Personal data of people who are no longer members will be kept without an end date. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted. Data protection asks not to keep it longer than needed, so the association must be able to justify why it does. If somebody asks for theirs to be deleted, it must be dealt with all the same. Before switching it off, update the members module: with a version that does not understand it, the account of anybody with a member record, current or former, cannot be deleted.',
                 ],
                 'back_on' => [
                     'heading' => 'Records already past the period will be emptied',
-                    'description' => 'Tonight, the records of whoever stopped being a member more than :amount ago will lose their name, contact details, address, birth date and notes. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position. It cannot be undone.',
+                    'description' => 'Tonight, the records of whoever stopped being a member more than :amount ago will lose their name, contact details, address, birth date and notes. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted. It cannot be undone.',
                 ],
                 'shorter' => [
                     'heading' => 'What else depends on this period',
-                    'description' => 'The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position.',
+                    'description' => 'The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted.',
                 ],
             ],
         ],

@@ -49,7 +49,7 @@ final class PrivacySettingsTest extends TestCase
     use CreatesUsersWithPermissions;
     use LazilyRefreshDatabase;
 
-    private const string ALSO_DECIDED = 'El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos.';
+    private const string ALSO_DECIDED = 'El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró.';
 
     private UserModel $admin;
 

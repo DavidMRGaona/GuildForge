@@ -36,7 +36,7 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 - **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo se da de baja, siempre con un aviso antes. Nunca las de los socios actuales ni las que tienen algún rol además del básico. Lo explica **Cuentas que nadie usa**, más abajo. Es también el tiempo que se guardan las cuentas que desactivas en el panel: lo explica **Cuentas desactivadas desde el panel**.
 - **Antelación del aviso por inactividad**: cuánto antes de esa baja se avisa a la cuenta, y cuánto antes de anonimizar una cuenta desactivada se avisa a la administración. Cambiarla no adelanta nada.
 - **Plazo de gracia de la baja**: quien se da de baja deja de poder entrar al momento, pero sus datos esperan este tiempo antes de anonimizarse. Hasta entonces puede cancelar la baja desde el correo. El plazo se fija al pedir la baja: si lo cambias después, solo vale para las bajas nuevas.
-- **Conservación de exsocios**: la ficha de quien deja de ser socio se bloquea y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos.
+- **Conservación de exsocios**: la ficha de quien deja de ser socio se bloquea y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró.
 - **Registro de correos enviados**: la web apunta a quién envía cada correo, con su asunto y si llegó. Cada noche borra los que superan este tiempo. Los límites y las estadísticas de correo solo cuentan el mes en curso, así que no cambian.
 - **Registro de cookies**: si el sitio usa el banner de cookies, guarda lo que eligió cada visitante para poder demostrarlo. Este tiempo empieza cuando la elección caduca, no cuando se da. Una elección que vale un año se guarda ese año y tres más.
 - **Personas de contacto de organizaciones archivadas**: si el sitio lleva un registro de contactos, guarda el nombre, el cargo, el email, el teléfono y las notas de quien atiende a la asociación en otras organizaciones, como tiendas, proveedores o instituciones. Al archivar una organización, esos datos se borran este tiempo después de archivarla, de la última anotación de su historial o de la última persona añadida, lo que sea más reciente. También se quitan del historial y de los demás textos que nombran a esas personas. Si la organización se reactiva antes, no se borra nada. La organización y sus acuerdos se conservan. Si el sitio no lleva contactos, este plazo no hace nada.
@@ -116,12 +116,12 @@ El valor que tenía el plazo se guarda: al volver a activarlo, empieza desde ese
 Si la asociación quiere conservar el nombre de todas las personas que han pasado por su libro de socios, desactiva **Conservación de exsocios**. Antes, ten en cuenta que:
 
 - Guardas datos personales de quienes ya no son socios sin fecha de fin. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace.
-- El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos. Tampoco se borrarán.
+- El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró. Tampoco se borrarán.
 - Si alguien pide que se borren los suyos, hay que atenderlo igualmente.
 - El módulo de socios tiene que estar actualizado. Con una versión que no entienda el plazo desactivado, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.
 
 > [!WARNING]
-> Si lo vuelves a activar, esa misma noche se vacían las fichas de quienes dejaron de ser socios hace más tiempo que el plazo: pierden el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas. También se borran los demás datos de antiguos socios que ya hayan cumplido el plazo, como los nombres de antiguos cargos. No se puede deshacer, y por eso también pide confirmación.
+> Si lo vuelves a activar, esa misma noche se vacían las fichas de quienes dejaron de ser socios hace más tiempo que el plazo: pierden el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas. También se borran los demás datos de antiguos socios que ya hayan cumplido el plazo, como los nombres de antiguos cargos cuya cuenta se borró. No se puede deshacer, y por eso también pide confirmación.
 
 ## Registros internos de la administración
 
