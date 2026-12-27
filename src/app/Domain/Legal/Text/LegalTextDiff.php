@@ -13,7 +13,7 @@ use App\Domain\Legal\Enums\LegalDiffKind;
 final class LegalTextDiff
 {
     /** Paragraphs of both texts multiplied: past it, the comparison would take too long and too much memory */
-    private const int MAX_BLOCK_PRODUCT = 4_000_000;
+    private const int MAX_BLOCK_PRODUCT = 1_000_000;
 
     private const int MAX_WORD_PRODUCT = 250_000;
 
@@ -116,7 +116,7 @@ final class LegalTextDiff
      */
     public static function blocks(string $html): array
     {
-        $text = (string) preg_replace('#</(?:p|li|h[1-6]|div|tr|blockquote|ul|ol|table)\s*>|<br\s*/?>#i', "\n", $html);
+        $text = (string) preg_replace('#</(?:p|li|h[1-6]|div|tr|td|th|blockquote|ul|ol|table)\s*>|<br\s*/?>#i', "\n", $html);
         $text = strip_tags($text);
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $blocks = [];

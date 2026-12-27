@@ -53,6 +53,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Throwable;
 
@@ -124,8 +125,11 @@ final class LegalPagesSettings extends Page implements HasForms
     #[Locked]
     public string $restoredEditorState = '';
 
-    /** The address parameter that brings a version of the history to the editor */
-    public const string RESTORE_QUERY = 'restaurar';
+    /** Where the history leaves the version to bring to the editor: the session, never the address */
+    public const string RESTORE_SESSION_KEY = 'legal_pages.restore';
+
+    /** How long a version left for the editor waits for it */
+    private const int RESTORE_SECONDS = 300;
 
     /**
      * What each editor held when the page opened (a fingerprint per page): a text still held that way was not edited.
@@ -181,21 +185,45 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
-     * Puts the text of a version of the history in the editor, when the address asks for it (core#1286). It only fills
-     * the form: nothing is saved or published until the person saves, and the switch is left as it is.
+     * Leaves the version to restore for the editor to pick up (core#1286): in the session of the account that asked,
+     * not in the address, so reloading, saving or a recovered tab never brings the old text back over a newer one.
+     */
+    public static function stageRestoration(string $versionId, string $accountId): void
+    {
+        session()->put(self::RESTORE_SESSION_KEY, ['id' => $versionId, 'account' => $accountId, 'at' => now()->getTimestamp()]);
+    }
+
+    /**
+     * The version the history left for this account, once: taking it removes it, and it is only the account's own,
+     * recent one.
+     */
+    private function stagedRestoration(): ?string
+    {
+        $staged = session()->pull(self::RESTORE_SESSION_KEY);
+
+        if (! is_array($staged) || ! is_string($staged['id'] ?? null) || ! is_string($staged['account'] ?? null) || ! is_int($staged['at'] ?? null)) {
+            return null;
+        }
+
+        $age = now()->getTimestamp() - $staged['at'];
+        $fresh = $age >= -5 && $age <= self::RESTORE_SECONDS;
+
+        return $fresh && $staged['account'] === (string) Auth::id() && Str::isUuid($staged['id']) ? $staged['id'] : null;
+    }
+
+    /**
+     * Puts the text of the version the history left in the editor (core#1286). It only fills the form: nothing is
+     * saved or published until the person saves, and the switch is left as it is.
      *
      * @param  array<string, mixed>  $data
      */
     private function restoreFromHistory(array &$data): bool
     {
-        $id = request()->query(self::RESTORE_QUERY);
+        $id = $this->stagedRestoration();
 
-        if (! is_string($id) || $id === '') {
+        if ($id === null) {
             return false;
         }
-
-        // The address no longer asks for it, so reloading or saving never brings the old text back over a newer one
-        $this->js("window.history.replaceState(window.history.state, '', window.location.pathname)");
 
         try {
             $version = app(LegalPageVersionsInterface::class)->find($id);
@@ -935,7 +963,8 @@ final class LegalPagesSettings extends Page implements HasForms
                 ->label(__('filament.pages.legal.history.button'))
                 ->icon('heroicon-o-clock')
                 ->color('gray')
-                ->url(LegalPageHistory::getUrl())),
+                // Another tab: what is typed and not saved here is not lost on the way
+                ->url(LegalPageHistory::getUrl(), shouldOpenInNewTab: true)),
             $this->knowledgeGuideAction('core.panel.legal-pages'),
         ]);
     }

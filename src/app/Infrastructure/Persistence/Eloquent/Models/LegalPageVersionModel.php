@@ -81,6 +81,6 @@ final class LegalPageVersionModel extends Model
      */
     public function actor(): BelongsTo
     {
-        return $this->belongsTo(UserModel::class, 'changed_by');
+        return $this->belongsTo(UserModel::class, 'changed_by')->withTrashed();
     }
 }
