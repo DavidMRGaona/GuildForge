@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Legal;
 
-use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
+use App\Application\Legal\Services\LegalTextStoreInterface;
+use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
-use App\Infrastructure\Legal\PrivacyPolicyTemplate;
-use App\Infrastructure\Legal\PrivacyPolicyTemplateService;
+use App\Domain\Legal\Enums\PrivacyPolicyMode;
 use Database\Seeders\LegalSettingsSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
@@ -18,14 +18,17 @@ final class LegalSettingsSeederTest extends TestCase
     use LazilyRefreshDatabase;
 
     #[Test]
-    public function a_fresh_site_is_seeded_with_the_template_and_its_version(): void
+    public function a_fresh_site_has_no_privacy_policy_until_somebody_applies_the_assembled_one(): void
     {
         $this->seed(LegalSettingsSeeder::class);
-        $settings = $this->app->make(SettingsServiceInterface::class);
+        // The seeder writes the rows themselves, past the settings cache
+        $this->app->make(SettingsServiceInterface::class)->clearCache();
+        $policy = $this->app->make(LegalTextStoreInterface::class)->privacyPolicy();
 
-        $this->assertSame(PrivacyPolicyTemplate::content(), $settings->getStored('legal_privacy_content'));
-        $this->assertSame((string) PrivacyPolicyTemplate::VERSION, $settings->getStored(PrivacyPolicyTemplateService::VERSION_KEY));
-        $this->assertFalse($this->app->make(PrivacyPolicyTemplateInterface::class)->newerTemplateAvailable());
+        $this->assertSame(PrivacyPolicyMode::Assembled, $policy->mode);
+        $this->assertFalse($policy->chosen);
+        $this->assertFalse($policy->hasApplied());
+        $this->assertSame(['aviso-legal', 'politica-de-cookies', 'terminos-y-condiciones'], array_keys($this->app->make(LegalPageServiceInterface::class)->getPublishedTitles()));
     }
 
     #[Test]
@@ -44,8 +47,6 @@ final class LegalSettingsSeederTest extends TestCase
         $this->assertSame('0', $settings->getStored('legal_privacy_published'));
         $this->assertSame('<p>Nuestros términos</p>', $settings->getStored('legal_terms_content'));
         $this->assertSame('Asociación Dados', $settings->getStored('legal_entity_name'));
-        // The text was not the template's, so no version is claimed for it
-        $this->assertNull($settings->getStored(PrivacyPolicyTemplateService::VERSION_KEY));
         // But the other texts were created
         $this->assertNotNull($settings->getStored('legal_cookies_content'));
     }

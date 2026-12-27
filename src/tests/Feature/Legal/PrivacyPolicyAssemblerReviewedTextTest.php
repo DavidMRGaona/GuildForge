@@ -13,10 +13,10 @@ use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
 use App\Domain\Analytics\ValueObjects\AnalyticsPathPattern;
-use App\Infrastructure\Legal\PrivacyPolicyTemplate;
 use App\Infrastructure\Legal\Reserves\PolicyReserves;
 use Mockery;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\Legal\ReviewedPrivacyPolicy;
 use Tests\TestCase;
 
 /**
@@ -404,7 +404,7 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         $this->app->instance(AnalyticsSettingsServiceInterface::class, $settings);
 
         $assembled = $this->units($this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble()->html);
-        $reviewed = $this->units(PrivacyPolicyTemplate::content());
+        $reviewed = $this->units(ReviewedPrivacyPolicy::content());
 
         $before = [];
         $after = [];

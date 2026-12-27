@@ -14,7 +14,6 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
-use App\Infrastructure\Legal\PrivacyPolicyTemplate;
 use App\Infrastructure\Legal\Templates\CookiePolicyTemplate;
 use App\Infrastructure\Legal\Templates\LegalNoticeTemplate;
 use App\Infrastructure\Legal\Templates\TermsTemplate;
@@ -26,6 +25,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use RuntimeException;
+use Tests\Support\Legal\ReviewedPrivacyPolicy;
 use Tests\TestCase;
 
 final class LegalPageVersionsTest extends TestCase
@@ -362,7 +362,7 @@ final class LegalPageVersionsTest extends TestCase
         $settings->set('legal_entity_name', 'Asociación Dados');
         $settings->set('legal_entity_email', 'hola@example.test');
         $templates = [
-            'politica-de-privacidad' => PrivacyPolicyTemplate::content(),
+            'politica-de-privacidad' => ReviewedPrivacyPolicy::content(),
             'aviso-legal' => LegalNoticeTemplate::content(),
             'politica-de-cookies' => CookiePolicyTemplate::content(),
             'terminos-y-condiciones' => TermsTemplate::content(),

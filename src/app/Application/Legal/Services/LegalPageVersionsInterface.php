@@ -7,7 +7,6 @@ namespace App\Application\Legal\Services;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\DTOs\LegalPageVersionDTO;
 use App\Application\Legal\DTOs\LegalPageVersionTextsDTO;
-use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 
@@ -29,7 +28,7 @@ interface LegalPageVersionsInterface
      * `$after` differs from the last version. When the last
      * version is not what `$before` shows (the page changed by itself since: a period, a module), that is kept
      * first as a `Reviewed` version with no account, so the save is never credited with it, and `Saved` follows
-     * only when `$after` differs from `$before`. Refuses while impersonating, in any mode.
+     * only when `$after` differs from `$before`. Each snapshot says whose text it is (`kind`). Refuses while impersonating, in any mode.
      *
      * @return bool whether a version was written
      *
@@ -41,7 +40,6 @@ interface LegalPageVersionsInterface
         LegalPageSnapshotDTO $after,
         ?string $actorId,
         LegalVersionReason $reason = LegalVersionReason::Saved,
-        LegalTextKind $kind = LegalTextKind::Own,
     ): bool;
 
     /**

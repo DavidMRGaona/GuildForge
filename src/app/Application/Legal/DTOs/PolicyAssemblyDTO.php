@@ -24,6 +24,7 @@ final readonly class PolicyAssemblyDTO
      * @param  bool  $modulesRead  false when the installed modules could not be read: nothing can be said to be complete
      * @param  string  $language  the language of the text (`es`), for the page that shows it to say so (`lang="es"`)
      * @param  bool  $measurementRead  false when it could not be read whether the site measures its use: the section of statistics is then written, and nothing can be said to be complete
+     * @param  list<PolicyModuleTextDTO>  $moduleTexts  every module with something to say, sorted: where its text comes from, its version and its fingerprint (core#1286)
      * @param  array<string, string>  $keptTextModules  modules whose text is the copy kept of what they said => the version that said it, sorted by module (core#1288)
      */
     public function __construct(
@@ -35,7 +36,22 @@ final readonly class PolicyAssemblyDTO
         public string $language = self::LANGUAGE,
         public bool $measurementRead = true,
         public array $keptTextModules = [],
+        public array $moduleTexts = [],
     ) {}
+
+    /**
+     * Of what a person is shown before applying it: the text and what is missing from it. Another one means that what
+     * they looked at is not what would be applied.
+     */
+    public function fingerprint(): string
+    {
+        return hash('sha256', (string) json_encode([
+            $this->html,
+            array_map(static fn (PolicyGapDTO $gap): array => [$gap->module, $gap->reason->value, $gap->reserveUsed, $gap->keptTextUsed], $this->gaps),
+            $this->modulesRead,
+            $this->measurementRead,
+        ]));
+    }
 
     /**
      * Complete means every module that may keep data about people is in the text, and every one of them could

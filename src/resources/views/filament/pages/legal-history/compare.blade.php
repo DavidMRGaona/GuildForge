@@ -24,26 +24,7 @@
                 <p class="text-gray-500 dark:text-gray-400">{{ __('filament.pages.legal.history.compare_current_empty') }}</p>
             @endif
 
-            <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-300" aria-label="{{ __('filament.pages.legal.history.legend') }}">
-                <li><ins class="bg-success-100 px-1 text-success-900 underline dark:bg-success-900/50 dark:text-success-100">{{ __('filament.pages.legal.history.legend_added') }}</ins></li>
-                <li><del class="bg-danger-100 px-1 text-danger-900 line-through dark:bg-danger-900/50 dark:text-danger-100">{{ __('filament.pages.legal.history.legend_removed') }}</del></li>
-            </ul>
-
-            <div lang="es" class="space-y-3 rounded-lg border border-gray-200 p-4 leading-relaxed dark:border-white/10">
-                @foreach ($blocks as $block)
-                    <p class="[overflow-wrap:anywhere]">
-                        @foreach ($block->segments as $segment)
-                            @if ($segment->kind === \App\Domain\Legal\Enums\LegalDiffKind::Added)
-                                <ins class="bg-success-100 text-success-900 underline decoration-success-600 dark:bg-success-900/50 dark:text-success-100"><span class="sr-only">{{ __('filament.pages.legal.history.sr_added') }}</span>{{ $segment->text }}<span class="sr-only">{{ __('filament.pages.legal.history.sr_end') }}</span></ins>
-                            @elseif ($segment->kind === \App\Domain\Legal\Enums\LegalDiffKind::Removed)
-                                <del class="bg-danger-100 text-danger-900 line-through decoration-danger-600 dark:bg-danger-900/50 dark:text-danger-100"><span class="sr-only">{{ __('filament.pages.legal.history.sr_removed') }}</span>{{ $segment->text }}<span class="sr-only">{{ __('filament.pages.legal.history.sr_end') }}</span></del>
-                            @else
-                                {{ $segment->text }}
-                            @endif
-                        @endforeach
-                    </p>
-                @endforeach
-            </div>
+            @include('filament.pages.legal-history.diff', ['blocks' => $blocks])
         @endif
     @endif
 </div>

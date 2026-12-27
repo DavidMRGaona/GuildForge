@@ -5,15 +5,22 @@ declare(strict_types=1);
 namespace App\Infrastructure\Services;
 
 use App\Application\DTOs\Response\LegalPageResponseDTO;
+use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
+use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
 use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Legal\Services\SiteLabelsInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Infrastructure\Legal\EmptyEntityLines;
 use App\Infrastructure\Legal\LabelFailures;
+use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Support\SanitizesHtml;
+use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 final readonly class LegalPageService implements LegalPageServiceInterface, LegalTextRendererInterface
@@ -44,21 +51,39 @@ final readonly class LegalPageService implements LegalPageServiceInterface, Lega
             return null;
         }
 
-        $prefix = $page['prefix'];
-        $published = (string) $this->settings->get($prefix.'published', '');
+        $current = $this->current($slug, $page['prefix']);
 
-        if (! $this->isPagePublished($published)) {
+        if (! $current->published) {
             return null;
         }
 
         return new LegalPageResponseDTO(
             title: __($page['title_key']),
-            content: $this->render((string) $this->settings->get($prefix.'content', '')),
+            content: $this->render($current->content, $current->kind),
             lastUpdated: null,
+            language: $current->kind === LegalTextKind::Assembled ? PolicyAssemblyDTO::LANGUAGE : null,
         );
     }
 
-    public function render(string $content): string
+    public function render(string $content, LegalTextKind $kind = LegalTextKind::Own): string
+    {
+        $locale = App::getLocale();
+
+        if ($kind === LegalTextKind::Own || $locale === PolicyAssemblyDTO::LANGUAGE) {
+            return $this->fill($content);
+        }
+
+        // An assembled policy is in Spanish whatever the site speaks, and so is what its labels say
+        try {
+            App::setLocale(PolicyAssemblyDTO::LANGUAGE);
+
+            return $this->fill($content);
+        } finally {
+            App::setLocale($locale);
+        }
+    }
+
+    private function fill(string $content): string
     {
         // The labels first: their text is escaped, and an entity value that happens to look like a
         // label is never filled in by them
@@ -69,12 +94,12 @@ final readonly class LegalPageService implements LegalPageServiceInterface, Lega
         return $this->sanitizeHtml($content);
     }
 
-    public function renderReadable(string $content): string
+    public function renderReadable(string $content, LegalTextKind $kind = LegalTextKind::Own): string
     {
         $failures = LabelFailures::count();
 
         try {
-            $html = $this->render($content);
+            $html = $this->render($content, $kind);
         } catch (Throwable $exception) {
             // A label that failed with an SQL error can leave the transaction aborted, so what the render reads after it
             // fails too: that is the label's failure, not another one
@@ -92,6 +117,25 @@ final readonly class LegalPageService implements LegalPageServiceInterface, Lega
         return $html;
     }
 
+    public function renderReadableOrNull(string $content, LegalTextKind $kind = LegalTextKind::Own): ?string
+    {
+        // Drawn inside a savepoint that is always rolled back: a label that fails with an SQL error leaves PostgreSQL's
+        // transaction aborted, and only going back to the savepoint lets the save go on. Drawing writes nothing
+        DB::beginTransaction();
+
+        try {
+            return $this->renderReadable($content, $kind);
+        } catch (LegalHistoryNotWritableException $exception) {
+            if ($exception->reason !== 'unreadable') {
+                throw $exception;
+            }
+
+            return null;
+        } finally {
+            DB::rollBack();
+        }
+    }
+
     public function isValidSlug(string $slug): bool
     {
         return isset(self::LEGAL_PAGES[$slug]);
@@ -102,7 +146,7 @@ final readonly class LegalPageService implements LegalPageServiceInterface, Lega
         $titles = [];
 
         foreach (self::LEGAL_PAGES as $slug => $page) {
-            if ($this->isPagePublished((string) $this->settings->get($page['prefix'].'published', ''))) {
+            if ($this->current($slug, $page['prefix'])->published) {
                 $titles[$slug] = __($page['title_key']);
             }
         }
@@ -110,9 +154,27 @@ final readonly class LegalPageService implements LegalPageServiceInterface, Lega
         return $titles;
     }
 
-    private function isPagePublished(string $value): bool
+    /**
+     * The text of a page as it is stored, never one put together now. The privacy policy, as its mode says.
+     */
+    private function current(string $slug, string $prefix): LegalPageSnapshotDTO
     {
-        return $value === '1' || $value === 'true';
+        if ($slug === PrivacyPolicyKeys::SLUG) {
+            return PrivacyPolicyStateDTO::fromStored(
+                $this->stored(PrivacyPolicyKeys::MODE),
+                $this->stored(PrivacyPolicyKeys::OWN_TEXT),
+                $this->stored(PrivacyPolicyKeys::APPLIED_TEXT),
+                $this->stored(PrivacyPolicyKeys::ADDENDUM),
+                $this->stored(PrivacyPolicyKeys::PUBLISHED),
+            )->inForce();
+        }
+
+        return new LegalPageSnapshotDTO($this->stored($prefix.'content'), in_array($this->stored($prefix.'published'), ['1', 'true'], true));
+    }
+
+    private function stored(string $key): string
+    {
+        return (string) $this->settings->get($key, '');
     }
 
     /**

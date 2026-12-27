@@ -9,7 +9,7 @@ use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageVersionTextsDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
-use App\Application\Services\SettingsServiceInterface;
+use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Enums\LegalVersionReason;
@@ -21,6 +21,7 @@ use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Impersonation\ReadOnlyActions;
 use App\Filament\Support\NarrowTable;
+use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Services\LegalPageService;
@@ -110,7 +111,7 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
                     ->description(static fn (LegalPageVersionModel $record): HtmlString => new HtmlString(NarrowTable::until('xl', [
                         self::when($record),
                         __('filament.pages.legal.history.columns.actor') => self::actorName($record),
-                    ])->toHtml()))
+                    ])->toHtml().self::kindLine($record)))
                     ->wrap(),
                 TextColumn::make('created_at')
                     ->label(__('filament.pages.legal.history.columns.created_at'))
@@ -235,7 +236,8 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             ->icon('heroicon-o-arrow-uturn-left')
             ->authorize(static fn (): bool => self::userCan(self::PERMISSION))
             ->modalHeading(__('filament.pages.legal.history.actions.restore_heading'))
-            ->modalDescription(__('filament.pages.legal.history.actions.restore_description'))
+            // A policy always comes back as own text, whatever mode it was written in: the dialog says so
+            ->modalDescription(static fn (?LegalPageVersionModel $record): string => (string) __($record?->page === PrivacyPolicyKeys::SLUG ? 'filament.pages.legal.history.actions.restore_description_policy' : 'filament.pages.legal.history.actions.restore_description'))
             ->modalSubmitActionLabel(__('filament.pages.legal.history.actions.restore_continue'))
             ->hidden(static fn (?LegalPageVersionModel $record): bool => ! $record instanceof LegalPageVersionModel)
             ->action(function (?LegalPageVersionModel $record) {
@@ -275,19 +277,14 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
     }
 
     /**
-     * What a page would show now, saved or not published: the version is compared with the text in the editor's store.
+     * What a page would show now, published or not: the version is compared with the text the page uses, which for the
+     * privacy policy depends on its mode.
      */
     private static function currentText(string $page): string
     {
-        $prefix = LegalPageService::LEGAL_PAGES[$page]['prefix'] ?? null;
+        $current = app(LegalTextStoreInterface::class)->read()[$page] ?? null;
 
-        if ($prefix === null) {
-            return '';
-        }
-
-        $stored = (string) app(SettingsServiceInterface::class)->getStored($prefix.'content', '');
-
-        return $stored === '' ? '' : app(LegalTextRendererInterface::class)->render($stored);
+        return $current === null || $current->content === '' ? '' : app(LegalTextRendererInterface::class)->render($current->content, $current->kind);
     }
 
     /**
@@ -301,6 +298,7 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             __('filament.pages.legal.history.columns.page') => (string) (self::pageOptions()[$version->page] ?? $version->page),
             __('filament.pages.legal.history.columns.created_at') => $zone->format($version->createdAt, 'd/m/Y H:i'),
             __('filament.pages.legal.history.columns.reason') => self::reasonLabel($version->reason->value),
+            __('filament.pages.legal.history.kind') => $version->page === PrivacyPolicyKeys::SLUG ? (string) __('filament.pages.legal.history.kinds.'.$version->kind->value) : '',
             __('filament.pages.legal.history.columns.actor') => self::actorNameOf($version->changedBy),
             __('filament.pages.legal.history.columns.published') => $version->published ? __('filament.pages.legal.history.published_yes') : __('filament.pages.legal.history.published_no'),
         ], static fn (string $value): bool => $value !== '');
@@ -330,6 +328,14 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
         $known = LegalVersionReason::tryFrom($reason);
 
         return $known === null ? $reason : (string) __('filament.pages.legal.history.reasons.'.$known->value);
+    }
+
+    /**
+     * Which of the two texts of the privacy policy a version holds. The other pages only have one.
+     */
+    private static function kindLine(LegalPageVersionModel $record): string
+    {
+        return $record->page === PrivacyPolicyKeys::SLUG ? '<span class="block">'.e(__('filament.pages.legal.history.kinds.'.$record->kind)).'</span>' : '';
     }
 
     private static function when(LegalPageVersionModel $record): string

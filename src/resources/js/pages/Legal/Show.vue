@@ -19,6 +19,7 @@ defineProps<LegalPageProps>();
             <!-- On phones a wide table (the cookies') scrolls by itself instead of the whole page -->
             <!-- eslint-disable vue/no-v-html -->
             <div
+                :lang="language ?? undefined"
                 class="prose prose-stone dark:prose-invert max-w-none max-sm:[&_table]:block max-sm:[&_table]:overflow-x-auto max-sm:[&_td]:min-w-32"
                 v-html="content"
             />
