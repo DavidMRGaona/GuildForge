@@ -25,7 +25,7 @@
         "meilisearch/meilisearch-php": "^1.17",
         "mews/purifier": "^3.4",
         "minishlink/web-push": "^11.0",
-        "openspout/openspout": "^4.32",
+        "openspout/openspout": "^4.33.1",
         "pragmarx/google2fa": "^9.1",
         "resend/resend-laravel": "^1.1",
         "symfony/yaml": "^8.1"
@@ -114,14 +114,6 @@
         "sort-packages": true,
         "allow-plugins": {
             "php-http/discovery": true
-        },
-        "audit": {
-            "ignore": {
-                "GHSA-84qc-g7hh-cwgg": {
-                    "apply": "all",
-                    "reason": "No openspout version that Filament 5 allows has the fix yet. XlsxPreflight refuses the crafted files before openspout opens them, and ODS files are never read. Remove it once a fixed version, 4.x or 5, can be installed."
-                }
-            }
         }
     },
     "minimum-stability": "stable",
