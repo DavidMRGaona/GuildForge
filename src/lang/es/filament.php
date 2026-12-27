@@ -1901,6 +1901,7 @@ return [
         'review' => [
             'heading' => 'Pendiente de revisar: :source',
             'description' => 'No se puede saber de quién es lo que hay, así que no se entrega ni se borra. Acláralo en ese módulo y vuelve a buscar. A la persona se le dice: ":notice"',
+            'for_staff' => 'Solo para ti: :note',
         ],
         'sources' => [
             'heading' => 'Dónde hay datos',
@@ -1953,6 +1954,7 @@ return [
             'reason' => 'Lo que se le dirá a la persona: :reason',
             'no_end' => 'Sin fecha de fin.',
             'until' => 'Fecha: :day.',
+            'at_least_until' => 'Al menos hasta el :day.',
             'log' => 'Quedará apuntado lo que has hecho, con una huella cifrada del email y el identificador de la cuenta si la hay. Nunca el email ni los datos.',
             'told' => [
                 'complete' => 'Datos borrados',
@@ -1985,6 +1987,7 @@ return [
             'anonymized' => 'Cuenta anonimizada',
             'gone' => 'Cuenta eliminada',
             'kept_until' => ':source (hasta el :day)',
+            'kept_at_least_until' => ':source (al menos hasta el :day)',
             'kept_no_end' => ':source (sin fecha de fin)',
             'kept_review' => ':source (por revisar)',
             'modules' => 'Sin incluir: :modules',
@@ -2020,7 +2023,7 @@ return [
             ],
             'former_members' => [
                 'label' => 'Conservación de exsocios',
-                'description' => 'La ficha de quien deja de ser socio queda bloqueada y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.',
+                'description' => 'La ficha de quien deja de ser socio queda bloqueada y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró.',
             ],
             'email_log' => [
                 'label' => 'Registro de correos enviados',
@@ -2104,11 +2107,15 @@ return [
             'former_members' => [
                 'off' => [
                     'heading' => 'Qué supone no borrar nunca las fichas de exsocios',
-                    'description' => 'Se guardarán sin fecha de fin datos personales de quienes ya no son socios. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace. Si alguien pide que se borren los suyos, habrá que atenderlo igualmente. Antes de desactivarlo, actualiza el módulo de socios: con una versión que no lo entienda, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.',
+                    'description' => 'Se guardarán sin fecha de fin datos personales de quienes ya no son socios. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace. Si alguien pide que se borren los suyos, habrá que atenderlo igualmente. Antes de desactivarlo, actualiza el módulo de socios: con una versión que no lo entienda, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.',
                 ],
                 'back_on' => [
                     'heading' => 'Las fichas que ya superen el plazo se vaciarán',
-                    'description' => 'Esta misma noche, las fichas de quienes dejaron de ser socios hace más de :amount perderán el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas. No se podrá deshacer.',
+                    'description' => 'Esta misma noche, las fichas de quienes dejaron de ser socios hace más de :amount perderán el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró. No se podrá deshacer.',
+                ],
+                'shorter' => [
+                    'heading' => 'Qué más depende de este plazo',
+                    'description' => 'El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró.',
                 ],
             ],
         ],

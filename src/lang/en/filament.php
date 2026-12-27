@@ -1901,6 +1901,7 @@ return [
         'review' => [
             'heading' => 'To be checked: :source',
             'description' => 'Nobody can tell whose this is, so it is neither handed over nor deleted. Sort it out in that module and search again. The person is told: ":notice"',
+            'for_staff' => 'Only for you: :note',
         ],
         'sources' => [
             'heading' => 'Where there is data',
@@ -1953,6 +1954,7 @@ return [
             'reason' => 'What the person will be told: :reason',
             'no_end' => 'With no end date.',
             'until' => 'Date: :day.',
+            'at_least_until' => 'At least until :day.',
             'log' => 'What you did will be written down, with an encrypted fingerprint of the email and the identifier of the account if there is one. Never the email or the data.',
             'told' => [
                 'complete' => 'Data deleted',
@@ -1985,6 +1987,7 @@ return [
             'anonymized' => 'Anonymized account',
             'gone' => 'Deleted account',
             'kept_until' => ':source (until :day)',
+            'kept_at_least_until' => ':source (at least until :day)',
             'kept_no_end' => ':source (no end date)',
             'kept_review' => ':source (to be checked)',
             'modules' => 'Not included: :modules',
@@ -2020,7 +2023,7 @@ return [
             ],
             'former_members' => [
                 'label' => 'Former members kept',
-                'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept.',
+                'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted.',
             ],
             'email_log' => [
                 'label' => 'Log of mails sent',
@@ -2104,11 +2107,15 @@ return [
             'former_members' => [
                 'off' => [
                     'heading' => 'What never deleting the records of former members means',
-                    'description' => 'Personal data of people who are no longer members will be kept without an end date. Data protection asks not to keep it longer than needed, so the association must be able to justify why it does. If somebody asks for theirs to be deleted, it must be dealt with all the same. Before switching it off, update the members module: with a version that does not understand it, the account of anybody with a member record, current or former, cannot be deleted.',
+                    'description' => 'Personal data of people who are no longer members will be kept without an end date. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted. Data protection asks not to keep it longer than needed, so the association must be able to justify why it does. If somebody asks for theirs to be deleted, it must be dealt with all the same. Before switching it off, update the members module: with a version that does not understand it, the account of anybody with a member record, current or former, cannot be deleted.',
                 ],
                 'back_on' => [
                     'heading' => 'Records already past the period will be emptied',
-                    'description' => 'Tonight, the records of whoever stopped being a member more than :amount ago will lose their name, contact details, address, birth date and notes. It cannot be undone.',
+                    'description' => 'Tonight, the records of whoever stopped being a member more than :amount ago will lose their name, contact details, address, birth date and notes. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted. It cannot be undone.',
+                ],
+                'shorter' => [
+                    'heading' => 'What else depends on this period',
+                    'description' => 'The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted.',
                 ],
             ],
         ],

@@ -143,6 +143,7 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\ModalHeadings;
+use App\Filament\Support\PanelNavigation;
 use App\Filament\Support\PanelSelects;
 use App\Filament\Support\PlainLabel;
 use App\Filament\Support\SentenceCase;
@@ -183,6 +184,7 @@ use App\Infrastructure\Cookies\CoreCookies;
 use App\Infrastructure\EventParticipants\EventParticipantSourceRegistry;
 use App\Infrastructure\EventParticipants\EventParticipantsReader;
 use App\Infrastructure\Factories\EloquentResponseDTOFactory;
+use App\Infrastructure\Filament\KeepTablesOnAPageWithRows;
 use App\Infrastructure\Footer\FooterRenderer;
 use App\Infrastructure\Footer\SettingsFooterLayoutService;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
@@ -334,6 +336,7 @@ use Filament\Forms\Components\Field;
 use Filament\Forms\Components\FileUpload;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Navigation\NavigationManager;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -365,6 +368,7 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use League\Flysystem\Filesystem;
+use Livewire\Livewire;
 use Psr\Log\LoggerInterface;
 use Resend\Contracts\Client as ResendClientContract;
 use Resend\Laravel\Events\EmailBounced;
@@ -383,6 +387,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(FileUpload::class, CleanImageFileUpload::class);
         // Filled buttons whose label reads whatever the site's colour (core#1100)
         $this->app->bind(ButtonComponent::class, ReadableButtonComponent::class);
+        // Menu entries whose parent the viewer does not see stand on their own (game-tables#439)
+        $this->app->scoped(NavigationManager::class, PanelNavigation::class);
 
         // Domain Repository bindings
         $this->app->bind(ArticleRepositoryInterface::class, EloquentArticleRepository::class);
@@ -686,6 +692,12 @@ class AppServiceProvider extends ServiceProvider
             $app,
             $app->make(EnabledModulesResolverInterface::class),
         ));
+
+        // Lists never stay on an empty page while others have rows (core#1347). Before any provider
+        // boots: Livewire wires its component hooks when it boots
+        $this->app->booting(static function (): void {
+            Livewire::componentHook(KeepTablesOnAPageWithRows::class);
+        });
     }
 
     /**

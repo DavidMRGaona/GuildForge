@@ -3,6 +3,8 @@ export interface RetainedData {
     label: string;
     /** Calendar day (`YYYY-MM-DD`) as if it were erased today, which the reason explains. Null: no end date. */
     until: string | null;
+    /** The day is only the earliest one: nobody can say yet when it will be (core#1165). */
+    atLeast: boolean;
     reason: string | null;
 }
 

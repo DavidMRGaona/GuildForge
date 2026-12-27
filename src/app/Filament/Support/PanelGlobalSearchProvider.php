@@ -102,19 +102,20 @@ final class PanelGlobalSearchProvider implements GlobalSearchProvider
     }
 
     /**
-     * The menu entry the page hangs from, or its menu group when it hangs from none
+     * The menu entry the page hangs from, or its menu group when it hangs from none or the viewer
+     * does not see that entry, as in the menu (PanelNavigation)
      *
      * @param  class-string<FilamentResource>  $resource
      */
     private function placeInMenu(string $resource): string
     {
         $parent = trim((string) $resource::getNavigationParentItem());
+        $group = $resource::getNavigationGroup();
 
-        if ($parent !== '') {
+        if ($parent !== '' && $this->isInMenu($parent, $group)) {
             return $parent;
         }
 
-        $group = $resource::getNavigationGroup();
         $label = match (true) {
             $group instanceof HasLabel => $group->getLabel(),
             $group instanceof UnitEnum => $group->name,
@@ -122,5 +123,30 @@ final class PanelGlobalSearchProvider implements GlobalSearchProvider
         };
 
         return trim($label instanceof Htmlable ? strip_tags($label->toHtml()) : (string) $label);
+    }
+
+    /**
+     * Whether the viewer sees an entry with this name in this group. Asked of the pages one by one:
+     * building the menu would also count what every badge says.
+     */
+    private function isInMenu(string $entry, string|UnitEnum|null $group): bool
+    {
+        foreach ([...Filament::getResources(), ...Filament::getPages()] as $page) {
+            if (PlainLabel::of($page::getNavigationLabel()) === $entry
+                && $page::getNavigationGroup() === $group
+                && blank($page::getCluster())
+                && $page::shouldRegisterNavigation()
+                && $page::canAccess()) {
+                return true;
+            }
+        }
+
+        foreach (Filament::getNavigationItems() as $item) {
+            if (PlainLabel::of($item->getLabel()) === $entry && $item->getGroup() === $group && $item->isVisible()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
