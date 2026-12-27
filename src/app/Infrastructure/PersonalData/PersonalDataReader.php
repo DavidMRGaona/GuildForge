@@ -6,10 +6,13 @@ namespace App\Infrastructure\PersonalData;
 
 use App\Application\Modules\DTOs\ModulesNotRunningDTO;
 use App\Application\Modules\Services\InactiveModulesInterface;
+use App\Application\PersonalData\Contracts\ExportsPersonalDataInBatches;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataDescriptionsResultDTO;
+use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasuresResultDTO;
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportsResultDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceDescriptionDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
@@ -17,12 +20,17 @@ use App\Application\PersonalData\DTOs\PersonalDataSourceExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceExportResultDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceRegistrationDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceSetDTO;
+use App\Application\PersonalData\Enums\PersonalDataReadOutcome;
+use App\Application\PersonalData\PersonalDataBatches;
 use App\Application\PersonalData\PersonalDataContractChecks;
+use App\Application\PersonalData\Services\PersonalDataBatchReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
 use App\Infrastructure\Support\DailyWarnings;
+use Closure;
+use Generator;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\DB;
@@ -42,12 +50,14 @@ use Throwable;
  * container per call, so it never carries one request's state into another. Warnings name the source
  * and the reason, an exception only by its class, never the person. Bound scoped.
  */
-final readonly class PersonalDataReader implements PersonalDataReaderInterface
+final readonly class PersonalDataReader implements PersonalDataBatchReaderInterface, PersonalDataReaderInterface
 {
     /** Named in `failedSources` when the installed modules could not be read */
     public const string MODULES = 'modules';
 
     private DailyWarnings $warnings;
+
+    private SourceReadingWatch $watch;
 
     /**
      * @param  Cache|null  $cache  where warnings are remembered; the default store, asked for only when warning
@@ -62,6 +72,7 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
             PersonalDataSourceRegistry::WARNING_PREFIX,
             fn (): Cache => $cache ?? $this->container->make(Cache::class),
         );
+        $this->watch = $container->make(SourceReadingWatch::class);
     }
 
     public function describe(): PersonalDataDescriptionsResultDTO
@@ -161,6 +172,86 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
         $export = $this->export($registration, $subject);
 
         return $export instanceof PersonalDataSourceExportDTO ? PersonalDataSourceExportResultDTO::read($export) : PersonalDataSourceExportResultDTO::failed();
+    }
+
+    public function readInBatches(string $key, PersonalDataSubject $subject, Closure $take): PersonalDataReadOutcome
+    {
+        $set = $this->registry->resolve();
+
+        // As exportFrom()
+        if ($this->blocking($set, $this->modulesNotRunning()) !== []) {
+            return PersonalDataReadOutcome::Failed;
+        }
+
+        $registration = $set->find($key);
+
+        if (! $registration instanceof PersonalDataSourceRegistrationDTO) {
+            return PersonalDataReadOutcome::Missing;
+        }
+
+        $source = $this->build($registration);
+
+        if (! $source instanceof PersonalDataSourceInterface || $this->label($registration, $source) === null) {
+            return PersonalDataReadOutcome::Failed;
+        }
+
+        return $this->watch->during($key, fn (): PersonalDataReadOutcome => $this->takeBatches($registration, $this->batchesOf($source, $subject), $take));
+    }
+
+    /**
+     * The source runs only when the next batch is asked for, so what `$take` throws is never blamed on it.
+     *
+     * @param  Generator<int, mixed>  $batches
+     * @param  Closure(PersonalDataExportDTO): void  $take
+     */
+    private function takeBatches(PersonalDataSourceRegistrationDTO $registration, Generator $batches, Closure $take): PersonalDataReadOutcome
+    {
+        $sequence = new PersonalDataBatches;
+        $started = false;
+
+        while (true) {
+            try {
+                if ($started) {
+                    $batches->next();
+                }
+
+                $started = true;
+
+                if (! $batches->valid()) {
+                    return PersonalDataReadOutcome::Read;
+                }
+
+                $batch = $sequence->accept($batches->current());
+            } catch (Throwable $exception) {
+                $this->warn($registration, 'export', $exception);
+
+                return PersonalDataReadOutcome::Failed;
+            }
+
+            if (! $batch->isEmpty()) {
+                $take($batch);
+            }
+
+            // Let go before the next one is made
+            unset($batch);
+        }
+    }
+
+    /**
+     * @return Generator<int, mixed>
+     */
+    private function batchesOf(PersonalDataSourceInterface $source, PersonalDataSubject $subject): Generator
+    {
+        if (! $source instanceof ExportsPersonalDataInBatches) {
+            yield $source->exportFor($subject);
+
+            return;
+        }
+
+        foreach ($source->exportInBatches($subject) as $batch) {
+            yield $batch;
+            unset($batch);
+        }
     }
 
     public function eraseFor(PersonalDataSubject $subject): PersonalDataErasuresResultDTO
@@ -307,7 +398,7 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
         }
 
         try {
-            $erasure = $source->eraseFor($subject);
+            $erasure = $this->watch->during($registration->key, static fn (): PersonalDataErasureDTO => $source->eraseFor($subject));
         } catch (Throwable $exception) {
             $this->warn($registration, 'erase', $exception);
 
@@ -327,7 +418,7 @@ final readonly class PersonalDataReader implements PersonalDataReaderInterface
         }
 
         try {
-            $export = $source->exportFor($subject);
+            $export = $this->watch->during($registration->key, static fn (): PersonalDataExportDTO => $source->exportFor($subject));
         } catch (Throwable $exception) {
             $this->warn($registration, 'export', $exception);
 

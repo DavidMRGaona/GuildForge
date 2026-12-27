@@ -21,6 +21,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Filament\GlobalSearch\GlobalSearchResult;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource as FilamentResource;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -36,8 +37,11 @@ use Tests\Support\Filament\GlobalSearch\LowercaseLabelFixtureResource;
 use Tests\Support\Filament\GlobalSearch\ShowcaseZoneFixtureResource;
 use Tests\Support\Filament\GlobalSearch\SiteAnnexZoneFixtureResource;
 use Tests\Support\Filament\GlobalSearch\SiteZoneFixtureResource;
+use Tests\Support\Filament\GlobalSearch\TablesZoneFixtureResource;
 use Tests\Support\Filament\GlobalSearch\UnsearchedFixtureResource;
 use Tests\Support\Filament\GlobalSearch\WarehouseZoneFixtureResource;
+use Tests\Support\Filament\Navigation\AdminOnlyFixturePage;
+use Tests\Support\Filament\Navigation\OtherGroupFixturePage;
 use Tests\TestCase;
 
 /**
@@ -228,6 +232,39 @@ final class PanelGlobalSearchTest extends TestCase
         );
     }
 
+    public function test_a_heading_names_the_parent_entry_only_to_whoever_sees_it_in_the_menu(): void
+    {
+        AdminPanel::get()->pages([AdminOnlyFixturePage::class]);
+        $resources = [SiteZoneFixtureResource::class, TablesZoneFixtureResource::class];
+
+        $this->assertSame([
+            'Zonas de prueba ('.PanelNavigationGroup::Site->getLabel().')',
+            'Zonas de prueba (Mesas de prueba)',
+        ], array_keys($this->zonesFound('Zzq', $resources)));
+
+        // Closed to them, the menu shows the page on its own in its group, and so does the heading (game-tables#439)
+        $this->assertSame([
+            'Zonas de prueba ('.PanelNavigationGroup::Site->getLabel().')',
+            'Zonas de prueba ('.PanelNavigationGroup::Activities->getLabel().')',
+        ], array_keys($this->zonesFound('Zzq', $resources, $this->editorWithPermissions(['tags.view_any']))));
+    }
+
+    /**
+     * An entry with that name in another group is not the one the page hangs from: the menu shows the
+     * page on its own there too
+     */
+    public function test_a_heading_does_not_name_an_entry_of_another_group(): void
+    {
+        AdminPanel::get()->navigationItems([
+            NavigationItem::make(AdminOnlyFixturePage::getNavigationLabel())->group(PanelNavigationGroup::Site->getLabel())->url('/admin/fixture'),
+        ])->pages([OtherGroupFixturePage::class]);
+
+        $this->assertSame([
+            'Zonas de prueba ('.PanelNavigationGroup::Site->getLabel().')',
+            'Zonas de prueba ('.PanelNavigationGroup::Activities->getLabel().')',
+        ], array_keys($this->zonesFound('Zzq', [SiteZoneFixtureResource::class, TablesZoneFixtureResource::class])));
+    }
+
     public function test_groups_follow_the_order_their_pages_ask_for(): void
     {
         ShowcaseZoneFixtureResource::globalSearchSort(-1);
@@ -242,15 +279,21 @@ final class PanelGlobalSearchTest extends TestCase
     }
 
     /**
-     * What an administrator finds with these pages in the panel: titles by group heading, in order
+     * What an administrator, or whoever is given, finds with these pages in the panel: titles by
+     * group heading, in order. The entries «Almacén» and «Escaparate» are in the menu.
      *
      * @param  list<class-string<FilamentResource>>  $resources
      * @return array<string, list<string>>
      */
-    private function zonesFound(string $query, array $resources): array
+    private function zonesFound(string $query, array $resources, ?UserModel $viewer = null): array
     {
-        $this->actingAs(UserModel::factory()->admin()->create());
-        AdminPanel::get()->resources($resources);
+        $this->actingAs($viewer ?? UserModel::factory()->admin()->create());
+        AdminPanel::get()->resources($resources)->navigationItems(array_map(
+            static fn (string $label): NavigationItem => NavigationItem::make($label)
+                ->group(PanelNavigationGroup::Association->getLabel())
+                ->url('/admin/fixture'),
+            ['Almacén', 'Escaparate'],
+        ));
 
         return array_map(
             static fn (array $group): array => array_map(

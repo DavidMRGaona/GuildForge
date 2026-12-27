@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\PersonalData\Sources;
 
+use App\Application\PersonalData\Contracts\ExportsPersonalDataInBatches;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
+use App\Application\PersonalData\PersonalDataBatches;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
+use App\Infrastructure\PersonalData\Batches\RowsInBatches;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -20,7 +23,7 @@ use Illuminate\Support\Facades\DB;
  * one. Erasing keeps the status and the dates, which the quota and the statistics count. What went to
  * an address the account had before stays until the log's own period ends.
  */
-final readonly class EmailLogPersonalDataSource implements PersonalDataSourceInterface
+final readonly class EmailLogPersonalDataSource implements ExportsPersonalDataInBatches, PersonalDataSourceInterface
 {
     public function __construct(private PersonalDataValues $values) {}
 
@@ -45,24 +48,35 @@ final readonly class EmailLogPersonalDataSource implements PersonalDataSourceInt
 
     public function exportFor(PersonalDataSubject $subject): PersonalDataExportDTO
     {
+        return PersonalDataBatches::collect($this->exportInBatches($subject));
+    }
+
+    public function exportInBatches(PersonalDataSubject $subject): iterable
+    {
         $email = $subject->email();
-        $logs = $email === null ? [] : $this->rowsWith('recipient', $email)->orderBy('created_at')->orderBy('id')->get();
 
-        $field = static fn (string $name): string => __('personal_data.sources.email_log.fields.'.$name);
-        $mails = [];
-        $records = [];
-
-        foreach ($logs as $log) {
-            $when = $log->sent_at ?? $log->created_at;
-            $mails[] = ['sent_at' => $this->values->iso($when), 'subject' => $log->subject, 'status' => $log->status->value];
-            $records[] = new PersonalDataRecordDTO(__('personal_data.sources.email_log.record'), [
-                $field('sent_at') => $this->values->when($when),
-                $field('subject') => $this->values->text($log->subject),
-                $field('status') => $log->status->label(),
-            ]);
+        if ($email === null) {
+            return;
         }
 
-        return $mails === [] ? PersonalDataExportDTO::nothing() : new PersonalDataExportDTO(['mails' => $mails], $records);
+        $field = static fn (string $name): string => __('personal_data.sources.email_log.fields.'.$name);
+
+        foreach (RowsInBatches::of($this->rowsWith('recipient', $email), 'created_at') as $logs) {
+            $mails = [];
+            $records = [];
+
+            foreach ($logs as $log) {
+                $when = $log->sent_at ?? $log->created_at;
+                $mails[] = ['sent_at' => $this->values->iso($when), 'subject' => $log->subject, 'status' => $log->status->value];
+                $records[] = new PersonalDataRecordDTO(__('personal_data.sources.email_log.record'), [
+                    $field('sent_at') => $this->values->when($when),
+                    $field('subject') => $this->values->text($log->subject),
+                    $field('status') => $log->status->label(),
+                ]);
+            }
+
+            yield new PersonalDataExportDTO(['mails' => $mails], $records);
+        }
     }
 
     /**

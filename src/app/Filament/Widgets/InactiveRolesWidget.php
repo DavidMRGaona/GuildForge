@@ -8,11 +8,13 @@ use App\Application\Authorization\Services\AssociationMembershipServiceInterface
 use App\Application\Authorization\Services\RoleGrantPolicy;
 use App\Application\Services\DashboardWidgetConfigServiceInterface;
 use App\Domain\Profiles\PublicName;
+use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Resources\UserResource;
 use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -27,15 +29,20 @@ use Illuminate\Support\Facades\Auth;
  */
 class InactiveRolesWidget extends TableWidget
 {
+    use ChecksPermissions;
+
     protected static ?int $sort = 12;
 
     protected int|string|array $columnSpan = 'full';
 
+    /**
+     * Whether the dashboard has it when it is loaded: with none they could grant there is nothing to show
+     */
     public static function canView(): bool
     {
         $actor = Auth::user();
 
-        if ($actor === null || ! UserResource::canViewAny()) {
+        if ($actor === null || ! self::maySettleRoles()) {
             return false;
         }
 
@@ -53,6 +60,18 @@ class InactiveRolesWidget extends TableWidget
             && self::holdersQuery($associationRole, $grantable)->exists();
     }
 
+    /**
+     * Filament asks canView() again at every request of the widget. Once it is on the page only the
+     * permission counts: when the last one is settled meanwhile, the table is empty, not
+     * forbidden. Which roles they could grant is not part of it: none is left once no role has a
+     * requirement.
+     */
+    #[Unexposed]
+    public function bootCanAuthorizeAccess(): void
+    {
+        abort_unless(self::maySettleRoles(), 403);
+    }
+
     public function getTableHeading(): string
     {
         return __('filament.users.inactiveWidget.heading');
@@ -64,7 +83,7 @@ class InactiveRolesWidget extends TableWidget
             ->getLimit(static::class, 5);
         $associationRole = app(AssociationMembershipServiceInterface::class)->roleName();
         $actor = Auth::user();
-        $grantable = $actor === null || ! UserResource::canViewAny() ? [] : self::grantableInactiveRoleNames($actor);
+        $grantable = $actor === null || ! self::maySettleRoles() ? [] : self::grantableInactiveRoleNames($actor);
         // Read once per render, on first use: every row asks
         $withoutTwoFactor = null;
         $lacksTwoFactor = static function (UserModel $record) use (&$withoutTwoFactor): bool {
@@ -119,7 +138,17 @@ class InactiveRolesWidget extends TableWidget
                     ->wrap()
                     ->extraAttributes(['class' => NarrowTable::BADGES]),
             ])
+            ->emptyStateHeading(__('filament.users.inactiveWidget.empty'))
+            ->emptyStateIcon('heroicon-o-check-circle')
             ->paginated(false);
+    }
+
+    /**
+     * Seeing users and giving roles: without the second nobody could grant any
+     */
+    private static function maySettleRoles(): bool
+    {
+        return UserResource::canViewAny() && self::userCan(RoleGrantPolicy::ASSIGN_ROLES_PERMISSION);
     }
 
     /**

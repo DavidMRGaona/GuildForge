@@ -145,11 +145,16 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\ModalHeadings;
+use App\Filament\Support\PanelNavigation;
 use App\Filament\Support\PanelSelects;
 use App\Filament\Support\PlainLabel;
 use App\Filament\Support\SentenceCase;
 use App\Filament\Support\UploadedProfilePictures;
 use App\Filament\View\ReadableButtonComponent;
+use App\Http\Middleware\LimitLivewireRequests;
+use App\Http\Middleware\ThrottleWhereListed;
+use App\Http\Support\LivewireCaller;
+use App\Http\Support\VisitorLine;
 use App\Infrastructure\Association\Fees\FeeScheduleReader;
 use App\Infrastructure\Association\Grants\ReceivedGrantsReader;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
@@ -185,6 +190,7 @@ use App\Infrastructure\Cookies\CoreCookies;
 use App\Infrastructure\EventParticipants\EventParticipantSourceRegistry;
 use App\Infrastructure\EventParticipants\EventParticipantsReader;
 use App\Infrastructure\Factories\EloquentResponseDTOFactory;
+use App\Infrastructure\Filament\KeepTablesOnAPageWithRows;
 use App\Infrastructure\Footer\FooterRenderer;
 use App\Infrastructure\Footer\SettingsFooterLayoutService;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
@@ -337,6 +343,7 @@ use Filament\Forms\Components\Field;
 use Filament\Forms\Components\FileUpload;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Navigation\NavigationManager;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -358,16 +365,20 @@ use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\JobTimedOut;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use League\Flysystem\Filesystem;
+use Livewire\Livewire;
+use Livewire\Mechanisms\HandleRequests\RequireLivewireHeaders;
 use Psr\Log\LoggerInterface;
 use Resend\Contracts\Client as ResendClientContract;
 use Resend\Laravel\Events\EmailBounced;
@@ -386,6 +397,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(FileUpload::class, CleanImageFileUpload::class);
         // Filled buttons whose label reads whatever the site's colour (core#1100)
         $this->app->bind(ButtonComponent::class, ReadableButtonComponent::class);
+        // Menu entries whose parent the viewer does not see stand on their own (game-tables#439)
+        $this->app->scoped(NavigationManager::class, PanelNavigation::class);
 
         // Domain Repository bindings
         $this->app->bind(ArticleRepositoryInterface::class, EloquentArticleRepository::class);
@@ -691,6 +704,12 @@ class AppServiceProvider extends ServiceProvider
             $app,
             $app->make(EnabledModulesResolverInterface::class),
         ));
+
+        // Lists never stay on an empty page while others have rows (core#1347). Before any provider
+        // boots: Livewire wires its component hooks when it boots
+        $this->app->booting(static function (): void {
+            Livewire::componentHook(KeepTablesOnAPageWithRows::class);
+        });
     }
 
     /**
@@ -724,6 +743,25 @@ class AppServiceProvider extends ServiceProvider
                     ->by('pending:'.($pending->token ?? 'none').'|'.($request->ip() ?? 'unknown'));
             }
         );
+
+        // Livewire requests of whoever cannot open the panel (core#1351), which need no more than its
+        // sign-in form. Generous, since several people may be behind one address; the attempts at a
+        // password have their own limit. Accounts are counted apart from guests, also by address, so
+        // opening many of them gives nobody more
+        RateLimiter::for(
+            'livewire-outsiders',
+            static fn (Request $request): Limit|array => match (LivewireCaller::of($request)) {
+                // On its own: within a list Laravel would count everybody together
+                LivewireCaller::PanelUser => Limit::none(),
+                LivewireCaller::Guest => Limit::perMinute(120)->by('guests:'.VisitorLine::of($request->ip())),
+                LivewireCaller::Outsider => [
+                    Limit::perMinute(120)->by('account:'.$request->user()?->getAuthIdentifier()),
+                    Limit::perMinute(120)->by('accounts:'.VisitorLine::of($request->ip())),
+                ],
+            }
+        );
+        Livewire::setUpdateRoute(static fn (array $handle, string $path): Route => RouteFacade::post($path, $handle)
+            ->middleware(['web', RequireLivewireHeaders::class, ThrottleWhereListed::class.':livewire-outsiders', LimitLivewireRequests::class]));
 
         // Rate limiter for contact form: 3 submissions per minute per IP
         RateLimiter::for(

@@ -41,6 +41,7 @@ use Illuminate\Support\Facades\Notification;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Support\PersonalData\FakeBatchPersonalDataSource;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\PreparesDataExports;
 use Tests\Support\Privacy\FakeRetentionPolicy;
@@ -57,6 +58,9 @@ final class PersonalDataRequestsTest extends TestCase
     use PreparesDataExports;
 
     private const string ADDRESS = 'lucia.ferrer@example.org';
+
+    /** Told apart by its reference from everything the person reads */
+    private const string STAFF_NOTE = 'Ficha ZETA: hay tres contactos con este email.';
 
     private UserModel $admin;
 
@@ -255,6 +259,25 @@ final class PersonalDataRequestsTest extends TestCase
         $this->assertStringNotContainsString('secreto', (string) json_encode($findings));
     }
 
+    /** core#1093: counted as it comes, so looking somebody up does not take all they have in memory */
+    public function test_what_comes_in_batches_is_counted_whole(): void
+    {
+        $batch = static fn (int $records): PersonalDataExportDTO => new PersonalDataExportDTO(['messages' => [$records]], array_fill(0, $records, new PersonalDataRecordDTO('Mensaje', [])));
+        $this->offerPersonalData(
+            new FakeBatchPersonalDataSource('forum.posts', static fn (): array => [$batch(200), $batch(200), $batch(3)]),
+            new FakeBatchPersonalDataSource('surveys.answers', static fn (): array => []),
+            new FakeBatchPersonalDataSource('inventory.loans', static fn (): array => [$batch(0)]),
+            new FakeBatchPersonalDataSource('memberships.member', static fn (): array => [PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Ficha', []), self::STAFF_NOTE)]),
+        );
+
+        $sources = array_column($this->requests()->find($this->adminId(), $this->byAddress())->sources, null, 'key');
+
+        $this->assertSame(403, $sources['forum.posts']->records);
+        $this->assertSame(0, $sources['surveys.answers']->records);
+        $this->assertSame(1, $sources['inventory.loans']->records, 'Something with no record of its own still counts.');
+        $this->assertSame(['Varias personas.', self::STAFF_NOTE], [$sources['memberships.member']->notice, $sources['memberships.member']->forStaff]);
+    }
+
     public function test_a_failing_source_stops_looking_copying_and_erasing_and_is_named(): void
     {
         $broken = static fn (): never => throw new RuntimeException('lucia.ferrer@example.org');
@@ -359,7 +382,7 @@ final class PersonalDataRequestsTest extends TestCase
 
         $preview = $this->requests()->previewErasure($this->adminId(), $this->byAddress());
 
-        $this->assertSame(['inventory.loans', 'memberships.member'], array_map(static fn ($kept): string => $kept->key, $preview->kept));
+        $this->assertSame(['inventory.loans', 'memberships.member', 'transparency.board'], array_map(static fn ($kept): string => $kept->key, $preview->kept));
         $this->assertNull($user->refresh()->deleted_at);
         $this->assertNull($user->anonymized_at);
         $this->assertDatabaseCount('personal_data_requests', 0);
@@ -372,12 +395,13 @@ final class PersonalDataRequestsTest extends TestCase
 
         $done = $this->erase($this->byAddress());
 
-        $this->assertCount(2, $done->kept);
+        $this->assertCount(3, $done->kept);
         $entry = PersonalDataRequestModel::query()->sole();
         $this->assertSame(PersonalDataRequestAction::Erased, $entry->action);
         $this->assertSame([
-            ['source' => 'inventory.loans', 'until' => null, 'review' => false],
-            ['source' => 'memberships.member', 'until' => CarbonImmutable::today()->addMonth()->toDateString(), 'review' => true],
+            ['source' => 'inventory.loans', 'until' => null, 'at_least' => false, 'review' => false],
+            ['source' => 'memberships.member', 'until' => CarbonImmutable::today()->addMonth()->toDateString(), 'at_least' => false, 'review' => true],
+            ['source' => 'transparency.board', 'until' => CarbonImmutable::today()->addYears(4)->toDateString(), 'at_least' => true, 'review' => false],
         ], $entry->kept);
         $this->assertStringNotContainsStringIgnoringCase('lucia', (string) json_encode(DB::table('personal_data_requests')->get()));
     }
@@ -419,6 +443,35 @@ final class PersonalDataRequestsTest extends TestCase
 
         $this->assertNull($user->refresh()->deleted_at);
         $this->assertNull($user->anonymized_at);
+        $this->assertDatabaseCount('personal_data_requests', 0);
+    }
+
+    /**
+     * Neither the day nor the reason moves: only what the day means, or what whoever answers was told.
+     *
+     * @return iterable<string, array{PersonalDataErasureDTO, PersonalDataErasureDTO}>
+     */
+    public static function whatIsReadInTheDialog(): iterable
+    {
+        $day = CarbonImmutable::parse('2050-03-01');
+
+        yield 'the day is now the earliest one' => [PersonalDataErasureDTO::retainedByLaw($day, 'Motivo.'), PersonalDataErasureDTO::retainedAtLeastUntil($day, 'Motivo.')];
+        yield 'the day is no longer the earliest one' => [PersonalDataErasureDTO::retainedAtLeastUntil($day, 'Motivo.'), PersonalDataErasureDTO::retainedByLaw($day, 'Motivo.')];
+        yield 'the note for whoever answers' => [PersonalDataErasureDTO::needsReview($day, 'Motivo.', 'Hay dos fichas.'), PersonalDataErasureDTO::needsReview($day, 'Motivo.', 'Hay tres fichas.')];
+    }
+
+    #[DataProvider('whatIsReadInTheDialog')]
+    public function test_everything_the_dialog_says_counts_as_accepted(PersonalDataErasureDTO $shown, PersonalDataErasureDTO $now): void
+    {
+        $answer = $shown;
+        $this->offerPersonalData(new FakePersonalDataSource('transparency.board', erase: static function () use (&$answer): PersonalDataErasureDTO {
+            return $answer;
+        }));
+        $target = $this->byAddress();
+        $acceptance = $this->requests()->previewErasure($this->adminId(), $target)->acceptance();
+        $answer = $now;
+
+        $this->assertRefused(PersonalDataRequestRefusal::KeptChanged, fn (): mixed => $this->requests()->erase($this->adminId(), $target, $acceptance));
         $this->assertDatabaseCount('personal_data_requests', 0);
     }
 
@@ -552,6 +605,45 @@ final class PersonalDataRequestsTest extends TestCase
         $this->assertStringNotContainsString('borrado', $reply);
     }
 
+    public function test_the_answer_says_at_least_until_when(): void
+    {
+        $day = CarbonImmutable::today()->addYears(4)->format('d/m/Y');
+        $this->offerPersonalData(...$this->sourcesThatKeep());
+
+        $reply = $this->app->make(ErasureReply::class)->for($this->erase($this->byAddress()));
+
+        $this->assertStringContainsString('El cargo sigue vigente. Al menos hasta el '.$day.'.', $reply);
+        $this->assertStringNotContainsString('Fecha: '.$day, $reply);
+    }
+
+    /** Whoever answers reads it in the panel; neither the copy, the answer, the log nor what is stored has it */
+    public function test_the_note_for_whoever_answers_never_leaves_the_panel(): void
+    {
+        $logged = [];
+        Event::listen(MessageLogged::class, static function (MessageLogged $message) use (&$logged): void {
+            $logged[] = $message->message.json_encode($message->context);
+        });
+        $this->offerPersonalData(new FakePersonalDataSource(
+            'contacts.people',
+            static fn (): PersonalDataExportDTO => PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Contactos', ['Aviso' => 'Varias personas.']), self::STAFF_NOTE),
+            static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::today()->addMonth(), 'Varias personas.', self::STAFF_NOTE),
+        ));
+        $target = $this->byAddress();
+
+        $finding = $this->requests()->find($this->adminId(), $target)->sources[0];
+        $this->assertSame('Varias personas.', $finding->notice);
+        $this->assertSame(self::STAFF_NOTE, $finding->forStaff);
+
+        $contents = $this->contentsOf($this->requests()->export($this->adminId(), $target, false)->stream);
+        $this->assertStringContainsString('Varias personas.', $contents['index.html']);
+        $this->assertStringContainsString('Varias personas.', $contents['datos/contacts.people.json']);
+        $reply = $this->app->make(ErasureReply::class)->for($this->erase($target));
+
+        foreach ([...$contents, 'reply' => $reply, 'stored' => (string) json_encode(DB::table('personal_data_requests')->get()), 'log' => implode("\n", $logged)] as $where => $text) {
+            $this->assertStringNotContainsString('ZETA', $text, "The note is in {$where}.");
+        }
+    }
+
     /**
      * What the log keeps is still data of the person, so the answer says it, the first time too.
      */
@@ -642,7 +734,8 @@ final class PersonalDataRequestsTest extends TestCase
         return [
             new FakePersonalDataSource('forum.posts', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::anonymized()),
             new FakePersonalDataSource('inventory.loans', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedIndefinitely('Sin plazo.')),
-            new FakePersonalDataSource('memberships.member', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::today()->addMonth(), 'Varias personas.')),
+            new FakePersonalDataSource('memberships.member', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::today()->addMonth(), 'Varias personas.', self::STAFF_NOTE)),
+            new FakePersonalDataSource('transparency.board', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedAtLeastUntil(CarbonImmutable::today()->addYears(4), 'El cargo sigue vigente.')),
         ];
     }
 

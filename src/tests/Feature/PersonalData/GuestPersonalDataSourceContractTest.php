@@ -11,6 +11,7 @@ use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\PersonalData\PersonalDataErasureOutcome;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Schema\Blueprint;
@@ -113,6 +114,55 @@ final class GuestPersonalDataSourceContractTest extends TestCase
         $this->test_personal_data_erasure_can_run_twice();
 
         $this->assertSame(1, DB::table('personal_data_guests')->count(), 'What is retained stays.');
+    }
+
+    /** core#1165: the day is only the earliest one */
+    public function test_a_source_may_keep_something_at_least_until_a_day(): void
+    {
+        $this->erase = (static fn (Builder $rows): PersonalDataErasureDTO => $rows->update(['user_id' => null, 'email' => null]) > 0
+            ? PersonalDataErasureDTO::retainedAtLeastUntil(now()->addYear(), 'El cargo sigue vigente.')
+            : PersonalDataErasureDTO::erased());
+
+        $this->test_personal_data_erasure_can_run_twice();
+
+        $this->assertSame(1, DB::table('personal_data_guests')->count(), 'What is retained stays.');
+    }
+
+    /**
+     * What only whoever answers may read, told to the person by mistake.
+     *
+     * @return iterable<string, array{PersonalDataErasureDTO|PersonalDataExportDTO}>
+     */
+    public static function notesThatReachThePerson(): iterable
+    {
+        $note = 'Hay "tres" fichas en Contactos.';
+        $day = CarbonImmutable::parse('2050-03-01');
+
+        yield 'in the reason' => [PersonalDataErasureDTO::needsReview($day, 'Varias personas. '.$note, $note)];
+        yield 'in the JSON data' => [PersonalDataExportDTO::needsReview($note, new PersonalDataRecordDTO('Ficha', []), $note)];
+        yield 'in the title of the record' => [PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO($note, []), $note)];
+        yield 'in a field of the record' => [PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Ficha', ['Aviso' => $note]), $note)];
+    }
+
+    #[DataProvider('notesThatReachThePerson')]
+    public function test_a_note_for_whoever_answers_that_reaches_the_person_is_refused(PersonalDataErasureDTO|PersonalDataExportDTO $answer): void
+    {
+        try {
+            $this->assertPersonalDataNoteStaysApart($answer);
+        } catch (AssertionFailedError $failure) {
+            $this->assertStringContainsString('only whoever answers', $failure->getMessage());
+
+            return;
+        }
+
+        $this->fail('The person would read a note that is not for them.');
+    }
+
+    public function test_a_note_apart_from_what_the_person_reads_passes(): void
+    {
+        $this->assertPersonalDataNoteStaysApart(PersonalDataErasureDTO::needsReview(CarbonImmutable::parse('2050-03-01'), 'Varias personas.', 'Hay tres fichas.'));
+        $this->assertPersonalDataNoteStaysApart(PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Ficha', []), 'Hay tres fichas.'));
+        $this->assertPersonalDataNoteStaysApart(PersonalDataExportDTO::nothing());
     }
 
     public function test_saving_again_what_a_row_already_held_is_no_change(): void

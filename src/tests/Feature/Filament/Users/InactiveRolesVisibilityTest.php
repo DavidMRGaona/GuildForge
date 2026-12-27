@@ -12,12 +12,14 @@ use App\Filament\Widgets\InactiveRolesWidget;
 use App\Infrastructure\Persistence\Eloquent\Models\PermissionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Closure;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Resources\Pages\Page;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\TestCase;
 
@@ -142,6 +144,65 @@ final class InactiveRolesVisibilityTest extends TestCase
         Livewire::test(InactiveRolesWidget::class)
             ->assertCanSeeTableRecords([$holder])
             ->assertDontSee(UserResource::getUrl('edit', ['record' => $holder]), false);
+    }
+
+    /**
+     * @return array<string, array{Closure(RoleModel, UserModel, RoleModel): mixed}>
+     */
+    public static function waysToSettleTheLastOne(): array
+    {
+        return [
+            'the person becomes a member' => [static fn (RoleModel $board, UserModel $holder, RoleModel $socio) => $holder->roles()->attach($socio->id)],
+            // Then nobody could grant any role of the kind either
+            'the role stops requiring it' => [static fn (RoleModel $board): bool => $board->update(['requires_association_member' => false])],
+        ];
+    }
+
+    /**
+     * @param  Closure(RoleModel, UserModel, RoleModel): mixed  $settle
+     */
+    #[DataProvider('waysToSettleTheLastOne')]
+    public function test_the_last_one_settled_while_the_widget_is_open_leaves_it_empty(Closure $settle): void
+    {
+        $board = $this->role('board', requiresMember: true, permissions: ['events.create']);
+        $holder = $this->holder([$board]);
+        // One this person could not grant, which the widget never tells them of
+        $this->holder([$this->role('treasury', requiresMember: true, permissions: ['events.unheld_permission'])]);
+        $this->actingAs($this->editorWithPermissions(self::PERMISSIONS));
+        $widget = Livewire::test(InactiveRolesWidget::class)->assertCanSeeTableRecords([$holder]);
+
+        $settle($board, $holder, $this->socioRole());
+
+        $widget->call('$refresh')->assertOk()->assertCountTableRecords(0)->assertSee('No te queda ningún rol inactivo por revisar');
+        // And the dashboard, once loaded again, leaves it out
+        $this->assertFalse(InactiveRolesWidget::canView());
+    }
+
+    /**
+     * @return array<string, array{list<string>}>
+     */
+    public static function halfThePermission(): array
+    {
+        return [
+            'without seeing users' => [['users.assign_roles', 'events.create']],
+            'without assigning roles' => [['users.view_any', 'events.create']],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     */
+    #[DataProvider('halfThePermission')]
+    public function test_whoever_loses_the_permission_gets_nothing_more_of_the_widget(array $permissions): void
+    {
+        $this->holder([$this->role('board', requiresMember: true, permissions: ['events.create'])]);
+        $this->actingAs($this->editorWithPermissions(self::PERMISSIONS));
+        $widget = Livewire::test(InactiveRolesWidget::class)->assertOk();
+
+        $this->actingAs($this->editorWithPermissions($permissions));
+
+        $widget->call('$refresh')->assertForbidden();
+        Livewire::test(InactiveRolesWidget::class)->assertForbidden();
     }
 
     public function test_dashboard_settings_know_the_widget(): void

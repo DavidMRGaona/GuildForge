@@ -15,6 +15,28 @@ return [
         'title' => 'El texto tiene demasiados niveles',
         'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Deja menos listas, citas o tablas unas dentro de otras y vuelve a guardar.',
     ],
+    'request_refused' => [
+        'too_many_changes' => [
+            'title' => 'Hay demasiados cambios a la vez',
+            'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Deshaz el último cambio grande, guarda y hazlo después por partes.',
+        ],
+        'session_over' => [
+            'title' => 'Tu sesión ha caducado',
+            'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. No cierres ni recargues esta página: entra en el panel en otra pestaña, vuelve aquí y guarda otra vez.',
+        ],
+        'forbidden' => [
+            'title' => 'No tienes permiso para hacer esto',
+            'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Puede que haya cambiado tu acceso al panel o a esta página. Si crees que es un error, avisa a la administración.',
+        ],
+        'too_large' => [
+            'title' => 'La página tiene demasiado contenido',
+            'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Cópialo y repártelo en varias páginas más cortas.',
+        ],
+        'too_many_requests' => [
+            'title' => 'Demasiadas peticiones seguidas',
+            'body' => 'Espera un poco y vuelve a intentarlo.',
+        ],
+    ],
     'hero_slides' => [
         'navigation' => 'Hero slides',
         'label' => 'slide',
@@ -1044,6 +1066,7 @@ return [
         ],
         'inactiveWidget' => [
             'heading' => 'Roles inactivos',
+            'empty' => 'No te queda ningún rol inactivo por revisar',
             'person' => 'Persona',
             'roles' => 'Roles inactivos',
             'reasons' => [
@@ -1508,6 +1531,7 @@ return [
         ],
         'widget' => [
             'heading' => 'Propuestas pendientes',
+            'empty' => 'No te queda ninguna propuesta por revisar',
             'title' => 'Propuesta',
             'submitted_at' => 'Enviada',
             'types' => [
@@ -1978,9 +2002,14 @@ return [
             'heading' => '{1} Hay una cuenta con este email sin confirmar|[2,*] Hay :count cuentas con este email sin confirmar',
             'description' => 'Sus datos no se incluyen, porque nada demuestra que el email sea suyo. Si la persona también pide los de la cuenta, compruébalo con ella y ábrelos desde su ficha.',
         ],
+        'unfinished' => [
+            'heading' => 'La web se paró al consultar datos personales',
+            'description' => 'Pasó el :when, mientras consultaba ":source". Lo más probable es que una persona tenga ahí tantos datos que se agota la memoria o el tiempo. Avisa a quien administra el servidor y dile qué parte es.',
+        ],
         'review' => [
             'heading' => 'Pendiente de revisar: :source',
             'description' => 'No se puede saber de quién es lo que hay, así que no se entrega ni se borra. Acláralo en ese módulo y vuelve a buscar. A la persona se le dice: ":notice"',
+            'for_staff' => 'Solo para ti: :note',
         ],
         'sources' => [
             'heading' => 'Dónde hay datos',
@@ -2033,6 +2062,7 @@ return [
             'reason' => 'Lo que se le dirá a la persona: :reason',
             'no_end' => 'Sin fecha de fin.',
             'until' => 'Fecha: :day.',
+            'at_least_until' => 'Al menos hasta el :day.',
             'log' => 'Quedará apuntado lo que has hecho, con una huella cifrada del email y el identificador de la cuenta si la hay. Nunca el email ni los datos.',
             'told' => [
                 'complete' => 'Datos borrados',
@@ -2065,6 +2095,7 @@ return [
             'anonymized' => 'Cuenta anonimizada',
             'gone' => 'Cuenta eliminada',
             'kept_until' => ':source (hasta el :day)',
+            'kept_at_least_until' => ':source (al menos hasta el :day)',
             'kept_no_end' => ':source (sin fecha de fin)',
             'kept_review' => ':source (por revisar)',
             'modules' => 'Sin incluir: :modules',
@@ -2100,7 +2131,7 @@ return [
             ],
             'former_members' => [
                 'label' => 'Conservación de exsocios',
-                'description' => 'La ficha de quien deja de ser socio queda bloqueada y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.',
+                'description' => 'La ficha de quien deja de ser socio queda bloqueada y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró.',
             ],
             'email_log' => [
                 'label' => 'Registro de correos enviados',
@@ -2138,7 +2169,9 @@ return [
         'export_failures' => [
             'heading' => 'Hay copias de "Descargar mis datos" que no se han podido preparar',
             'sources' => 'La última se pidió el :when. Fallan estas fuentes de datos personales: :sources. Mientras fallen, nadie puede descargar sus datos: el detalle está en el registro del servidor.',
-            'no_source' => 'La última se pidió el :when. No ha fallado ninguna fuente de datos: mira en "Errores" y en el registro del servidor si falta espacio en el disco, si la cola está parada o si la cuenta tiene tantos datos que la copia agota la memoria o el tiempo del trabajo.',
+            'no_source' => 'La última se pidió el :when. No ha fallado ninguna fuente de datos: mira en "Errores" y en el registro del servidor si falta espacio en el disco, si la cola está parada o si el trabajo se quedó sin tiempo al crear el archivo.',
+            'stopped' => 'Alguna copia se paró mientras leía estos datos: :sources. La última se pidió el :when. Lo más probable es que una persona tenga ahí tantos datos que la copia agota la memoria o el tiempo del trabajo. Avisa a quien administra el servidor.',
+            'also_stopped' => 'Además, alguna copia se paró mientras leía estos datos: :sources.',
         ],
         'units' => [
             'days' => '{1} :count día|[2,*] :count días',
@@ -2184,11 +2217,15 @@ return [
             'former_members' => [
                 'off' => [
                     'heading' => 'Qué supone no borrar nunca las fichas de exsocios',
-                    'description' => 'Se guardarán sin fecha de fin datos personales de quienes ya no son socios. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace. Si alguien pide que se borren los suyos, habrá que atenderlo igualmente. Antes de desactivarlo, actualiza el módulo de socios: con una versión que no lo entienda, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.',
+                    'description' => 'Se guardarán sin fecha de fin datos personales de quienes ya no son socios. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace. Si alguien pide que se borren los suyos, habrá que atenderlo igualmente. Antes de desactivarlo, actualiza el módulo de socios: con una versión que no lo entienda, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.',
                 ],
                 'back_on' => [
                     'heading' => 'Las fichas que ya superen el plazo se vaciarán',
-                    'description' => 'Esta misma noche, las fichas de quienes dejaron de ser socios hace más de :amount perderán el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas. No se podrá deshacer.',
+                    'description' => 'Esta misma noche, las fichas de quienes dejaron de ser socios hace más de :amount perderán el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró. No se podrá deshacer.',
+                ],
+                'shorter' => [
+                    'heading' => 'Qué más depende de este plazo',
+                    'description' => 'El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró.',
                 ],
             ],
         ],

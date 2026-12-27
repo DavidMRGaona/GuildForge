@@ -112,6 +112,32 @@ class AdminPanelProvider extends PanelProvider
                 body: static fn (): string => __('filament.nested_text_refused.body'),
                 statusCode: Response::HTTP_UNPROCESSABLE_ENTITY,
             )
+            // Why a request was refused, by its status (LimitLivewireRequests, core#1351)
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.request_refused.too_many_changes.title'),
+                body: static fn (): string => __('filament.request_refused.too_many_changes.body'),
+                statusCode: Response::HTTP_BAD_REQUEST,
+            )
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.request_refused.session_over.title'),
+                body: static fn (): string => __('filament.request_refused.session_over.body'),
+                statusCode: Response::HTTP_UNAUTHORIZED,
+            )
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.request_refused.forbidden.title'),
+                body: static fn (): string => __('filament.request_refused.forbidden.body'),
+                statusCode: Response::HTTP_FORBIDDEN,
+            )
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.request_refused.too_large.title'),
+                body: static fn (): string => __('filament.request_refused.too_large.body'),
+                statusCode: Response::HTTP_REQUEST_ENTITY_TOO_LARGE,
+            )
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.request_refused.too_many_requests.title'),
+                body: static fn (): string => __('filament.request_refused.too_many_requests.body'),
+                statusCode: Response::HTTP_TOO_MANY_REQUESTS,
+            )
             ->globalSearch(PanelGlobalSearchProvider::class)
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->globalSearchFieldKeyBindingSuffix()

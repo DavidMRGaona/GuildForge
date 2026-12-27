@@ -15,6 +15,28 @@ return [
         'title' => 'The text has too many levels',
         'body' => 'Nothing has been saved, but what you wrote is still here. Leave fewer lists, quotes or tables inside one another and save again.',
     ],
+    'request_refused' => [
+        'too_many_changes' => [
+            'title' => 'There are too many changes at once',
+            'body' => 'Nothing has been saved, but what you wrote is still here. Undo the last large change, save, and then make it in parts.',
+        ],
+        'session_over' => [
+            'title' => 'Your session has expired',
+            'body' => 'Nothing has been saved, but what you wrote is still here. Do not close or reload this page: sign in to the panel in another tab, come back here and save again.',
+        ],
+        'forbidden' => [
+            'title' => 'You do not have permission to do this',
+            'body' => 'Nothing has been saved, but what you wrote is still here. Your access to the panel or to this page may have changed. If you think this is a mistake, tell the administrators.',
+        ],
+        'too_large' => [
+            'title' => 'The page has too much content',
+            'body' => 'Nothing has been saved, but what you wrote is still here. Copy it and split it into several shorter pages.',
+        ],
+        'too_many_requests' => [
+            'title' => 'Too many requests in a row',
+            'body' => 'Wait a moment and try again.',
+        ],
+    ],
     'hero_slides' => [
         'navigation' => 'Hero slides',
         'label' => 'slide',
@@ -1044,6 +1066,7 @@ return [
         ],
         'inactiveWidget' => [
             'heading' => 'Inactive roles',
+            'empty' => 'You have no inactive roles left to review',
             'person' => 'Person',
             'roles' => 'Inactive roles',
             'reasons' => [
@@ -1508,6 +1531,7 @@ return [
         ],
         'widget' => [
             'heading' => 'Pending proposals',
+            'empty' => 'You have no proposals left to review',
             'title' => 'Proposal',
             'submitted_at' => 'Sent',
             'types' => [
@@ -1978,9 +2002,14 @@ return [
             'heading' => '{1} There is one account with this email unconfirmed|[2,*] There are :count accounts with this email unconfirmed',
             'description' => 'Their data is not included, since nothing proves that the email is theirs. If the person asks for the account\'s data too, check it with them and open it from the account page.',
         ],
+        'unfinished' => [
+            'heading' => 'The site stopped while looking up personal data',
+            'description' => 'It happened on :when, while it was reading ":source". Most likely somebody has so much data there that the memory or the time runs out. Tell whoever runs the server, and say which part it is.',
+        ],
         'review' => [
             'heading' => 'To be checked: :source',
             'description' => 'Nobody can tell whose this is, so it is neither handed over nor deleted. Sort it out in that module and search again. The person is told: ":notice"',
+            'for_staff' => 'Only for you: :note',
         ],
         'sources' => [
             'heading' => 'Where there is data',
@@ -2033,6 +2062,7 @@ return [
             'reason' => 'What the person will be told: :reason',
             'no_end' => 'With no end date.',
             'until' => 'Date: :day.',
+            'at_least_until' => 'At least until :day.',
             'log' => 'What you did will be written down, with an encrypted fingerprint of the email and the identifier of the account if there is one. Never the email or the data.',
             'told' => [
                 'complete' => 'Data deleted',
@@ -2065,6 +2095,7 @@ return [
             'anonymized' => 'Anonymized account',
             'gone' => 'Deleted account',
             'kept_until' => ':source (until :day)',
+            'kept_at_least_until' => ':source (at least until :day)',
             'kept_no_end' => ':source (no end date)',
             'kept_review' => ':source (to be checked)',
             'modules' => 'Not included: :modules',
@@ -2100,7 +2131,7 @@ return [
             ],
             'former_members' => [
                 'label' => 'Former members kept',
-                'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept.',
+                'description' => 'The record of whoever stops being a member is locked and anonymized this long after leaving. Periods and fees are kept. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted.',
             ],
             'email_log' => [
                 'label' => 'Log of mails sent',
@@ -2138,7 +2169,9 @@ return [
         'export_failures' => [
             'heading' => 'Some copies of "Download my data" could not be prepared',
             'sources' => 'The last one was requested on :when. These personal data sources fail: :sources. While they do, nobody can download their data: the detail is in the server log.',
-            'no_source' => 'The last one was requested on :when. No data source failed: check "Errors" and the server log for a full disk, a stopped queue or an account with so much data that its copy runs out of memory or time.',
+            'no_source' => 'The last one was requested on :when. No data source failed: check "Errors" and the server log for a full disk, a stopped queue or a job that ran out of time creating the file.',
+            'stopped' => 'A copy stopped while it was reading this data: :sources. The last one was asked for on :when. Most likely somebody has so much data there that the copy runs out of memory or of time. Tell whoever runs the server.',
+            'also_stopped' => 'Also, a copy stopped while it was reading this data: :sources.',
         ],
         'units' => [
             'days' => '{1} :count day|[2,*] :count days',
@@ -2184,11 +2217,15 @@ return [
             'former_members' => [
                 'off' => [
                     'heading' => 'What never deleting the records of former members means',
-                    'description' => 'Personal data of people who are no longer members will be kept without an end date. Data protection asks not to keep it longer than needed, so the association must be able to justify why it does. If somebody asks for theirs to be deleted, it must be dealt with all the same. Before switching it off, update the members module: with a version that does not understand it, the account of anybody with a member record, current or former, cannot be deleted.',
+                    'description' => 'Personal data of people who are no longer members will be kept without an end date. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted. Data protection asks not to keep it longer than needed, so the association must be able to justify why it does. If somebody asks for theirs to be deleted, it must be dealt with all the same. Before switching it off, update the members module: with a version that does not understand it, the account of anybody with a member record, current or former, cannot be deleted.',
                 ],
                 'back_on' => [
                     'heading' => 'Records already past the period will be emptied',
-                    'description' => 'Tonight, the records of whoever stopped being a member more than :amount ago will lose their name, contact details, address, birth date and notes. It cannot be undone.',
+                    'description' => 'Tonight, the records of whoever stopped being a member more than :amount ago will lose their name, contact details, address, birth date and notes. The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted. It cannot be undone.',
+                ],
+                'shorter' => [
+                    'heading' => 'What else depends on this period',
+                    'description' => 'The same period applies to other data of former members that the site keeps, such as the names of people who used to hold a position and whose account was deleted.',
                 ],
             ],
         ],

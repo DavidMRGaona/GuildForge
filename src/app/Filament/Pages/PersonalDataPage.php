@@ -10,7 +10,7 @@ use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
 use App\Application\PersonalData\DTOs\PersonalDataFindingDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataTargetDTO;
-use App\Application\PersonalData\Services\PersonalDataReaderInterface;
+use App\Application\PersonalData\DTOs\UnfinishedReadingDTO;
 use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataRequestRefusedException;
@@ -28,11 +28,13 @@ use App\Filament\Support\ArticlesOfAnonymized;
 use App\Filament\Support\IdentityProof;
 use App\Filament\Support\NarrowTable;
 use App\Filament\Support\PanelNavigationGroup;
+use App\Filament\Support\PersonalDataSourceNames;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataRequestModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\ModuleLabels;
 use App\Infrastructure\PersonalData\Requests\ErasureReply;
 use App\Infrastructure\PersonalData\Requests\PersonalDataRequestLog;
+use App\Infrastructure\PersonalData\SourceReadingWatch;
 use Closure;
 use DateTimeImmutable;
 use Filament\Actions\Action;
@@ -96,7 +98,7 @@ final class PersonalDataPage extends Page implements HasTable
     /**
      * The person found, as the page tells it. The address is here to be asked for again, and shown to whoever typed it.
      *
-     * @var array{searched: string|null, userId: string|null, address: string|null, otherAccounts: list<string>, addressUnreadable: bool, sources: list<array{key: string, label: string, module: string|null, records: int, notice: string|null}>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
+     * @var array{searched: string|null, userId: string|null, address: string|null, otherAccounts: list<string>, addressUnreadable: bool, sources: list<array{key: string, label: string, module: string|null, records: int, notice: string|null, forStaff: string|null}>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
      */
     #[Locked]
     public ?array $found = null;
@@ -104,7 +106,7 @@ final class PersonalDataPage extends Page implements HasTable
     /**
      * What the dialog of the erasure shows, worked out when it opens.
      *
-     * @var array{acceptance: string, kept: list<array{label: string, reason: string, until: string|null, review: bool}>, erased: list<string>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
+     * @var array{acceptance: string, kept: list<array{label: string, reason: string, until: string|null, atLeast: bool, review: bool, forStaff: string|null}>, erased: list<string>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
      */
     #[Locked]
     public ?array $preview = null;
@@ -113,8 +115,7 @@ final class PersonalDataPage extends Page implements HasTable
     #[Locked]
     public ?string $reply = null;
 
-    /** @var array<string, string>|null label of each source, by key */
-    private ?array $sourceLabels = null;
+    private ?PersonalDataSourceNames $sourceNames = null;
 
     public static function getNavigationGroup(): string
     {
@@ -182,6 +183,24 @@ final class PersonalDataPage extends Page implements HasTable
         $this->resetTable();
     }
 
+    /**
+     * The process died looking somebody up, or making their copy (core#1093): the page itself could say
+     * nothing then, so it is said the next time.
+     */
+    public function unfinished(Schema $schema): Schema
+    {
+        $unfinished = app(SourceReadingWatch::class)->lastUnfinished();
+
+        return $schema->components($unfinished instanceof UnfinishedReadingDTO ? [
+            Callout::make(__(self::TEXTS.'unfinished.heading'))
+                ->description(__(self::TEXTS.'unfinished.description', [
+                    'when' => app(TimezoneServiceInterface::class)->format($unfinished->at),
+                    'source' => $this->sourceNames()->of($unfinished->source),
+                ]))
+                ->danger(),
+        ] : []);
+    }
+
     /** Who it is and where there is something */
     public function result(Schema $schema): Schema
     {
@@ -199,7 +218,10 @@ final class PersonalDataPage extends Page implements HasTable
                     ->warning(),
             ]),
             ...array_map(static fn (array $source): Callout => Callout::make(__(self::TEXTS.'review.heading', ['source' => $source['label']]))
-                ->description(__(self::TEXTS.'review.description', ['notice' => $source['notice']]))
+                ->description(new HtmlString(implode('<br>', array_map(e(...), array_filter([
+                    (string) __(self::TEXTS.'review.description', ['notice' => $source['notice']]),
+                    $source['forStaff'] === null ? null : (string) __(self::TEXTS.'review.for_staff', ['note' => $source['forStaff']]),
+                ])))))
                 ->warning(), array_values(array_filter($found['sources'], static fn (array $source): bool => $source['notice'] !== null))),
             ...$this->moduleCallouts($found['modules']),
             View::make('filament.pages.personal-data.sources')->viewData([
@@ -402,7 +424,9 @@ final class PersonalDataPage extends Page implements HasTable
                     'label' => $source->label,
                     'reason' => (string) $source->erasure->retentionReason,
                     'until' => $source->erasure->retainedUntil?->format('d/m/Y'),
+                    'atLeast' => $source->erasure->atLeast,
                     'review' => $source->erasure->needsReview,
+                    'forStaff' => $source->erasure->forStaff,
                 ], $preview->kept),
                 'erased' => array_map(static fn (PersonalDataFindingDTO $source): string => $source->label, $preview->goes()),
                 'modules' => $this->modulesAsArray($preview->modules),
@@ -447,7 +471,7 @@ final class PersonalDataPage extends Page implements HasTable
                 ->danger()
                 ->persistent()
                 ->title(__('personal_data.requests.refused.'.$refused->reason->value))
-                ->body($refused->failedSources === [] ? null : (string) __(self::TEXTS.'failed_sources', ['sources' => implode(', ', $refused->failedSources)]))
+                ->body($refused->failedSources === [] ? null : (string) __(self::TEXTS.'failed_sources', ['sources' => $this->sourceNames()->list($refused->failedSources)]))
                 ->send();
 
             // Whoever is on the page may not be who it says any more
@@ -565,7 +589,7 @@ final class PersonalDataPage extends Page implements HasTable
             __(self::TEXTS.'export.careful'),
             $copy->told === true ? __(self::TEXTS.'export.told') : null,
             $copy->told === false ? __(self::TEXTS.'export.not_told') : null,
-            $copy->sourcesToReview === [] ? null : __(self::TEXTS.'export.to_review', ['sources' => implode(', ', array_map($this->sourceLabel(...), $copy->sourcesToReview))]),
+            $copy->sourcesToReview === [] ? null : __(self::TEXTS.'export.to_review', ['sources' => $this->sourceNames()->list($copy->sourcesToReview)]),
         ]);
         $notice = Notification::make()->title(__(self::TEXTS.'export.done'))->body(implode(' ', $notes))->persistent();
         ($copy->told === false || $copy->sourcesToReview !== [] ? $notice->warning() : $notice->success())->send();
@@ -679,9 +703,10 @@ final class PersonalDataPage extends Page implements HasTable
             $lines[] = __(self::TEXTS.'log.'.match (true) {
                 $kept['review'] => 'kept_review',
                 $kept['until'] === null => 'kept_no_end',
+                $kept['at_least'] ?? false => 'kept_at_least_until',
                 default => 'kept_until',
             }, [
-                'source' => $this->sourceLabel($kept['source']),
+                'source' => $this->sourceNames()->of($kept['source']),
                 'day' => $kept['until'] === null ? '' : (new DateTimeImmutable($kept['until']))->format('d/m/Y'),
             ]);
         }
@@ -696,12 +721,10 @@ final class PersonalDataPage extends Page implements HasTable
         return $lines;
     }
 
-    /** By its key once its module is gone, or while the sources cannot be read */
-    private function sourceLabel(string $key): string
+    /** Asked for once, for every row of the log too */
+    private function sourceNames(): PersonalDataSourceNames
     {
-        $this->sourceLabels ??= array_column(app(PersonalDataReaderInterface::class)->describe()->sources, 'label', 'key');
-
-        return $this->sourceLabels[$key] ?? $key;
+        return $this->sourceNames ??= app(PersonalDataSourceNames::class);
     }
 
     /**
@@ -714,7 +737,7 @@ final class PersonalDataPage extends Page implements HasTable
 
     /**
      * @param  list<PersonalDataFindingDTO>  $sources
-     * @return list<array{key: string, label: string, module: string|null, records: int, notice: string|null}>
+     * @return list<array{key: string, label: string, module: string|null, records: int, notice: string|null, forStaff: string|null}>
      */
     private function sourcesAsArray(array $sources): array
     {
@@ -724,6 +747,7 @@ final class PersonalDataPage extends Page implements HasTable
             'module' => $source->module,
             'records' => $source->records,
             'notice' => $source->notice,
+            'forStaff' => $source->forStaff,
         ], $sources);
     }
 

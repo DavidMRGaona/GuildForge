@@ -22,6 +22,7 @@ use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Support\NarrowTable;
+use App\Filament\Support\PersonalDataSourceNames;
 use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -416,7 +417,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
 
     /**
      * Copies of «Descargar mis datos» that could not be prepared lately (core#1058): which sources fail,
-     * by key, never whose copies they were. Null when none did.
+     * never whose copies they were. Null when none did.
      */
     private function exportFailures(): ?string
     {
@@ -428,9 +429,18 @@ final class PrivacySettings extends Page implements HasForms, HasTable
 
         $when = app(TimezoneServiceInterface::class)->format($failures->lastAt);
 
-        return $failures->sources === []
-            ? __('filament.privacy_settings.export_failures.no_source', ['when' => $when])
-            : __('filament.privacy_settings.export_failures.sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]);
+        $texts = 'filament.privacy_settings.export_failures.';
+        $names = app(PersonalDataSourceNames::class);
+        $stopped = $names->list($failures->stoppedAt);
+
+        return match (true) {
+            $failures->sources !== [] => implode(' ', array_filter([
+                __($texts.'sources', ['when' => $when, 'sources' => $names->list($failures->sources)]),
+                $stopped === '' ? null : __($texts.'also_stopped', ['sources' => $stopped]),
+            ])),
+            $stopped !== '' => __($texts.'stopped', ['when' => $when, 'sources' => $stopped]),
+            default => __($texts.'no_source', ['when' => $when]),
+        };
     }
 
     private function whyDeactivatedWait(): string
@@ -580,7 +590,8 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     /**
      * What only the former members' period needs to say (core#1236): it keeps the names of people who
      * left, which the association must be able to justify, and an older members module does not
-     * understand it; switched back on, it empties at once whatever was waiting.
+     * understand it; switched back on, it empties at once whatever was waiting. All three say that
+     * modules follow it for more than the members' records, without naming any (core#1340).
      *
      * @return list<Component>
      */
@@ -606,7 +617,11 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             ];
         }
 
-        return [];
+        return $new instanceof RetentionSetting ? [
+            Callout::make(__('filament.privacy_settings.risk.former_members.shorter.heading'))
+                ->description(__('filament.privacy_settings.risk.former_members.shorter.description'))
+                ->warning(),
+        ] : [];
     }
 
     private function notifyUnreadable(): void
