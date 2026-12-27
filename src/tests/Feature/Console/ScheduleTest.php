@@ -93,4 +93,14 @@ final class ScheduleTest extends TestCase
                 && $event->expression === '0 0 * * *'
         ));
     }
+
+    public function test_what_expired_in_the_cache_is_deleted_daily(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+
+        $this->assertTrue($events->contains(
+            fn (Event $event): bool => str_contains($event->command ?? '', 'cache:prune-expired')
+                && $event->expression === '0 0 * * *'
+        ));
+    }
 }
