@@ -42,8 +42,10 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * The versions of the legal pages (core#1286): who changed what and when, to read what a page said on a date, compare
@@ -252,15 +254,24 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
                     return null;
                 }
 
-                // Nothing waits in the session of a role view or an impersonation (what it keeps is undone): say so
+                // Nothing is left waiting in a role view or an impersonation (what it keeps is undone): say so
                 if (app(ImpersonationContextInterface::class)->isActive()) {
                     Notification::make()->title(__('filament.pages.legal.history.restored.impersonating'))->warning()->send();
 
                     return null;
                 }
 
-                // The address carries a code that works once, not the version: the editor takes the version from the session
-                return $this->redirect(LegalPagesSettings::getUrl([LegalPagesSettings::RESTORE_QUERY => LegalPagesSettings::stageRestoration($record->id)]));
+                // The address carries a code that works once, not the version: the editor takes the version from the cache
+                try {
+                    $code = LegalPagesSettings::stageRestoration($record->id);
+                } catch (Throwable $exception) {
+                    Log::warning('A version of a legal page could not be left to restore', ['exception' => $exception::class]);
+                    Notification::make()->title(__('filament.pages.legal.history.restored.not_opened'))->warning()->send();
+
+                    return null;
+                }
+
+                return $this->redirect(LegalPagesSettings::getUrl([LegalPagesSettings::RESTORE_QUERY => $code]));
             }));
     }
 

@@ -51,11 +51,13 @@ use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -126,17 +128,11 @@ final class LegalPagesSettings extends Page implements HasForms
     #[Locked]
     public string $restoredEditorState = '';
 
-    /** Where the history leaves the versions to bring to the editor, each under a code of its own: the session */
-    public const string RESTORE_SESSION_KEY = 'legal_pages.restore';
-
     /** The address parameter that carries the code (never the version): spent when the editor opens */
     public const string RESTORE_QUERY = 'restaurar';
 
     /** How long a version left for the editor waits for it */
     private const int RESTORE_SECONDS = 300;
-
-    /** How many versions can wait at once in one session (the oldest go first) */
-    private const int RESTORE_PENDING_MAX = 5;
 
     /**
      * The code of the version to bring in, as the address carries it. Livewire takes it from the address and drops it
@@ -200,47 +196,47 @@ final class LegalPagesSettings extends Page implements HasForms
 
     /**
      * Leaves a version to restore for the editor to pick up (core#1286) and returns its code, which goes in the address.
-     * The version stays in the session under a random code that works once and for a few minutes: two tabs restoring at
-     * the same time each get their own, and reloading or saving never brings the old text back over a newer one,
-     * because the code is spent by then. Only a few can wait at once.
+     * The version waits in the cache under a key made of the session and the code (hashed, never in the clear), for a few
+     * minutes and for one use: two tabs restoring at once each have their own entry and never write over each other, a
+     * reload or Back and Forward only bring a spent code, which opens nothing, and another session (another account, once signed out and in) has
+     * another key. A cache that fails is a refusal to restore, never an error page.
+     *
+     * @throws Throwable when the cache cannot keep it
      */
     public static function stageRestoration(string $versionId): string
     {
-        $now = now()->getTimestamp();
-        $pending = array_filter(
-            (array) session()->get(self::RESTORE_SESSION_KEY, []),
-            static fn (mixed $entry): bool => is_array($entry) && is_string($entry['id'] ?? null) && is_int($entry['at'] ?? null) && $now - $entry['at'] <= self::RESTORE_SECONDS,
-        );
         $code = Str::random(40);
-        $pending[$code] = ['id' => $versionId, 'at' => $now];
-        session()->put(self::RESTORE_SESSION_KEY, array_slice($pending, -self::RESTORE_PENDING_MAX, null, true));
+
+        if (! Cache::put(self::restoreCacheKey($code), $versionId, self::RESTORE_SECONDS)) {
+            throw new RuntimeException('The version to restore could not be kept.');
+        }
 
         return $code;
     }
 
     /**
-     * The version a code stands for, once: taking it removes it. A code that is spent, old or never given leaves the
-     * current text, without a word: a reload carries a spent one all the time.
+     * The cache key of a code in this session.
+     */
+    public static function restoreCacheKey(string $code): string
+    {
+        return 'legal_pages.restore:'.hash('sha256', session()->getId()."\0".$code);
+    }
+
+    /**
+     * The version a code stands for, once: taking it removes it. Null when the code is spent, old, from another
+     * session or never given, or when the cache fails.
      */
     private function takeStagedRestoration(string $code): ?string
     {
-        $pending = session()->get(self::RESTORE_SESSION_KEY);
+        try {
+            $id = Cache::pull(self::restoreCacheKey($code));
+        } catch (Throwable $exception) {
+            Log::warning('A version of a legal page left to restore could not be read', ['exception' => $exception::class]);
 
-        if ($code === '' || ! is_array($pending) || ! isset($pending[$code]) || ! is_array($pending[$code])) {
             return null;
         }
 
-        $entry = $pending[$code];
-        unset($pending[$code]);
-        session()->put(self::RESTORE_SESSION_KEY, $pending);
-
-        if (! is_string($entry['id'] ?? null) || ! is_int($entry['at'] ?? null)) {
-            return null;
-        }
-
-        $age = now()->getTimestamp() - $entry['at'];
-
-        return $age >= -5 && $age <= self::RESTORE_SECONDS && Str::isUuid($entry['id']) ? $entry['id'] : null;
+        return is_string($id) && Str::isUuid($id) ? $id : null;
     }
 
     /**
@@ -257,6 +253,11 @@ final class LegalPagesSettings extends Page implements HasForms
         $id = $this->takeStagedRestoration($code);
 
         if ($id === null) {
+            // The address is clean after a reload, Back or Forward: a code that arrives and does not open anything is a failure
+            if ($code !== '') {
+                Notification::make()->title(__('filament.pages.legal.history.restored.not_opened'))->warning()->send();
+            }
+
             return false;
         }
 
