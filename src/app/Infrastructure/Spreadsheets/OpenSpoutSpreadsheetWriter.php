@@ -15,6 +15,7 @@ use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Writer\XLSX\Entity\SheetView;
 use OpenSpout\Writer\XLSX\Options;
+use OpenSpout\Writer\XLSX\Properties;
 use OpenSpout\Writer\XLSX\Writer;
 use Throwable;
 
@@ -75,6 +76,7 @@ final readonly class OpenSpoutSpreadsheetWriter implements SpreadsheetWriterInte
 
         $options = new Options;
         $options->setTempFolder($temporaryFolder);
+        $options->setProperties($this->properties($template));
         $writer = new Writer($options);
         $writer->openToFile($path);
 
@@ -98,6 +100,29 @@ final readonly class OpenSpoutSpreadsheetWriter implements SpreadsheetWriterInte
         }
 
         $writer->close();
+    }
+
+    /**
+     * Every property openspout would fill in with its own name is given here, empty when the template
+     * says nothing (core#1330).
+     */
+    private function properties(SpreadsheetTemplateDTO $template): Properties
+    {
+        return new Properties(
+            title: $this->property($template->title),
+            application: null,
+            creator: $this->property($template->author),
+            lastModifiedBy: null,
+        );
+    }
+
+    /**
+     * openspout puts the properties in their XML as they come. They are escaped as plain XML, not as
+     * openspout does with cells, whose `_x0041_` means nothing in a property.
+     */
+    private function property(?string $text): ?string
+    {
+        return $text === null ? null : htmlspecialchars($this->clean($text), ENT_QUOTES | ENT_XML1, 'UTF-8');
     }
 
     private function clean(string $text): string

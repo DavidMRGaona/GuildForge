@@ -27,6 +27,56 @@ final class SpreadsheetTemplateDTOTest extends TestCase
         $this->assertSame('Socios', $template->sheetName);
     }
 
+    public function test_title_and_author_are_optional(): void
+    {
+        $template = new SpreadsheetTemplateDTO(['Nombre'], [['Ana']], 'Socios');
+
+        $this->assertNull($template->title);
+        $this->assertNull($template->author);
+    }
+
+    public function test_it_keeps_title_and_author(): void
+    {
+        $title = str_repeat('á', 255);
+        $template = new SpreadsheetTemplateDTO(['Nombre'], title: $title, author: 'Asociación "El dado" & <amigos> 👨‍👩‍👧');
+
+        $this->assertSame($title, $template->title);
+        $this->assertSame('Asociación "El dado" & <amigos> 👨‍👩‍👧', $template->author);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidProperties(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'blank' => ['  '];
+        yield 'too long' => [str_repeat('a', 256)];
+        yield 'not in UTF-8' => ["Asociaci\xF3n"];
+        yield 'two lines' => ["Memoria\n2026"];
+        yield 'tab' => ["Memoria\t2026"];
+        yield 'control character' => ["Memoria\x07"];
+        yield 'C1 control character' => ["Memoria\u{85}2026"];
+        yield 'line separator' => ["Memoria\u{2028}2026"];
+        yield 'paragraph separator' => ["Memoria\u{2029}2026"];
+    }
+
+    #[DataProvider('invalidProperties')]
+    public function test_it_refuses_an_invalid_title(string $text): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new SpreadsheetTemplateDTO(['Nombre'], title: $text);
+    }
+
+    #[DataProvider('invalidProperties')]
+    public function test_it_refuses_an_invalid_author(string $text): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new SpreadsheetTemplateDTO(['Nombre'], author: $text);
+    }
+
     /**
      * @return iterable<string, array{list<mixed>, list<mixed>, string}>
      */
