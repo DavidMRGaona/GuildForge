@@ -12,6 +12,7 @@ use App\Application\Realtime\Services\RealtimePublisherInterface;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Application\SiteNotifications\DTOs\SiteNotificationGroupDTO;
+use App\Application\SiteNotifications\Services\NamedPeopleCheckInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationPreferenceServiceInterface;
 use App\Application\SiteNotifications\SiteNotificationIcons;
 use App\Application\WebPush\Services\WebPushNotifierInterface;
@@ -52,6 +53,7 @@ final class SiteNotificationChannel
         private readonly SiteNotificationRepositoryInterface $notices,
         private readonly RealtimePublisherInterface $realtime,
         private readonly WebPushNotifierInterface $push,
+        private readonly NamedPeopleCheckInterface $people,
     ) {}
 
     /**
@@ -103,10 +105,17 @@ final class SiteNotificationChannel
 
         $this->warnOnUnknownIcon($notification, $notice);
 
-        $noticeId = $this->notices->deliver(UserId::fromString($notifiable->id), $this->toNotice($notification, $category, $notice, $subject));
+        $stored = $this->toNotice($notification, $category, $notice, $subject);
+        $noticeId = $this->notices->deliver(UserId::fromString($notifiable->id), $stored);
 
         // It names an account anonymized while it waited (core#1152)
         if ($noticeId === null) {
+            return null;
+        }
+
+        // It names a guest, or another record of a module, erased while it was being stored (core#1216).
+        // Before anything tells the person of it
+        if ($this->people->afterStoring($stored->namedPeople)) {
             return null;
         }
 
