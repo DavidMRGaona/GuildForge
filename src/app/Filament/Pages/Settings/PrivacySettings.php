@@ -6,6 +6,7 @@ namespace App\Filament\Pages\Settings;
 
 use App\Application\AccountDeletion\DTOs\DeactivatedAccountsWaitingDTO;
 use App\Application\AccountDeletion\Services\DeactivatedAccountsInterface;
+use App\Application\Authorization\Services\MembersRegisterMemoryInterface;
 use App\Application\PersonalData\DTOs\DataExportFailuresDTO;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
@@ -59,7 +60,8 @@ use Livewire\Attributes\Locked;
  * reading. When the stored periods cannot be read, the page says so and saves
  * nothing: never over a value it could not read.
  *
- * It also tells which personal data sources keep people from getting a copy of their data (core#1058).
+ * It also tells which personal data sources keep people from getting a copy of their data (core#1058), and that
+ * the members register is not there and nobody leaves for lack of use meanwhile (core#1260).
  *
  * @property Schema $form
  */
@@ -71,6 +73,11 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     use InteractsWithTable;
 
     public const string PERMISSION = 'privacy.manage';
+
+    /** The notice that the members register is not there, which holds its action (core#1260) */
+    public const string MEMBERS_REGISTER_KEY = 'membersRegister';
+
+    private const string RETIRE_REGISTER = 'retireMembersRegister';
 
     private const string DISABLE = 'disable';
 
@@ -152,6 +159,13 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ]))
                     ->warning()
                     ->visible(fn (): bool => ! $this->unreadable && $this->disabledPeriods !== []),
+                Callout::make(__('filament.privacy_settings.members_register.heading'))
+                    ->key(self::MEMBERS_REGISTER_KEY)
+                    ->description(__('filament.privacy_settings.members_register.description'))
+                    ->warning()
+                    ->actions([$this->retireMembersRegister()])
+                    // Also while its dialog is open: with the register back meanwhile, confirming has to say so
+                    ->visible(fn (): bool => $this->waitsForTheMembersRegister() || $this->isRetiringTheMembersRegister()),
                 Callout::make(__('filament.privacy_settings.export_failures.heading'))
                     ->description(fn (): string => $this->exportFailures() ?? '')
                     ->danger()
@@ -224,6 +238,50 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             // The acceptance comes only from the box above, validated as accepted
             ->action(function (array $data): void {
                 $this->persist(($data['confirmation'] ?? false) === true);
+            });
+    }
+
+    /** Nobody leaves for lack of use until it is back, or until the administration says there is none any more */
+    private function waitsForTheMembersRegister(): bool
+    {
+        return ! $this->unreadable
+            && ! in_array(RetentionPeriodKey::AccountInactivity->value, $this->disabledPeriods, true)
+            && app(MembersRegisterMemoryInterface::class)->isMissing();
+    }
+
+    private function isRetiringTheMembersRegister(): bool
+    {
+        return in_array(self::RETIRE_REGISTER, array_column($this->mountedActions ?? [], 'name'), true);
+    }
+
+    private function retireMembersRegister(): Action
+    {
+        $texts = 'filament.privacy_settings.members_register.';
+
+        return Action::make(self::RETIRE_REGISTER)
+            ->label(__($texts.'retire'))
+            ->color('warning')
+            ->modalHeading(__($texts.'dialog_heading'))
+            ->modalDescription(__($texts.'dialog'))
+            ->modalIcon('heroicon-o-exclamation-triangle')
+            ->modalIconColor('danger')
+            ->modalSubmitActionLabel(__($texts.'submit'))
+            ->modalSubmitAction(static fn (Action $action): Action => $action->color('danger'))
+            ->schema([
+                Checkbox::make('confirmation')
+                    ->label(__($texts.'confirmation'))
+                    ->accepted()
+                    ->required(),
+            ])
+            ->action(static function () use ($texts): void {
+                abort_unless(self::canAccess(), 403);
+
+                $retired = app(MembersRegisterMemoryInterface::class)->retire((string) Auth::id());
+
+                ($retired
+                    ? Notification::make()->title(__($texts.'retired'))->body(__($texts.'retired_body'))->success()
+                    : Notification::make()->title(__($texts.'back'))->info()
+                )->send();
             });
     }
 

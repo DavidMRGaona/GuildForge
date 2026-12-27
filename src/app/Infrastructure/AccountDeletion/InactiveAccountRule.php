@@ -7,6 +7,7 @@ namespace App\Infrastructure\AccountDeletion;
 use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\Authorization\Services\AssociationMembersAmongInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
+use App\Application\Authorization\Services\MembersRegisterMemoryInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
@@ -36,6 +37,7 @@ final readonly class InactiveAccountRule
         private AssociationMembershipServiceInterface $membership,
         private AssociationMembersAmongInterface $members,
         private AssociationMemberHistoryInterface $register,
+        private MembersRegisterMemoryInterface $registerMemory,
         private AccountUse $use,
         private TimezoneServiceInterface $timezone,
         private OutgoingMail $mail,
@@ -90,6 +92,12 @@ final readonly class InactiveAccountRule
 
         if ($this->members->among([(string) $user->id]) !== []) {
             return InactiveAccountStanding::Kept;
+        }
+
+        // The module that kept the register is not running: without it only the role would answer, and a member
+        // without the role would pass for somebody who is not (core#1260)
+        if ($this->registerMemory->isMissing()) {
+            return InactiveAccountStanding::MembershipUnknown;
         }
 
         $today = MembershipDay::of($this->timezone->today());

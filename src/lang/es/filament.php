@@ -2182,6 +2182,18 @@ return [
             'paused' => 'No sale porque la administración tiene los correos en pausa. Para que el plazo siga, quita la pausa con "Reanudar ahora", en la pestaña "Avisos" de los ajustes de la cuenta que la tiene. Si prefieres mantenerla, apaga ahí el correo de "Bajas de cuentas" y deja encendida la campana. El aviso saldrá en la siguiente revisión diaria.',
             'not_arriving' => 'El aviso no ha llegado, o todavía no ha pasado la revisión diaria. Si el correo no sale, se vuelve a intentar al día siguiente, y a los :days días si rebota. Si esto no desaparece, revisa que el sitio envía correos, que la dirección de quien administra funciona y que alguien tiene activados los avisos de "Bajas de cuentas".',
         ],
+        'members_register' => [
+            'heading' => 'El registro de socios no está disponible',
+            'description' => 'Este sitio llevaba un registro de socios y ahora ningún módulo lo ofrece: puede estar deshabilitado, desinstalado, no funcionar o no ser compatible con esta versión. Sin él no se puede saber quién es socio, así que ninguna cuenta se da de baja por falta de uso. Mientras tanto, esas cuentas se conservan aunque superen el plazo. Si es algo temporal, vuelve a habilitar el módulo o actualízalo.',
+            'retire' => 'Ya no llevamos registro de socios',
+            'dialog_heading' => '¿La asociación ya no lleva el registro de socios en la web?',
+            'dialog' => 'La web reconocerá a los socios solo por su rol. Quien sea socio y no lo tenga será una cuenta más: si no la usa, recibirá un aviso por correo y después se dará de baja. Antes de confirmarlo, da el rol a los socios que no lo tengan. Las cuentas que ya superan el plazo recibirán primero ese aviso, con toda su antelación. Si un módulo vuelve a ofrecer el registro, la web lo usará otra vez.',
+            'confirmation' => 'Entiendo que las cuentas sin uso de socios que no tengan el rol se podrán dar de baja',
+            'submit' => 'Sí, ya no lo llevamos',
+            'retired' => 'Guardado: los socios se reconocen solo por su rol',
+            'retired_body' => 'La próxima revisión diaria volverá a mirar las cuentas sin uso.',
+            'back' => 'No se ha cambiado nada: el registro de socios vuelve a estar disponible.',
+        ],
         'export_failures' => [
             'heading' => 'Hay copias de "Descargar mis datos" que no se han podido preparar',
             'sources' => 'La última se pidió el :when. Fallan estas fuentes de datos personales: :sources. Mientras fallen, nadie puede descargar sus datos: el detalle está en el registro del servidor.',

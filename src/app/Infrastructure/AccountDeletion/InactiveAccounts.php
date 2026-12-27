@@ -8,6 +8,7 @@ use App\Application\AccountDeletion\DTOs\InactiveAccountsSweepDTO;
 use App\Application\AccountDeletion\DTOs\ModulesLeftOutDTO;
 use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\InactiveAccountsInterface;
+use App\Application\Authorization\Services\MembersRegisterMemoryInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\AccountDeletion\AccountDeletionRules;
@@ -46,6 +47,7 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
     public function __construct(
         private InactiveAccountRule $rule,
         private AccountUse $use,
+        private MembersRegisterMemoryInterface $registerMemory,
         private AccountDeletionInterface $deletions,
         private AccountDeletionNotices $notices,
         private OutgoingMail $mail,
@@ -58,6 +60,8 @@ final readonly class InactiveAccounts implements InactiveAccountsInterface
         try {
             // Also while the period is switched off: accounts count from when use began to be written down
             $begins = $this->use->startCounting();
+            // The same for the members register, whose absence must be told from never having had one (core#1260)
+            $this->registerMemory->remember();
             $periods = $this->rule->periods();
 
             if (! $periods instanceof InactivityPeriods) {

@@ -9,6 +9,7 @@ use App\Application\AccountDeletion\Services\AccountDeletionInterface;
 use App\Application\AccountDeletion\Services\InactiveAccountsInterface;
 use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\Authorization\Services\AssociationMembersAmongInterface;
+use App\Application\Authorization\Services\MembersRegisterMemoryInterface;
 use App\Application\Mail\Services\EmailQuotaServiceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
@@ -25,6 +26,7 @@ use App\Domain\Mail\Repositories\EmailLogRepositoryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Infrastructure\AccountDeletion\AccountUse;
+use App\Infrastructure\Authorization\Services\MembersRegisterMemory;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
@@ -600,6 +602,9 @@ final class InactiveAccountsTest extends TestCase
                 }
             });
         }];
+        yield 'a site whose members register is not there now' => [static function (self $test): void {
+            SettingModel::query()->create(['key' => MembersRegisterMemory::SEEN_AT, 'value' => '2026-01-01T09:00:00Z']);
+        }];
         yield 'any other role' => [static fn (self $test, UserModel $user) => $test->giveRole($user, 'treasury')];
         yield 'a role paused for want of two-factor authentication' => [static function (self $test, UserModel $user): void {
             $test->giveRole($user, 'treasury');
@@ -667,6 +672,131 @@ final class InactiveAccountsTest extends TestCase
 
         $this->assertSame(1, $this->sweepOn(self::WARNED)->warned);
         $this->assertSame(1, $this->sweepOn(self::LEAVES)->deactivated);
+    }
+
+    /** The module that keeps the register stops (core#1260): a member without the role is not taken for somebody else */
+    public function test_when_the_members_register_goes_nobody_is_touched_until_it_is_back(): void
+    {
+        $member = $this->unused();
+        $other = $this->unused();
+        $register = new FakeRegisterMember(MembershipDay::fromString('2026-01-01'), accountId: (string) $member->id);
+        $this->fakeAssociationMemberHistoryProvider()->members[] = $register;
+        $this->assertSame(1, $this->sweepOn(self::WARNED)->warned);
+
+        $this->withoutAssociationMemberHistoryProvider();
+        $sweep = $this->sweepOn(self::LEAVES);
+
+        $this->assertSame([0, 0, 0, 2], [$sweep->deactivated, $sweep->failed, $sweep->warned, $sweep->membershipUnknown]);
+        $this->assertDatabaseCount('account_inactivity_notices', 0);
+        $this->assertSame([], $this->mailsTo($member, AccountInactivityNotification::class));
+
+        // Back, whoever is no member is warned again from the start
+        $this->fakeAssociationMemberHistoryProvider()->members[] = $register;
+        $sweep = $this->sweepOn('2028-03-20 10:00:00');
+        $this->assertSame([0, 1], [$sweep->deactivated, $sweep->warned]);
+        $this->assertCount(2, $this->mailsTo($other, AccountInactivityNotification::class));
+        $this->assertSame([], $this->mailsTo($member, AccountInactivityNotification::class));
+    }
+
+    public function test_the_register_is_remembered_while_the_period_is_switched_off(): void
+    {
+        $this->unused();
+        $this->fakeAssociationMemberHistoryProvider();
+        $this->policy(FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountInactivity));
+        $this->sweepOn('2027-01-01 10:00:00');
+
+        $this->withoutAssociationMemberHistoryProvider();
+        $this->policy(FakeRetentionPolicy::defaults());
+
+        $this->assertSame([0, 1], [($sweep = $this->sweepOn(self::LEAVES))->warned, $sweep->membershipUnknown]);
+    }
+
+    public function test_once_the_administration_says_there_is_no_register_everybody_is_warned_first(): void
+    {
+        $user = $this->unused();
+        $this->fakeAssociationMemberHistoryProvider();
+        $this->sweepOn('2027-01-01 10:00:00');
+        $this->withoutAssociationMemberHistoryProvider();
+        $this->sweepOn(self::LEAVES);
+
+        $this->assertTrue($this->app->make(MembersRegisterMemoryInterface::class)->retire((string) $this->admin->id));
+
+        $sweep = $this->sweepOn('2028-03-11 10:00:00');
+        $this->assertSame([0, 1], [$sweep->deactivated, $sweep->warned]);
+        $this->assertNotSoftDeleted($user);
+        $this->assertSame(0, $this->sweepOn('2028-04-09 10:00:00')->deactivated);
+        $this->assertSame(1, $this->sweepOn('2028-04-10 10:00:00')->deactivated);
+    }
+
+    /** Whoever joined the association since the warning, with no register to say so, is told before anything happens */
+    public function test_a_warning_from_before_does_not_count_once_there_is_no_register(): void
+    {
+        $user = $this->unused();
+        $this->fakeAssociationMemberHistoryProvider();
+        $this->assertSame(1, $this->sweepOn(self::WARNED)->warned);
+        $this->withoutAssociationMemberHistoryProvider();
+
+        // Said before any run finds the register missing, which would forget the warning
+        Carbon::setTestNow('2028-03-09 12:00:00');
+        $this->assertTrue($this->app->make(MembersRegisterMemoryInterface::class)->retire((string) $this->admin->id));
+
+        $sweep = $this->sweepOn(self::LEAVES);
+        $this->assertSame([0, 1], [$sweep->deactivated, $sweep->warned]);
+        $this->assertNotSoftDeleted($user);
+        $this->assertSame(0, $this->sweepOn('2028-04-08 10:00:00')->deactivated);
+        $this->assertSame(1, $this->sweepOn('2028-04-09 10:00:00')->deactivated);
+    }
+
+    public function test_saying_it_again_later_keeps_the_warnings_given_since(): void
+    {
+        $this->unused();
+        $this->sweepOn(self::WARNED);
+
+        $this->app->make(MembersRegisterMemoryInterface::class)->retire((string) $this->admin->id);
+
+        $this->assertDatabaseCount('account_inactivity_notices', 1);
+    }
+
+    public function test_no_caller_deactivates_anybody_while_the_register_is_missing(): void
+    {
+        $user = $this->unused();
+        $this->fakeAssociationMemberHistoryProvider();
+        $this->sweepOn(self::WARNED);
+        $this->withoutAssociationMemberHistoryProvider();
+        Carbon::setTestNow(self::LEAVES);
+
+        try {
+            $this->app->make(AccountDeletionInterface::class)->request((string) $user->id, AccountDeletionReason::Inactivity);
+            $this->fail('It was deactivated around the rule.');
+        } catch (AccountDeletionRefusedException $refused) {
+            $this->assertSame(AccountDeletionRefusal::NotInactive, $refused->reason);
+        }
+
+        $this->assertNotSoftDeleted($user);
+    }
+
+    public function test_when_nobody_can_say_whether_there_was_a_register_nobody_is_touched(): void
+    {
+        $user = $this->unused();
+        $this->sweepOn(self::WARNED);
+        $this->app->instance(MembersRegisterMemoryInterface::class, new class implements MembersRegisterMemoryInterface
+        {
+            public function remember(): void {}
+
+            public function isMissing(): bool
+            {
+                throw new RuntimeException('down');
+            }
+
+            public function retire(string $actorId): bool
+            {
+                return false;
+            }
+        });
+
+        $this->assertSame([0, 1], [($sweep = $this->sweepOn(self::LEAVES))->deactivated, $sweep->failed]);
+        $this->assertNotSoftDeleted($user);
+        $this->assertDatabaseCount('account_inactivity_notices', 1);
     }
 
     public function test_when_the_register_cannot_be_read_nobody_is_touched(): void

@@ -67,6 +67,8 @@ A fault is something else: `AssociationMemberHistoryUnavailableException`, witho
 
 ## Without a members register: the role
 
+This is also what it answers when the module that kept the register stops running. Who must not take that for a no, because what comes next cannot be undone, asks `MembersRegisterMemoryInterface::isMissing()` first (core#1260), as the core does before deactivating the [accounts nobody uses](./personal-data.md#who-is-a-member).
+
 The reader uses the configured association member role and the role history (`role_audit_log`), and leaves out the same accounts as today's count, so the close of today is always `AssociationMemberCountInterface::current()`.
 
 It knows a day when that day ends after the latest of these three moments:

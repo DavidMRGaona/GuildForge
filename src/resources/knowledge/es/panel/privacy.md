@@ -69,8 +69,18 @@ El plazo cuenta siempre desde el último uso, nunca desde el aviso, y nadie se v
 
 Las cuentas de los socios actuales no se tocan. El sitio los reconoce por su rol y, si no lo tienen, por el registro del módulo de socios. Hay dos casos que conviene conocer:
 
-- **El módulo de socios está activo, pero su versión no sabe decir quién es socio.** Entonces el sitio no avisa ni da de baja a nadie, por si acaso, y lo apunta en el registro del servidor. Se arregla al actualizar el módulo.
-- **El módulo de socios está desactivado.** Solo queda el rol. Quien es socio sin tener el rol pasa a ser una cuenta más: si no la usa, recibe el aviso y después la baja. Antes de desactivar el módulo por mucho tiempo, da el rol a los socios o desactiva la **Inactividad de una cuenta**.
+- **El módulo de socios está activo, pero su versión no sabe decir quién es socio o falla al contestar.** Entonces el sitio no avisa ni da de baja a nadie, por si acaso, y lo apunta en el registro del servidor. Se arregla al actualizar el módulo.
+- **El módulo de socios está deshabilitado, desinstalado, no arranca o no es compatible con la versión de la web.** El sitio recuerda que llevaba un registro de socios y, como no puede consultarlo, no avisa ni da de baja a nadie por falta de uso. Los avisos que ya se habían enviado dejan de valer: cuando se vuelva a saber quién es socio, se avisa otra vez desde el principio. Esta página lo dice arriba. Se arregla al habilitar o actualizar el módulo.
+
+Si el sitio nunca ha llevado registro de socios, solo cuenta el rol.
+
+### Si la asociación ya no lleva el registro en la web
+
+1. Da el rol de socio a los socios que no lo tengan.
+2. En el aviso de arriba, pulsa **Ya no llevamos registro de socios**.
+3. Lee el diálogo, marca **Entiendo que las cuentas sin uso de socios que no tengan el rol se podrán dar de baja** y pulsa **Sí, ya no lo llevamos**.
+
+Desde entonces solo cuenta el rol. El aviso solo sale mientras la **Inactividad de una cuenta** está activa.
 
 ### Qué recibe la administración
 
