@@ -9,6 +9,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Support\Authorization\ManagesTwoFactorRoles;
@@ -92,6 +93,54 @@ final class PanelAccessPausedByTwoFactorTest extends TestCase
             ->get('/admin')
             ->assertRedirect(route('profile.show', ['tab' => 'seguridad']))
             ->assertSessionHas('warning', __('two_factor.roles.panel_paused'));
+    }
+
+    /**
+     * Without a public name either, the screen that asks for it comes in between (core#1346). The
+     * notice waits for «Seguridad», also when the name is refused once, and is shown once.
+     */
+    public function test_the_notice_reaches_the_security_tab_after_choosing_a_public_name(): void
+    {
+        $user = $this->holderWithPassword(['tesoreria']);
+        $user->update(['display_name' => null]);
+        $security = route('profile.show', ['tab' => 'seguridad']);
+        $notice = __('two_factor.roles.panel_paused');
+
+        $this->actingAs($user)->get('/admin')->assertRedirect($security);
+        $this->get($security)->assertRedirect(route('public-name.show'));
+        $this->get(route('public-name.show'))->assertOk();
+        // Something the browser asks for on its own meanwhile
+        $this->getJson('/avisos/contador')->assertForbidden();
+        $this->from(route('public-name.show'))->post(route('public-name.store'), ['display_name' => ' '])
+            ->assertRedirect(route('public-name.show'))
+            ->assertSessionHasErrors('display_name');
+        $this->get(route('public-name.show'))->assertOk();
+        $this->post(route('public-name.store'), ['display_name' => 'Ana'])->assertRedirect($security);
+
+        // Each request of a browser reads the account again
+        $this->actingAs($user->refresh())->get($security)->assertInertia(static fn (AssertableInertia $page): AssertableInertia => $page
+            ->component('Profile/Show')
+            ->where('flash.warning', $notice));
+        $this->get($security)->assertInertia(static fn (AssertableInertia $page): AssertableInertia => $page
+            ->where('flash.warning', null));
+    }
+
+    /**
+     * The name chosen in another tab: the screen only sends on to the page asked for
+     */
+    public function test_the_notice_is_kept_when_the_name_was_already_chosen(): void
+    {
+        $user = $this->holderWithPassword(['tesoreria']);
+        $user->update(['display_name' => null]);
+        $security = route('profile.show', ['tab' => 'seguridad']);
+
+        $this->actingAs($user)->get('/admin');
+        $this->get($security);
+        $user->update(['display_name' => 'Ana']);
+        $this->get(route('public-name.show'))->assertRedirect($security);
+
+        $this->get($security)->assertInertia(static fn (AssertableInertia $page): AssertableInertia => $page
+            ->where('flash.warning', __('two_factor.roles.panel_paused')));
     }
 
     public function test_signed_in_without_panel_access_for_another_reason_still_gets_the_403(): void
