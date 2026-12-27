@@ -7,6 +7,7 @@ namespace App\Infrastructure\SystemErrors;
 use App\Domain\SystemErrors\SystemErrorRules;
 use App\Domain\SystemErrors\ValueObjects\SystemErrorFingerprint;
 use App\Infrastructure\Database\DiscreetPostgresConnection;
+use App\Infrastructure\Filament\KeepTablesOnAPageWithRows;
 use App\Infrastructure\Mail\Failures\FailureNotingMailer;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Foundation\Application;
@@ -23,13 +24,14 @@ final readonly class SystemErrorLocator
 {
     /**
      * Own code that only wraps the library's (core#1291), by the method it calls: in the trace of every
-     * query and every mail, it would make a single error of all of them.
+     * query, every mail and every list of the panel, it would make a single error of all of them.
      *
      * @var array<class-string, string>
      */
     private const array WRAPPERS = [
         DiscreetPostgresConnection::class => 'run',
         FailureNotingMailer::class => 'send',
+        KeepTablesOnAPageWithRows::class => 'getTableRecords',
     ];
 
     public function __construct(

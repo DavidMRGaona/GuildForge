@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Infrastructure\SystemErrors;
 
 use App\Infrastructure\Database\DiscreetPostgresConnection;
+use App\Infrastructure\Filament\KeepTablesOnAPageWithRows;
 use App\Infrastructure\Mail\Failures\FailureNotingMailer;
 use App\Infrastructure\SystemErrors\SystemErrorLocator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -119,6 +120,7 @@ final class SystemErrorLocatorTest extends TestCase
     {
         yield 'a query' => [DiscreetPostgresConnection::class, 'run'];
         yield 'a mail' => [FailureNotingMailer::class, 'send'];
+        yield 'a list of the panel' => [KeepTablesOnAPageWithRows::class, 'getTableRecords'];
     }
 
     public function test_the_mailer_is_still_where_a_mail_that_did_not_leave_failed(): void

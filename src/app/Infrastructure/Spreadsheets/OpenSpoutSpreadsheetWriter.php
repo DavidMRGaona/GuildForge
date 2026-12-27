@@ -20,7 +20,8 @@ use Throwable;
 
 /**
  * SpreadsheetWriterInterface over openspout. Texts are always string cells: openspout's
- * Cell::fromValue() would turn a text starting with «=» into a formula.
+ * Cell::fromValue() would turn a text starting with «=» into a formula. U+FFFE and U+FFFF, which XML
+ * cannot hold, are left out of every text (core#1329): openspout would write them as `_xFFFF_`.
  */
 final readonly class OpenSpoutSpreadsheetWriter implements SpreadsheetWriterInterface
 {
@@ -30,6 +31,8 @@ final readonly class OpenSpoutSpreadsheetWriter implements SpreadsheetWriterInte
     public function __construct(
         private ?string $temporaryRoot = null,
     ) {}
+
+    private const array NOT_IN_XML = ["\u{FFFE}", "\u{FFFF}"];
 
     private const int MIN_COLUMN_WIDTH = 10;
 
@@ -63,31 +66,54 @@ final readonly class OpenSpoutSpreadsheetWriter implements SpreadsheetWriterInte
 
     private function writeTo(string $path, string $temporaryFolder, SpreadsheetTemplateDTO $template): void
     {
+        // Before the widths are worked out, so they fit what is written
+        $headers = array_map($this->clean(...), $template->headers);
+        $rows = array_map(
+            fn (array $values): array => array_map(fn (string|int|float|null $value): string|int|float|null => is_string($value) ? $this->clean($value) : $value, $values),
+            $template->rows,
+        );
+
         $options = new Options;
         $options->setTempFolder($temporaryFolder);
         $writer = new Writer($options);
         $writer->openToFile($path);
 
         $sheet = $writer->getCurrentSheet();
-        $sheet->setName($template->sheetName);
+        $sheet->setName($this->sheetName($template->sheetName));
         // Rows above the second one stay in view while scrolling.
         $sheet->setSheetView((new SheetView)->setFreezeRow(2));
 
         // Widths must be set before the first row is written.
-        foreach ($this->columnWidths($template) as $column => $width) {
+        foreach ($this->columnWidths($headers, $rows) as $column => $width) {
             $sheet->setColumnWidth($width, $column);
         }
 
         $writer->addRow(new Row(
-            array_map(static fn (string $header): Cell => new StringCell($header, null), $template->headers),
+            array_map(static fn (string $header): Cell => new StringCell($header, null), $headers),
             (new Style)->setFontBold(),
         ));
 
-        foreach ($template->rows as $values) {
+        foreach ($rows as $values) {
             $writer->addRow(new Row(array_map($this->cell(...), $values)));
         }
 
         $writer->close();
+    }
+
+    private function clean(string $text): string
+    {
+        return str_replace(self::NOT_IN_XML, '', $text);
+    }
+
+    /**
+     * The template's name is valid, but what is left of it once cleaned may be empty or have a quote
+     * at an end, which no sheet name can.
+     */
+    private function sheetName(string $name): string
+    {
+        $clean = trim($this->clean($name), "'");
+
+        return $clean === '' ? SpreadsheetTemplateDTO::DEFAULT_SHEET_NAME : $clean;
     }
 
     private function cell(string|int|float|null $value): Cell
@@ -100,16 +126,18 @@ final readonly class OpenSpoutSpreadsheetWriter implements SpreadsheetWriterInte
     }
 
     /**
+     * @param  list<string>  $headers
+     * @param  list<list<string|int|float|null>>  $rows
      * @return array<int<1, max>, float> Width in characters keyed by 1-based column
      */
-    private function columnWidths(SpreadsheetTemplateDTO $template): array
+    private function columnWidths(array $headers, array $rows): array
     {
         $widths = [];
 
-        foreach ($template->headers as $index => $header) {
+        foreach ($headers as $index => $header) {
             $longest = mb_strlen($header);
 
-            foreach ($template->rows as $values) {
+            foreach ($rows as $values) {
                 $longest = max($longest, mb_strlen((string) ($values[$index] ?? '')));
             }
 

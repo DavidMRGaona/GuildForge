@@ -8,6 +8,8 @@ use App\Application\Spreadsheets\DTOs\SpreadsheetTemplateDTO;
 use App\Application\Spreadsheets\Enums\SpreadsheetFormat;
 use App\Infrastructure\Spreadsheets\OpenSpoutSpreadsheetReader;
 use App\Infrastructure\Spreadsheets\OpenSpoutSpreadsheetWriter;
+use DOMDocument;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
 
@@ -64,6 +66,60 @@ final class OpenSpoutSpreadsheetWriterTest extends TestCase
 
         $sheet = (new OpenSpoutSpreadsheetReader)->read($this->store($bytes));
         $this->assertSame('=HYPERLINK("https://evil.example.com","Pulsa")', $sheet->rows[0]->value('Nombre'));
+    }
+
+    /**
+     * XML has no way to write U+FFFE and U+FFFF: openspout writes them as `_xFFFF_`, which a program
+     * that does not know the escape shows as it is (core#1329)
+     */
+    public function test_characters_xml_cannot_hold_are_left_out(): void
+    {
+        $dirty = (new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(
+            headers: ["Título\u{FFFE}", 'Notas'],
+            rows: [["Partida de los \u{FFFF}sábados\u{FFFE}", "\u{FFFF}"], ['Otra', 3]],
+            sheetName: "Acti\u{FFFF}vidades",
+        ));
+        $clean = (new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(
+            headers: ['Título', 'Notas'],
+            rows: [['Partida de los sábados', ''], ['Otra', 3]],
+            sheetName: 'Actividades',
+        ));
+
+        // Column widths included
+        foreach (['xl/worksheets/sheet1.xml', 'xl/workbook.xml'] as $entry) {
+            $this->assertSame($this->entry($clean, $entry), $this->entry($dirty, $entry));
+            $this->assertTrue((new DOMDocument)->loadXML($this->entry($dirty, $entry)));
+        }
+
+        $sheet = (new OpenSpoutSpreadsheetReader)->read($this->store($dirty));
+        $this->assertSame(['Título', 'Notas'], $sheet->headers);
+        $this->assertSame(['Título' => 'Partida de los sábados', 'Notas' => ''], $sheet->rows[0]->values);
+    }
+
+    /**
+     * What is left once they are out may not name a sheet: nothing, or a quote at an end
+     */
+    #[TestWith(["\u{FFFF}\u{FFFE}", 'Hoja1'])]
+    #[TestWith(["\u{FFFF}'\u{FFFF}", 'Hoja1'])]
+    #[TestWith(["\u{FFFF}'Socios'\u{FFFE}", 'Socios'])]
+    public function test_a_sheet_name_left_without_a_valid_name_does_not_break_the_file(string $name, string $written): void
+    {
+        $bytes = (new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(headers: ['Nombre'], rows: [['Ana']], sheetName: $name));
+
+        $this->assertStringContainsString('<sheet name="'.$written.'"', $this->entry($bytes, 'xl/workbook.xml'));
+        $this->assertSame('Ana', (new OpenSpoutSpreadsheetReader)->read($this->store($bytes))->rows[0]->value('Nombre'));
+    }
+
+    #[TestWith(['Crónica del torneo & "final" <2026>'])]
+    #[TestWith(['Partida 🎲 👨‍👩‍👧 y 𝔘𝔫𝔦𝔠𝔬𝔡𝔢'])]
+    #[TestWith(['Escrito a mano: _xFFFF_ y _x0041_'])]
+    #[TestWith(["Al lado: \u{FFFD}\u{FFFC}\u{1FFFE}"])]
+    public function test_any_other_text_is_written_as_it_is(string $text): void
+    {
+        $bytes = (new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(headers: ['Nombre'], rows: [[$text]]));
+
+        $this->assertTrue((new DOMDocument)->loadXML($this->entry($bytes, 'xl/worksheets/sheet1.xml')));
+        $this->assertSame($text, (new OpenSpoutSpreadsheetReader)->read($this->store($bytes))->rows[0]->value('Nombre'));
     }
 
     public function test_the_header_is_bold_and_stays_in_view(): void
