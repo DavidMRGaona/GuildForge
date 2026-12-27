@@ -156,6 +156,7 @@ return [
                     'title' => 'Versión restaurada en el editor',
                     'body' => 'El texto de la versión del :date está en el editor de ":page". Todavía no se ha guardado ni publicado. Revísalo y guarda cuando quieras.',
                     'missing' => 'Esa versión ya no existe.',
+                    'not_opened' => 'No se ha podido abrir esa versión. Vuelve al historial y restáurala otra vez.',
                     'impersonating' => 'No se puede restaurar mientras impersonas, porque no se guardaría nada. Vuelve a tu cuenta y hazlo desde ahí.',
                 ],
                 'unreadable_title' => 'No se ha guardado nada',

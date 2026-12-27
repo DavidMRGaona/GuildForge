@@ -16,13 +16,17 @@ use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Mockery;
+use RuntimeException;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\Support\Time\UsesUtcStorage;
 use Tests\TestCase;
@@ -135,15 +139,18 @@ final class LegalPageHistoryTest extends TestCase
         $settings->set('legal_privacy_published', '1');
         $version = $this->version('<p>Texto antiguo</p>');
 
-        Livewire::test(LegalPageHistory::class)
-            ->callAction(TestAction::make('restoreVersion')->table($version));
+        Str::createRandomStringsUsing(static fn (): string => 'codigo-fijo-para-la-prueba-de-restaurar-00');
 
-        $pending = session(LegalPagesSettings::RESTORE_SESSION_KEY);
-        $this->assertIsArray($pending);
-        $this->assertCount(1, $pending);
-        $code = (string) array_key_first($pending);
-        $this->assertSame(40, strlen($code));
-        $this->assertSame($version->id, $pending[$code]['id'], 'The editor takes it from the session');
+        try {
+            Livewire::test(LegalPageHistory::class)
+                ->callAction(TestAction::make('restoreVersion')->table($version))
+                ->assertRedirect(LegalPagesSettings::getUrl([LegalPagesSettings::RESTORE_QUERY => 'codigo-fijo-para-la-prueba-de-restaurar-00']));
+        } finally {
+            Str::createRandomStringsNormally();
+        }
+
+        $this->assertSame($version->id, Cache::get(LegalPagesSettings::restoreCacheKey('codigo-fijo-para-la-prueba-de-restaurar-00')), 'The editor takes it from the cache');
+        $this->assertStringNotContainsString($version->id, LegalPagesSettings::restoreCacheKey('codigo-fijo-para-la-prueba-de-restaurar-00'), 'Nothing in the key is in the clear');
 
         $this->assertSame('<p>Texto de ahora</p>', $settings->getStored('legal_privacy_content'));
         $this->assertSame(1, LegalPageVersionModel::query()->count());
@@ -266,13 +273,16 @@ final class LegalPageHistoryTest extends TestCase
         $code = LegalPagesSettings::stageRestoration($old->id);
 
         Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', $old->id)->assertSet('restoreCode', '');
-        $this->assertSame([], session(LegalPagesSettings::RESTORE_SESSION_KEY));
+        $this->assertFalse(Cache::has(LegalPagesSettings::restoreCacheKey($code)));
 
-        // A reload carries the spent code: the current text, and no warning
+        // The address is clean after a reload, so a code that comes again is a failure, and it says so
         session()->forget('filament.notifications');
-        $again = Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotNotified();
+        $again = Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotified('No se ha podido abrir esa versión. Vuelve al historial y restáurala otra vez.');
         $this->assertStringContainsString('Texto de ahora', $this->editorText($again->instance()));
-        Livewire::test(LegalPagesSettings::class)->assertSet('restoredVersion', '');
+
+        // With no code in the address there is nothing to say
+        session()->forget('filament.notifications');
+        Livewire::withQueryParams([])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotNotified();
     }
 
     public function test_two_tabs_restoring_at_once_each_get_their_own_version(): void
@@ -294,46 +304,75 @@ final class LegalPageHistoryTest extends TestCase
         $old = $this->version('<p>Texto antiguo</p>');
         LegalPagesSettings::stageRestoration($old->id);
 
-        $page = Livewire::test(LegalPagesSettings::class)->assertSet('restoredVersion', '');
+        $page = Livewire::test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotNotified();
         $this->assertStringContainsString('Texto de ahora', $this->editorText($page->instance()));
     }
 
-    public function test_a_code_that_is_old_or_was_never_given_opens_the_current_text(): void
+    public function test_a_code_that_is_old_or_was_never_given_opens_the_current_text_and_says_so(): void
     {
         $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Texto de ahora</p>');
         $old = $this->version('<p>Texto antiguo</p>');
+        $message = 'No se ha podido abrir esa versión. Vuelve al historial y restáurala otra vez.';
 
-        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => 'un-codigo-que-nadie-dio'])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotNotified();
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => 'un-codigo-que-nadie-dio'])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotified($message);
 
         $code = LegalPagesSettings::stageRestoration($old->id);
         $this->travel(6)->minutes();
-        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotNotified();
+        session()->forget('filament.notifications');
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotified($message);
     }
 
-    public function test_only_a_few_versions_wait_in_the_session(): void
+    public function test_a_code_does_not_open_anything_in_another_session(): void
     {
+        $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Texto de ahora</p>');
         $old = $this->version('<p>Texto antiguo</p>');
-        $codes = [];
+        $code = LegalPagesSettings::stageRestoration($old->id);
 
-        for ($i = 0; $i < 8; $i++) {
-            $codes[] = LegalPagesSettings::stageRestoration($old->id);
-        }
+        // Signing out and in gives the session a new identifier: another account never gets what was left for this one
+        session()->migrate(true);
 
-        $pending = session(LegalPagesSettings::RESTORE_SESSION_KEY);
-        $this->assertCount(5, $pending);
-        $this->assertArrayNotHasKey($codes[0], $pending, 'The oldest go first');
-        $this->assertArrayHasKey($codes[7], $pending);
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotified('No se ha podido abrir esa versión. Vuelve al historial y restáurala otra vez.');
     }
 
-    public function test_what_waits_goes_with_the_session_when_the_account_signs_out(): void
+    public function test_a_cache_that_fails_says_it_could_not_open_it_and_never_an_error(): void
     {
+        $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Texto de ahora</p>');
         $old = $this->version('<p>Texto antiguo</p>');
-        LegalPagesSettings::stageRestoration($old->id);
-        $this->assertNotEmpty(session(LegalPagesSettings::RESTORE_SESSION_KEY));
+        $code = LegalPagesSettings::stageRestoration($old->id);
 
-        session()->invalidate();
+        // The rest of the panel keeps its cache (settings read it too): only the codes for the editor fail.
+        $broken = new class(new ArrayStore) extends CacheRepository
+        {
+            public function store(): static
+            {
+                return $this;
+            }
 
-        $this->assertNull(session(LegalPagesSettings::RESTORE_SESSION_KEY));
+            /** @param  array<int|string, mixed>|string  $key */
+            public function pull($key, $default = null)
+            {
+                throw new RuntimeException('cache down');
+            }
+
+            /** @param  array<int|string, mixed>|string  $key */
+            public function put($key, $value, $ttl = null)
+            {
+                if (is_string($key) && str_starts_with($key, 'legal_pages.restore:')) {
+                    throw new RuntimeException('cache down');
+                }
+
+                return parent::put($key, $value, $ttl);
+            }
+        };
+        Cache::swap($broken);
+
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotified('No se ha podido abrir esa versión. Vuelve al historial y restáurala otra vez.');
+
+        session()->forget('filament.notifications');
+        Livewire::test(LegalPageHistory::class)
+            ->callAction(TestAction::make('restoreVersion')->table($old))
+            ->assertNoRedirect()
+            ->assertNotified('No se ha podido abrir esa versión. Vuelve al historial y restáurala otra vez.');
     }
 
     public function test_restoring_while_impersonating_says_it_cannot_be_done_and_leaves_nothing_waiting(): void
@@ -349,7 +388,6 @@ final class LegalPageHistoryTest extends TestCase
             ->assertNoRedirect()
             ->assertNotified('No se puede restaurar mientras impersonas, porque no se guardaría nada. Vuelve a tu cuenta y hazlo desde ahí.');
 
-        $this->assertEmpty(session(LegalPagesSettings::RESTORE_SESSION_KEY, []));
     }
 
     public function test_an_action_called_with_no_row_does_nothing_and_fails_closed(): void
@@ -364,7 +402,6 @@ final class LegalPageHistoryTest extends TestCase
             }
         }
 
-        $this->assertEmpty(session(LegalPagesSettings::RESTORE_SESSION_KEY, []));
         $list->assertOk();
     }
 

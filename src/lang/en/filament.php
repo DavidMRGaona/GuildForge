@@ -137,6 +137,7 @@ return [
                     'title' => 'Version restored in the editor',
                     'body' => 'The text of the version of :date is in the editor of ":page". It is not saved or published yet. Check it and save when you want.',
                     'missing' => 'That version no longer exists.',
+                    'not_opened' => 'That version could not be opened. Go back to the history and restore it again.',
                     'impersonating' => 'You cannot restore while impersonating, because nothing would be kept. Go back to your account and do it from there.',
                 ],
                 'unreadable_title' => 'Nothing has been saved',
