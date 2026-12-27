@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Filament;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Pages\Settings\LegalPageHistory;
 use App\Filament\Pages\Settings\LegalPagesSettings;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
@@ -17,8 +19,10 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Mockery;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\Support\Time\UsesUtcStorage;
 use Tests\TestCase;
@@ -132,11 +136,14 @@ final class LegalPageHistoryTest extends TestCase
         $version = $this->version('<p>Texto antiguo</p>');
 
         Livewire::test(LegalPageHistory::class)
-            ->callAction(TestAction::make('restoreVersion')->table($version))
-            ->assertRedirect(LegalPagesSettings::getUrl());
+            ->callAction(TestAction::make('restoreVersion')->table($version));
 
-        $this->assertStringNotContainsString('?', LegalPagesSettings::getUrl(), 'The address carries nothing to bring back');
-        $this->assertSame($version->id, session(LegalPagesSettings::RESTORE_SESSION_KEY)['id'], 'The editor takes it from the session');
+        $pending = session(LegalPagesSettings::RESTORE_SESSION_KEY);
+        $this->assertIsArray($pending);
+        $this->assertCount(1, $pending);
+        $code = (string) array_key_first($pending);
+        $this->assertSame(40, strlen($code));
+        $this->assertSame($version->id, $pending[$code]['id'], 'The editor takes it from the session');
 
         $this->assertSame('<p>Texto de ahora</p>', $settings->getStored('legal_privacy_content'));
         $this->assertSame(1, LegalPageVersionModel::query()->count());
@@ -245,38 +252,142 @@ final class LegalPageHistoryTest extends TestCase
     }
 
     /**
-     * @return Testable<LegalPagesSettings>
+     * @return Testable<Component>
      */
     private function openingRestored(string $id): Testable
     {
-        LegalPagesSettings::stageRestoration($id, (string) $this->admin->id);
-
-        return Livewire::test(LegalPagesSettings::class);
+        return Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => LegalPagesSettings::stageRestoration($id)])->test(LegalPagesSettings::class);
     }
 
     public function test_a_version_left_for_the_editor_is_used_once(): void
     {
         $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Texto de ahora</p>');
         $old = $this->version('<p>Texto antiguo</p>');
+        $code = LegalPagesSettings::stageRestoration($old->id);
 
-        $this->openingRestored($old->id)->assertSet('restoredVersion', $old->id);
-        $this->assertNull(session(LegalPagesSettings::RESTORE_SESSION_KEY));
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', $old->id)->assertSet('restoreCode', '');
+        $this->assertSame([], session(LegalPagesSettings::RESTORE_SESSION_KEY));
 
-        $again = Livewire::test(LegalPagesSettings::class)->assertSet('restoredVersion', '');
+        // A reload carries the spent code: the current text, and no warning
+        session()->forget('filament.notifications');
+        $again = Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotNotified();
         $this->assertStringContainsString('Texto de ahora', $this->editorText($again->instance()));
+        Livewire::test(LegalPagesSettings::class)->assertSet('restoredVersion', '');
     }
 
-    public function test_a_version_left_by_another_account_or_long_ago_is_not_used(): void
+    public function test_two_tabs_restoring_at_once_each_get_their_own_version(): void
+    {
+        $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Texto de ahora</p>');
+        $one = $this->version('<p>Texto de la primera</p>');
+        $two = $this->version('<p>Texto de la segunda</p>');
+        $codeOne = LegalPagesSettings::stageRestoration($one->id);
+        $codeTwo = LegalPagesSettings::stageRestoration($two->id);
+
+        $this->assertNotSame($codeOne, $codeTwo);
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $codeTwo])->test(LegalPagesSettings::class)->assertSet('restoredVersion', $two->id);
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $codeOne])->test(LegalPagesSettings::class)->assertSet('restoredVersion', $one->id);
+    }
+
+    public function test_a_version_nobody_asks_for_does_not_turn_up_in_a_later_opening(): void
+    {
+        $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Texto de ahora</p>');
+        $old = $this->version('<p>Texto antiguo</p>');
+        LegalPagesSettings::stageRestoration($old->id);
+
+        $page = Livewire::test(LegalPagesSettings::class)->assertSet('restoredVersion', '');
+        $this->assertStringContainsString('Texto de ahora', $this->editorText($page->instance()));
+    }
+
+    public function test_a_code_that_is_old_or_was_never_given_opens_the_current_text(): void
     {
         $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Texto de ahora</p>');
         $old = $this->version('<p>Texto antiguo</p>');
 
-        LegalPagesSettings::stageRestoration($old->id, (string) UserModel::factory()->admin()->create()->id);
-        Livewire::test(LegalPagesSettings::class)->assertSet('restoredVersion', '');
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => 'un-codigo-que-nadie-dio'])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotNotified();
 
-        LegalPagesSettings::stageRestoration($old->id, (string) $this->admin->id);
+        $code = LegalPagesSettings::stageRestoration($old->id);
         $this->travel(6)->minutes();
-        Livewire::test(LegalPagesSettings::class)->assertSet('restoredVersion', '');
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $code])->test(LegalPagesSettings::class)->assertSet('restoredVersion', '')->assertNotNotified();
+    }
+
+    public function test_only_a_few_versions_wait_in_the_session(): void
+    {
+        $old = $this->version('<p>Texto antiguo</p>');
+        $codes = [];
+
+        for ($i = 0; $i < 8; $i++) {
+            $codes[] = LegalPagesSettings::stageRestoration($old->id);
+        }
+
+        $pending = session(LegalPagesSettings::RESTORE_SESSION_KEY);
+        $this->assertCount(5, $pending);
+        $this->assertArrayNotHasKey($codes[0], $pending, 'The oldest go first');
+        $this->assertArrayHasKey($codes[7], $pending);
+    }
+
+    public function test_what_waits_goes_with_the_session_when_the_account_signs_out(): void
+    {
+        $old = $this->version('<p>Texto antiguo</p>');
+        LegalPagesSettings::stageRestoration($old->id);
+        $this->assertNotEmpty(session(LegalPagesSettings::RESTORE_SESSION_KEY));
+
+        session()->invalidate();
+
+        $this->assertNull(session(LegalPagesSettings::RESTORE_SESSION_KEY));
+    }
+
+    public function test_restoring_while_impersonating_says_it_cannot_be_done_and_leaves_nothing_waiting(): void
+    {
+        $this->app->instance(ImpersonationContextInterface::class, tap(Mockery::mock(ImpersonationContextInterface::class), static function ($mock): void {
+            $mock->shouldReceive('isActive')->andReturn(true);
+            $mock->shouldReceive('mode')->andReturn(ImpersonationMode::ReadOnly);
+        }));
+        $version = $this->version('<p>Texto antiguo</p>');
+
+        Livewire::test(LegalPageHistory::class)
+            ->callAction(TestAction::make('restoreVersion')->table($version))
+            ->assertNoRedirect()
+            ->assertNotified('No se puede restaurar mientras impersonas, porque no se guardaría nada. Vuelve a tu cuenta y hazlo desde ahí.');
+
+        $this->assertEmpty(session(LegalPagesSettings::RESTORE_SESSION_KEY, []));
+    }
+
+    public function test_an_action_called_with_no_row_does_nothing_and_fails_closed(): void
+    {
+        $this->version('<p>Texto antiguo</p>');
+        $list = Livewire::test(LegalPageHistory::class);
+
+        foreach (['viewVersion', 'compareVersion', 'restoreVersion'] as $name) {
+            foreach ([null, ''] as $key) {
+                $list->call('mountAction', $name, [], ['table' => true, 'recordKey' => $key]);
+                $this->assertEmpty($list->get('mountedActions'), $name.' with no row is not mounted');
+            }
+        }
+
+        $this->assertEmpty(session(LegalPagesSettings::RESTORE_SESSION_KEY, []));
+        $list->assertOk();
+    }
+
+    public function test_the_comparison_does_not_warn_of_changes_that_the_editor_never_saves(): void
+    {
+        // The templates of the core come with line breaks between blocks that the editor does not keep
+        $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<h2>Datos</h2><p>Uno</p><ul><li>a</li><li>b</li></ul>');
+        $version = $this->version("<h2>Datos</h2>\n<p>Uno</p>\n<ul>\n  <li>a</li>\n  <li>b</li>\n</ul>");
+
+        Livewire::test(LegalPageHistory::class)
+            ->mountAction(TestAction::make('compareVersion')->table($version))
+            ->assertMountedActionModalSee('Esta versión dice lo mismo que el texto actual.')
+            ->assertMountedActionModalDontSee('Las palabras son las mismas');
+    }
+
+    public function test_a_heading_turned_into_a_paragraph_is_still_told(): void
+    {
+        $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Datos</p><p>Uno</p>');
+        $version = $this->version("<h2>Datos</h2>\n<p>Uno</p>");
+
+        Livewire::test(LegalPageHistory::class)
+            ->mountAction(TestAction::make('compareVersion')->table($version))
+            ->assertMountedActionModalSee('Las palabras son las mismas, pero cambian enlaces, imágenes o formato.');
     }
 
     public function test_what_is_restored_is_the_text_as_written_not_the_page_as_shown(): void

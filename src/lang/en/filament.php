@@ -137,6 +137,7 @@ return [
                     'title' => 'Version restored in the editor',
                     'body' => 'The text of the version of :date is in the editor of ":page". It is not saved or published yet. Check it and save when you want.',
                     'missing' => 'That version no longer exists.',
+                    'impersonating' => 'You cannot restore while impersonating, because nothing would be kept. Go back to your account and do it from there.',
                 ],
                 'unreadable_title' => 'Nothing has been saved',
                 'unreadable_body' => 'The text of :pages uses a datum that cannot be read now (a period, the usage statistics or the cookie list), and a text that cannot be checked is not saved. Look at Privacy and Modules, or remove that datum from the text. What you wrote is still in the form: do not reload the page.',

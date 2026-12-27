@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Pages\Settings;
 
 use App\Application\Content\Services\RichTextSanitizerInterface;
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageVersionTextsDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
@@ -13,6 +14,7 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Text\LegalTextDiff;
+use App\Domain\Legal\Text\LegalTextFingerprint;
 use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Concerns\ChecksPermissions;
@@ -26,6 +28,7 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -37,7 +40,6 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
@@ -182,8 +184,9 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             ->authorize(static fn (): bool => self::userCan(self::PERMISSION))
             ->slideOver()
             ->modalHeading(__('filament.pages.legal.history.actions.view_heading'))
-            ->modalContent(static function (LegalPageVersionModel $record): View {
-                $version = app(LegalPageVersionsInterface::class)->find($record->id);
+            ->hidden(static fn (?LegalPageVersionModel $record): bool => ! $record instanceof LegalPageVersionModel)
+            ->modalContent(static function (?LegalPageVersionModel $record): View {
+                $version = $record instanceof LegalPageVersionModel ? app(LegalPageVersionsInterface::class)->find($record->id) : null;
 
                 return view('filament.pages.legal-history.version', [
                     'version' => $version,
@@ -203,8 +206,9 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             ->authorize(static fn (): bool => self::userCan(self::PERMISSION))
             ->slideOver()
             ->modalHeading(__('filament.pages.legal.history.actions.compare_heading'))
-            ->modalContent(static function (LegalPageVersionModel $record): View {
-                $version = app(LegalPageVersionsInterface::class)->find($record->id);
+            ->hidden(static fn (?LegalPageVersionModel $record): bool => ! $record instanceof LegalPageVersionModel)
+            ->modalContent(static function (?LegalPageVersionModel $record): View {
+                $version = $record instanceof LegalPageVersionModel ? app(LegalPageVersionsInterface::class)->find($record->id) : null;
                 $current = $version === null ? '' : self::currentText($version->page);
                 $sameText = $version !== null && LegalTextDiff::same($version->rendered, $current);
 
@@ -231,11 +235,21 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             ->modalHeading(__('filament.pages.legal.history.actions.restore_heading'))
             ->modalDescription(__('filament.pages.legal.history.actions.restore_description'))
             ->modalSubmitActionLabel(__('filament.pages.legal.history.actions.restore_continue'))
-            ->action(function (LegalPageVersionModel $record) {
-                // The address carries nothing: the editor takes the version from the session, once
-                LegalPagesSettings::stageRestoration($record->id, (string) Auth::id());
+            ->hidden(static fn (?LegalPageVersionModel $record): bool => ! $record instanceof LegalPageVersionModel)
+            ->action(function (?LegalPageVersionModel $record) {
+                if (! $record instanceof LegalPageVersionModel) {
+                    return null;
+                }
 
-                return $this->redirect(LegalPagesSettings::getUrl());
+                // Nothing waits in the session of a role view or an impersonation (what it keeps is undone): say so
+                if (app(ImpersonationContextInterface::class)->isActive()) {
+                    Notification::make()->title(__('filament.pages.legal.history.restored.impersonating'))->warning()->send();
+
+                    return null;
+                }
+
+                // The address carries a code that works once, not the version: the editor takes the version from the session
+                return $this->redirect(LegalPagesSettings::getUrl([LegalPagesSettings::RESTORE_QUERY => LegalPagesSettings::stageRestoration($record->id)]));
             }));
     }
 
@@ -244,7 +258,7 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
      */
     private static function sameMarkup(string $before, string $after): bool
     {
-        $clean = static fn (string $html): string => trim((string) preg_replace('/\s+/u', ' ', app(RichTextSanitizerInterface::class)->sanitize($html, EditorImageOrigin::Legal)));
+        $clean = static fn (string $html): string => LegalTextFingerprint::normalise(app(RichTextSanitizerInterface::class)->sanitize($html, EditorImageOrigin::Legal));
 
         return $clean($before) === $clean($after);
     }

@@ -156,6 +156,7 @@ return [
                     'title' => 'Versión restaurada en el editor',
                     'body' => 'El texto de la versión del :date está en el editor de ":page". Todavía no se ha guardado ni publicado. Revísalo y guarda cuando quieras.',
                     'missing' => 'Esa versión ya no existe.',
+                    'impersonating' => 'No se puede restaurar mientras impersonas, porque no se guardaría nada. Vuelve a tu cuenta y hazlo desde ahí.',
                 ],
                 'unreadable_title' => 'No se ha guardado nada',
                 'unreadable_body' => 'El texto de :pages usa un dato que ahora no se puede leer (un plazo, las estadísticas de uso o la lista de cookies), y no se guarda un texto que no se puede comprobar. Mira Privacidad y Módulos, o quita ese dato del texto. Lo que has escrito sigue en el formulario: no recargues la página.',
