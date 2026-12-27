@@ -382,4 +382,14 @@ final class LegalDatumRedactionTest extends TestCase
         $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-n="600.000.000">Hola</p>', '600 000 000');
         $this->assertSame(1, LegalDatumRedaction::count('<p>Hola</p><script>var n = "12.345.678-Z";</script>', '12345678Z'));
     }
+
+    public function test_a_short_number_typed_with_a_prefix_is_never_told_from_the_same_tail_of_another_number(): void
+    {
+        $html = '<p>Llame al 93 222 33 44 o al 91 222 33 44.</p>';
+
+        $this->assertSame(1, LegalDatumRedaction::count($html, '91 222 33 44'));
+        $this->assertSame('<p>Llame al 93 222 33 44 o al '.self::MARK.'.</p>', LegalDatumRedaction::cover($html, '91 222 33 44'));
+        $this->assertSame(0, LegalDatumRedaction::count('<p>Llame al 222 33 44</p>', '+34 222 33 44'));
+        $this->assertSame(1, LegalDatumRedaction::count('<p>Llame al 912 223 344</p>', '+34 912 223 344'));
+    }
 }

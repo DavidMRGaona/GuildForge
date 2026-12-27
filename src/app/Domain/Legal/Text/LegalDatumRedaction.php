@@ -45,6 +45,9 @@ final class LegalDatumRedaction
     /** Digits a number needs to be told apart from any other number in a link */
     private const int MIN_DIGITS = 7;
 
+    /** A number typed with its country prefix is also looked for without it only when what is left is a whole national number */
+    private const int NATIONAL_DIGITS = 9;
+
     /** What a datum made of letters, digits and these may be written with: dashes of any length, slashes, dots, brackets, a middle dot */
     private const string IDENTIFIER = '/^[\p{L}\p{N}\p{M}\s+().\-\x{2010}-\x{2015}\x{2212}\/\x{00B7}\x{2022}]+$/u';
 
@@ -764,7 +767,7 @@ final class LegalDatumRedaction
         };
 
         foreach ($strips as $strip) {
-            if (strlen($key) - $strip >= self::MIN_DIGITS) {
+            if (strlen($key) - $strip >= self::NATIONAL_DIGITS) {
                 $candidates[] = ['text' => substr($key, $strip), 'whole' => false];
             }
         }
