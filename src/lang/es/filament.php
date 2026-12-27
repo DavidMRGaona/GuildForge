@@ -184,7 +184,7 @@ return [
                         'not_allowed' => 'Tu cuenta no puede tapar datos de las versiones.',
                         'unavailable' => 'No se ha podido hacer ahora. No se ha cambiado nada. Inténtalo más tarde.',
                         'version_not_found' => 'Esa versión ya no existe.',
-                   'latest_version' => 'Es la última versión de la página y dice lo que la página dice ahora. Quita primero el dato del texto en el editor y guarda: así se guarda una versión nueva y esta ya se podrá tapar. No se ha cambiado nada.',
+                        'latest_version' => 'Es la última versión de la página y dice lo que la página dice ahora. Quita primero el dato del texto en el editor y guarda: así se guarda una versión nueva y esta ya se podrá tapar. No se ha cambiado nada.',
                     ],
                 ],
                 'unreadable_title' => 'No se ha guardado nada',

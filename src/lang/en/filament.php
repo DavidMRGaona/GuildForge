@@ -165,7 +165,7 @@ return [
                         'not_allowed' => 'Your account cannot cover data in the versions.',
                         'unavailable' => 'It could not be done now. Nothing was changed. Try again later.',
                         'version_not_found' => 'That version no longer exists.',
-                   'latest_version' => 'This is the latest version of the page and says what the page says now. Take the datum out of the text in the editor first and save: that keeps a new version and this one can then be covered. Nothing was changed.',
+                        'latest_version' => 'This is the latest version of the page and says what the page says now. Take the datum out of the text in the editor first and save: that keeps a new version and this one can then be covered. Nothing was changed.',
                     ],
                 ],
                 'unreadable_title' => 'Nothing has been saved',
