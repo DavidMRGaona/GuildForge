@@ -98,6 +98,9 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
         try {
             $covered = DB::transaction(function () use ($accountId, $versionId, $needle, $everywhere, &$stillIn): int {
                 $version = $this->version($versionId, lock: true);
+                // Every row is locked before the latest ones are looked up: a version saved meanwhile is not among the rows
+                // locked here, and one saved after the lookup is never read as another version to cover
+                $others = $everywhere ? $this->lockedOthers($version->id) : [];
                 $latest = $this->latestIds();
                 $this->assertNotTheLatest($version, $latest);
 
@@ -108,7 +111,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
                 $targets = [$version];
 
                 if ($everywhere) {
-                    foreach ($this->lockedOthers($version->id) as $other) {
+                    foreach ($others as $other) {
                         if (! $this->says($other, $needle)) {
                             continue;
                         }
