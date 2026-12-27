@@ -184,6 +184,7 @@ use App\Infrastructure\Cookies\CoreCookies;
 use App\Infrastructure\EventParticipants\EventParticipantSourceRegistry;
 use App\Infrastructure\EventParticipants\EventParticipantsReader;
 use App\Infrastructure\Factories\EloquentResponseDTOFactory;
+use App\Infrastructure\Filament\KeepTablesOnAPageWithRows;
 use App\Infrastructure\Footer\FooterRenderer;
 use App\Infrastructure\Footer\SettingsFooterLayoutService;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
@@ -366,6 +367,7 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use League\Flysystem\Filesystem;
+use Livewire\Livewire;
 use Psr\Log\LoggerInterface;
 use Resend\Contracts\Client as ResendClientContract;
 use Resend\Laravel\Events\EmailBounced;
@@ -688,6 +690,12 @@ class AppServiceProvider extends ServiceProvider
             $app,
             $app->make(EnabledModulesResolverInterface::class),
         ));
+
+        // Lists never stay on an empty page while others have rows (core#1347). Before any provider
+        // boots: Livewire wires its component hooks when it boots
+        $this->app->booting(static function (): void {
+            Livewire::componentHook(KeepTablesOnAPageWithRows::class);
+        });
     }
 
     /**
