@@ -77,6 +77,8 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     /** The notice that the members register is not there, which holds its action (core#1260) */
     public const string MEMBERS_REGISTER_KEY = 'membersRegister';
 
+    private const string RETIRE_REGISTER = 'retireMembersRegister';
+
     private const string DISABLE = 'disable';
 
     private const string SHORTEN = 'shorten';
@@ -162,7 +164,8 @@ final class PrivacySettings extends Page implements HasForms, HasTable
                     ->description(__('filament.privacy_settings.members_register.description'))
                     ->warning()
                     ->actions([$this->retireMembersRegister()])
-                    ->visible(fn (): bool => $this->waitsForTheMembersRegister()),
+                    // Also while its dialog is open: with the register back meanwhile, confirming has to say so
+                    ->visible(fn (): bool => $this->waitsForTheMembersRegister() || $this->isRetiringTheMembersRegister()),
                 Callout::make(__('filament.privacy_settings.export_failures.heading'))
                     ->description(fn (): string => $this->exportFailures() ?? '')
                     ->danger()
@@ -246,11 +249,16 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             && app(MembersRegisterMemoryInterface::class)->isMissing();
     }
 
+    private function isRetiringTheMembersRegister(): bool
+    {
+        return in_array(self::RETIRE_REGISTER, array_column($this->mountedActions ?? [], 'name'), true);
+    }
+
     private function retireMembersRegister(): Action
     {
         $texts = 'filament.privacy_settings.members_register.';
 
-        return Action::make('retireMembersRegister')
+        return Action::make(self::RETIRE_REGISTER)
             ->label(__($texts.'retire'))
             ->color('warning')
             ->modalHeading(__($texts.'dialog_heading'))

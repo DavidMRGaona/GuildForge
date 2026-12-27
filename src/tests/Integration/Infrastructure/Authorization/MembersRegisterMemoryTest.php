@@ -165,6 +165,17 @@ final class MembersRegisterMemoryTest extends TestCase
         $this->assertTrue($this->memory()->isMissing());
     }
 
+    public function test_said_twice_at_once_both_are_told_that_it_is_done_and_it_is_logged_once(): void
+    {
+        $log = Log::spy();
+        SettingModel::query()->create(['key' => MembersRegisterMemory::SEEN_AT, 'value' => '2026-12-28T08:30:00Z']);
+
+        $this->assertTrue($this->memory()->retire(self::ACTOR));
+        $this->assertTrue($this->memory()->retire(self::ACTOR), 'It did not come back: somebody else had just said it');
+
+        $log->shouldHaveReceived('info')->once();
+    }
+
     public function test_nothing_is_forgotten_while_a_module_offers_it(): void
     {
         $this->fakeAssociationMemberHistoryProvider();

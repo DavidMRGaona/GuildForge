@@ -8,6 +8,7 @@ use App\Application\Authorization\Contracts\AssociationMemberCountProviderInterf
 use App\Application\Authorization\Contracts\AssociationMemberHistoryProviderInterface;
 use App\Application\Authorization\Services\MembersRegisterMemoryInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
+use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -51,13 +52,21 @@ final readonly class MembersRegisterMemory implements MembersRegisterMemoryInter
 
     public function retire(string $actorId): bool
     {
-        if (! $this->isMissing()) {
+        if ($this->isOffered()) {
             return false;
         }
 
-        SettingModel::query()->where('key', self::SEEN_AT)->delete();
-        // Not when it is undone, as while impersonating
-        DB::afterCommit(static fn () => Log::info('The site keeps no members register any more, said from the panel', ['actor_id' => $actorId]));
+        DB::transaction(static function () use ($actorId): void {
+            if (SettingModel::query()->where('key', self::SEEN_AT)->delete() === 0) {
+                return; // Somebody else has just said it
+            }
+
+            // Given while the register could still tell who had joined since: everybody is warned from the start.
+            // Together with the row, so that no run finds one without the other
+            AccountInactivityNoticeModel::query()->delete();
+            // Not when it is undone, as while impersonating
+            DB::afterCommit(static fn () => Log::info('The site keeps no members register any more, said from the panel', ['actor_id' => $actorId]));
+        });
 
         return true;
     }

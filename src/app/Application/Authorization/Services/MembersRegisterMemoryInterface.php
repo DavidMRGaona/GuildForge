@@ -19,9 +19,10 @@ interface MembersRegisterMemoryInterface
 
     /**
      * The administration says that the site keeps none any more: from then on only the role tells, until a
-     * module offers one again.
+     * module offers one again. The warnings of accounts nobody uses given until then no longer count.
      *
-     * @return bool false when nothing was missing, and then nothing changes
+     * @return bool false when a module offers one now, and then nothing changes; true also when somebody else
+     *              had already said it
      */
     public function retire(string $actorId): bool;
 }

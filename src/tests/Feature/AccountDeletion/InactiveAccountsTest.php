@@ -728,6 +728,35 @@ final class InactiveAccountsTest extends TestCase
         $this->assertSame(1, $this->sweepOn('2028-04-10 10:00:00')->deactivated);
     }
 
+    /** Whoever joined the association since the warning, with no register to say so, is told before anything happens */
+    public function test_a_warning_from_before_does_not_count_once_there_is_no_register(): void
+    {
+        $user = $this->unused();
+        $this->fakeAssociationMemberHistoryProvider();
+        $this->assertSame(1, $this->sweepOn(self::WARNED)->warned);
+        $this->withoutAssociationMemberHistoryProvider();
+
+        // Said before any run finds the register missing, which would forget the warning
+        Carbon::setTestNow('2028-03-09 12:00:00');
+        $this->assertTrue($this->app->make(MembersRegisterMemoryInterface::class)->retire((string) $this->admin->id));
+
+        $sweep = $this->sweepOn(self::LEAVES);
+        $this->assertSame([0, 1], [$sweep->deactivated, $sweep->warned]);
+        $this->assertNotSoftDeleted($user);
+        $this->assertSame(0, $this->sweepOn('2028-04-08 10:00:00')->deactivated);
+        $this->assertSame(1, $this->sweepOn('2028-04-09 10:00:00')->deactivated);
+    }
+
+    public function test_saying_it_again_later_keeps_the_warnings_given_since(): void
+    {
+        $this->unused();
+        $this->sweepOn(self::WARNED);
+
+        $this->app->make(MembersRegisterMemoryInterface::class)->retire((string) $this->admin->id);
+
+        $this->assertDatabaseCount('account_inactivity_notices', 1);
+    }
+
     public function test_no_caller_deactivates_anybody_while_the_register_is_missing(): void
     {
         $user = $this->unused();

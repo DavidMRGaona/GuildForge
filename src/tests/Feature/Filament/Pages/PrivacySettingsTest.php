@@ -194,23 +194,23 @@ final class PrivacySettingsTest extends TestCase
     {
         $this->rememberedRegister();
         $page = $this->page()->mountAction($this->retire())->fillForm(['confirmation' => true]);
-        $this->app->instance(MembersRegisterMemoryInterface::class, new class implements MembersRegisterMemoryInterface
-        {
-            public function remember(): void {}
+        $this->fakeAssociationMemberHistoryProvider();
 
-            public function isMissing(): bool
-            {
-                return true;
-            }
+        $page->callMountedAction()
+            ->assertNotified('No se ha cambiado nada: el registro de socios vuelve a estar disponible.')
+            ->assertDontSee('El registro de socios no está disponible');
 
-            /** Back between drawing the dialog and confirming it */
-            public function retire(string $actorId): bool
-            {
-                return false;
-            }
-        });
+        $this->withoutAssociationMemberHistoryProvider();
+        $this->assertTrue($this->app->make(MembersRegisterMemoryInterface::class)->isMissing());
+    }
 
-        $page->callMountedAction()->assertNotified('No se ha cambiado nada: el registro de socios vuelve a estar disponible.');
+    public function test_the_second_of_two_people_who_confirm_is_told_the_same(): void
+    {
+        $this->rememberedRegister();
+        $page = $this->page()->mountAction($this->retire())->fillForm(['confirmation' => true]);
+        $this->assertTrue($this->app->make(MembersRegisterMemoryInterface::class)->retire((string) $this->admin->id));
+
+        $page->callMountedAction()->assertNotified('Guardado: los socios se reconocen solo por su rol');
     }
 
     public function test_only_looking_as_somebody_else_does_not_say_there_is_no_register(): void
