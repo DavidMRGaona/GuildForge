@@ -132,6 +132,12 @@ Schedule::command('privacy-policy:keep-pieces')
     ->daily()
     ->withoutOverlapping();
 
+// Cache kept in the database (core#1170): what expired goes, and with it the short-lived traces of whoever
+// did not come back, such as a digest of their address in a rate limit
+Schedule::command('cache:prune-expired')
+    ->daily()
+    ->withoutOverlapping();
+
 // Links to reset a password (core#1204): the expired ones go, and with them the address each was asked for
 Schedule::command('auth:clear-resets')
     ->daily()
