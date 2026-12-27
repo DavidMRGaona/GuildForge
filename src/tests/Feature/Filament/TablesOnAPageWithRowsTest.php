@@ -58,10 +58,15 @@ final class TablesOnAPageWithRowsTest extends TestCase
         $this->assertShows($page, page: 1, rows: 10);
     }
 
-    public function test_a_widget_with_its_own_page_name_goes_to_the_last_page_with_rows(): void
+    /**
+     * With the pagination Filament gives every table widget, which does not say how many pages there are, too
+     */
+    #[TestWith([null])]
+    #[TestWith(['Default'])]
+    public function test_a_widget_with_its_own_page_name_goes_to_the_last_page_with_rows(?string $mode): void
     {
         $this->tags(11);
-        $page = $this->tagsWidget()->call('gotoPage', 3, 'tagsPage');
+        $page = $this->tagsWidget(['mode' => $mode])->call('gotoPage', 3, 'tagsPage');
         $this->assertShows($page, page: 3, rows: 1);
 
         $page->callAction(TestAction::make(DeleteAction::class)->table($this->rows($page)[0]));
@@ -70,10 +75,12 @@ final class TablesOnAPageWithRowsTest extends TestCase
         $this->assertSame(['tagsPage' => 2], $page->get('paginators'));
     }
 
-    public function test_a_list_whose_rows_somebody_else_took_away_goes_to_the_last_page_with_rows(): void
+    #[TestWith([null])]
+    #[TestWith(['Default'])]
+    public function test_a_list_whose_rows_somebody_else_took_away_goes_to_the_last_page_with_rows(?string $mode): void
     {
         $this->tags(16);
-        $page = $this->tagsWidget()->call('gotoPage', 4, 'tagsPage');
+        $page = $this->tagsWidget(['mode' => $mode])->call('gotoPage', 4, 'tagsPage');
 
         TagModel::query()->where('name', '>', 'Tag 07')->delete();
         $page->call('$refresh');
@@ -81,10 +88,12 @@ final class TablesOnAPageWithRowsTest extends TestCase
         $this->assertShows($page, page: 2, rows: 2);
     }
 
-    public function test_a_list_left_without_rows_goes_to_its_first_page(): void
+    #[TestWith([null])]
+    #[TestWith(['Default'])]
+    public function test_a_list_left_without_rows_goes_to_its_first_page(?string $mode): void
     {
         $this->tags(6);
-        $page = $this->tagsWidget()->call('gotoPage', 2, 'tagsPage');
+        $page = $this->tagsWidget(['mode' => $mode])->call('gotoPage', 2, 'tagsPage');
 
         TagModel::query()->delete();
         $page->call('$refresh');
@@ -143,15 +152,19 @@ final class TablesOnAPageWithRowsTest extends TestCase
     }
 
     /**
-     * The count and the rows are read once to draw a page, and once more only when the list moves
+     * What it takes to draw a page is read once (the count too, unless the pagination is simple), and
+     * again only when the list moves. A simple one counts then, never before
      */
-    #[TestWith([1, 11, 2])]
-    #[TestWith([3, 11, 2])]
-    #[TestWith([3, 10, 4])]
-    public function test_only_a_list_that_moves_reads_its_rows_again(int $page, int $tagsLeft, int $expectedReads): void
+    #[TestWith(['Default', 1, 11, 2])]
+    #[TestWith(['Default', 3, 11, 2])]
+    #[TestWith(['Default', 3, 10, 4])]
+    #[TestWith([null, 1, 11, 1])]
+    #[TestWith([null, 3, 11, 1])]
+    #[TestWith([null, 3, 10, 3])]
+    public function test_only_a_list_that_moves_reads_its_rows_again(?string $mode, int $page, int $tagsLeft, int $expectedReads): void
     {
         $this->tags(11);
-        $widget = $this->tagsWidget()->call('gotoPage', $page, 'tagsPage');
+        $widget = $this->tagsWidget(['mode' => $mode])->call('gotoPage', $page, 'tagsPage');
         TagModel::query()->where('name', '>', sprintf('Tag %02d', $tagsLeft))->delete();
 
         $reads = $this->readsOfTheListDuring(static fn (): Testable => $widget->call('$refresh'));
@@ -171,20 +184,23 @@ final class TablesOnAPageWithRowsTest extends TestCase
     }
 
     /**
-     * Neither knows how many pages there are
+     * Rows that do not come from a query cannot be counted: the first page is the one sure to have some
      */
-    public function test_simple_pagination_stays_as_it_is(): void
+    public function test_simple_pages_of_rows_without_a_query_go_to_the_first_one(): void
     {
         $this->tags(6);
-        $page = $this->tagsWidget(['mode' => 'Simple'])->call('gotoPage', 2, 'tagsPage');
-        $this->assertCount(1, $this->rows($page));
+        $page = $this->tagsWidget(['hasQuery' => false])->call('gotoPage', 2, 'tagsPage');
+        $this->assertShows($page, page: 2, rows: 1);
 
         TagModel::query()->where('name', 'Tag 06')->delete();
-        $page->call('$refresh')->assertOk();
+        $page->call('$refresh');
 
-        $this->assertSame(['tagsPage' => 2], $page->get('paginators'));
+        $this->assertShows($page, page: 1, rows: 5);
     }
 
+    /**
+     * Its pages have no number
+     */
     public function test_cursor_pagination_stays_as_it_is(): void
     {
         $this->tags(6);
@@ -245,7 +261,7 @@ final class TablesOnAPageWithRowsTest extends TestCase
 
         return array_values(array_filter(
             array_column(DB::getQueryLog(), 'query'),
-            static fn (string $sql): bool => str_contains($sql, 'from "tags"') && (str_contains($sql, 'count(*)') || str_contains($sql, 'limit 5')),
+            static fn (string $sql): bool => str_contains($sql, 'from "tags"') && (str_contains($sql, 'count(*)') || str_contains($sql, ' offset ')),
         ));
     }
 

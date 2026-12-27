@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Filament\Support;
+namespace App\Infrastructure\Filament;
 
 use Filament\Tables\Contracts\HasTable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator;
 use Livewire\ComponentHook;
 
 /**
@@ -16,8 +17,9 @@ use Livewire\ComponentHook;
  * widgets of modules are covered without doing anything.
  *
  * It runs when the list is about to be drawn, never when only a dialog is. The rows it reads are
- * those the table draws, which Filament keeps, so only a list that moves reads them again.
- * Simple and cursor pagination do not know which page is the last, and are left as they are.
+ * those the table draws, which Filament keeps, so only a list that moves reads them again. Simple
+ * pagination, the one of table widgets, does not say which page is the last: its rows are counted,
+ * only once a page came empty. Cursor pages have no number, and are left as they are.
  */
 final class KeepTablesOnAPageWithRows extends ComponentHook
 {
@@ -38,9 +40,27 @@ final class KeepTablesOnAPageWithRows extends ComponentHook
 
         $rows = $list->getTableRecords();
 
-        if ($rows instanceof LengthAwarePaginator && $rows->currentPage() > $rows->lastPage()) {
-            $list->setPage($rows->lastPage());
+        $lastPage = match (true) {
+            $rows instanceof LengthAwarePaginator => $rows->lastPage(),
+            $rows instanceof Paginator && $rows->isEmpty() => $this->lastPageOf($list, $rows->perPage()),
+            default => null,
+        };
+
+        if ($lastPage !== null && $lastPage < $list->getTablePage()) {
+            $list->setPage($lastPage);
             $list->flushCachedTableRecords();
         }
+    }
+
+    /**
+     * Rows that do not come from a query cannot be counted: the first page is the one sure to have some
+     */
+    private function lastPageOf(HasTable $list, int $perPage): int
+    {
+        $rows = $list->getTable()->hasQuery()
+            ? (int) $list->getFilteredTableQuery()?->toBase()->getCountForPagination()
+            : 0;
+
+        return max(1, (int) ceil($rows / max(1, $perPage)));
     }
 }

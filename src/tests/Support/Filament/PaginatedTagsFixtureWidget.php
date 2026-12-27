@@ -10,22 +10,33 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\PaginationMode;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
+use Illuminate\Contracts\Pagination\Paginator;
 
 /**
  * A list of tags, five a page, with a page name of its own, as a widget sharing a page with others
  */
 final class PaginatedTagsFixtureWidget extends TableWidget
 {
-    public string $mode = 'Default';
+    /** Null leaves the one Filament gives every table widget: simple */
+    public ?string $mode = null;
 
     public bool $loadsLater = false;
 
+    public bool $hasQuery = true;
+
     public function table(Table $table): Table
     {
+        if ($this->mode !== null) {
+            $table->paginationMode(PaginationMode::{$this->mode});
+        }
+
         return $table
-            ->query(TagModel::query())
+            ->when(
+                $this->hasQuery,
+                static fn (Table $table): Table => $table->query(TagModel::query()),
+                static fn (Table $table): Table => $table->records(static fn (int $page): Paginator => TagModel::query()->orderBy('name')->simplePaginate(5, page: $page)),
+            )
             ->queryStringIdentifier('tags')
-            ->paginationMode(PaginationMode::{$this->mode})
             ->paginationPageOptions([5])
             ->defaultSort('name')
             ->deferLoading($this->loadsLater)
