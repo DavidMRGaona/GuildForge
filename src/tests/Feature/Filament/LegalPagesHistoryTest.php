@@ -12,9 +12,12 @@ use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Filament\Pages\Settings\LegalPagesSettings;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use ArrayObject;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Mockery;
 use RuntimeException;
@@ -347,6 +350,53 @@ final class LegalPagesHistoryTest extends TestCase
         $this->assertSame('<p>De la otra persona</p>', $this->settings()->getStored('legal_notice_content'));
         $this->assertNull($this->settings()->getStored('legal_entity_phone'));
         $this->assertSame([], $this->rows('aviso-legal'));
+    }
+
+    public function test_a_refused_save_leaves_no_rows_behind_on_a_site_with_no_texts(): void
+    {
+        $page = Livewire::test(LegalPagesSettings::class);
+
+        // Another person saves one text while this page is open
+        $this->settings()->set('legal_notice_content', '<p>De la otra persona</p>');
+
+        $page->fillForm(['legal_entity_phone' => '600000000'])
+            ->call('save')
+            ->assertNotified(__('filament.pages.legal.history.stale_title'));
+
+        // The rows the save creates to lock them are undone with it, or the seeder would find them and skip them
+        $this->assertFalse(SettingModel::query()->where('key', 'legal_privacy_content')->exists());
+        $this->assertFalse(SettingModel::query()->where('key', 'legal_terms_published')->exists());
+        $this->assertNull($this->settings()->getStored('legal_entity_phone'));
+    }
+
+    public function test_a_label_that_fails_with_an_sql_error_does_not_break_the_save(): void
+    {
+        $this->settings()->set('legal_privacy_content', '<p>Guardamos sus datos {{plazo_baja}}</p>');
+        $this->settings()->set('legal_privacy_published', '1');
+        // The label reads something that is not there: on PostgreSQL that aborts the transaction it runs in. Only while
+        // saving, so drawing the page is not what breaks
+        $saving = new ArrayObject(['now' => false]);
+        $original = $this->app->make(RetentionPolicyInterface::class);
+        $this->app->bind(RetentionPolicyInterface::class, static function () use ($saving, $original): RetentionPolicyInterface {
+            if ($saving['now']) {
+                // Once: what runs after the save (the search index, in tests) is not what is being checked
+                $saving['now'] = false;
+                DB::select('select * from a_table_that_does_not_exist');
+            }
+
+            return $original;
+        });
+
+        $page = Livewire::test(LegalPagesSettings::class)
+            ->set('data.legal_entity_phone', '600000000')
+            ->set('data.legal_notice_content', '<p>Aviso cambiado</p>');
+        $saving['now'] = true;
+        $page->call('save')
+            ->assertNotNotified(__('filament.pages.legal.history.unreadable_title'))
+            ->assertNotNotified(__('filament.pages.legal.history.not_saved_title'));
+
+        $this->assertSame('600000000', $this->settings()->getStored('legal_entity_phone'));
+        $this->assertSame('<p>Aviso cambiado</p>', $this->settings()->getStored('legal_notice_content'));
     }
 
     public function test_saving_twice_from_the_same_page_works(): void

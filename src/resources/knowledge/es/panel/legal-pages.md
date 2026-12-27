@@ -91,6 +91,22 @@ Si otra persona guarda la política mientras tienes la página abierta, tu guard
 > [!IMPORTANT]
 > Los textos que trae la web son un punto de partida. Revísalos antes de publicarlos: lo que dicen es responsabilidad de la asociación.
 
+## Historial de versiones
+
+Cada vez que cambia lo que muestra una página legal, o si está publicada, la web guarda una versión. Cuenta un texto nuevo, pero también un cambio en los datos de la asociación que el texto rellena y el interruptor **Publicada**. Una vez al día la web comprueba si algo ha cambiado por otro camino, como un plazo de **Privacidad**, y guarda una versión sin autor.
+
+Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie las borra. La fecha de la primera versión de cada página es la de cuando se anotó, no la de desde cuándo estaba publicada.
+
+1. En **Páginas legales**, pulsa **Historial de versiones**. Se abre en otra pestaña, así que lo que hayas escrito sin guardar en el editor no se pierde.
+2. Elige la página en el selector. La lista dice qué pasó, cuándo y quién, y si estaba publicada.
+3. En el menú de cada fila tienes **Ver el texto**, **Comparar con el actual** y **Restaurar en el editor**.
+
+**Ver el texto** enseña la página con los datos ya rellenados, tal como la veían las visitas si la versión estaba publicada. **Comparar con el actual** marca el texto que ahora es nuevo y el que ya no está, con colores y también con subrayado y tachado. Si las palabras son las mismas pero cambia un enlace, una imagen o el formato, te lo dice.
+
+### Restaurar una versión
+
+**Restaurar en el editor** abre la versión en el editor de su página. No guarda ni publica nada. Revisa el texto, cámbialo si hace falta y pulsa **Guardar**. Si no lo cambias, la versión queda anotada como restaurada. Si lo retocas antes de guardar, queda como "Guardado en el editor". Si ya tenías el editor abierto en otra pestaña, ahí no se toca nada. El interruptor **Publicada** no cambia solo. Si restauras la política de privacidad, la web vuelve a ofrecerte la plantilla más nueva, aunque antes la hubieras aplicado o descartado.
+
 ## Avisos en correos
 
 Si algún módulo añade avisos legales a sus correos, verás la pestaña **Avisos en correos**. Edita cada aviso, mira cómo queda con **Vista previa del correo** y vuelve al original con **Restaurar texto por defecto**.

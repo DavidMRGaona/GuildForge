@@ -7,6 +7,7 @@ namespace App\Infrastructure\Legal\History;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\DTOs\LegalPageVersionDTO;
+use App\Application\Legal\DTOs\LegalPageVersionTextsDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
@@ -162,6 +163,31 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
             createdAt: DateTimeImmutable::createFromInterface($row->created_at),
             redactedAt: $row->redacted_at === null ? null : DateTimeImmutable::createFromInterface($row->redacted_at),
         ))->all());
+    }
+
+    public function find(string $id): ?LegalPageVersionTextsDTO
+    {
+        if (! Str::isUuid($id)) {
+            return null;
+        }
+
+        $row = LegalPageVersionModel::query()->find($id);
+
+        if ($row === null) {
+            return null;
+        }
+
+        return new LegalPageVersionTextsDTO(
+            id: $row->id,
+            page: $row->page,
+            kind: LegalTextKind::from($row->kind),
+            reason: LegalVersionReason::from($row->reason),
+            published: $row->published,
+            changedBy: $row->changed_by,
+            createdAt: DateTimeImmutable::createFromInterface($row->created_at),
+            content: $row->content,
+            rendered: $row->rendered,
+        );
     }
 
     private function lastFingerprint(string $page): ?string

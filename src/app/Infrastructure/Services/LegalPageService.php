@@ -14,6 +14,7 @@ use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Infrastructure\Legal\EmptyEntityLines;
 use App\Infrastructure\Legal\LabelFailures;
 use App\Infrastructure\Support\SanitizesHtml;
+use Throwable;
 
 final readonly class LegalPageService implements LegalPageServiceInterface, LegalTextRendererInterface
 {
@@ -71,7 +72,18 @@ final readonly class LegalPageService implements LegalPageServiceInterface, Lega
     public function renderReadable(string $content): string
     {
         $failures = LabelFailures::count();
-        $html = $this->render($content);
+
+        try {
+            $html = $this->render($content);
+        } catch (Throwable $exception) {
+            // A label that failed with an SQL error can leave the transaction aborted, so what the render reads after it
+            // fails too: that is the label's failure, not another one
+            if (LabelFailures::count() > $failures) {
+                throw LegalHistoryNotWritableException::unreadable();
+            }
+
+            throw $exception;
+        }
 
         if (LabelFailures::count() > $failures) {
             throw LegalHistoryNotWritableException::unreadable();

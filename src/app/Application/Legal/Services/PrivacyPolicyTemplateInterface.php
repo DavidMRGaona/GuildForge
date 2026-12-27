@@ -43,6 +43,12 @@ interface PrivacyPolicyTemplateInterface
     public function markCurrentVersionApplied(): void;
 
     /**
+     * The saved text is an old one brought back from the history, so it is based on no version and nothing was
+     * dismissed for it: the page offers the newer template again.
+     */
+    public function forgetAppliedVersion(): void;
+
+    /**
      * Whether a text says the same as the template, ignoring formatting and links.
      */
     public function sameWordsAsTemplate(string $html): bool;
