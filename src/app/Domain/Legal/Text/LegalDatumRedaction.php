@@ -241,9 +241,9 @@ final class LegalDatumRedaction
         if (preg_match(self::IDENTIFIER, $needle) === 1 && preg_match_all('/\d/', $reduced) >= self::MIN_DIGITS) {
             $key = $reduced;
 
-            // A phone: a number of nine to fifteen digits with no slash (a date or a bank account is not one). Only a phone has a country prefix
+            // A phone: a number of nine to fifteen digits, with no slash unless it is typed with a plus or 00 (a date or a bank account is not one). Only a phone has a country prefix
             // and is looked for in links
-            $digits = ctype_digit($reduced) && strlen($reduced) >= self::NATIONAL_DIGITS && strlen($reduced) <= self::PHONE_MAX_DIGITS && ! str_contains($needle, '/') ? $reduced : null;
+            $digits = ctype_digit($reduced) && strlen($reduced) >= self::NATIONAL_DIGITS && strlen($reduced) <= self::PHONE_MAX_DIGITS && (! str_contains($needle, '/') || preg_match('/^[\s(]*(?:\+|00)/', $needle) === 1) ? $reduced : null;
         }
 
         return ['raw' => $needle, 'folded' => $folded, 'reduced' => $reduced, 'digits' => $digits, 'key' => $key];
@@ -770,6 +770,8 @@ final class LegalDatumRedaction
             preg_match('/^[\s(]*\+/', $needle['raw']) === 1 => [1, 2, 3],
             preg_match('/^[\s(]*00/', $needle['raw']) === 1 => [2, 3, 4, 5],
             preg_match('/^[\s(]*(\d{1,3})(?!\d)/', $needle['raw'], $first) === 1 => [strlen($first[1])],
+            // Eleven digits or more typed all together (`34600000000`) carry a code of two or three
+            preg_match('/^\s*\d{11,15}\s*$/', $needle['raw']) === 1 => [2, 3],
             default => [],
         };
 
@@ -918,6 +920,12 @@ final class LegalDatumRedaction
 
         foreach ($groups[0] as $group) {
             $number = (string) preg_replace('/\D+/', '', $group);
+
+            // The address holds the national number of a datum typed with its prefix (`tel:600000000` for `+34 600 000 000`,
+            // `tel:22123456` for `+47 22 12 34 56`): the whole number of the link, and what is left of the datum is a prefix
+            if (strlen($number) >= self::MIN_DIGITS && strlen($number) < strlen($needle['digits']) && str_ends_with($needle['digits'], $number) && preg_match('/^(?:00)?\d{1,3}$/', substr($needle['digits'], 0, strlen($needle['digits']) - strlen($number))) === 1) {
+                return true;
+            }
 
             foreach ($candidates as ['text' => $candidate, 'whole' => $whole]) {
                 if ($number === $candidate) {

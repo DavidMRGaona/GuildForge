@@ -184,6 +184,12 @@ final class LegalDatumRedactionTest extends TestCase
             'a document number in a comment' => ['<p>Hola</p><!-- NIF 12.345.678-Z -->', '12345678Z', '<p>Hola</p><!-- NIF '.self::MARK.' -->'],
             'a date in a comment' => ['<p>Hola</p><!-- nació 15-01-1980 -->', '15/01/1980', '<p>Hola</p><!-- nació '.self::MARK.' -->'],
             'a bank account in a comment' => ['<p>Hola</p><!-- ES91 2100 0418 4502 0005 1332 -->', 'ES9121000418450200051332', '<p>Hola</p><!-- '.self::MARK.' -->'],
+            'a phone typed with slashes and a plus' => ['<p>Llame al 600 000 000 hoy.</p>', '+34 600/000/000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with slashes against one typed with a plus' => ['<p>Llame al +34 600/000/000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone typed with a plus and slashes in a tel link' => ['<p>Llame <a href="tel:600000000">aquí</a>.</p>', '+34 600/000/000', '<p>Llame <a>aquí</a>.</p>'],
+            'a phone typed all together with its prefix in a tel link' => ['<p>Llame <a href="tel:600000000">aquí</a>.</p>', '34600000000', '<p>Llame <a>aquí</a>.</p>'],
+            'a phone typed all together with its prefix against the text without it' => ['<p>Llame al 600 000 000 hoy.</p>', '34600000000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a short number typed with its code in a tel link' => ['<p>Llame <a href="tel:22123456">aquí</a>.</p>', '+47 22 12 34 56', '<p>Llame <a>aquí</a>.</p>'],
             'the datum in capitals with a mark and a joiner' => ["<p>CALLE\u{200D} MAYOR\u{00A0}\u{00A0}3</p>", 'calle mayor 3', '<p>'.self::MARK.'</p>'],
         ];
     }
