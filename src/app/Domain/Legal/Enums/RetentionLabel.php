@@ -38,6 +38,9 @@ enum RetentionLabel: string
     /** A whole clause: how long the records of what the administration does are kept (changes when the period is off) */
     case InternalLogs = 'plazo_registros';
 
+    /** A whole clause: how long the books keep names and vouchers, and what waits longer (changes when the period is off) */
+    case AccountingRecords = 'plazo_contabilidad';
+
     /** How long a rejected proposal is kept before it is deleted, as an amount («90 días»), from the proposals setting (core#1306) */
     case RejectedProposals = 'plazo_propuestas';
 
@@ -48,7 +51,7 @@ enum RetentionLabel: string
 
     public function isClause(): bool
     {
-        return in_array($this, [self::AccountInactivity, self::GuestAnonymization, self::FormerMembers, self::InternalLogs], true);
+        return in_array($this, [self::AccountInactivity, self::GuestAnonymization, self::FormerMembers, self::InternalLogs, self::AccountingRecords], true);
     }
 
     /**

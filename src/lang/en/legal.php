@@ -23,6 +23,8 @@ return [
         'former_members_off' => 'the record, already blocked, is kept with no end date, with its periods and fees',
         'internal_logs_on' => 'for :period from the date of each entry',
         'internal_logs_off' => 'with no end date',
+        'accounting_records_on' => 'for :period from the day the accounts of the year are approved. Those of a grant, also until it is closed and that time has passed since its justification was due. Those of a loan, a deposit or money of other people, at least until it is given back',
+        'accounting_records_off' => 'with no end date',
         'statistics' => [
             'months' => '{1} :count month|[2,*] :count months',
             'tool_name' => 'The tool is :name.',
@@ -43,6 +45,7 @@ return [
             'plazo_peticiones' => 'the period the association has set',
             'plazo_propuestas' => 'the period the association has set',
             'plazo_registros' => 'for the period the association has set',
+            'plazo_contabilidad' => 'for the period the association has set',
             'plazo_inactividad' => 'while the account is active and for the inactivity period the association has set',
             'plazo_invitados' => 'for the period the association has set for them',
         ],

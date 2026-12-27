@@ -328,6 +328,7 @@ return [
                     'plazo_contactos' => 'Años que se guardan las personas de contacto de una organización archivada.',
                     'plazo_peticiones' => 'Años que se guarda que la administración atendió una petición sobre datos personales.',
                     'plazo_registros' => 'Frase sobre el historial de roles, los accesos de la administración y la moderación del foro.',
+                    'plazo_contabilidad' => 'Frase sobre quién cobró o pagó, las notas y los justificantes de la contabilidad.',
                     'plazo_propuestas' => 'Días que se guardan las propuestas rechazadas, según Propuestas.',
                 ],
                 'usage' => [
@@ -1163,6 +1164,10 @@ return [
         'singular' => 'elemento de menú',
         'plural' => 'Elementos de menú',
         'submenu_of' => 'Submenú de :parent',
+        'legal_page' => [
+            'unpublished' => 'El enlace no sale en la web: su página no está publicada',
+            'unknown' => 'El enlace no sale en la web: no se ha podido comprobar si su página está publicada',
+        ],
         'fields' => [
             'location' => 'Ubicación',
             'parent' => 'Elemento padre',
@@ -2159,6 +2164,10 @@ return [
             'internal_logs' => [
                 'label' => 'Registros internos de la administración',
                 'description' => 'Quién dio o quitó cada rol, qué administrador vio la web como otra cuenta y los demás registros que la web lleva de lo que hace la administración. Cada entrada se borra este tiempo después de su fecha, salvo la que explica un rol que la persona sigue teniendo. Si la asociación reconoce a sus socios por el rol, más atrás de este plazo no se sabrá quién lo era.',
+            ],
+            'accounting_records' => [
+                'label' => 'Proveedores y justificantes de la contabilidad',
+                'description' => 'Quién cobró o pagó, las notas y los justificantes de cada entrada de la tesorería, con su NIF. Se borran este tiempo después de aprobar las cuentas del ejercicio. Los de una subvención esperan también a que esté cerrada y pase el mismo tiempo desde el fin de su justificación, y los de un préstamo o una fianza, a que se devuelva. Los importes, las fechas, los conceptos y las cuentas aprobadas se conservan. Solo se aplica si el sitio lleva la tesorería.',
             ],
         ],
         'fields' => [

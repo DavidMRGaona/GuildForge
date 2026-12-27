@@ -87,6 +87,7 @@ Las etiquetas de plazos y de estadísticas de uso solo valen en la política de 
 | `plazo_contactos` | Los años que se guardan las personas de contacto de una organización archivada. |
 | `plazo_peticiones` | Los años que se guarda que la administración atendió una petición sobre datos personales. |
 | `plazo_registros` | Una frase sobre el historial de roles, los accesos de la administración como otra cuenta y el registro de la moderación del foro. Si ese plazo está desactivado, dice que se conservan sin fecha de fin. |
+| `plazo_contabilidad` | Una frase sobre quién cobró o pagó, las notas y los justificantes de la contabilidad, con lo que espera más tiempo. Si ese plazo está desactivado, dice que se conservan sin fecha de fin. |
 | `plazo_propuestas` | Los días que se guardan las propuestas rechazadas, según **Propuestas**. |
 
 En la política montada, la medición de uso tiene su apartado, **Estadísticas de uso**, y cuatro etiquetas más, que se cambian por lo que hayas escrito en **Analítica** → **Datos de la herramienta**. Cada una es una frase entera, y si el dato está vacío o no se puede leer, la frase desaparece.

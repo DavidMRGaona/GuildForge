@@ -8,12 +8,14 @@ use App\Application\Authorization\Services\AssociationMembershipServiceInterface
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Navigation\Services\MenuItemHrefResolverInterface;
 use App\Application\Services\EmailVerificationPolicyInterface;
+use App\Application\Services\LegalPageServiceInterface;
 use App\Domain\Navigation\Entities\MenuItem;
 use App\Domain\Navigation\Enums\LinkTarget;
 use App\Domain\Navigation\Enums\MenuLocation;
 use App\Domain\Navigation\Enums\MenuVisibility;
 use App\Domain\Navigation\Repositories\MenuItemRepositoryInterface;
 use App\Domain\Navigation\ValueObjects\MenuItemId;
+use App\Infrastructure\Navigation\Services\LegalMenuLinks;
 use App\Infrastructure\Navigation\Services\MenuService;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\Cache;
@@ -227,6 +229,9 @@ final class MenuServiceTest extends TestCase
         $hrefResolver = Mockery::mock(MenuItemHrefResolverInterface::class);
         $hrefResolver->allows('resolve')->andReturn('/enlace');
 
+        $legalPages = Mockery::mock(LegalPageServiceInterface::class);
+        $legalPages->allows('isValidSlug')->andReturnFalse();
+
         return new MenuService(
             $repository,
             $this->authorization,
@@ -234,6 +239,7 @@ final class MenuServiceTest extends TestCase
             $this->emailVerification,
             $this->membership,
             $this->logger,
+            new LegalMenuLinks($legalPages),
         );
     }
 

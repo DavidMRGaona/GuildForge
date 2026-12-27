@@ -27,6 +27,8 @@ A site carries its privacy policy in one of two modes (`PrivacyPolicyMode`), cho
 - **Own text**: the editor as always, blank when there is none. The site assumes no law, compares it with nothing and gives no notices.
 - **Labels nobody fills in** (`UnknownLegalLabels`): under the editor of any legal page, and again on saving, the panel names the labels the page would show as they are written, by a name nobody knows or by the way they are typed.
 
+Whoever links a legal page asks `LegalPageServiceInterface::getPublishedTitles()` first, since an unpublished one answers 404: the configurable footer, the search, the link page and the menus (core#1369) do. In the menus (`LegalMenuLinks`), a link of the list or an address of the site written by hand is left out while its page is not published, or while that cannot be checked, and the list of links in the panel says why. A module that links one from a page or a mail does the same.
+
 ## History of versions (core#1286)
 
 The history exists to prove what a page said on a date. A version is written to `legal_page_versions` whenever **what the page shows, or whether it is published, is not what the last version says**. That covers a new text, a change of the data of the association the text fills in, and the switch. Each version keeps the text as written, the text as the page showed it, whether it was published, whose text it is (`kind`: `own` or `assembled`), the account id that saved it (an id only, never a name) and the moment.

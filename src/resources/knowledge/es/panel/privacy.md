@@ -1,11 +1,11 @@
 ---
 id: core.panel.privacy
 title: Plazos de conservación de los datos personales
-summary: Elige cuánto tiempo se guardan los datos de invitados, cuentas inactivas, bajas, exsocios, correos enviados, elecciones de cookies, contactos de organizaciones archivadas, peticiones de datos y registros internos de la administración, desactiva los plazos que se pueden desactivar y mira quién los ha cambiado.
+summary: Elige cuánto tiempo se guardan los datos de invitados, cuentas inactivas, bajas, exsocios, correos enviados, elecciones de cookies, contactos de organizaciones archivadas, peticiones de datos, registros internos de la administración y justificantes de la contabilidad, desactiva los plazos que se pueden desactivar y mira quién los ha cambiado.
 category: site-settings
 audience: panel
 order: 45
-keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, cuentas sin uso, cuentas desactivadas, última actividad, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, cookies, registro de cookies, consentimiento, contactos, personas de contacto, organizaciones archivadas, proveedores, historial de roles, impersonaciones, registros internos, desactivar plazo, descargar mis datos, copia de datos, fuente de datos]
+keywords: [privacidad, protección de datos, rgpd, gdpr, lopd, lopdgdd, plazos, plazo de conservación, conservación, anonimizar, anonimización, invitados, inactividad, cuentas inactivas, cuentas sin uso, cuentas desactivadas, última actividad, baja, darse de baja, plazo de gracia, exsocios, antiguos socios, correos enviados, registro de correos, cookies, registro de cookies, consentimiento, contactos, personas de contacto, organizaciones archivadas, proveedores, historial de roles, impersonaciones, registros internos, contabilidad, tesorería, justificantes, facturas, desactivar plazo, descargar mis datos, copia de datos, fuente de datos]
 related: [core.panel.personal-data, core.panel.legal-pages, core.panel.manage-users, core.panel.roles-and-permissions]
 conditions:
   permissions:
@@ -31,6 +31,7 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 | Personas de contacto de organizaciones archivadas | 2 años | 1 año | 6 años | No |
 | Registro de peticiones de datos | 3 años | 1 año | 6 años | No |
 | Registros internos de la administración | 3 años | 1 año | 6 años | Sí |
+| Proveedores y justificantes de la contabilidad | 10 años | 6 años | 15 años | Sí |
 
 - **Anonimizar a los invitados tras la actividad**: los datos de quien se apunta sin cuenta (nombre, email, teléfono) se anonimizan este tiempo después de que la actividad acabe o se cancele. Las plazas y las respuestas se quedan, a nombre de "Invitado/a".
 - **Inactividad de una cuenta**: una cuenta que no se usa durante este tiempo se da de baja, siempre con un aviso antes. Nunca las de los socios actuales ni las que tienen algún rol además del básico. Lo explica **Cuentas que nadie usa**, más abajo. Es también el tiempo que se guardan las cuentas que desactivas en el panel: lo explica **Cuentas desactivadas desde el panel**.
@@ -42,6 +43,7 @@ Cada plazo tiene un valor por defecto y un mínimo y un máximo. Si escribes un 
 - **Personas de contacto de organizaciones archivadas**: si el sitio lleva un registro de contactos, guarda el nombre, el cargo, el email, el teléfono y las notas de quien atiende a la asociación en otras organizaciones, como tiendas, proveedores o instituciones. Al archivar una organización, esos datos se borran este tiempo después de archivarla, de la última anotación de su historial o de la última persona añadida, lo que sea más reciente. También se quitan del historial y de los demás textos que nombran a esas personas. Si la organización se reactiva antes, no se borra nada. La organización y sus acuerdos se conservan. Si el sitio no lleva contactos, este plazo no hace nada.
 - **Registro de peticiones de datos**: la web apunta cada copia de datos y cada borrado que hace la administración, para poder demostrar que atendió la petición. Guarda qué se hizo, cuándo, quién y una huella cifrada del email, nunca la dirección. Este tiempo empieza el día en que se atendió. Lo explica la guía **Atender peticiones de datos personales**.
 - **Registros internos de la administración**: la web apunta lo que hace la administración: quién dio o quitó cada rol y qué administrador vio la web como otra cuenta, con su dirección IP y su navegador. Los módulos que llevan un registro de su propia administración siguen este mismo plazo. Cada noche se borran las entradas que lo superan, contando desde la fecha de cada una. Lo explica **Registros internos de la administración**, más abajo.
+- **Proveedores y justificantes de la contabilidad**: si el sitio lleva la tesorería, cada noche se borran quién cobró o pagó, las notas y los justificantes de los ejercicios que superan este tiempo, contado desde que se aprueban sus cuentas. Lo explica **Proveedores y justificantes de la contabilidad**, más abajo.
 
 Los plazos de años cuentan años de calendario: dos años después del 10 de marzo es el 10 de marzo, y dos años después de un 29 de febrero es el 28 de febrero.
 
@@ -110,7 +112,7 @@ Hay dos plazos que se acortan sin diálogo, porque no borran nada de lo que ya h
 
 ## Desactivar un plazo
 
-Solo se pueden desactivar **Anonimizar a los invitados tras la actividad**, **Inactividad de una cuenta**, **Conservación de exsocios** y **Registros internos de la administración**. Los demás siempre están en marcha: unos protegen a la persona (el aviso y el plazo para arrepentirse), y los de los correos, las cookies, las personas de contacto y las peticiones de datos evitan guardar datos más tiempo del necesario.
+Solo se pueden desactivar **Anonimizar a los invitados tras la actividad**, **Inactividad de una cuenta**, **Conservación de exsocios**, **Registros internos de la administración** y **Proveedores y justificantes de la contabilidad**. Los demás siempre están en marcha: unos protegen a la persona (el aviso y el plazo para arrepentirse), y los de los correos, las cookies, las personas de contacto y las peticiones de datos evitan guardar datos más tiempo del necesario.
 
 1. Apaga **Activo** en el plazo.
 2. Pulsa **Guardar**.
@@ -141,6 +143,31 @@ El plazo tiene dos detalles que conviene conocer:
 - **Si la asociación reconoce a sus socios por el rol**, porque no usa el módulo de socios, el historial de roles es lo único que dice quién era socio en una fecha pasada. Lo que se borra ya no se sabe: en las cifras de esos años saldrá que no hay datos, nunca una cifra equivocada. Volver a alargar el plazo no recupera nada. Quién es socio hoy se sabe siempre.
 
 Las impersonaciones cuentan desde que terminaron. Una que se quedó sin cierre, porque la sesión caducó, cuenta desde que empezó.
+
+## Proveedores y justificantes de la contabilidad
+
+Este plazo solo hace algo si el sitio lleva la tesorería.
+
+**Se borran** el nombre de quien cobró o pagó, las notas de cada entrada y sus justificantes enteros: el fichero, el enlace, el NIF, el número y la fecha de la factura. También del historial de la tesorería. **Se conservan** los importes, las fechas, las partidas, los conceptos y las cuentas aprobadas, que no cambian.
+
+El plazo empieza el día en que las cuentas del ejercicio se marcan como aprobadas en la web. Un ejercicio sin aprobar no se borra nunca. Algunas cosas esperan más:
+
+- **Lo de una subvención**, con los demás gastos de su actividad, espera también a que esté cerrada y pase el mismo tiempo desde el fin de su plazo de justificación.
+- **Lo de un préstamo, una fianza o dinero de otras personas** espera a que no quede nada por devolver.
+
+Si hay una inspección o un juicio, desactiva el plazo hasta que termine: mientras esté desactivado no se borra nada. Si se vuelve a comprobar una subvención ya cerrada, cambia su estado en la tesorería para que deje de estar cerrada. Si su actividad está archivada, antes hay que recuperarla.
+
+### Cuántos años elegir
+
+Ninguna ley da un número de años para todas las asociaciones. Confírmalo con vuestra gestoría, sobre todo si declaráis el impuesto de sociedades, recibís subvenciones o movéis mucho dinero.
+
+- La Ley de Asociaciones obliga a llevar contabilidad, sin decir cuánto guardarla (artículo 14 de la Ley Orgánica 1/2002).
+- Hacienda tiene cuatro años para revisar un impuesto, y diez para comprobar pérdidas o deducciones pendientes (artículos 66 y 66 bis de la Ley 58/2003).
+- Los justificantes de una subvención se guardan mientras se puedan comprobar. La devolución prescribe a los cuatro años del fin de la justificación, y ese plazo se puede interrumpir (artículos 14 y 39 de la Ley 38/2003). Algunas convocatorias piden más tiempo.
+- El Código de Comercio pide seis años a los empresarios (artículo 30). No está claro que obligue a cualquier asociación, y por eso el mínimo son seis.
+
+> [!WARNING]
+> Lo que se borra no se puede recuperar. Si acortas el plazo, esa misma noche se borran los datos de los ejercicios que ya lo superen.
 
 ## Historial de cambios
 
