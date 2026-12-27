@@ -1220,7 +1220,7 @@ final class LegalPagesSettings extends Page implements HasForms
     private function withTemplateNotice(Tab $tab, string $page): Tab
     {
         return $tab
-            ->badge(fn (): ?string => $this->templateStatus($page)?->hasNotice() ? __('filament.pages.legal.template.badge') : null)
+            ->badge(fn (): ?string => $this->templateStatus($page)?->hasNotice() ? (string) __('filament.pages.legal.template.badge') : null)
             ->badgeColor('warning');
     }
 

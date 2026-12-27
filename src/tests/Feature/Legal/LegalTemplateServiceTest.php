@@ -314,12 +314,12 @@ final class LegalTemplateServiceTest extends TestCase
 
     public function test_the_log_says_who_and_which_page_and_never_the_text(): void
     {
-        Log::spy();
+        $log = Log::spy();
         $this->store('<p>Nuestras condiciones</p>');
 
         $this->apply('0190aaaa-0000-7000-8000-000000000001');
 
-        Log::shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $context === [
+        $log->shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $context === [
             'actor_id' => '0190aaaa-0000-7000-8000-000000000001',
             'page' => self::PAGE,
             'version' => LegalTemplateCatalog::version(self::PAGE),

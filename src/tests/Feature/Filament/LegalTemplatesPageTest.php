@@ -262,6 +262,7 @@ final class LegalTemplatesPageTest extends TestCase
 
     /**
      * @param  array<string, mixed>  $fields
+     * @return Testable<LegalPagesSettings>
      */
     private function saving(array $fields): Testable
     {
