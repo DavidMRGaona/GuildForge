@@ -41,6 +41,8 @@ use App\Application\Modules\Services\ModuleSlotRegistryInterface;
 use App\Application\Modules\Services\SingleProviderRegistryInterface;
 use App\Application\Payments\Services\PaymentSourceRegistryInterface;
 use App\Application\PeriodActivities\Services\PeriodActivitySourceRegistryInterface;
+use App\Application\PeriodSources\Services\PeriodSourceRegistryInterface;
+use App\Application\PeriodTotals\Services\PeriodTotalsSourceRegistryInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
 use App\Application\Profiles\Services\ProfileSectionRegistryInterface;
@@ -124,8 +126,10 @@ final class ModuleLoader
         // the contracts it offers stay registered, so their readers see a broken provider and
         // fail closed instead of taking the site for one without the module
         $this->registerProviderSingleProviders($provider, $module->name()->value);
-        // The same for the activities it held (core#1021): a report never takes them for none
-        $this->registerProviderPeriodActivitySources($provider, $module->name()->value);
+        // The same for what a report asks it about a period, its activities (core#1021) and its
+        // totals (core#1333): a report never takes a broken module for one with nothing to tell
+        $this->registerProviderPeriodSources(PeriodActivitySourceRegistryInterface::class, $provider->registerPeriodActivitySources(...), $module->name()->value);
+        $this->registerProviderPeriodSources(PeriodTotalsSourceRegistryInterface::class, $provider->registerPeriodTotalsSources(...), $module->name()->value);
         // The same for who took part in an event through it (core#1202): never a list without them
         $this->registerProviderEventParticipantSources($provider, $module->name()->value);
         // The same for what it announced (core#1169): an announcement waits for a broken module
@@ -392,18 +396,22 @@ final class ModuleLoader
     }
 
     /**
-     * Register period activity sources from a module provider (core#1021).
+     * Register the sources a hook of a module provider gives for one of the period contracts
+     * (core#1021, core#1333).
+     *
+     * @param  class-string<PeriodSourceRegistryInterface>  $registryClass
+     * @param  Closure(): array<class-string>  $hook
      */
-    private function registerProviderPeriodActivitySources(ModuleServiceProvider $provider, string $moduleName): void
+    private function registerProviderPeriodSources(string $registryClass, Closure $hook, string $moduleName): void
     {
-        if (! $this->app->bound(PeriodActivitySourceRegistryInterface::class)) {
+        if (! $this->app->bound($registryClass)) {
             return;
         }
 
-        $registry = $this->app->make(PeriodActivitySourceRegistryInterface::class);
+        $registry = $this->app->make($registryClass);
 
         try {
-            $registry->registerMany($provider->registerPeriodActivitySources(), $moduleName);
+            $registry->registerMany($hook(), $moduleName);
         } catch (Throwable) {
             // Warned by the reader, once a day; the module goes on without its sources
             $registry->markUnreadable($moduleName);

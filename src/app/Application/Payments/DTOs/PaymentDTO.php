@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Payments\DTOs;
 
 use App\Application\Payments\PaymentDay;
-use App\Application\Payments\PaymentText;
+use App\Application\Support\OneLineText;
 use App\Domain\Activity\ActivityIdentifierRule;
 use App\Domain\Payments\PaymentMethod;
 
@@ -44,7 +44,7 @@ final readonly class PaymentDTO
         public string $currency = self::CURRENCY,
     ) {
         $this->id = ActivityIdentifierRule::stableId($id) ?? $id;
-        $this->concept = PaymentText::oneLine($concept, self::CONCEPT_MAX_LENGTH);
+        $this->concept = OneLineText::of($concept, self::CONCEPT_MAX_LENGTH);
     }
 
     /**

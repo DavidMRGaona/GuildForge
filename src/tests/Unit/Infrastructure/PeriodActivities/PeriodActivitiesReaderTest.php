@@ -127,6 +127,7 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->assertTrue($result->find('tournaments.tournament')?->isRead());
         $this->assertFalse($result->isComplete());
         $this->assertWarned('threw', [
+            'type' => 'game-tables.table',
             'module' => 'game-tables',
             'exception' => RuntimeException::class,
         ]);
@@ -215,6 +216,15 @@ final class PeriodActivitiesReaderTest extends TestCase
         $this->assertSame(PeriodActivitiesOutcome::Failed, $result?->outcome);
         $this->assertSame('game-tables.table', $result->label);
         $this->assertWarned('no_label');
+    }
+
+    /** Unlike the period totals, which keep it on one short line: this contract has always given it as it is */
+    public function test_the_label_of_a_source_is_only_trimmed(): void
+    {
+        $label = "Partidas\nde\u{200B}  mesa ".str_repeat('a', 200);
+        $this->register('game-tables', new FakePeriodActivitySource('game-tables.table', label: "  {$label}\n"));
+
+        $this->assertSame($label, $this->read()->find('game-tables.table')?->label);
     }
 
     public function test_a_source_that_cannot_be_built_leaves_its_module_unavailable(): void
@@ -715,8 +725,8 @@ final class PeriodActivitiesReaderTest extends TestCase
     private function assertWarned(string $reason, array $context = []): void
     {
         $this->log->shouldHaveReceived('warning')->withArgs(function (string $message, array $given) use ($reason, $context): bool {
-            // Class, module, reason, exception class, and the activity and rule at fault: never a message or a title
-            $this->assertSame([], array_diff(array_keys($given), ['source', 'module', 'reason', 'exception', 'activity', 'rule']));
+            // Class, type, module, reason, exception class, and the activity and rule at fault: never a message or a title
+            $this->assertSame([], array_diff(array_keys($given), ['source', 'type', 'module', 'reason', 'exception', 'activity', 'rule']));
             $this->assertStringNotContainsString('ana@example.test', $message.json_encode($given));
 
             return ($given['reason'] ?? null) === $reason && array_intersect_assoc($context, $given) === $context;
