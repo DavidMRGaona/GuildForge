@@ -288,6 +288,7 @@ final class LegalTemplatesPageTest extends TestCase
         $racing->shouldReceive('status')->andReturnUsing($real->status(...));
         $racing->shouldReceive('content')->andReturnUsing($real->content(...));
         $racing->shouldReceive('notices')->andReturnUsing($real->notices(...));
+        $racing->shouldReceive('noteSaved')->andReturnUsing($real->noteSaved(...));
         $this->app->instance(LegalTemplatesInterface::class, $racing);
 
         Livewire::test(LegalPagesSettings::class)

@@ -56,6 +56,9 @@ final class LegalTemplateRaceTest extends TestCase
         config(['database.connections.'.self::SECOND => config('database.connections.'.config('database.default'))]);
         SettingModel::query()->updateOrCreate(['key' => 'legal_terms_content'], ['value' => '<p>Nuestras condiciones</p>']);
         SettingModel::query()->updateOrCreate(['key' => 'legal_terms_published'], ['value' => '1']);
+        // Every row a save locks is there already: the second person can only wait for the lock, never for a row the first
+        // is creating
+        DB::transaction(fn (): array => $this->app->make(LegalTextStoreInterface::class)->readForSave());
     }
 
     protected function tearDown(): void
@@ -84,8 +87,9 @@ final class LegalTemplateRaceTest extends TestCase
         $seen = $this->app->make(LegalTextStoreInterface::class)->read()[self::PAGE]->fingerprint();
         $apply = fn (): LegalTemplateApplicationDTO => $this->app->make(LegalTemplatesInterface::class)->apply(self::PAGE, LegalTemplateCatalog::version(self::PAGE), $seen, true, null);
 
+        // The first has read the page and written nothing yet: only the lock keeps the second from reading the same
         DB::beginTransaction();
-        $this->assertNull($apply()->refusal);
+        $this->app->make(LegalTextStoreInterface::class)->readForSave();
 
         try {
             $this->onTheSecondConnection($apply);
@@ -94,6 +98,7 @@ final class LegalTemplateRaceTest extends TestCase
             $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
         }
 
+        $this->assertNull($apply()->refusal);
         DB::commit();
 
         try {

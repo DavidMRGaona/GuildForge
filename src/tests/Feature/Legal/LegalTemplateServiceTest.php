@@ -18,6 +18,7 @@ use App\Domain\Legal\Enums\LegalTemplateState;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Domain\Legal\Exceptions\LegalTextChangedMeanwhileException;
 use App\Domain\Legal\Exceptions\LegalTextNotReadableException;
+use App\Domain\Legal\Text\LegalTextTargets;
 use App\Infrastructure\Legal\LabelFailures;
 use App\Infrastructure\Legal\Templates\LegalTemplateCatalog;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
@@ -103,6 +104,16 @@ final class LegalTemplateServiceTest extends TestCase
         // Another way of writing the same is not a change
         $this->store(str_replace('<h2>', '<h2 class="titulo">', $template));
         $this->assertSame(LegalTemplateState::Current, $this->state());
+    }
+
+    #[DataProvider('pages')]
+    public function test_no_template_has_links_nor_images_yet(string $page): void
+    {
+        $this->assertSame(
+            [],
+            LegalTextTargets::of((string) LegalTemplateCatalog::content($page)),
+            'LegalTemplateCatalog::sameTargets() compares every text with the template of now, which is right only while no version has links nor images. Before adding one, keep the targets of each version next to its fingerprint in VERSIONS and compare a text with those of the version whose words it has. Otherwise an earlier template nobody touched is said to be changed by hand.',
+        );
     }
 
     public function test_the_versions_that_sites_already_have_never_change(): void
