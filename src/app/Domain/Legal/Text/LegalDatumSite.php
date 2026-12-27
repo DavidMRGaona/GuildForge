@@ -41,21 +41,15 @@ final readonly class LegalDatumSite
             }
         }
 
-        // Only where there is no doubt: one that may be this one or that one is shown apart from both
         $left = array_merge(...array_values($waiting));
+        sort($left);
         $candidates = [];
 
         foreach (array_diff_key($inWritten, $pairs) as $w => $place) {
             $candidates[$w] = array_values(array_filter($left, static fn (int $s): bool => self::isFilledIn($place, $inShown[$s])));
         }
 
-        $claims = array_count_values(array_merge(...array_values($candidates)));
-
-        foreach ($candidates as $w => $shownThere) {
-            if (count($shownThere) === 1 && $claims[$shownThere[0]] === 1) {
-                $pairs[$w] = $shownThere[0];
-            }
-        }
+        $pairs += self::inOrder($candidates);
 
         $sites = [];
 
@@ -71,6 +65,46 @@ final readonly class LegalDatumSite
         }
 
         return $sites;
+    }
+
+    /**
+     * Pairs the places that may be each other. Those that may be several (two paragraphs that are the same but for their
+     * labels) go in the order they are read, when there are as many on each side and that order fits all of them. Any
+     * other doubt pairs none: each is shown apart.
+     *
+     * @param  array<int, list<int>>  $candidates  place as written to the places as shown it may be, all in order
+     * @return array<int, int>
+     */
+    private static function inOrder(array $candidates): array
+    {
+        $pairs = [];
+
+        while ($candidates !== []) {
+            // One place and every other that has a candidate in common with it, directly or through others
+            $written = [array_key_first($candidates) => true];
+            $shown = [];
+
+            do {
+                $known = count($written);
+                $shown = array_fill_keys(array_merge(...array_values(array_intersect_key($candidates, $written))), true);
+                $written += array_fill_keys(array_keys(array_filter($candidates, static fn (array $may): bool => array_intersect_key($shown, array_flip($may)) !== [])), true);
+            } while (count($written) > $known);
+
+            ksort($written);
+            ksort($shown);
+
+            if (count($written) === count($shown)) {
+                $inOrder = array_combine(array_keys($written), array_keys($shown));
+
+                if (array_all($inOrder, static fn (int $s, int $w): bool => in_array($s, $candidates[$w], true))) {
+                    $pairs += $inOrder;
+                }
+            }
+
+            $candidates = array_diff_key($candidates, $written);
+        }
+
+        return $pairs;
     }
 
     /** What the person is shown: the page as it was, or the text as written when only that says it */

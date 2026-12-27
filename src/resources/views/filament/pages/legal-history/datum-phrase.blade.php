@@ -11,10 +11,11 @@
             'bg-warning-200 text-gray-950 dark:bg-warning-700 dark:text-white' => $group['coverable'],
             'bg-gray-200 text-gray-950 dark:bg-gray-700 dark:text-white' => ! $group['coverable'],
         ])>{{ $group['match'] }}</mark>{{ $group['after'] }}</span>
+        @if ($group['link_text'] !== null)
+            {{-- Inside the label: two links to one address are told apart by it, also by ear --}}
+            <span class="mt-1 block text-gray-600 dark:text-gray-400">{{ __($texts.'link_text', ['text' => $group['link_text']]) }}</span>
+        @endif
     </{{ $tag }}>
-    @if ($group['link_text'] !== null)
-        <p class="text-gray-600 [overflow-wrap:anywhere] dark:text-gray-400" lang="es">{{ __($texts.'link_text', ['text' => $group['link_text']]) }}</p>
-    @endif
     @if ($group['as_written'] !== null)
         <p class="text-gray-600 [overflow-wrap:anywhere] dark:text-gray-400">{{ __($texts.'as_written') }} <span lang="es">{{ $group['as_written'] }}</span></p>
     @endif

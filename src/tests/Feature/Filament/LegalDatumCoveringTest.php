@@ -6,13 +6,17 @@ namespace Tests\Feature\Filament;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Legal\DTOs\LegalDatumGroupDTO;
+use App\Application\Legal\DTOs\LegalDatumSearchDTO;
 use App\Application\Legal\Services\LegalVersionRedactionInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\Legal\Enums\LegalDatumPlaceKind;
 use App\Domain\Legal\Enums\LegalRedactionRefusal;
 use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
 use App\Filament\Pages\Settings\LegalDatumCovering;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use DateTimeImmutable;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -225,10 +229,12 @@ final class LegalDatumCoveringTest extends TestCase
         $this->version('<p>Sin datos</p>');
         $this->version('<p>Texto <a href="mailto:'.self::DATUM.'">la secretaría</a></p><!-- '.self::DATUM.' -->')->forceFill(['rendered' => '<p>Texto <a href="mailto:'.self::DATUM.'">la secretaría</a></p><p>Dice '.self::DATUM.'</p>'])->save();
 
-        $this->searching()
-            ->assertSee(__(self::TEXTS.'link_text', ['text' => 'la secretaría']))
+        $page = $this->searching()
             ->assertSee(__(self::TEXTS.'only_in.written'))
             ->assertSee(__(self::TEXTS.'only_in.shown'));
+
+        // Inside the label of the box, so it is part of its name
+        $this->assertMatchesRegularExpression('#<label[^>]*for="datum-[^>]*>(?:(?!</label>).)*'.preg_quote(e(__(self::TEXTS.'link_text', ['text' => 'la secretaría'])), '#').'#s', $page->html());
     }
 
     /** An image in the text itself weighs what it weighs: the page keeps only the bit that is read */
@@ -247,6 +253,19 @@ final class LegalDatumCoveringTest extends TestCase
         $filler = str_repeat('ñandú ', 160);
         $this->version(implode('', array_map(static fn (int $number): string => "<p>{$number} {$filler}Berta {$filler}{$number}</p>", range(1, 299))));
         $this->searching('Berta')->assertSet('found', null)->assertNotified($this->refusal(LegalRedactionRefusal::TooManyPlaces, 'not_searched'));
+    }
+
+    /** It travels as text inside a text: each quote weighs four bytes there, not two */
+    public function test_the_weight_of_the_list_is_what_the_browser_sends(): void
+    {
+        foreach ([[150_000, false], [200_000, true]] as [$quotes, $refused]) {
+            $group = new LegalDatumGroupDTO('g1', 'aviso-legal', LegalDatumPlaceKind::Text, str_repeat('"', $quotes), 'Ana', '', null, null, null, false, ['v' => ['at' => new DateTimeImmutable, 'places' => ['x']]]);
+            $this->app->instance(LegalVersionRedactionInterface::class, tap(Mockery::mock(LegalVersionRedactionInterface::class), static function ($mock) use ($group): void {
+                $mock->shouldReceive('search')->andReturn(new LegalDatumSearchDTO([$group]));
+            }));
+
+            $this->assertSame($refused, $this->searching()->get('found') === null);
+        }
     }
 
     public function test_other_marks_need_the_box_again(): void

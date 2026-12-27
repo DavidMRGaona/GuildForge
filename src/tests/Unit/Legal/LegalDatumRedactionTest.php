@@ -256,6 +256,9 @@ final class LegalDatumRedactionTest extends TestCase
         $this->assertSame([], $this->whatGoes('<p>anab</p>', 'a.*b'));
         $this->assertSame(['a.*b'], $this->whatGoes('<p>x a.*b</p>', 'a.*b'));
         $this->assertSame(['a/b)'], $this->whatGoes('<p>(a/b)</p>', 'a/b)'));
+        // At the ends, a dash is a dash: the space next to the datum stays
+        $this->assertSame(['600 001', '600 001–'], $this->whatGoes('<p>al 600 001 y 600 001– x</p>', '600 001-'));
+        $this->assertSame([], $this->whatGoes('<p>a Ana x</p>', '-Ana'));
     }
 
     public function test_a_place_of_both_texts_is_one_site_also_with_its_labels_filled_in(): void
@@ -294,6 +297,65 @@ final class LegalDatumRedactionTest extends TestCase
     {
         $this->assertCount(3, LegalDatumSite::of('<p>{{nombre}} Ana</p>', '<p>Club Ana</p><p>Socios Ana</p>', 'Ana'));
         $this->assertCount(3, LegalDatumSite::of('<p>{{nombre}} Ana</p><p>{{direccion}} Ana</p>', '<p>Club Ana</p>', 'Ana'));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2: list<array{0: ?string, 1: ?string}>}>
+     */
+    public static function paragraphsAlikeButForTheirLabels(): iterable
+    {
+        yield 'the same twice' => ['<p>{{nombre}}, atención de Ana</p><p>{{nombre}}, atención de Ana</p>', '<p>Club, atención de Ana</p><p>Club, atención de Ana</p>', [['{{nombre}}, atención de ', 'Club, atención de '], ['{{nombre}}, atención de ', 'Club, atención de ']]];
+        yield 'another label' => ['<p>{{nombre}}, secretaría: Ana</p><p>{{direccion}}, secretaría: Ana</p>', '<p>Club, secretaría: Ana</p><p>Calle, secretaría: Ana</p>', [['{{nombre}}, secretaría: ', 'Club, secretaría: '], ['{{direccion}}, secretaría: ', 'Calle, secretaría: ']]];
+        yield 'one of them is only the second' => ['<p>{{nombre}} Ana</p><p>Calle {{direccion}} Ana</p>', '<p>Club Ana</p><p>Calle Mayor Ana</p>', [['{{nombre}} ', 'Club '], ['Calle {{direccion}} ', 'Calle Mayor ']]];
+        yield 'the order does not fit' => ['<p>Calle {{direccion}} Ana</p><p>{{nombre}} Ana</p>', '<p>Club Ana</p><p>Calle Mayor Ana</p>', [[null, 'Club '], [null, 'Calle Mayor '], ['Calle {{direccion}} ', null], ['{{nombre}} ', null]]];
+        yield 'one is missing' => ['<p>{{nombre}}: Ana</p><p>{{direccion}}: Ana</p>', '<p>Club: Ana</p>', [[null, 'Club: '], ['{{nombre}}: ', null], ['{{direccion}}: ', null]]];
+        yield 'a doubt does not spoil the others' => ['<p>{{nombre}}: Ana</p><p>{{direccion}}: Ana</p><p>Tel. {{telefono}} Ana</p>', '<p>Club: Ana</p><p>Tel. 5 Ana</p>', [[null, 'Club: '], ['Tel. {{telefono}} ', 'Tel. 5 '], ['{{nombre}}: ', null], ['{{direccion}}: ', null]]];
+    }
+
+    /**
+     * @param  list<array{0: ?string, 1: ?string}>  $expected
+     */
+    #[DataProvider('paragraphsAlikeButForTheirLabels')]
+    public function test_paragraphs_alike_but_for_their_labels_are_paired_in_order_or_not_at_all(string $written, string $shown, array $expected): void
+    {
+        $this->assertSame($expected, array_map(static fn (LegalDatumSite $site): array => [$site->written?->before, $site->shown?->before], LegalDatumSite::of($written, $shown, 'Ana')));
+    }
+
+    /** A datum that ends in a dash never takes what closes a comment */
+    public function test_what_opens_and_closes_a_comment_is_never_touched(): void
+    {
+        foreach (['<!--600 001-->', '<!--600 001 >', '<![CDATA[600 001]]>', '<!600 001>'] as $comment) {
+            foreach (['600 001-', '-600 001', '600 001]', '[600 001', '!600 001'] as $datum) {
+                $this->assertContains($this->coverAll("<p>a{$comment}b</p>", $datum), ['<p>a'.str_replace('600 001', '[dato retirado]', $comment).'b</p>', "<p>a{$comment}b</p>"], $datum);
+            }
+
+            $this->assertCount(1, LegalDatumRedaction::find("<p>a{$comment}b</p>", '600 001-'));
+        }
+
+        $this->assertSame([], LegalDatumRedaction::find('<p>a<!-->b</p>', 'Ana'));
+    }
+
+    public function test_the_text_of_a_link_ends_where_the_link_does_and_only_links_have_one(): void
+    {
+        [$link] = LegalDatumRedaction::find('<p><a href="/ana">La <abbr>SEC</abbr> hoy</a >x</p>', 'Ana');
+        $this->assertSame('La SEC hoy', $link->linkText);
+
+        [$quote] = LegalDatumRedaction::find('<blockquote cite="/ana">Cita</blockquote><p><a href="/x">otro</a></p>', 'Ana');
+        $this->assertSame([LegalDatumPlaceKind::Link, null], [$quote->kind, $quote->linkText]);
+    }
+
+    /** However many times an address says it, one place is made, and a label in any of them counts */
+    public function test_an_address_that_says_it_many_times_is_one_place(): void
+    {
+        $started = memory_get_usage();
+        memory_reset_peak_usage();
+        $places = LegalDatumRedaction::find('<p><img src="data:image/png;base64,'.str_repeat('ana/', 200000).'"></p>', 'Ana');
+
+        $this->assertCount(1, $places);
+        $this->assertLessThan(40_000_000, memory_get_peak_usage() - $started);
+
+        [$labelled] = LegalDatumRedaction::find('<p><a href="/ana/{{ana}}">x</a></p>', 'Ana');
+        $this->assertSame(LegalDatumPlaceKind::Unsafe, $labelled->kind);
     }
 
     public function test_a_link_whose_text_is_filled_in_is_one_site(): void

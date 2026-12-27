@@ -82,8 +82,13 @@ final class LegalDatumRedaction
             if ($raw !== null) {
                 $raw = $tag === "</{$raw}>" || ($name === $raw && str_starts_with($tag, '</')) ? null : $raw;
             } elseif (str_starts_with($tag, '<!')) {
-                // A comment, a declaration or anything else a browser does not show
-                array_push($places, ...self::placesIn(substr($tag, 2, -1), $start + 2, $pattern, LegalDatumPlaceKind::Comment));
+                // A comment, a declaration or anything else a browser does not show. What opens and closes it is never touched
+                [$opens, $closes] = match (true) {
+                    str_starts_with($tag, '<!--') => [4, strlen($tag) > 6 && str_ends_with($tag, '-->') ? 3 : 1],
+                    str_starts_with($tag, '<![CDATA[') => [9, str_ends_with($tag, ']]>') ? 3 : 1],
+                    default => [2, 1],
+                };
+                array_push($places, ...self::placesIn(substr($tag, $opens, max(0, strlen($tag) - $opens - $closes)), $start + $opens, $pattern, LegalDatumPlaceKind::Comment));
             } elseif ($name !== '') {
                 if ($name === 'br') {
                     $read->space($start, strlen($tag));
@@ -94,7 +99,7 @@ final class LegalDatumRedaction
                     $raw = $name;
                 }
 
-                array_push($places, ...self::placesInTag($html, $tag, $start, $pattern));
+                array_push($places, ...self::placesInTag($html, $name, $tag, $start, $pattern));
             }
         }
 
@@ -211,14 +216,14 @@ final class LegalDatumRedaction
             $pattern .= match (true) {
                 $last !== null && (ctype_digit($last) || ctype_digit($char)) => self::SEPARATORS,
                 // Before a number, a plus or a bracket that may not be there
-                $last === null && ctype_digit($char) => self::optional($between),
+                $last === null => self::edge($between, optional: ctype_digit($char)),
                 default => self::literal($between),
             }.preg_quote($char, '/');
             $between = '';
             $last = $char;
         }
 
-        $pattern .= ctype_digit((string) $last) ? self::optional($between) : self::literal($between);
+        $pattern .= self::edge($between, optional: ctype_digit((string) $last));
 
         // The mark of something covered before is never the datum
         return '/'.preg_quote(LegalReadableText::fold(self::MARK), '/').'(*SKIP)(*F)|'.$pattern.'/u';
@@ -233,15 +238,21 @@ final class LegalDatumRedaction
         return (string) preg_replace('/(?: |\\\\-)+/', '(?: *+[._+\-] *+| ++)', preg_quote($text, '/'));
     }
 
-    private static function optional(string $text): string
+    /**
+     * What was typed before the first letter or digit, or after the last: nothing there stands for a space, which would go
+     * with the datum.
+     */
+    private static function edge(string $text, bool $optional): string
     {
-        return $text === '' ? '' : '(?:'.self::literal($text).')?';
+        $edge = (string) preg_replace('/\\\\-/', '[._+\-]', preg_quote($text, '/'));
+
+        return $optional && $edge !== '' ? '(?:'.$edge.')?' : $edge;
     }
 
     /**
      * @return list<LegalDatumPlace>
      */
-    private static function placesInTag(string $html, string $tag, int $at, string $pattern): array
+    private static function placesInTag(string $html, string $element, string $tag, int $at, string $pattern): array
     {
         $places = [];
 
@@ -265,17 +276,17 @@ final class LegalDatumRedaction
 
             // An address may write it percent-encoded, or as a form does
             $address = LegalReadableText::decode($inside);
-            $says = array_merge(...array_map(
-                static fn (string $written): array => self::placesIn(mb_scrub($written, 'UTF-8'), 0, $pattern, LegalDatumPlaceKind::Link),
+            $says = array_values(array_filter(array_map(
+                static fn (string $written): ?LegalDatumPlace => self::firstIn(mb_scrub($written, 'UTF-8'), $pattern),
                 array_values(array_unique([$inside, rawurldecode($address), urldecode($address)])),
-            ));
+            )));
 
             if ($says === []) {
                 continue;
             }
 
             $link = in_array($name, self::LINKS, true) && ! array_any($says, static fn (LegalDatumPlace $place): bool => $place->kind === LegalDatumPlaceKind::Unsafe);
-            $linkText = $link ? self::linkText($html, $at + strlen($tag)) : null;
+            $linkText = $link && $element === 'a' ? self::linkText($html, $at + strlen($tag)) : null;
 
             $places[] = new LegalDatumPlace(
                 $link ? LegalDatumPlaceKind::Link : LegalDatumPlaceKind::Unsafe,
@@ -298,8 +309,8 @@ final class LegalDatumRedaction
      */
     private static function linkText(string $html, int $at): ?string
     {
-        $closes = stripos($html, '</a', $at);
-        $text = $closes === false ? '' : trim(self::readable(substr($html, $at, $closes - $at), true));
+        $closes = preg_match('#</a[\s>]#i', $html, $match, PREG_OFFSET_CAPTURE, $at) === 1 ? $match[0][1] : null;
+        $text = $closes === null ? '' : trim(self::readable(substr($html, $at, $closes - $at), true));
 
         return $text === '' ? null : mb_substr($text, 0, self::CONTEXT);
     }
@@ -323,6 +334,18 @@ final class LegalDatumRedaction
         $read->add($text, 0);
 
         return array_map(static fn (array $found): LegalDatumPlace => self::place($text, $at, $found, $found['label'] ? LegalDatumPlaceKind::Unsafe : $kind), $read->find($pattern));
+    }
+
+    /**
+     * The first place of an address, with what is around it. Only that one is shown, and the address goes or stays whole.
+     */
+    private static function firstIn(string $address, string $pattern): ?LegalDatumPlace
+    {
+        $read = new LegalReadableText;
+        $read->add($address, 0);
+        $found = $read->first($pattern);
+
+        return $found === null ? null : self::place($address, 0, $found, $found['label'] ? LegalDatumPlaceKind::Unsafe : LegalDatumPlaceKind::Link);
     }
 
     /**

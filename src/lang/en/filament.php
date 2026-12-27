@@ -175,8 +175,8 @@ return [
                     'link_text' => 'Text of the link: ":text"',
                     'as_written' => 'In the text of the editor, with its labels:',
                     'only_in' => [
-                        'written' => 'It is only in the text of the editor. The page did not show it.',
-                        'shown' => 'It is only in what the page showed, because it was filled in by itself.',
+                        'written' => 'This is how it is written in the editor. If it is the same place as another row, mark both.',
+                        'shown' => 'This is how the page showed it. If it is the same place as another row, mark both.',
                     ],
                     'latest_heading' => 'In the latest version',
                     'latest_help' => 'It is what the page says now, so it cannot be covered here. Take the datum out in the editor and save: a new version is kept and this one can then be covered.',

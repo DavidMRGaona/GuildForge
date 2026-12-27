@@ -92,25 +92,52 @@ final class LegalReadableText
      */
     public function find(string $pattern): array
     {
-        $found = [];
-        $labels = null;
+        $matches = self::matchAll($pattern, $this->text);
+        $labels = $matches === [] ? [] : self::matchAll('/\{\{[^{}]*\}\}/', $this->text);
 
-        foreach (self::matchAll($pattern, $this->text) as [$match, $start]) {
-            $end = $start + strlen($match);
-            $labels ??= self::matchAll('/\{\{[^{}]*\}\}/', $this->text);
-            $opens = $start === 0 ? false : strrpos($this->text, self::BREAK, $start - strlen($this->text) - 1);
-            $closes = strpos($this->text, self::BREAK, $end);
+        return array_map(fn (array $match): array => $this->located($match[0], $match[1], $labels), $matches);
+    }
 
-            $found[] = [
-                'from' => $this->sourceStart($start),
-                'to' => max($this->sourceEnd($end - 1), $this->accents[$end] ?? 0),
-                'block_from' => $opens === false ? null : $this->sourceEnd($opens),
-                'block_to' => $closes === false ? null : $this->sourceStart($closes),
-                'label' => array_any($labels, static fn (array $label): bool => $start < $label[1] + strlen($label[0]) && $end > $label[1]),
-            ];
+    /**
+     * @param  list<array{0: string, 1: int}>  $labels
+     * @return array{from: int, to: int, block_from: ?int, block_to: ?int, label: bool}
+     */
+    private function located(string $match, int $start, array $labels): array
+    {
+        $end = $start + strlen($match);
+        $opens = $start === 0 ? false : strrpos($this->text, self::BREAK, $start - strlen($this->text) - 1);
+        $closes = strpos($this->text, self::BREAK, $end);
+
+        return [
+            'from' => $this->sourceStart($start),
+            'to' => max($this->sourceEnd($end - 1), $this->accents[$end] ?? 0),
+            'block_from' => $opens === false ? null : $this->sourceEnd($opens),
+            'block_to' => $closes === false ? null : $this->sourceStart($closes),
+            'label' => array_any($labels, static fn (array $label): bool => $start < $label[1] + strlen($label[0]) && $end > $label[1]),
+        ];
+    }
+
+    /**
+     * The same for the first match alone, whatever the number of them: a whole image may be written in an address. The
+     * label is told of any of them.
+     *
+     * @return array{from: int, to: int, block_from: ?int, block_to: ?int, label: bool}|null
+     */
+    public function first(string $pattern): ?array
+    {
+        if (str_contains($this->text, '{{')) {
+            $found = $this->find($pattern);
+
+            return $found === [] ? null : ['label' => array_any($found, static fn (array $match): bool => $match['label'])] + $found[0];
         }
 
-        return $found;
+        $matched = preg_match($pattern, $this->text, $match, PREG_OFFSET_CAPTURE);
+
+        if ($matched === false) {
+            throw new RuntimeException('A legal text could not be read: '.preg_last_error_msg().'.');
+        }
+
+        return $matched === 0 ? null : $this->located($match[0][0], $match[0][1], []);
     }
 
     /**

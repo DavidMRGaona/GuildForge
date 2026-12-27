@@ -117,7 +117,7 @@ Un texto antiguo puede nombrar algo que no debía, como una dirección privada o
 4. Marca solo lo que sea el dato. Nada viene marcado, porque la búsqueda también enseña lo que se parece: "Ana" sale dentro de "ciudadana", y un teléfono puede salir dentro de un número de registro.
 5. Marca que entiendes que no se puede deshacer y pulsa **Tapar lo marcado**.
 
-Donde estaba el dato, la versión dirá "[dato retirado]". Un enlace marcado pierde su dirección y conserva su texto. Lo que no marques se queda igual. Si algo ha cambiado desde que buscaste, no se tapa nada y tienes que buscar otra vez.
+Donde estaba el dato, la versión dirá "[dato retirado]". Un enlace marcado pierde su dirección y conserva su texto. Lo que no marques se queda igual. Cada versión guarda el texto escrito en el editor y lo que mostraba la página. Lo normal es que salgan juntos y se tapen a la vez. Si una fila dice que es solo uno de los dos y ves que es el mismo sitio que otra fila, marca las dos. Si algo ha cambiado desde que buscaste, no se tapa nada y tienes que buscar otra vez.
 
 Para quitar también el prefijo de un teléfono, escríbelo con él. Así solo salen los sitios donde está con prefijo, de modo que busca después sin él para ver los demás.
 

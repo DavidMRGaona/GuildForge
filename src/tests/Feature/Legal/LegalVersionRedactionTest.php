@@ -196,6 +196,22 @@ final class LegalVersionRedactionTest extends TestCase
         $this->assertSame(['Secretaría', 'Presidencia'], array_map(static fn (LegalDatumGroupDTO $group): ?string => $group->linkText, $this->phrases()));
     }
 
+    /** They read the same, address cut included, and are two all the same */
+    public function test_two_long_addresses_that_only_differ_at_the_end_are_two_rows(): void
+    {
+        $this->newest();
+        $long = 'https://ejemplo.org/ana/'.str_repeat('x', 900);
+        $one = $this->version("<p><a href=\"{$long}1\">Ficha</a></p><p><a href=\"{$long}2\">Ficha</a></p>");
+        $groups = $this->phrases('Ana');
+
+        $this->assertCount(2, $groups);
+        $this->assertSame($groups[0]->match, $groups[1]->match);
+        $this->assertNotSame($groups[0]->id, $groups[1]->id);
+
+        $this->redaction()->cover($this->admin->id, 'Ana', $this->placesOf($groups[1]));
+        $this->assertSame("<p><a href=\"{$long}1\">Ficha</a></p><p><a>Ficha</a></p>", $this->reload($one)->content);
+    }
+
     /** What nobody marked stays, also where the datum is a piece of other words (A2) */
     public function test_only_what_is_marked_changes(): void
     {

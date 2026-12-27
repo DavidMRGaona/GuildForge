@@ -194,8 +194,8 @@ return [
                     'link_text' => 'Texto del enlace: ":text"',
                     'as_written' => 'En el texto del editor, con sus etiquetas:',
                     'only_in' => [
-                        'written' => 'Solo está en el texto del editor. La página no lo mostraba.',
-                        'shown' => 'Solo está en lo que mostraba la página, porque se rellenó solo.',
+                        'written' => 'Así está escrito en el editor. Si es el mismo sitio que otra fila, marca las dos.',
+                        'shown' => 'Así lo mostraba la página. Si es el mismo sitio que otra fila, marca las dos.',
                     ],
                     'latest_heading' => 'En la última versión',
                     'latest_help' => 'Es lo que dice la página ahora, así que aquí no se puede tapar. Quita el dato en el editor y guarda: se crea una versión nueva y esta ya se podrá tapar.',
