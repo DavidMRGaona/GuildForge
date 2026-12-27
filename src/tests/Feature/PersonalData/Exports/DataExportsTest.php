@@ -549,7 +549,7 @@ final class DataExportsTest extends TestCase
         $job = new BuildDataExportJob($export->id);
 
         try {
-            $this->app->call([$job, 'handle']);
+            $this->app->call($job->handle(...));
             $this->fail('The attempt had to fail.');
         } catch (PersonalDataArchiveException $exception) {
             $job->failed($exception);
