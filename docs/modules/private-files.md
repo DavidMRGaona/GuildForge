@@ -122,6 +122,8 @@ Put the route in the `web` group with `auth` (so the email verification setting 
 
 If you need the bytes without an answer, `open($path)` returns a PSR-7 stream. When the store answers that it does not have the file, the `PrivateFileUnavailableException` it throws has `$missing` true (core#1155): trying again will not help. Any other failure has it false and may pass.
 
+> **Not proven against Cloudinary yet.** `$missing` only means that the download answered 404, and a wrong prefix or another account answers the same for every file. Before a source of personal data takes it as «gone», try it with the real store: a deleted file, a wrong prefix and a wrong account. Otherwise a badly configured site would tell people that their files are not there any more.
+
 ## Releasing a file
 
 When a record no longer names its file (deleted, or given another one), call `release()` inside the transaction that changes the record:

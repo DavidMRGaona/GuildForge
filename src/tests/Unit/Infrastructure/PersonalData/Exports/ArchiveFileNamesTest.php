@@ -65,6 +65,12 @@ final class ArchiveFileNamesTest extends TestCase
         yield 'a page that says it is a picture' => ['foto.jpg', 'text/html', 'foto.jpg.html', false];
         yield 'a drawing with scripts' => ['logo.svg', 'image/svg+xml', 'logo.svg', false];
         yield 'a program' => ['juego.exe', 'application/octet-stream', 'juego.exe', false];
+        yield 'a picture as Windows saves it' => ['foto.jfif', 'image/jpeg', 'foto.jfif', true];
+        yield 'a CSV file taken for text' => ['datos.csv', 'text/plain', 'datos.csv', true];
+        yield 'a document taken for a ZIP' => ['ficha.DOCX', 'application/zip', 'ficha.DOCX', true];
+        yield 'a page taken for text' => ['web.html', 'text/plain', 'web.html.txt', true];
+        yield 'a program taken for a ZIP' => ['juego.jar', 'application/zip', 'juego.jar.zip', true];
+        yield 'a sheet that may have macros' => ['cuentas.ods', 'application/vnd.oasis.opendocument.spreadsheet', 'cuentas.ods', false];
         yield 'nobody knows what' => ['partida.xyz', 'application/x-made-up', 'partida.xyz', false];
         yield 'without any' => ['partida', 'application/octet-stream', 'partida', false];
     }

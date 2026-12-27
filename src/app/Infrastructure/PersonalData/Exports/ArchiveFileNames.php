@@ -23,13 +23,17 @@ final class ArchiveFileNames
 
     /**
      * What the page may link: a browser shows it, plays it or saves it, and runs nothing of it. Never HTML
-     * nor SVG, which would run from the person's own disk, nor anything a system runs.
+     * nor SVG, which would run from the person's own disk, nor anything a system runs, nor documents that
+     * may carry macros under their usual extension (ODS, ODT, ODP).
      */
     private const array LINKED = [
-        'pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'bmp', 'tif', 'tiff',
+        'pdf', 'jpg', 'jpeg', 'jpe', 'jfif', 'png', 'gif', 'webp', 'avif', 'heic', 'bmp', 'tif', 'tiff',
         'mp3', 'm4a', 'ogg', 'oga', 'opus', 'wav', 'flac', 'mp4', 'm4v', 'webm', 'mov',
-        'txt', 'csv', 'ods', 'odt', 'odp', 'xlsx', 'docx', 'pptx', 'zip',
+        'txt', 'csv', 'xlsx', 'docx', 'pptx', 'zip',
     ];
+
+    /** What a CSV file or a DOCX document may be taken for: true, and less than what their extension says */
+    private const array GENERIC = ['text/plain', 'application/zip'];
 
     /** @var array<string, int> how many times each name, in lower case, was given */
     private array $given = [];
@@ -85,8 +89,14 @@ final class ArchiveFileNames
     private static function withExtensionOf(string $contentType, string $name): array
     {
         [$stem, $extension] = self::split($name);
+        $contentType = strtolower($contentType);
+
+        if (in_array($contentType, self::GENERIC, true) && self::mayBeLinked($name)) {
+            return [$stem, $extension];
+        }
+
         // One that says nothing (`application/octet-stream`) or nobody knows leaves the name as it is
-        $known = $contentType === 'application/octet-stream' ? [] : MimeTypes::getDefault()->getExtensions(strtolower($contentType));
+        $known = $contentType === 'application/octet-stream' ? [] : MimeTypes::getDefault()->getExtensions($contentType);
 
         return $known === [] || in_array(strtolower(ltrim($extension, '.')), $known, true) ? [$stem, $extension] : [$name, '.'.$known[0]];
     }

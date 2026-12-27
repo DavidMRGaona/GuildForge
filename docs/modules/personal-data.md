@@ -173,7 +173,7 @@ new PersonalDataRecordDTO($survey->title, $fields, attachments: [
 - **`bytes` is exactly what it takes.** Another amount means that it was read badly and the copy fails, so nobody gets half a file.
 - **`null` only when the file is known to be gone**: the page says so. Anything else that keeps it from being read is an exception, which fails the source and the whole copy, so it can be tried again.
 - **Never give back what `readStream()` returns as it comes.** The `local`, `public` and `s3` disks have `throw => false`: it answers `null` for any failure, and one that passes would tell the person that their file is not there any more. Ask `exists()` first, as above.
-- With `PrivateFileStoreInterface::open()`, catch `PrivateFileUnavailableException` and answer `null` only when its `$missing` is true. Let any other go up.
+- With `PrivateFileStoreInterface::open()`, catch `PrivateFileUnavailableException` and answer `null` only when its `$missing` is true, once [tried with the real store](./private-files.md#serving-a-file). Let any other go up.
 - **`contentType` is read from the bytes**, never from the name. The copy adds the extension of that type when the name has another one (`informe.html` that is a PDF goes as `informe.html.pdf`), and the page links only kinds a browser or a reader opens without running anything. The rest are in the folder too, without a link.
 - The name is the one the person gave it. The copy takes away paths and hidden characters, and numbers those that repeat. Never log it.
 - Only files of that person: never one that somebody else sent, even when it is about them. An export that needs a review takes none.

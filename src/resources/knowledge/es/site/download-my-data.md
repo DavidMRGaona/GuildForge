@@ -39,7 +39,7 @@ Es un archivo ZIP. Al abrirlo encontrarás:
 
 - **index.html**: una página para leer. Se abre con cualquier navegador, sin conexión. Cuenta qué se guarda, para qué y con qué base legal.
 - La carpeta **datos**: los mismos datos en archivos JSON, uno por cada parte de la web. Es un formato pensado para que otras aplicaciones puedan leerlo, por si quieres llevarte tus datos a otro sitio.
-- La carpeta **archivos**: los archivos que has enviado a las partes de la web que los incluyen, si los hay. **index.html** los enlaza.
+- La carpeta **archivos**: los archivos que has enviado a las partes de la web que los incluyen, si los hay. **index.html** los nombra todos y enlaza los que se abren sin riesgo.
 
 Los datos guardados con tu email, por ejemplo una inscripción que hiciste antes de tener cuenta, solo se incluyen si has verificado ese email.
 
@@ -54,7 +54,7 @@ También puede haber partes de la web que no indiquen qué datos personales guar
 
 Los archivos que has enviado a la web pueden ocupar hasta 200 MB por copia. Los que no caben no van dentro, pero **index.html** dice cuáles son y cuánto ocupan. Si los quieres, pídeselos a la asociación. También dice si algún archivo ya no está en la web.
 
-Por ahora no van dentro tu foto de perfil, el banner de tu perfil ni las imágenes de tus propuestas. Si las quieres, pídeselas a la asociación.
+Por ahora no van dentro tu foto de perfil, el banner de tu perfil ni el texto y las imágenes de tus propuestas. Si los quieres, pídeselos a la asociación.
 
 ## Si algo falla
 

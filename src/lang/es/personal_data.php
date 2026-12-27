@@ -22,7 +22,7 @@ return [
         'heading' => 'Tus datos personales',
         'intro' => 'Aquí tienes datos personales tuyos que guarda :site, tal como estaban el :when.',
         'files' => 'Esta página es la versión para leer. La carpeta "datos" tiene lo mismo en archivos JSON, un formato que otras aplicaciones pueden abrir por si quieres llevártelo a otro sitio.',
-        'attached' => 'En la carpeta "archivos" hay archivos que has enviado a la web. Cada apartado enlaza los suyos.',
+        'attached' => 'En la carpeta "archivos" hay archivos que has enviado a la web. Cada apartado nombra los suyos.',
         'left_out' => 'Archivos que no caben',
         'left_out_intro' => '{1} Un archivo tuyo no cabe en esta copia. Más abajo pone cuál es y cuánto ocupa. Si lo quieres, pídeselo a la asociación.|[2,*] :count archivos tuyos no caben en esta copia. Más abajo pone cuáles son y cuánto ocupan. Si los quieres, pídeselos a la asociación.',
         'attachments' => 'Archivos',
