@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Livewire;
 
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\Services\AppliedPolicyReviewInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
 use App\Filament\Concerns\ChecksPermissions;
@@ -87,12 +88,15 @@ final class AssembledPolicyPreview extends Component
 
         return view('filament.pages.settings.assembled-policy', [
             ...$panel->data($texts->privacyPolicy(), $assembly, $this->failed),
+            'review' => $panel->review(),
             'busy' => $this->busy,
         ]);
     }
 
     private function ask(bool $again = false): void
     {
+        $review = app(AppliedPolicyReviewInterface::class);
+        $applied = $review->applied();
         $answer = app(SharedPolicyAssemblyInterface::class)->get($again);
         $this->readSessionAgain();
 
@@ -103,6 +107,13 @@ final class AssembledPolicyPreview extends Component
         }
 
         $this->keep($answer->assembly);
+
+        if ($applied !== null && $answer->assembly instanceof PolicyAssemblyDTO) {
+            // What the daily check would find, already at hand: the menu tells it from now on (core#1287)
+            $review->note($applied, $answer->assembly);
+            $this->dispatch(LegalPagesSettings::REDRAW_MENU);
+        }
+
         $this->dispatch(LegalPagesSettings::ASSEMBLED, fingerprint: $answer->assembly?->fingerprint())->to(LegalPagesSettings::class);
     }
 

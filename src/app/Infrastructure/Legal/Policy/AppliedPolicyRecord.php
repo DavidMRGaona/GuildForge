@@ -21,7 +21,10 @@ final class AppliedPolicyRecord
 {
     private const int FORMAT = 2;
 
-    public static function encode(PolicyAssemblyDTO $assembly, DateTimeInterface $appliedAt): string
+    /**
+     * @param  array<string, string>  $names  module => the name people read, for when it is not there to say it
+     */
+    public static function encode(PolicyAssemblyDTO $assembly, DateTimeInterface $appliedAt, array $names = []): string
     {
         $data = PolicyAssemblyOutput::toArray($assembly);
 
@@ -29,11 +32,23 @@ final class AppliedPolicyRecord
             'format' => self::FORMAT,
             'applied_at' => $appliedAt->format(DateTimeInterface::ATOM),
             'texts' => $data['texts'],
+            'names' => (object) $names,
             'gaps' => $data['gaps'],
             'measurement_read' => $assembly->measurementRead,
             'core' => $data['core'],
             'usage' => $data['usage'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * @return array<string, string> module => the name people read when it was applied
+     */
+    public static function names(?string $record): array
+    {
+        $data = json_decode((string) $record, true);
+        $names = is_array($data) && is_array($data['names'] ?? null) ? $data['names'] : [];
+
+        return array_filter($names, is_string(...));
     }
 
     /**

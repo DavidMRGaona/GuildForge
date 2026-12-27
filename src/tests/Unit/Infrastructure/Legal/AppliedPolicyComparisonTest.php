@@ -51,7 +51,7 @@ final class AppliedPolicyComparisonTest extends TestCase
     /**
      * @return list<string>|null each change as «kind module reason»
      */
-    private static function changes(PolicyAssemblyDTO $applied, PolicyAssemblyDTO $now, ?string $record = null): ?array
+    private function changes(PolicyAssemblyDTO $applied, PolicyAssemblyDTO $now, ?string $record = null): ?array
     {
         $changes = AppliedPolicyComparison::changes($applied->html, $record ?? AppliedPolicyRecord::encode($applied, new DateTimeImmutable), $now);
 
@@ -63,63 +63,63 @@ final class AppliedPolicyComparisonTest extends TestCase
 
     public function test_the_same_policy_has_changed_nothing(): void
     {
-        $this->assertSame([], self::changes(self::policy(), self::policy()));
+        $this->assertSame([], $this->changes(self::policy(), self::policy()));
     }
 
     public function test_it_says_which_modules_came_left_or_say_something_else(): void
     {
         $this->assertSame(
             ['module_added contacts', 'module_changed forum', 'module_removed surveys'],
-            self::changes(self::policy(['forum' => 'Foro', 'surveys' => 'Encuestas']), self::policy(['contacts' => 'Contactos', 'forum' => 'Foro nuevo'])),
+            $this->changes(self::policy(['forum' => 'Foro', 'surveys' => 'Encuestas']), self::policy(['contacts' => 'Contactos', 'forum' => 'Foro nuevo'])),
         );
     }
 
     public function test_another_version_with_the_same_text_is_no_change(): void
     {
-        $this->assertSame([], self::changes(self::policy(), self::policy(['forum' => ['Foro', PolicyTextOrigin::Own, '2.0.0']])));
+        $this->assertSame([], $this->changes(self::policy(), self::policy(['forum' => ['Foro', PolicyTextOrigin::Own, '2.0.0']])));
     }
 
     public function test_a_module_turned_off_with_the_copy_of_what_it_said_is_no_change(): void
     {
-        $this->assertSame([], self::changes(self::policy(), self::policy(['forum' => ['Foro', PolicyTextOrigin::Kept, '1.0.0']])));
+        $this->assertSame([], $this->changes(self::policy(), self::policy(['forum' => ['Foro', PolicyTextOrigin::Kept, '1.0.0']])));
     }
 
     public function test_a_module_turned_off_with_only_the_general_text_of_the_site_is_no_change(): void
     {
         // What was applied is what the module said itself, closer to what it did
-        $this->assertSame([], self::changes(self::policy(), self::policy(['forum' => ['Reserva', PolicyTextOrigin::Reserve, '1.0.0']])));
+        $this->assertSame([], $this->changes(self::policy(), self::policy(['forum' => ['Reserva', PolicyTextOrigin::Reserve, '1.0.0']])));
     }
 
     public function test_a_module_that_starts_saying_its_own_text_is_a_change(): void
     {
-        $this->assertSame(['module_changed forum'], self::changes(self::policy(['forum' => ['Reserva', PolicyTextOrigin::Reserve, '1.0.0']]), self::policy()));
+        $this->assertSame(['module_changed forum'], $this->changes(self::policy(['forum' => ['Reserva', PolicyTextOrigin::Reserve, '1.0.0']]), self::policy()));
     }
 
     public function test_words_that_do_not_change_the_text_are_no_change(): void
     {
         // Another module already said the same phrase, so the policy reads the same
-        $this->assertSame([], self::changes(self::policy(html: '<p>Igual</p>'), self::policy(['contacts' => 'Contactos', 'forum' => 'Foro'], html: '<p>Igual</p>')));
+        $this->assertSame([], $this->changes(self::policy(html: '<p>Igual</p>'), self::policy(['contacts' => 'Contactos', 'forum' => 'Foro'], html: '<p>Igual</p>')));
     }
 
     public function test_the_text_of_the_site_is_told_apart_from_the_modules(): void
     {
-        $this->assertSame(['site_text'], self::changes(self::policy(), self::policy(core: ['base' => 'b'])));
-        $this->assertSame(['module_added surveys', 'site_text'], self::changes(self::policy(), self::policy(['forum' => 'Foro', 'surveys' => 'Encuestas'], core: ['base' => 'b'])));
+        $this->assertSame(['site_text'], $this->changes(self::policy(), self::policy(core: ['base' => 'b'])));
+        $this->assertSame(['module_added surveys', 'site_text'], $this->changes(self::policy(), self::policy(['forum' => 'Foro', 'surveys' => 'Encuestas'], core: ['base' => 'b'])));
     }
 
     public function test_a_shared_block_that_comes_with_a_module_is_not_a_change_of_the_text_of_the_site(): void
     {
-        $this->assertSame(['module_added surveys'], self::changes(self::policy(), self::policy(['forum' => 'Foro', 'surveys' => 'Encuestas'], core: ['base' => 'a', 'places' => 'x'])));
+        $this->assertSame(['module_added surveys'], $this->changes(self::policy(), self::policy(['forum' => 'Foro', 'surveys' => 'Encuestas'], core: ['base' => 'a', 'places' => 'x'])));
     }
 
     public function test_a_change_of_order_or_joining_is_the_text_of_the_site(): void
     {
-        $this->assertSame(['site_text'], self::changes(self::policy(html: '<p>Uno</p><p>Dos</p>'), self::policy(html: '<p>Dos</p><p>Uno</p>')));
+        $this->assertSame(['site_text'], $this->changes(self::policy(html: '<p>Uno</p><p>Dos</p>'), self::policy(html: '<p>Dos</p><p>Uno</p>')));
     }
 
     public function test_a_link_that_leads_elsewhere_is_a_change(): void
     {
-        $this->assertSame(['site_text'], self::changes(self::policy(html: '<p><a href="/a">Uno</a></p>'), self::policy(html: '<p><a href="/b">Uno</a></p>')));
+        $this->assertSame(['site_text'], $this->changes(self::policy(html: '<p><a href="/a">Uno</a></p>'), self::policy(html: '<p><a href="/b">Uno</a></p>')));
     }
 
     /**
@@ -142,35 +142,35 @@ final class AppliedPolicyComparisonTest extends TestCase
     #[DataProvider('measurements')]
     public function test_the_statistics_are_a_change_of_their_own_and_never_of_the_text_of_the_site(UsageMeasurementDTO $then, UsageMeasurementDTO $now, array $expected): void
     {
-        $this->assertSame($expected, self::changes(self::policy(usage: $then), self::policy(usage: $now)));
+        $this->assertSame($expected, $this->changes(self::policy(usage: $then), self::policy(usage: $now)));
     }
 
     public function test_a_module_left_without_text_or_that_cannot_be_read_is_told_even_with_the_same_text(): void
     {
         $gaps = [new PolicyGapDTO('dice', PolicyGapReason::NoText, false), new PolicyGapDTO('forum', PolicyGapReason::Unreadable, false, 'invalid', keptTextUsed: true)];
 
-        $this->assertSame(['module_gap dice no_text', 'module_gap forum unreadable'], self::changes(self::policy(), self::policy(gaps: $gaps)));
+        $this->assertSame(['module_gap dice no_text', 'module_gap forum unreadable'], $this->changes(self::policy(), self::policy(gaps: $gaps)));
     }
 
     public function test_what_was_already_missing_when_it_was_applied_is_not_told_again(): void
     {
         $gaps = [new PolicyGapDTO('dice', PolicyGapReason::NoText, false)];
 
-        $this->assertSame([], self::changes(self::policy(gaps: $gaps), self::policy(gaps: $gaps)));
-        $this->assertSame([], self::changes(self::policy(gaps: $gaps), self::policy()));
+        $this->assertSame([], $this->changes(self::policy(gaps: $gaps), self::policy(gaps: $gaps)));
+        $this->assertSame([], $this->changes(self::policy(gaps: $gaps), self::policy()));
     }
 
     public function test_a_module_is_told_once_when_its_text_changes_because_it_cannot_be_read(): void
     {
         $now = self::policy(['forum' => ['Reserva', PolicyTextOrigin::Reserve, '1.0.0']], [new PolicyGapDTO('forum', PolicyGapReason::Unreadable, true)]);
 
-        $this->assertSame(['module_gap forum unreadable'], self::changes(self::policy(), $now));
+        $this->assertSame(['module_gap forum unreadable'], $this->changes(self::policy(), $now));
     }
 
     public function test_nothing_is_concluded_when_the_modules_or_the_measurement_cannot_be_read(): void
     {
-        $this->assertNull(self::changes(self::policy(), self::policy([], modulesRead: false)));
-        $this->assertNull(self::changes(self::policy(), self::policy(usage: new UsageMeasurementDTO(measured: true), measurementRead: false)));
+        $this->assertNull($this->changes(self::policy(), self::policy([], modulesRead: false)));
+        $this->assertNull($this->changes(self::policy(), self::policy(usage: new UsageMeasurementDTO(measured: true), measurementRead: false)));
     }
 
     /**
@@ -191,8 +191,8 @@ final class AppliedPolicyComparisonTest extends TestCase
     #[DataProvider('incompleteRecords')]
     public function test_without_the_whole_record_it_only_says_that_the_text_is_another(string $record): void
     {
-        $this->assertSame(['unrecorded'], self::changes(self::policy(), self::policy(['contacts' => 'Contactos']), $record));
-        $this->assertSame([], self::changes(self::policy(), self::policy(), $record));
+        $this->assertSame(['unrecorded'], $this->changes(self::policy(), self::policy(['contacts' => 'Contactos']), $record));
+        $this->assertSame([], $this->changes(self::policy(), self::policy(), $record));
     }
 
     public function test_each_change_has_a_key_of_what_there_is_now(): void

@@ -25,6 +25,7 @@ use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use Closure;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -337,7 +338,7 @@ final class AppliedPolicyReviewTest extends TestCase
     public function test_a_change_during_the_second_look_wait_or_during_a_check_is_not_lost(): void
     {
         $this->assertNotSame((new ReviewAppliedPolicyJob)->uniqueId(), (new ReviewAppliedPolicyJob(secondLook: true))->uniqueId());
-        $this->assertInstanceOf(ShouldBeUniqueUntilProcessing::class, new ReviewAppliedPolicyJob);
+        $this->assertContains(ShouldBeUniqueUntilProcessing::class, (array) class_implements(ReviewAppliedPolicyJob::class));
     }
 
     public function test_the_job_looks_at_what_there_is_when_it_runs(): void
@@ -353,13 +354,13 @@ final class AppliedPolicyReviewTest extends TestCase
 
     public function test_the_daily_command_checks_it_and_fails_when_it_cannot(): void
     {
-        $this->artisan('privacy-policy:review')->assertSuccessful();
+        $this->assertSame(0, Artisan::call('privacy-policy:review'));
         $this->applied(self::policy());
         $this->now(self::policy(['forum' => 'Otra cosa']));
-        $this->artisan('privacy-policy:review')->assertSuccessful();
+        $this->assertSame(0, Artisan::call('privacy-policy:review'));
         $this->assertSame(['module_changed forum'], $this->told());
 
         $this->now(null);
-        $this->artisan('privacy-policy:review')->assertFailed();
+        $this->assertSame(1, Artisan::call('privacy-policy:review'));
     }
 }
