@@ -7,10 +7,12 @@ use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Run by SourceReadingWatchTest in a process of its own (core#1093): it reads a source that never fits
- * in memory, and leaves in the file of its first argument what the site would remember of it.
+ * in memory, inside a transaction as an erasure does, and leaves in the file of its first argument what
+ * the site would remember of it.
  */
 require __DIR__.'/../../../vendor/autoload.php';
 
@@ -26,14 +28,15 @@ $app->instance(Cache::class, new class($argv[1]) extends Repository
 
     public function put($key, $value, $ttl = null): bool
     {
-        return file_put_contents($this->path, $value['source']) !== false;
+        // Inside a transaction that nobody will commit, the site would remember nothing
+        return DB::transactionLevel() === 0 && file_put_contents($this->path, $value['source']) !== false;
     }
 });
 
-$app->make(SourceReadingWatch::class)->during('core.endless', static function (): void {
+DB::transaction(static fn () => $app->make(SourceReadingWatch::class)->during('core.endless', static function (): void {
     $kept = [];
 
     while (true) {
         $kept[] = random_bytes(65_536);
     }
-});
+}));

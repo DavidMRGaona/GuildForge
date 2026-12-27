@@ -86,7 +86,7 @@ final class SourceReadingWatchTest extends TestCase
     public function test_a_process_really_out_of_memory_says_where_it_stopped(): void
     {
         $said = tempnam(sys_get_temp_dir(), 'watch');
-        $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', base_path('tests/Support/PersonalData/dies-reading-a-source.php'), $said], base_path(), ['APP_ENV' => 'testing', 'CACHE_STORE' => 'file', 'LOG_CHANNEL' => 'null'], timeout: 60);
+        $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', base_path('tests/Support/PersonalData/dies-reading-a-source.php'), $said], base_path(), ['APP_ENV' => 'testing', 'CACHE_STORE' => 'file', 'LOG_CHANNEL' => 'null', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:'], timeout: 60);
         $process->run();
 
         $this->assertNotSame(0, $process->getExitCode());

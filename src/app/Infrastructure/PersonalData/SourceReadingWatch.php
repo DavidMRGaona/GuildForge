@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 use WeakReference;
@@ -138,13 +139,33 @@ final class SourceReadingWatch
 
         self::$listening = true;
         register_shutdown_function(static function (): void {
-            $limit = ini_parse_quantity(ini_get('memory_limit'));
+            $watch = self::$last?->get();
 
-            if ($limit > 0) {
-                ini_set('memory_limit', (string) ($limit + self::ROOM_TO_FINISH));
+            if ($watch?->reading !== null) {
+                $watch->makeRoomToSayIt();
+                $watch->ended();
             }
-
-            self::$last?->get()?->ended();
         });
+    }
+
+    /**
+     * Some memory, and no transaction: an erasure, or its preview, dies inside its own, lost with the process.
+     * With the cache in the same database, what is noted would be lost with it.
+     */
+    private function makeRoomToSayIt(): void
+    {
+        $limit = ini_parse_quantity(ini_get('memory_limit'));
+
+        if ($limit > 0) {
+            ini_set('memory_limit', (string) ($limit + self::ROOM_TO_FINISH));
+        }
+
+        try {
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack(0);
+            }
+        } catch (Throwable) {
+            // The log still says it
+        }
     }
 }
