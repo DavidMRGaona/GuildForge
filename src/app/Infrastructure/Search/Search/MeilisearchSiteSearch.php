@@ -25,7 +25,8 @@ use UnexpectedValueException;
 
 /**
  * Searches the documents and the visible help guides in one federated Meilisearch request: what is not past
- * weighs more than what is past, so a good past match can still overtake a weak upcoming one.
+ * weighs more than what is past, so a good past match can still overtake a weak upcoming one. What has a date
+ * and is to come weighs a little more than what has none, just enough to go first when both match alike.
  * Meilisearch only ranks: documents are read back from search_documents with the same type and audience
  * filter and checked again with the sources that check their results (SearchHitVisibility), guides from
  * the visible ones, and any other hit is discarded.
@@ -40,9 +41,12 @@ final readonly class MeilisearchSiteSearch implements SiteSearchInterface
 
     private const float UPCOMING_WEIGHT = 1.0;
 
+    /** Just under, so what is to come wins an equal match and hardly anything else */
+    private const float UNDATED_WEIGHT = 0.99;
+
     private const float PAST_WEIGHT = 0.5;
 
-    private const float HELP_WEIGHT = 1.0;
+    private const float HELP_WEIGHT = self::UNDATED_WEIGHT;
 
     /** In order of preference for the snippet, as in the database search. */
     private const array DOCUMENT_SNIPPET_FIELDS = ['body', 'meta', 'keywords'];
@@ -115,7 +119,8 @@ final readonly class MeilisearchSiteSearch implements SiteSearchInterface
     }
 
     /**
-     * Not past and past documents (two queries over the same index) and the guides, merged and paged by the engine.
+     * Documents to come, without a date and past (three queries over the same index) and the guides, merged and
+     * paged by the engine.
      *
      * @param  list<string>  $types
      * @param  list<string>  $audiences
@@ -131,8 +136,10 @@ final readonly class MeilisearchSiteSearch implements SiteSearchInterface
 
         if ($types !== []) {
             $documents = $this->documentsFilter($types, $audiences);
-            $queries[] = $this->documentsQuery($text, "{$documents} AND finished = false AND (ends_at_ts >= {$now} OR ends_at_ts IS NULL)")
+            $queries[] = $this->documentsQuery($text, "{$documents} AND finished = false AND ends_at_ts >= {$now}")
                 ->setFederationOptions((new FederationOptions)->setWeight(self::UPCOMING_WEIGHT));
+            $queries[] = $this->documentsQuery($text, "{$documents} AND finished = false AND ends_at_ts IS NULL")
+                ->setFederationOptions((new FederationOptions)->setWeight(self::UNDATED_WEIGHT));
             $queries[] = $this->documentsQuery($text, "{$documents} AND (finished = true OR ends_at_ts < {$now})")
                 ->setFederationOptions((new FederationOptions)->setWeight(self::PAST_WEIGHT));
             $facets[$this->documentsIndex()] = ['type'];
