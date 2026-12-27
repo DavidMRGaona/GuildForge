@@ -11,6 +11,10 @@ return [
     'impersonation_read_only' => [
         'refused' => 'You are viewing as :name: changes are not saved',
     ],
+    'nested_text_refused' => [
+        'title' => 'The text has too many levels',
+        'body' => 'Nothing has been saved, but what you wrote is still here. Leave fewer lists, quotes or tables inside one another and save again.',
+    ],
     'hero_slides' => [
         'navigation' => 'Hero slides',
         'label' => 'slide',
