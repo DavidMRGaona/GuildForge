@@ -21,6 +21,9 @@ interface NoticesNamingPeopleInterface
      * rewritten. In the caller's transaction, only in the database, idempotent. An absent account
      * (a guest's) is nobody.
      *
+     * Write on the records, or lock them, before calling it: a notice stored meanwhile waits for them
+     * (NamedPeopleSourceInterface, core#1216).
+     *
      * A module forgets its own records only, never those of another module. The type is not checked
      * against anything: one misspelt, here or in the notice, is valid and simply never found.
      *
