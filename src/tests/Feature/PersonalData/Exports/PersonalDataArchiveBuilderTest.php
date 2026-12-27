@@ -495,7 +495,6 @@ final class PersonalDataArchiveBuilderTest extends TestCase
             $logged[] = $message->message.json_encode($message->context);
         });
         $this->offerPersonalData(
-            // @phpstan-ignore argument.type (a module may hand over anything)
             $this->sourceWithFiles('surveys.answers', $this->file('antes.jpg', 'x'), new PersonalDataAttachmentDTO('dni-ana.jpg', 'image/jpeg', $bytes, $open)),
             new FakePersonalDataSource('tournaments.players', export: static fn (): PersonalDataExportDTO => throw new RuntimeException('x')),
         );
