@@ -245,14 +245,14 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
         'Destinatarios y transferencias son líneas de cada módulo.' => [
             'before' => [
                 '8. Destinatarios de los datos >  > alojamiento y servidores, envío de correo, almacenamiento de imágenes, medición de uso (si la asociación la tiene activada) y, si está suscrito, envío del boletín',
-                '8. Destinatarios de los datos >  > si participa en un torneo, cualquiera puede ver su nombre en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación',
-                '8. Destinatarios de los datos >  > si dirige una mesa, cualquiera puede ver su nombre, salvo que elija no mostrarlo',
+                '8. Destinatarios de los datos >  > si participa en un torneo, cualquiera puede ver su nombre público en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación',
+                '8. Destinatarios de los datos >  > si dirige una mesa o una campaña, cualquiera puede ver su nombre público, salvo que elija no mostrarlo',
                 '9. Transferencias internacionales >  > lo mismo ocurre con los servicios de contenido incrustado en el foro y, si la asociación los usa, con las plataformas de anuncios, que pueden tratar lo que se anuncia, incluido el nombre público del autor de un artículo',
             ],
             'after' => [
                 '8. Destinatarios de los datos >  > alojamiento y servidores, envío de correo, almacenamiento de imágenes, medición de uso y envío del boletín (si está suscrito)',
-                '8. Destinatarios de los datos >  > cualquier persona, que puede ver su nombre si dirige una mesa, salvo que elija no mostrarlo',
-                '8. Destinatarios de los datos >  > cualquier persona, que puede ver su nombre si participa en un torneo, en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación',
+                '8. Destinatarios de los datos >  > cualquier persona, que puede ver su nombre público si dirige una mesa o una campaña, salvo que elija no mostrarlo',
+                '8. Destinatarios de los datos >  > cualquier persona, que puede ver su nombre público si participa en un torneo, en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación',
                 '9. Transferencias internacionales >  > las plataformas de anuncios, si la asociación las usa, también pueden tratar lo que se anuncia, incluido el nombre público del autor de un artículo, fuera del espacio económico europeo',
                 '9. Transferencias internacionales >  > no las contrata la asociación y se rigen por sus propias políticas de privacidad',
                 '9. Transferencias internacionales >  > los servicios de contenido incrustado en el foro también pueden tratar datos fuera del espacio económico europeo',
