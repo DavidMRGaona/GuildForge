@@ -11,10 +11,9 @@ return [
     // What stands for the data protection address when the site has neither that one nor a general one
     'contact_fallback' => 'la dirección de contacto de la asociación',
     // Labels of the privacy policy that follow «Privacidad» (core#1061); see RetentionLabel
-    // The clauses below are part of the published privacy policy, like PrivacyPolicyTemplate: changing a
-    // word changes what every site that follows the template says without anybody saving anything.
-    // PrivacyPolicyTemplateVersionTest fails when the template or these clauses change; then raise
-    // PrivacyPolicyTemplate::VERSION so sites are offered the new text, and record the new fingerprint.
+    // The clauses below are part of the published privacy policy, own or assembled, and are filled in when the page is
+    // shown: changing a word changes what sites say without anybody saving anything. The daily review of the
+    // history keeps a version with the new words (core#1286).
     'retention' => [
         'years' => '{1} :count año|[2,*] :count años',
         'days' => '{1} :count día|[2,*] :count días',

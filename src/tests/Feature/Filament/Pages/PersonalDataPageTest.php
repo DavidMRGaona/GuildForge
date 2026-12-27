@@ -16,6 +16,7 @@ use App\Filament\Resources\UserResource\Pages\EditUser;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataRequestModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\SourceReadingWatch;
 use App\Notifications\PersonalData\PersonalDataCopyMadeNotification;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
@@ -119,6 +120,20 @@ final class PersonalDataPageTest extends TestCase
             ->assertActionVisible('personalData')
             ->assertActionHasUrl('personalData', PersonalDataPage::getUrl([PersonalDataPage::ACCOUNT_PARAMETER => (string) $user->id]));
         $this->assertStringNotContainsString('lucia', PersonalDataPage::getUrl([PersonalDataPage::ACCOUNT_PARAMETER => (string) $user->id]));
+    }
+
+    /** core#1093: the page that died could not say it, so the next one does, with the name people read */
+    public function test_it_says_where_it_stopped_the_last_time(): void
+    {
+        Livewire::test(PersonalDataPage::class)->assertDontSee('La web se paró');
+        $this->travelTo('2026-12-27 11:30:00');
+        $watch = $this->app->make(SourceReadingWatch::class);
+        $watch->during('forum.posts', static fn () => $watch->ended());
+
+        Livewire::test(PersonalDataPage::class)
+            ->assertSee('La web se paró al consultar datos personales')
+            ->assertSee('27/12/2026')
+            ->assertSee('mientras consultaba "Mensajes del foro"');
     }
 
     public function test_what_is_not_an_address_and_a_failing_source_are_told(): void

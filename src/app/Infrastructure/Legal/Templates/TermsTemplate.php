@@ -6,7 +6,7 @@ namespace App\Infrastructure\Legal\Templates;
 
 /**
  * The terms and conditions the site offers as a starting point (core#1307). The text a site saves is its own:
- * nothing here ever rewrites it. They never contradict the privacy policy (PrivacyPolicyTemplate), which rules.
+ * nothing here ever rewrites it. They never contradict the privacy policy (PolicyWriter), which rules.
  */
 final class TermsTemplate
 {

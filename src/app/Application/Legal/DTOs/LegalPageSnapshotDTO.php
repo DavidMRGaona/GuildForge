@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Legal\DTOs;
 
+use App\Domain\Legal\Enums\LegalTextKind;
+
 /**
  * What a legal page holds at a moment: its text as written and whether it is published (core#1286).
  */
@@ -14,5 +16,7 @@ final readonly class LegalPageSnapshotDTO
         public bool $published,
         /** The page as it shows that text, when it was worked out before something else changed (null: worked out when it is kept) */
         public ?string $rendered = null,
+        /** Whose text it is, which also decides the language its labels are filled in */
+        public LegalTextKind $kind = LegalTextKind::Own,
     ) {}
 }

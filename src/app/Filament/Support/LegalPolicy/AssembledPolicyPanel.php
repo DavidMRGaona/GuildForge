@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Support\LegalPolicy;
+
+use App\Application\Content\Services\RichTextSanitizerInterface;
+use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\DTOs\PolicyGapDTO;
+use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
+use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Services\SettingsServiceInterface;
+use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Content\Enums\EditorImageOrigin;
+use App\Domain\Legal\Enums\LegalTextKind;
+use App\Domain\Legal\Enums\PolicyGapReason;
+use App\Domain\Legal\Text\LegalDiffBlock;
+use App\Domain\Legal\Text\LegalTextDiff;
+use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
+use App\Domain\Modules\ValueObjects\ModuleName;
+use App\Infrastructure\Legal\Policy\AppliedPolicyRecord;
+use App\Infrastructure\Legal\PrivacyPolicyKeys;
+use Throwable;
+
+/**
+ * What the panel says of the assembled privacy policy (core#1286): the last one applied, the one that would come out
+ * now, what changes between them and what is missing. Both as the page would show them, with the data filled in.
+ */
+final readonly class AssembledPolicyPanel
+{
+    public function __construct(
+        private LegalTextRendererInterface $renderer,
+        private RichTextSanitizerInterface $sanitizer,
+        private SettingsServiceInterface $settings,
+        private TimezoneServiceInterface $timezone,
+        private ModuleRepositoryInterface $modules,
+    ) {}
+
+    /**
+     * @return array{failed: bool, loaded: bool, modulesRead: bool, inUse: bool, published: bool, willPublish: bool, appliedAt: ?string, applied: ?string, now: ?string, gaps: list<array{module: ?string, text: string}>, same: bool, blocks: list<LegalDiffBlock>|null}
+     */
+    public function data(PrivacyPolicyStateDTO $policy, ?PolicyAssemblyDTO $assembly, bool $failed): array
+    {
+        $applied = $policy->hasApplied() ? $this->shown($policy->appliedText) : null;
+        $now = $assembly instanceof PolicyAssemblyDTO && $assembly->modulesRead ? $this->shown($assembly->html) : null;
+        $appliedAt = $policy->hasApplied() ? AppliedPolicyRecord::appliedAt($this->settings->getStored(PrivacyPolicyKeys::APPLIED_RECORD)) : null;
+        $same = $applied !== null && $applied === $now;
+
+        return [
+            'failed' => $failed,
+            'loaded' => $assembly instanceof PolicyAssemblyDTO,
+            'modulesRead' => ! $assembly instanceof PolicyAssemblyDTO || $assembly->modulesRead,
+            'inUse' => $policy->usesAssembled(),
+            'published' => $policy->inForce()->published,
+            'willPublish' => $policy->published && ! $policy->inForce()->published,
+            'appliedAt' => $appliedAt instanceof \DateTimeImmutable ? $this->timezone->format($appliedAt, 'd/m/Y H:i') : null,
+            'applied' => $applied,
+            'now' => $now,
+            'gaps' => $this->gaps($assembly),
+            'same' => $same,
+            'blocks' => $applied === null || $now === null || $same ? [] : LegalTextDiff::compare($applied, $now),
+        ];
+    }
+
+    /**
+     * What is missing or cannot be trusted, in words.
+     *
+     * @return list<array{module: ?string, text: string}>
+     */
+    public function gaps(?PolicyAssemblyDTO $assembly): array
+    {
+        return $assembly instanceof PolicyAssemblyDTO ? $this->inWords($assembly->gaps, $assembly->measurementRead) : [];
+    }
+
+    /**
+     * The same of the policy that was applied, as it was noted then.
+     *
+     * @return list<array{module: ?string, text: string}>
+     */
+    public function appliedGaps(): array
+    {
+        $missing = AppliedPolicyRecord::missing($this->settings->getStored(PrivacyPolicyKeys::APPLIED_RECORD));
+
+        return $missing === null
+            ? [['module' => null, 'text' => (string) __('filament.pages.legal.policy.gaps.not_noted')]]
+            : $this->inWords($missing['gaps'], $missing['measurementRead']);
+    }
+
+    /**
+     * @param  list<PolicyGapDTO>  $gaps
+     * @return list<array{module: ?string, text: string}>
+     */
+    private function inWords(array $gaps, bool $measurementRead): array
+    {
+        $words = array_map(fn (PolicyGapDTO $gap): array => ['module' => $this->moduleName($gap->module), 'text' => $this->explain($gap)], $gaps);
+
+        if (! $measurementRead) {
+            $words[] = ['module' => null, 'text' => (string) __('filament.pages.legal.policy.gaps.measurement')];
+        }
+
+        return $words;
+    }
+
+    private function explain(PolicyGapDTO $gap): string
+    {
+        $text = (string) __('filament.pages.legal.policy.gaps.'.$gap->reason->value);
+
+        if (in_array($gap->reason, [PolicyGapReason::NoText, PolicyGapReason::KeptTextOutdated], true)) {
+            return $text;
+        }
+
+        return $text.' '.__('filament.pages.legal.policy.gaps.'.match (true) {
+            $gap->keptTextUsed => 'stands_kept',
+            $gap->reserveUsed => 'stands_reserve',
+            default => 'stands_nothing',
+        });
+    }
+
+    private function moduleName(string $module): string
+    {
+        try {
+            return $this->modules->findByName(new ModuleName($module))?->displayName() ?? $module;
+        } catch (Throwable) {
+            return $module;
+        }
+    }
+
+    private function shown(string $html): string
+    {
+        return $this->sanitizer->sanitize($this->renderer->render($html, LegalTextKind::Assembled), EditorImageOrigin::Legal);
+    }
+}

@@ -21,6 +21,12 @@ enum LegalVersionReason: string
     /** A policy put together by the code was applied */
     case Applied = 'applied';
 
+    /**
+     * An own text of the privacy policy a restored version or a copy was about to replace, kept so it is never lost. The
+     * page may never have shown it, so it says nothing of what the page shows now
+     */
+    case Replaced = 'replaced';
+
     /** The daily review found the page showing something else, with nobody saving it: a period, the analytics tool, a module */
     case Reviewed = 'reviewed';
 }
