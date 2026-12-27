@@ -57,7 +57,7 @@ final class ArchiveAttachments
         }
 
         $this->assertDiskHasRoomFor($attachment->bytes);
-        $content = self::reading($attachment->open(...));
+        $content = $this->reading($attachment->open(...));
 
         if ($content === null) {
             return new ArchivedAttachment($attachment, ArchivedAttachment::GONE, ArchiveFileNames::safe($attachment->name));
@@ -105,7 +105,7 @@ final class ArchiveAttachments
 
         try {
             while ($copied <= $expected) {
-                $chunk = self::reading(static fn (): string => $content instanceof StreamInterface
+                $chunk = $this->reading(static fn (): string => $content instanceof StreamInterface
                     ? ($content->eof() ? '' : $content->read(self::CHUNK_BYTES))
                     : (string) fread($content, self::CHUNK_BYTES));
 
@@ -134,7 +134,7 @@ final class ArchiveAttachments
      * @param  callable(): T  $read
      * @return T
      */
-    private static function reading(callable $read): mixed
+    private function reading(callable $read): mixed
     {
         try {
             return $read();

@@ -25,7 +25,7 @@ return [
         'attached' => 'The "archivos" folder holds the files you have sent to the site. Each section links its own.',
         'left_out' => 'Files that do not fit',
         'left_out_intro' => '{1} One of your files does not fit in this copy. Further down it says which one and how much it takes. If you want it, ask the association for it.|[2,*] :count of your files do not fit in this copy. Further down it says which ones and how much they take. If you want them, ask the association for them.',
-        'attachments' => 'Files:',
+        'attachments' => 'Files',
         'attachment_left_out' => 'It does not fit in this copy. If you want it, ask the association for it.',
         'attachment_gone' => 'This file is not on the site any more.',
         'keep_safe' => 'Keep these files somewhere safe and do not share them: they hold personal information.',

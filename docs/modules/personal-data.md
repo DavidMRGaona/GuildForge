@@ -166,7 +166,7 @@ new PersonalDataRecordDTO($survey->title, $fields, attachments: [
 - **`null` only when the file is known to be gone**: the page says so. Anything else that keeps it from being read is an exception, which fails the source and the whole copy. `PrivateFileStoreInterface::open()` throws for a missing file too, so there a file that is gone fails the copy.
 - The name is the one the person gave it. The copy takes away paths and hidden characters, and numbers those that repeat. Never log it.
 - Only files of that person: never one that somebody else sent, even when it is about them. An export that needs a review takes none.
-- The files stay in the readable fields too when their name or their date say something. In `$data`, list them as before.
+- The page shows them as one more field of the record, «Archivos», so the record's own fields do not list them again. `$data` may still say which answer each one belongs to.
 
 ## Erasing
 

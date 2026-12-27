@@ -25,7 +25,7 @@ return [
         'attached' => 'En la carpeta "archivos" están los archivos que has enviado a la web. Cada apartado enlaza los suyos.',
         'left_out' => 'Archivos que no caben',
         'left_out_intro' => '{1} Un archivo tuyo no cabe en esta copia. Más abajo pone cuál es y cuánto ocupa. Si lo quieres, pídeselo a la asociación.|[2,*] :count archivos tuyos no caben en esta copia. Más abajo pone cuáles son y cuánto ocupan. Si los quieres, pídeselos a la asociación.',
-        'attachments' => 'Archivos:',
+        'attachments' => 'Archivos',
         'attachment_left_out' => 'No cabe en esta copia. Si lo quieres, pídeselo a la asociación.',
         'attachment_gone' => 'Este archivo ya no está en la web.',
         'keep_safe' => 'Guarda estos archivos en un lugar seguro y no los compartas: contienen información personal.',

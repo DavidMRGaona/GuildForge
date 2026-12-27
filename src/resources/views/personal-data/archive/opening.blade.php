@@ -27,10 +27,12 @@ nav ul { margin: .5rem 0 0; padding-left: 1.25rem; }
 nav li { overflow-wrap: anywhere; }
 section { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--card); }
 section h2, section li { overflow-wrap: anywhere; }
-section ul { margin: .5rem 0 1rem; padding-left: 1.25rem; }
+section ul { margin: .5rem 0; padding-left: 1.25rem; }
 dl { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: .25rem 1rem; margin: 0; padding: .5rem 0 1rem; border-bottom: 1px solid var(--line); }
 dt { color: var(--soft); overflow-wrap: anywhere; }
 dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+dd.files { white-space: normal; }
+dd.files ul { margin: 0; }
 @media (max-width: 36rem) { dl { grid-template-columns: minmax(0, 1fr); gap: 0; } dd { margin-bottom: .5rem; } }
 @media print { body { background: none; } section { border: 0; padding: 0; } nav { display: none; } }
 </style>
