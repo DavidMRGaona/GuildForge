@@ -71,6 +71,7 @@ return [
             'kept_at_least_until' => '- :what. :why Al menos hasta el :day.',
             'kept_without_end' => '- :what. :why',
             'review' => 'Queda por revisar:',
+            'part' => ':what: solo una parte, porque no sabemos si es tuya. Lo demás ya está borrado.',
             'module' => 'Lo que guarde el módulo ":module".',
             'address_left_out' => 'Lo que se guardara con tu email sin iniciar sesión en tu cuenta.',
             'other_accounts' => '{1} Una cuenta que tiene este email sin confirmar. Si es tuya, dínoslo.|[2,*] Varias cuentas que tienen este email sin confirmar. Si alguna es tuya, dínoslo.',

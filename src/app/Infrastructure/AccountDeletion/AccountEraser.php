@@ -45,7 +45,7 @@ final readonly class AccountEraser
         $leavingData = 0;
         $sources = [];
         $modules = new ModulesLeftOutDTO;
-        /** @var array<string, DataToReviewDTO> $toReview by source */
+        /** @var array<string, DataToReviewDTO> $toReview by source and by whether the rest went */
         $toReview = [];
 
         foreach ($accounts as $userId => $reason) {
@@ -53,12 +53,12 @@ final readonly class AccountEraser
             $context = ['user_id' => $userId, 'reason' => $reason];
             /** @var ModulesLeftOutDTO|null $leftOut null while it was not anonymized */
             $leftOut = null;
-            /** @var list<PersonalDataSourceErasureDTO> $untouched */
-            $untouched = [];
+            /** @var list<PersonalDataSourceErasureDTO> $waiting */
+            $waiting = [];
 
             try {
-                DB::transaction(function () use ($userId, $isDue, &$leftOut, &$untouched): void {
-                    [$leftOut, $untouched] = $this->anonymize($userId, $isDue);
+                DB::transaction(function () use ($userId, $isDue, &$leftOut, &$waiting): void {
+                    [$leftOut, $waiting] = $this->anonymize($userId, $isDue);
                 });
             } catch (PersonalDataErasureFailedException $exception) {
                 $failed++;
@@ -83,11 +83,13 @@ final readonly class AccountEraser
             }
 
             $completed++;
-            $leavingData += $leftOut->isEmpty() && $untouched === [] ? 0 : 1;
+            $leavingData += $leftOut->isEmpty() && $waiting === [] ? 0 : 1;
             $modules = $modules->with($leftOut);
 
-            foreach ($untouched as $kept) {
-                $toReview[$kept->key] = new DataToReviewDTO($kept->key, $kept->label, ($toReview[$kept->key]->accounts ?? 0) + 1);
+            foreach ($waiting as $kept) {
+                $restErased = $kept->erasure->restErased;
+                $which = $kept->key.'|'.(int) $restErased;
+                $toReview[$which] = (new DataToReviewDTO($kept->key, $kept->label, ($toReview[$which]->accounts ?? 0) + 1))->withRestErased($restErased);
             }
 
             Log::info('Account deletion completed', [
@@ -95,7 +97,7 @@ final readonly class AccountEraser
                 'inactive_modules' => $leftOut->inactive,
                 'undeclared_modules' => $leftOut->undeclared,
                 'uninstalled_modules' => $leftOut->uninstalled,
-                'to_review' => array_column($untouched, 'key'),
+                'to_review' => array_column($waiting, 'key'),
             ]);
         }
 
@@ -108,12 +110,18 @@ final readonly class AccountEraser
      */
     public function logWhatNobodyWasToldOf(AccountErasuresDTO $erasures): void
     {
+        $toReview = [];
+
+        foreach ($erasures->toReview as $kept) {
+            $toReview[$kept->source] = ($toReview[$kept->source] ?? 0) + $kept->accounts;
+        }
+
         Log::error('Some data of accounts deleted was left, and nobody was told.', [
             'accounts' => $erasures->leavingData,
             'inactive_modules' => $erasures->modulesLeftOut->inactive,
             'undeclared_modules' => $erasures->modulesLeftOut->undeclared,
             'uninstalled_modules' => $erasures->modulesLeftOut->uninstalled,
-            'to_review' => array_column($erasures->toReview, 'accounts', 'source'),
+            'to_review' => $toReview,
         ]);
     }
 

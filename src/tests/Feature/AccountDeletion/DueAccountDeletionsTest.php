@@ -282,6 +282,55 @@ final class DueAccountDeletionsTest extends TestCase
             && $context['user_id'] === (string) $ana->id && $context['to_review'] === ['contacts.people', 'memberships.members'])->once();
     }
 
+    /** core#1381: the same source may leave one account untouched and another with only a part to review */
+    public function test_what_was_erased_but_for_a_part_is_told_apart_from_what_nobody_touched(): void
+    {
+        app()->setLocale('es');
+        $ana = UserModel::factory()->create();
+        $this->leave($ana);
+        $this->leave(UserModel::factory()->create());
+        $this->leave(UserModel::factory()->create());
+        $this->offerPersonalData(
+            $this->app->make(AccountPersonalDataSource::class),
+            new FakePersonalDataSource('contacts.people', erase: static fn (PersonalDataSubject $subject): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(
+                Carbon::now()->addMonth(),
+                'No se sabe de quién es',
+                restErased: $subject->userId() !== (string) $ana->id,
+            ), label: 'Personas de contacto'),
+        );
+        $this->withInactiveModules([]);
+        Carbon::setTestNow('2027-01-06');
+
+        $this->due()->complete();
+
+        $notice = Notification::sent($this->admin, ModulesLeftOutNotification::class)->sole();
+        $mail = $notice->toMail($this->admin);
+        $told = implode(' ', array_map(strval(...), $mail->introLines));
+
+        foreach ([$told, (string) $notice->toSiteNotification($this->admin)->body] as $text) {
+            $this->assertStringContainsString('Aquí hay datos que nadie ha tocado, porque no se puede saber de quién son: Personas de contacto (1 cuenta).', $text);
+            $this->assertStringContainsString('Aquí se ha borrado todo menos una parte que hay que revisar: Personas de contacto (2 cuentas).', $text);
+        }
+        $this->assertStringContainsString('Suelen ser fichas con un email repetido', $told);
+        $this->assertStringContainsString('como un teléfono en una lista', $told);
+        $this->assertSame(PersonalDataPage::getUrl(), $mail->actionUrl);
+    }
+
+    public function test_only_a_part_to_review_is_never_told_as_untouched(): void
+    {
+        app()->setLocale('es');
+        $this->leave(UserModel::factory()->create());
+        $this->offerToReview(restErased: true);
+        $this->withInactiveModules([]);
+        Carbon::setTestNow('2027-01-06');
+
+        $this->due()->complete();
+
+        $told = implode(' ', array_map(strval(...), Notification::sent($this->admin, ModulesLeftOutNotification::class)->sole()->toMail($this->admin)->introLines));
+        $this->assertStringNotContainsString('nadie ha tocado', $told);
+        $this->assertStringNotContainsString('email repetido', $told);
+    }
+
     /** One that leaves data in both ways is one account, and turning modules on comes first */
     public function test_an_account_with_modules_left_out_and_something_to_review_counts_once(): void
     {
@@ -315,6 +364,32 @@ final class DueAccountDeletionsTest extends TestCase
             && $context === ['accounts' => 2, 'inactive_modules' => [], 'undeclared_modules' => [], 'uninstalled_modules' => [], 'to_review' => ['contacts.people' => 2]])->once();
     }
 
+    /** core#1381: one source may leave some accounts untouched and others but for a part, all of them to look into */
+    public function test_the_record_adds_up_both_kinds_of_review_of_a_source(): void
+    {
+        $ana = UserModel::factory()->create();
+        $this->leave($ana);
+        $this->leave(UserModel::factory()->create());
+        $this->leave(UserModel::factory()->create());
+        $this->offerPersonalData(
+            $this->app->make(AccountPersonalDataSource::class),
+            new FakePersonalDataSource('contacts.people', erase: static fn (PersonalDataSubject $subject): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(
+                Carbon::now()->addMonth(),
+                'No se sabe de quién es',
+                restErased: $subject->userId() !== (string) $ana->id,
+            ), label: 'Personas de contacto'),
+        );
+        $this->withInactiveModules([]);
+        Carbon::setTestNow('2027-01-06');
+        $log = Log::spy();
+        Notification::shouldReceive('send')->andThrow(new RuntimeException('queue down'));
+
+        $this->assertSame(3, $this->due()->complete()->completed);
+
+        $log->shouldHaveReceived('error')->withArgs(static fn (string $message, array $context = []): bool => str_contains($message, 'nobody was told')
+            && $context['to_review'] === ['contacts.people' => 3])->once();
+    }
+
     /** Queued by the version before core#1272, and sent by this one */
     public function test_a_notice_queued_before_there_was_anything_to_review_is_still_sent(): void
     {
@@ -329,9 +404,23 @@ final class DueAccountDeletionsTest extends TestCase
 
     public function test_what_is_to_review_survives_the_queue(): void
     {
-        $notice = (new ModulesLeftOutNotification(2, [], [], []))->reviewing([new DataToReviewDTO('contacts.people', 'Personas de contacto', 2)]);
+        $notice = (new ModulesLeftOutNotification(2, [], [], []))->reviewing([(new DataToReviewDTO('contacts.people', 'Personas de contacto', 2))->withRestErased(true)]);
 
+        $this->assertTrue($notice->toReview[0]->restErased);
         $this->assertEquals($notice->toReview, unserialize(serialize($notice))->toReview);
+    }
+
+    /** Queued by the version before core#1381, and sent by this one */
+    public function test_a_notice_queued_before_there_were_two_kinds_of_review_is_told_as_before(): void
+    {
+        app()->setLocale('es');
+        // As that version wrote it
+        $kept = unserialize('O:52:"'.DataToReviewDTO::class.'":3:{s:6:"source";s:15:"contacts.people";s:5:"label";s:20:"Personas de contacto";s:8:"accounts";i:2;}');
+        $this->assertInstanceOf(DataToReviewDTO::class, $kept);
+
+        $notice = (new ModulesLeftOutNotification(2, [], [], []))->reviewing([$kept]);
+
+        $this->assertStringContainsString('nadie ha tocado, porque no se puede saber de quién son: Personas de contacto (2 cuentas)', implode(' ', array_map(strval(...), $notice->toMail($this->admin)->introLines)));
     }
 
     public function test_with_nothing_left_nobody_is_told(): void
@@ -349,11 +438,11 @@ final class DueAccountDeletionsTest extends TestCase
         Notification::assertNotSentTo($this->admin, ModulesLeftOutNotification::class);
     }
 
-    private function offerToReview(): void
+    private function offerToReview(bool $restErased = false): void
     {
         $this->offerPersonalData(
             $this->app->make(AccountPersonalDataSource::class),
-            new FakePersonalDataSource('contacts.people', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(Carbon::now()->addMonth(), 'No se sabe de quién es'), label: 'Personas de contacto'),
+            new FakePersonalDataSource('contacts.people', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(Carbon::now()->addMonth(), 'No se sabe de quién es', restErased: $restErased), label: 'Personas de contacto'),
         );
     }
 

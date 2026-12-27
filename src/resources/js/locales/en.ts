@@ -1205,6 +1205,7 @@ export default {
                     retained: 'We keep this for a while',
                     date: 'Approximate date: {date}.',
                     atLeastDate: 'At least until {date}.',
+                    onlyAPart: 'Only a part of it. The rest is erased.',
                     withoutEnd: 'No end date.',
                     inactiveModules:
                         'These parts of the site are off now, and their data would not be erased: {modules}. We will ask the administration to turn them on before the time is up.',

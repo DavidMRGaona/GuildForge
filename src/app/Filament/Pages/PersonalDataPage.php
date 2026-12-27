@@ -106,7 +106,7 @@ final class PersonalDataPage extends Page implements HasTable
     /**
      * What the dialog of the erasure shows, worked out when it opens.
      *
-     * @var array{acceptance: string, kept: list<array{label: string, reason: string, until: string|null, atLeast: bool, review: bool, forStaff: string|null}>, erased: list<string>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
+     * @var array{acceptance: string, kept: list<array{label: string, reason: string, until: string|null, atLeast: bool, review: bool, restErased: bool, forStaff: string|null}>, erased: list<string>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
      */
     #[Locked]
     public ?array $preview = null;
@@ -418,6 +418,10 @@ final class PersonalDataPage extends Page implements HasTable
                 $this->found['sources'] = $this->sourcesAsArray($preview->found);
             }
 
+            $inPart = array_map(
+                static fn (PersonalDataSourceErasureDTO $source): string => $source->key,
+                array_filter($preview->kept, static fn (PersonalDataSourceErasureDTO $source): bool => $source->erasure->restErased),
+            );
             $this->preview = [
                 'acceptance' => $preview->acceptance(),
                 'kept' => array_map(static fn (PersonalDataSourceErasureDTO $source): array => [
@@ -426,9 +430,12 @@ final class PersonalDataPage extends Page implements HasTable
                     'until' => $source->erasure->retainedUntil?->format('d/m/Y'),
                     'atLeast' => $source->erasure->atLeast,
                     'review' => $source->erasure->needsReview,
+                    'restErased' => $source->erasure->restErased,
                     'forStaff' => $source->erasure->forStaff,
                 ], $preview->kept),
-                'erased' => array_map(static fn (PersonalDataFindingDTO $source): string => $source->label, $preview->goes()),
+                'erased' => array_map(static fn (PersonalDataFindingDTO $source): string => in_array($source->key, $inPart, true)
+                    ? __(self::TEXTS.'erase.goes_in_part', ['source' => $source->label])
+                    : $source->label, $preview->goes()),
                 'modules' => $this->modulesAsArray($preview->modules),
             ];
 
@@ -701,6 +708,7 @@ final class PersonalDataPage extends Page implements HasTable
 
         foreach ($entry->kept as $kept) {
             $lines[] = __(self::TEXTS.'log.'.match (true) {
+                $kept['rest_erased'] ?? false => 'kept_part_review',
                 $kept['review'] => 'kept_review',
                 $kept['until'] === null => 'kept_no_end',
                 $kept['at_least'] ?? false => 'kept_at_least_until',
