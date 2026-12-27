@@ -251,7 +251,11 @@ final class LegalVersionRedactionTest extends TestCase
 
         $this->assertSame([self::PAGE], $this->redaction()->search($this->admin->id, self::DATUM)->inEditor);
 
-        // Also when only a label filled in says it
+        // Also when the page does not show it
+        $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Hoy</p><!-- '.self::DATUM.' -->');
+        $this->assertSame([self::PAGE], $this->redaction()->search($this->admin->id, self::DATUM)->inEditor);
+
+        // Or when only a label filled in says it
         $settings = $this->app->make(SettingsServiceInterface::class);
         $settings->set('legal_privacy_content', '<p>Escriba a {{email}}</p>');
         $this->assertSame([], $this->redaction()->search($this->admin->id, self::DATUM)->inEditor);

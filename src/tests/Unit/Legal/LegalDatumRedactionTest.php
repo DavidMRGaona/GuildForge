@@ -165,7 +165,7 @@ final class LegalDatumRedactionTest extends TestCase
     public function test_what_a_browser_takes_for_a_comment_is_one(): void
     {
         $this->assertSame('<p>x<![CDATA[ a > b [dato retirado] ]]>y<!DOCTYPE [dato retirado]>z<!-- [dato retirado] --></p>', $this->coverAll('<p>x<![CDATA[ a > b Ana ]]>y<!DOCTYPE Ana>z<!-- Ana --></p>', 'Ana'));
-        $this->assertSame([LegalDatumPlaceKind::Comment], array_map(static fn (LegalDatumPlace $place): LegalDatumPlaceKind => $place->kind, LegalDatumRedaction::find('<![CDATA[Ana]]>', 'Ana')));
+        $this->assertSame([LegalDatumPlaceKind::Comment], array_map(static fn (LegalDatumPlace $place): LegalDatumPlaceKind => $place->kind, LegalDatumRedaction::find('<![CDATA[a > b Ana]]>', 'Ana')));
     }
 
     public function test_places_that_overlap_are_not_covered(): void
@@ -302,6 +302,7 @@ final class LegalDatumRedactionTest extends TestCase
 
         $this->assertCount(1, $sites);
         $this->assertSame('Club', $sites[0]->place()->linkText);
+        $this->assertCount(2, LegalDatumSite::of('<p><a href="mailto:ana@x.es">{{nombre}} uno</a></p>', '<p><a href="mailto:ana@x.es">Club dos</a></p>', 'ana@x.es'));
     }
 
     /**

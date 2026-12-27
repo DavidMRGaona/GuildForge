@@ -86,7 +86,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
                         $phrases[$id]['paragraphs'][$whole]['versions'][$version->id]['at'] = DateTimeImmutable::createFromInterface($version->created_at);
                         $phrases[$id]['paragraphs'][$whole]['versions'][$version->id]['places'][] = $print;
 
-                        if (++$places > self::MAX_PLACES || count($phrases) > self::MAX_GROUPS) {
+                        if (++$places > self::MAX_PLACES) {
                             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::TooManyPlaces);
                         }
                     }
