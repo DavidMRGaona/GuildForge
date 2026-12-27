@@ -244,6 +244,9 @@ final class LegalPageHistoryTest extends TestCase
         $this->assertStringContainsString('Texto de ahora', $this->editorText($page->instance()));
     }
 
+    /**
+     * @return Testable<LegalPagesSettings>
+     */
     private function openingRestored(string $id): Testable
     {
         LegalPagesSettings::stageRestoration($id, (string) $this->admin->id);
@@ -311,8 +314,11 @@ final class LegalPageHistoryTest extends TestCase
         // The permission goes away after the page was opened
         $this->actingAs(UserModel::factory()->create());
 
+        $page = $list->instance();
+        $this->assertInstanceOf(LegalPageHistory::class, $page);
+
         foreach (['viewVersion', 'compareVersion', 'restoreVersion'] as $name) {
-            $action = $list->instance()->getTable()->getAction($name);
+            $action = $page->getTable()->getAction($name);
 
             $this->assertNotNull($action, $name);
             $this->assertTrue($action->record($version)->isHidden(), $name.' is for who manages the pages, whenever it runs');
@@ -321,10 +327,11 @@ final class LegalPageHistoryTest extends TestCase
 
     public function test_a_row_key_that_is_not_an_id_is_no_row(): void
     {
-        $list = Livewire::test(LegalPageHistory::class);
+        $page = Livewire::test(LegalPageHistory::class)->instance();
+        $this->assertInstanceOf(LegalPageHistory::class, $page);
 
-        $this->assertNull($list->instance()->getTableRecord('no-es-un-id'));
-        $this->assertNull($list->instance()->getTableRecord("1' or '1'='1"));
+        $this->assertNull($page->getTableRecord('no-es-un-id'));
+        $this->assertNull($page->getTableRecord("1' or '1'='1"));
     }
 
     public function test_the_dates_are_shown_in_the_zone_of_the_site(): void
@@ -392,7 +399,9 @@ final class LegalPageHistoryTest extends TestCase
 
     public function test_the_history_button_opens_another_tab(): void
     {
-        $action = Livewire::test(LegalPagesSettings::class)->instance()->getAction('history');
+        $page = Livewire::test(LegalPagesSettings::class)->instance();
+        $this->assertInstanceOf(LegalPagesSettings::class, $page);
+        $action = $page->getAction('history');
 
         $this->assertNotNull($action);
         $this->assertTrue($action->shouldOpenUrlInNewTab());
