@@ -11,5 +11,7 @@ final readonly class LegalRedactionResultDTO
 {
     public function __construct(
         public int $versions,
+        /** @var list<string> The pages whose last version still says it (slugs, in the order of the pages) */
+        public array $stillIn = [],
     ) {}
 }

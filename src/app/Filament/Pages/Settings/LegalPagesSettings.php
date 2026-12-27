@@ -731,7 +731,7 @@ final class LegalPagesSettings extends Page implements HasForms
     /**
      * The saved text is based on the current template when it was put in the form (and then saved), or
      * when what is saved says the same as the template (a site that saves the text the form offered).
-     * The version always comes from the code. Nothing else ever writes it.
+     * The version always comes from the code. A policy restored from the history forgets it. Nothing else ever writes it.
      */
     private function recordTemplateVersion(string $savedContent): void
     {
@@ -739,6 +739,9 @@ final class LegalPagesSettings extends Page implements HasForms
 
         if ($this->templateApplied || ($savedContent !== '' && $template->sameWordsAsTemplate($savedContent))) {
             $template->markCurrentVersionApplied();
+        } elseif ($this->restoredFrom('politica-de-privacidad')) {
+            // An old text brought back from the history is based on no version of the template: the newer one is offered
+            $template->forgetAppliedVersion();
         }
 
         $this->templateApplied = false;

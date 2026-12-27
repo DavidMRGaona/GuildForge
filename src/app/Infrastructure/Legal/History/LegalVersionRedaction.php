@@ -8,6 +8,7 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalRedactionPreviewDTO;
 use App\Application\Legal\DTOs\LegalRedactionResultDTO;
+use App\Application\Legal\DTOs\LegalRedactionSnippetDTO;
 use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\LegalVersionRedactionInterface;
 use App\Application\Services\SettingsServiceInterface;
@@ -39,6 +40,9 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
 
     private const int CHUNK_SIZE = 50;
 
+    /** How many places are shown before covering */
+    private const int SNIPPETS = 3;
+
     public function __construct(
         private ImpersonationContextInterface $impersonation,
         private AuthorizationServiceInterface $authorization,
@@ -54,7 +58,8 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
 
         try {
             $version = $this->version($versionId);
-            $this->assertNotTheLatest($version);
+            $latest = $this->latestIds();
+            $this->assertNotTheLatest($version, $latest);
             $inVersion = $this->occurrences($version, $needle);
 
             if ($inVersion === 0) {
@@ -64,10 +69,16 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
             // It must be coverable, or the person is told before confirming
             $this->coveredColumns($version, $needle);
 
+            ['coverable' => $coverable, 'stillIn' => $stillIn] = $this->othersSaying($needle, $version->id, $latest);
+            $context = $this->contextOf($version, $needle);
+
             return new LegalRedactionPreviewDTO(
                 inVersion: $inVersion,
-                inOtherVersions: $this->versionsSaying($needle, except: $version->id),
+                inOtherVersions: $coverable,
                 inCurrentText: $this->currentTextSays($needle),
+                stillIn: $stillIn,
+                snippets: $context['snippets'],
+                wordCuts: $context['word_cuts'],
             );
         } catch (LegalRedactionRefusedException $exception) {
             throw $exception;
@@ -82,11 +93,13 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
     {
         $this->assertMayCover($accountId);
         $needle = LegalDatumRedaction::validated($datum);
+        $stillIn = [];
 
         try {
-            $covered = DB::transaction(function () use ($accountId, $versionId, $needle, $everywhere): int {
+            $covered = DB::transaction(function () use ($accountId, $versionId, $needle, $everywhere, &$stillIn): int {
                 $version = $this->version($versionId, lock: true);
-                $this->assertNotTheLatest($version);
+                $latest = $this->latestIds();
+                $this->assertNotTheLatest($version, $latest);
 
                 if ($this->occurrences($version, $needle) === 0) {
                     throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NotFound);
@@ -96,10 +109,23 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
 
                 if ($everywhere) {
                     foreach ($this->lockedOthers($version->id) as $other) {
-                        if ($this->occurrences($other, $needle) > 0) {
-                            $this->assertNotTheLatest($other);
-                            $targets[] = $other;
+                        if (! $this->says($other, $needle)) {
+                            continue;
                         }
+
+                        // The last version of a page says what the page says now: it stays as it is
+                        if (($latest[$other->page] ?? null) === $other->id) {
+                            $stillIn[$other->page] = true;
+
+                            continue;
+                        }
+
+                        $targets[] = $other;
+                    }
+                } else {
+                    // Only this one is covered, but where the page says it now is told all the same
+                    foreach ($this->othersSaying($needle, $version->id, $latest)['stillIn'] as $page) {
+                        $stillIn[$page] = true;
                     }
                 }
 
@@ -133,7 +159,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
 
         Log::info('A datum was covered in versions of the legal pages', ['actor_id' => $accountId, 'versions' => $covered]);
 
-        return new LegalRedactionResultDTO($covered);
+        return new LegalRedactionResultDTO($covered, $this->inPageOrder($stillIn));
     }
 
     private function assertMayCover(string $accountId): void
@@ -154,22 +180,43 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
     /**
      * The last version of a page is what the fingerprint of the daily review is compared with, and it is what the page
      * says now: the datum is taken out of the text first, which keeps a new version, and then the old one may be covered.
+     *
+     * @param  array<string, string>  $latest
      */
-    private function assertNotTheLatest(LegalPageVersionModel $version): void
+    private function assertNotTheLatest(LegalPageVersionModel $version, array $latest): void
     {
-        $newer = LegalPageVersionModel::query()
-            ->where('page', $version->page)
-            ->where(static function ($query) use ($version): void {
-                $query->where('created_at', '>', $version->created_at)
-                    ->orWhere(static function ($same) use ($version): void {
-                        $same->where('created_at', $version->created_at)->where('id', '>', $version->id);
-                    });
-            })
-            ->exists();
-
-        if (! $newer) {
+        if (($latest[$version->page] ?? null) === $version->id) {
             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::LatestVersion);
         }
+    }
+
+    /**
+     * The newest version of each page, by page.
+     *
+     * @return array<string, string>
+     */
+    private function latestIds(): array
+    {
+        $latest = [];
+
+        foreach (array_keys(LegalPageService::LEGAL_PAGES) as $page) {
+            $id = LegalPageVersionModel::query()->where('page', $page)->orderByDesc('created_at')->orderByDesc('id')->value('id');
+
+            if (is_string($id)) {
+                $latest[$page] = $id;
+            }
+        }
+
+        return $latest;
+    }
+
+    /**
+     * @param  array<string, bool>  $pages
+     * @return list<string> in the order of the pages
+     */
+    private function inPageOrder(array $pages): array
+    {
+        return array_values(array_filter(array_keys(LegalPageService::LEGAL_PAGES), static fn (string $page): bool => isset($pages[$page])));
     }
 
     private function version(string $id, bool $lock = false): LegalPageVersionModel
@@ -190,7 +237,15 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
      */
     private function lockedOthers(string $except): array
     {
-        return array_values(LegalPageVersionModel::query()->where('id', '!=', $except)->orderBy('id')->lockForUpdate()->get()->all());
+        return array_values(LegalPageVersionModel::query()->select(['id', 'page', 'content', 'rendered', 'redacted_at', 'redacted_by', 'fingerprint'])->where('id', '!=', $except)->orderBy('id')->lockForUpdate()->get()->all());
+    }
+
+    /**
+     * Whether the version says it, in either text: told as soon as one does, and quickly for those that do not.
+     */
+    private function says(LegalPageVersionModel $version, string $needle): bool
+    {
+        return array_any(self::TEXT_COLUMNS, static fn (string $column): bool => LegalDatumRedaction::says((string) $version->{$column}, $needle));
     }
 
     private function occurrences(LegalPageVersionModel $version, string $needle): int
@@ -210,14 +265,12 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
         $covered = [];
 
         foreach (self::TEXT_COLUMNS as $column) {
-            $text = (string) $version->{$column};
-
-            if (LegalDatumRedaction::count($text, $needle) > 0) {
-                $covered[$column] = LegalDatumRedaction::cover($text, $needle);
-
-                // What is stored must not say it any more, whatever the case or the way it is written
-                if (LegalDatumRedaction::count($covered[$column], $needle) > 0) {
-                    throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
+            try {
+                // It checks that nothing of it is left, in any case or way of writing it
+                $covered[$column] = LegalDatumRedaction::cover((string) $version->{$column}, $needle);
+            } catch (LegalRedactionRefusedException $exception) {
+                if ($exception->reason !== LegalRedactionRefusal::NotFound) {
+                    throw $exception;
                 }
             }
         }
@@ -225,19 +278,55 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
         return $covered;
     }
 
-    private function versionsSaying(string $needle, string $except): int
+    /**
+     * The other versions that say it: how many can be covered, and the pages whose last version says it and stays.
+     *
+     * @param  array<string, string>  $latest
+     * @return array{coverable: int, stillIn: list<string>}
+     */
+    private function othersSaying(string $needle, string $except, array $latest): array
     {
-        $count = 0;
+        $coverable = 0;
+        $stillIn = [];
 
-        $rows = LegalPageVersionModel::query()->select(['id', 'content', 'rendered'])->where('id', '!=', $except)->orderBy('id')->lazy(self::CHUNK_SIZE);
+        $rows = LegalPageVersionModel::query()->select(['id', 'page', 'content', 'rendered'])->where('id', '!=', $except)->orderBy('id')->lazy(self::CHUNK_SIZE);
 
         foreach ($rows as $row) {
-            if ($this->occurrences($row, $needle) > 0) {
-                $count++;
+            if (! $this->says($row, $needle)) {
+                continue;
+            }
+
+            if (($latest[$row->page] ?? null) === $row->id) {
+                $stillIn[$row->page] = true;
+
+                continue;
+            }
+
+            $coverable++;
+        }
+
+        return ['coverable' => $coverable, 'stillIn' => $this->inPageOrder($stillIn)];
+    }
+
+    /**
+     * A bit of text around the first places of the version, from the page as it showed it (or the text as written).
+     *
+     * @return array{snippets: list<LegalRedactionSnippetDTO>, word_cuts: int}
+     */
+    private function contextOf(LegalPageVersionModel $version, string $needle): array
+    {
+        foreach (self::TEXT_COLUMNS as $column) {
+            $found = LegalDatumRedaction::context((string) $version->{$column}, $needle, self::SNIPPETS);
+
+            if ($found['snippets'] !== []) {
+                return [
+                    'snippets' => array_map(static fn (array $snippet): LegalRedactionSnippetDTO => new LegalRedactionSnippetDTO($snippet['before'], $snippet['match'], $snippet['after'], $snippet['cuts_word']), $found['snippets']),
+                    'word_cuts' => $found['word_cuts'],
+                ];
             }
         }
 
-        return $count;
+        return ['snippets' => [], 'word_cuts' => 0];
     }
 
     private function currentTextSays(string $needle): bool

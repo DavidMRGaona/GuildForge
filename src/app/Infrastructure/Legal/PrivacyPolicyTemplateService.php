@@ -86,6 +86,12 @@ final readonly class PrivacyPolicyTemplateService implements PrivacyPolicyTempla
         $this->settings->set(self::VERSION_KEY, (string) $this->currentVersion());
     }
 
+    public function forgetAppliedVersion(): void
+    {
+        $this->settings->set(self::VERSION_KEY, '0');
+        $this->settings->set(self::DISMISSED_KEY, '0');
+    }
+
     public function sameWordsAsTemplate(string $html): bool
     {
         return PlainTextLines::from($html) === PlainTextLines::from($this->content());

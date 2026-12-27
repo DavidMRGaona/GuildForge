@@ -7,6 +7,7 @@ namespace Tests\Feature\Filament;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
+use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Pages\Settings\LegalPageHistory;
@@ -15,6 +16,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -170,6 +172,44 @@ final class LegalPageHistoryTest extends TestCase
         $this->assertSame('restored', $last?->reason);
     }
 
+    public function test_saving_a_restored_policy_forgets_the_template_version_so_the_new_one_is_offered_again(): void
+    {
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $template = $this->app->make(PrivacyPolicyTemplateInterface::class);
+        $settings->set('legal_privacy_content', '<p>Texto de ahora, de una plantilla distinta</p>');
+        $template->markCurrentVersionApplied();
+        $template->dismissCurrentVersion();
+        $this->assertFalse($template->newerTemplateAvailable(), 'The site has dealt with the current template');
+        $old = $this->version('<p>Texto antiguo</p>');
+
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $old->id])
+            ->test(LegalPagesSettings::class)
+            ->call('save');
+
+        $this->assertSame('<p>Texto antiguo</p>', $settings->getStored('legal_privacy_content'));
+        $this->assertSame('0', $settings->getStored('legal_privacy_template_version'));
+        $this->assertSame('0', $settings->getStored('legal_privacy_template_dismissed'));
+        $this->assertTrue($template->newerTemplateAvailable(), 'The old text is offered the new template again');
+
+        // Applying it afterwards notes it as always
+        $template->markCurrentVersionApplied();
+        $this->assertSame((string) $template->currentVersion(), $settings->getStored('legal_privacy_template_version'));
+    }
+
+    public function test_a_save_that_restores_nothing_leaves_the_template_version_alone(): void
+    {
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $template = $this->app->make(PrivacyPolicyTemplateInterface::class);
+        $settings->set('legal_privacy_content', '<p>Texto de ahora</p>');
+        $template->markCurrentVersionApplied();
+
+        Livewire::test(LegalPagesSettings::class)
+            ->set('data.legal_entity_phone', '600000000')
+            ->call('save');
+
+        $this->assertSame((string) $template->currentVersion(), $settings->getStored('legal_privacy_template_version'));
+    }
+
     public function test_a_restored_text_that_was_edited_afterwards_is_a_new_text(): void
     {
         $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Texto de ahora</p>');
@@ -197,13 +237,14 @@ final class LegalPageHistoryTest extends TestCase
     public function test_covering_a_datum_asks_before_and_changes_the_version(): void
     {
         $this->newest();
+        $this->newest('aviso-legal');
         $version = $this->version('<p>Escriba a ana@ejemplo.org</p>');
         $this->version('<p>Otra vez ana@ejemplo.org</p>', 'aviso-legal');
 
         Livewire::test(LegalPageHistory::class)
             ->mountAction(TestAction::make('coverDatum')->table($version))
             ->fillForm(['datum' => 'ana@ejemplo.org'])
-            ->assertMountedActionModalSee(['Aparece 1 vez en esta versión', 'Aparece también en 1 versión más'])
+            ->assertMountedActionModalSee(['Aparece 1 vez en esta versión', 'Se puede tapar también en 1 versión más'])
             ->callMountedAction()
             ->assertHasActionErrors(['confirmation']);
 
@@ -215,6 +256,34 @@ final class LegalPageHistoryTest extends TestCase
 
         $this->assertSame('<p>Escriba a [dato retirado]</p>', $this->reload($version)->content);
         $this->assertSame($this->admin->id, $this->reload($version)->redacted_by);
+    }
+
+    public function test_the_dialog_shows_the_text_around_it_and_where_it_stays_before_and_after_covering(): void
+    {
+        $this->newest();
+        $version = $this->version('<p>Escriba a mariana@ejemplo.org o a ana@ejemplo.org hoy</p>');
+        $this->version('<p>Hoy dice ana@ejemplo.org</p>', 'aviso-legal');
+
+        Livewire::test(LegalPageHistory::class)
+            ->mountAction(TestAction::make('coverDatum')->table($version))
+            ->fillForm(['datum' => 'ana@ejemplo.org'])
+            ->assertMountedActionModalSee([
+                __('filament.pages.legal.history.redaction.snippets_heading'),
+                'Escriba a mariana@ejemplo.org o a ',
+                __('filament.pages.legal.history.redaction.cuts_word'),
+                trans_choice('filament.pages.legal.history.redaction.word_cuts', 1, ['count' => 1]),
+                __('filament.pages.legal.history.redaction.still_in', ['pages' => '"'.__('legal.legal_notice').'"']),
+            ])
+            ->fillForm(['confirmation' => true])
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertNotified(Notification::make()
+                ->success()
+                ->title(trans_choice('filament.pages.legal.history.redaction.covered', 1, ['count' => 1]))
+                ->body(__('filament.pages.legal.history.redaction.covered_still_in', ['pages' => '"'.__('legal.legal_notice').'"']))
+                ->persistent());
+
+        $this->assertSame('<p>Escriba a mari[dato retirado] o a [dato retirado] hoy</p>', $this->reload($version)->content);
     }
 
     public function test_it_says_when_the_datum_is_not_there_and_changes_nothing(): void

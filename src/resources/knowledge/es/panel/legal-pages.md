@@ -112,15 +112,15 @@ Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie
 Un texto antiguo puede nombrar algo que no debía, como una dirección privada o un nombre. Para quitarlo de una versión sin borrar la versión:
 
 1. Abre el menú de esa versión y pulsa **Tapar un dato personal**.
-2. Escribe el dato. Da igual si en el texto está en mayúsculas o minúsculas. La ventana dice cuántas veces aparece en esa versión y en cuántas más.
-3. Si quieres, marca **Tapar también en las otras versiones donde aparece**.
+2. Escribe el dato. Da igual si en el texto está en mayúsculas o minúsculas, con espacios de más, con un salto de línea, con las tildes escritas de otra forma o partido por una negrita. Si es un teléfono, también se retira de los enlaces que llevan las mismas cifras, como `tel:` o un enlace de WhatsApp, con o sin prefijo del país. La ventana dice cuántas veces aparece en esa versión, enseña un trozo del texto alrededor de los primeros sitios y avisa si alguno corta una palabra (por ejemplo "que" dentro de "porque"). Ese trozo solo se ve en la ventana: no se guarda.
+3. Si quieres, marca **Tapar también en las otras versiones donde aparece**. Se tapa en todas menos en la última versión de cada página, y la ventana dice en qué páginas sigue estando.
 4. Marca que entiendes que no se puede deshacer y pulsa **Tapar el dato**.
 
 El dato se cambia por "[dato retirado]" en todo lo que guarda la versión. La versión dice el día en que se hizo. La web solo guarda ese día y quién lo hizo, nunca el dato. Si el dato está escrito en un enlace, el enlace pierde su dirección y conserva su texto. Si está escrito en un sitio donde taparlo rompería el texto, como la dirección de una imagen, no se cambia nada y la ventana lo explica.
 
 No se puede tapar la última versión de una página, porque dice lo que la página dice ahora. Quita primero el dato del texto en el editor y guarda: se guarda una versión nueva y la anterior ya se puede tapar.
 
-Esto solo cambia las versiones. Si el dato sigue en el texto que hay ahora, la ventana te lo avisa y debes quitarlo tú en el editor. Si restauras una versión con un dato retirado, el editor te recuerda que debes sustituir "[dato retirado]" antes de publicar.
+Esto solo cambia las versiones. Si el dato sigue en el texto que hay ahora, la ventana te lo avisa y debes quitarlo tú en el editor. Si tapas un dato solo en una versión y otra todavía lo dice, restaurar esa otra lo devuelve al editor con el dato. Tápalo también en esa versión antes de restaurarla, o quítalo en el editor antes de guardar. Si restauras una versión con un dato retirado, el editor te recuerda que debes sustituir "[dato retirado]" antes de publicar.
 
 Solo puede hacerlo quien tiene el permiso de **Privacidad**, que es exclusivo de la administración. No se puede hacer mientras impersonas a otra cuenta.
 

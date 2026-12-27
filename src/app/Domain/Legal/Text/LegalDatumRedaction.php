@@ -6,16 +6,22 @@ namespace App\Domain\Legal\Text;
 
 use App\Domain\Legal\Enums\LegalRedactionRefusal;
 use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
+use Normalizer;
 
 /**
  * Covers a datum (an address, an email, a name) in the HTML of a legal text, wherever it is written (core#1286).
  *
  * It works on what the text says, not on the bytes: the datum is found split by inline tags (`<strong>ana</strong>@…`),
- * written as entities (`ana&#64;…`) or with a non-breaking space, and it is replaced only in text and in the attributes
- * that repeat it. A link that held it loses its address (never a broken `mailto:` stays), a title or an alt text gets
- * the mark, and anything else (an image source, a data attribute, a tag name) is refused, as is a datum that would
- * break a label `{{like_this}}`. Nothing is guessed: when the result still holds the datum, the text is left alone and
- * the caller is told.
+ * written as entities (`ana&#64;…`, with or without the final semicolon), with any kind of space (several in a row, a
+ * line break, a non-breaking or a narrow one), with invisible characters in it (zero width, soft hyphen, `<wbr>`) or with
+ * accents written as a letter and a mark. Both sides are compared folded that way: spaces as one, no invisibles, canonical
+ * Unicode form, any case. When the datum is a number, a link that holds the same digits (with or without the country
+ * prefix, whatever it writes around them) counts as holding it.
+ *
+ * It is replaced only in text and in the attributes that repeat it. A link that held it loses its address (never a broken
+ * `mailto:` stays), a title or an alt text gets the mark, and anything else (an image source, a data attribute, a tag
+ * name) is refused, as is a datum that would break a label `{{like_this}}`. Nothing is guessed: the check at the end is
+ * the same comparison, and when the result still holds the datum the text is left alone and the caller is told.
  */
 final class LegalDatumRedaction
 {
@@ -26,7 +32,7 @@ final class LegalDatumRedaction
     public const int MAX_LENGTH = 200;
 
     /** Tags that do not split a sentence: a datum may run through them */
-    private const array INLINE_TAGS = ['a', 'abbr', 'b', 'strong', 'em', 'i', 'u', 's', 'span', 'small', 'sub', 'sup', 'mark', 'code', 'del', 'ins', 'cite', 'q', 'font', 'label'];
+    private const array INLINE_TAGS = ['wbr', 'a', 'abbr', 'b', 'strong', 'em', 'i', 'u', 's', 'span', 'small', 'sub', 'sup', 'mark', 'code', 'del', 'ins', 'cite', 'q', 'font', 'label'];
 
     /** Attributes whose value is a link: the link goes, the text stays */
     private const array LINK_ATTRIBUTES = ['href'];
@@ -36,6 +42,18 @@ final class LegalDatumRedaction
 
     private const string TAG = '#<!--.*?-->|<![^>]*>|<\/?[A-Za-z][^\s/>]*(?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'>]+))?)*\s*\/?>#s';
 
+    /** Digits a number needs to be told apart from any other number in a link */
+    private const int MIN_DIGITS = 7;
+
+    /** Letters and digits with their marks: what is left of a text to know that a datum cannot be in it */
+    private const string KEPT = '/[^\p{L}\p{N}\p{M}]+/u';
+
+    /** What is never seen: zero width and joiners, the soft hyphen, direction marks, variation selectors, the byte order mark */
+    private const string INVISIBLE = '/[\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180E}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{E0000}-\x{E007F}]/u';
+
+    /** Every kind of space: ordinary, non-breaking, narrow, thin, ideographic, line breaks */
+    private const string SPACE = '/[\s\p{Z}\x{0085}]/u';
+
     /**
      * How many times the text says it: in what is read and in the attributes that repeat it.
      */
@@ -43,19 +61,86 @@ final class LegalDatumRedaction
     {
         $needle = self::needle($datum);
 
-        if ($needle === null) {
-            return 0;
-        }
+        return $needle === null ? 0 : self::analyse($html, self::prepare($needle))['found'];
+    }
+
+    /**
+     * Whether the text says it at all, told as soon as it is known.
+     */
+    public static function says(string $html, string $datum): bool
+    {
+        return self::count($html, $datum) > 0;
+    }
+
+    /**
+     * What the text says about the datum: how many places, and what was read to know it.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $prepared
+     * @return array{found: int, parsed: list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>, items: list<array{char: string, place: array{segment: int, from: int, to: int, whole: bool}|null}>, matches: list<array{start: int, end: int}>}
+     */
+    private static function analyse(string $html, array $prepared): array
+    {
+        $none = ['found' => 0, 'parsed' => [], 'items' => [], 'matches' => []];
 
         if (! mb_check_encoding($html, 'UTF-8')) {
-            return self::residue($html, $needle) ? 1 : 0;
+            return ['found' => self::residue($html, $prepared) ? 1 : 0] + $none;
+        }
+
+        // Most texts do not say it: that is known without reading them tag by tag
+        if (! self::mayContain($html, $prepared)) {
+            return $none;
         }
 
         $parsed = self::parse($html);
-        $found = count(self::matches($parsed, $needle)) + self::attributeHits($parsed, $needle);
+        $items = self::stream($parsed)['items'];
+        $matches = self::matchesIn($items, $prepared);
+        $found = count($matches) + self::attributeHits($parsed, $prepared) + self::commentHits($parsed, $prepared);
 
-        // Written where nobody reads it (a comment, a script, a tag, an encoded address) it still counts as one
-        return $found > 0 ? $found : (self::residue($html, $needle) ? 1 : 0);
+        // Written where nobody reads it (a script, a tag, an encoded address) it still counts as one
+        return ['found' => $found > 0 ? $found : (self::residue($html, $prepared) ? 1 : 0), 'parsed' => $parsed, 'items' => $items, 'matches' => $matches];
+    }
+
+    /**
+     * A bit of text around the first places a text says the datum, to show before covering it, and how many of
+     * all its places would cut a word (`que` in `porque`, `ana@x.es` in `mariana@x.es`). Only what is read counts.
+     * The pieces are for the screen: they are never stored nor logged.
+     *
+     * @return array{snippets: list<array{before: string, match: string, after: string, cuts_word: bool}>, word_cuts: int}
+     */
+    public static function context(string $html, string $datum, int $limit = 3, int $radius = 40): array
+    {
+        $needle = self::needle($datum);
+
+        if ($needle === null || ! mb_check_encoding($html, 'UTF-8')) {
+            return ['snippets' => [], 'word_cuts' => 0];
+        }
+
+        $prepared = self::prepare($needle);
+
+        if (! self::mayContain($html, $prepared)) {
+            return ['snippets' => [], 'word_cuts' => 0];
+        }
+
+        $items = self::stream(self::parse($html))['items'];
+        $matches = self::matchesIn($items, $prepared);
+        $snippets = [];
+        $cuts = 0;
+
+        foreach ($matches as $number => $match) {
+            $cutsWord = self::cutsAWord($items, $match);
+            $cuts += $cutsWord ? 1 : 0;
+
+            if ($number < $limit) {
+                $snippets[] = [
+                    'before' => ltrim(self::readable($items, max(0, $match['start'] - $radius), $match['start'] - 1)),
+                    'match' => self::readable($items, $match['start'], $match['end']),
+                    'after' => rtrim(self::readable($items, $match['end'] + 1, min(count($items) - 1, $match['end'] + $radius))),
+                    'cuts_word' => $cutsWord,
+                ];
+            }
+        }
+
+        return ['snippets' => $snippets, 'word_cuts' => $cuts];
     }
 
     /**
@@ -66,26 +151,30 @@ final class LegalDatumRedaction
     public static function cover(string $html, string $datum): string
     {
         $needle = self::validated($datum);
+        $prepared = self::prepare($needle);
 
         if (! mb_check_encoding($html, 'UTF-8')) {
-            throw LegalRedactionRefusedException::because(self::residue($html, $needle) ? LegalRedactionRefusal::UnsafePlace : LegalRedactionRefusal::NotFound);
+            throw LegalRedactionRefusedException::because(self::residue($html, $prepared) ? LegalRedactionRefusal::UnsafePlace : LegalRedactionRefusal::NotFound);
         }
 
-        if (self::count($html, $datum) === 0) {
+        $analysis = self::analyse($html, $prepared);
+
+        if ($analysis['found'] === 0) {
             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NotFound);
         }
 
-        $parsed = self::parse($html);
-        $matches = self::matches($parsed, $needle);
+        $parsed = $analysis['parsed'];
+        $items = $analysis['items'];
+        $matches = $analysis['matches'];
 
-        if (self::touchesALabel($parsed, $matches)) {
+        if (self::touchesALabel($items, $matches)) {
             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
         }
 
-        $result = self::rebuild($parsed, $needle, $matches);
+        $result = self::rebuild($parsed, $items, $prepared, $matches);
 
         // Nothing may be left: neither read, nor in an attribute, nor written anywhere else in the text, in any case or
-        // encoding: what cannot be covered safely stops the whole thing
+        // encoding: what cannot be covered safely stops the whole thing. It is the same comparison that found it
         if (self::count($result, $datum) > 0) {
             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
         }
@@ -113,13 +202,111 @@ final class LegalDatumRedaction
 
     private static function needle(string $datum): ?string
     {
-        $needle = trim(str_replace("\u{00A0}", ' ', $datum));
+        $needle = trim((string) preg_replace(self::SPACE, ' ', $datum));
 
         if (! mb_check_encoding($needle, 'UTF-8') || mb_strlen($needle) < self::MIN_LENGTH || preg_match('/[\r\n\x00]/', $needle) === 1) {
             return null;
         }
 
         return $needle;
+    }
+
+    /**
+     * What is compared: the datum folded, and its digits when it is a number.
+     *
+     * @return array{raw: string, folded: string, reduced: string, digits: ?string}
+     */
+    private static function prepare(string $needle): array
+    {
+        $folded = self::foldQuick($needle);
+        $digits = null;
+
+        if (preg_match('/^[+\d\s().\-]+$/', $needle) === 1) {
+            $only = (string) preg_replace('/\D+/', '', $needle);
+            $digits = strlen($only) >= self::MIN_DIGITS ? $only : null;
+        }
+
+        return ['raw' => $needle, 'folded' => $folded, 'reduced' => (string) preg_replace(self::KEPT, '', $folded), 'digits' => $digits];
+    }
+
+    /**
+     * A whole text folded to compare it: no invisible characters, every run of spaces as one, canonical Unicode
+     * form and no difference of case.
+     */
+    private static function foldQuick(string $text): string
+    {
+        $text = (string) preg_replace(self::INVISIBLE, '', $text);
+        $text = (string) preg_replace('/(?:[\s\p{Z}\x{0085}])+/u', ' ', $text);
+
+        if (class_exists(Normalizer::class)) {
+            $text = Normalizer::normalize($text, Normalizer::FORM_D) ?: $text;
+        }
+
+        return mb_convert_case($text, MB_CASE_FOLD);
+    }
+
+    /**
+     * Whether a text can say the datum at all, told without reading it tag by tag: with only letters, digits and
+     * marks kept, as it reads, as it is written (attributes, comments) and percent-decoded. It can say yes when
+     * the text does not (the full comparison decides) but never says no when it does.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     */
+    private static function mayContain(string $html, array $needle): bool
+    {
+        if ($needle['reduced'] === '') {
+            return true;
+        }
+
+        $written = self::entities($html);
+        $encoded = strpbrk($written, '%+') !== false;
+        $variants = [self::entities((string) preg_replace(self::TAG, '', $html)), $written];
+
+        if ($encoded) {
+            $variants[] = rawurldecode($written);
+            $variants[] = urldecode($written);
+        }
+
+        foreach ($variants as $variant) {
+            if (str_contains((string) preg_replace(self::KEPT, '', self::foldQuick($variant)), $needle['reduced'])) {
+                return true;
+            }
+        }
+
+        if ($needle['digits'] === null) {
+            return false;
+        }
+
+        $length = strlen($needle['digits']);
+
+        foreach ($encoded ? [$written, rawurldecode($written), urldecode($written)] : [$written] as $variant) {
+            $digits = (string) preg_replace('/\D+/', '', $variant);
+
+            for ($at = 0; $at + self::MIN_DIGITS <= $length; $at++) {
+                if (str_contains($digits, substr($needle['digits'], $at, self::MIN_DIGITS))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The entities of a text decoded the way a browser does: numeric ones with or without the final semicolon, the
+     * oldest named ones without it too.
+     */
+    private static function entities(string $text): string
+    {
+        if (! str_contains($text, '&')) {
+            return $text;
+        }
+
+        $text = (string) preg_replace('/&(#[0-9]{1,7})(?![0-9;])/', '&$1;', $text);
+        $text = (string) preg_replace('/&(#[xX][0-9A-Fa-f]{1,6})(?![0-9A-Fa-f;])/', '&$1;', $text);
+        $text = (string) preg_replace('/&(amp|lt|gt|quot|nbsp)(?![;])/', '&$1;', $text);
+
+        return html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
     /**
@@ -158,118 +345,315 @@ final class LegalDatumRedaction
     }
 
     /**
-     * The characters of a text as people read them, each with the bytes it takes in the text.
+     * The characters of a text as people read them (entities decoded, with or without the final semicolon), each with
+     * the bytes it takes in the text.
      *
      * @return list<array{char: string, from: int, to: int}>
      */
-    private static function characters(string $text): array
+    private static function characters(string $text, bool $decode = true): array
     {
+        if (preg_match_all('/&(?:#[0-9]{1,7};?|#[xX][0-9A-Fa-f]{1,6};?|[A-Za-z][A-Za-z0-9]{1,31};|(?:amp|lt|gt|quot|nbsp))|./us', $text, $tokens, PREG_OFFSET_CAPTURE) === false) {
+            return [];
+        }
+
         $chars = [];
-        $length = strlen($text);
-        $position = 0;
 
-        while ($position < $length) {
-            if ($text[$position] === '&' && preg_match('/\G&(#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/', $text, $entity, 0, $position) === 1) {
-                $decoded = html_entity_decode($entity[0], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        foreach ($tokens[0] as [$token, $at]) {
+            $char = $token;
 
-                if ($decoded !== $entity[0] && mb_strlen($decoded) === 1) {
-                    $chars[] = ['char' => $decoded === "\u{00A0}" ? ' ' : $decoded, 'from' => $position, 'to' => $position + strlen($entity[0])];
-                    $position += strlen($entity[0]);
+            if ($decode && strlen($token) > 1 && $token[0] === '&') {
+                $entity = str_ends_with($token, ';') ? $token : $token.';';
+                $decoded = html_entity_decode($entity, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
-                    continue;
+                if ($decoded !== $entity && mb_strlen($decoded) === 1) {
+                    $char = $decoded;
                 }
             }
 
-            preg_match('/\G./us', $text, $character, 0, $position);
-            $width = strlen($character[0] ?? $text[$position]);
-            $char = $character[0] ?? $text[$position];
-            $chars[] = ['char' => $char === "\u{00A0}" ? ' ' : $char, 'from' => $position, 'to' => $position + $width];
-            $position += $width;
+            $chars[] = ['char' => $char, 'from' => $at, 'to' => $at + strlen($token)];
         }
 
         return $chars;
     }
 
     /**
-     * What is read, in one string, with the place of each character: tags that split a sentence break the string
-     * with a character no datum has.
+     * What is read, one item for each character, with the place of each: tags that split a sentence break it with an
+     * item no datum has, a line break counts as a space, and tags that do not split it (a link, an emphasis, a place
+     * to break a word) are not there.
      *
      * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
-     * @return array{text: string, places: list<array{segment: int, from: int, to: int}|null>}
+     * @return array{items: list<array{char: string, place: array{segment: int, from: int, to: int, whole: bool}|null}>}
      */
     private static function stream(array $parsed): array
     {
-        $text = '';
-        $places = [];
+        $items = [];
 
         foreach ($parsed as $index => $segment) {
             if ($segment['type'] === 'text') {
                 foreach ($segment['chars'] as $char) {
-                    $text .= $char['char'];
-                    $places[] = ['segment' => $index, 'from' => $char['from'], 'to' => $char['to']];
+                    $items[] = ['char' => $char['char'], 'place' => ['segment' => $index, 'from' => $char['from'], 'to' => $char['to'], 'whole' => false]];
                 }
 
                 continue;
             }
 
-            if ($segment['type'] === 'tag' && ! in_array($segment['tag'], self::INLINE_TAGS, true)) {
-                $text .= "\u{0001}";
-                $places[] = null;
+            if ($segment['type'] !== 'tag' || str_starts_with($segment['raw'], '</')) {
+                continue;
+            }
+
+            if ($segment['tag'] === 'br') {
+                $items[] = ['char' => ' ', 'place' => ['segment' => $index, 'from' => 0, 'to' => strlen($segment['raw']), 'whole' => true]];
+            } elseif (! in_array($segment['tag'], self::INLINE_TAGS, true)) {
+                $items[] = ['char' => "\u{0001}", 'place' => null];
             }
         }
 
-        return ['text' => $text, 'places' => $places];
+        return ['items' => $items];
     }
 
     /**
-     * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
-     * @return list<array{start: int, end: int}> in characters of the stream
+     * The items folded to compare them: invisible ones gone, every run of spaces as one, canonical form, no case.
+     * Each folded character says which items it came from.
+     *
+     * @param  list<array{char: string, place: mixed}>  $items
+     * @return array{text: string, from: list<int>, to: list<int>}
      */
-    private static function matches(array $parsed, string $needle): array
+    private static function fold(array $items): array
     {
-        $stream = self::stream($parsed)['text'];
+        $text = '';
+        $from = [];
+        $to = [];
+        $space = null;
+        $normalise = class_exists(Normalizer::class);
+
+        foreach ($items as $index => $item) {
+            $char = $item['char'];
+
+            if ($char === "\u{0001}") {
+                self::flushSpace($text, $from, $to, $space);
+                $text .= $char;
+                $from[] = $index;
+                $to[] = $index;
+
+                continue;
+            }
+
+            $ascii = strlen($char) === 1;
+
+            // Most characters are plain ASCII: told without a pattern
+            if ($ascii && $char > ' ' && $char < "\x7F") {
+                self::flushSpace($text, $from, $to, $space);
+                $text .= strtolower($char);
+                $from[] = $index;
+                $to[] = $index;
+
+                continue;
+            }
+
+            if (preg_match(self::SPACE, $char) === 1) {
+                $space = $space === null ? [$index, $index] : [$space[0], $index];
+
+                continue;
+            }
+
+            if (preg_match(self::INVISIBLE, $char) === 1) {
+                if ($space !== null) {
+                    $space[1] = $index;
+                }
+
+                continue;
+            }
+
+            self::flushSpace($text, $from, $to, $space);
+
+            if ($ascii) {
+                $text .= strtolower($char);
+                $from[] = $index;
+                $to[] = $index;
+
+                continue;
+            }
+
+            $folded = mb_convert_case($normalise ? (Normalizer::normalize($char, Normalizer::FORM_D) ?: $char) : $char, MB_CASE_FOLD);
+
+            foreach (preg_split('//u', $folded, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $piece) {
+                $text .= $piece;
+                $from[] = $index;
+                $to[] = $index;
+            }
+        }
+
+        self::flushSpace($text, $from, $to, $space);
+
+        return ['text' => $text, 'from' => $from, 'to' => $to];
+    }
+
+    /**
+     * Writes the space that was waiting, if one was, covering the items it came from.
+     *
+     * @param  list<int>  $from
+     * @param  list<int>  $to
+     * @param  array{0: int, 1: int}|null  $space
+     *
+     * @param-out null $space
+     */
+    private static function flushSpace(string &$text, array &$from, array &$to, ?array &$space): void
+    {
+        if ($space === null) {
+            return;
+        }
+
+        $text .= ' ';
+        $from[] = $space[0];
+        $to[] = $space[1];
+        $space = null;
+    }
+
+    /**
+     * @param  list<array{char: string, place: mixed}>  $items
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @return list<array{start: int, end: int}> the first and the last item of each place, in items
+     */
+    private static function matchesIn(array $items, array $needle): array
+    {
+        $folded = self::fold($items);
         $found = [];
-        $length = mb_strlen($needle);
+        $length = mb_strlen($needle['folded']);
         $offset = 0;
 
-        while (($at = mb_stripos($stream, $needle, $offset)) !== false) {
-            $found[] = ['start' => $at, 'end' => $at + $length];
-            $offset = $at + $length;
+        while (($at = mb_strpos($folded['text'], $needle['folded'], $offset)) !== false) {
+            $end = $at + $length;
+            $offset = $end;
+
+            // It ends before a mark that goes with the letter before it: it is another letter (`i` in `í`)
+            if (preg_match('/^\p{M}/u', mb_substr($folded['text'], $end, 1)) === 1) {
+                continue;
+            }
+
+            $found[] = ['start' => $folded['from'][$at], 'end' => $folded['to'][$end - 1]];
         }
 
         return $found;
     }
 
     /**
-     * Whether the datum is anywhere in the text as it is written, in any case: literally, as entities or as a
-     * percent-encoded address. It finds what the parts that read the text do not (a comment, a script, a tag).
+     * @param  list<array{char: string, place: mixed}>  $items
+     * @param  array{start: int, end: int}  $match
      */
-    private static function residue(string $html, string $needle): bool
+    private static function cutsAWord(array $items, array $match): bool
+    {
+        $first = $items[$match['start']]['char'];
+        $last = $items[$match['end']]['char'];
+        $before = $items[$match['start'] - 1]['char'] ?? '';
+        $after = $items[$match['end'] + 1]['char'] ?? '';
+        $inWord = static fn (string $char): bool => $char !== '' && preg_match('/^[\p{L}\p{N}\p{M}]$/u', $char) === 1;
+
+        return ($inWord($first) && $inWord($before)) || ($inWord($last) && $inWord($after));
+    }
+
+    /**
+     * @param  list<array{char: string, place: mixed}>  $items
+     */
+    private static function readable(array $items, int $from, int $to): string
+    {
+        $text = '';
+
+        for ($at = $from; $at <= $to; $at++) {
+            $char = $items[$at]['char'] ?? '';
+            $text .= $char === "\u{0001}" ? ' ' : $char;
+        }
+
+        return (string) preg_replace('/\s+/u', ' ', $text);
+    }
+
+    /**
+     * Whether the datum is anywhere in the text as it is written, in any case: literally, as entities or as a
+     * percent-encoded address. It finds what the parts that read the text do not (a script, a tag name).
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     */
+    private static function residue(string $html, array $needle): bool
     {
         // As written, with its entities decoded and percent- or form-decoded (`%40`, `+`), in either order
         $variants = [
             $html,
             rawurldecode($html),
             urldecode($html),
-            self::decoded($html),
-            self::decoded(rawurldecode($html)),
-            self::decoded(urldecode($html)),
-            rawurldecode(self::decoded($html)),
-            urldecode(self::decoded($html)),
+            self::entities($html),
+            self::entities(rawurldecode($html)),
+            self::entities(urldecode($html)),
+            rawurldecode(self::entities($html)),
+            urldecode(self::entities($html)),
         ];
 
-        return array_any($variants, fn (string $variant): bool => self::contains($variant, $needle));
+        return array_any($variants, fn (string $variant): bool => self::saysFolded($variant, $needle, links: false));
     }
 
-    private static function contains(string $text, string $needle): bool
+    /**
+     * How many times a folded text has a folded datum, not counting where it stops before a mark that goes with the
+     * letter before it (`i` in `í`, which is another letter).
+     */
+    private static function occurrences(string $haystack, string $needle): int
     {
-        return mb_check_encoding($text, 'UTF-8') ? mb_stripos($text, $needle) !== false : stripos($text, $needle) !== false;
+        $count = 0;
+        $length = mb_strlen($needle);
+        $offset = 0;
+
+        while (($at = mb_strpos($haystack, $needle, $offset)) !== false) {
+            $offset = $at + $length;
+
+            if (preg_match('/^\p{M}/u', mb_substr($haystack, $offset, 1)) !== 1) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Whether a text says the datum, folded. With `$links`, a number also counts when the text writes the same digits.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     */
+    private static function saysFolded(string $text, array $needle, bool $links): bool
+    {
+        if (mb_check_encoding($text, 'UTF-8')) {
+            if (self::occurrences(self::foldQuick($text), $needle['folded']) > 0) {
+                return true;
+            }
+        } elseif (stripos($text, $needle['raw']) !== false) {
+            return true;
+        }
+
+        return $links && $needle['digits'] !== null && self::sameDigits($text, $needle['digits']);
+    }
+
+    /**
+     * Whether a text writes a number with the digits of the datum, or part of them, or with more before: the same
+     * line with or without the country prefix. Short runs of digits never count.
+     */
+    private static function sameDigits(string $text, string $digits): bool
+    {
+        if (preg_match_all('/\+?\d[\d\s().\-]*/', $text, $groups) === 0) {
+            return false;
+        }
+
+        foreach ($groups[0] as $group) {
+            $number = (string) preg_replace('/\D+/', '', $group);
+
+            if (strlen($number) >= self::MIN_DIGITS && (str_contains($number, $digits) || str_contains($digits, $number))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
      * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
      */
-    private static function attributeHits(array $parsed, string $needle): int
+    private static function attributeHits(array $parsed, array $needle): int
     {
         $hits = 0;
 
@@ -280,6 +664,23 @@ final class LegalDatumRedaction
 
             foreach (self::attributes($segment['raw']) as $attribute) {
                 $hits += self::occurrencesIn($attribute['value'], $needle);
+            }
+        }
+
+        return $hits;
+    }
+
+    /**
+     * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     */
+    private static function commentHits(array $parsed, array $needle): int
+    {
+        $hits = 0;
+
+        foreach ($parsed as $segment) {
+            if ($segment['type'] === 'comment') {
+                $hits += self::saysFolded($segment['raw'], $needle, links: true) || self::saysFolded(rawurldecode($segment['raw']), $needle, links: true) || self::saysFolded(urldecode($segment['raw']), $needle, links: true) ? 1 : 0;
             }
         }
 
@@ -306,36 +707,38 @@ final class LegalDatumRedaction
     }
 
     /**
-     * How many times an attribute value says it, in any case, as written or percent-encoded.
+     * How many times an attribute value says it, folded, as written, percent-encoded or as a form encodes it (where
+     * `+` is a space). A number also counts, in a link, when the value writes the same digits.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
      */
-    private static function occurrencesIn(string $value, string $needle): int
+    private static function occurrencesIn(string $value, array $needle): int
     {
-        $decoded = self::decoded($value);
+        $decoded = self::entities($value);
+        $count = 0;
 
-        // As written, percent-encoded (`%40`) and as a form encodes it, where `+` is a space (`?q=Calle+Mayor`)
-        return max(
-            mb_substr_count(mb_strtolower($decoded), mb_strtolower($needle)),
-            mb_substr_count(mb_strtolower(rawurldecode($decoded)), mb_strtolower($needle)),
-            mb_substr_count(mb_strtolower(urldecode($decoded)), mb_strtolower($needle)),
-        );
-    }
+        foreach ([$decoded, rawurldecode($decoded), urldecode($decoded)] as $variant) {
+            $count = max($count, mb_check_encoding($variant, 'UTF-8') ? self::occurrences(self::foldQuick($variant), $needle['folded']) : 0);
+        }
 
-    private static function decoded(string $value): string
-    {
-        return str_replace("\u{00A0}", ' ', html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($count === 0 && ($needle['digits'] !== null && (self::sameDigits($decoded, $needle['digits']) || self::sameDigits(rawurldecode($decoded), $needle['digits']) || self::sameDigits(urldecode($decoded), $needle['digits'])))) {
+            return 1;
+        }
+
+        return $count;
     }
 
     /**
-     * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
+     * @param  list<array{char: string, place: mixed}>  $items
      * @param  list<array{start: int, end: int}>  $matches
      */
-    private static function touchesALabel(array $parsed, array $matches): bool
+    private static function touchesALabel(array $items, array $matches): bool
     {
         if ($matches === []) {
             return false;
         }
 
-        $text = self::stream($parsed)['text'];
+        $text = implode('', array_column($items, 'char'));
 
         if (preg_match_all('/\{\{[^{}]*\}\}/u', $text, $labels, PREG_OFFSET_CAPTURE) === 0) {
             return false;
@@ -343,10 +746,10 @@ final class LegalDatumRedaction
 
         foreach ($labels[0] as [$label, $byte]) {
             $start = mb_strlen(substr($text, 0, (int) $byte));
-            $end = $start + mb_strlen($label);
+            $end = $start + mb_strlen($label) - 1;
 
             foreach ($matches as $match) {
-                if ($match['start'] < $end && $match['end'] > $start) {
+                if ($match['start'] <= $end && $match['end'] >= $start) {
                     return true;
                 }
             }
@@ -357,23 +760,30 @@ final class LegalDatumRedaction
 
     /**
      * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
+     * @param  list<array{char: string, place: array{segment: int, from: int, to: int, whole: bool}|null}>  $items
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
      * @param  list<array{start: int, end: int}>  $matches
      */
-    private static function rebuild(array $parsed, string $needle, array $matches): string
+    private static function rebuild(array $parsed, array $items, array $needle, array $matches): string
     {
-        $places = self::stream($parsed)['places'];
-
         // What to cut from each text, in bytes, and where the mark goes (the first piece of each match)
         $cuts = [];
+        $removed = [];
 
         foreach ($matches as $match) {
             $markPlaced = false;
 
-            for ($at = $match['start']; $at < $match['end']; $at++) {
-                $place = $places[$at] ?? null;
+            for ($at = $match['start']; $at <= $match['end']; $at++) {
+                $place = $items[$at]['place'] ?? null;
 
                 if ($place === null) {
                     throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
+                }
+
+                if ($place['whole']) {
+                    $removed[$place['segment']] = true;
+
+                    continue;
                 }
 
                 $cuts[$place['segment']][] = ['from' => $place['from'], 'to' => $place['to'], 'mark' => ! $markPlaced];
@@ -384,6 +794,10 @@ final class LegalDatumRedaction
         $result = '';
 
         foreach ($parsed as $index => $segment) {
+            if (isset($removed[$index])) {
+                continue;
+            }
+
             if ($segment['type'] === 'text') {
                 $result .= self::cut($segment['raw'], $cuts[$index] ?? []);
 
@@ -391,13 +805,32 @@ final class LegalDatumRedaction
             }
 
             $result .= match (true) {
-                $segment['type'] === 'comment' => (string) preg_replace('/'.preg_quote($needle, '/').'/iu', self::MARK, $segment['raw']),
+                $segment['type'] === 'comment' => self::coverComment($segment['raw'], $needle),
                 $segment['type'] === 'tag' && ! str_starts_with($segment['raw'], '</') => self::cleanTag($segment['raw'], $needle),
                 default => $segment['raw'],
             };
         }
 
         return $result;
+    }
+
+    /**
+     * A comment with the datum replaced by the mark, wherever it is, written the way it is read.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     */
+    private static function coverComment(string $comment, array $needle): string
+    {
+        $items = array_map(static fn (array $char): array => ['char' => $char['char'], 'place' => ['segment' => 0, 'from' => $char['from'], 'to' => $char['to'], 'whole' => false]], self::characters($comment, decode: false));
+        $cuts = [];
+
+        foreach (self::matchesIn($items, $needle) as $match) {
+            for ($at = $match['start']; $at <= $match['end']; $at++) {
+                $cuts[] = ['from' => $items[$at]['place']['from'], 'to' => $items[$at]['place']['to'], 'mark' => $at === $match['start']];
+            }
+        }
+
+        return self::cut($comment, $cuts);
     }
 
     /**
@@ -427,11 +860,12 @@ final class LegalDatumRedaction
         return $result.substr($text, $position);
     }
 
-    private static function cleanTag(string $tag, string $needle): string
+    /**
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     */
+    private static function cleanTag(string $tag, array $needle): string
     {
         foreach (self::attributes($tag) as $attribute) {
-            $decoded = self::decoded($attribute['value']);
-
             if (self::occurrencesIn($attribute['value'], $needle) === 0) {
                 continue;
             }
@@ -439,12 +873,38 @@ final class LegalDatumRedaction
             if (in_array($attribute['name'], self::LINK_ATTRIBUTES, true)) {
                 $tag = str_replace($attribute['raw'], '', $tag);
             } elseif (in_array($attribute['name'], self::TEXT_ATTRIBUTES, true)) {
-                $tag = str_replace($attribute['raw'], ' '.$attribute['name'].'="'.htmlspecialchars((string) preg_replace('/'.preg_quote($needle, '/').'/iu', self::MARK, $decoded), ENT_QUOTES | ENT_HTML5, 'UTF-8').'"', $tag);
+                $tag = str_replace($attribute['raw'], ' '.$attribute['name'].'="'.htmlspecialchars(self::coverText(self::entities($attribute['value']), $needle), ENT_QUOTES | ENT_HTML5, 'UTF-8').'"', $tag);
             } else {
                 throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
             }
         }
 
         return $tag;
+    }
+
+    /**
+     * A text people read with the datum replaced by the mark; when it says it in a way that cannot be cut out (the same
+     * digits written another way), all of it goes.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     */
+    private static function coverText(string $text, array $needle): string
+    {
+        $items = array_map(static fn (array $char): array => ['char' => $char['char'], 'place' => ['segment' => 0, 'from' => $char['from'], 'to' => $char['to'], 'whole' => false]], self::characters($text, decode: false));
+        $matches = self::matchesIn($items, $needle);
+
+        if ($matches === []) {
+            return self::MARK;
+        }
+
+        $cuts = [];
+
+        foreach ($matches as $match) {
+            for ($at = $match['start']; $at <= $match['end']; $at++) {
+                $cuts[] = ['from' => $items[$at]['place']['from'], 'to' => $items[$at]['place']['to'], 'mark' => $at === $match['start']];
+            }
+        }
+
+        return self::cut($text, $cuts);
     }
 }

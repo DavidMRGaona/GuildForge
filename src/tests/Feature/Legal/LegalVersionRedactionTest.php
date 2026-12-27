@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Legal;
 
+use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
@@ -221,16 +222,114 @@ final class LegalVersionRedactionTest extends TestCase
         $this->assertSame(2, LegalPageVersionModel::query()->count());
     }
 
-    public function test_covering_everywhere_is_refused_when_it_would_reach_the_latest_version_of_a_page(): void
+    public function test_covering_everywhere_covers_what_it_can_leaves_the_latest_of_each_page_and_says_where_it_still_is(): void
     {
         $old = $this->version('<p>'.self::DATUM.'</p>');
-        $this->version('<p>Nada</p>');
+        $this->version('<p>Nada</p>')->forceFill(['created_at' => now()->addHour()])->save();
+        $sameOld = $this->version('<p>Antes '.self::DATUM.'</p>', 'aviso-legal');
         $latest = $this->version('<p>'.self::DATUM.'</p>', 'aviso-legal');
         $latest->forceFill(['created_at' => now()->addHour()])->save();
-        $this->version('<p>Nada</p>', 'aviso-legal')->forceFill(['created_at' => now()->subYears(20)])->save();
+        $sameOld->forceFill(['created_at' => now()->subYears(20)])->save();
+        $this->version('<p>Nada</p>', 'aviso-legal')->forceFill(['created_at' => now()->subYears(21)])->save();
 
-        $this->assertSame(LegalRedactionRefusal::LatestVersion, $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $old->id, self::DATUM, everywhere: true)));
-        $this->assertStringContainsString(self::DATUM, $this->reload($old)->content);
+        $preview = $this->redaction()->preview($this->admin->id, $old->id, self::DATUM);
+
+        $this->assertSame(1, $preview->inOtherVersions, 'Only the old one of the other page can be covered');
+        $this->assertSame(['aviso-legal'], $preview->stillIn);
+
+        $result = $this->redaction()->cover($this->admin->id, $old->id, self::DATUM, everywhere: true);
+
+        $this->assertSame(2, $result->versions);
+        $this->assertSame(['aviso-legal'], $result->stillIn);
+        $this->assertSame('<p>[dato retirado]</p>', $this->reload($old)->content);
+        $this->assertSame('<p>Antes [dato retirado]</p>', $this->reload($sameOld)->content);
+        $this->assertStringContainsString(self::DATUM, $this->reload($latest)->content, 'The last version says what the page says now');
+        $this->assertNull($this->reload($latest)->redacted_at);
+    }
+
+    public function test_covering_everywhere_names_every_page_that_keeps_it_in_the_order_of_the_pages(): void
+    {
+        $old = $this->version('<p>'.self::DATUM.'</p>');
+        $this->version('<p>'.self::DATUM.'</p>')->forceFill(['created_at' => now()->addHour()])->save();
+        $this->version('<p>'.self::DATUM.'</p>', 'aviso-legal')->forceFill(['created_at' => now()->addHour()])->save();
+        $this->version('<p>'.self::DATUM.'</p>', 'terminos-y-condiciones');
+
+        $result = $this->redaction()->cover($this->admin->id, $old->id, self::DATUM, everywhere: true);
+
+        $this->assertSame(['politica-de-privacidad', 'aviso-legal', 'terminos-y-condiciones'], $result->stillIn);
+        $this->assertSame(1, $result->versions);
+    }
+
+    public function test_the_preview_shows_a_bit_of_text_and_says_when_a_place_cuts_a_word(): void
+    {
+        $this->newest();
+        $version = $this->version('<p>Escriba a mariana@ejemplo.org o a ana@ejemplo.org, gracias.</p>');
+
+        $preview = $this->redaction()->preview($this->admin->id, $version->id, 'ana@ejemplo.org');
+
+        $this->assertSame(2, $preview->inVersion);
+        $this->assertCount(2, $preview->snippets);
+        $this->assertSame('ana@ejemplo.org', $preview->snippets[0]->match);
+        $this->assertStringEndsWith('mari', $preview->snippets[0]->before);
+        $this->assertTrue($preview->snippets[0]->cutsWord);
+        $this->assertFalse($preview->snippets[1]->cutsWord);
+        $this->assertSame(1, $preview->wordCuts);
+    }
+
+    public function test_what_is_shown_is_never_stored_nor_logged(): void
+    {
+        $this->newest();
+        $version = $this->version('<p>Escriba a '.self::DATUM.' hoy mismo</p>');
+        $messages = [];
+        Log::listen(static function ($event) use (&$messages): void {
+            $messages[] = $event->message.json_encode($event->context);
+        });
+
+        $this->redaction()->preview($this->admin->id, $version->id, self::DATUM);
+        $this->redaction()->cover($this->admin->id, $version->id, self::DATUM, everywhere: false);
+
+        $this->assertStringNotContainsString('hoy mismo', implode("\n", $messages));
+        $this->assertStringNotContainsString(self::DATUM, implode("\n", $messages));
+        $this->assertStringNotContainsString('hoy mismo', (string) LegalPageVersionModel::query()->whereKey($version->id)->value('fingerprint'));
+    }
+
+    public function test_it_needs_both_permissions_in_the_service_itself(): void
+    {
+        $this->newest();
+        $one = $this->version('<p>'.self::DATUM.'</p>');
+
+        foreach ([['privacy.manage' => false, 'pages.manage' => true], ['privacy.manage' => true, 'pages.manage' => false], ['privacy.manage' => false, 'pages.manage' => false]] as $grants) {
+            $authorization = Mockery::mock(AuthorizationServiceInterface::class);
+            $authorization->shouldReceive('can')->andReturnUsing(static fn (mixed $user, string $permission): bool => $grants[$permission] ?? false);
+            $this->app->instance(AuthorizationServiceInterface::class, $authorization);
+
+            $this->assertSame(LegalRedactionRefusal::NotAllowed, $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $one->id, self::DATUM, everywhere: false)));
+            $this->assertSame(LegalRedactionRefusal::NotAllowed, $this->refusal(fn () => $this->redaction()->preview($this->admin->id, $one->id, self::DATUM)));
+            $this->assertNull($this->reload($one)->redacted_at);
+        }
+    }
+
+    public function test_many_long_versions_are_looked_through_quickly(): void
+    {
+        $this->newest();
+        $long = str_repeat('<p>Tratamos sus datos para la gestión de la asociación y no los cedemos a nadie. <strong>Más</strong> texto &amp; más texto.</p>', 400);
+        $old = $this->version($long.'<p>Escriba a '.self::DATUM.'</p>');
+
+        for ($i = 0; $i < 60; $i++) {
+            $this->version($long.($i % 10 === 0 ? '<p>Escriba a '.self::DATUM.'</p>' : '<p>Sin datos '.$i.'</p>'));
+        }
+
+        $started = microtime(true);
+        $preview = $this->redaction()->preview($this->admin->id, $old->id, self::DATUM);
+        $previewed = microtime(true) - $started;
+
+        $this->assertSame(6, $preview->inOtherVersions);
+        $this->assertLessThan(1.5, $previewed, 'Looking through 60 versions of 40 KB each');
+
+        $started = microtime(true);
+        $this->redaction()->cover($this->admin->id, $old->id, self::DATUM, everywhere: true);
+
+        $this->assertLessThan(3.0, microtime(true) - $started, 'Covering in 7 of 60 versions of 40 KB each');
     }
 
     public function test_a_version_with_the_datum_where_it_cannot_be_covered_is_refused_and_never_marked(): void

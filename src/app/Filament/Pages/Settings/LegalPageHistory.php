@@ -252,7 +252,7 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
                     ->autocomplete(false)
                     ->live(debounce: 600),
                 ViewComponent::make('filament.pages.legal-history.redaction-preview')
-                    ->viewData(static fn (Get $get): array => self::previewFor($record->id, (string) $get('datum')))
+                    ->viewData(static fn (Get $get): array => self::previewData($record->id, (string) $get('datum')))
                     ->columnSpanFull(),
                 Checkbox::make('everywhere')
                     ->label(__('filament.pages.legal.history.redaction.everywhere'))
@@ -293,6 +293,26 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
         return $asked[$key];
     }
 
+    /**
+     * What the preview view draws: the preview or the refusal, and the names of the pages whose last version stays.
+     *
+     * @return array{preview: ?LegalRedactionPreviewDTO, refusal: ?string, stillInPages: string}
+     */
+    private static function previewData(string $versionId, string $datum): array
+    {
+        $asked = self::previewFor($versionId, $datum);
+
+        return $asked + ['stillInPages' => self::pageNames($asked['preview']->stillIn ?? [])];
+    }
+
+    /**
+     * @param  list<string>  $slugs
+     */
+    private static function pageNames(array $slugs): string
+    {
+        return implode(', ', array_map(static fn (string $slug): string => '"'.__(LegalPageService::LEGAL_PAGES[$slug]['title_key']).'"', $slugs));
+    }
+
     private static function cover(string $versionId, string $datum, bool $everywhere): void
     {
         try {
@@ -303,7 +323,14 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             return;
         }
 
-        Notification::make()->success()->title(trans_choice('filament.pages.legal.history.redaction.covered', $result->versions, ['count' => $result->versions]))->send();
+        $notification = Notification::make()->success()->title(trans_choice('filament.pages.legal.history.redaction.covered', $result->versions, ['count' => $result->versions]));
+
+        if ($result->stillIn !== []) {
+            // It says where it still is, so nobody thinks it is gone: the last version of a page is taken out by editing the text
+            $notification->body(__('filament.pages.legal.history.redaction.covered_still_in', ['pages' => self::pageNames($result->stillIn)]))->persistent();
+        }
+
+        $notification->send();
     }
 
     /**
