@@ -12,7 +12,9 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Footer\ValueObjects\FooterBlock;
 use App\Domain\Footer\ValueObjects\FooterColumn;
 use App\Domain\Footer\ValueObjects\FooterLayout;
+use App\Domain\Legal\Enums\PrivacyPolicyMode;
 use App\Domain\Navigation\Enums\MenuLocation;
+use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -58,6 +60,44 @@ final class UnpublishedLegalLinksTest extends TestCase
         $this->publish(false);
         $this->assertSame(['Inicio'], $this->labels());
         $this->get('/aviso-legal')->assertNotFound();
+    }
+
+    /**
+     * What the site keeps of its privacy policy and whether its page can be opened (core#1286).
+     *
+     * @return array<string, array{array<string, string>, bool}>
+     */
+    public static function privacyPolicies(): array
+    {
+        $own = [PrivacyPolicyKeys::OWN_TEXT => '<p>La nuestra.</p>'];
+        $applied = [PrivacyPolicyKeys::APPLIED_TEXT => '<p>La montada.</p>'];
+        $assembled = [PrivacyPolicyKeys::MODE => PrivacyPolicyMode::Assembled->value];
+        $on = [PrivacyPolicyKeys::PUBLISHED => '1'];
+
+        return [
+            'assembled, with nothing applied yet' => [[...$assembled, ...$own, ...$on], false],
+            'assembled and applied, not published' => [[...$assembled, ...$applied], false],
+            'assembled, applied and published' => [[...$assembled, ...$applied, ...$on], true],
+            'its own text, with only the assembled one written' => [[PrivacyPolicyKeys::MODE => PrivacyPolicyMode::Own->value, ...$applied, ...$on], false],
+            'its own text, published' => [[...$own, ...$on], true],
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $stored
+     */
+    #[DataProvider('privacyPolicies')]
+    public function test_the_link_to_the_privacy_policy_is_there_while_its_page_is(array $stored, bool $shown): void
+    {
+        $this->link('Inicio', ['url' => '/']);
+        $this->link('Privacidad', ['route' => 'legal.show', 'route_params' => ['slug' => PrivacyPolicyKeys::SLUG]]);
+
+        foreach ($stored as $key => $value) {
+            app(SettingsServiceInterface::class)->set($key, $value);
+        }
+
+        $this->assertSame($shown ? ['Inicio', 'Privacidad'] : ['Inicio'], $this->labels());
+        $this->get('/'.PrivacyPolicyKeys::SLUG)->assertStatus($shown ? 200 : 404);
     }
 
     /**
