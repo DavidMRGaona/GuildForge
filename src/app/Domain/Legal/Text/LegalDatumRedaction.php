@@ -635,6 +635,21 @@ final class LegalDatumRedaction
     }
 
     /**
+     * The places a text writes the datum's letters and digits as they are written in it, with its characters one by one.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
+     * @return list<array{start: int, end: int}>
+     */
+    private static function keyRunsIn(string $text, array $needle): array
+    {
+        if ($needle['key'] === null || ! mb_check_encoding($text, 'UTF-8')) {
+            return [];
+        }
+
+        return self::keyRuns(array_map(static fn (array $char): array => ['char' => $char['char'], 'place' => null], self::characters($text, decode: false)), $needle);
+    }
+
+    /**
      * What a character adds to a run: its letters and digits, folded, or nothing.
      */
     private static function keyPiece(string $char): string
@@ -739,10 +754,12 @@ final class LegalDatumRedaction
             return $candidates;
         }
 
-        // `+34…` carries a code of one to three digits, `0034…` the same after the two zeros
+        // `+34…` carries a code of one to three digits, `0034…` the same after the two zeros, and `34 600…` is told by
+        // its first group: one to three digits followed by a number
         $strips = match (true) {
-            preg_match('/^\s*\(?\s*\+/', $needle['raw']) === 1 => [1, 2, 3],
-            preg_match('/^\s*00/', $needle['raw']) === 1 => [2, 3, 4, 5],
+            preg_match('/^[\s(]*\+/', $needle['raw']) === 1 => [1, 2, 3],
+            preg_match('/^[\s(]*00/', $needle['raw']) === 1 => [2, 3, 4, 5],
+            preg_match('/^[\s(]*(\d{1,3})(?!\d)/', $needle['raw'], $first) === 1 => [strlen($first[1])],
             default => [],
         };
 
@@ -832,7 +849,7 @@ final class LegalDatumRedaction
             self::unescapeForm(self::entities($html)),
         ];
 
-        return array_any($variants, fn (string $variant): bool => self::saysFolded($variant, $needle, links: false));
+        return array_any($variants, fn (string $variant): bool => self::saysFolded($variant, $needle, links: false) || self::keyRunsIn($variant, $needle) !== []);
     }
 
     /**
@@ -926,7 +943,8 @@ final class LegalDatumRedaction
 
         foreach ($parsed as $segment) {
             if ($segment['type'] === 'comment') {
-                $hits += self::saysFolded($segment['raw'], $needle, links: true) || self::saysFolded(self::unescape($segment['raw']), $needle, links: true) || self::saysFolded(self::unescapeForm($segment['raw']), $needle, links: true) ? 1 : 0;
+                $hits += self::saysFolded($segment['raw'], $needle, links: true) || self::saysFolded(self::unescape($segment['raw']), $needle, links: true) || self::saysFolded(self::unescapeForm($segment['raw']), $needle, links: true)
+                    || array_any([$segment['raw'], self::unescape($segment['raw']), self::unescapeForm($segment['raw'])], static fn (string $variant): bool => self::keyRunsIn($variant, $needle) !== []) ? 1 : 0;
             }
         }
 
@@ -969,10 +987,7 @@ final class LegalDatumRedaction
 
         if ($count === 0 && $needle['key'] !== null) {
             foreach ([$decoded, self::unescape($decoded), self::unescapeForm($decoded)] as $variant) {
-                if (mb_check_encoding($variant, 'UTF-8')) {
-                    $items = array_map(static fn (array $char): array => ['char' => $char['char'], 'place' => null], self::characters($variant, decode: false));
-                    $count = max($count, count(self::keyRuns($items, $needle)));
-                }
+                $count = max($count, count(self::keyRunsIn($variant, $needle)));
             }
         }
 

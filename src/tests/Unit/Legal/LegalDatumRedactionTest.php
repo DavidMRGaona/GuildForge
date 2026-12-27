@@ -177,6 +177,13 @@ final class LegalDatumRedactionTest extends TestCase
             'a date with dots' => ['<p>Nació el 15.01.1980.</p>', '15-01-1980', '<p>Nació el '.self::MARK.'.</p>'],
             'a document number in a title' => ['<p><abbr title="NIF 12.345.678-Z">N</abbr></p>', '12345678Z', '<p><abbr title="NIF '.self::MARK.'">N</abbr></p>'],
             'an entity with no semicolon next to a line break' => ['<p>Vive en Calle Mayo&#114<br>3.</p>', 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a phone typed with its prefix and no plus' => ['<p>Llame al 600 000 000 hoy.</p>', '34 600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone typed with its prefix in brackets and zeros' => ['<p>Llame al 600 000 000 hoy.</p>', '(0034) 600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone typed with a bracketed plus' => ['<p>Llame al 600 000 000 hoy.</p>', '(+34) 600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone typed with its prefix and no plus against the prefix glued' => ['<p>Llame al 34600000000 hoy.</p>', '34 600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a document number in a comment' => ['<p>Hola</p><!-- NIF 12.345.678-Z -->', '12345678Z', '<p>Hola</p><!-- NIF '.self::MARK.' -->'],
+            'a date in a comment' => ['<p>Hola</p><!-- nació 15-01-1980 -->', '15/01/1980', '<p>Hola</p><!-- nació '.self::MARK.' -->'],
+            'a bank account in a comment' => ['<p>Hola</p><!-- ES91 2100 0418 4502 0005 1332 -->', 'ES9121000418450200051332', '<p>Hola</p><!-- '.self::MARK.' -->'],
             'the datum in capitals with a mark and a joiner' => ["<p>CALLE\u{200D} MAYOR\u{00A0}\u{00A0}3</p>", 'calle mayor 3', '<p>'.self::MARK.'</p>'],
         ];
     }
@@ -365,5 +372,14 @@ final class LegalDatumRedactionTest extends TestCase
         $this->assertSame(0, LegalDatumRedaction::count($html, 'Calle Mayor 3'));
         $this->assertSame(1, LegalDatumRedaction::count('<p>Calle Mayo&#114<br>3</p>', 'Calle Mayor 3'));
         $this->assertTrue(LegalDatumRedaction::says('<p>Mayo&#114<br>3</p>', 'Mayor 3'));
+    }
+
+    public function test_a_datum_written_another_way_where_nobody_reads_it_is_refused(): void
+    {
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p>Hola</p><script>var n = "12.345.678-Z";</script>', '12345678Z');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p>Hola</p><script>var n = "ES91-2100-0418-4502-0005-1332";</script>', 'ES91 2100 0418 4502 0005 1332');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p>Hola</p><style>/* 15-01-1980 */</style>', '15/01/1980');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-n="600.000.000">Hola</p>', '600 000 000');
+        $this->assertSame(1, LegalDatumRedaction::count('<p>Hola</p><script>var n = "12.345.678-Z";</script>', '12345678Z'));
     }
 }
