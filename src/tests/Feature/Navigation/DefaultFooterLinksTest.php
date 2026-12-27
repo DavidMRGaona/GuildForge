@@ -79,7 +79,9 @@ final class DefaultFooterLinksTest extends TestCase
     public function test_not_knowing_whether_there_are_footer_links_costs_neither_the_header_nor_adds_links(): void
     {
         MenuItemModel::factory()->create(['location' => MenuLocation::Header, 'label' => 'Eventos', 'url' => '/eventos']);
-        $menus = Mockery::mock(app(MenuItemRepositoryInterface::class));
+        $stored = app(MenuItemRepositoryInterface::class);
+        $menus = Mockery::mock(MenuItemRepositoryInterface::class);
+        $menus->allows('findActiveByLocationWithChildren')->andReturnUsing($stored->findActiveByLocationWithChildren(...));
         $menus->allows('findByLocation')->andThrow(new RuntimeException('down'));
         $this->app->instance(MenuItemRepositoryInterface::class, $menus);
 
