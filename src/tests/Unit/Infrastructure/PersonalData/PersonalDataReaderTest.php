@@ -207,13 +207,13 @@ final class PersonalDataReaderTest extends TestCase
     public function test_what_fails_taking_a_batch_goes_up_and_is_not_blamed_on_the_source(): void
     {
         $this->register(new FakeBatchPersonalDataSource('core.account', static fn (): array => [self::batch([1]), self::batch([2])]));
-        Log::spy();
+        $log = Log::spy();
 
         try {
             $this->reader->readInBatches('core.account', PersonalDataSubject::forEmail('ana@example.com'), static fn (): never => throw new LogicException('disk'));
             $this->fail('It should have gone up.');
         } catch (LogicException) {
-            Log::shouldNotHaveReceived('warning');
+            $log->shouldNotHaveReceived('warning');
         }
     }
 

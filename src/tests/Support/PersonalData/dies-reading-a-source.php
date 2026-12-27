@@ -19,13 +19,17 @@ require __DIR__.'/../../../vendor/autoload.php';
 $app = require __DIR__.'/../../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
-$app->instance(Cache::class, new class($argv[1]) extends Repository
+$app->instance(Cache::class, new class((string) $_SERVER['argv'][1]) extends Repository
 {
     public function __construct(private readonly string $path)
     {
         parent::__construct(new ArrayStore);
     }
 
+    /**
+     * @param  string  $key
+     * @param  array{source: string}  $value
+     */
     public function put($key, $value, $ttl = null): bool
     {
         // Inside a transaction that nobody will commit, the site would remember nothing
@@ -36,7 +40,7 @@ $app->instance(Cache::class, new class($argv[1]) extends Repository
 DB::transaction(static fn () => $app->make(SourceReadingWatch::class)->during('core.endless', static function (): void {
     $kept = [];
 
-    while (true) {
+    for (; ;) {
         $kept[] = random_bytes(65_536);
     }
 }));

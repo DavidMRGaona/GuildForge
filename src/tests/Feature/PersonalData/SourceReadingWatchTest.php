@@ -22,14 +22,14 @@ final class SourceReadingWatchTest extends TestCase
     public function test_a_process_that_dies_reading_a_source_leaves_its_key_and_nothing_else(): void
     {
         $this->travelTo('2026-12-27 10:00:00');
-        Log::spy();
+        $log = Log::spy();
 
         $this->watch()->during('forum.posts', fn () => $this->watch()->ended());
 
         $unfinished = $this->watch()->lastUnfinished();
         $this->assertSame('forum.posts', $unfinished?->source);
         $this->assertSame(now()->getTimestamp(), $unfinished->at->getTimestamp());
-        Log::shouldHaveReceived('error')->once()->withArgs(static fn (string $message, array $context): bool => $context === ['key' => 'forum.posts']);
+        $log->shouldHaveReceived('error')->once()->withArgs(static fn (string $message, array $context): bool => $context === ['key' => 'forum.posts']);
 
         $this->travel(8)->days();
         $this->assertNull($this->watch()->lastUnfinished(), 'A week later it is old news.');
@@ -102,7 +102,13 @@ final class SourceReadingWatchTest extends TestCase
         $this->app->instance(Cache::class, $cache);
         $watch = $this->watch();
 
-        $this->assertSame('data', $watch->telling(static fn () => throw new RuntimeException('down'), static fn (): string => $watch->during('forum.posts', static fn (): string => 'data')));
+        $read = [];
+        $watch->telling(static fn () => throw new RuntimeException('down'), static function () use ($watch, &$read): void {
+            $watch->during('forum.posts', static function () use (&$read): void {
+                $read[] = 'forum.posts';
+            });
+        });
+        $this->assertSame(['forum.posts'], $read);
         $watch->during('forum.posts', static fn () => $watch->ended());
         $this->assertNull($watch->lastUnfinished());
     }

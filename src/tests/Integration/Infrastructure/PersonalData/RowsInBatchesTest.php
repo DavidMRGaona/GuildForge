@@ -91,7 +91,10 @@ final class RowsInBatchesTest extends TestCase
 
         foreach (RowsInBatches::of(EmailLogModel::query(), 'created_at', $size) as $batch) {
             $this->assertLessThanOrEqual($size, $batch->count());
-            array_push($ids, ...$batch->modelKeys());
+
+            foreach ($batch as $row) {
+                $ids[] = $row->id;
+            }
         }
 
         return $ids;

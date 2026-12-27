@@ -91,9 +91,9 @@ final class PrivateMessagesPersonalDataSourceTest extends TestCase
             $this->personalDataExportedFor($subject)->data,
         );
 
-        DB::table('messaging_preferences')->delete();
-        DB::table('messaging_restrictions')->insert(['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'until' => now()->addDays(7), 'reason' => 'x', 'for_person' => true, 'created_at' => now()]);
-        $data = $this->personalDataExportedFor($subject)->data;
+        $other = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        DB::table('messaging_restrictions')->insert(['id' => (string) Str::uuid(), 'user_id' => $other->userId(), 'until' => now()->addDays(7), 'reason' => 'x', 'for_person' => true, 'created_at' => now()]);
+        $data = $this->personalDataExportedFor($other)->data;
 
         $this->assertSame(['messages', 'who_can_write', 'blocks', 'reports', 'hidden_messages', 'withdrawals'], array_keys($data));
         $this->assertNull($data['who_can_write']);
