@@ -46,6 +46,8 @@ final readonly class PersonalDataErasurePreviewDTO
                 $source->erasure->retainedUntil?->format('Y-m-d'),
                 $source->erasure->retentionReason,
                 $source->erasure->needsReview,
+                $source->erasure->atLeast,
+                $source->erasure->forStaff,
             ], $this->kept),
             $this->modules->inactive,
             $this->modules->undeclared,

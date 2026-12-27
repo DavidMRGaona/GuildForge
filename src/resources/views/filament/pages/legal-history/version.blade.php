@@ -5,6 +5,12 @@
     @else
         @include('filament.pages.legal-history.details', ['details' => $details])
 
+        @if ($version->redactedAt !== null)
+            <p class="rounded-lg border border-warning-300 bg-warning-50 p-3 text-warning-800 dark:border-warning-700 dark:bg-warning-950/40 dark:text-warning-200">
+                {{ __('filament.pages.legal.history.covered_notice', ['mark' => \App\Domain\Legal\Text\LegalDatumRedaction::MARK]) }}
+            </p>
+        @endif
+
         <div>
             <h3 class="font-medium text-gray-950 dark:text-white">{{ __('filament.pages.legal.history.shown_heading') }}</h3>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $version->published ? __('filament.pages.legal.history.shown_help') : __('filament.pages.legal.history.shown_help_unpublished') }}</p>
