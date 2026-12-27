@@ -247,7 +247,7 @@ final class SiteLabelsTest extends TestCase
 
         $this->registerBootedProvider($this->module('forum'));
         $with = $this->resolve($label);
-        $this->assertStringContainsString('le suspende en él', $with);
+        $this->assertStringContainsString('un tema o un mensaje suyo del foro, le suspende en el foro', $with);
         $this->assertStringEndsWith(' Si desactiva su cuenta por incumplir estas condiciones, también le dice el motivo, por correo.', $with);
         // Whoever only wrote in a whole discussion is told, never promised the reason
         $this->assertStringContainsString('el motivo lo recibe quien lo abrió', $with);

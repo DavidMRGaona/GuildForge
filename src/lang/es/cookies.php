@@ -77,10 +77,11 @@ return [
         'forum' => 'el foro',
         'messages' => 'los mensajes privados',
     ],
-    // Only what the site tells by itself: neither every decision nor, in a whole discussion, everybody who wrote in it
+    // Only what the site tells by itself: not every decision (the forum tells nobody of a character it takes away) nor,
+    // in a whole discussion, everybody who wrote in it
     'reasons' => [
         'without_forum' => 'Cuando la asociación oculta un mensaje privado suyo o le retira los mensajes privados durante un tiempo, le dice el motivo sin que tenga que pedirlo.',
-        'with_forum' => 'Cuando la asociación oculta, borra o no aprueba algo que ha escrito en el foro, le suspende en él, oculta un mensaje privado suyo o le retira los mensajes privados durante un tiempo, le dice el motivo sin que tenga que pedirlo. Si oculta o borra un tema entero, el motivo lo recibe quien lo abrió, y a quienes solo escribieron en él se les avisa.',
+        'with_forum' => 'Cuando la asociación oculta, borra o no aprueba un tema o un mensaje suyo del foro, le suspende en el foro, oculta un mensaje privado suyo o le retira los mensajes privados durante un tiempo, le dice el motivo sin que tenga que pedirlo. Si oculta o borra un tema entero, el motivo lo recibe quien lo abrió, y a quienes solo escribieron en él se les avisa.',
         // The panel makes whoever deactivates an account choose, and asks to tell whoever broke the rules
         'account' => 'Si desactiva su cuenta por incumplir estas condiciones, también le dice el motivo, por correo.',
     ],

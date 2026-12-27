@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Legal\DTOs\LegalTemplateApplicationDTO;
 use App\Application\Legal\Services\LegalTemplatesInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
@@ -14,9 +15,12 @@ use App\Infrastructure\Legal\Templates\LegalTemplateCatalog;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Livewire\Mechanisms\HandleComponents\Checksum;
+use Livewire\Mechanisms\HandleComponents\HandleComponents;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -214,6 +218,85 @@ final class LegalTemplatesPageTest extends TestCase
         $page->callMountedAction()->assertForbidden();
 
         $this->assertSame(self::OWN, $this->settings()->getStored('legal_terms_content'));
+    }
+
+    public function test_a_page_opened_before_the_site_was_updated_is_refused_as_any_other_old_one(): void
+    {
+        $this->settings()->set('legal_terms_content', self::OWN);
+        $page = Livewire::test(LegalPagesSettings::class)->fillForm(['legal_terms_content' => '<p>Lo que estaba escribiendo</p>']);
+
+        // As the version before this one left it in the browser: one text for the three pages, and nothing of templates
+        /** @var array{data: array<string, mixed>, checksum?: string} $snapshot */
+        $snapshot = $page->__get('snapshot');
+        unset($snapshot['checksum'], $snapshot['data']['loadedTexts'], $snapshot['data']['seenTemplates'], $snapshot['data']['offeredTemplates']);
+        $snapshot['data']['loadedTextsState'] = hash('sha256', 'lo que hubiera');
+        $snapshot['checksum'] = Checksum::generate($snapshot);
+
+        app(HandleComponents::class)->update($snapshot, [], [['path' => '', 'method' => 'save', 'params' => []]]);
+
+        Notification::assertNotified('Alguien ha cambiado un texto legal mientras tanto');
+        $this->assertSame(self::OWN, $this->settings()->getStored('legal_terms_content'));
+    }
+
+    public function test_the_same_words_with_another_image_can_be_compared_and_replaced(): void
+    {
+        $this->settings()->set('legal_terms_content', $this->templates()->content(self::PAGE).'<p><img src="https://example.org/a.png" alt=""></p>');
+
+        Livewire::test(LegalPagesSettings::class)
+            ->assertSee('con cambios hechos a mano')
+            ->assertActionVisible($this->action('apply'))
+            ->mountAction($this->action('compare'))
+            ->assertMountedActionModalSee('Las palabras son las mismas, pero cambian enlaces, imágenes o formato.');
+
+        $this->assertNull(LegalPagesSettings::getNavigationBadge());
+    }
+
+    public function test_a_page_saved_with_nothing_in_it_can_start_from_the_template(): void
+    {
+        $this->settings()->set('legal_terms_content', '');
+
+        $page = Livewire::test(LegalPagesSettings::class)
+            ->assertSee('Esta página no tiene texto guardado. Puedes empezar con la plantilla de la web.')
+            ->assertActionDoesNotExist($this->action('compare'))
+            ->assertActionDoesNotExist($this->action('keep'))
+            ->mountAction($this->action('apply'))
+            ->assertMountedActionModalSee('Entiendo que la plantilla se guarda como texto de esta página')
+            ->assertMountedActionModalDontSee('El texto de antes');
+        $this->assertNull(LegalPagesSettings::getNavigationBadge());
+
+        $page->unmountAction()
+            ->callAction($this->action('apply'), ['confirmation' => true])
+            ->assertNotified('Plantilla aplicada');
+
+        $this->assertSame($this->templates()->content(self::PAGE), $this->settings()->getStored('legal_terms_content'));
+    }
+
+    public function test_what_somebody_saves_right_after_applying_is_not_taken_as_seen(): void
+    {
+        $this->settings()->set('legal_terms_content', self::OWN);
+        $real = $this->templates();
+        $settings = $this->settings();
+        $racing = Mockery::mock(LegalTemplatesInterface::class);
+        $racing->shouldReceive('apply')->andReturnUsing(static function (mixed ...$arguments) use ($real, $settings): LegalTemplateApplicationDTO {
+            $result = $real->apply(...$arguments);
+            // Between the commit and what the page does next
+            $settings->set('legal_terms_published', '1');
+
+            return $result;
+        });
+        $racing->shouldReceive('pages')->andReturn($real->pages());
+        $racing->shouldReceive('status')->andReturnUsing($real->status(...));
+        $racing->shouldReceive('content')->andReturnUsing($real->content(...));
+        $racing->shouldReceive('notices')->andReturnUsing($real->notices(...));
+        $this->app->instance(LegalTemplatesInterface::class, $racing);
+
+        Livewire::test(LegalPagesSettings::class)
+            ->callAction($this->action('apply'), ['confirmation' => true])
+            ->assertNotified('Plantilla aplicada')
+            ->call('save')
+            ->assertNotified('Alguien ha cambiado un texto legal mientras tanto');
+
+        $this->assertSame('1', $this->settings()->getStored('legal_terms_published'));
     }
 
     public function test_saving_notes_which_template_the_text_comes_from(): void

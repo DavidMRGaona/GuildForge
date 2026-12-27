@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Legal\Templates;
 
 use App\Domain\Legal\Text\LegalTextDiff;
+use App\Domain\Legal\Text\LegalTextTargets;
 
 /**
  * Which template each legal page has and every version it has had (core#1307). Each template lists the fingerprints of
@@ -52,13 +53,22 @@ final class LegalTemplateCatalog
     }
 
     /**
-     * The version a text says the same as, whatever the way its HTML is written. Null when it is none of them.
+     * The version a text has the words of, whatever the way its HTML is written. Null when it is none of them.
      */
     public static function versionOf(string $page, string $html): ?int
     {
         $version = array_search(self::fingerprint($html), self::versions($page), true);
 
         return $version === false ? null : $version;
+    }
+
+    /**
+     * Whether a text leads to and shows the same as the template of now, words apart. No version has had links nor images
+     * yet, so it holds for the earlier ones too.
+     */
+    public static function sameTargets(string $page, string $html): bool
+    {
+        return LegalTextTargets::of($html) === LegalTextTargets::of((string) self::content($page));
     }
 
     public static function fingerprint(string $html): string

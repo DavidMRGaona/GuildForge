@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Legal\Services;
 
+use App\Application\Legal\DTOs\LegalTemplateApplicationDTO;
 use App\Application\Legal\DTOs\LegalTemplateStatusDTO;
 use App\Domain\Legal\Enums\LegalTemplateRefusal;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
@@ -45,13 +46,13 @@ interface LegalTemplatesInterface
      * @param  int  $seenVersion  the version the person was looking at
      * @param  string  $seenText  LegalPageSnapshotDTO::fingerprint() of the page as it was when they opened it
      * @param  bool  $accepted  they ticked the box that says the text is replaced
-     * @return LegalTemplateRefusal|null null when it was applied
+     * @return LegalTemplateApplicationDTO the page as it was written, or why it was not
      *
      * @throws LegalTextChangedMeanwhileException somebody saved the page since they opened it
      * @throws LegalTextNotReadableException a datum the template uses cannot be read now
      * @throws LegalHistoryNotWritableException also while impersonating
      */
-    public function apply(string $page, int $seenVersion, string $seenText, bool $accepted, ?string $actorId): ?LegalTemplateRefusal;
+    public function apply(string $page, int $seenVersion, string $seenText, bool $accepted, ?string $actorId): LegalTemplateApplicationDTO;
 
     /**
      * Keeps the association's own text: the notice does not come back until there is another version of the template.

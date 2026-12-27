@@ -10,16 +10,19 @@ namespace App\Domain\Legal\Enums;
  */
 enum LegalTemplateState: string
 {
-    /** The site keeps no text */
+    /** The site never saved a text: the editor offers the template */
     case NoText = 'no_text';
 
-    /** It says the same as the template of now */
+    /** Somebody saved the page with nothing in it, so the editor is empty */
+    case Blank = 'blank';
+
+    /** It says the same as the template of now, with the same links and images */
     case Current = 'current';
 
     /** It came from the template of now and was changed by hand */
     case CurrentEdited = 'current_edited';
 
-    /** It says the same as an earlier template */
+    /** It says the same as an earlier template, with the links and images of a template */
     case Older = 'older';
 
     /** It came from an earlier template and was changed by hand */

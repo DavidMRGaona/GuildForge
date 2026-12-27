@@ -39,9 +39,10 @@ La web trae una plantilla de cada uno de estos tres textos. A veces cambia, por 
 Cuando hay una plantilla que no has revisado, **Páginas legales** lleva un número en el menú, y la pestaña de ese texto también. Dentro, el apartado **Plantilla de la web** explica qué es tu texto:
 
 - **Dice lo mismo que la plantilla de ahora**: no hay nada que hacer.
-- **Sale de la plantilla de ahora, con cambios hechos a mano**: tampoco hay aviso, aunque puedes compararlos.
+- **Sale de la plantilla de ahora, con cambios hechos a mano**: tampoco hay aviso, aunque puedes compararlos. También cuenta como cambio una imagen añadida o un enlace distinto.
 - **Es el de una plantilla anterior**, igual o con cambios: hay una más nueva.
 - **No consta de cuál salió**: el texto no coincide con ninguna plantilla y la web no sabe de dónde viene. Puede ser uno escrito por la asociación.
+- **No hay texto guardado**: alguien guardó la página vacía. No hay aviso, pero puedes empezar con **Aplicar la plantilla**.
 
 ### Comparar
 

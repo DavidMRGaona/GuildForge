@@ -6,6 +6,7 @@ namespace App\Infrastructure\Legal\Templates;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
+use App\Application\Legal\DTOs\LegalTemplateApplicationDTO;
 use App\Application\Legal\DTOs\LegalTemplateStatusDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTemplatesInterface;
@@ -59,30 +60,30 @@ final readonly class LegalTemplates implements LegalTemplatesInterface
             return null;
         }
 
-        return $this->statusOf($page, fn (string $key): string => (string) $this->settings->getStored($this->key($page, $key), ''));
+        return $this->statusOf($page, fn (string $key): mixed => $this->settings->getStored($this->key($page, $key)));
     }
 
     public function notices(): int
     {
         return count(array_filter(
             $this->pages(),
-            fn (string $page): bool => $this->statusOf($page, fn (string $key): string => (string) $this->settings->get($this->key($page, $key), ''))->hasNotice(),
+            fn (string $page): bool => $this->statusOf($page, fn (string $key): mixed => $this->settings->get($this->key($page, $key)))->hasNotice(),
         ));
     }
 
-    public function apply(string $page, int $seenVersion, string $seenText, bool $accepted, ?string $actorId): ?LegalTemplateRefusal
+    public function apply(string $page, int $seenVersion, string $seenText, bool $accepted, ?string $actorId): LegalTemplateApplicationDTO
     {
         $refusal = $this->refusal($page, $seenVersion) ?? ($accepted ? null : LegalTemplateRefusal::NotAccepted);
 
         if ($refusal instanceof LegalTemplateRefusal) {
-            return $refusal;
+            return LegalTemplateApplicationDTO::refused($refusal);
         }
 
         // One refresh of the search document, and after the commit
         $this->search->hold();
 
         try {
-            DB::transaction(fn () => $this->replace($page, $seenText, $actorId));
+            $text = DB::transaction(fn (): LegalPageSnapshotDTO => $this->replace($page, $seenText, $actorId));
         } finally {
             $this->search->release();
         }
@@ -90,7 +91,7 @@ final readonly class LegalTemplates implements LegalTemplatesInterface
         // Who applied it is in the history; here only that it happened
         Log::info('The template of a legal page was applied', ['actor_id' => $actorId, 'page' => $page, 'version' => $seenVersion]);
 
-        return null;
+        return LegalTemplateApplicationDTO::applied($text);
     }
 
     public function keepOwnText(string $page, int $seenVersion, string $seenText, ?string $actorId): ?LegalTemplateRefusal
@@ -127,7 +128,7 @@ final readonly class LegalTemplates implements LegalTemplatesInterface
         $this->settings->set($this->key($page, self::FROM), (string) $version);
     }
 
-    private function replace(string $page, string $seenText, ?string $actorId): void
+    private function replace(string $page, string $seenText, ?string $actorId): LegalPageSnapshotDTO
     {
         $before = $this->unchangedSince($page, $seenText);
         $shownBefore = $this->renderer->renderReadableOrNull($before->content);
@@ -144,18 +145,21 @@ final readonly class LegalTemplates implements LegalTemplatesInterface
         }
 
         $was = new LegalPageSnapshotDTO($before->content, $before->published, $shownBefore);
+        $now = new LegalPageSnapshotDTO($template, $before->published, $shownAfter);
 
         // The text it replaces first, or the history would seem to say that it came back
         $this->versions->keepReplaced($page, $was, $actorId, $shownBefore !== null);
         $this->versions->recordChange(
             $page,
             $shownBefore === null ? null : $was,
-            new LegalPageSnapshotDTO($template, $before->published, $shownAfter),
+            $now,
             $actorId,
             LegalVersionReason::TemplateApplied,
         );
         // Nothing is recorded when the page goes on showing the same with other words written (a label and its datum)
         $this->versions->keepReplaced($page, new LegalPageSnapshotDTO($before->content, $before->published), $actorId);
+
+        return $now;
     }
 
     /**
@@ -183,26 +187,29 @@ final readonly class LegalTemplates implements LegalTemplatesInterface
     }
 
     /**
-     * @param  callable(string): string  $read  a setting of the page
+     * @param  callable(string): mixed  $read  a setting of the page, null when it was never saved
      */
     private function statusOf(string $page, callable $read): LegalTemplateStatusDTO
     {
         $current = LegalTemplateCatalog::version($page);
-        $text = $read('content');
+        $stored = $read('content');
+        $text = (string) $stored;
         $says = LegalTemplateCatalog::versionOf($page, $text);
-        $from = $this->number($read(self::FROM));
+        $from = $this->number((string) $read(self::FROM));
 
         return new LegalTemplateStatusDTO(
             match (true) {
-                LegalTextFingerprint::blank($text) => LegalTemplateState::NoText,
-                $says === $current => LegalTemplateState::Current,
-                $says !== null => LegalTemplateState::Older,
+                $stored === null => LegalTemplateState::NoText,
+                LegalTextFingerprint::blank($text) => LegalTemplateState::Blank,
+                // Another link or image was put in by hand, though the words are the template's
+                $says === $current => LegalTemplateCatalog::sameTargets($page, $text) ? LegalTemplateState::Current : LegalTemplateState::CurrentEdited,
+                $says !== null => LegalTemplateCatalog::sameTargets($page, $text) ? LegalTemplateState::Older : LegalTemplateState::OlderEdited,
                 $from === null => LegalTemplateState::Unknown,
                 $from >= $current => LegalTemplateState::CurrentEdited,
                 default => LegalTemplateState::OlderEdited,
             },
             $current,
-            $this->number($read(self::KEPT)) === $current,
+            $this->number((string) $read(self::KEPT)) === $current,
         );
     }
 

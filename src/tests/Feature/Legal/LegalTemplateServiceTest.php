@@ -24,6 +24,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Services\LegalPageService;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -71,10 +72,62 @@ final class LegalTemplateServiceTest extends TestCase
     {
         $this->assertSame(LegalTemplateState::NoText, $this->state());
 
-        $this->store('<p> </p>');
-
-        $this->assertSame(LegalTemplateState::NoText, $this->state());
         $this->assertSame(0, $this->templates()->notices());
+    }
+
+    public function test_a_text_saved_with_nothing_in_it_is_told_apart_and_gives_no_notice(): void
+    {
+        foreach (['', '<p> </p>'] as $blank) {
+            $this->store($blank);
+
+            $this->assertSame(LegalTemplateState::Blank, $this->state());
+            $this->assertSame(0, $this->templates()->notices());
+        }
+
+        $this->assertNull($this->apply());
+        $this->assertSame(['template_applied'], array_column($this->rows(), 'reason'), 'There was no text to keep');
+    }
+
+    public function test_the_same_words_with_another_image_or_link_were_changed_by_hand(): void
+    {
+        $template = (string) $this->templates()->content(self::PAGE);
+
+        foreach (['<p><img src="https://example.org/a.png" alt=""></p>', '<p><a href="https://example.org"></a></p>'] as $added) {
+            $this->store($template.$added);
+            $this->assertSame(LegalTemplateState::CurrentEdited, $this->state(), $added);
+
+            $this->store($this->olderTerms().$added);
+            $this->assertSame(LegalTemplateState::OlderEdited, $this->state(), $added);
+        }
+
+        // Another way of writing the same is not a change
+        $this->store(str_replace('<h2>', '<h2 class="titulo">', $template));
+        $this->assertSame(LegalTemplateState::Current, $this->state());
+    }
+
+    public function test_the_versions_that_sites_already_have_never_change(): void
+    {
+        $published = [
+            'aviso-legal' => [
+                1 => '997f44fccca0d4c76d8f571be580c951350dc6ba9fbf02dd01a49a7fb1a79f39',
+                2 => 'b49f07d155c0e92f4772398355f02333e774a3e7b4f47ee655ae306ff76a762c',
+            ],
+            'politica-de-cookies' => [
+                1 => '7ace5e1f4244b73597454decc3fa70513fa4582cff87b8366e6634c6935bf9c6',
+                2 => '89b2c4ec7f3e4e47eb719091324093fcc61a2f5bc653724d567086b70d2def28',
+            ],
+            self::PAGE => [
+                1 => '4b84d043ca34beee722c28ba6dbf0af59b71017db2f7b2e0f5a93265f6e85c0f',
+                2 => '15f7287d3cfce52bb1b7990afe8b5b067122da5187330935c5d4f722a224a57d',
+                3 => '132ac5d052394d1df33973391bd080978b6a192f5b133ec81157b79436219800',
+                4 => 'bbb4ae286d8b6504a6d588840ee0fe21c2596608e671de422d33c480dec7a392',
+            ],
+        ];
+
+        // A new version goes here too, once it is published
+        foreach ($published as $page => $versions) {
+            $this->assertSame($versions, array_slice(LegalTemplateCatalog::versions($page), 0, count($versions), true), $page);
+        }
     }
 
     #[DataProvider('pages')]
@@ -163,6 +216,49 @@ final class LegalTemplateServiceTest extends TestCase
         $this->assertStringNotContainsString('{{', $rows[1]['rendered']);
     }
 
+    public function test_it_answers_with_the_page_as_it_was_written(): void
+    {
+        $this->store('<p>Nuestras condiciones</p>', published: true);
+
+        $result = $this->templates()->apply(self::PAGE, LegalTemplateCatalog::version(self::PAGE), $this->seen(), true, null);
+
+        $this->assertNull($result->refusal);
+        $this->assertSame($this->seen(), $result->text?->fingerprint());
+    }
+
+    public function test_the_search_finds_the_template_once_applied(): void
+    {
+        $this->store('<p>Nuestras condiciones hablan de zarigüeyas</p>', published: true);
+        $body = static fn (): string => (string) DB::table('search_documents')->where('type', 'pages')->where('source_id', self::PAGE)->value('body');
+        $this->assertStringContainsString('zarigüeyas', $body());
+
+        $this->assertNull($this->apply());
+
+        $this->assertStringNotContainsString('zarigüeyas', $body());
+        $this->assertStringContainsString('Moderación, avisos y reclamaciones', $body());
+    }
+
+    public function test_after_a_refusal_the_cached_settings_say_what_is_stored(): void
+    {
+        $this->store('<p>Nuestras condiciones</p>');
+        $this->assertSame(1, $this->templates()->notices());
+        LegalPageVersionModel::creating(static fn () => throw new RuntimeException('no space left'));
+
+        try {
+            $this->apply();
+            $this->fail('It was applied without its version');
+        } catch (LegalHistoryNotWritableException) {
+            // The text had been written already when it failed
+        } finally {
+            LegalPageVersionModel::flushEventListeners();
+        }
+
+        $this->assertSame('<p>Nuestras condiciones</p>', $this->settings()->get('legal_terms_content'));
+        $this->assertSame(1, $this->templates()->notices());
+        $this->app->forgetScopedInstances();
+        $this->assertSame('<p>Nuestras condiciones</p>', $this->settings()->get('legal_terms_content'), 'Nor in the next request');
+    }
+
     public function test_applying_never_publishes_a_page(): void
     {
         $this->store('<p>Nuestras condiciones</p>');
@@ -212,8 +308,8 @@ final class LegalTemplateServiceTest extends TestCase
         $this->store('<p>Nuestras condiciones</p>');
         $current = LegalTemplateCatalog::version(self::PAGE);
 
-        $this->assertSame(LegalTemplateRefusal::NotAccepted, $this->templates()->apply(self::PAGE, $current, $this->seen(), false, null));
-        $this->assertSame(LegalTemplateRefusal::TemplateChanged, $this->templates()->apply(self::PAGE, $current - 1, $this->seen(), true, null));
+        $this->assertSame(LegalTemplateRefusal::NotAccepted, $this->templates()->apply(self::PAGE, $current, $this->seen(), false, null)->refusal);
+        $this->assertSame(LegalTemplateRefusal::TemplateChanged, $this->templates()->apply(self::PAGE, $current - 1, $this->seen(), true, null)->refusal);
         $this->assertSame(LegalTemplateRefusal::TemplateChanged, $this->templates()->keepOwnText(self::PAGE, $current - 1, $this->seen(), null));
         $this->assertUntouched();
     }
@@ -226,7 +322,7 @@ final class LegalTemplateServiceTest extends TestCase
         $current = LegalTemplateCatalog::version(self::PAGE);
 
         foreach ([
-            fn (): ?LegalTemplateRefusal => $this->templates()->apply(self::PAGE, $current, $seen, true, null),
+            fn (): ?LegalTemplateRefusal => $this->templates()->apply(self::PAGE, $current, $seen, true, null)->refusal,
             fn (): ?LegalTemplateRefusal => $this->templates()->keepOwnText(self::PAGE, $current, $seen, null),
         ] as $change) {
             try {
@@ -244,7 +340,7 @@ final class LegalTemplateServiceTest extends TestCase
         $seen = $this->seen();
         $this->store('<p>Otro aviso</p>', 'aviso-legal');
 
-        $this->assertNull($this->templates()->apply(self::PAGE, LegalTemplateCatalog::version(self::PAGE), $seen, true, null));
+        $this->assertNull($this->templates()->apply(self::PAGE, LegalTemplateCatalog::version(self::PAGE), $seen, true, null)->refusal);
         $this->assertSame('<p>Otro aviso</p>', $this->settings()->getStored('legal_notice_content'));
     }
 
@@ -258,7 +354,7 @@ final class LegalTemplateServiceTest extends TestCase
         $current = LegalTemplateCatalog::version(self::PAGE);
 
         foreach ([
-            fn (): ?LegalTemplateRefusal => $this->templates()->apply(self::PAGE, $current, $seen, true, null),
+            fn (): ?LegalTemplateRefusal => $this->templates()->apply(self::PAGE, $current, $seen, true, null)->refusal,
             fn (): ?LegalTemplateRefusal => $this->templates()->keepOwnText(self::PAGE, $current, $seen, null),
         ] as $change) {
             try {
@@ -359,7 +455,7 @@ final class LegalTemplateServiceTest extends TestCase
 
     private function apply(?string $actor = null): ?LegalTemplateRefusal
     {
-        return $this->templates()->apply(self::PAGE, LegalTemplateCatalog::version(self::PAGE), $this->seen(), true, $actor);
+        return $this->templates()->apply(self::PAGE, LegalTemplateCatalog::version(self::PAGE), $this->seen(), true, $actor)->refusal;
     }
 
     private function olderTerms(): string

@@ -77,7 +77,7 @@ return [
     ],
     'reasons' => [
         'without_forum' => 'When the association hides a private message of yours, or withdraws private messages from you for a time, it tells you why without you having to ask.',
-        'with_forum' => 'When the association hides, deletes or does not approve something you wrote in the forum, suspends you in it, hides a private message of yours, or withdraws private messages from you for a time, it tells you why without you having to ask. When it hides or deletes a whole discussion, whoever started it gets the reason, and those who only wrote in it are told.',
+        'with_forum' => 'When the association hides, deletes or does not approve a discussion or a message of yours in the forum, suspends you in the forum, hides a private message of yours, or withdraws private messages from you for a time, it tells you why without you having to ask. When it hides or deletes a whole discussion, whoever started it gets the reason, and those who only wrote in it are told.',
         'account' => 'If it deactivates your account for breaking these terms, it also tells you why, by email.',
     ],
     'unavailable' => [
