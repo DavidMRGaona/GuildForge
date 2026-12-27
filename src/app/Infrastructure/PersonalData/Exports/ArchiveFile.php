@@ -31,6 +31,18 @@ final readonly class ArchiveFile
         }
     }
 
+    /** What another file of the copy holds, without having it in memory */
+    public function appendFile(string $path): void
+    {
+        $other = @fopen($path, 'rb');
+
+        if ($other === false || @stream_copy_to_stream($other, $this->handle) !== filesize($path)) {
+            throw PersonalDataArchiveException::notWritten('content');
+        }
+
+        fclose($other);
+    }
+
     public function close(): void
     {
         if (! @fclose($this->handle)) {

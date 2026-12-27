@@ -31,6 +31,8 @@ section ul { margin: .5rem 0; padding-left: 1.25rem; }
 dl { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: .25rem 1rem; margin: 0; padding: .5rem 0 1rem; border-bottom: 1px solid var(--line); }
 dt { color: var(--soft); overflow-wrap: anywhere; }
 dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+dd.files { white-space: normal; }
+dd.files ul { margin: 0; }
 @media (max-width: 36rem) { dl { grid-template-columns: minmax(0, 1fr); gap: 0; } dd { margin-bottom: .5rem; } }
 @media print { body { background: none; } section { border: 0; padding: 0; } nav { display: none; } }
 </style>
@@ -40,7 +42,16 @@ dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 <h1>{{ __('personal_data.archive.heading') }}</h1>
 <p>{{ __('personal_data.archive.intro', ['site' => $site, 'when' => $when]) }}</p>
 <p class="soft">{{ __('personal_data.archive.files') }}</p>
+@if ($files > 0)
+<p class="soft">{{ __('personal_data.archive.attached') }}</p>
+@endif
 <p class="soft">{{ __('personal_data.archive.keep_safe') }}</p>
+@if ($filesLeftOut > 0)
+<div class="note">
+<h2>{{ __('personal_data.archive.left_out') }}</h2>
+<p>{{ trans_choice('personal_data.archive.left_out_intro', $filesLeftOut) }}</p>
+</div>
+@endif
 @if ($missing !== [])
 <div class="note">
 <h2>{{ __('personal_data.archive.missing') }}</h2>

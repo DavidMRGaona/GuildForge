@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Filament\Pages;
 
+use App\Application\PersonalData\DTOs\PersonalDataAttachmentDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\TwoFactor\Services\TwoFactorServiceInterface;
+use App\Domain\PersonalData\Requests\PersonalDataRequestRules;
 use App\Domain\TwoFactor\Exceptions\TwoFactorException;
 use App\Domain\TwoFactor\TwoFactorFailure;
 use App\Filament\Pages\PersonalDataPage;
@@ -20,7 +22,9 @@ use App\Infrastructure\PersonalData\SourceReadingWatch;
 use App\Notifications\PersonalData\PersonalDataCopyMadeNotification;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
+use Filament\Notifications\Livewire\Notifications;
 use Filament\Notifications\Notification;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Facades\RateLimiter;
@@ -159,6 +163,26 @@ final class PersonalDataPageTest extends TestCase
         $this->assertSame([], $this->filesOnDisk());
         $this->assertSame((string) $this->admin->id, PersonalDataRequestModel::query()->sole()->actor_id);
         NotificationFacade::assertSentOnDemand(PersonalDataCopyMadeNotification::class);
+    }
+
+    /** core#1155 */
+    public function test_whoever_makes_the_copy_is_told_of_the_files_that_do_not_fit(): void
+    {
+        $file = new PersonalDataAttachmentDTO('video.mp4', 'video/mp4', PersonalDataRequestRules::MAX_COPY_BYTES + 1, static fn (): null => null);
+        $this->offerPersonalData(new FakePersonalDataSource('surveys.answers', static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['answers' => [1]], [new PersonalDataRecordDTO('Respuesta', [], [$file, $file])])));
+
+        $this->searched()->callAction('export', ['current_password' => 'secreta-123', 'tell' => false])
+            ->assertHasNoActionErrors()
+            ->assertFileDownloaded();
+
+        $this->app->make(NotificationMailbox::class)->flush();
+        $panel = new Notifications;
+        $panel->mount();
+        $panel->pullNotifications();
+        $notice = (string) $panel->notifications->sole()->toEmbeddedHtml();
+        $this->assertStringContainsString('2 archivos no caben en la copia.', $notice);
+        $this->assertStringNotContainsString('video.mp4', $notice);
+        Livewire::test(PersonalDataPage::class)->assertSee('Sin incluir: 2 archivos que no cabían');
     }
 
     public function test_whoever_unticks_the_box_tells_nobody(): void

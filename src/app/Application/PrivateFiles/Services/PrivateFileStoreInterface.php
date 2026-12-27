@@ -48,7 +48,7 @@ interface PrivateFileStoreInterface
      * impersonating: reading changes nothing. Check who may read it before calling.
      *
      * @throws PrivateFileRefusedException a path the store never gives, or no prefix
-     * @throws PrivateFileUnavailableException missing file, store unreachable or refusing
+     * @throws PrivateFileUnavailableException store unreachable or refusing, or a file it does not have (`$missing`)
      */
     public function open(string $path): StreamInterface;
 

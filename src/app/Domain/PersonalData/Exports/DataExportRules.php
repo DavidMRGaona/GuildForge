@@ -19,6 +19,9 @@ final class DataExportRules
     /** A request nobody finished in this time was lost with its job: it is given up and the person told */
     public const int ABANDONED_AFTER_HOURS = 24;
 
+    /** What the person's files may take in a copy, all together (core#1155); the rest is named, not included */
+    public const int MAX_ATTACHMENT_BYTES = 200 * 1024 * 1024;
+
     /** Files no request knows about go after this time, longer than any copy takes to be prepared */
     public const int ORPHAN_AFTER_MINUTES = 120;
 }

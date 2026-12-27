@@ -110,7 +110,7 @@ final class InMemoryPrivateFileStore implements PrivateFileStoreInterface
         $this->failIfUnavailable();
 
         if (! isset($this->files[$path])) {
-            throw PrivateFileUnavailableException::because('download answered 404');
+            throw PrivateFileUnavailableException::missing();
         }
 
         return Utils::streamFor($this->files[$path]['contents']);

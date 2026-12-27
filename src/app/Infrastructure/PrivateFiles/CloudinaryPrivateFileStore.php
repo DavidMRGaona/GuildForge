@@ -172,7 +172,9 @@ final class CloudinaryPrivateFileStore implements PrivateFileStoreInterface
                 'reason' => mb_substr((string) $response->header('X-Cld-Error'), 0, 200),
             ]);
 
-            throw PrivateFileUnavailableException::because('download answered '.$response->status());
+            throw $response->notFound()
+                ? PrivateFileUnavailableException::missing()
+                : PrivateFileUnavailableException::because('download answered '.$response->status());
         }
 
         return $response->toPsrResponse()->getBody();

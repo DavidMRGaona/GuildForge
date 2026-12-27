@@ -41,6 +41,10 @@ Si la persona ha usado varios emails, búscalos uno a uno, también los antiguos
 
 Se descarga un archivo ZIP, igual que el de **Descargar mis datos**: una página para leer y los mismos datos en JSON. En el servidor no queda ninguna copia.
 
+Si la persona ha enviado archivos a la web, van dentro mientras la copia no pase de 20 MB. Los que no caben salen en la página con su nombre y su tamaño, y un aviso te dice cuántos son. Si la persona los quiere, envíaselos aparte. Si tiene cuenta, también puede pedir la copia desde sus ajustes, donde caben hasta 200 MB de archivos.
+
+Por ahora la copia no lleva la foto de perfil, el banner ni el texto y las imágenes de las propuestas. Si la persona los pide, envíaselos aparte.
+
 Envíala solo a la persona a la que pertenece y borra después el archivo de tu dispositivo.
 
 ## Borrar los datos
