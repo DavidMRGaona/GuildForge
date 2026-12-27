@@ -491,7 +491,7 @@ final class PrivacyPolicyTemplateTest extends TestCase
         $this->assertStringContainsString('Solo los artículos llevan el nombre público del autor.', $content);
         $this->assertStringContainsString('Los teléfonos de WhatsApp se guardan hasta que la persona pide que se quiten.', $content);
         $this->assertStringContainsString('Si participa en un torneo, cualquiera puede ver su nombre público en la lista de inscritos', $content);
-        $this->assertStringContainsString('Si dirige una mesa, cualquiera puede ver su nombre público, salvo que elija no mostrarlo.', $content);
+        $this->assertStringContainsString('Si dirige una mesa o una campaña, cualquiera puede ver su nombre público, salvo que elija no mostrarlo.', $content);
         $this->assertStringContainsString('hasta que la encuesta se cierra o, si no se cierra, hasta que termina y pasa el plazo', $content);
         $this->assertStringContainsString('Las respuestas de las encuestas anónimas no se pueden relacionar con nadie', $content);
         $this->assertStringContainsString('guardamos un identificador de su correo cifrado. Después, durante 30 días, guardamos una huella', $content);

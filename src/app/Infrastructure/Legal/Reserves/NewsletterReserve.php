@@ -23,7 +23,7 @@ final class NewsletterReserve extends AbstractPrivacyPolicyPieces
             new PolicyUseDTO(
                 key: 'newsletter.subscription',
                 title: 'Boletín',
-                data: 'Su correo electrónico y, si nos lo da, su nombre (el público, si tiene cuenta), para enviarle el boletín con las novedades de la asociación. El proveedor del envío anota además su dirección IP, su ubicación aproximada, su idioma y qué correos abre y en qué enlaces pulsa, para demostrar su consentimiento y saber si los correos llegan y se leen. Si marca la casilla del boletín al registrarse, solo se le apunta cuando verifica su correo. Hasta entonces solo guardamos que la marcó, durante 30 días como máximo.',
+                data: 'Su correo electrónico y, si nos lo da, su nombre, para enviarle el boletín con las novedades de la asociación. Si se suscribe desde su cuenta o al registrarse, el nombre es su nombre público. Si no tiene, solo se envía su correo. El proveedor del envío anota además su dirección IP, su ubicación aproximada, su idioma y qué correos abre y en qué enlaces pulsa, para demostrar su consentimiento y saber si los correos llegan y se leen. Si marca la casilla del boletín al registrarse, solo se le apunta cuando verifica su correo. Hasta entonces solo guardamos que la marcó, durante 30 días como máximo.',
                 legalBasis: 'Su consentimiento (art. 6.1.a RGPD), que puede retirar cuando quiera.',
                 legalBases: [PersonalDataLegalBasis::Consent],
                 mandatory: 'No. Si no nos da su correo, no recibirá el boletín.',
