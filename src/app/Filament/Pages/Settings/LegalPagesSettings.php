@@ -4,19 +4,24 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages\Settings;
 
+use App\Application\Content\Services\RichTextSanitizerInterface;
 use App\Application\Legal\DTOs\LegalMailNoticeDTO;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
+use App\Application\Legal\DTOs\LegalTemplateStatusDTO;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
 use App\Application\Legal\Services\AssembledPolicyInterface;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
+use App\Application\Legal\Services\LegalTemplatesInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
+use App\Domain\Legal\Enums\LegalTemplateRefusal;
+use App\Domain\Legal\Enums\LegalTemplateState;
 use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Enums\PolicyNotAppliedReason;
@@ -38,6 +43,7 @@ use App\Filament\Support\LegalLabels\LegalLabelsCatalog;
 use App\Filament\Support\LegalLabels\LegalTextPage;
 use App\Filament\Support\LegalLabels\UnknownLegalLabels;
 use App\Filament\Support\LegalPolicy\AssembledPolicyPanel;
+use App\Filament\Support\LegalText\LegalTextComparer;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Legal\Policy\PolicyAssemblyOutput;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
@@ -45,6 +51,8 @@ use App\Infrastructure\Legal\Templates\CookiePolicyTemplate;
 use App\Infrastructure\Legal\Templates\LegalNoticeTemplate;
 use App\Infrastructure\Legal\Templates\TermsTemplate;
 use App\Infrastructure\Services\LegalPageService;
+use App\Infrastructure\Support\DailyWarnings;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Radio;
@@ -64,6 +72,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -127,11 +136,32 @@ final class LegalPagesSettings extends Page implements HasForms
     public ?array $assembly = null;
 
     /**
-     * The other three texts and their switches as they were when the page opened (a fingerprint): saving is refused when
-     * another save changed them meanwhile (core#1286).
+     * The other three texts and their switches as they were when the page opened (a fingerprint each): saving is refused
+     * when another save changed any of them meanwhile (core#1286), and applying a template when its page changed.
+     *
+     * @var array<string, string>
      */
     #[Locked]
-    public string $loadedTextsState = '';
+    public array $loadedTextsState = [];
+
+    /**
+     * The version of each template when the page opened (core#1307): applying another one is refused.
+     *
+     * @var array<string, int>
+     */
+    #[Locked]
+    public array $seenTemplates = [];
+
+    /**
+     * The version of the template the editor offered, for the pages the site had saved no text of.
+     *
+     * @var array<string, int>
+     */
+    #[Locked]
+    public array $offeredTemplates = [];
+
+    /** @var array<string, LegalTemplateStatusDTO|null> asked several times while the page is drawn */
+    private array $templateStatuses = [];
 
     /**
      * The version put in the editor from the history (core#1286), and the page it belongs to: saving records that the
@@ -196,6 +226,37 @@ final class LegalPagesSettings extends Page implements HasForms
         return __('filament.pages.legal.title');
     }
 
+    /**
+     * The pages with a template nobody has looked at (core#1307). It is drawn with every page of the panel, so when it
+     * cannot be worked out there is no number and the panel goes on.
+     */
+    public static function getNavigationBadge(): ?string
+    {
+        try {
+            $notices = self::canAccess() ? app(LegalTemplatesInterface::class)->notices() : 0;
+        } catch (Throwable $exception) {
+            (new DailyWarnings('legal_templates:warned:', static fn (): CacheRepository => app(CacheRepository::class)))->warn(
+                'notices',
+                'The notices of the legal templates could not be counted, so the menu shows no number.',
+                ['exception' => $exception::class],
+            );
+
+            return null;
+        }
+
+        return $notices > 0 ? (string) $notices : null;
+    }
+
+    public static function getNavigationBadgeColor(): string
+    {
+        return 'warning';
+    }
+
+    public static function getNavigationBadgeTooltip(): string
+    {
+        return __('filament.pages.legal.template.navigation_badge');
+    }
+
     public static function canAccess(): bool
     {
         return self::userCan('pages.manage');
@@ -215,6 +276,16 @@ final class LegalPagesSettings extends Page implements HasForms
         $data[PrivacyPolicyKeys::MODE] = $policy->mode->value;
         $this->loadedPolicyState = $policy->fingerprint();
         $this->loadedTextsState = $this->textsState($this->readTexts());
+
+        foreach (app(LegalTemplatesInterface::class)->pages() as $page) {
+            $this->seenTemplates[$page] = (int) $this->templateStatus($page)?->version;
+
+            // With nothing saved the form offers the template
+            if ($settingsService->get(LegalPageService::LEGAL_PAGES[$page]['prefix'].'content') === null) {
+                $this->offeredTemplates[$page] = $this->seenTemplates[$page];
+            }
+        }
+
         $this->form->fill($data);
         // What the editors held with the stored texts, before a restored one is put in
         $this->loadedEditorStates = $this->editorStates();
@@ -525,8 +596,9 @@ final class LegalPagesSettings extends Page implements HasForms
                                 $this->labelsTable(LegalTextPage::PrivacyPolicy),
                             ]),
 
-                        Tab::make(__('filament.pages.legal.tabs.notice'))
+                        $this->withTemplateNotice(Tab::make(__('filament.pages.legal.tabs.notice')), 'aviso-legal')
                             ->schema([
+                                $this->templateSection('aviso-legal'),
                                 Toggle::make('legal_notice_published')
                                     ->label(__('filament.pages.legal.fields.published')),
                                 EditorImages::configure(RichEditor::make('legal_notice_content')
@@ -536,8 +608,9 @@ final class LegalPagesSettings extends Page implements HasForms
                                 $this->labelsTable(LegalTextPage::LegalNotice),
                             ]),
 
-                        Tab::make(__('filament.pages.legal.tabs.cookies'))
+                        $this->withTemplateNotice(Tab::make(__('filament.pages.legal.tabs.cookies')), 'politica-de-cookies')
                             ->schema([
+                                $this->templateSection('politica-de-cookies'),
                                 Toggle::make('legal_cookies_published')
                                     ->label(__('filament.pages.legal.fields.published')),
                                 EditorImages::configure(RichEditor::make('legal_cookies_content')
@@ -547,8 +620,9 @@ final class LegalPagesSettings extends Page implements HasForms
                                 $this->labelsTable(LegalTextPage::CookiePolicy),
                             ]),
 
-                        Tab::make(__('filament.pages.legal.tabs.terms'))
+                        $this->withTemplateNotice(Tab::make(__('filament.pages.legal.tabs.terms')), 'terminos-y-condiciones')
                             ->schema([
+                                $this->templateSection('terminos-y-condiciones'),
                                 Toggle::make('legal_terms_published')
                                     ->label(__('filament.pages.legal.fields.published')),
                                 EditorImages::configure(RichEditor::make('legal_terms_content')
@@ -670,7 +744,9 @@ final class LegalPagesSettings extends Page implements HasForms
 
                 // Before the version that takes its place, or the history would seem to say that it came back
                 $this->keepReplacedText($policy, $after, $beforeShown[PrivacyPolicyKeys::SLUG]);
-                $this->recordVersions($before, $beforeShown, $this->textsAfter($before, $after, $formData));
+                $textsAfter = $this->textsAfter($before, $after, $formData);
+                $this->recordVersions($before, $beforeShown, $textsAfter);
+                $this->noteTemplates($before, $textsAfter);
                 // Nothing is recorded when the page goes on showing the same with other words written (a label and its datum)
                 $this->keepReplacedText($policy, $after);
             });
@@ -695,6 +771,8 @@ final class LegalPagesSettings extends Page implements HasForms
         $this->restoredPage = '';
         $this->restoredEditorState = '';
         $this->ownTextReplaced = false;
+        $this->offeredTemplates = [];
+        $this->templateStatuses = [];
         $this->loadedEditorStates = $this->editorStates();
 
         foreach ($this->mailNotices() as $notice) {
@@ -873,12 +951,13 @@ final class LegalPagesSettings extends Page implements HasForms
      * state of its own, which also tells what its mode does not show (`loadedPolicyState`).
      *
      * @param  array<string, LegalPageSnapshotDTO>  $texts
+     * @return array<string, string> by page slug
      */
-    private function textsState(array $texts): string
+    private function textsState(array $texts): array
     {
         unset($texts[PrivacyPolicyKeys::SLUG]);
 
-        return hash('sha256', (string) json_encode(array_map(static fn (LegalPageSnapshotDTO $text): array => [$text->content, $text->published], $texts)));
+        return array_map(static fn (LegalPageSnapshotDTO $text): string => $text->fingerprint(), $texts);
     }
 
     /**
@@ -1112,12 +1191,203 @@ final class LegalPagesSettings extends Page implements HasForms
         ];
     }
 
-    private function mandatoryBox(string $name, string $text): Checkbox
+    private function mandatoryBox(string $name, string $text, string $group = 'policy'): Checkbox
     {
         return Checkbox::make($name)
-            ->label(__('filament.pages.legal.policy.'.$text))
+            ->label(__('filament.pages.legal.'.$group.'.'.$text))
             ->accepted()
-            ->validationMessages(['accepted' => __('filament.pages.legal.policy.'.$text.'_required')]);
+            ->validationMessages(['accepted' => __('filament.pages.legal.'.$group.'.'.$text.'_required')]);
+    }
+
+    public static function templateSectionKey(string $page): string
+    {
+        return 'legalTemplate'.Str::studly($page);
+    }
+
+    public static function templateActionName(string $action, string $page): string
+    {
+        return $action.'Template'.Str::studly($page);
+    }
+
+    private function templateStatus(string $page): ?LegalTemplateStatusDTO
+    {
+        return $this->templateStatuses[$page] ??= app(LegalTemplatesInterface::class)->status($page);
+    }
+
+    /**
+     * Which tab the number of the menu is about.
+     */
+    private function withTemplateNotice(Tab $tab, string $page): Tab
+    {
+        return $tab
+            ->badge(fn (): ?string => $this->templateStatus($page)?->hasNotice() ? __('filament.pages.legal.template.badge') : null)
+            ->badgeColor('warning');
+    }
+
+    /**
+     * The template of the site next to the stored text (core#1307): what the text is, and comparing, applying and keeping.
+     * A site with no text has the template in the editor already.
+     */
+    private function templateSection(string $page): Section
+    {
+        return Section::make(__('filament.pages.legal.template.title'))
+            ->key(self::templateSectionKey($page))
+            ->visible(fn (): bool => ! in_array($this->templateStatus($page)?->state, [null, LegalTemplateState::NoText], true))
+            ->schema([
+                ViewComponent::make('filament.pages.settings.legal-template-status')
+                    ->viewData(fn (): array => ['status' => $this->templateStatus($page)]),
+            ])
+            ->footerActions([
+                ReadOnlyActions::allow(Action::make(self::templateActionName('compare', $page))
+                    ->label(__('filament.pages.legal.template.compare'))
+                    ->icon('heroicon-o-arrows-right-left')
+                    ->color('gray')
+                    ->visible(fn (): bool => $this->differsFromTemplate($page))
+                    ->slideOver()
+                    ->modalHeading(__('filament.pages.legal.template.compare_heading'))
+                    ->modalContent(fn (): View => $this->templateComparison($page))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel(__('common.close'))),
+                Action::make(self::templateActionName('apply', $page))
+                    ->label(__('filament.pages.legal.template.apply'))
+                    ->icon('heroicon-o-check')
+                    ->visible(fn (): bool => $this->differsFromTemplate($page))
+                    ->modalHeading(__('filament.pages.legal.template.apply_heading'))
+                    ->modalDescription(fn (): string => implode(' ', array_filter([
+                        __('filament.pages.legal.template.apply_description'),
+                        __('filament.pages.legal.template.'.(($this->readTexts()[$page] ?? null)?->published ? 'apply_published' : 'apply_unpublished')),
+                        ($this->loadedEditorStates[$page] ?? null) === $this->editorStates()[$page] ? null : __('filament.pages.legal.template.apply_unsaved'),
+                    ])))
+                    ->modalSubmitActionLabel(__('filament.pages.legal.template.apply'))
+                    ->schema([$this->mandatoryBox('confirmation', 'apply_checkbox', 'template')])
+                    ->action(function (array $data) use ($page): void {
+                        $this->applyTemplate($page, (bool) ($data['confirmation'] ?? false));
+                    }),
+                Action::make(self::templateActionName('keep', $page))
+                    ->label(__('filament.pages.legal.template.keep'))
+                    ->icon('heroicon-o-bell-slash')
+                    ->color('gray')
+                    ->visible(fn (): bool => $this->templateStatus($page)?->hasNotice() === true)
+                    ->action(fn () => $this->keepOwnText($page)),
+            ])
+            ->columnSpanFull();
+    }
+
+    private function differsFromTemplate(string $page): bool
+    {
+        return ! in_array($this->templateStatus($page)?->state, [null, LegalTemplateState::NoText, LegalTemplateState::Current], true);
+    }
+
+    /**
+     * What the page shows with the stored text and what it would show with the template.
+     */
+    private function templateComparison(string $page): View
+    {
+        $renderer = app(LegalTextRendererInterface::class);
+        $template = $renderer->render((string) app(LegalTemplatesInterface::class)->content($page));
+
+        return view('filament.pages.settings.legal-template-comparison', [
+            'comparison' => app(LegalTextComparer::class)->compare($renderer->render(($this->readTexts()[$page] ?? null)->content ?? ''), $template),
+            'template' => app(RichTextSanitizerInterface::class)->sanitize($template, EditorImageOrigin::Legal),
+        ]);
+    }
+
+    private function applyTemplate(string $page, bool $accepted): void
+    {
+        $applied = $this->changeTemplate($page, static fn (LegalTemplatesInterface $templates, int $version, string $text, ?string $actor): ?LegalTemplateRefusal => $templates->apply($page, $version, $text, $accepted, $actor));
+
+        if (! $applied) {
+            return;
+        }
+
+        $text = $this->readTexts()[$page];
+        // Only this page was written: a change somebody made to another one meanwhile is still found out on saving
+        $this->loadedTextsState[$page] = $text->fingerprint();
+        $this->form->fill(array_merge($this->data ?? [], [LegalPageService::LEGAL_PAGES[$page]['prefix'].'content' => $text->content]));
+        $this->loadedEditorStates[$page] = $this->editorStates()[$page];
+
+        if ($this->restoredPage === $page) {
+            $this->restoredVersion = '';
+            $this->restoredPage = '';
+            $this->restoredEditorState = '';
+        }
+
+        Notification::make()
+            ->title(__('filament.pages.legal.template.applied_title'))
+            ->body(__('filament.pages.legal.template.'.($text->published ? 'applied_published' : 'applied_unpublished')))
+            ->success()
+            ->send();
+    }
+
+    private function keepOwnText(string $page): void
+    {
+        if ($this->changeTemplate($page, static fn (LegalTemplatesInterface $templates, int $version, string $text, ?string $actor): ?LegalTemplateRefusal => $templates->keepOwnText($page, $version, $text, $actor))) {
+            Notification::make()
+                ->title(__('filament.pages.legal.template.kept_title'))
+                ->body(__('filament.pages.legal.template.kept_body'))
+                ->success()
+                ->send();
+        }
+    }
+
+    /**
+     * @param  Closure(LegalTemplatesInterface, int, string, ?string): ?LegalTemplateRefusal  $change
+     * @return bool whether it was done. When not, the person has been told why
+     */
+    private function changeTemplate(string $page, Closure $change): bool
+    {
+        abort_unless(self::userCan('pages.manage'), 403);
+
+        $actor = Auth::id();
+
+        try {
+            $refusal = $change(app(LegalTemplatesInterface::class), $this->seenTemplates[$page] ?? 0, $this->loadedTextsState[$page] ?? '', $actor === null ? null : (string) $actor);
+        } catch (LegalTextChangedMeanwhileException) {
+            $this->refused('filament.pages.legal.history.stale_title', __('filament.pages.legal.history.stale_body'));
+
+            return false;
+        } catch (LegalTextNotReadableException) {
+            $this->refused('filament.pages.legal.template.refused_title', __('filament.pages.legal.template.refusals.unreadable'));
+
+            return false;
+        } catch (LegalHistoryNotWritableException $exception) {
+            $this->refusedByHistory($exception);
+
+            return false;
+        } finally {
+            $this->templateStatuses = [];
+        }
+
+        if ($refusal instanceof LegalTemplateRefusal) {
+            $this->refused('filament.pages.legal.template.refused_title', __('filament.pages.legal.template.refusals.'.$refusal->value));
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Notes which template each text this save changed comes from.
+     *
+     * @param  array<string, LegalPageSnapshotDTO>  $before
+     * @param  array<string, LegalPageSnapshotDTO>  $after
+     */
+    private function noteTemplates(array $before, array $after): void
+    {
+        $templates = app(LegalTemplatesInterface::class);
+
+        foreach ($templates->pages() as $page) {
+            if ($before[$page]->content !== $after[$page]->content) {
+                $templates->noteSaved(
+                    $page,
+                    $before[$page]->content,
+                    $after[$page]->content,
+                    $this->offeredTemplates[$page] ?? null,
+                    $this->restoredVersion !== '' && $this->restoredPage === $page,
+                );
+            }
+        }
     }
 
     /**

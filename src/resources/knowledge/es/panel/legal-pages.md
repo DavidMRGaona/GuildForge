@@ -5,7 +5,7 @@ summary: Rellena los datos de la asociación, publica la política de privacidad
 category: content
 audience: panel
 order: 70
-keywords: [páginas legales, aviso legal, política de privacidad, privacidad, cookies, términos y condiciones, rgpd, gdpr, lopd, nosotros, sobre nosotros, quiénes somos, cif, contacto, redes sociales]
+keywords: [páginas legales, aviso legal, política de privacidad, privacidad, cookies, términos y condiciones, plantilla, plantilla nueva, comparar, aplicar plantilla, rgpd, gdpr, lopd, nosotros, sobre nosotros, quiénes somos, cif, contacto, redes sociales]
 related: [core.panel.menu, core.panel.site-settings]
 conditions:
   permissions:
@@ -30,7 +30,38 @@ Cada texto tiene su pestaña: **Política de privacidad**, **Aviso legal**, **Po
 3. Activa **Publicada**.
 4. Pulsa **Guardar**.
 
-La política de privacidad tiene además dos formas de hacerse, que se explican a continuación.
+La política de privacidad tiene además dos formas de hacerse, que se explican más abajo.
+
+## Plantillas del aviso legal, las cookies y los términos
+
+La web trae una plantilla de cada uno de estos tres textos. A veces cambia, por ejemplo porque la web hace algo nuevo. **El texto que tienes guardado nunca cambia solo**: la web te avisa y decides tú.
+
+Cuando hay una plantilla que no has revisado, **Páginas legales** lleva un número en el menú y la pestaña de ese texto dice **Revisar**. Dentro, el apartado **Plantilla de la web** explica qué es tu texto:
+
+- **Dice lo mismo que la plantilla de ahora**: no hay nada que hacer.
+- **Sale de la plantilla de ahora, con cambios hechos a mano**: tampoco hay aviso, aunque puedes compararlos.
+- **Es el de una plantilla anterior**, igual o con cambios: hay una más nueva.
+- **No consta de cuál salió**: el texto no coincide con ninguna plantilla y la web no sabe de dónde viene. Puede ser uno escrito por la asociación.
+
+### Comparar
+
+**Comparar** enseña lo que muestra la página con tu texto guardado frente a lo que mostraría con la plantilla, con los datos ya rellenados. Solo salen los párrafos que cambian, y debajo puedes leer la plantilla entera. Lo que hayas escrito en el editor sin guardar no cuenta.
+
+### Aplicar la plantilla
+
+1. Pulsa **Aplicar la plantilla**.
+2. Lee el diálogo, marca la casilla y confirma.
+
+La plantilla sustituye tu texto al momento, sin pulsar **Guardar**. Si la página está publicada, las visitas la ven ya. El interruptor **Publicada** no cambia, y lo que tengas sin guardar en las otras pestañas sigue ahí. Si habías escrito algo sin guardar en ese mismo editor, el diálogo te avisa de que se pierde.
+
+Para volver atrás, abre **Historial de versiones** y restaura el texto de antes, que siempre queda guardado. No se puede aplicar mientras impersonas a otra cuenta, ni si otra persona ha cambiado esa página desde que la abriste.
+
+### Quedarte con tu texto
+
+**Quedarme con mi texto** quita el aviso sin cambiar nada. Volverá cuando la web traiga otra plantilla. Mientras tanto, puedes comparar y aplicar igual.
+
+> [!IMPORTANT]
+> La plantilla de los términos dice que, si la asociación desactiva una cuenta por incumplirlos, le dice el motivo por correo. Con ese texto publicado, elige siempre **Avisarle por correo, con el motivo** cuando desactives una cuenta por eso.
 
 ## Política de privacidad: montada o texto propio
 
@@ -110,7 +141,7 @@ Si dejas sin rellenar un dato de la asociación, por ejemplo el teléfono, la l�
 
 ### Lo que dicen solas las páginas de cookies y de términos
 
-Las plantillas de la política de cookies y de los términos llevan otras etiquetas, que se rellenan al mostrar la página según los módulos que tengas activos. Las cuatro primeras salen en la tabla **Datos que se rellenan solos** de la política de cookies, y la última en la de los términos:
+Las plantillas de la política de cookies y de los términos llevan otras etiquetas, que se rellenan al mostrar la página según los módulos que tengas activos. Las cuatro primeras salen en la tabla **Datos que se rellenan solos** de la política de cookies, y las dos últimas en la de los términos:
 
 | Etiqueta | Qué muestra |
 |---|---|
@@ -119,6 +150,7 @@ Las plantillas de la política de cookies y de los términos llevan otras etique
 | `contenido_incrustado` | El mapa de la página "Nosotros", si has indicado la ubicación, y los servicios de los que el sitio puede mostrar vídeos o publicaciones, o que no hay ninguno. |
 | `cambiar_cookies` | Cómo cambiar la elección sobre las cookies, con el enlace si el sitio tiene banner. |
 | `denunciar_contenido` | Dónde se puede denunciar un mensaje desde el propio sitio. Si no hay dónde, no muestra nada. |
+| `motivo_decisiones` | De qué decisiones de moderación se dice el motivo sin que haya que pedirlo. Nombra el foro solo si está activo y manda esos avisos. |
 
 Las dos tablas salen justo después del párrafo donde escribas su etiqueta. Si el sitio no tiene un banner para elegir cookies, la primera solo lista las necesarias, porque las demás no se guardan. Si alguna no se puede mostrar completa, sale una frase que lo dice en lugar de una tabla a medias.
 
