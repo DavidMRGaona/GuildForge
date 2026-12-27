@@ -12,6 +12,7 @@ use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
@@ -51,6 +52,8 @@ final class NamedPeopleCheckLockTest extends TestCase
 
         config(['database.connections.'.self::SECOND => config('database.connections.'.config('database.default'))]);
         DB::connection(self::SECOND)->statement("SET lock_timeout = '300ms'");
+        // It stands for another process: with a shared manager, what it leaves for after its commit would wait for this one's
+        DB::connection(self::SECOND)->setTransactionManager(new DatabaseTransactionsManager);
         ExampleGuestSource::up();
         $this->app->make(MailCategoryRegistryInterface::class)->register(
             MailCategoryDTO::optional(key: 'example.replies', section: 'Example', label: 'Replies', description: 'D', site: true),
