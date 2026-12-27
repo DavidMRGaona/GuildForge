@@ -4,59 +4,123 @@ declare(strict_types=1);
 
 namespace App\Filament\Support;
 
+use Filament\Facades\Filament;
+use Filament\GlobalSearch\GlobalSearchResult;
 use Filament\GlobalSearch\GlobalSearchResults;
-use Filament\GlobalSearch\Providers\DefaultGlobalSearchProvider;
-use Illuminate\Contracts\Support\Arrayable;
-use Illuminate\Support\Collection;
+use Filament\GlobalSearch\Providers\Contracts\GlobalSearchProvider;
+use Filament\Resources\Resource as FilamentResource;
+use Filament\Support\Contracts\HasLabel;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Str;
+use UnitEnum;
 
 /**
- * Filament's search with every group title starting with a capital letter (core#978). A group is
- * titled by its resource's plural label, which some modules write in lower case so it reads well
- * inside a sentence («No hay bienes»); as a heading it would show «bienes» next to «Artículos».
+ * The panel's search, grouped by page. It asks the same resources as Filament's own provider, in
+ * the same order and behind the same `canGloballySearch()`, but does not extend it: Filament keeps
+ * each group under its plural label, so of two pages with the same name only the last one's
+ * results were left (core#1335).
+ *
+ * A heading is the plural label starting with a capital letter (core#978): some modules write it
+ * in lower case so it reads well inside a sentence. When the viewer may search several pages with
+ * that name, each heading also says where its page is in the menu: «Subvenciones (Tesorería)».
  */
-final class PanelGlobalSearchProvider extends DefaultGlobalSearchProvider
+final class PanelGlobalSearchProvider implements GlobalSearchProvider
 {
-    public function getResults(string $query): ?GlobalSearchResults
+    public function getResults(string $query): GlobalSearchResults
     {
-        $results = parent::getResults($query);
+        $resources = $this->searchableResources();
+        $headings = $this->headings($resources);
 
-        if (! $results instanceof GlobalSearchResults) {
-            return null;
-        }
-
-        /** @var array<string, list<mixed>> $groups */
+        /** @var array<string, list<GlobalSearchResult>> $groups */
         $groups = [];
 
-        foreach ($results->getCategories() as $title => $groupResults) {
-            $heading = Str::ucfirst((string) $title);
-            // Two labels that differ only in their first letter share one heading
-            $groups[$heading] = [...($groups[$heading] ?? []), ...$this->resultsOf($groupResults)];
+        foreach ($resources as $resource) {
+            $found = array_values($resource::getGlobalSearchResults($query)->all());
+
+            if ($found !== []) {
+                // Pages nothing tells apart share one heading: no group ever replaces another
+                $heading = $headings[$resource];
+                $groups[$heading] = [...($groups[$heading] ?? []), ...$found];
+            }
         }
 
-        $capitalised = GlobalSearchResults::make();
+        $results = GlobalSearchResults::make();
 
-        foreach ($groups as $heading => $groupResults) {
-            $capitalised->category($heading, $groupResults);
+        foreach ($groups as $heading => $found) {
+            $results->category((string) $heading, $found);
         }
 
-        return $capitalised;
+        return $results;
     }
 
     /**
-     * @return list<mixed>
+     * @return list<class-string<FilamentResource>>
      */
-    private function resultsOf(mixed $group): array
+    private function searchableResources(): array
     {
-        // A collection keeps its results as they are; toArray() would turn each one into an array
-        if ($group instanceof Collection) {
-            return array_values($group->all());
+        $resources = [];
+
+        foreach (Filament::getResources() as $resource) {
+            if (is_a($resource, FilamentResource::class, true) && $resource::canGloballySearch()) {
+                $resources[] = $resource;
+            }
         }
 
-        if ($group instanceof Arrayable) {
-            return array_values($group->toArray());
+        usort(
+            $resources,
+            static fn (string $first, string $second): int => ($first::getGlobalSearchSort() ?? 0) <=> ($second::getGlobalSearchSort() ?? 0),
+        );
+
+        return $resources;
+    }
+
+    /**
+     * Repeated names are looked for among every page the viewer may search, not only those that
+     * found something, so a page keeps its heading from one search to the next. A page closed to
+     * the viewer never counts: the heading of another one would give it away.
+     *
+     * @param  list<class-string<FilamentResource>>  $resources
+     * @return array<class-string<FilamentResource>, string>
+     */
+    private function headings(array $resources): array
+    {
+        $names = [];
+
+        foreach ($resources as $resource) {
+            $names[$resource] = Str::ucfirst($resource::getPluralModelLabel());
         }
 
-        return is_array($group) ? array_values($group) : [];
+        $timesUsed = array_count_values($names);
+        $headings = [];
+
+        foreach ($names as $resource => $name) {
+            $place = $timesUsed[$name] > 1 ? $this->placeInMenu($resource) : '';
+            $headings[$resource] = $place === '' ? $name : "{$name} ({$place})";
+        }
+
+        return $headings;
+    }
+
+    /**
+     * The menu entry the page hangs from, or its menu group when it hangs from none
+     *
+     * @param  class-string<FilamentResource>  $resource
+     */
+    private function placeInMenu(string $resource): string
+    {
+        $parent = trim((string) $resource::getNavigationParentItem());
+
+        if ($parent !== '') {
+            return $parent;
+        }
+
+        $group = $resource::getNavigationGroup();
+        $label = match (true) {
+            $group instanceof HasLabel => $group->getLabel(),
+            $group instanceof UnitEnum => $group->name,
+            default => $group,
+        };
+
+        return trim($label instanceof Htmlable ? strip_tags($label->toHtml()) : (string) $label);
     }
 }

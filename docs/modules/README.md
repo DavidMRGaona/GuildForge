@@ -957,6 +957,8 @@ A resource that says nothing is silently missing from the search. Add context wi
 
 A result opens the edit page or the view page when the person may use it; otherwise it leads to the resource's list searched by the record's title (`?search=…`, `BaseResource::getGlobalSearchResultUrl()`, core ≥ the release with #982), so the title column must be searchable in the table. Filament's own fallback, the list's «Ver» action (`?tableAction=view`), is not used: Filament points at it whenever the `view` policy passes, whether the table has that action or not. Group headings are the plural label with a capital first letter, however the module writes it.
 
+Pages of different modules may share a plural label (core ≥ the release with #1335). For whoever may search more than one of them, each heading also says where its page is in the menu: the entry it hangs from (`getNavigationParentItem()`) or, without one, its navigation group, as in «Subvenciones (Tesorería)» and «Subvenciones (Transparencia)». The module does nothing for it. Pages with the same name in the same place of the menu share one heading, so give them different names.
+
 Check it in the module's tests with the core's helper, which fails for any resource under the given prefix that declares nothing:
 
 ```php
