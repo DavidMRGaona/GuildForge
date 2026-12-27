@@ -221,6 +221,7 @@ final class LegalVersionRedactionTest extends TestCase
         $this->newest();
         $one = $this->version('<p>Uno '.self::DATUM.'</p>');
         $two = $this->version('<p>Dos '.self::DATUM.'</p>');
+        $same = $this->version('<p>Dos '.self::DATUM.'</p>');
         $chosen = $this->placesOf(...$this->phrases());
         $cover = fn (array $places, string $datum = self::DATUM) => $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $datum, $places));
 
@@ -228,13 +229,14 @@ final class LegalVersionRedactionTest extends TestCase
         $this->assertSame(LegalRedactionRefusal::NothingMarked, $cover([$one->id => []]));
         $this->assertSame(LegalRedactionRefusal::Changed, $cover($chosen, 'Uno'));
         $this->assertSame(LegalRedactionRefusal::Changed, $cover([$one->id => $chosen[$two->id]]));
+        $this->assertSame(LegalRedactionRefusal::Changed, $cover([$same->id => $chosen[$two->id]]));
         $this->assertSame(LegalRedactionRefusal::Changed, $cover([$one->id => ['forged']]));
         $this->assertSame(LegalRedactionRefusal::Changed, $cover([$one->id => [...$chosen[$one->id], ...$chosen[$one->id]]]));
         $this->assertSame(LegalRedactionRefusal::Changed, $cover([...$chosen, (string) Str::uuid7() => ['x']]));
         $this->assertSame(LegalRedactionRefusal::Changed, $cover([...$chosen, 'not-an-id' => ['x']]));
 
         // The words around it are others: what was shown is not there any more, though the datum is in the same bytes
-        $two->forceFill(['content' => '<p>Dos '.self::DATUM.' más</p>'])->save();
+        $two->forceFill(array_fill_keys(['content', 'rendered'], '<p>Dos '.self::DATUM.' más</p>'))->save();
         $this->assertSame(LegalRedactionRefusal::Changed, $cover($chosen));
 
         $this->assertSame('<p>Uno '.self::DATUM.'</p>', $this->reload($one)->content);

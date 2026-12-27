@@ -220,8 +220,8 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
     }
 
     /**
-     * The places of a version by their fingerprint: keyed, of the version, the datum, which of its texts, the bytes and
-     * the whole paragraph around. Anything that moved or reads another way has another one.
+     * The places of a version by their fingerprint: keyed, of the version, which of its texts, the bytes and the whole
+     * paragraph around. Anything that moved or reads another way has another one.
      *
      * @return array<string, LegalDatumSite>
      */
@@ -238,7 +238,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
         $sites = [];
 
         foreach (LegalDatumSite::of($version->content, $version->rendered, $datum) as $site) {
-            $sites[substr(hash_hmac('sha256', json_encode([$version->id, $datum, $print($site->written), $print($site->shown)], JSON_THROW_ON_ERROR), 'legal-datum-place|'.$key), 0, 32)] = $site;
+            $sites[substr(hash_hmac('sha256', json_encode([$version->id, $print($site->written), $print($site->shown)], JSON_THROW_ON_ERROR), 'legal-datum-place|'.$key), 0, 32)] = $site;
         }
 
         return $sites;

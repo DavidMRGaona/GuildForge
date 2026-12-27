@@ -220,9 +220,12 @@ final class LegalDatumRedaction
         return '/'.preg_quote(LegalReadableText::fold(self::MARK), '/').'(*SKIP)(*F)|'.$pattern.'/u';
     }
 
+    /**
+     * What was typed. A space is any number of them, or what an address writes instead (`ana.perez@`, `/ana-perez`).
+     */
     private static function literal(string $text): string
     {
-        return (string) preg_replace('/ +/', ' +', preg_quote($text, '/'));
+        return (string) preg_replace('/ +/', '(?: +|[._+\p{Pd}])', preg_quote($text, '/'));
     }
 
     private static function optional(string $text): string

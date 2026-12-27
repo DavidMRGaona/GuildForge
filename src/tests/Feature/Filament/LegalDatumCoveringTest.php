@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Filament;
 
+use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\Services\LegalVersionRedactionInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
@@ -89,6 +90,13 @@ final class LegalDatumCoveringTest extends TestCase
         foreach ([['pages.manage'], []] as $permissions) {
             $this->actingAs($this->editorWithPermissions(['admin.access', ...$permissions]));
             $this->get(LegalDatumCovering::getUrl())->assertForbidden();
+        }
+
+        foreach (['privacy.manage', 'pages.manage'] as $missing) {
+            $this->app->instance(AuthorizationServiceInterface::class, tap(Mockery::mock(AuthorizationServiceInterface::class), static function ($mock) use ($missing): void {
+                $mock->shouldReceive('can')->andReturnUsing(static fn (UserModel $user, string $permission): bool => $permission !== $missing);
+            }));
+            $this->assertFalse(LegalDatumCovering::canAccess());
         }
     }
 
@@ -178,6 +186,18 @@ final class LegalDatumCoveringTest extends TestCase
 
             $this->assertSame($one->content, $this->text($one));
         }
+    }
+
+    public function test_other_marks_need_the_box_again(): void
+    {
+        $this->version('<p>Sin datos</p>');
+        $this->version('<p>Uno '.self::DATUM.'</p><p>Dos '.self::DATUM.'</p>');
+        $page = $this->searching();
+
+        $page->set('marked', [$this->groupWith($page, 'Uno')])->set('confirmed', true)
+            ->set('marked', [$this->groupWith($page, 'Uno'), $this->groupWith($page, 'Dos')])
+            ->assertSet('confirmed', false)
+            ->assertSee('Vas a tapar 2 sitios en 1 versión.');
     }
 
     public function test_a_version_that_changed_meanwhile_is_not_touched_and_the_list_goes(): void

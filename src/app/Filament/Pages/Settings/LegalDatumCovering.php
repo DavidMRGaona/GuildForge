@@ -145,8 +145,8 @@ final class LegalDatumCovering extends Page
         $marked = $this->marked();
 
         try {
-            if ($this->found === null || $this->typed() !== $this->found['datum'] || $marked !== $this->summarised) {
-                // Not what was on the screen when the button was pressed
+            if ($this->found === null || $marked !== $this->summarised) {
+                // Not what was on the screen when the button was pressed (another datum has already forgotten the list)
                 throw LegalRedactionRefusedException::because(LegalRedactionRefusal::Changed);
             }
 

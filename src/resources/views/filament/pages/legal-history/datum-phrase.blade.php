@@ -1,4 +1,4 @@
-{{-- One phrase that says the datum and the versions it is in (core#1286). What is highlighted is exactly what is taken out --}}
+{{-- One phrase that says the datum and the versions it is in (core#1286). What is highlighted is exactly what is taken out, and is grey where nothing is --}}
 @php($texts = 'filament.pages.legal.history.redaction.')
 <div class="min-w-0 flex-1 space-y-1 text-sm">
     @php($tag = $group['coverable'] ? 'label' : 'div')
@@ -6,7 +6,11 @@
         @if ($group['kind'] !== 'text')
             <span class="mb-1 block text-gray-600 dark:text-gray-400">{{ __($texts.'kinds.'.$group['kind']) }}</span>
         @endif
-        <span lang="es">{{ $group['before'] }}<mark class="rounded bg-warning-200 px-0.5 font-medium text-gray-950 dark:bg-warning-700 dark:text-white">{{ $group['match'] }}</mark>{{ $group['after'] }}</span>
+        <span lang="es">{{ $group['before'] }}<mark @class([
+            'rounded px-0.5 font-medium',
+            'bg-warning-200 text-gray-950 dark:bg-warning-700 dark:text-white' => $group['coverable'],
+            'bg-gray-200 text-gray-950 dark:bg-gray-700 dark:text-white' => ! $group['coverable'],
+        ])>{{ $group['match'] }}</mark>{{ $group['after'] }}</span>
     </{{ $tag }}>
     @if ($group['as_written'] !== null)
         <p class="text-gray-600 [overflow-wrap:anywhere] dark:text-gray-400">{{ __($texts.'as_written') }} <span lang="es">{{ $group['as_written'] }}</span></p>
@@ -17,7 +21,7 @@
     @if ($group['latest'])
         <p class="text-gray-600 dark:text-gray-400">{{ $group['dates'][0] }}</p>
     @else
-        <details class="text-gray-600 dark:text-gray-400">
+        <details wire:ignore.self class="text-gray-600 dark:text-gray-400">
             <summary class="cursor-pointer py-1">
                 {{ trans_choice($texts.'in_versions', count($group['dates']), ['count' => count($group['dates'])]) }}@if ($group['count'] > count($group['dates'])) ({{ __($texts.'in_places', ['count' => $group['count']]) }})@endif.
                 <span class="underline">{{ __($texts.'show_dates') }}</span>

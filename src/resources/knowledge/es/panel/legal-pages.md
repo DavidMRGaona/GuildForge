@@ -99,7 +99,7 @@ Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie
 
 1. En **Páginas legales**, pulsa **Historial de versiones**. Se abre en otra pestaña, así que lo que hayas escrito sin guardar en el editor no se pierde.
 2. Elige la página en el selector. La lista dice qué pasó, cuándo y quién, y si estaba publicada.
-3. En el menú de cada fila tienes **Ver el texto**, **Comparar con el actual**, **Restaurar en el editor** y, solo para la administración, **Tapar un dato personal**.
+3. En el menú de cada fila tienes **Ver el texto**, **Comparar con el actual** y **Restaurar en el editor**. Arriba, solo para la administración, está **Tapar un dato personal**.
 
 **Ver el texto** enseña la página con los datos ya rellenados, tal como la veían las visitas si la versión estaba publicada. **Comparar con el actual** marca el texto que ahora es nuevo y el que ya no está, con colores y también con subrayado y tachado. Si las palabras son las mismas pero cambia un enlace, una imagen o el formato, te lo dice.
 
@@ -109,18 +109,31 @@ Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie
 
 ### Tapar un dato personal
 
-Un texto antiguo puede nombrar algo que no debía, como una dirección privada o un nombre. Para quitarlo de una versión sin borrar la versión:
+Un texto antiguo puede nombrar algo que no debía, como una dirección privada o un nombre. Puedes quitar ese dato sin borrar la versión. No se puede deshacer.
 
-1. Abre el menú de esa versión y pulsa **Tapar un dato personal**.
-2. Escribe el dato. Da igual si en el texto está en mayúsculas o minúsculas, con espacios de más, con un salto de línea, con las tildes escritas de otra forma o partido por una negrita. Si es un teléfono, un DNI, una cuenta bancaria o una fecha, también se encuentra escrito con otros separadores (guiones largos o cortos, barras, puntos, sin espacios). Si es un teléfono, también se retira de los enlaces que llevan ese mismo número, como `tel:` o un enlace de WhatsApp, con o sin prefijo del país. Solo se retira el dato, con su prefijo: los números que van al lado después de un espacio, un guion o un punto, como otro teléfono o un código postal, se quedan. Si el dato aparece pegado a otras cifras o letras sin nada en medio, no se cambia nada y la ventana lo dice, porque podría ser parte de otro número, como una cuenta bancaria o un expediente. Si es el mismo dato, escribe el número entero tal como está en el texto. La ventana dice cuántas veces aparece en esa versión, enseña un trozo del texto alrededor de los primeros sitios y avisa si alguno corta una palabra (por ejemplo "que" dentro de "porque"). Ese trozo solo se ve en la ventana: no se guarda.
-3. Si quieres, marca **Tapar también en las otras versiones donde aparece**. Se tapa en todas menos en la última versión de cada página, y la ventana dice en qué páginas sigue estando.
-4. Marca que entiendes que no se puede deshacer y pulsa **Tapar el dato**.
+1. En **Historial de versiones**, pulsa **Tapar un dato personal**.
+2. Escribe el dato y pulsa **Buscar**. Se busca en todas las versiones de todas las páginas legales. Da igual si está en mayúsculas, con tildes, partido por una negrita o, en los números, con otros separadores.
+3. Mira la lista. Cada frase enseña resaltado el trozo exacto que se quitará. Las frases iguales salen una sola vez, con el número de versiones donde están, y puedes ver de qué fecha son.
+4. Marca solo lo que sea el dato. Nada viene marcado, porque la búsqueda también enseña lo que se parece: "Ana" sale dentro de "ciudadana", y un teléfono puede salir dentro de un número de registro.
+5. Marca que entiendes que no se puede deshacer y pulsa **Tapar lo marcado**.
 
-El dato se cambia por "[dato retirado]" en todo lo que guarda la versión. La versión dice el día en que se hizo. La web solo guarda ese día y quién lo hizo, nunca el dato. Si el dato está escrito en un enlace, el enlace pierde su dirección y conserva su texto. Si está escrito en un sitio donde taparlo rompería el texto, como la dirección de una imagen, no se cambia nada y la ventana lo explica.
+Donde estaba el dato, la versión dirá "[dato retirado]". Un enlace marcado pierde su dirección y conserva su texto. Lo que no marques se queda igual. Si algo ha cambiado desde que buscaste, no se tapa nada y tienes que buscar otra vez.
 
-No se puede tapar la última versión de una página, porque dice lo que la página dice ahora. Quita primero el dato del texto en el editor y guarda: se guarda una versión nueva y la anterior ya se puede tapar.
+Para quitar también el prefijo de un teléfono, escríbelo con él. Así solo salen los sitios donde está con prefijo, de modo que busca después sin él para ver los demás.
 
-Esto solo cambia las versiones. Si el dato sigue en el texto que hay ahora, la ventana te lo avisa y debes quitarlo tú en el editor. Si tapas un dato solo en una versión y otra todavía lo dice, restaurar esa otra lo devuelve al editor con el dato. Tápalo también en esa versión antes de restaurarla, o quítalo en el editor antes de guardar. Si restauras una versión con un dato retirado, el editor te recuerda que debes sustituir "[dato retirado]" antes de publicar.
+En dos sitios el dato se enseña, pero no se puede marcar:
+
+- **La última versión de cada página**, porque es lo que la página dice ahora. Quita el dato en el editor y guarda. Se crea una versión nueva y la anterior ya se puede tapar.
+- **Donde quitarlo rompería el texto**, como la dirección de una imagen.
+
+Al terminar, el aviso dice cuántos sitios se han tapado y cuántos quedan. Revisa los textos por si el dato está escrito de otra manera, por ejemplo una fecha con el mes en letra o un DNI sin la letra.
+
+La versión guarda el día y quién lo hizo cada vez, nunca el dato ni lo que se buscó. Lo ves en **Ver el texto**.
+
+> [!IMPORTANT]
+> Las copias de seguridad hechas antes conservan el dato. Si hay que borrarlo del todo, habla con quien las lleva.
+
+Si restauras una versión con un dato retirado, el editor te recuerda que sustituyas "[dato retirado]" antes de publicar.
 
 Solo puede hacerlo quien tiene el permiso de **Privacidad**, que es exclusivo de la administración. No se puede hacer mientras impersonas a otra cuenta.
 

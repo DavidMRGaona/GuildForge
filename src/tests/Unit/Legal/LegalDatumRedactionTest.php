@@ -41,10 +41,13 @@ final class LegalDatumRedactionTest extends TestCase
         yield 'no accents' => ['José Núñez', 'Jose Nunez'];
         yield 'accents the datum has not' => ['Jose Nunez', 'José Núñez'];
         yield 'accents apart' => ['María', "Mari\u{0301}a"];
+        yield 'an accent apart at the end' => ['José', "Jose\u{0301}"];
         yield 'accents as old entities' => ['María', 'Mar&iacutea'];
         yield 'accents as entities' => ['María', 'Mar&iacute;a'];
         yield 'another space' => ['María Núñez', 'María&nbsp;Núñez'];
         yield 'a line of the source' => ['María Núñez', "María\n   Núñez"];
+        yield 'a dot instead of a space' => ['Ana Pérez', 'ana.perez'];
+        yield 'a dash instead of a space' => ['Ana Pérez', 'ana-perez'];
         yield 'full width digits' => ['600 000 000', '６００ ０００ ０００'];
         yield 'commas' => ['600 000 000', '600,000,000'];
         yield 'low lines' => ['600 000 000', '600_000_000'];
@@ -228,6 +231,10 @@ final class LegalDatumRedactionTest extends TestCase
         $this->assertNull($sites[0]->written);
         $this->assertNull($sites[1]->shown);
         $this->assertSame(LegalDatumPlaceKind::Comment, $sites[1]->kind());
+
+        // Not the same paragraph with its labels filled in: another one
+        $this->assertCount(2, LegalDatumSite::of('<p>{{nombre}}: Ana viene</p>', '<p>Club: Ana se va</p>', 'Ana'));
+        $this->assertCount(2, LegalDatumSite::of('<p>De {{nombre}}: Ana</p>', '<p>Con Club: Ana</p>', 'Ana'));
     }
 
     /**
