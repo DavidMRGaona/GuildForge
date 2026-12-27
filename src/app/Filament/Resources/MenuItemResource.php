@@ -326,7 +326,7 @@ class MenuItemResource extends BaseResource
             // same query, and a joined table makes `id` ambiguous there
             ->modifyQueryUsing(
                 fn (Builder $query) => $query
-                    ->with('parent')
+                    ->with(['parent', 'children'])
                     ->orderByRaw('COALESCE((SELECT parent.sort_order FROM menu_items AS parent WHERE parent.id = menu_items.parent_id), menu_items.sort_order)')
                     ->orderByRaw('COALESCE(menu_items.parent_id, menu_items.id)')
                     ->orderByRaw('menu_items.parent_id IS NOT NULL')
@@ -430,7 +430,8 @@ class MenuItemResource extends BaseResource
     }
 
     /**
-     * Why the site does not draw the link though it is active: its legal page is not published (core#1369)
+     * Why the site does not draw the link though it is active: its legal page is not published (core#1369).
+     * In the header it stays as the button that opens the links under it (core#1397).
      */
     private static function whyNotDrawn(MenuItemModel $record): ?string
     {
@@ -438,9 +439,22 @@ class MenuItemResource extends BaseResource
             return null;
         }
 
-        $obstacle = resolve(LegalMenuLinks::class)->obstacleFor($record->url, $record->route, $record->route_params ?? []);
+        $obstacle = self::legalObstacle($record);
 
-        return $obstacle instanceof LegalLinkObstacle ? (string) __('filament.menu_items.legal_page.'.$obstacle->value) : null;
+        if (! $obstacle instanceof LegalLinkObstacle) {
+            return null;
+        }
+
+        $opensLinks = $record->location === MenuLocation::Header
+            && $record->children->contains(static fn (MenuItemModel $child): bool => $child->is_active
+                && ! self::legalObstacle($child) instanceof LegalLinkObstacle);
+
+        return (string) __('filament.menu_items.legal_page.'.$obstacle->value.($opensLinks ? '_opens' : ''));
+    }
+
+    private static function legalObstacle(MenuItemModel $record): ?LegalLinkObstacle
+    {
+        return resolve(LegalMenuLinks::class)->obstacleFor($record->url, $record->route, $record->route_params ?? []);
     }
 
     /**

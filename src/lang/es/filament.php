@@ -1215,6 +1215,8 @@ return [
         'legal_page' => [
             'unpublished' => 'El enlace no sale en la web: su página no está publicada',
             'unknown' => 'El enlace no sale en la web: no se ha podido comprobar si su página está publicada',
+            'unpublished_opens' => 'En la web no lleva a su página, que no está publicada, pero abre los enlaces de debajo',
+            'unknown_opens' => 'En la web no lleva a su página, porque no se ha podido comprobar si está publicada, pero abre los enlaces de debajo',
         ],
         'fields' => [
             'location' => 'Ubicación',

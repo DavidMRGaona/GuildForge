@@ -141,6 +141,8 @@ final class UnpublishedLegalLinksTest extends TestCase
         config(['cache.default' => 'database']);
         $this->publish(true);
         $this->link('Aviso legal', ['url' => '/contacto']);
+        // With nothing left in the footer the site is asked whether it keeps a menu for it (core#1397): not this
+        $this->link('Contacto', ['url' => '/contacto', 'location' => MenuLocation::Footer]);
         $links = array_map(fn (MenuLocation $location): MenuItemModel => $this->link('Privacidad', ['url' => '/contacto', 'location' => $location]), MenuLocation::cases());
         $queries = function (): array {
             $this->app->forgetScopedInstances();
@@ -164,6 +166,22 @@ final class UnpublishedLegalLinksTest extends TestCase
 
         $this->assertSame($without, $withOne, 'Nothing is asked of the database but the settings.');
         $this->assertSame([$readsOfOne, $withOne], $queries());
+    }
+
+    public function test_the_menus_and_the_configurable_footer_ask_once_between_them(): void
+    {
+        $this->link('Aviso legal', ['url' => '/aviso-legal']);
+        app(FooterLayoutServiceInterface::class)->save(FooterLayout::of([
+            new FooterColumn([new FooterBlock('core.text', null, ['content' => '<p>Hola</p>'])]),
+        ]));
+        $legalPages = Mockery::mock(LegalPageServiceInterface::class);
+        $legalPages->allows('isValidSlug')->andReturnUsing(static fn (string $slug): bool => $slug === 'aviso-legal');
+        $legalPages->expects('getPublishedTitles')->once()->andReturn(['aviso-legal' => 'Aviso legal']);
+        $this->app->instance(LegalPageServiceInterface::class, $legalPages);
+
+        $this->get('/')->assertInertia(fn (Assert $page): Assert => $page
+            ->has('navigation.header', 1)
+            ->has('footer.legalLinks', 1));
     }
 
     public function test_the_page_somebody_is_on_is_drawn_when_the_links_cannot_be_checked(): void
@@ -282,7 +300,9 @@ final class UnpublishedLegalLinksTest extends TestCase
         $this->assertSame(['Inicio', 'Contacto', 'Eventos'], $this->labels(MenuLocation::Footer));
 
         $this->publish(true);
-        $this->assertSame(['Inicio', 'Aviso legal', 'Eventos'], $this->labels(MenuLocation::Footer));
+        $menu = $this->menu(MenuLocation::Footer);
+        $this->assertSame(['Inicio', 'Aviso legal', 'Eventos'], array_column($menu, 'label'));
+        $this->assertSame(['Contacto'], array_column($menu[1]->children, 'label'));
     }
 
     /**

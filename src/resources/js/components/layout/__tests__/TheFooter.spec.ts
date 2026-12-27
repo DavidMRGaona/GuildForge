@@ -82,7 +82,7 @@ describe('TheFooter', () => {
         it('falls back to the default links without a footer menu', () => {
             page.props = {
                 ...fixedFooterProps,
-                navigation: { header: [], footer: [] },
+                navigation: { header: [], footer: [], hasOwnFooterMenu: false },
                 footer: null,
             };
 
@@ -91,6 +91,69 @@ describe('TheFooter', () => {
                 .map((link) => link.attributes('href'));
 
             expect(links).toEqual(['/eventos', '/articulos', '/galeria', '/nosotros']);
+        });
+
+        it('draws the links under another below it, in a list named after it', () => {
+            const link = (id: string, label: string, href: string): Record<string, unknown> => ({
+                id,
+                label,
+                href,
+                target: '_self',
+                icon: null,
+                children: [],
+                isActive: true,
+                key: null,
+            });
+            page.props = {
+                ...fixedFooterProps,
+                navigation: {
+                    header: [],
+                    footer: [
+                        link('1', 'Eventos', '/eventos'),
+                        {
+                            ...link('2', 'Aviso legal', '/aviso-legal'),
+                            children: [
+                                link('3', 'Contacto', '/contacto'),
+                                {
+                                    ...link('4', 'Federación', 'https://example.org'),
+                                    target: '_blank',
+                                },
+                            ],
+                        },
+                    ],
+                    hasOwnFooterMenu: true,
+                },
+                footer: null,
+            };
+
+            const wrapper = mountFooter();
+
+            expect(wrapper.findAll('nav a').map((entry) => entry.text())).toEqual([
+                'Eventos',
+                'Aviso legal',
+                'Contacto',
+                'Federación',
+            ]);
+            expect(wrapper.findAll('nav ul')).toHaveLength(1);
+            const list = wrapper.get('nav ul[aria-label="Aviso legal"]');
+            expect(list.findAll('li')).toHaveLength(2);
+            expect(list.get('a[href="https://example.org"]').attributes('rel')).toBe(
+                'noopener noreferrer'
+            );
+        });
+
+        it('draws no links, not even its own, when the site has a menu with nothing to show', () => {
+            page.props = {
+                ...fixedFooterProps,
+                navigation: { header: [], footer: [], hasOwnFooterMenu: true },
+                footer: null,
+            };
+
+            const wrapper = mountFooter();
+
+            expect(wrapper.find('nav').exists()).toBe(false);
+            expect(wrapper.text()).toContain('© 2026 Asociación de ejemplo');
+            expect(wrapper.find('a[aria-label="Discord"]').exists()).toBe(true);
         });
     });
 
