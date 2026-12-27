@@ -6,6 +6,7 @@ namespace Tests\Feature\PersonalData\Requests;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Mail\Services\MailTestServiceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataAttachmentDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
@@ -20,6 +21,7 @@ use App\Domain\PersonalData\Exceptions\PersonalDataRequestRefusedException;
 use App\Domain\PersonalData\Requests\PersonalDataErasureProgress;
 use App\Domain\PersonalData\Requests\PersonalDataRequestAction;
 use App\Domain\PersonalData\Requests\PersonalDataRequestRefusal;
+use App\Domain\PersonalData\Requests\PersonalDataRequestRules;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
@@ -29,8 +31,10 @@ use App\Infrastructure\PersonalData\Requests\AddressMark;
 use App\Infrastructure\PersonalData\Requests\ErasureReply;
 use App\Infrastructure\PersonalData\Requests\PersonalDataRequestLog;
 use App\Notifications\PersonalData\PersonalDataCopyMadeNotification;
+use ArrayObject;
 use Carbon\CarbonImmutable;
 use Closure;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
@@ -40,6 +44,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Tests\Support\PersonalData\FakeBatchPersonalDataSource;
 use Tests\Support\PersonalData\FakePersonalDataSource;
@@ -310,6 +315,37 @@ final class PersonalDataRequestsTest extends TestCase
         $this->assertSame($this->adminId(), $entry->actor_id);
         $this->assertNull($entry->user_id);
         $this->assertSame($this->app->make(AddressMark::class)->of(self::ADDRESS), $entry->address_mark);
+    }
+
+    /** core#1155: the panel hands over 20 MB at most, and the rest of the copy is never refused for the files */
+    public function test_the_files_that_fit_go_in_and_the_rest_are_counted(): void
+    {
+        $megabyte = 1024 * 1024;
+        /** @var ArrayObject<int, int> $opened */
+        $opened = new ArrayObject;
+        $file = static fn (string $name, int $bytes): PersonalDataAttachmentDTO => new PersonalDataAttachmentDTO($name, 'video/mp4', $bytes, static function () use ($bytes, $opened): StreamInterface {
+            $opened[] = $bytes;
+
+            return Utils::streamFor(str_repeat('a', $bytes));
+        });
+        $files = [$file('a.mp4', 11 * $megabyte), $file('b.mp4', 11 * $megabyte), $file('c.mp4', 7 * $megabyte), $file('d.mp4', $megabyte)];
+        // Random text hardly shrinks: 1.5 MB that nobody knows of until the ZIP is closed
+        $text = bin2hex(random_bytes(3 * $megabyte / 2));
+        $this->offerPersonalData(new FakePersonalDataSource('surveys.answers', static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['text' => $text], [new PersonalDataRecordDTO('Respuesta', [], $files)])));
+        $target = $this->byAddress();
+
+        $this->requests()->find($this->adminId(), $target);
+        $this->assertCount(0, $opened, 'Looking somebody up opens no file.');
+
+        $copy = $this->requests()->export($this->adminId(), $target, false);
+
+        $this->assertLessThanOrEqual(PersonalDataRequestRules::MAX_COPY_BYTES, $copy->bytes);
+        $this->assertSame(2, $copy->filesLeftOut);
+        $names = array_keys($this->contentsOf($copy->stream));
+        $this->assertContains('archivos/surveys.answers/a.mp4', $names);
+        $this->assertContains('archivos/surveys.answers/c.mp4', $names);
+        $this->assertNotContains('archivos/surveys.answers/d.mp4', $names);
+        $this->assertSame([], $this->filesOnDisk());
     }
 
     public function test_a_copy_nobody_could_write_down_is_not_handed_over(): void

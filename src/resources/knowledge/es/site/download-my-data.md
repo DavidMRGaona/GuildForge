@@ -39,6 +39,7 @@ Es un archivo ZIP. Al abrirlo encontrarás:
 
 - **index.html**: una página para leer. Se abre con cualquier navegador, sin conexión. Cuenta qué se guarda, para qué y con qué base legal.
 - La carpeta **datos**: los mismos datos en archivos JSON, uno por cada parte de la web. Es un formato pensado para que otras aplicaciones puedan leerlo, por si quieres llevarte tus datos a otro sitio.
+- La carpeta **archivos**: los archivos que has enviado a la web, si los hay. **index.html** los enlaza.
 
 Los datos guardados con tu email, por ejemplo una inscripción que hiciste antes de tener cuenta, solo se incluyen si has verificado ese email.
 
@@ -50,6 +51,8 @@ Los datos guardados con tu email, por ejemplo una inscripción que hiciste antes
 Si alguna parte de la web no está activa, porque se ha desactivado o se ha quitado, sus datos no entran en la copia. La web te dice cuáles son antes de pedirla, en el correo y al principio de **index.html**. Si quieres esos datos, pídeselos a la administración.
 
 También puede haber partes de la web que no indiquen qué datos personales guardan. La web las nombra aparte, en los mismos sitios: si tienen algún dato tuyo, no está en la copia. Pregunta a la administración si quieres saberlo.
+
+Los archivos que has enviado a la web pueden ocupar hasta 200 MB por copia. Los que no caben no van dentro, pero **index.html** dice cuáles son y cuánto ocupan. Si los quieres, pídeselos a la asociación. También dice si algún archivo ya no está en la web.
 
 ## Si algo falla
 

@@ -10,7 +10,7 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 2. [The subject](#the-subject)
 3. [Offering a source](#offering-a-source)
 4. [Describing what it keeps](#describing-what-it-keeps)
-5. [Exporting](#exporting)
+5. [Exporting](#exporting), [files the person sent](#files-the-person-sent) included
 6. [Erasing](#erasing)
 7. [Reading sources](#reading-sources)
 8. [Failing closed](#failing-closed)
@@ -151,6 +151,23 @@ final readonly class PostsPersonalDataSource implements ExportsPersonalDataInBat
 
 A source with a few rows per person (a member record, preferences, bookings) needs none of this. A module that uses it requires the core version that brings it.
 
+### Files the person sent
+
+A record takes the files that came with it (core#1155):
+
+```php
+new PersonalDataRecordDTO($survey->title, $fields, attachments: [
+    new PersonalDataAttachmentDTO($file->original_name, $file->content_type, $file->size, fn () => $this->files->readStream($file)),
+]);
+```
+
+- **The content is asked for when the ZIP is written**, one file at a time, never when somebody is only looked up. The closure gives a stream from its start: a resource or a PSR-7 stream, as `PrivateFileStoreInterface::open()` does. Never read the file to build the DTO.
+- **`bytes` is exactly what it takes.** Another amount means that it was read badly and the copy fails, so nobody gets half a file.
+- **`null` only when the file is known to be gone**: the page says so. Anything else that keeps it from being read is an exception, which fails the source and the whole copy. `PrivateFileStoreInterface::open()` throws for a missing file too, so there a file that is gone fails the copy.
+- The name is the one the person gave it. The copy takes away paths and hidden characters, and numbers those that repeat. Never log it.
+- Only files of that person: never one that somebody else sent, even when it is about them. An export that needs a review takes none.
+- The files stay in the readable fields too when their name or their date say something. In `$data`, list them as before.
+
 ## Erasing
 
 `eraseFor($subject)` makes sure nothing the source keeps names the person any more, and says how:
@@ -241,6 +258,8 @@ Since core#1058 a person downloads a copy of their own data from their account s
 **The ZIP** holds `index.html` (what is kept, why and on what legal basis, then each record as text) and `datos/<source key>.json` per source, empty ones included. Your source's `label()`, `describe()` and `records` are what the person reads; `data` goes to the JSON file as it is. The page stands alone: no scripts, nothing loaded from anywhere, every value escaped. A label and a purpose go in one line, so a full stop at their end is dropped. The modules left out (turned off, incompatible or uninstalled leaving their data, all told as «not active») and the ones that did not say what they keep are named apart, before asking for a copy, in the mail, next to the download and at the top of the page, so a module that keeps nothing says so (`keepsNoPersonalData()`). A source whose `exportFor()` throws leaves no file at all.
 
 The page never says until when something is kept, since `exportFor()` does not tell it. A source that keeps something of whoever left says it in that record, as the member record does: why, and until which day, «at least until» when that day is not known yet, or that there is no date when the administration switched its period off.
+
+**The person's files** (core#1155) go under `archivos/<source key>/`, linked from their record on the page and listed as `attachments` in the source's JSON file (`name`, `type`, `bytes`, `status`: `included`, `left_out` or `gone`, `file`), after `data` and only when there is one. See [files the person sent](#files-the-person-sent). They take 200 MB at most in a copy somebody asks for from their account (`DataExportRules::MAX_ATTACHMENT_BYTES`), and what is left of the panel's 20 MB in one made by the administration. One that does not fit is not opened, a smaller one after it may still fit, and the page names it, with its size, and says to ask the association for it. A copy never takes the last 512 MB of the disk: it fails instead.
 
 **Memory.** Sources are read one by one and each batch by batch, written to disk and let go, so what counts is the largest batch (core#1093): 45,000 private messages take what 20,000 do. A source that gives everything at once is one batch: [when to do otherwise](#a-source-with-thousands-of-rows).
 

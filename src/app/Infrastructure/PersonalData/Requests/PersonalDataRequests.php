@@ -172,7 +172,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         $name = $this->files->newName();
 
         try {
-            [$stream, $bytes, $toReview, $modules] = $this->prepare($name, $target->subject);
+            [$stream, $bytes, $toReview, $modules, $filesLeftOut] = $this->prepare($name, $target->subject);
         } finally {
             // Gone from the disk while it is still open: nothing is left to forget, even if the download is cut
             if (! $this->files->delete($name)) {
@@ -183,7 +183,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         // Before it is handed over: a copy nobody wrote down never leaves
         DB::transaction(fn (): PersonalDataRequestModel => $this->log->exported($actorId, $target->subject, $toReview, $modules));
 
-        return new PersonalDataCopyDTO($stream, $bytes, $toReview, $modules, $tellPerson ? $this->tell($target->subject) : null);
+        return new PersonalDataCopyDTO($stream, $bytes, $toReview, $modules, $tellPerson ? $this->tell($target->subject) : null, $filesLeftOut);
     }
 
     public function erase(string $actorId, PersonalDataTargetDTO $target, string $acceptance, ?string $transferArticlesTo = null): PersonalDataErasedDTO
@@ -272,12 +272,19 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
     }
 
     /**
-     * @return array{0: resource, 1: int, 2: list<string>, 3: ModulesLeftOutDTO}
+     * @return array{0: resource, 1: int, 2: list<string>, 3: ModulesLeftOutDTO, 4: int}
      */
     private function prepare(string $name, PersonalDataSubject $subject): array
     {
         try {
-            $archive = $this->builder->build($subject, $this->files->pathForNew($name));
+            $path = $this->files->pathForNew($name);
+            $archive = $this->builder->build($subject, $path, PersonalDataRequestRules::MAX_COPY_BYTES);
+
+            // What everything else takes is only known now: again, with the files that fit next to it
+            if ($archive->bytes > PersonalDataRequestRules::MAX_COPY_BYTES && $archive->attachmentBytes > 0) {
+                $rest = $archive->bytes - $archive->attachmentBytes + PersonalDataRequestRules::COPY_MARGIN_BYTES;
+                $archive = $this->builder->build($subject, $path, max(0, PersonalDataRequestRules::MAX_COPY_BYTES - $rest));
+            }
         } catch (PersonalDataArchiveException $exception) {
             // Its message names a step or a class and a place, never the person
             Log::error('A copy of personal data could not be prepared for the administration.', ['problem' => $exception->getMessage()]);
@@ -300,7 +307,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
 
         return $stream === null
             ? throw PersonalDataRequestRefusedException::because(PersonalDataRequestRefusal::CopyNotPrepared)
-            : [$stream, $archive->bytes, $archive->sourcesToReview, $modules];
+            : [$stream, $archive->bytes, $archive->sourcesToReview, $modules, $archive->attachmentsLeftOut];
     }
 
     /**

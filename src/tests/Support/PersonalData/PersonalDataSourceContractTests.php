@@ -7,9 +7,11 @@ namespace Tests\Support\PersonalData;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\PersonalData\Contracts\ExportsPersonalDataInBatches;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataAttachmentDTO;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
+use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\PersonalData\Enums\PersonalDataReadOutcome;
 use App\Application\PersonalData\PersonalDataBatches;
 use App\Application\PersonalData\Services\PersonalDataBatchReaderInterface;
@@ -21,6 +23,7 @@ use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Psr\Http\Message\StreamInterface;
 
 /**
  * What every personal data source must do (core#1055). Extend PersonalDataSourceTestCase, which
@@ -159,11 +162,38 @@ trait PersonalDataSourceContractTests
             $joined = PersonalDataBatches::collect($source->exportInBatches($subject));
 
             $this->assertSame($export->data, $joined->data, 'exportInBatches() must give the data exportFor() gives.');
-            $this->assertEquals($export->records, $joined->records, 'exportInBatches() must give the records exportFor() gives.');
+            $this->assertEquals($this->personalDataRecordsOf($export), $this->personalDataRecordsOf($joined), 'exportInBatches() must give the records exportFor() gives.');
             $this->assertSame([$export->needsReview, $export->forStaff], [$joined->needsReview, $joined->forStaff], 'exportInBatches() must need a review when exportFor() does.');
         }
 
         return $export;
+    }
+
+    /**
+     * The records with their files as values, since what opens a file (core#1155) is new each time.
+     *
+     * @return list<array{string, array<string, string>, list<array{string, string, int}>}>
+     */
+    private function personalDataRecordsOf(PersonalDataExportDTO $export): array
+    {
+        return array_map(static fn (PersonalDataRecordDTO $record): array => [
+            $record->title,
+            $record->fields,
+            array_map(static fn (PersonalDataAttachmentDTO $file): array => [$file->name, $file->contentType, $file->bytes], $record->attachments),
+        ], $export->records);
+    }
+
+    /**
+     * Each file the source hands over (core#1155) was just stored: it is there, and takes what it says.
+     */
+    private function assertPersonalDataFilesCanBeRead(PersonalDataExportDTO $export): void
+    {
+        foreach ($export->attachments() as $file) {
+            $content = $file->open();
+            $this->assertNotNull($content, 'A file of the person that was stored must open.');
+            $read = $content instanceof StreamInterface ? (string) $content : stream_get_contents($content);
+            $this->assertSame($file->bytes, strlen((string) $read), 'A file of the person must take exactly the bytes its source says.');
+        }
     }
 
     public function test_personal_data_source_key_belongs_to_its_owner(): void
@@ -269,6 +299,7 @@ trait PersonalDataSourceContractTests
 
         $stranger = $this->personalDataAccountSubject(PersonalDataPerson::make());
         $export = $this->personalDataExportedFor($stranger);
+        $this->assertCount(0, $export->attachments(), 'No file of another person is handed over.');
 
         $this->assertSame([], $this->personalDataNamedIn(json_encode($export->data).json_encode($export->records), $person), 'Nothing of another person is handed over.');
         $this->assertTrue($this->personalDataExportedFor(PersonalDataSubject::forEmail(PersonalDataPerson::make()->email))->isEmpty());
@@ -379,6 +410,7 @@ trait PersonalDataSourceContractTests
         $export = $this->personalDataExportedFor($subject);
 
         $this->assertPersonalDataNoteStaysApart($export);
+        $this->assertPersonalDataFilesCanBeRead($export);
         $this->assertFalse($export->isEmpty(), 'What was stored is handed over.');
         $this->assertNotSame([], $export->data, 'The JSON version holds the data.');
         $this->assertNotSame([], $export->records, 'The readable version holds the data.');

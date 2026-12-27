@@ -590,9 +590,10 @@ final class PersonalDataPage extends Page implements HasTable
             $copy->told === true ? __(self::TEXTS.'export.told') : null,
             $copy->told === false ? __(self::TEXTS.'export.not_told') : null,
             $copy->sourcesToReview === [] ? null : __(self::TEXTS.'export.to_review', ['sources' => $this->sourceNames()->list($copy->sourcesToReview)]),
+            $copy->filesLeftOut === 0 ? null : trans_choice(self::TEXTS.'export.files_left_out', $copy->filesLeftOut),
         ]);
         $notice = Notification::make()->title(__(self::TEXTS.'export.done'))->body(implode(' ', $notes))->persistent();
-        ($copy->told === false || $copy->sourcesToReview !== [] ? $notice->warning() : $notice->success())->send();
+        ($copy->told === false || $copy->sourcesToReview !== [] || $copy->filesLeftOut > 0 ? $notice->warning() : $notice->success())->send();
     }
 
     /**

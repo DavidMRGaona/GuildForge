@@ -1957,6 +1957,7 @@ return [
             'told' => 'An email has been sent to the person.',
             'not_told' => 'The person could not be told by email.',
             'to_review' => 'Still to be checked: :sources.',
+            'files_left_out' => '{1} One file does not fit in the copy. The page inside says which one. If the person wants it, send it separately.|[2,*] :count files do not fit in the copy. The page inside says which ones. If the person wants them, send them separately.',
         ],
         'erase' => [
             'label' => 'Delete the data',

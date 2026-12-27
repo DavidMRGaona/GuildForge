@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\PersonalData\Exports;
 
 use App\Application\PersonalData\DTOs\PersonalDataArchiveDTO;
+use App\Application\PersonalData\DTOs\PersonalDataAttachmentDTO;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataArchiveException;
+use App\Domain\PersonalData\Exports\DataExportRules;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use Closure;
@@ -17,10 +19,15 @@ use DOMDocument;
 use DOMNode;
 use DOMXPath;
 use Generator;
+use GuzzleHttp\Psr7\PumpStream;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Tests\Support\PersonalData\FakeBatchPersonalDataSource;
 use Tests\Support\PersonalData\FakePersonalDataSource;
@@ -403,10 +410,161 @@ final class PersonalDataArchiveBuilderTest extends TestCase
         $this->assertLessThan(2 * 1024 * 1024, $large - $small, 'Ten times the data takes the same.');
     }
 
-    private function build(?PersonalDataSubject $subject = null): PersonalDataArchiveDTO
+    // The files the person sent (core#1155)
+
+    public function test_the_files_go_in_a_folder_of_their_source_linked_from_their_record(): void
+    {
+        $this->offerPersonalData(
+            $this->sourceWithFiles('surveys.answers', $this->file('../Mi foto #1.jpg', 'one'), $this->file('mi foto #1.jpg', 'two')),
+            $this->sourceWithFiles('forum.posts', new PersonalDataAttachmentDTO('mi foto #1.jpg', 'image/jpeg', 5, static fn (): StreamInterface => Utils::streamFor('three'))),
+        );
+
+        $result = $this->build();
+
+        $this->assertTrue($result->written);
+        $this->assertSame([11, 0], [$result->attachmentBytes, $result->attachmentsLeftOut]);
+        $this->assertSame('one', $this->entry('archivos/surveys.answers/Mi foto #1.jpg'));
+        $this->assertSame('two', $this->entry('archivos/surveys.answers/mi foto #1 (2).jpg'));
+        $this->assertSame('three', $this->entry('archivos/forum.posts/mi foto #1.jpg'));
+
+        $links = array_map(static fn (DOMNode $node): string => rawurldecode((string) $node->nodeValue), $this->nodes($this->xpath(), '//main//li/a/@href'));
+        $this->assertSame(['archivos/forum.posts/mi foto #1.jpg', 'archivos/surveys.answers/Mi foto #1.jpg', 'archivos/surveys.answers/mi foto #1 (2).jpg'], $links);
+        $page = $this->entry('index.html');
+        $this->assertStringContainsString('En la carpeta &quot;archivos&quot;', $page);
+        $this->assertStringNotContainsString('Archivos que no caben', $page);
+
+        $json = json_decode($this->entry('datos/surveys.answers.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(['name' => '../Mi foto #1.jpg', 'type' => 'image/jpeg', 'bytes' => 3, 'status' => 'included', 'file' => 'archivos/surveys.answers/Mi foto #1.jpg'], $json['attachments'][0]);
+        $this->assertSame([], glob($this->folder.'/.work-*'));
+    }
+
+    public function test_a_file_that_does_not_fit_is_named_without_opening_it_and_a_smaller_one_still_goes(): void
+    {
+        $this->offerPersonalData($this->sourceWithFiles('surveys.answers',
+            $this->file('primera.jpg', 'abc'),
+            new PersonalDataAttachmentDTO(self::HOSTILE.'.jpg', 'image/jpeg', 3 * 1024 * 1024 + 209716, static fn (): never => throw new RuntimeException('opened')),
+            $this->file('ultima.jpg', 'de'),
+        ));
+
+        $result = $this->build(maxAttachmentBytes: 5);
+
+        $this->assertTrue($result->written);
+        $this->assertSame([5, 1], [$result->attachmentBytes, $result->attachmentsLeftOut]);
+        $this->assertSame(['index.html', 'datos/surveys.answers.json', 'archivos/surveys.answers/primera.jpg', 'archivos/surveys.answers/ultima.jpg'], $this->names());
+        $text = (string) preg_replace('/\s+/', ' ', $this->xpath()->document->textContent);
+        $this->assertStringContainsString('Archivos que no caben Un archivo tuyo no cabe en esta copia.', $text);
+        $this->assertStringContainsString('.jpg (3,2 MB). No cabe en esta copia. Si lo quieres, pídeselo a la asociación.', $text);
+        $this->assertStringNotContainsString('<script', $this->entry('index.html'));
+        $json = json_decode($this->entry('datos/surveys.answers.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([['included', 'left_out', 'included'], null], [array_column($json['attachments'], 'status'), $json['attachments'][1]['file']]);
+    }
+
+    public function test_a_file_that_is_gone_is_said_on_the_page(): void
+    {
+        $this->offerPersonalData($this->sourceWithFiles('surveys.answers', new PersonalDataAttachmentDTO('foto.jpg', 'image/jpeg', 2048, static fn (): null => null)));
+
+        $result = $this->build();
+
+        $this->assertTrue($result->written);
+        $this->assertSame([0, 0], [$result->attachmentBytes, $result->attachmentsLeftOut]);
+        $this->assertStringContainsString('<bdi>foto.jpg</bdi> (2 KB). Este archivo ya no está en la web.', $this->entry('index.html'));
+        $this->assertStringNotContainsString('En la carpeta', $this->entry('index.html'));
+    }
+
+    /**
+     * @return iterable<string, array{int, Closure(): mixed}>
+     */
+    public static function filesThatCannotBeRead(): iterable
+    {
+        yield 'it does not open' => [3, static fn (): never => throw new RuntimeException('dni-ana.jpg')];
+        yield 'it is cut' => [4, static fn (): StreamInterface => Utils::streamFor('abc')];
+        yield 'it goes on' => [2, static fn (): StreamInterface => Utils::streamFor('abc')];
+        yield 'it fails half way' => [3, static fn (): StreamInterface => new PumpStream(static fn (): never => throw new RuntimeException('dni-ana.jpg'))];
+        yield 'fopen() cannot' => [3, static fn (): bool => false];
+        yield 'something else than a file' => [3, static fn (): string => 'abc'];
+    }
+
+    /**
+     * @param  Closure(): mixed  $open
+     */
+    #[DataProvider('filesThatCannotBeRead')]
+    public function test_a_file_that_cannot_be_read_fails_its_source_and_the_copy_without_naming_it(int $bytes, Closure $open): void
+    {
+        $logged = [];
+        Event::listen(MessageLogged::class, static function (MessageLogged $message) use (&$logged): void {
+            $logged[] = $message->message.json_encode($message->context);
+        });
+        $this->offerPersonalData(
+            // @phpstan-ignore argument.type (a module may hand over anything)
+            $this->sourceWithFiles('surveys.answers', $this->file('antes.jpg', 'x'), new PersonalDataAttachmentDTO('dni-ana.jpg', 'image/jpeg', $bytes, $open)),
+            new FakePersonalDataSource('tournaments.players', export: static fn (): PersonalDataExportDTO => throw new RuntimeException('x')),
+        );
+
+        $result = $this->build();
+
+        $this->assertFalse($result->written);
+        $this->assertSame(['surveys.answers', 'tournaments.players'], $result->failedSources);
+        $this->assertSame([], $this->leftBehind());
+        $this->assertStringContainsString('surveys.answers', implode("\n", $logged));
+        $this->assertStringNotContainsString('ana', implode("\n", $logged));
+    }
+
+    public function test_it_never_takes_the_last_of_the_disk(): void
+    {
+        $this->offerPersonalData($this->sourceWithFiles('surveys.answers', new PersonalDataAttachmentDTO('foto.jpg', 'image/jpeg', 10 ** 17, static fn (): never => throw new RuntimeException('opened'))));
+
+        try {
+            $this->build(maxAttachmentBytes: PHP_INT_MAX);
+            $this->fail('There is no such disk.');
+        } catch (PersonalDataArchiveException $exception) {
+            $this->assertStringContainsString('space', $exception->getMessage());
+            $this->assertSame([], $exception->failedSources, 'No source is to blame.');
+        }
+
+        $this->assertSame([], $this->leftBehind());
+    }
+
+    public function test_the_memory_does_not_grow_with_the_files(): void
+    {
+        $large = $this->folder.'-large';
+        $handle = fopen($large, 'wb');
+        $this->assertIsResource($handle);
+        ftruncate($handle, 60 * 1024 * 1024);
+        fclose($handle);
+        $this->offerPersonalData($this->sourceWithFiles('surveys.answers', new PersonalDataAttachmentDTO('video.mp4', 'video/mp4', 60 * 1024 * 1024, static fn (): mixed => fopen($large, 'rb'))));
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        try {
+            $this->assertTrue($this->build()->written);
+        } finally {
+            unlink($large);
+        }
+
+        $this->assertLessThan(8 * 1024 * 1024, memory_get_peak_usage() - $before);
+    }
+
+    private function sourceWithFiles(string $key, PersonalDataAttachmentDTO ...$files): FakePersonalDataSource
+    {
+        return new FakePersonalDataSource($key, export: static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['answers' => [1]], [new PersonalDataRecordDTO('Respuesta', ['Pregunta' => 'Tu foto'], array_values($files))]));
+    }
+
+    private function file(string $name, string $content): PersonalDataAttachmentDTO
+    {
+        return new PersonalDataAttachmentDTO($name, 'image/jpeg', strlen($content), static function () use ($content): mixed {
+            $stream = tmpfile();
+            assert(is_resource($stream));
+            fwrite($stream, $content);
+            rewind($stream);
+
+            return $stream;
+        });
+    }
+
+    private function build(?PersonalDataSubject $subject = null, int $maxAttachmentBytes = DataExportRules::MAX_ATTACHMENT_BYTES): PersonalDataArchiveDTO
     {
         return $this->app->make(PersonalDataArchiveBuilderInterface::class)
-            ->build($subject ?? PersonalDataSubject::forEmail('ana@example.com'), $this->destination());
+            ->build($subject ?? PersonalDataSubject::forEmail('ana@example.com'), $this->destination(), $maxAttachmentBytes);
     }
 
     private function destination(): string
