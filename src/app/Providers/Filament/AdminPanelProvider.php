@@ -64,6 +64,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class AdminPanelProvider extends PanelProvider
@@ -105,6 +106,12 @@ class AdminPanelProvider extends PanelProvider
                     ->icon('heroicon-o-lifebuoy')
                     ->url(fn (): string => KnowledgeBasePage::getUrl()),
             ])
+            // Livewire's path limit, answered with this status in bootstrap/app.php (core#1349)
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.nested_text_refused.title'),
+                body: static fn (): string => __('filament.nested_text_refused.body'),
+                statusCode: Response::HTTP_UNPROCESSABLE_ENTITY,
+            )
             ->globalSearch(PanelGlobalSearchProvider::class)
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->globalSearchFieldKeyBindingSuffix()

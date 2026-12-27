@@ -29,6 +29,8 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Livewire\Exceptions\MaxNestingDepthExceededException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withProviders([
@@ -108,6 +110,14 @@ $app = Application::configure(basePath: dirname(__DIR__))
 
             return $field === null ? $refusal : ValidationException::withMessages([$field => $refusal->userMessage()]);
         });
+
+        // A text with more levels than a panel request may carry (lists within lists, core#1349) is
+        // something to change in the text, not an error of the site: the panel explains it by this
+        // status (AdminPanelProvider) and the page keeps what was written
+        $exceptions->map(
+            MaxNestingDepthExceededException::class,
+            static fn (MaxNestingDepthExceededException $exception): Throwable => new UnprocessableEntityHttpException('Too many nested levels.', $exception),
+        );
 
         // Server errors grouped by fingerprint, for the panel's «Errores» page and its notices
         // (core#955). Only what the handler logs gets here (no validation, 404, 403...); the log line
