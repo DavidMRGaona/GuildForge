@@ -9,7 +9,7 @@ An association has to tell what it did: a yearly report for the assembly, the to
 
 The contracts live in `App\Application\PeriodActivities\Contracts` and `…\Services`, the DTOs in `App\Application\PeriodActivities\DTOs`, and the period and the enums in `App\Domain\PeriodActivities`. `requires.core` is mandatory for a module that offers or reads them: set it to the core release with #1021 or later.
 
-It is not the contract of [Activity sources](./activity-sources.md), which tells what each account did, for achievements. This one tells what the association held: it is asked by date, counts guests, and knows place, price and access.
+It is not the contract of [Activity sources](./activity-sources.md), which tells what each account did, for achievements. This one tells what the association held: it is asked by date, counts guests, and knows place, price and access. Something that is only counted (surveys answered, forum posts) goes in [Period totals](./period-totals.md) instead.
 
 ## Only totals leave this contract
 
@@ -207,7 +207,7 @@ A source can only report the rows it still has. In a module whose participations
 
 ## Problems in the log
 
-Each problem is logged once a day per source, reason, rule and activity, with the source class, its module, the reason, the exception class and, when one activity is at fault, its id (`activity`) and the rule it breaks (`rule`). Never an exception's message, a title or an account id. The first broken activity is the one named; once it is mended, the next one is told the same day. Reasons: `unbuildable`, `not_a_source`, `invalid_type`, `unreadable_hook`, `duplicate_type`, `no_label`, `threw`, `broke_contract`, `repeated_id`, `outside_period`, `accounts_unreadable`, `module_not_loaded` (the module, without a class) and `modules_unreadable`. Rules (`PeriodActivityRule`): `unstable_id`, `blank_title`, `ends_before_start`, `invalid_event_id`, `event_inside_event`, `invalid_account_id`, `negative_people`, `negative_price`, `no_known_price`, `unstable_campaign_id`, `blank_campaign_title`, `unstable_game_system_id`, `blank_game_system_name`.
+Each problem is logged once a day per source, reason, rule and activity, with the source class, its type (when it is a valid one), its module, the reason, the exception class and, when one activity is at fault, its id (`activity`) and the rule it breaks (`rule`). Never an exception's message, a title or an account id. The first broken activity is the one named; once it is mended, the next one is told the same day. Reasons: `unbuildable`, `not_a_source`, `invalid_type`, `unreadable_hook`, `duplicate_type`, `no_label`, `threw`, `broke_contract`, `repeated_id`, `outside_period`, `accounts_unreadable`, `module_not_loaded` (the module, without a class) and `modules_unreadable`. Rules (`PeriodActivityRule`): `unstable_id`, `blank_title`, `ends_before_start`, `invalid_event_id`, `event_inside_event`, `invalid_account_id`, `negative_people`, `negative_price`, `no_known_price`, `unstable_campaign_id`, `blank_campaign_title`, `unstable_game_system_id`, `blank_game_system_name`.
 
 `activity` is there when the source wraps its rows in `PeriodActivityDTO::locate()`, and for a repeated id or an activity outside the period. An id that is not stable is left out, since it may be a title. Something else that fails while an activity is built (a relation that is not there) is `threw`, with its id and the class of what was thrown.
 

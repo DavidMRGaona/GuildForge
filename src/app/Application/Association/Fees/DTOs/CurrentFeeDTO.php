@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Association\Fees\DTOs;
 
+use App\Application\Support\OneLineText;
 use App\Domain\Association\Fees\Exceptions\InvalidFeeException;
 use App\Domain\Association\Fees\FeePeriod;
 
@@ -37,7 +38,7 @@ final readonly class CurrentFeeDTO
         public FeePeriod $period,
         ?string $memberType = null,
     ) {
-        $label = $this->oneLine($label, self::LABEL_MAX_LENGTH);
+        $label = OneLineText::of($label, self::LABEL_MAX_LENGTH);
         if ($label === '') {
             throw InvalidFeeException::withoutLabel();
         }
@@ -54,25 +55,12 @@ final readonly class CurrentFeeDTO
 
         if ($memberType !== null) {
             // Never read as "every member": a reduced fee with a broken text must not pass for the general one
-            $memberType = $this->oneLine($memberType, self::MEMBER_TYPE_MAX_LENGTH);
+            $memberType = OneLineText::of($memberType, self::MEMBER_TYPE_MAX_LENGTH);
             if ($memberType === '') {
                 throw InvalidFeeException::emptyMemberType();
             }
         }
 
         $this->memberType = $memberType;
-    }
-
-    /**
-     * Text that is not valid UTF-8 comes out empty.
-     */
-    private function oneLine(string $text, int $maxLength): string
-    {
-        $oneLine = trim((string) preg_replace(['/\s+/u', '/[\p{Cc}\p{Cf}]/u'], [' ', ''], $text));
-        $oneLine = trim((string) preg_replace('/ {2,}/', ' ', $oneLine));
-
-        return mb_strlen($oneLine) > $maxLength
-            ? rtrim(mb_substr($oneLine, 0, $maxLength - 1)).'…'
-            : $oneLine;
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Payments\DTOs;
 
 use App\Application\Payments\PaymentText;
+use App\Application\Support\OneLineText;
 use App\Domain\Activity\ActivityIdentifierRule;
 
 /**
@@ -31,7 +32,7 @@ final readonly class PaymentDescriptionDTO
         public ?string $url = null,
     ) {
         $this->paymentId = ActivityIdentifierRule::stableId($paymentId) ?? $paymentId;
-        $this->title = PaymentText::oneLine($title, self::TITLE_MAX_LENGTH);
+        $this->title = OneLineText::of($title, self::TITLE_MAX_LENGTH);
     }
 
     /** What the contract refuses in it (`id`, `title` or `contact`), or null when it is valid */
