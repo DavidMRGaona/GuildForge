@@ -169,18 +169,56 @@ app(NoticesNamingPeopleInterface::class)->forget(array_map(
 
 It deletes the notices of the bell (read or not, private too) and the lines waiting for the daily digest, of anybody, in the caller's transaction and only in the database, so it can be called from `eraseFor()`. It is idempotent. An invalid reference throws before anything is deleted, so an erasure never looks done while somebody is still named.
 
-**Notices still in the queue.** At delivery the core stores nothing, neither notice nor digest line, when the actor or an account in `namedPeople` is already anonymized, and waits for an erasure under way. It cannot tell that for a record of a module: read it again when it is delivered, and once it is erased:
+**Notices still in the queue.** At delivery the core stores nothing, neither notice nor digest line, when the actor or an account in `namedPeople` is already anonymized, and waits for an erasure under way. For a record of a module, read it again when it is delivered, and once it is erased:
 
 - `toSiteNotification()` returns `null` (no notice) or a text without the name;
 - `mailDigestLine()` returns a text without the name, **never `null`**: `null` there means «use the subject of the mail», which would be stored with the name in it and no reference to find it by. To send nothing at all, return `false` from `shouldSend()`, which stops the mail, its digest line and the notice.
 
 A text that no longer names anybody declares nobody: no reference and **no `actorId`** either. With the `actorId` of an account just anonymized the core drops the notice, even though its text no longer has the name (a reply whose author is now «Anónimo»).
 
+**A record erased while its notice is being stored.** The notification reads the record again and it still has the name, because the erasure has not ended. The erasure has forgotten the notices already, and this one was not there yet. The core closes that gap when the module says who its records still are (core ≥ the release with #1216), with one class per type:
+
+```php
+final readonly class ParticipantNamedPeopleSource implements NamedPeopleSourceInterface
+{
+    public function type(): string
+    {
+        return 'my-module.participant';
+    }
+
+    public function table(): string
+    {
+        return 'my_module_participants';
+    }
+
+    /** Those that exist and nobody has erased */
+    public function stillSomebody(array $ids): array
+    {
+        return array_values(ParticipantModel::query()->whereKey($ids)->whereNull('anonymized_at')->pluck('id')->all());
+    }
+}
+
+// In the module's service provider
+public function registerNamedPeopleSources(): array
+{
+    return [ParticipantNamedPeopleSource::class];
+}
+```
+
+- Once the notice, or the digest line, is stored and committed, the core locks the row of each of those records in shared mode, one at a time (`table()`, key `id`), which waits for an erasure under way, and then calls `stillSomebody()` in another query. Whoever is not in the answer is nobody any more: every notice and line that names them goes, and no browser is pushed. Inside somebody else's transaction it waits for the commit.
+- It waits about five seconds, all the records of a notice together. Each lock is given what is left of them, and a tenth of a second once they are spent, so it can take a little longer. An erasure that takes more is left for the hourly check.
+- **Write on the record, or lock it, before calling `forget()`**, in the same transaction. That row is what the core waits for: an erasure that forgets first and writes later leaves the gap open. Deleting what the record hangs from (its table, its tournament) counts when the database takes the record along.
+- The core holds one row at a time and nothing else, and lets it go before the next one and before it forgets anybody, so the order in which an erasure takes its rows does not matter. A source takes no locks, and never asks for the signed-in user.
+- A record that no longer exists is nobody too. A notice about a record that has just been deleted («Ana's registration was removed») must not declare it.
+- A source that throws, or answers with something that is not a list of ids, forgets nobody and the notice stays. `site-notifications:recheck-people` asks again every hour, a little before the daily digests are sent, so a line left behind by a passing failure goes before it is mailed. While a source always fails nobody it answers for can be checked, and their lines are mailed. It goes over every stored reference of a type with a source, so it also finds what was left from before the module had one.
+- What fails is logged once a day with the module, the type, a reason (`still_held` when an erasure took too long, `failed` otherwise) and the class of the exception. The command does not fail for it: a server error every hour would not say which module it is.
+- It is optional. A type without a source, or a module that does not declare any, works as before.
+
 **What stays until its time is up:**
 
 - notices stored before the core release with #1152, or by a module that declares nobody: 90 days once read, 180 unread, a week for a digest line;
 - names people wrote in a title, a reason or an excerpt, unless the module knows whom they are and declares them, and the free text itself (the reason a reviewer gave) once its author is erased;
-- a record of a module erased in the very instant its notice is being stored;
+- a record of a module erased in the very instant its notice is being stored, when no source answers for its type;
 - mails already sent, and queued or failed jobs, which hold what the notification was built with.
 
 ## What the core does
@@ -253,7 +291,7 @@ It marks read, for everybody, the unread notices of that category about that thi
 
 ## Retention and privacy
 
-- Read notices are deleted 90 days after they were read, unread ones 180 days after their latest notice: `site-notifications:prune`, scheduled daily.
+- Read notices are deleted 90 days after they were read, unread ones 180 days after their latest notice: `site-notifications:prune`, scheduled daily. `site-notifications:recheck-people`, every hour, forgets those that name a record a module erased while they were being stored ([Notices that name people](#notices-that-name-people)).
 - Anonymizing an account deletes its notices and its site choices; deleting it cascades.
 - **Notices about an anonymized account (core ≥ the release with #537).** The title and body are stored already written, with the name in them, and the core cannot tell where. So anonymizing also *forgets* every row, of anybody, that has the account among its `actorId`s (`SiteNotificationServiceInterface::forgetActor()`, in the same transaction as the anonymization): read or unread, single or grouped. A group goes whole even when it has other actors, because its title («Ana y 2 más») may name the account; the bell count is recalculated from the remaining rows, so it drops with them. The call is idempotent. A group's `actorId`s are counted up to 100, but every one is found (core#1152; not in rows from before it). The same goes for the accounts and records in `namedPeople`: a notice that names somebody who is neither its actor nor there cannot be forgotten.
 - The notices live in `site_notifications` (one row per notice or group, `user_id` with cascade) and the choices in `user_site_notification_preferences` (only what the person changed; no row shows the notices). Never read or write them directly: use `SiteNotificationServiceInterface` (counts, lists, opening, marking read, forgetting) and `SiteNotificationPreferenceServiceInterface` (`receives()`, `update()`). The state of each category for the profile comes from `MailPreferenceServiceInterface::sectionsFor()`: `MailPreferenceDTO::$mail`, `$site` and `$siteEnabled`.
@@ -315,3 +353,13 @@ $this->assertNoNoticeNames($guest);
 ```
 
 For an account it looks among the actors too.
+
+With a source for the type (`registerNamedPeopleSources()`), one assertion checks it all: that the source answers for the record, that the module writes on it (or locks it, in the same transaction) before it forgets the notices, and that a notice stored behind the erasure goes as well. Pass the module's own erasure, in its transaction:
+
+```php
+$this->assertErasureLeavesNobodyNamed($guest, fn () => DB::transaction(fn () => $this->eraser->erase($participant)));
+```
+
+- Test each way a record stops being somebody: the erasure, the deletion of the record and the deletion of what it hangs from.
+- For a record of an account, pass the erasure of the whole account, `UserServiceInterface::anonymize()`. The module's part alone leaves the account there, and its record still is somebody.
+- SQLite has no row locks: an erasure that locks the record but writes nothing on it before it forgets the notices only passes on PostgreSQL, where the CI runs.

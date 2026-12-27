@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Tests\Support\SiteNotifications;
 
 use App\Application\Mail\DTOs\MailDigestLineDTO;
+use App\Application\SiteNotifications\Contracts\NamedPeopleSourceInterface;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
+use App\Application\SiteNotifications\Services\NamedPeopleCheckInterface;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Domain\SiteNotifications\Repositories\SiteNotificationRepositoryInterface;
 use App\Domain\SiteNotifications\ValueObjects\SiteNotice;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\SiteNotifications\NamedPeopleSources;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -26,6 +30,11 @@ use Illuminate\Support\Facades\DB;
  *     $this->keepNoticesNaming($guest);
  *     // …erase the person's data
  *     $this->assertNoNoticeNames($guest);
+ *
+ * With a source of its own (ModuleServiceProvider::registerNamedPeopleSources(), core#1216), that a
+ * notice stored while the person is being erased does not keep their name either, all in one:
+ *
+ *     $this->assertErasureLeavesNobodyNamed(PersonReference::of('my-module.guest', $row->id), fn () => $this->erase($row));
  */
 trait AssertsNamedPeople
 {
@@ -78,6 +87,51 @@ trait AssertsNamedPeople
     protected function assertNoNoticeNames(PersonReference $person): void
     {
         $this->assertSame([0, 0], $this->noticesNaming($person), 'Somebody still has a notice, or a line waiting for the digest, that names the person.');
+    }
+
+    /**
+     * For a module with a source for the type (core#1216). `$erase` is the module's own erasure, in its
+     * transaction. It must write on the record before it forgets the notices, or lock it in the same
+     * transaction: the core waits for that row, and one that forgets first leaves a gap no check sees.
+     * Then a notice stored just before the erasure ended is forgotten as well. Deleting what the record
+     * hangs from (its table, its tournament) counts, since the database takes it along.
+     *
+     * For a record of an account, pass the erasure of the whole account (UserServiceInterface::anonymize()):
+     * the module's part alone leaves the account, and so the record, being somebody.
+     *
+     * On SQLite a lock cannot be seen: an erasure that locks the record and writes nothing on it before
+     * it forgets only passes on PostgreSQL.
+     *
+     * @param  Closure(): mixed  $erase
+     */
+    protected function assertErasureLeavesNobodyNamed(PersonReference $person, Closure $erase): void
+    {
+        $type = (string) $person->type();
+        $source = $this->app->make(NamedPeopleSources::class)->ofOwner(explode('.', $type, 2)[0])[0][$type] ?? null;
+        $this->assertInstanceOf(NamedPeopleSourceInterface::class, $source, 'No source answers for the type: return it from registerNamedPeopleSources().');
+        $check = $this->app->make(NamedPeopleCheckInterface::class);
+
+        $this->assertTrue(DB::table($source->table())->where('id', $person->id())->exists(), 'The record is not in the table of the source.');
+        $this->keepNoticesNaming($person);
+        $this->assertFalse($check->afterStoring([$person]), 'Somebody nobody has erased counts as nobody: their notices would go.');
+        $this->assertSame([1, 1], $this->noticesNaming($person), 'The notices of somebody nobody has erased are gone.');
+
+        $watch = new RecordWatch($source->table(), $person);
+
+        try {
+            $erase();
+        } finally {
+            $watch->stop();
+        }
+
+        $this->assertNoNoticeNames($person);
+        $this->assertNotNull($watch->heldWhenForgotten, 'The erasure does not forget the notices that name the record.');
+        $this->assertTrue($watch->heldWhenForgotten, 'The erasure must write on the record, or lock it in the same transaction, before it forgets the notices.');
+
+        // Stored behind the back of the erasure
+        $this->keepNoticesNaming($person);
+        $this->assertTrue($check->afterStoring([$person]), 'The source still takes an erased record for somebody.');
+        $this->assertNoNoticeNames($person);
     }
 
     /**

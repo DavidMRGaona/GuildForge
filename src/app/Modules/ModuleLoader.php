@@ -53,6 +53,7 @@ use App\Application\Realtime\Services\RealtimeChannelRegistryInterface;
 use App\Application\Registration\Services\RegistrationFieldRegistryInterface;
 use App\Application\Search\Services\SearchSourceRegistryInterface;
 use App\Application\SiteBlocks\Services\SiteBlockRegistryInterface;
+use App\Application\SiteNotifications\Services\NamedPeopleSourceRegistryInterface;
 use App\Application\Surveys\Services\SurveySubjectSourceRegistryInterface;
 use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Exceptions\ModuleNotFoundException;
@@ -136,6 +137,8 @@ final class ModuleLoader
         $this->registerProviderAnnouncedContentSources($provider, $module->name()->value);
         // The same for what the things it tells about are called (core#1229): never an old title instead
         $this->registerProviderMailSubjectTitleSources($provider, $module->name()->value);
+        // The same for who the people its notices name still are (core#1216): a broken module is told of
+        $this->registerProviderNamedPeopleSources($provider, $module->name()->value);
         // The same for what it keeps about people (core#1055): never forgotten because it broke later
         $undeclared = $this->registerProviderPersonalDataSources($provider, $module->name()->value);
         // And what it says about it in the privacy policy (core#1278): never a policy that forgets a broken module
@@ -452,6 +455,25 @@ final class ModuleLoader
             $registry->registerMany($provider->registerMailSubjectTitleSources(), $moduleName);
         } catch (Throwable) {
             // Warned when a title is asked for, once a day; the module goes on without its sources
+            $registry->markUnreadable($moduleName);
+        }
+    }
+
+    /**
+     * Register the sources of the people named by notices from a module provider (core#1216).
+     */
+    private function registerProviderNamedPeopleSources(ModuleServiceProvider $provider, string $moduleName): void
+    {
+        if (! $this->app->bound(NamedPeopleSourceRegistryInterface::class)) {
+            return;
+        }
+
+        $registry = $this->app->make(NamedPeopleSourceRegistryInterface::class);
+
+        try {
+            $registry->registerMany($provider->registerNamedPeopleSources(), $moduleName);
+        } catch (Throwable) {
+            // Warned when somebody of the module is asked for, once a day; the module goes on without it
             $registry->markUnreadable($moduleName);
         }
     }
