@@ -7,8 +7,10 @@ namespace Tests\Feature\Legal;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
 use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
+use App\Infrastructure\Legal\Policy\PolicyAssemblyOutput;
 use Closure;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 use Tests\Support\Legal\InProcessPolicyAssemblyRunner;
 use Tests\TestCase;
@@ -82,6 +84,21 @@ final class SharedPolicyAssemblyTest extends TestCase
         $this->assertSame([true, true, true], $during);
         $this->assertSame(1, $this->runner->runs);
         $this->assertTrue(Cache::lock('legal_policy_assembly:lock', 1)->get(), 'The lock is given back');
+    }
+
+    public function test_whoever_waited_takes_what_the_other_one_got(): void
+    {
+        $shared = $this->shared();
+        $other = Cache::lock('legal_policy_assembly:lock', 60);
+        $other->get();
+        Sleep::fake();
+        Sleep::whenFakingSleep(static function () use ($other): void {
+            Cache::put('legal_policy_assembly:last', ['at' => now()->getPreciseTimestamp(3) / 1000, 'line' => PolicyAssemblyOutput::toLine(new PolicyAssemblyDTO('<p>De otra persona</p>', [], [], []))]);
+            $other->release();
+        });
+
+        $this->assertSame('<p>De otra persona</p>', $shared->get(waitSeconds: 10)->assembly?->html);
+        $this->assertSame(0, $this->runner->runs);
     }
 
     public function test_the_lock_is_given_back_when_something_fails(): void

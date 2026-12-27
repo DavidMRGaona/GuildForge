@@ -619,6 +619,8 @@ final class PrivacyPolicyModePageTest extends TestCase
 
         $this->assertSame('<p>Versión antigua</p>', $this->settings()->getStored(PrivacyPolicyKeys::OWN_TEXT));
         $this->assertSame($own === '' ? 0 : 1, LegalPageVersionModel::query()->where('content', '<p>Borrador</p>')->count());
+        // The one that takes its place comes after it
+        $this->assertSame('restored', array_last($this->versions())[0] ?? null);
         $this->assertSame('restored', LegalPageVersionModel::query()->latestShown(PrivacyPolicyKeys::SLUG)->value('reason'));
     }
 
@@ -746,6 +748,25 @@ final class PrivacyPolicyModePageTest extends TestCase
         $page->callMountedAction()->assertForbidden();
         $this->assertSame('<p>Montada</p>', $this->settings()->getStored(PrivacyPolicyKeys::APPLIED_TEXT));
         $this->assertSame(PrivacyPolicyMode::Assembled, $this->mode());
+    }
+
+    public function test_each_of_them_asks_for_the_permission_itself_and_not_only_the_page(): void
+    {
+        $this->answer = $this->assembly('<p>Otra</p>');
+        $this->storeApplied();
+        $page = $this->assembledPage()->instance();
+        $this->actingAs(UserModel::factory()->create());
+
+        foreach (['applyAssembledPolicy' => [true], 'copyToOwnText' => [true, true], 'persist' => [[]], 'takeAssembly' => []] as $method => $arguments) {
+            try {
+                (new ReflectionMethod(LegalPagesSettings::class, $method))->invoke($page, ...$arguments);
+                $this->fail($method.' ran');
+            } catch (HttpException $exception) {
+                $this->assertSame(403, $exception->getStatusCode());
+            }
+        }
+
+        $this->assertSame('<p>Montada</p>', $this->settings()->getStored(PrivacyPolicyKeys::APPLIED_TEXT));
     }
 
     public function test_the_server_asks_for_both_boxes_whatever_the_dialog_did(): void
