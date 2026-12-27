@@ -50,6 +50,10 @@ final readonly class PersonalDataExportDTO
             throw new InvalidArgumentException('Only an export that needs a review has a note for whoever answers, of at most '.PersonalDataErasureDTO::MAX_REASON_LENGTH.' characters.');
         }
 
+        if ($needsReview && $this->attachments() !== []) {
+            throw new InvalidArgumentException('An export that cannot tell whose something is hands over no file.');
+        }
+
         // Shown next to what the person is told: without it nobody would ever see the note
         if ($forStaff !== null && (! is_string($data['notice'] ?? null) || trim($data['notice']) === '')) {
             throw new InvalidArgumentException('An export with a note for whoever answers also has the notice for the person.');
@@ -74,6 +78,16 @@ final readonly class PersonalDataExportDTO
         }
 
         return new self(['notice' => $notice], [$record], needsReview: true, forStaff: $forStaff);
+    }
+
+    /**
+     * The files of every record (core#1155), in their order.
+     *
+     * @return list<PersonalDataAttachmentDTO>
+     */
+    public function attachments(): array
+    {
+        return array_merge(...array_map(static fn (PersonalDataRecordDTO $record): array => $record->attachments, $this->records));
     }
 
     public function isEmpty(): bool

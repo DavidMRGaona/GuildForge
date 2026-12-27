@@ -22,6 +22,9 @@ final class SourceJsonFile
 
     private bool $listHasItems = false;
 
+    /** @var list<array<string, string|int|null>> */
+    private array $attachments = [];
+
     private function __construct(private readonly ArchiveFile $file) {}
 
     /**
@@ -64,10 +67,18 @@ final class SourceJsonFile
         }
     }
 
+    /** What became of a file of the person (core#1155), said after the data */
+    public function attach(ArchivedAttachment $attachment): void
+    {
+        $this->attachments[] = $attachment->toJson();
+    }
+
     public function close(): void
     {
         $this->endList();
-        $this->file->append(($this->key === null ? '' : "\n".self::INDENT)."}\n}\n");
+        $this->file->append(($this->key === null ? '' : "\n".self::INDENT).'}');
+        // Only when there is one: every other file stays as it always was
+        $this->file->append(($this->attachments === [] ? '' : ",\n".self::INDENT.$this->encode('attachments').': '.$this->encode($this->attachments, 1))."\n}\n");
         $this->file->close();
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Application\PersonalData;
 
+use App\Application\PersonalData\DTOs\PersonalDataAttachmentDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\PersonalData\PersonalDataBatches;
@@ -75,6 +76,16 @@ final class PersonalDataBatchesTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $sequence->accept($last);
+    }
+
+    /** core#1155 */
+    public function test_no_batch_loses_its_files_when_joined(): void
+    {
+        $with = static fn (string $name): PersonalDataExportDTO => new PersonalDataExportDTO([], [new PersonalDataRecordDTO('Respuesta', [], [new PersonalDataAttachmentDTO($name, 'image/jpeg', 1, static fn (): null => null)])]);
+
+        $joined = PersonalDataBatches::collect([$with('a.jpg'), PersonalDataExportDTO::nothing(), $with('b.jpg')]);
+
+        $this->assertSame(['a.jpg', 'b.jpg'], array_column($joined->attachments(), 'name'));
     }
 
     /**
