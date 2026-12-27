@@ -45,6 +45,12 @@ final class LegalDatumRedaction
     /** Digits a number needs to be told apart from any other number in a link */
     private const int MIN_DIGITS = 7;
 
+    /** What a datum made of letters, digits and these may be written with: dashes of any length, slashes, dots, brackets, a middle dot */
+    private const string IDENTIFIER = '/^[\p{L}\p{N}\p{M}\s+().\-\x{2010}-\x{2015}\x{2212}\/\x{00B7}\x{2022}]+$/u';
+
+    /** What may stand between the parts of a number, an identifier or a date written another way */
+    private const array JOINERS = ['+', '(', ')', '.', '-', "\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "\u{2015}", "\u{2212}", '/', "\u{00B7}", "\u{2022}"];
+
     /** Letters and digits with their marks: what is left of a text to know that a datum cannot be in it */
     private const string KEPT = '/[^\p{L}\p{N}\p{M}]+/u';
 
@@ -75,7 +81,7 @@ final class LegalDatumRedaction
     /**
      * What the text says about the datum: how many places, and what was read to know it.
      *
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $prepared
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $prepared
      * @return array{found: int, parsed: list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>, items: list<array{char: string, place: array{segment: int, from: int, to: int, whole: bool}|null}>, matches: list<array{start: int, end: int}>}
      */
     private static function analyse(string $html, array $prepared, bool $prefilter = true): array
@@ -214,19 +220,22 @@ final class LegalDatumRedaction
     /**
      * What is compared: the datum folded, and its digits when it is a number.
      *
-     * @return array{raw: string, folded: string, reduced: string, digits: ?string}
+     * @return array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}
      */
     private static function prepare(string $needle): array
     {
         $folded = self::foldQuick($needle);
+        $reduced = (string) preg_replace(self::KEPT, '', $folded);
+        $key = null;
         $digits = null;
 
-        if (preg_match('/^[+\d\s().\-]+$/', $needle) === 1) {
-            $only = (string) preg_replace('/\D+/', '', $needle);
-            $digits = strlen($only) >= self::MIN_DIGITS ? $only : null;
+        // Seven digits or more written with nothing but the usual joiners: the same data may be written with others
+        if (preg_match(self::IDENTIFIER, $needle) === 1 && preg_match_all('/\d/', $reduced) >= self::MIN_DIGITS) {
+            $key = $reduced;
+            $digits = ctype_digit($reduced) ? $reduced : null;
         }
 
-        return ['raw' => $needle, 'folded' => $folded, 'reduced' => (string) preg_replace(self::KEPT, '', $folded), 'digits' => $digits];
+        return ['raw' => $needle, 'folded' => $folded, 'reduced' => $reduced, 'digits' => $digits, 'key' => $key];
     }
 
     /**
@@ -269,7 +278,7 @@ final class LegalDatumRedaction
      * marks kept, as it reads, as it is written (attributes, comments) and percent-decoded. It can say yes when
      * the text does not (the full comparison decides) but never says no when it does.
      *
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
     private static function mayContain(string $html, array $needle): bool
     {
@@ -279,7 +288,7 @@ final class LegalDatumRedaction
 
         $written = self::entities($html);
         $encoded = strpbrk($written, '%+') !== false;
-        $variants = [self::entities((string) preg_replace(self::TAG, '', $html)), $written];
+        $variants = [self::entities((string) preg_replace(self::TAG, ' ', $html)), $written];
 
         if ($encoded) {
             $variants[] = self::unescape($written);
@@ -530,7 +539,7 @@ final class LegalDatumRedaction
 
     /**
      * @param  list<array{char: string, place: mixed}>  $items
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      * @return list<array{start: int, end: int}> the first and the last item of each place, in items
      */
     private static function matchesIn(array $items, array $needle): array
@@ -552,76 +561,198 @@ final class LegalDatumRedaction
             $found[] = ['start' => $folded['from'][$at], 'end' => $folded['to'][$end - 1]];
         }
 
-        // A number is the same number written another way: with dashes, dots, brackets, no spaces, a country prefix
-        if ($needle['digits'] !== null) {
-            $found = self::united([...$found, ...self::numberRuns($items, $needle['digits'])]);
+        // A number, a document number or a date is the same data written another way: dashes of any length, slashes,
+        // dots, brackets, no spaces, a country prefix
+        if ($needle['key'] !== null) {
+            $found = self::united([...$found, ...self::keyRuns($items, $needle)]);
         }
 
         return $found;
     }
 
     /**
-     * The numbers a text writes (digits with the spaces, dots, dashes and brackets people put in them) that are the
-     * datum's digits, part of them or have them inside, with or without the country prefix.
+     * The places where a text writes the datum's letters and digits with other joiners between them (or none), and
+     * with or without a country prefix. Only the datum is cut, from its first to its last character: the numbers next to it
+     * (a second phone, a postcode, a date) are other data and stay.
      *
      * @param  list<array{char: string, place: mixed}>  $items
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      * @return list<array{start: int, end: int}>
      */
-    private static function numberRuns(array $items, string $digits): array
+    private static function keyRuns(array $items, array $needle): array
     {
-        $runs = [];
-        $start = null;
-        $last = null;
-        $number = '';
+        $places = [];
+        $codes = [];
+        $map = [];
         $lead = null;
+        $plus = false;
 
         foreach ($items as $index => $item) {
             $char = $item['char'];
+            $piece = self::keyPiece($char);
 
-            if (strlen($char) === 1 && ctype_digit($char)) {
-                $start ??= $lead ?? $index;
-                $last = $index;
-                $number .= $char;
+            // A number is only digits: a letter ends it, a word is never part of a phone
+            if ($piece !== '' && $needle['digits'] !== null && ! ctype_digit($piece)) {
+                array_push($places, ...self::placesInRun($codes, $map, $lead, $plus, $needle));
+                $codes = $map = [];
                 $lead = null;
+                $plus = false;
 
                 continue;
             }
 
-            // A plus or an opening bracket right before the digits belongs to the number
-            if ($start === null && ($char === '+' || $char === '(')) {
-                $lead ??= $index;
+            if ($piece !== '') {
+                foreach (preg_split('//u', $piece, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $code) {
+                    $codes[] = $code;
+                    $map[] = $index;
+                }
 
                 continue;
             }
 
-            $joins = in_array($char, ['+', '(', ')', '.', '-'], true) || preg_match(self::SPACE, $char) === 1 || preg_match(self::INVISIBLE, $char) === 1;
+            if (self::joins($char)) {
+                // A plus or an opening bracket right before the digits belongs to the number
+                if ($codes === [] && ($char === '+' || $char === '(')) {
+                    $lead ??= $index;
+                    $plus = $plus || $char === '+';
+                } elseif ($codes === []) {
+                    $lead = null;
+                    $plus = false;
+                }
 
-            if (! $joins || $char === "\u{0001}") {
-                self::keepRun($runs, $start, $last, $number, $digits);
-                $start = $last = null;
-                $number = '';
+                continue;
             }
 
-            if ($start === null) {
-                $lead = null;
-            }
+            array_push($places, ...self::placesInRun($codes, $map, $lead, $plus, $needle));
+            $codes = $map = [];
+            $lead = null;
+            $plus = false;
         }
 
-        self::keepRun($runs, $start, $last, $number, $digits);
+        array_push($places, ...self::placesInRun($codes, $map, $lead, $plus, $needle));
 
-        return $runs;
+        return $places;
     }
 
     /**
-     * Keeps a run of digits when it is the datum's number, part of it or has it inside.
-     *
-     * @param  list<array{start: int, end: int}>  $runs
+     * What a character adds to a run: its letters and digits, folded, or nothing.
      */
-    private static function keepRun(array &$runs, ?int $start, ?int $last, string $number, string $digits): void
+    private static function keyPiece(string $char): string
     {
-        if ($start !== null && $last !== null && strlen($number) >= self::MIN_DIGITS && (str_contains($number, $digits) || str_contains($digits, $number))) {
-            $runs[] = ['start' => $start, 'end' => $last];
+        if (strlen($char) === 1) {
+            return ctype_alnum($char) ? strtolower($char) : '';
         }
+
+        $folded = mb_convert_case(class_exists(Normalizer::class) ? (Normalizer::normalize($char, Normalizer::FORM_D) ?: $char) : $char, MB_CASE_FOLD);
+
+        return (string) preg_replace(self::KEPT, '', $folded);
+    }
+
+    /**
+     * Whether a character may stand inside a number or an identifier: a space, an invisible one or one of the joiners.
+     */
+    private static function joins(string $char): bool
+    {
+        return in_array($char, self::JOINERS, true) || preg_match(self::SPACE, $char) === 1 || preg_match(self::INVISIBLE, $char) === 1;
+    }
+
+    /**
+     * Where the datum is in one run of letters and digits.
+     *
+     * @param  list<string>  $codes  the run, one folded character at a time
+     * @param  list<int>  $map  the item each of them comes from
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
+     * @return list<array{start: int, end: int}>
+     */
+    private static function placesInRun(array $codes, array $map, ?int $lead, bool $plus, array $needle): array
+    {
+        $key = (string) $needle['key'];
+
+        if (count($codes) < self::MIN_DIGITS || $key === '') {
+            return [];
+        }
+
+        $text = implode('', $codes);
+        $found = [];
+
+        foreach (self::candidates($needle) as ['text' => $candidate, 'whole' => $whole]) {
+            $length = mb_strlen($candidate);
+            $offset = 0;
+
+            while (($at = mb_strpos($text, $candidate, $offset)) !== false) {
+                $offset = $at + 1;
+                $end = $at + $length - 1;
+
+                // Another letter when it stops before a mark that goes with the letter before it
+                if (preg_match('/^\p{M}/u', $codes[$end + 1] ?? '') === 1) {
+                    continue;
+                }
+
+                // The part of a number without its country prefix only counts as a number apart, not glued to others
+                if (! $whole && (($at > 0 && $map[$at - 1] === $map[$at] - 1) || (isset($map[$end + 1]) && $map[$end + 1] === $map[$end] + 1))) {
+                    continue;
+                }
+
+                if (array_any($found, static fn (array $place): bool => $at <= $place['to'] && $end >= $place['from'])) {
+                    continue;
+                }
+
+                $found[] = ['from' => $at, 'to' => $end];
+            }
+        }
+
+        $places = [];
+
+        foreach ($found as $place) {
+            $start = $map[$place['from']];
+
+            // The country prefix goes with the number: up to three digits before it, after a plus or 00 or glued to it
+            if ($needle['digits'] !== null && $place['from'] > 0) {
+                $before = implode('', array_slice($codes, 0, $place['from']));
+
+                $glued = $map[$place['from'] - 1] === $map[$place['from']] - 1;
+
+                if ((($plus || $glued) && preg_match('/^\d{1,3}$/', $before) === 1) || preg_match('/^00\d{1,3}$/', $before) === 1) {
+                    $start = $plus && $lead !== null ? min($lead, $map[0]) : $map[0];
+                }
+            }
+
+            $places[] = ['start' => $start, 'end' => $map[$place['to']]];
+        }
+
+        return $places;
+    }
+
+    /**
+     * What is looked for in a run: the datum's letters and digits and, when it is a number typed with its country
+     * prefix, the number without it. `whole` says whether it is the whole datum.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
+     * @return list<array{text: string, whole: bool}>
+     */
+    private static function candidates(array $needle): array
+    {
+        $key = (string) $needle['key'];
+        $candidates = [['text' => $key, 'whole' => true]];
+
+        if ($needle['digits'] === null) {
+            return $candidates;
+        }
+
+        // `+34…` carries a code of one to three digits, `0034…` the same after the two zeros
+        $strips = match (true) {
+            preg_match('/^\s*\(?\s*\+/', $needle['raw']) === 1 => [1, 2, 3],
+            preg_match('/^\s*00/', $needle['raw']) === 1 => [2, 3, 4, 5],
+            default => [],
+        };
+
+        foreach ($strips as $strip) {
+            if (strlen($key) - $strip >= self::MIN_DIGITS) {
+                $candidates[] = ['text' => substr($key, $strip), 'whole' => false];
+            }
+        }
+
+        return $candidates;
     }
 
     /**
@@ -685,7 +816,7 @@ final class LegalDatumRedaction
      * Whether the datum is anywhere in the text as it is written, in any case: literally, as entities or as a
      * percent-encoded address. It finds what the parts that read the text do not (a script, a tag name).
      *
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
     private static function residue(string $html, array $needle): bool
     {
@@ -728,7 +859,7 @@ final class LegalDatumRedaction
     /**
      * Whether a text says the datum, folded. With `$links`, a number also counts when the text writes the same digits.
      *
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
     private static function saysFolded(string $text, array $needle, bool $links): bool
     {
@@ -766,7 +897,7 @@ final class LegalDatumRedaction
 
     /**
      * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
     private static function attributeHits(array $parsed, array $needle): int
     {
@@ -787,7 +918,7 @@ final class LegalDatumRedaction
 
     /**
      * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
     private static function commentHits(array $parsed, array $needle): int
     {
@@ -825,7 +956,7 @@ final class LegalDatumRedaction
      * How many times an attribute value says it, folded, as written, percent-encoded or as a form encodes it (where
      * `+` is a space). A number also counts, in a link, when the value writes the same digits.
      *
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
     private static function occurrencesIn(string $value, array $needle): int
     {
@@ -834,6 +965,15 @@ final class LegalDatumRedaction
 
         foreach ([$decoded, self::unescape($decoded), self::unescapeForm($decoded)] as $variant) {
             $count = max($count, mb_check_encoding($variant, 'UTF-8') ? self::occurrences(self::foldQuick($variant), $needle['folded']) : 0);
+        }
+
+        if ($count === 0 && $needle['key'] !== null) {
+            foreach ([$decoded, self::unescape($decoded), self::unescapeForm($decoded)] as $variant) {
+                if (mb_check_encoding($variant, 'UTF-8')) {
+                    $items = array_map(static fn (array $char): array => ['char' => $char['char'], 'place' => null], self::characters($variant, decode: false));
+                    $count = max($count, count(self::keyRuns($items, $needle)));
+                }
+            }
         }
 
         if ($count === 0 && ($needle['digits'] !== null && (self::sameDigits($decoded, $needle['digits']) || self::sameDigits(self::unescape($decoded), $needle['digits']) || self::sameDigits(self::unescapeForm($decoded), $needle['digits'])))) {
@@ -876,7 +1016,7 @@ final class LegalDatumRedaction
     /**
      * @param  list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>  $parsed
      * @param  list<array{char: string, place: array{segment: int, from: int, to: int, whole: bool}|null}>  $items
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      * @param  list<array{start: int, end: int}>  $matches
      */
     private static function rebuild(array $parsed, array $items, array $needle, array $matches): string
@@ -932,7 +1072,7 @@ final class LegalDatumRedaction
     /**
      * A comment with the datum replaced by the mark, wherever it is, written the way it is read.
      *
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
     private static function coverComment(string $comment, array $needle): string
     {
@@ -976,7 +1116,7 @@ final class LegalDatumRedaction
     }
 
     /**
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
     private static function cleanTag(string $tag, array $needle): string
     {
@@ -1001,7 +1141,7 @@ final class LegalDatumRedaction
      * A text people read with the datum replaced by the mark; when it says it in a way that cannot be cut out (the same
      * digits written another way), all of it goes.
      *
-     * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $needle
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
     private static function coverText(string $text, array $needle): string
     {

@@ -164,6 +164,19 @@ final class LegalDatumRedactionTest extends TestCase
             'a phone split by an emphasis' => ['<p>Llame al 600 <strong>000</strong> 000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.'<strong></strong> hoy.</p>'],
             'a phone typed with a prefix against a text without it' => ['<p>Llame al 600000000 hoy.</p>', '+34 600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
             'a phone in a title' => ['<p><abbr title="Teléfono 34600000000">T</abbr></p>', '600 000 000', '<p><abbr title="Teléfono '.self::MARK.'">T</abbr></p>'],
+            'a phone with a long dash' => ['<p>Llame al 600–000–000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with an em dash and a non-breaking hyphen' => ["<p>Llame al 600\u{2014}000\u{2011}000 hoy.</p>", '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with slashes' => ['<p>Llame al 600/000/000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with a middle dot' => ['<p>Llame al 600·000·000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a document number with a dash' => ['<p>NIF 12345678-Z.</p>', '12345678Z', '<p>NIF '.self::MARK.'.</p>'],
+            'a document number with dots and a dash' => ['<p>NIF 12.345.678-Z.</p>', '12345678Z', '<p>NIF '.self::MARK.'.</p>'],
+            'a document number typed with dots against one with none' => ['<p>NIF 12345678Z.</p>', '12.345.678-Z', '<p>NIF '.self::MARK.'.</p>'],
+            'a bank account with no spaces' => ['<p>Cuenta ES9121000418450200051332.</p>', 'ES91 2100 0418 4502 0005 1332', '<p>Cuenta '.self::MARK.'.</p>'],
+            'a bank account with spaces against one typed with none' => ['<p>Cuenta ES91 2100 0418 4502 0005 1332.</p>', 'es9121000418450200051332', '<p>Cuenta '.self::MARK.'.</p>'],
+            'a date with dashes' => ['<p>Nació el 15-01-1980.</p>', '15/01/1980', '<p>Nació el '.self::MARK.'.</p>'],
+            'a date with dots' => ['<p>Nació el 15.01.1980.</p>', '15-01-1980', '<p>Nació el '.self::MARK.'.</p>'],
+            'a document number in a title' => ['<p><abbr title="NIF 12.345.678-Z">N</abbr></p>', '12345678Z', '<p><abbr title="NIF '.self::MARK.'">N</abbr></p>'],
+            'an entity with no semicolon next to a line break' => ['<p>Vive en Calle Mayo&#114<br>3.</p>', 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
             'the datum in capitals with a mark and a joiner' => ["<p>CALLE\u{200D} MAYOR\u{00A0}\u{00A0}3</p>", 'calle mayor 3', '<p>'.self::MARK.'</p>'],
         ];
     }
@@ -289,5 +302,68 @@ final class LegalDatumRedactionTest extends TestCase
         } catch (LegalRedactionRefusedException $exception) {
             $this->assertSame($reason, $exception->reason);
         }
+    }
+
+    /**
+     * Only the datum is cut, from its first to its last digit: the numbers next to it are other data.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function neighbours(): array
+    {
+        return [
+            'a second phone after a dash' => ['<p>Tel. 600 000 000 - 611 222 333</p>', '600 000 000', '<p>Tel. '.self::MARK.' - 611 222 333</p>'],
+            'a second phone before it' => ['<p>Tel. 611 222 333 - 600 000 000</p>', '600 000 000', '<p>Tel. 611 222 333 - '.self::MARK.'</p>'],
+            'a postcode on the next line' => ['<p>600 000 000<br>28001 Madrid</p>', '600 000 000', '<p>'.self::MARK.'<br>28001 Madrid</p>'],
+            'a postcode before it' => ['<p>28001 Madrid 600 000 000</p>', '600 000 000', '<p>28001 Madrid '.self::MARK.'</p>'],
+            'a number after a full stop' => ['<p>600 000 000. 15 de enero</p>', '600 000 000', '<p>'.self::MARK.'. 15 de enero</p>'],
+            'a date after a comma' => ['<p>Llame al 600 000 000, 12-12-2026</p>', '600 000 000', '<p>Llame al '.self::MARK.', 12-12-2026</p>'],
+            'the datum typed with its prefix and a second phone' => ['<p>Tel. 600 000 000 - 611 222 333</p>', '+34 600 000 000', '<p>Tel. '.self::MARK.' - 611 222 333</p>'],
+            'a prefix with a plus and a second phone' => ['<p>Tel. +34 600 000 000 / +34 611 222 333</p>', '600 000 000', '<p>Tel. '.self::MARK.' / +34 611 222 333</p>'],
+            'a prefix with two zeros' => ['<p>Tel. 0034 600 000 000 y 611 222 333</p>', '600 000 000', '<p>Tel. '.self::MARK.' y 611 222 333</p>'],
+            'a document number and a phone' => ['<p>NIF 12.345.678-Z, tel. 600 000 000</p>', '12345678Z', '<p>NIF '.self::MARK.', tel. 600 000 000</p>'],
+        ];
+    }
+
+    #[DataProvider('neighbours')]
+    public function test_only_the_datum_is_cut_and_the_numbers_next_to_it_stay(string $html, string $datum, string $expected): void
+    {
+        $this->assertSame($expected, LegalDatumRedaction::cover($html, $datum));
+    }
+
+    public function test_digits_glued_to_the_datum_are_never_taken_whole_and_the_cut_warns(): void
+    {
+        $html = '<p>Expediente 6000000001 y teléfono 600 000 000.</p>';
+
+        $covered = LegalDatumRedaction::cover($html, '600 000 000');
+
+        $this->assertSame('<p>Expediente '.self::MARK.'1 y teléfono '.self::MARK.'.</p>', $covered);
+        $this->assertSame(1, LegalDatumRedaction::context($html, '600 000 000')['word_cuts']);
+    }
+
+    public function test_a_number_inside_a_long_run_is_found_and_the_rest_of_the_run_stays(): void
+    {
+        $html = '<p>Referencias 111 222 333 444 600 000 000 555 666 777</p>';
+
+        $this->assertSame('<p>Referencias 111 222 333 444 '.self::MARK.' 555 666 777</p>', LegalDatumRedaction::cover($html, '600 000 000'));
+    }
+
+    public function test_dates_and_numbers_that_are_not_the_datum_are_left_alone(): void
+    {
+        $html = '<p>Nació el 16-01-1980 con NIF 12345679-Z y cuenta ES9121000418450200051333.</p>';
+
+        $this->assertSame(0, LegalDatumRedaction::count($html, '15/01/1980'));
+        $this->assertSame(0, LegalDatumRedaction::count($html, '12345678Z'));
+        $this->assertSame(0, LegalDatumRedaction::count($html, 'ES91 2100 0418 4502 0005 1332'));
+    }
+
+    public function test_a_tag_between_an_unfinished_entity_and_the_next_digit_does_not_make_another_character(): void
+    {
+        // The quick look read `&#1143` as one character; a browser reads `&#114` and then a 3
+        $html = '<p>Calle Mayo&#114<b>3</b></p>';
+
+        $this->assertSame(0, LegalDatumRedaction::count($html, 'Calle Mayor 3'));
+        $this->assertSame(1, LegalDatumRedaction::count('<p>Calle Mayo&#114<br>3</p>', 'Calle Mayor 3'));
+        $this->assertTrue(LegalDatumRedaction::says('<p>Mayo&#114<br>3</p>', 'Mayor 3'));
     }
 }
