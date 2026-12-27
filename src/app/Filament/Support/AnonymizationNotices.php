@@ -105,7 +105,18 @@ final class AnonymizationNotices
             $left[] = __('filament.data_requests.erase.follow_up_failed');
         }
 
-        $notice->body(implode(' ', $left))->warning()->persistent()->send();
+        $notice->body(self::paragraphs($left))->warning()->persistent()->send();
+    }
+
+    /**
+     * One paragraph each, so where one ends and the next begins can be seen. The panel draws the text of a
+     * notice as HTML: labels, reasons and notes come from modules and from people, so all of it is escaped.
+     *
+     * @param  list<string>  $texts
+     */
+    private static function paragraphs(array $texts): string
+    {
+        return implode('', array_map(static fn (string $text): string => '<p>'.e($text).'</p>', $texts));
     }
 
     /** Nothing changed: what to fix */
