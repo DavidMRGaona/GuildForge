@@ -86,6 +86,36 @@ final class PendingProposalsWidgetTest extends TestCase
             ->assertDontSee('Tercera');
     }
 
+    public function test_the_last_one_reviewed_while_it_is_open_leaves_it_empty(): void
+    {
+        $proposal = EventModel::factory()->proposal(ProposalStatus::PendingReview)->create(['title' => 'Jornada de rol']);
+        // Of a type this person does not review
+        ArticleModel::factory()->proposal(ProposalStatus::PendingReview)->create(['title' => 'Crónica del torneo']);
+        $this->actingAs($this->editorWithPermissions(['events.review']));
+        $widget = Livewire::test(PendingProposalsWidget::class)->assertSee('Jornada de rol');
+
+        $proposal->forceFill(['proposal_status' => ProposalStatus::Approved])->save();
+
+        $widget->call('$refresh')
+            ->assertOk()
+            ->assertDontSee(['Jornada de rol', 'Crónica del torneo'])
+            ->assertSee('No te queda ninguna propuesta por revisar');
+        // And the dashboard, once loaded again, leaves it out
+        $this->assertFalse(PendingProposalsWidget::canView());
+    }
+
+    public function test_whoever_loses_the_permission_gets_nothing_more_of_it(): void
+    {
+        EventModel::factory()->proposal(ProposalStatus::PendingReview)->create();
+        $this->actingAs($this->editorWithPermissions(['events.review']));
+        $widget = Livewire::test(PendingProposalsWidget::class)->assertOk();
+
+        $this->actingAs($this->editorWithPermissions(['events.view_any', 'events.update']));
+
+        $widget->call('$refresh')->assertForbidden();
+        Livewire::test(PendingProposalsWidget::class)->assertForbidden();
+    }
+
     public function test_the_dashboard_settings_name_it(): void
     {
         $this->assertSame('Propuestas pendientes', __('filament.dashboard_settings.widgets.pending_proposals_widget'));

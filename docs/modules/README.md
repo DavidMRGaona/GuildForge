@@ -808,7 +808,7 @@ Core 3.0 runs Filament 5 on Livewire 4. A module that adds panel code declares `
 - **Never an empty last page.** Once the last row of a list's last page goes, the list goes to the last page with rows, whatever took it away (core ≥ the release with #1347). `App\Infrastructure\Filament\KeepTablesOnAPageWithRows` does it for every list page, relation manager and table widget, `->records()` included: the module does nothing. Simple pagination, the one Filament gives every table widget, does not say which page is the last: the rows are counted, only when a page comes empty, and a list whose rows do not come from a query goes to its first page. Cursor pages have no number and stay as they are.
 - **No panel CSS.** The panel theme (`resources/css/filament/admin/theme.css`, built with Vite) only scans the core's `app/Filament` and `resources/views/filament`: module views and classes are not compiled into it, and modules cannot add a stylesheet to the panel. Style module panel code with Filament components and their props (`badge()`, `color()`, `icon()`, `->extraAttributes()` with existing classes), never with Tailwind classes of your own.
 - **Rich text.** `RichEditor` is TipTap. HTML stored with the Trix editor (core 2) loses paragraphs and image captions on its first save: convert it in a migration of the release that moves to core 3, with `app(App\Application\Content\Services\TrixHtmlConverterInterface::class)->convert($html)` (idempotent: converted HTML comes back unchanged). Write the rows with `DB::table()` so `updated_at` and model events stay untouched, and keep a copy of the originals if you want to be able to restore them: the core's conversion (`content:convert-trix`) only covers core tables.
-- **Livewire 4.** Its endpoints live under `/livewire-{hash}/`, with a hash that differs per site: never match `livewire/*` by path; use `app(\Livewire\LivewireManager::class)->getUriPrefix()`.
+- **Livewire 4.** Its endpoints live under `/livewire-{hash}/`, with a hash that differs per site: never match `livewire/*` by path; use `app(\Livewire\LivewireManager::class)->getUriPrefix()`. Whoever cannot open the panel, signed in or not, sends requests of 64 KB and 100 changes at most, and 120 a minute (`payload.outsider_max_size`, `payload.outsider_max_updates` and the limiter `livewire-outsiders`, core#1351): Livewire is for the panel, so a public page of a module uses Vue.
 - **Tests.** `ModuleTestCase` enables the module through the same compatibility check as a site, so the module's real `module.json` must accept the core it runs against (`"core": "^3.0"`), or every test fails in `setUp()` with `ModuleIncompatibleException`.
 
 ### Accessing settings
@@ -1017,6 +1017,24 @@ public function registerFilamentWidgets(): array
 ```
 
 Admins toggle and order dashboard widgets on the dashboard settings page. A table widget reads its row limit with `app(App\Application\Services\DashboardWidgetConfigServiceInterface::class)->getLimit(static::class, 5)`.
+
+Filament asks `canView()` when the dashboard loads and again at every request of the widget, and answers 403 when it is false. A widget shown only while there is something to do (pending reviews, for example) therefore needs both halves apart, or it fails for whoever has it open when the last one is settled:
+
+```php
+public static function canView(): bool
+{
+    return self::mayReview() && self::pending()->exists();
+}
+
+// Once it is on the page only the permission counts: with nothing left, the table is empty
+#[Filament\Support\Components\Attributes\Unexposed]
+public function bootCanAuthorizeAccess(): void
+{
+    abort_unless(self::mayReview(), 403);
+}
+```
+
+Give its table an `emptyStateHeading()` of its own, and test both: the last one settled with the widget open (`->call('$refresh')->assertOk()`), and the permission lost meanwhile (`assertForbidden()`).
 
 ---
 
