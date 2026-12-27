@@ -13,6 +13,7 @@ enum LegalRedactionRefusal: string
     case TooLong = 'too_long';
     case NotFound = 'not_found';
     case UnsafePlace = 'unsafe_place';
+    case AmbiguousNumber = 'ambiguous_number';
     case Impersonating = 'impersonating';
     case NotAllowed = 'not_allowed';
     case Unavailable = 'unavailable';

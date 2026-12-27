@@ -163,7 +163,7 @@ final class LegalDatumRedactionTest extends TestCase
             'a phone with the prefix and spaces' => ['<p>Llame al +34 600 000 000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
             'a phone split by an emphasis' => ['<p>Llame al 600 <strong>000</strong> 000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.'<strong></strong> hoy.</p>'],
             'a phone typed with a prefix against a text without it' => ['<p>Llame al 600000000 hoy.</p>', '+34 600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
-            'a phone in a title' => ['<p><abbr title="Teléfono 34600000000">T</abbr></p>', '600 000 000', '<p><abbr title="Teléfono '.self::MARK.'">T</abbr></p>'],
+            'a phone in a title' => ['<p><abbr title="Teléfono +34 600000000">T</abbr></p>', '600 000 000', '<p><abbr title="Teléfono '.self::MARK.'">T</abbr></p>'],
             'a phone with a long dash' => ['<p>Llame al 600–000–000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
             'a phone with an em dash and a non-breaking hyphen' => ["<p>Llame al 600\u{2014}000\u{2011}000 hoy.</p>", '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
             'a phone with slashes' => ['<p>Llame al 600/000/000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
@@ -238,12 +238,15 @@ final class LegalDatumRedactionTest extends TestCase
 
     public function test_a_comment_and_a_link_with_a_bad_escape_are_covered_and_the_end_is_checked_in_full(): void
     {
-        $html = '<p>Hola</p><!-- tel:%2B34600000000 --> <a href="x%F1y?z=%2B34600000000">t</a>';
+        $html = '<p>Hola</p><!-- tel:+34600000000 --> <a href="x%F1y?z=%2B34600000000">t</a>';
 
         $covered = LegalDatumRedaction::cover($html, '600 000 000');
 
-        $this->assertSame('<p>Hola</p><!-- tel:%2B'.self::MARK.' --> <a>t</a>', $covered);
+        $this->assertSame('<p>Hola</p><!-- tel:'.self::MARK.' --> <a>t</a>', $covered);
         $this->assertSame(0, LegalDatumRedaction::count($covered, '600 000 000'));
+
+        // A plus written as an escape is not read in a comment: the digits are stuck to a prefix nobody marks
+        $this->assertRefused(LegalRedactionRefusal::AmbiguousNumber, '<p>Hola</p><!-- tel:%2B34600000000 -->', '600 000 000');
     }
 
     public function test_what_the_quick_look_would_miss_is_still_refused_at_the_end(): void
@@ -338,14 +341,48 @@ final class LegalDatumRedactionTest extends TestCase
         $this->assertSame($expected, LegalDatumRedaction::cover($html, $datum));
     }
 
-    public function test_digits_glued_to_the_datum_are_never_taken_whole_and_the_cut_warns(): void
+    /**
+     * A number with more digits or letters stuck to it may be a piece of another number: nothing is cut, and the person is told.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function gluedNumbers(): array
+    {
+        return [
+            'a digit after a phone' => ['<p>Expediente 6000000001 y teléfono 600 000 000.</p>', '600 000 000'],
+            'a digit before a phone' => ['<p>Expediente 16000000000.</p>', '600000000'],
+            'digits on both sides of a phone' => ['<p>Expediente 1600 000 0001.</p>', '600 000 000'],
+            'a bank account that holds the digits' => ['<p>Cuenta ES9121000418450200051332.</p>', '21000418450200051332'],
+            'a longer number that holds a phone, with dashes' => ['<p>Ref. 9-600-000-0005.</p>', '600 000 000'],
+            'a letter before a document number' => ['<p>NIE X12345678Z.</p>', '12345678Z'],
+            'a digit after a document number' => ['<p>Código 12345678Z1.</p>', '12345678Z'],
+            'a date inside a longer number' => ['<p>Lote 115/01/1980.</p>', '15/01/1980'],
+            'a number inside a longer one split by a tag' => ['<p>Ref. 600 000 000<b>1</b></p>', '600 000 000'],
+            'a number in a title' => ['<p><abbr title="Ref 6000000001">R</abbr></p>', '600 000 000'],
+            'a number in a comment' => ['<p>Hola</p><!-- ref 6000000001 -->', '600 000 000'],
+            'a number in a link address' => ['<p><a href="https://ejemplo.org/doc/6000000001">documento</a></p>', '600 000 000'],
+            'a number in a chat link with more digits' => ['<p><a href="https://wa.me/3460000000012">chat</a></p>', '600 000 000'],
+        ];
+    }
+
+    #[DataProvider('gluedNumbers')]
+    public function test_a_number_stuck_to_other_digits_is_refused_and_nothing_is_cut(string $html, string $datum): void
+    {
+        $this->assertGreaterThan(0, LegalDatumRedaction::count($html, $datum), 'It is found, so the person is told why it is not covered');
+        $this->assertRefused(LegalRedactionRefusal::AmbiguousNumber, $html, $datum);
+    }
+
+    public function test_the_whole_number_can_be_covered_by_typing_it_whole(): void
     {
         $html = '<p>Expediente 6000000001 y teléfono 600 000 000.</p>';
 
-        $covered = LegalDatumRedaction::cover($html, '600 000 000');
+        $this->assertSame('<p>Expediente '.self::MARK.' y teléfono 600 000 000.</p>', LegalDatumRedaction::cover($html, '6000000001'));
+    }
 
-        $this->assertSame('<p>Expediente '.self::MARK.'1 y teléfono '.self::MARK.'.</p>', $covered);
-        $this->assertSame(1, LegalDatumRedaction::context($html, '600 000 000')['word_cuts']);
+    public function test_a_date_never_takes_a_country_prefix(): void
+    {
+        $this->assertRefused(LegalRedactionRefusal::AmbiguousNumber, '<p>Fecha 34 15-01-1980 y 115-01-1980.</p>', '15/01/1980');
+        $this->assertSame('<p>Fecha 34 '.self::MARK.'.</p>', LegalDatumRedaction::cover('<p>Fecha 34 15-01-1980.</p>', '15/01/1980'));
     }
 
     public function test_a_number_inside_a_long_run_is_found_and_the_rest_of_the_run_stays(): void

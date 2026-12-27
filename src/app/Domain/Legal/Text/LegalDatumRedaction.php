@@ -48,6 +48,9 @@ final class LegalDatumRedaction
     /** A number typed with its country prefix is also looked for without it only when what is left is a whole national number */
     private const int NATIONAL_DIGITS = 9;
 
+    /** The most digits a phone number has, country code included */
+    private const int PHONE_MAX_DIGITS = 15;
+
     /** What a datum made of letters, digits and these may be written with: dashes of any length, slashes, dots, brackets, a middle dot */
     private const string IDENTIFIER = '/^[\p{L}\p{N}\p{M}\s+().\-\x{2010}-\x{2015}\x{2212}\/\x{00B7}\x{2022}]+$/u';
 
@@ -180,6 +183,8 @@ final class LegalDatumRedaction
             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
         }
 
+        self::assertNotGlued($items, $matches, $prepared);
+
         $result = self::rebuild($parsed, $items, $prepared, $matches);
 
         // Nothing may be left: neither read, nor in an attribute, nor written anywhere else in the text, in any case or
@@ -235,7 +240,10 @@ final class LegalDatumRedaction
         // Seven digits or more written with nothing but the usual joiners: the same data may be written with others
         if (preg_match(self::IDENTIFIER, $needle) === 1 && preg_match_all('/\d/', $reduced) >= self::MIN_DIGITS) {
             $key = $reduced;
-            $digits = ctype_digit($reduced) ? $reduced : null;
+
+            // A phone: a number of nine to fifteen digits with no slash (a date or a bank account is not one). Only a phone has a country prefix
+            // and is looked for in links
+            $digits = ctype_digit($reduced) && strlen($reduced) >= self::NATIONAL_DIGITS && strlen($reduced) <= self::PHONE_MAX_DIGITS && ! str_contains($needle, '/') ? $reduced : null;
         }
 
         return ['raw' => $needle, 'folded' => $folded, 'reduced' => $reduced, 'digits' => $digits, 'key' => $key];
@@ -595,7 +603,7 @@ final class LegalDatumRedaction
             $piece = self::keyPiece($char);
 
             // A number is only digits: a letter ends it, a word is never part of a phone
-            if ($piece !== '' && $needle['digits'] !== null && ! ctype_digit($piece)) {
+            if ($piece !== '' && ctype_digit((string) $needle['key']) && ! ctype_digit($piece)) {
                 array_push($places, ...self::placesInRun($codes, $map, $lead, $plus, $needle));
                 $codes = $map = [];
                 $lead = null;
@@ -724,13 +732,12 @@ final class LegalDatumRedaction
         foreach ($found as $place) {
             $start = $map[$place['from']];
 
-            // The country prefix goes with the number: up to three digits before it, after a plus or 00 or glued to it
+            // The country prefix goes with the number: a plus or 00 and up to three digits before it. Digits stuck to it with no
+            // plus are never taken for a prefix: they may be part of another number
             if ($needle['digits'] !== null && $place['from'] > 0) {
                 $before = implode('', array_slice($codes, 0, $place['from']));
 
-                $glued = $map[$place['from'] - 1] === $map[$place['from']] - 1;
-
-                if ((($plus || $glued) && preg_match('/^\d{1,3}$/', $before) === 1) || preg_match('/^00\d{1,3}$/', $before) === 1) {
+                if (($plus && preg_match('/^\d{1,3}$/', $before) === 1) || preg_match('/^00\d{1,3}$/', $before) === 1) {
                     $start = $plus && $lead !== null ? min($lead, $map[0]) : $map[0];
                 }
             }
@@ -891,24 +898,37 @@ final class LegalDatumRedaction
             return true;
         }
 
-        return $links && $needle['digits'] !== null && self::sameDigits($text, $needle['digits']);
+        return $links && self::sameNumber($text, $needle);
     }
 
     /**
-     * Whether a text writes a number with the digits of the datum, or part of them, or with more before: the same
-     * line with or without the country prefix. Short runs of digits never count.
+     * Whether a text writes the phone as a whole number: its digits, or the number without the country prefix when it
+     * was typed with one, with or without a country prefix written before (a plus, `00` or up to three digits). More
+     * digits glued to it make another number, which is never the datum.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
      */
-    private static function sameDigits(string $text, string $digits): bool
+    private static function sameNumber(string $text, array $needle): bool
     {
-        if (preg_match_all('/\+?\d[\d\s().\-]*/', $text, $groups) === 0) {
+        if ($needle['digits'] === null || preg_match_all('/\+?\d[\d\s().\-]*/', $text, $groups) === 0) {
             return false;
         }
+
+        $candidates = self::candidates($needle);
 
         foreach ($groups[0] as $group) {
             $number = (string) preg_replace('/\D+/', '', $group);
 
-            if (strlen($number) >= self::MIN_DIGITS && (str_contains($number, $digits) || str_contains($digits, $number))) {
-                return true;
+            foreach ($candidates as ['text' => $candidate, 'whole' => $whole]) {
+                if ($number === $candidate) {
+                    return true;
+                }
+
+                $before = substr($number, 0, strlen($number) - strlen($candidate));
+
+                if ($whole && strlen($number) > strlen($candidate) && str_ends_with($number, $candidate) && preg_match('/^(?:00)?\d{1,3}$/', $before) === 1) {
+                    return true;
+                }
             }
         }
 
@@ -994,11 +1014,63 @@ final class LegalDatumRedaction
             }
         }
 
-        if ($count === 0 && ($needle['digits'] !== null && (self::sameDigits($decoded, $needle['digits']) || self::sameDigits(self::unescape($decoded), $needle['digits']) || self::sameDigits(self::unescapeForm($decoded), $needle['digits'])))) {
+        if ($count === 0 && (self::sameNumber($decoded, $needle) || self::sameNumber(self::unescape($decoded), $needle) || self::sameNumber(self::unescapeForm($decoded), $needle))) {
             return 1;
         }
 
         return $count;
+    }
+
+    /**
+     * Refuses a datum that is a number, a document number or a date when a place has more digits (or letters, when the
+     * datum has them) stuck to it with nothing between: it may be a part of a longer number (a bank account, a case
+     * number) and covering it would take a piece out of data that is not the datum's. A neighbour after a space, a dash,
+     * a dot, a tag or a line break is another number and stays.
+     *
+     * @param  list<array{char: string, place: mixed}>  $items
+     * @param  list<array{start: int, end: int}>  $matches
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
+     */
+    private static function assertNotGlued(array $items, array $matches, array $needle): void
+    {
+        if ($needle['key'] === null) {
+            return;
+        }
+
+        $digitsOnly = ctype_digit($needle['key']);
+
+        foreach ($matches as $match) {
+            foreach ([$items[$match['start'] - 1] ?? null, $items[$match['end'] + 1] ?? null] as $neighbour) {
+                $piece = $neighbour === null ? '' : self::keyPiece($neighbour['char']);
+
+                if ($piece !== '' && (! $digitsOnly || ctype_digit($piece))) {
+                    throw LegalRedactionRefusedException::because(LegalRedactionRefusal::AmbiguousNumber);
+                }
+            }
+        }
+    }
+
+    /**
+     * The same for an address: written as it is, percent-encoded or as a form encodes it.
+     *
+     * @param  array{raw: string, folded: string, reduced: string, digits: ?string, key: ?string}  $needle
+     */
+    private static function assertAddressNotGlued(string $value, array $needle): void
+    {
+        if ($needle['key'] === null) {
+            return;
+        }
+
+        $decoded = self::entities($value);
+
+        foreach ([$decoded, self::unescape($decoded), self::unescapeForm($decoded)] as $variant) {
+            if (! mb_check_encoding($variant, 'UTF-8')) {
+                continue;
+            }
+
+            $items = array_map(static fn (array $char): array => ['char' => $char['char'], 'place' => null], self::characters($variant, decode: false));
+            self::assertNotGlued($items, self::matchesIn($items, $needle), $needle);
+        }
     }
 
     /**
@@ -1096,8 +1168,10 @@ final class LegalDatumRedaction
     {
         $items = array_map(static fn (array $char): array => ['char' => $char['char'], 'place' => ['segment' => 0, 'from' => $char['from'], 'to' => $char['to'], 'whole' => false]], self::characters($comment, decode: false));
         $cuts = [];
+        $matches = self::matchesIn($items, $needle);
+        self::assertNotGlued($items, $matches, $needle);
 
-        foreach (self::matchesIn($items, $needle) as $match) {
+        foreach ($matches as $match) {
             for ($at = $match['start']; $at <= $match['end']; $at++) {
                 $cuts[] = ['from' => $items[$at]['place']['from'], 'to' => $items[$at]['place']['to'], 'mark' => $at === $match['start']];
             }
@@ -1144,6 +1218,14 @@ final class LegalDatumRedaction
             }
 
             if (in_array($attribute['name'], self::LINK_ATTRIBUTES, true)) {
+                // An address that holds the datum as a whole number loses it. One that holds it inside a longer number is not
+                // the datum's: nothing is changed and the person is told
+                $decoded = self::entities($attribute['value']);
+
+                if (! (self::sameNumber($decoded, $needle) || self::sameNumber(self::unescape($decoded), $needle) || self::sameNumber(self::unescapeForm($decoded), $needle))) {
+                    self::assertAddressNotGlued($attribute['value'], $needle);
+                }
+
                 $tag = str_replace($attribute['raw'], '', $tag);
             } elseif (in_array($attribute['name'], self::TEXT_ATTRIBUTES, true)) {
                 $tag = str_replace($attribute['raw'], ' '.$attribute['name'].'="'.htmlspecialchars(self::coverText(self::entities($attribute['value']), $needle), ENT_QUOTES | ENT_HTML5, 'UTF-8').'"', $tag);
@@ -1169,6 +1251,8 @@ final class LegalDatumRedaction
         if ($matches === []) {
             return self::MARK;
         }
+
+        self::assertNotGlued($items, $matches, $needle);
 
         $cuts = [];
 

@@ -189,6 +189,7 @@ return [
                         'too_long' => 'El dato no puede pasar de :max caracteres.',
                         'not_found' => 'No aparece en esta versión. No se ha cambiado nada.',
                         'unsafe_place' => 'Está escrito en un sitio donde taparlo rompería el texto, como la dirección de una imagen. No se ha cambiado nada.',
+                        'ambiguous_number' => 'Aparece pegado a otras cifras o letras, así que podría ser parte de otro número, como una cuenta bancaria o un expediente. No se ha cambiado nada. Si es el mismo dato, escribe el número entero tal como está en el texto.',
                         'impersonating' => 'No se puede tapar un dato mientras impersonas, ni siquiera simulando.',
                         'not_allowed' => 'Tu cuenta no puede tapar datos de las versiones.',
                         'unavailable' => 'No se ha podido hacer ahora. No se ha cambiado nada. Inténtalo más tarde.',

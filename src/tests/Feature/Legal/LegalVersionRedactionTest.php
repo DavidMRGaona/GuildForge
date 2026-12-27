@@ -396,4 +396,22 @@ final class LegalVersionRedactionTest extends TestCase
     {
         return LegalPageVersionModel::query()->findOrFail($version->id);
     }
+
+    public function test_a_number_stuck_to_other_digits_is_refused_and_nothing_changes_anywhere(): void
+    {
+        $this->newest();
+        $clean = $this->version('<p>Teléfono 600 000 000.</p>');
+        $glued = $this->version('<p>Expediente 6000000001.</p>');
+
+        $this->assertSame(LegalRedactionRefusal::AmbiguousNumber, $this->refusal(fn () => $this->redaction()->preview($this->admin->id, $glued->id, '600 000 000')), 'The person is told before confirming');
+        $this->assertSame(LegalRedactionRefusal::AmbiguousNumber, $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $glued->id, '600 000 000', everywhere: false)));
+        $this->assertSame(LegalRedactionRefusal::AmbiguousNumber, $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $clean->id, '600 000 000', everywhere: true)), 'One version that cannot be covered safely stops all of it');
+        $this->assertSame('<p>Teléfono 600 000 000.</p>', $this->reload($clean)->content);
+        $this->assertSame('<p>Expediente 6000000001.</p>', $this->reload($glued)->content);
+        $this->assertNull($this->reload($glued)->redacted_at);
+
+        // Typing the whole number covers it
+        $this->redaction()->cover($this->admin->id, $glued->id, '6000000001', everywhere: false);
+        $this->assertSame('<p>Expediente [dato retirado].</p>', $this->reload($glued)->content);
+    }
 }

@@ -170,6 +170,7 @@ return [
                         'too_long' => 'The datum cannot be longer than :max characters.',
                         'not_found' => 'It does not appear in this version. Nothing was changed.',
                         'unsafe_place' => 'It is written where covering it would break the text, such as the address of an image. Nothing was changed.',
+                        'ambiguous_number' => 'It appears stuck to other digits or letters, so it may be part of another number, such as a bank account or a case number. Nothing was changed. If it is the same datum, type the whole number as it is in the text.',
                         'impersonating' => 'A datum cannot be covered while impersonating, not even simulating.',
                         'not_allowed' => 'Your account cannot cover data in the versions.',
                         'unavailable' => 'It could not be done now. Nothing was changed. Try again later.',
