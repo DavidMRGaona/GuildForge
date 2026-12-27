@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\Support\Images\MetadataImageFixtures;
 use Tests\Support\Media\FakeMediaSource;
@@ -715,6 +716,22 @@ final class CloudinaryPrivateFileStoreTest extends TestCase
         $log->shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => $context['status'] === 401
             && $context['path'] === 'transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e'
             && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'signature'))->once();
+    }
+
+    /** core#1155: one that is gone will not come back, one the store cannot give now may */
+    #[TestWith([404, true])]
+    #[TestWith([401, false])]
+    #[TestWith([500, false])]
+    public function test_a_file_the_store_does_not_have_is_told_apart(int $status, bool $missing): void
+    {
+        Http::fake([self::DOWNLOAD_URL => Http::response('', $status)]);
+
+        try {
+            $this->store(upload: $this->downloading())->open('transparency/documents/0f8fad5b-d9cb-469f-a165-70867728950e');
+            $this->fail('A refused download must throw');
+        } catch (PrivateFileUnavailableException $e) {
+            $this->assertSame($missing, $e->missing);
+        }
     }
 
     public function test_a_download_that_cannot_connect_never_carries_the_address(): void

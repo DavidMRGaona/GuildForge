@@ -41,6 +41,10 @@ The other three pages have a template each in `App\Infrastructure\Legal\Template
 - **The comparison** (`App\Filament\Support\LegalText\LegalTextComparer`, drawn by the partial `filament.pages.legal-history.comparison`) is the one of the history: two texts as the page shows them in, and what changes out. Core#1287 can use it for the assembled policy. The partial takes its sentences and the names of the two colours, and can leave out what stays the same.
 - **`{{motivo_decisiones}}`** (`SiteLabel::DecisionReasons`) says which decisions of the moderation come with their reason without anybody asking. It names the forum only when the module runs and is 2.5.0 or later, the first that tells them. When that cannot be known it says the sentence without the forum and counts as a label that failed, so the history never keeps it as what the page says. It promises neither the reason to those who only wrote in a discussion that goes whole, nor the reason of every deactivation: only of the ones for breaking the terms, which whoever deactivates has to choose to tell (`DeactivateAccountAction`).
 
+||||||| 1324e74c
+
+Whoever links a legal page asks `LegalPageServiceInterface::getPublishedTitles()` first, since an unpublished one answers 404: the configurable footer, the search, the link page and the menus (core#1369) do. In the menus (`LegalMenuLinks`), a link of the list or an address of the site written by hand is left out while its page is not published, or while that cannot be checked, and the list of links in the panel says why. A module that links one from a page or a mail does the same.
+
 ## History of versions (core#1286)
 
 The history exists to prove what a page said on a date. A version is written to `legal_page_versions` whenever **what the page shows, or whether it is published, is not what the last version says**. That covers a new text, a change of the data of the association the text fills in, and the switch. Each version keeps the text as written, the text as the page showed it, whether it was published, whose text it is (`kind`: `own` or `assembled`), the account id that saved it (an id only, never a name) and the moment.

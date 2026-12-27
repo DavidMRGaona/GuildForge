@@ -47,5 +47,8 @@ El pie de página configurable puede usar hasta cuatro menús de pie. Los que ya
 > [!TIP]
 > Si un enlace pone "Visibilidad desconocida" o sale en la pestaña "Ubicación desconocida", la web no reconoce el valor guardado y no enseña ese enlace a nadie. Ábrelo, elige una opción de la lista y guarda.
 
+> [!TIP]
+> El enlace a una página legal sin publicar no sale en la web, para que nadie llegue a una página que no existe. La lista lo dice debajo de la etiqueta. Vuelve solo cuando publicas la página en **Sitio web** → **Páginas legales**. Los enlaces que tenga debajo siguen saliendo.
+
 [[action:filament.admin.resources.menu-items.create|Añadir un enlace|if=menu_items.create]]
 [[action:filament.admin.resources.menu-items.index|Ver el menú]]

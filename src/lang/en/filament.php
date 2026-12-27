@@ -1207,6 +1207,10 @@ return [
         'singular' => 'menu item',
         'plural' => 'Menu items',
         'submenu_of' => 'Submenu of :parent',
+        'legal_page' => [
+            'unpublished' => 'The link is not on the site: its page is not published',
+            'unknown' => 'The link is not on the site: whether its page is published could not be checked',
+        ],
         'fields' => [
             'location' => 'Location',
             'parent' => 'Parent item',
@@ -2086,6 +2090,7 @@ return [
             'told' => 'An email has been sent to the person.',
             'not_told' => 'The person could not be told by email.',
             'to_review' => 'Still to be checked: :sources.',
+            'files_left_out' => '{1} One file does not fit in the copy. The page inside says which one. If the person wants it, send it separately.|[2,*] :count files do not fit in the copy. The page inside says which ones. If the person wants them, send them separately.',
         ],
         'erase' => [
             'label' => 'Delete the data',
@@ -2148,6 +2153,7 @@ return [
             'kept_review' => ':source (to be checked)',
             'kept_part_review' => ':source (deleted except for a part, to be checked)',
             'modules' => 'Not included: :modules',
+            'files' => '{1} Not included: one file that did not fit|[2,*] Not included: :count files that did not fit',
         ],
     ],
     'identity_proof' => [

@@ -1207,6 +1207,10 @@ return [
         'singular' => 'elemento de menú',
         'plural' => 'Elementos de menú',
         'submenu_of' => 'Submenú de :parent',
+        'legal_page' => [
+            'unpublished' => 'El enlace no sale en la web: su página no está publicada',
+            'unknown' => 'El enlace no sale en la web: no se ha podido comprobar si su página está publicada',
+        ],
         'fields' => [
             'location' => 'Ubicación',
             'parent' => 'Elemento padre',
@@ -2086,6 +2090,7 @@ return [
             'told' => 'Se ha enviado un correo a la persona.',
             'not_told' => 'No se ha podido avisar a la persona por correo.',
             'to_review' => 'Falta revisar: :sources.',
+            'files_left_out' => '{1} Un archivo no cabe en la copia. La página que lleva dentro dice cuál es. Si la persona lo quiere, envíaselo aparte.|[2,*] :count archivos no caben en la copia. La página que lleva dentro dice cuáles son. Si la persona los quiere, envíaselos aparte.',
         ],
         'erase' => [
             'label' => 'Borrar los datos',
@@ -2148,6 +2153,7 @@ return [
             'kept_review' => ':source (por revisar)',
             'kept_part_review' => ':source (borrado menos una parte, por revisar)',
             'modules' => 'Sin incluir: :modules',
+            'files' => '{1} Sin incluir: un archivo que no cabía|[2,*] Sin incluir: :count archivos que no cabían',
         ],
     ],
     'identity_proof' => [

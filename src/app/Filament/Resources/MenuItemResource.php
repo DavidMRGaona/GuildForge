@@ -6,6 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Application\Navigation\Services\FooterMenusInterface;
 use App\Application\Navigation\Services\RouteRegistryInterface;
+use App\Domain\Navigation\Enums\LegalLinkObstacle;
 use App\Domain\Navigation\Enums\LinkTarget;
 use App\Domain\Navigation\Enums\MenuLocation;
 use App\Domain\Navigation\Enums\MenuVisibility;
@@ -16,6 +17,7 @@ use App\Filament\Resources\MenuItemResource\Pages\ListMenuItems;
 use App\Filament\Support\NarrowTable;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
+use App\Infrastructure\Navigation\Services\LegalMenuLinks;
 use App\Infrastructure\Persistence\Eloquent\Models\PermissionModel;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -225,14 +227,12 @@ class MenuItemResource extends BaseResource
                     ->label(__('filament.menu_items.fields.label'))
                     ->searchable()
                     ->sortable()
-                    ->description(function (MenuItemModel $record): string {
-                        if ($record->parent_id === null) {
-                            return '';
-                        }
-                        $parentLabel = $record->parent->label ?? '';
-
-                        return '↳ '.__('filament.menu_items.submenu_of', ['parent' => $parentLabel]);
-                    })
+                    ->description(fn (MenuItemModel $record): string => implode('. ', array_filter([
+                        $record->parent_id === null
+                            ? null
+                            : '↳ '.__('filament.menu_items.submenu_of', ['parent' => $record->parent->label ?? '']),
+                        self::whyNotDrawn($record),
+                    ])))
                     ->wrap()
                     ->extraAttributes(['class' => NarrowTable::NAME]),
 
@@ -427,6 +427,20 @@ class MenuItemResource extends BaseResource
     private static function holdsUnknown(?MenuItemModel $record, string $column): bool
     {
         return $record instanceof MenuItemModel && $record->exists && $record->{$column} === null;
+    }
+
+    /**
+     * Why the site does not draw the link though it is active: its legal page is not published (core#1369)
+     */
+    private static function whyNotDrawn(MenuItemModel $record): ?string
+    {
+        if (! $record->is_active) {
+            return null;
+        }
+
+        $obstacle = resolve(LegalMenuLinks::class)->obstacleFor($record->url, $record->route, $record->route_params ?? []);
+
+        return $obstacle instanceof LegalLinkObstacle ? (string) __('filament.menu_items.legal_page.'.$obstacle->value) : null;
     }
 
     /**

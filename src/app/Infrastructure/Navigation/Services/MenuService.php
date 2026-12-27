@@ -11,6 +11,7 @@ use App\Application\Navigation\Services\MenuItemHrefResolverInterface;
 use App\Application\Navigation\Services\MenuServiceInterface;
 use App\Application\Services\EmailVerificationPolicyInterface;
 use App\Domain\Navigation\Entities\MenuItem;
+use App\Domain\Navigation\Enums\LegalLinkObstacle;
 use App\Domain\Navigation\Enums\LinkTarget;
 use App\Domain\Navigation\Enums\MenuLocation;
 use App\Domain\Navigation\Enums\MenuVisibility;
@@ -46,6 +47,7 @@ final class MenuService implements MenuServiceInterface
         private readonly EmailVerificationPolicyInterface $emailVerification,
         private readonly AssociationMembershipServiceInterface $membership,
         private readonly LoggerInterface $logger,
+        private readonly LegalMenuLinks $legalLinks,
     ) {}
 
     public function getHeaderMenu(?Authenticatable $user): array
@@ -250,6 +252,18 @@ final class MenuService implements MenuServiceInterface
             }
 
             $children = $this->filterAndTransformItems($item->children(), $user);
+
+            // The legal page it leads to is not published (core#1369): the links under it stay. In the header
+            // it is only the button that opens them; a footer draws every entry as a link, so they take its place
+            if ($this->legalLinks->obstacleFor($item->url(), $item->route(), $item->routeParams()) instanceof LegalLinkObstacle) {
+                if ($children === [] || $item->location() !== MenuLocation::Header) {
+                    array_push($result, ...$children);
+
+                    continue;
+                }
+
+                $href = '#';
+            }
 
             // A parent that only groups links (no URL or route of its own) and lost all of
             // them would render as a dead "#" link
