@@ -107,6 +107,8 @@ An email in a concept is warned (`contact_in_concept`, without the text) and the
 - to whoever may see the payer: their name and, optionally, a link to the panel;
 - to anybody else: a neutral title («Cuota de socio») and **no link**.
 
+Which name: the account name (`users.name`), or the one in your own records, only to whoever may already read it in the panel. If your rule lets somebody else know who paid, give them the public name (`display_name`), and the neutral title when there is none. The account name never stands in for a missing public name outside the team.
+
 Never an email, a phone or an address, whoever is viewing: the core drops a description whose title holds an email. Leave out only the ids you do not know. A link is a path of the site or an https address; the core drops any other link and keeps the title.
 
 ## Announcing changes

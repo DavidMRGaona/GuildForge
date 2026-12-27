@@ -54,7 +54,7 @@ final class GameTablesReserve extends AbstractPrivacyPolicyPieces
     public function recipients(): array
     {
         return [
-            new PolicyLineDTO('Cualquier persona, que puede ver su nombre si dirige una mesa, salvo que elija no mostrarlo.'),
+            new PolicyLineDTO('Cualquier persona, que puede ver su nombre público si dirige una mesa, salvo que elija no mostrarlo. Si dirige sin tener cuenta, sale el nombre que nos dieron, salvo que se indicara no mostrarlo.'),
         ];
     }
 

@@ -20,7 +20,7 @@ use App\Infrastructure\Legal\Policy\UsageStatisticsSection;
  */
 final class PrivacyPolicyTemplate
 {
-    public const int VERSION = 5;
+    public const int VERSION = 6;
 
     public static function content(): string
     {
@@ -293,7 +293,7 @@ Datos registrales: {{registro}}</p>
 <li>{{estadisticas_proveedor}}</li>
 <li>Las plataformas de anuncios (Telegram, Discord, Slack o WhatsApp), si la asociación las usa, que reciben lo que se anuncia y, en los artículos, el nombre público del autor.</li>
 <li>Los servicios de contenido incrustado en el foro (YouTube, Vimeo, Twitch, Reddit, X, Bluesky, Instagram o TikTok), solo si usted carga ese contenido o ha aceptado sus cookies. Reciben su dirección IP.</li>
-<li>Las demás personas del sitio, que ven lo que usted publica y su perfil, según lo que tenga elegido. Si participa en un torneo, cualquiera puede ver su nombre en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación. Si dirige una mesa, cualquiera puede ver su nombre, salvo que elija no mostrarlo.</li>
+<li>Las demás personas del sitio, que ven lo que usted publica y su perfil, según lo que tenga elegido. Si participa en un torneo, cualquiera puede ver su nombre público en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación. Si se inscribió sin cuenta, sale el nombre que dio. Si dirige una mesa, cualquiera puede ver su nombre público, salvo que elija no mostrarlo. Si dirige sin tener cuenta, sale el nombre que nos dieron, salvo que se indicara no mostrarlo.</li>
 </ul>
 
 <h2>9. Transferencias internacionales</h2>

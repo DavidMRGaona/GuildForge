@@ -47,7 +47,9 @@ final class MakeAdminUserCommandTest extends TestCase
 
         $user = UserModel::query()->where('email', 'admin@example.com')->firstOrFail();
         $this->assertSame('presidencia', $user->name);
-        $this->assertSame('presidencia', $user->display_name);
+        // Never the account name: whoever signs in chooses the public one (core#1341)
+        $this->assertNull($user->display_name);
+        $this->actingAs($user)->get(route('profile.show'))->assertRedirect(route('public-name.show'));
         $this->assertTrue($user->hasVerifiedEmail());
         $this->assertTrue(Hash::check('a-long-password', $user->password));
         $this->assertEqualsCanonicalizing(['admin', 'member'], $user->roles()->pluck('name')->all());

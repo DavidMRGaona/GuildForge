@@ -47,7 +47,7 @@ final class TournamentsReserve extends AbstractPrivacyPolicyPieces
     public function recipients(): array
     {
         return [
-            new PolicyLineDTO('Cualquier persona, que puede ver su nombre si participa en un torneo, en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación.'),
+            new PolicyLineDTO('Cualquier persona, que puede ver su nombre público si participa en un torneo, en la lista de inscritos (si el torneo la muestra), en las rondas con sus resultados y en la clasificación. Si se inscribió sin cuenta, sale el nombre que dio.'),
         ];
     }
 

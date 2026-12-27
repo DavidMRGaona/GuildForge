@@ -67,10 +67,10 @@ final class MakeAdminUserCommand extends Command
                 : null
         );
 
+        // No public name: the account name is only for the team, so the person chooses it on entering the site
         $user = new UserModel([
             'id' => Str::uuid()->toString(),
             'name' => $name,
-            'display_name' => $name,
             'email' => $email,
             'password' => Hash::make($password),
         ]);
