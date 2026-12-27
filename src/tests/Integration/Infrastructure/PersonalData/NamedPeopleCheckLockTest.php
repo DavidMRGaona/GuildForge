@@ -8,24 +8,24 @@ use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Application\SiteNotifications\Services\NamedPeopleCheckInterface;
-use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\SiteNotifications\NamedPeopleCheck;
 use Closure;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Tests\Support\SiteNotifications\ErasureElsewhere;
 use Tests\Support\SiteNotifications\ExampleGuestSource;
 use Tests\Support\SiteNotifications\SiteTestNotification;
 use Tests\TestCase;
 
 /**
  * A notice that names a guest of a module, stored after the erasure forgot the notices and before it
- * ended (core#1216). Seen from a second connection, on PostgreSQL only: SQLite has no row locks. The
- * rows are committed, so the database is migrated again for whatever test comes next.
+ * ended (core#1216). Seen from another process or a second connection, on PostgreSQL only: SQLite has no row locks. The
+ * rows are committed, so both see them, and deleted at the end.
  */
 final class NamedPeopleCheckLockTest extends TestCase
 {
@@ -39,6 +39,9 @@ final class NamedPeopleCheckLockTest extends TestCase
     private PersonReference $guest;
 
     private UserModel $owner;
+
+    /** @var list<string> */
+    private array $handlesBefore = [];
 
     protected function setUp(): void
     {
@@ -54,6 +57,7 @@ final class NamedPeopleCheckLockTest extends TestCase
         DB::connection(self::SECOND)->statement("SET lock_timeout = '300ms'");
         // It stands for another process: with a shared manager, what it leaves for after its commit would wait for this one's
         DB::connection(self::SECOND)->setTransactionManager(new DatabaseTransactionsManager);
+        $this->handlesBefore = array_values(DB::table('user_profile_handles')->pluck('handle_hash')->map(static fn (mixed $hash): string => (string) $hash)->all());
         ExampleGuestSource::up();
         $this->app->make(MailCategoryRegistryInterface::class)->register(
             MailCategoryDTO::optional(key: 'example.replies', section: 'Example', label: 'Replies', description: 'D', site: true),
@@ -71,32 +75,91 @@ final class NamedPeopleCheckLockTest extends TestCase
             }
 
             ExampleGuestSource::down();
+            // Its notices go with it. The history of addresses outlives accounts on purpose: only this test's own go
+            $this->owner->forceDelete();
+            DB::table('user_profile_handles')->whereNotIn('handle_hash', $this->handlesBefore)->delete();
             DB::purge(self::SECOND);
-            RefreshDatabaseState::$migrated = false;
         }
 
         parent::tearDown();
     }
 
-    public function test_a_notice_stored_behind_an_erasure_waits_for_it_and_never_keeps_the_name(): void
+    public function test_a_notice_stored_behind_an_erasure_waits_for_it_and_goes_with_it(): void
     {
         $log = Log::spy();
+        $erasure = ErasureElsewhere::start($this->guest);
 
-        // The erasure under way, on this connection: it has forgotten the notices there were
+        $this->owner->notify($this->noticeNaming($this->guest));
+
+        $this->assertSame('', $erasure->end());
+        $this->assertSame([[(string) $this->guest->id()]], ExampleGuestSource::$asked);
+        $this->assertSame(0, $this->notices());
+        $log->shouldNotHaveReceived('warning');
+    }
+
+    /**
+     * An erasure may take the rows of two people in any order: whoever waits for the second with the
+     * first one held would wait in a circle with it.
+     */
+    public function test_two_people_erased_in_the_other_order_wait_for_nobody(): void
+    {
+        $log = Log::spy();
+        $guests = [$this->guest, ExampleGuestSource::guest()];
+        usort($guests, static fn (PersonReference $a, PersonReference $b): int => $a->id() <=> $b->id());
+        $erasure = ErasureElsewhere::start($guests[1], $guests[0]);
+
+        $this->owner->notify($this->noticeNaming(...$guests));
+
+        $this->assertSame('', $erasure->end());
+        $log->shouldNotHaveReceived('warning');
+        $this->assertSame(0, $this->notices());
+    }
+
+    public function test_it_gives_up_on_an_erasure_that_does_not_end_and_the_sweep_sees_to_it(): void
+    {
+        $log = Log::spy();
+        $this->app->when(NamedPeopleCheck::class)->needs('$waitMs')->give(static fn (): int => 300);
+        DB::connection(self::SECOND)->statement("SET lock_timeout = '8s'");
+        $second = ExampleGuestSource::guest();
+
+        // The erasure under way, on this connection
         DB::beginTransaction();
         ExampleGuestSource::anonymize($this->guest);
-        $this->app->make(NoticesNamingPeopleInterface::class)->forget([$this->guest]);
+        ExampleGuestSource::anonymize($second);
 
-        $this->onSecond(fn () => $this->owner->notify(new SiteTestNotification('example.replies', new SiteNotificationDTO(title: 'Ana gana', url: '/', namedPeople: [$this->guest]))));
+        $started = microtime(true);
+        $this->onSecond(fn () => $this->owner->notify($this->noticeNaming($this->guest, $second)));
 
-        // It gave up waiting, which costs the delivery nothing: the notice is there, and nobody was asked too early
-        $log->shouldHaveReceived('warning')->once()->withArgs(static fn (string $message, array $context): bool => $context['exception'] === QueryException::class);
+        // The limit is for all of them together, and costs the delivery nothing: the notice is there
+        $this->assertLessThan(4, microtime(true) - $started);
+        $log->shouldHaveReceived('warning')->once()->withArgs(static fn (string $message, array $context): bool => $context === [
+            'module' => ExampleGuestSource::MODULE,
+            'type' => ExampleGuestSource::TYPE,
+            'reason' => 'still_held',
+            'exception' => QueryException::class,
+        ]);
         $this->assertSame([], ExampleGuestSource::$asked);
         $this->assertSame(1, $this->notices());
 
         DB::commit();
-        $this->assertSame(1, $this->onSecond(fn () => $this->app->make(NamedPeopleCheckInterface::class)->sweep())->forgotten);
+        $this->assertSame(2, $this->onSecond(fn () => $this->app->make(NamedPeopleCheckInterface::class)->sweep())->forgotten);
         $this->assertSame(0, $this->notices());
+    }
+
+    /** Somebody else's transaction has the notice: the person is known to be nobody all the same */
+    public function test_a_notice_it_cannot_delete_in_time_is_told_to_nobody(): void
+    {
+        $this->app->when(NamedPeopleCheck::class)->needs('$waitMs')->give(static fn (): int => 300);
+        $this->owner->notify($this->noticeNaming($this->guest));
+        ExampleGuestSource::anonymize($this->guest);
+        DB::connection(self::SECOND)->statement("SET lock_timeout = '8s'");
+
+        DB::beginTransaction();
+        DB::table('site_notifications')->lockForUpdate()->pluck('id');
+        $gone = $this->onSecond(fn () => $this->app->make(NamedPeopleCheckInterface::class)->afterStoring([$this->guest]));
+
+        $this->assertTrue($gone);
+        $this->assertSame(1, $this->notices());
     }
 
     public function test_once_the_erasure_ends_the_check_sees_what_it_left(): void
@@ -109,17 +172,20 @@ final class NamedPeopleCheckLockTest extends TestCase
     }
 
     /**
-     * An erasure takes the account, the record and then the notices. The check holds the record alone,
-     * so neither can wait for something the other has.
+     * An erasure takes the account, the records and then the notices. The check holds one record at a
+     * time and nothing else, so neither can wait for something the other has.
      */
-    public function test_while_it_asks_it_holds_the_record_and_nothing_else(): void
+    public function test_while_it_asks_it_holds_that_record_and_nothing_else(): void
     {
-        $check = $this->app->make(NamedPeopleCheckInterface::class);
-        $this->owner->notify(new SiteTestNotification('example.replies', new SiteNotificationDTO(title: 'Ana gana', url: '/', namedPeople: [$this->guest])));
+        $other = ExampleGuestSource::guest();
+        $this->owner->notify($this->noticeNaming($this->guest));
         $waits = [];
-        ExampleGuestSource::$answer = function (array $ids) use (&$waits): array {
-            $waits = [
-                'record' => $this->waitsOnSecond(fn () => ExampleGuestSource::anonymize($this->guest)),
+        ExampleGuestSource::$answer = function (array $ids) use (&$waits, $other): array {
+            $waits[] = [
+                'records' => array_values(array_filter(
+                    [(string) $this->guest->id(), (string) $other->id()],
+                    fn (string $id): bool => $this->waitsOnSecond(fn () => DB::table(ExampleGuestSource::TABLE)->where('id', $id)->update(['name' => 'Eva'])),
+                )) === $ids,
                 'account' => $this->waitsOnSecond(fn () => DB::table('users')->where('id', $this->owner->id)->lockForUpdate()->value('id')),
                 'notices' => $this->waitsOnSecond(static fn () => DB::table('site_notifications')->lockForUpdate()->pluck('id')),
             ];
@@ -127,15 +193,21 @@ final class NamedPeopleCheckLockTest extends TestCase
             return $ids;
         };
 
-        $check->afterStoring([$this->guest]);
+        $this->app->make(NamedPeopleCheckInterface::class)->afterStoring([$this->guest, $other]);
 
-        $this->assertSame(['record' => true, 'account' => false, 'notices' => false], $waits);
+        $this->assertSame(array_fill(0, 2, ['records' => true, 'account' => false, 'notices' => false]), $waits);
         $this->assertFalse($this->waitsOnSecond(fn () => ExampleGuestSource::anonymize($this->guest)), 'It is let go afterwards.');
     }
 
+    private function noticeNaming(PersonReference ...$people): SiteTestNotification
+    {
+        return new SiteTestNotification('example.replies', new SiteNotificationDTO(title: 'Ana gana', url: '/', namedPeople: array_values($people)));
+    }
+
+    /** How many notices there are, each counted once */
     private function notices(): int
     {
-        return DB::table('site_notification_people')->where('reference', $this->guest->value())->count();
+        return DB::table('site_notifications')->count();
     }
 
     /**

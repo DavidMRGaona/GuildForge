@@ -180,7 +180,7 @@ final class NamedPeopleCheckTest extends TestCase
 
         $this->assertSame([1, 0], $this->noticesNaming($guest));
         $log->shouldHaveReceived('warning')->once()->withArgs(static fn (string $message, array $context): bool => $context['type'] === ExampleGuestSource::TYPE
-            && array_keys($context) === ['type', 'exception']
+            && array_keys($context) === ['module', 'type', 'reason', 'exception']
             && ! Str::contains($message.json_encode($context), ['Ana', (string) $guest->id()]));
     }
 
@@ -287,61 +287,142 @@ final class NamedPeopleCheckTest extends TestCase
         $this->assertSame([1, 1], $this->noticesNaming($other));
     }
 
-    public function test_the_command_says_what_it_did_and_fails_when_somebody_could_not_be_asked(): void
+    public function test_the_command_says_what_it_did_and_whom_it_could_not_ask(): void
     {
         $gone = ExampleGuestSource::guest();
         $this->keepNoticesNaming($gone);
         ExampleGuestSource::anonymize($gone);
 
-        $this->command('People forgotten: 1', Command::SUCCESS);
+        $this->command('People forgotten: 1');
         ExampleGuestSource::$answer = static fn (): never => throw new RuntimeException('Ana');
         $this->keepNoticesNaming($gone);
-        $this->command('Could not be asked: '.ExampleGuestSource::TYPE, Command::FAILURE);
+        $this->command('Could not be asked, the log says why: '.ExampleGuestSource::TYPE);
     }
 
-    public function test_it_runs_every_hour(): void
+    /** The digests send what was kept before the hour: what the check left then is gone by the time they do */
+    public function test_it_runs_every_hour_just_before_the_digests(): void
     {
-        $scheduled = array_filter(
-            $this->app->make(Schedule::class)->events(),
-            static fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'site-notifications:recheck-people'),
-        );
+        $at = fn (string $command): array => array_values(array_map(
+            static fn (ScheduledEvent $event): string => $event->expression,
+            array_filter($this->app->make(Schedule::class)->events(), static fn (ScheduledEvent $event): bool => str_contains((string) $event->command, $command)),
+        ));
 
-        $this->assertSame(['35 * * * *'], array_values(array_map(static fn (ScheduledEvent $event): string => $event->expression, $scheduled)));
+        $this->assertSame([['2 * * * *'], ['5 * * * *']], [$at('site-notifications:recheck-people'), $at('mail:send-digests')]);
     }
 
-    public function test_a_module_can_check_that_its_erasure_leaves_nobody_named(): void
+    public function test_a_module_that_always_fails_is_told_of_once_a_day_not_once_per_recipient(): void
     {
+        ExampleGuestSource::$answer = static fn (): never => throw new RuntimeException('Ana');
+        $log = Log::spy();
+
+        foreach (UserModel::factory()->count(2)->create() as $owner) {
+            $owner->notify($this->noticeNaming(ExampleGuestSource::guest(), ExampleGuestSource::guest()));
+        }
+        $this->people()->sweep();
+
+        $log->shouldHaveReceived('warning')->once()->withArgs(static fn (string $message, array $context): bool => $context === [
+            'module' => ExampleGuestSource::MODULE,
+            'type' => ExampleGuestSource::TYPE,
+            'reason' => 'failed',
+            'exception' => RuntimeException::class,
+        ]);
+    }
+
+    /**
+     * @return array<string, array{Closure(PersonReference, string): mixed}> what each does before it forgets the notices
+     */
+    public static function erasuresThatHoldTheRecord(): array
+    {
+        return [
+            'it empties the record' => [ExampleGuestSource::anonymize(...)],
+            'it leaves what was already empty' => [static fn (PersonReference $guest) => DB::table(ExampleGuestSource::TABLE)->where('id', $guest->id())->update(['name' => 'Ana'])],
+            'it deletes the record' => [static fn (PersonReference $guest) => DB::table(ExampleGuestSource::TABLE)->where('id', $guest->id())->delete()],
+            'it deletes what the record hangs from' => [static fn (PersonReference $guest, string $tableId) => DB::table(ExampleGuestSource::PARENTS)->where('id', $tableId)->delete()],
+        ];
+    }
+
+    /**
+     * @param  Closure(PersonReference, string): mixed  $hold
+     */
+    #[DataProvider('erasuresThatHoldTheRecord')]
+    public function test_a_module_can_check_that_its_erasure_leaves_nobody_named(Closure $hold): void
+    {
+        [$guest, $tableId] = $this->guestOfATable();
+
+        $this->assertErasureLeavesNobodyNamed($guest, $this->erasure($guest, static fn () => $hold($guest, $tableId)));
+    }
+
+    public function test_the_check_for_modules_takes_a_lock_for_a_hold(): void
+    {
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('Row locks need PostgreSQL');
+        }
+
         $guest = ExampleGuestSource::guest();
 
-        $this->assertErasureLeavesNobodyNamed($guest, static fn () => DB::transaction(static function () use ($guest): void {
-            ExampleGuestSource::anonymize($guest);
-            app(NoticesNamingPeopleInterface::class)->forget([$guest]);
-        }));
+        $this->assertErasureLeavesNobodyNamed($guest, $this->erasure($guest, static fn () => DB::table(ExampleGuestSource::TABLE)->where('id', $guest->id())->lockForUpdate()->value('id')));
     }
 
-    public function test_the_check_for_modules_finds_an_erasure_that_forgets_before_it_writes(): void
+    /**
+     * @return array<string, array{Closure(PersonReference): mixed}>
+     */
+    public static function erasuresThatDoNotHoldIt(): array
+    {
+        return [
+            'nothing' => [static fn () => null],
+            'an update of no row' => [static fn () => DB::table(ExampleGuestSource::TABLE)->where('name', 'Nadie')->update(['name' => 'Invitado/a'])],
+            'only a look' => [static fn (PersonReference $guest) => DB::table(ExampleGuestSource::TABLE)->where('id', $guest->id())->value('id')],
+            'a lock on somebody else' => [static fn () => DB::table(ExampleGuestSource::TABLE)->where('id', ExampleGuestSource::guest()->id())->lockForUpdate()->value('id')],
+        ];
+    }
+
+    /**
+     * @param  Closure(PersonReference): mixed  $before
+     */
+    #[DataProvider('erasuresThatDoNotHoldIt')]
+    public function test_the_check_for_modules_finds_an_erasure_that_forgets_before_it_holds_the_record(Closure $before): void
     {
         $guest = ExampleGuestSource::guest();
 
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('before it forgets');
 
-        $this->assertErasureLeavesNobodyNamed($guest, static fn () => DB::transaction(static function () use ($guest): void {
-            app(NoticesNamingPeopleInterface::class)->forget([$guest]);
-            ExampleGuestSource::anonymize($guest);
-        }));
+        $this->assertErasureLeavesNobodyNamed($guest, $this->erasure($guest, static fn () => $before($guest)));
     }
 
-    private function command(string $output, int $exitCode): void
+    /**
+     * @param  Closure(): mixed  $first  what it does before it forgets the notices and empties the record
+     * @return Closure(): mixed
+     */
+    private function erasure(PersonReference $guest, Closure $first): Closure
+    {
+        return static fn () => DB::transaction(static function () use ($guest, $first): void {
+            $first();
+            app(NoticesNamingPeopleInterface::class)->forget([$guest]);
+            ExampleGuestSource::anonymize($guest);
+        });
+    }
+
+    /**
+     * @return array{PersonReference, string}
+     */
+    private function guestOfATable(): array
+    {
+        DB::table(ExampleGuestSource::PARENTS)->insert(['id' => $tableId = (string) Str::uuid()]);
+
+        return [ExampleGuestSource::guest($tableId), $tableId];
+    }
+
+    private function command(string $output): void
     {
         $command = $this->artisan('site-notifications:recheck-people');
         $this->assertInstanceOf(PendingCommand::class, $command);
-        $command->expectsOutput($output)->assertExitCode($exitCode)->run();
+        $command->expectsOutput($output)->assertExitCode(Command::SUCCESS)->run();
     }
 
-    private function noticeNaming(PersonReference $person): SiteTestNotification
+    private function noticeNaming(PersonReference ...$people): SiteTestNotification
     {
-        return new SiteTestNotification('example.replies', new SiteNotificationDTO(title: 'Ana gana', url: '/', namedPeople: [$person]));
+        return new SiteTestNotification('example.replies', new SiteNotificationDTO(title: 'Ana gana', url: '/', namedPeople: array_values($people)));
     }
 
     private function line(PersonReference $person): void

@@ -10,9 +10,13 @@ use App\Application\SiteNotifications\Services\NamedPeopleCheckInterface;
 use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Domain\SiteBlocks\ValueObjects\SiteBlockKey;
+use App\Infrastructure\PersonalData\NamedPeople;
+use App\Infrastructure\Support\DailyWarnings;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -21,9 +25,12 @@ use Throwable;
  * yet, and will find the notice, or it holds the record: the shared lock waits for it, and the next
  * query sees what it left.
  *
- * Only rows of one type are held at a time, by id, with nothing else held before and nothing asked for
- * after: the notices are forgotten once they are let go. So it never waits in a circle with an erasure,
- * which takes the account, then the record and then the notices. SQLite has no row locks.
+ * One record is held at a time, with nothing else held before and nothing asked for after: it is let
+ * go before the next one, and before the notices are forgotten. So it never waits in a circle with an
+ * erasure, whatever the order in which it takes its records. SQLite has no row locks.
+ *
+ * It waits for a limited time, all the records together: a job killed while it waits would start again
+ * and store the notice twice. What it could not see to the end is for sweep().
  */
 final readonly class NamedPeopleCheck implements NamedPeopleCheckInterface
 {
@@ -32,10 +39,23 @@ final readonly class NamedPeopleCheck implements NamedPeopleCheckInterface
     /** Where the references are stored */
     private const array TABLES = ['site_notification_people', 'user_mail_digest_item_people'];
 
+    /** What is left for each lock once the time is spent: enough for a row nobody holds */
+    private const int LEAST_WAIT_MS = 100;
+
+    private const string LOCK_NOT_AVAILABLE = '55P03';
+
+    private DailyWarnings $warnings;
+
+    /**
+     * @param  int  $waitMs  for all the records of a notice together
+     */
     public function __construct(
         private NamedPeopleSources $sources,
         private NoticesNamingPeopleInterface $notices,
-    ) {}
+        private int $waitMs = 5_000,
+    ) {
+        $this->warnings = new DailyWarnings(NamedPeople::WARNING_PREFIX, static fn (): Repository => Cache::store());
+    }
 
     public function afterStoring(array $people): bool
     {
@@ -49,8 +69,10 @@ final readonly class NamedPeopleCheck implements NamedPeopleCheckInterface
 
         // At once when there is no transaction to wait for
         DB::afterCommit(function () use ($byType, &$anybodyGone): void {
+            $until = $this->deadline();
+
             foreach ($byType as $type => $records) {
-                $anybodyGone = $this->check($type, $records) || $anybodyGone;
+                $anybodyGone = $this->check($type, $records, $until) || $anybodyGone;
             }
         });
 
@@ -73,7 +95,7 @@ final readonly class NamedPeopleCheck implements NamedPeopleCheckInterface
                 try {
                     $forgotten += $this->sweepType($type, $source);
                 } catch (Throwable $exception) {
-                    $this->logFailure($type, $exception);
+                    $this->warn($type, $exception);
                     $failed[] = $type;
                 }
             }
@@ -84,24 +106,34 @@ final readonly class NamedPeopleCheck implements NamedPeopleCheckInterface
 
     /**
      * @param  list<PersonReference>  $records  of one type
-     * @return bool whether any is nobody by now
+     * @return bool whether any is nobody by now, also when their notices could not be forgotten yet
      */
-    private function check(string $type, array $records): bool
+    private function check(string $type, array $records, float $until): bool
     {
+        $gone = [];
+
         try {
-            [$sources] = $this->sources->ofOwner((string) SiteBlockKey::tryFrom($type)?->owner());
+            [$sources] = $this->sources->ofOwner($this->moduleOf($type));
             $source = $sources[$type] ?? null;
 
             if (! $source instanceof NamedPeopleSourceInterface) {
                 return false;
             }
 
-            return $this->forgetWhoIsGone($source, $records, wait: true) > 0;
-        } catch (Throwable $exception) {
-            $this->logFailure($type, $exception);
+            foreach ($records as $record) {
+                try {
+                    $gone = [...$gone, ...$this->goneOnceFree($source, $record, $until)];
+                } catch (Throwable $exception) {
+                    $this->warn($type, $exception);
+                }
+            }
 
-            return false;
+            $this->forget($gone, $until);
+        } catch (Throwable $exception) {
+            $this->warn($type, $exception);
         }
+
+        return $gone !== [];
     }
 
     /**
@@ -119,9 +151,9 @@ final readonly class NamedPeopleCheck implements NamedPeopleCheckInterface
             $ofType = array_values(array_filter($stored, static fn (string $reference): bool => str_starts_with($reference, $type.':')));
             $records = array_map(static fn (string $reference): PersonReference => PersonReference::of($type, substr($reference, strlen($type) + 1)), $ofType);
 
-            if ($records !== []) {
-                $forgotten += $this->forgetWhoIsGone($source, $records, wait: false);
-            }
+            $gone = $records === [] ? [] : $this->gone($source, $records);
+            $this->forget($gone, $this->deadline());
+            $forgotten += count($gone);
 
             $after = $stored === [] ? $after : $stored[count($stored) - 1];
         } while (count($stored) === self::CHUNK);
@@ -130,10 +162,23 @@ final readonly class NamedPeopleCheck implements NamedPeopleCheckInterface
     }
 
     /**
-     * @param  list<PersonReference>  $records
-     * @return int how many are nobody by now
+     * @return list<PersonReference> the record, when it is nobody once whoever was writing on it ended
      */
-    private function forgetWhoIsGone(NamedPeopleSourceInterface $source, array $records, bool $wait): int
+    private function goneOnceFree(NamedPeopleSourceInterface $source, PersonReference $record, float $until): array
+    {
+        return DB::transaction(function () use ($source, $record, $until): array {
+            $this->waitUntil($until);
+            DB::table($source->table())->where('id', $record->id())->sharedLock()->value('id');
+
+            return $this->gone($source, [$record]);
+        });
+    }
+
+    /**
+     * @param  list<PersonReference>  $records
+     * @return list<PersonReference> those that are nobody by now
+     */
+    private function gone(NamedPeopleSourceInterface $source, array $records): array
     {
         $byId = [];
 
@@ -141,23 +186,39 @@ final readonly class NamedPeopleCheck implements NamedPeopleCheckInterface
             $byId[(string) $record->id()] = $record;
         }
 
-        $ids = array_map(strval(...), array_keys($byId));
-        $somebody = $wait
-            ? DB::transaction(static function () use ($source, $ids): array {
-                DB::table($source->table())->whereIn('id', $ids)->orderBy('id')->sharedLock()->pluck('id');
-
-                return $source->stillSomebody($ids);
-            })
-            : $source->stillSomebody($ids);
+        $somebody = $source->stillSomebody(array_map(strval(...), array_keys($byId)));
 
         // Anything may come from a module: only an id asked for counts
-        $gone = array_values(array_diff_key($byId, array_flip(array_map(strtolower(...), $somebody))));
+        return array_values(array_diff_key($byId, array_flip(array_map(strtolower(...), $somebody))));
+    }
 
-        if ($gone !== []) {
-            $this->notices->forget($gone);
+    /**
+     * @param  list<PersonReference>  $gone
+     */
+    private function forget(array $gone, float $until): void
+    {
+        if ($gone === []) {
+            return;
         }
 
-        return count($gone);
+        DB::transaction(function () use ($gone, $until): void {
+            $this->waitUntil($until);
+            $this->notices->forget($gone);
+        });
+    }
+
+    private function deadline(): float
+    {
+        return microtime(true) + $this->waitMs / 1000;
+    }
+
+    /** For the locks of the transaction it is called in */
+    private function waitUntil(float $until): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $left = max(self::LEAST_WAIT_MS, (int) (($until - microtime(true)) * 1000));
+            DB::statement("SET LOCAL lock_timeout = '".$left."ms'");
+        }
     }
 
     /**
@@ -203,13 +264,22 @@ final readonly class NamedPeopleCheck implements NamedPeopleCheckInterface
     }
 
     /**
-     * The type and the class alone: never whom it was about, nor the message, which may say it.
+     * Once a day each: a source that always fails would tell it for every recipient. Never whom it was
+     * about, nor the message of the exception, which may say it.
      */
-    private function logFailure(string $type, Throwable $exception): void
+    private function warn(string $type, Throwable $exception): void
     {
-        Log::warning('Whether somebody a notice names was erased meanwhile could not be checked; it is asked again within the hour.', [
-            'type' => $type,
-            'exception' => $exception::class,
-        ]);
+        $reason = $exception instanceof QueryException && $exception->getCode() === self::LOCK_NOT_AVAILABLE ? 'still_held' : 'failed';
+
+        $this->warnings->warn(
+            'check|'.$type.'|'.$reason.'|'.$exception::class,
+            'Whether somebody a notice names was erased meanwhile could not be checked; it is asked again every hour.',
+            ['module' => $this->moduleOf($type), 'type' => $type, 'reason' => $reason, 'exception' => $exception::class],
+        );
+    }
+
+    private function moduleOf(string $type): string
+    {
+        return (string) SiteBlockKey::tryFrom($type)?->owner();
     }
 }

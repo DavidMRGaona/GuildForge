@@ -24,6 +24,9 @@ final class ExampleGuestSource implements NamedPeopleSourceInterface
 
     public const string TABLE = 'example_guests';
 
+    /** What a guest may hang from: deleting it takes them along */
+    public const string PARENTS = 'example_tables';
+
     /** @var (Closure(list<string>): mixed)|null what it answers instead */
     public static ?Closure $answer = null;
 
@@ -35,8 +38,12 @@ final class ExampleGuestSource implements NamedPeopleSourceInterface
     {
         self::$answer = null;
         self::$asked = [];
+        Schema::create(self::PARENTS, static function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+        });
         Schema::create(self::TABLE, static function (Blueprint $table): void {
             $table->uuid('id')->primary();
+            $table->foreignUuid('table_id')->nullable()->constrained(self::PARENTS)->cascadeOnDelete();
             $table->string('name');
             $table->timestamp('anonymized_at')->nullable();
         });
@@ -46,12 +53,13 @@ final class ExampleGuestSource implements NamedPeopleSourceInterface
     public static function down(): void
     {
         Schema::dropIfExists(self::TABLE);
+        Schema::dropIfExists(self::PARENTS);
     }
 
-    public static function guest(): PersonReference
+    public static function guest(?string $tableId = null): PersonReference
     {
         $id = (string) Str::uuid();
-        DB::table(self::TABLE)->insert(['id' => $id, 'name' => 'Ana']);
+        DB::table(self::TABLE)->insert(['id' => $id, 'name' => 'Ana', 'table_id' => $tableId]);
 
         return PersonReference::of(self::TYPE, $id);
     }

@@ -16,9 +16,7 @@ use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\SiteNotifications\NamedPeopleSources;
 use Closure;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -95,9 +93,14 @@ trait AssertsNamedPeople
      * For a module with a source for the type (core#1216). `$erase` is the module's own erasure, in its
      * transaction. It must write on the record (or lock it) before it forgets the notices: the core
      * waits for that row, and one that forgets first leaves a gap no check sees. Then a notice stored
-     * just before the erasure ended is forgotten as well.
+     * just before the erasure ended is forgotten as well. Deleting what the record hangs from (its
+     * table, its tournament) counts, since the database takes it along.
      *
-     * What it cannot see: that the lock is on this very record.
+     * For a record of an account, pass the erasure of the whole account (UserServiceInterface::anonymize()):
+     * the module's part alone leaves the account, and so the record, being somebody.
+     *
+     * On SQLite a lock cannot be seen: an erasure that locks the record and writes nothing on it before
+     * it forgets only passes on PostgreSQL.
      *
      * @param  Closure(): mixed  $erase
      */
@@ -113,22 +116,13 @@ trait AssertsNamedPeople
         $this->assertFalse($check->afterStoring([$person]), 'Somebody nobody has erased counts as nobody: their notices would go.');
         $this->assertSame([1, 1], $this->noticesNaming($person), 'The notices of somebody nobody has erased are gone.');
 
-        $row = '/^(?:update|delete from) "'.preg_quote($source->table(), '/').'"|^select .* from "'.preg_quote($source->table(), '/').'".* for (?:no key )?update/i';
-        /** @var Collection<int, string> $steps  what the erasure took, in order */
-        $steps = new Collection;
-        DB::listen(static function (QueryExecuted $query) use ($row, $person, $steps): void {
-            if (preg_match($row, $query->sql) === 1) {
-                $steps->push('record');
-            } elseif (str_starts_with($query->sql, 'delete') && in_array($person->value(), $query->bindings, true)) {
-                $steps->push('notices');
-            }
-        });
+        $watch = new RecordWatch($source->table(), $person);
         $erase();
-        $taken = $steps->all();
+        $watch->stop();
 
         $this->assertNoNoticeNames($person);
-        $this->assertContains('notices', $taken, 'The erasure does not forget the notices that name the record.');
-        $this->assertSame('record', array_first($taken), 'The erasure must write on the record, or lock it, before it forgets the notices.');
+        $this->assertNotNull($watch->heldWhenForgotten, 'The erasure does not forget the notices that name the record.');
+        $this->assertTrue($watch->heldWhenForgotten, 'The erasure must write on the record, or lock it, before it forgets the notices.');
 
         // Stored behind the back of the erasure
         $this->keepNoticesNaming($person);

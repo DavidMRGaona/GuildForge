@@ -15,12 +15,12 @@ interface NamedPeopleCheckInterface
 {
     /**
      * Called once a notice or a digest line that names them is stored. Outside a transaction it is done
-     * at once, waiting for an erasure under way; inside one, when it commits, and never if it does not.
-     * Whoever is nobody any more is forgotten, from every notice. It never throws: what fails is
-     * logged, stays as it is and is asked again by sweep().
+     * at once, waiting a few seconds for an erasure under way; inside one, when it commits, and never if
+     * it does not. Whoever is nobody any more is forgotten, from every notice. It never throws: what
+     * fails, or takes too long, is logged once a day, stays as it is and is asked again by sweep().
      *
      * @param  list<PersonReference>  $people
-     * @return bool whether any of them was found to be nobody by now, so the notice is gone
+     * @return bool whether any of them was found to be nobody by now, so nobody is to be told of the notice
      */
     public function afterStoring(array $people): bool;
 

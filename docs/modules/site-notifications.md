@@ -205,11 +205,13 @@ public function registerNamedPeopleSources(): array
 }
 ```
 
-- Once the notice, or the digest line, is stored and committed, the core locks the rows of those records in shared mode (`table()`, key `id`), which waits for an erasure under way, and then calls `stillSomebody()` in another query. Whoever is not in the answer is nobody any more: every notice and line that names them goes, and no browser is pushed. Inside somebody else's transaction it waits for the commit.
-- **Write on the record, or lock it, before calling `forget()`**, in the same transaction. That row is what the core waits for: an erasure that forgets first and writes later leaves the gap open.
-- The core holds those rows and nothing else, and lets them go before it forgets anybody. A source takes no locks, and never asks for the signed-in user.
+- Once the notice, or the digest line, is stored and committed, the core locks the row of each of those records in shared mode, one at a time (`table()`, key `id`), which waits for an erasure under way, and then calls `stillSomebody()` in another query. Whoever is not in the answer is nobody any more: every notice and line that names them goes, and no browser is pushed. Inside somebody else's transaction it waits for the commit.
+- It waits five seconds at most, all the records of a notice together. An erasure that takes longer is left for the hourly check.
+- **Write on the record, or lock it, before calling `forget()`**, in the same transaction. That row is what the core waits for: an erasure that forgets first and writes later leaves the gap open. Deleting what the record hangs from (its table, its tournament) counts when the database takes the record along.
+- The core holds one row at a time and nothing else, and lets it go before the next one and before it forgets anybody, so the order in which an erasure takes its rows does not matter. A source takes no locks, and never asks for the signed-in user.
 - A record that no longer exists is nobody too. A notice about a record that has just been deleted («Ana's registration was removed») must not declare it.
-- A source that throws, or answers with something that is not a list of ids, forgets nobody: the notice stays, a warning says the type and the class of the exception, and `site-notifications:recheck-people` asks again within the hour. That command goes over every stored reference of a type with a source, so it also finds what was left from before the module had one.
+- A source that throws, or answers with something that is not a list of ids, forgets nobody and the notice stays. `site-notifications:recheck-people` asks again every hour, a little before the daily digests are sent, so a line left behind goes before it is mailed. It goes over every stored reference of a type with a source, so it also finds what was left from before the module had one.
+- What fails is logged once a day with the module, the type, a reason (`still_held` when an erasure took too long, `failed` otherwise) and the class of the exception. The command does not fail for it: a server error every hour would not say which module it is.
 - It is optional. A type without a source, or a module that does not declare any, works as before.
 
 **What stays until its time is up:**
@@ -352,8 +354,12 @@ $this->assertNoNoticeNames($guest);
 
 For an account it looks among the actors too.
 
-With a source for the type (`registerNamedPeopleSources()`), one assertion checks it all: that the source answers for the record, that the module writes on it before it forgets the notices, and that a notice stored behind the erasure goes as well. Pass the module's own erasure, in its transaction:
+With a source for the type (`registerNamedPeopleSources()`), one assertion checks it all: that the source answers for the record, that the module writes on it (or locks it) before it forgets the notices, and that a notice stored behind the erasure goes as well. Pass the module's own erasure, in its transaction:
 
 ```php
 $this->assertErasureLeavesNobodyNamed($guest, fn () => DB::transaction(fn () => $this->eraser->erase($participant)));
 ```
+
+- Test each way a record stops being somebody: the erasure, the deletion of the record and the deletion of what it hangs from.
+- For a record of an account, pass the erasure of the whole account, `UserServiceInterface::anonymize()`. The module's part alone leaves the account there, and its record still is somebody.
+- SQLite has no row locks: an erasure that locks the record but writes nothing on it before it forgets the notices only passes on PostgreSQL, where the CI runs.
