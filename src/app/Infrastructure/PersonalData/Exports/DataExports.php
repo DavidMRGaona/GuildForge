@@ -235,16 +235,25 @@ final readonly class DataExports implements DataExportsInterface
         $failed = PersonalDataExportModel::query()
             ->where('status', DataExportStatus::Failed)
             ->orderByDesc('requested_at')
-            ->get(['id', 'requested_at', 'failed_sources']);
+            ->get(['id', 'requested_at', 'failed_sources', 'reading_source']);
         $last = $failed->first();
 
         if (! $last instanceof PersonalDataExportModel) {
             return null;
         }
 
-        $sources = $failed->flatMap(static fn (PersonalDataExportModel $export): array => $export->failed_sources ?? [])->unique()->sort()->all();
+        /** @var list<string> $sources */
+        $sources = $failed->pluck('failed_sources')->flatten()->filter()->unique()->sort()->values()->all();
+        /** @var list<string> $stoppedAt */
+        $stoppedAt = $failed->pluck('reading_source')->filter()->unique()->sort()->values()->all();
+        // The day is that of what is told, not of another failure that has nothing to do with it
+        $last = match (true) {
+            $sources !== [] => $failed->first(static fn (PersonalDataExportModel $export): bool => ($export->failed_sources ?? []) !== []),
+            $stoppedAt !== [] => $failed->first(static fn (PersonalDataExportModel $export): bool => $export->reading_source !== null),
+            default => $last,
+        } ?? $last;
 
-        return new DataExportFailuresDTO($last->requested_at->toDateTimeImmutable(), array_values($sources));
+        return new DataExportFailuresDTO($last->requested_at->toDateTimeImmutable(), $sources, $stoppedAt);
     }
 
     /**

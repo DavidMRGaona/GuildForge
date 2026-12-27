@@ -41,6 +41,7 @@ use Illuminate\Support\Facades\Notification;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Support\PersonalData\FakeBatchPersonalDataSource;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\PreparesDataExports;
 use Tests\Support\Privacy\FakeRetentionPolicy;
@@ -256,6 +257,25 @@ final class PersonalDataRequestsTest extends TestCase
         $this->assertSame(0, $byKey['surveys.answers']->records);
         $this->assertSame('Varias personas usan este email.', $byKey['memberships.member']->notice);
         $this->assertStringNotContainsString('secreto', (string) json_encode($findings));
+    }
+
+    /** core#1093: counted as it comes, so looking somebody up does not take all they have in memory */
+    public function test_what_comes_in_batches_is_counted_whole(): void
+    {
+        $batch = static fn (int $records): PersonalDataExportDTO => new PersonalDataExportDTO(['messages' => [$records]], array_fill(0, $records, new PersonalDataRecordDTO('Mensaje', [])));
+        $this->offerPersonalData(
+            new FakeBatchPersonalDataSource('forum.posts', static fn (): array => [$batch(200), $batch(200), $batch(3)]),
+            new FakeBatchPersonalDataSource('surveys.answers', static fn (): array => []),
+            new FakeBatchPersonalDataSource('inventory.loans', static fn (): array => [$batch(0)]),
+            new FakeBatchPersonalDataSource('memberships.member', static fn (): array => [PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Ficha', []), self::STAFF_NOTE)]),
+        );
+
+        $sources = array_column($this->requests()->find($this->adminId(), $this->byAddress())->sources, null, 'key');
+
+        $this->assertSame(403, $sources['forum.posts']->records);
+        $this->assertSame(0, $sources['surveys.answers']->records);
+        $this->assertSame(1, $sources['inventory.loans']->records, 'Something with no record of its own still counts.');
+        $this->assertSame(['Varias personas.', self::STAFF_NOTE], [$sources['memberships.member']->notice, $sources['memberships.member']->forStaff]);
     }
 
     public function test_a_failing_source_stops_looking_copying_and_erasing_and_is_named(): void

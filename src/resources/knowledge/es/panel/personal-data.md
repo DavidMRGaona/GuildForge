@@ -79,6 +79,8 @@ Un módulo desactivado, o desinstalado sin borrar sus datos, puede guardar datos
 
 Si una parte de la web falla, no se descarga ni se borra nada, y la página dice cuál es. Avisa a quien administra el servidor.
 
+Si la página da un error al buscar, descargar o borrar, vuelve a entrar. Cuando pone **La web se paró al consultar datos personales**, dice en qué parte estaba. Suele pasar si una persona tiene muchísimos datos ahí. Avisa a quien administra el servidor y dile qué parte es. El aviso se quita solo a los siete días.
+
 ## Peticiones atendidas
 
 La tabla de abajo muestra cada copia descargada y cada borrado: qué se hizo, con quién, qué quedó, cuándo y quién lo hizo. También salen aquí las cuentas anonimizadas desde **Personas → Usuarios**.
