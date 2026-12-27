@@ -32,6 +32,10 @@ return [
             'title' => 'The page has too much content',
             'body' => 'Nothing has been saved, but what you wrote is still here. Copy it and split it into several shorter pages.',
         ],
+        'too_many_requests' => [
+            'title' => 'Too many requests in a row',
+            'body' => 'Wait a moment and try again.',
+        ],
     ],
     'hero_slides' => [
         'navigation' => 'Hero slides',

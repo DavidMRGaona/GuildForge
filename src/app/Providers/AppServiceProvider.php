@@ -743,9 +743,10 @@ class AppServiceProvider extends ServiceProvider
         // opening many of them gives nobody more
         RateLimiter::for(
             'livewire-outsiders',
-            static fn (Request $request): array => match (LivewireCaller::of($request)) {
-                LivewireCaller::PanelUser => [Limit::none()],
-                LivewireCaller::Guest => [Limit::perMinute(120)->by('guests:'.VisitorLine::of($request->ip()))],
+            static fn (Request $request): Limit|array => match (LivewireCaller::of($request)) {
+                // On its own: within a list Laravel would count everybody together
+                LivewireCaller::PanelUser => Limit::none(),
+                LivewireCaller::Guest => Limit::perMinute(120)->by('guests:'.VisitorLine::of($request->ip())),
                 LivewireCaller::Outsider => [
                     Limit::perMinute(120)->by('account:'.$request->user()?->getAuthIdentifier()),
                     Limit::perMinute(120)->by('accounts:'.VisitorLine::of($request->ip())),

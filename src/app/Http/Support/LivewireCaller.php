@@ -24,6 +24,21 @@ enum LivewireCaller
     /** While impersonating, the impersonated account is the one that counts. A check that fails is thrown */
     public static function of(Request $request): self
     {
+        // Asked for by the rate limit and by the limits of the request, both once the account is settled
+        $known = $request->attributes->get(self::class);
+
+        if ($known instanceof self) {
+            return $known;
+        }
+
+        $caller = self::ask($request);
+        $request->attributes->set(self::class, $caller);
+
+        return $caller;
+    }
+
+    private static function ask(Request $request): self
+    {
         $user = $request->user();
 
         return match (true) {

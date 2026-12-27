@@ -133,6 +133,11 @@ class AdminPanelProvider extends PanelProvider
                 body: static fn (): string => __('filament.request_refused.too_large.body'),
                 statusCode: Response::HTTP_REQUEST_ENTITY_TOO_LARGE,
             )
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.request_refused.too_many_requests.title'),
+                body: static fn (): string => __('filament.request_refused.too_many_requests.body'),
+                statusCode: Response::HTTP_TOO_MANY_REQUESTS,
+            )
             ->globalSearch(PanelGlobalSearchProvider::class)
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->globalSearchFieldKeyBindingSuffix()

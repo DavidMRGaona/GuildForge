@@ -302,6 +302,9 @@ return [
         // gives, not what is read
         'outsider_max_size' => 64 * 1024,
 
+        // Changes per request from the same people: signing in takes a handful, one for each field
+        'outsider_max_updates' => 100,
+
         'max_calls' => 50,           // Maximum method calls per request
         'max_components' => 200,     // Maximum components per batch request
     ],

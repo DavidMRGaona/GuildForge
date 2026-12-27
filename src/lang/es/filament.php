@@ -32,6 +32,10 @@ return [
             'title' => 'La página tiene demasiado contenido',
             'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Cópialo y repártelo en varias páginas más cortas.',
         ],
+        'too_many_requests' => [
+            'title' => 'Demasiadas peticiones seguidas',
+            'body' => 'Espera un poco y vuelve a intentarlo.',
+        ],
     ],
     'hero_slides' => [
         'navigation' => 'Hero slides',

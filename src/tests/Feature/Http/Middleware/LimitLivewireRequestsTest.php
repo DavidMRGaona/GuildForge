@@ -14,11 +14,11 @@ use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use ArrayObject;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Cache\RateLimiting\Unlimited;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -72,6 +72,7 @@ final class LimitLivewireRequestsTest extends TestCase
         config(['livewire.payload.max_updates' => 20]);
         $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
         $component = ['snapshot' => $snapshot, 'updates' => $this->changes(11), 'calls' => []];
+        $this->actingAs(UserModel::factory()->admin()->create());
 
         $this->send([$component])->assertOk();
         $this->send([$component, $component])->assertBadRequest();
@@ -103,6 +104,22 @@ final class LimitLivewireRequestsTest extends TestCase
 
         $this->actingAs(UserModel::factory()->admin()->create());
         $this->update($snapshot, $long)->assertOk();
+    }
+
+    /** Told the same as with a request too large: nobody signing in gets near it */
+    public function test_whoever_cannot_open_the_panel_changes_far_less(): void
+    {
+        $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
+
+        $this->update($snapshot, $this->changes(100))->assertOk();
+        $this->update($snapshot, $this->changes(101))->assertUnauthorized();
+
+        $this->actingAs(UserModel::factory()->create());
+        $this->update($snapshot, $this->changes(100))->assertOk();
+        $this->update($snapshot, $this->changes(101))->assertForbidden();
+
+        $this->actingAs(UserModel::factory()->editor()->create());
+        $this->update($snapshot, $this->changes(101))->assertOk();
     }
 
     public function test_an_account_that_cannot_open_the_panel_sends_as_little(): void
@@ -186,7 +203,7 @@ final class LimitLivewireRequestsTest extends TestCase
 
     public function test_the_limits_can_be_switched_off(): void
     {
-        config(['livewire.payload.max_updates' => null, 'livewire.payload.outsider_max_size' => null]);
+        config(['livewire.payload.max_updates' => null, 'livewire.payload.outsider_max_size' => null, 'livewire.payload.outsider_max_updates' => null]);
         $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
 
         $this->update($snapshot, [...$this->changes(2001), 'data.email' => str_repeat('a', 64 * 1024)])->assertOk();
@@ -217,12 +234,14 @@ final class LimitLivewireRequestsTest extends TestCase
         $this->update($snapshot, [])->assertTooManyRequests();
     }
 
+    /** Seen in the answer: Laravel leaves a request uncounted only when the limiter says so in its own way */
     public function test_whoever_works_in_the_panel_is_not_counted(): void
     {
-        $limits = $this->limitsFor($this->requestOf(UserModel::factory()->editor()->create()));
+        $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
+        $this->update($snapshot, [])->assertOk()->assertHeader('X-RateLimit-Limit', '120');
 
-        $this->assertCount(1, $limits);
-        $this->assertInstanceOf(Unlimited::class, $limits[0]);
+        $this->actingAs(UserModel::factory()->editor()->create());
+        $this->update($snapshot, [])->assertOk()->assertHeaderMissing('X-RateLimit-Limit');
     }
 
     /** By account, and by address so many accounts of one person do not add up; apart from the guests' count */
@@ -379,6 +398,7 @@ final class LimitLivewireRequestsTest extends TestCase
         $this->assertSame('Tu sesión ha caducado', $titles[401] ?? null);
         $this->assertSame('No tienes permiso para hacer esto', $titles[403] ?? null);
         $this->assertSame('La página tiene demasiado contenido', $titles[413] ?? null);
+        $this->assertSame('Demasiadas peticiones seguidas', $titles[429] ?? null);
     }
 
     /**
@@ -417,7 +437,7 @@ final class LimitLivewireRequestsTest extends TestCase
         $limiter = RateLimiter::limiter(self::LIMITER);
         $this->assertNotNull($limiter);
         RateLimiter::for(self::LIMITER, static function (Request $request) use ($limiter, $requests): array {
-            $limits = $limiter($request);
+            $limits = Arr::wrap($limiter($request));
             foreach ($limits as $limit) {
                 $limit->maxAttempts = $requests;
             }
@@ -434,7 +454,7 @@ final class LimitLivewireRequestsTest extends TestCase
         $limiter = RateLimiter::limiter(self::LIMITER);
         $this->assertNotNull($limiter);
 
-        return $limiter($request);
+        return array_values(Arr::wrap($limiter($request)));
     }
 
     private function requestOf(UserModel $user): Request

@@ -15,12 +15,12 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * Refuses a Livewire request that asks for more work than a page of the panel ever needs, before any
  * component is touched (core#1351). By then the body has been received and parsed: this bounds what
  * is done with it, not what is read. It adds to Livewire's own limits (`livewire.payload`) how many
- * changes a request carries and how large it may be from somebody who cannot open the panel. The
- * depth of a path is Livewire's own limit, with its own answer, checked here earlier. Each is off
+ * changes a request carries, fewer from somebody who cannot open the panel, and how large theirs may
+ * be. The depth of a path is Livewire's own limit, with its own answer, checked here earlier. Each is off
  * with null.
  *
  * The panel explains each refusal by its status (AdminPanelProvider): 400 too many changes, 401 the
- * session is over, 403 no access, 413 the page is too large (bootstrap/app.php), 422 too many levels.
+ * session is over, 403 no access, 413 the page is too large (bootstrap/app.php), 422 too many levels, 429 too many requests.
  */
 final class LimitLivewireRequests
 {
@@ -38,7 +38,7 @@ final class LimitLivewireRequests
             $this->checkSize($request, $caller);
         }
 
-        $this->checkUpdates($request->input('components'));
+        $this->checkUpdates($request->input('components'), $caller);
 
         $response = $next($request);
 
@@ -68,9 +68,9 @@ final class LimitLivewireRequests
             : new HttpException(Response::HTTP_FORBIDDEN, 'This account cannot open the panel.');
     }
 
-    private function checkUpdates(mixed $components): void
+    private function checkUpdates(mixed $components, LivewireCaller $caller): void
     {
-        $maxUpdates = config('livewire.payload.max_updates');
+        $maxUpdates = config($caller === LivewireCaller::PanelUser ? 'livewire.payload.max_updates' : 'livewire.payload.outsider_max_updates');
         $maxDepth = config('livewire.payload.max_nesting_depth');
         $count = 0;
 
@@ -85,7 +85,9 @@ final class LimitLivewireRequests
             $count += count($updates);
 
             if (is_int($maxUpdates) && $count > $maxUpdates) {
-                throw new HttpException(Response::HTTP_BAD_REQUEST, 'Too many changes in one request.');
+                throw $caller === LivewireCaller::PanelUser
+                    ? new HttpException(Response::HTTP_BAD_REQUEST, 'Too many changes in one request.')
+                    : $this->refusal($caller);
             }
 
             foreach (is_int($maxDepth) ? array_keys($updates) : [] as $path) {
