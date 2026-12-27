@@ -10,8 +10,10 @@ use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Filament\Pages\Settings\LegalDatumCovering;
 use App\Filament\Pages\Settings\LegalPageHistory;
 use App\Filament\Pages\Settings\LegalPagesSettings;
+use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionCoveringModel;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
@@ -46,12 +48,6 @@ final class LegalPageHistoryTest extends TestCase
         Filament::setCurrentPanel('admin');
         $this->admin = UserModel::factory()->admin()->create();
         $this->actingAs($this->admin);
-    }
-
-    /** A newer version, so the one under test is not the latest of its page, which is not covered */
-    private function newest(string $page = self::PAGE): void
-    {
-        $this->version('<p>Sin datos</p>', $page, at: now()->addHour()->toDateTimeString());
     }
 
     private function version(string $content, string $page = self::PAGE, ?string $by = null, ?string $at = null): LegalPageVersionModel
@@ -258,108 +254,38 @@ final class LegalPageHistoryTest extends TestCase
         $this->assertStringContainsString('Texto de ahora', $this->editorText($page->instance()));
     }
 
-    public function test_covering_a_datum_asks_before_and_changes_the_version(): void
+    public function test_covering_a_datum_has_its_own_page_for_the_administration_alone(): void
     {
-        $this->newest();
-        $this->newest('aviso-legal');
-        $version = $this->version('<p>Escriba a ana@ejemplo.org</p>');
-        $this->version('<p>Otra vez ana@ejemplo.org</p>', 'aviso-legal');
+        Livewire::test(LegalPageHistory::class)->assertActionVisible('coverDatum')->assertActionHasUrl('coverDatum', LegalDatumCovering::getUrl());
 
-        Livewire::test(LegalPageHistory::class)
-            ->mountAction(TestAction::make('coverDatum')->table($version))
-            ->fillForm(['datum' => 'ana@ejemplo.org'])
-            ->assertMountedActionModalSee(['Aparece 1 vez en esta versión', 'Se puede tapar también en 1 versión más'])
-            ->callMountedAction()
-            ->assertHasActionErrors(['confirmation']);
-
-        $this->assertStringContainsString('ana@ejemplo.org', (string) $this->reload($version)->content);
-
-        Livewire::test(LegalPageHistory::class)
-            ->callAction(TestAction::make('coverDatum')->table($version), ['datum' => 'ana@ejemplo.org', 'confirmation' => true, 'everywhere' => false])
-            ->assertHasNoActionErrors();
-
-        $this->assertSame('<p>Escriba a [dato retirado]</p>', $this->reload($version)->content);
-        $this->assertSame($this->admin->id, $this->reload($version)->redacted_by);
-    }
-
-    public function test_the_dialog_shows_the_text_around_it_and_where_it_stays_before_and_after_covering(): void
-    {
-        $this->newest();
-        $version = $this->version('<p>Escriba a mariana@ejemplo.org o a ana@ejemplo.org hoy</p>');
-        $this->version('<p>Hoy dice ana@ejemplo.org</p>', 'aviso-legal');
-
-        Livewire::test(LegalPageHistory::class)
-            ->mountAction(TestAction::make('coverDatum')->table($version))
-            ->fillForm(['datum' => 'ana@ejemplo.org'])
-            ->assertMountedActionModalSee([
-                __('filament.pages.legal.history.redaction.snippets_heading'),
-                'Escriba a mariana@ejemplo.org o a ',
-                __('filament.pages.legal.history.redaction.cuts_word'),
-                trans_choice('filament.pages.legal.history.redaction.word_cuts', 1, ['count' => 1]),
-                __('filament.pages.legal.history.redaction.still_in', ['pages' => '"'.__('legal.legal_notice').'"']),
-            ])
-            ->fillForm(['confirmation' => true])
-            ->callMountedAction()
-            ->assertHasNoActionErrors()
-            ->assertNotified(Notification::make()
-                ->success()
-                ->title(trans_choice('filament.pages.legal.history.redaction.covered', 1, ['count' => 1]))
-                ->body(__('filament.pages.legal.history.redaction.covered_still_in', ['pages' => '"'.__('legal.legal_notice').'"']))
-                ->persistent());
-
-        $this->assertSame('<p>Escriba a mari[dato retirado] o a [dato retirado] hoy</p>', $this->reload($version)->content);
-    }
-
-    public function test_it_says_when_the_datum_is_not_there_and_changes_nothing(): void
-    {
-        $this->newest();
-        $version = $this->version('<p>Texto</p>');
-
-        Livewire::test(LegalPageHistory::class)
-            ->mountAction(TestAction::make('coverDatum')->table($version))
-            ->fillForm(['datum' => 'ana@ejemplo.org'])
-            ->assertMountedActionModalSee('No aparece en esta versión. No se ha cambiado nada.')
-            ->callMountedAction(['datum' => 'ana@ejemplo.org', 'confirmation' => true]);
-
-        $this->assertNull($this->reload($version)->redacted_at);
-    }
-
-    public function test_covering_a_datum_is_for_the_administration_alone(): void
-    {
-        $version = $this->version('<p>Escriba a ana@ejemplo.org</p>');
         $this->actingAs($this->editorWithPermissions(['admin.access', 'pages.manage']));
 
-        Livewire::test(LegalPageHistory::class)
-            ->assertTableActionHidden('coverDatum', $version)
-            ->assertTableActionVisible('viewVersion', $version);
-
-        $this->assertStringContainsString('ana@ejemplo.org', (string) $this->reload($version)->content);
+        Livewire::test(LegalPageHistory::class)->assertActionHidden('coverDatum');
     }
 
-    public function test_covering_a_datum_is_refused_while_impersonating(): void
+    public function test_a_covered_version_says_every_time_and_warns_before_restoring_and_in_the_editor(): void
     {
-        $version = $this->version('<p>Escriba a ana@ejemplo.org</p>');
-        $context = Mockery::mock(ImpersonationContextInterface::class);
-        $context->shouldReceive('isActive')->andReturn(true);
-        $context->shouldReceive('mode')->andReturn(ImpersonationMode::Simulate);
-        $this->app->instance(ImpersonationContextInterface::class, $context);
-
-        Livewire::test(LegalPageHistory::class)
-            ->callAction(TestAction::make('coverDatum')->table($version), ['datum' => 'ana@ejemplo.org', 'confirmation' => true]);
-
-        $this->assertStringContainsString('ana@ejemplo.org', (string) $this->reload($version)->content);
-        $this->assertNull($this->reload($version)->redacted_at);
-    }
-
-    public function test_a_covered_version_says_so_and_warns_before_restoring(): void
-    {
+        $second = UserModel::factory()->create(['display_name' => 'Luis']);
         $version = $this->version('<p>Escriba a [dato retirado]</p>');
-        $version->forceFill(['redacted_at' => now(), 'redacted_by' => $this->admin->id])->save();
+        $version->forceFill(['redacted_at' => '2027-01-03 12:00:00'])->save();
+
+        foreach ([[$this->admin->id, '2027-01-01 12:00:00'], [$second->id, '2027-01-03 12:00:00'], [null, '2027-01-03 12:00:00']] as [$account, $day]) {
+            LegalPageVersionCoveringModel::query()->create(['id' => (string) Str::uuid7(), 'version_id' => $version->id, 'covered_by' => $account, 'covered_at' => $day]);
+        }
 
         Livewire::test(LegalPageHistory::class)
-            ->assertSee('Dato retirado el')
+            ->assertSee('Dato retirado el 03/01/2027')
             ->mountAction(TestAction::make('restoreVersion')->table($version))
             ->assertMountedActionModalSee('[dato retirado]');
+
+        Livewire::test(LegalPageHistory::class)
+            ->mountAction(TestAction::make('viewVersion')->table($version))
+            ->assertMountedActionModalSee(['01/01/2027 (', '03/01/2027 (Luis)', '03/01/2027 ('.__('filament.pages.legal.history.erased_actor').')']);
+
+        $this->openingRestored($version->id)->assertNotified(Notification::make()
+            ->title(__('filament.pages.legal.history.restored.covered_body', ['mark' => '[dato retirado]']))
+            ->warning()
+            ->persistent());
     }
 
     /**
@@ -634,10 +560,5 @@ final class LegalPageHistoryTest extends TestCase
         $this->assertInstanceOf(LegalPagesSettings::class, $page);
 
         return (string) $page->form->getState()['legal_privacy_content'];
-    }
-
-    private function reload(LegalPageVersionModel $version): LegalPageVersionModel
-    {
-        return LegalPageVersionModel::query()->findOrFail($version->id);
     }
 }

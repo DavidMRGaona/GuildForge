@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Legal\Exceptions;
 
 use App\Domain\Legal\Enums\LegalRedactionRefusal;
+use App\Domain\Legal\Text\LegalDatumRedaction;
 use RuntimeException;
 
 /**
@@ -28,8 +29,8 @@ final class LegalRedactionRefusedException extends RuntimeException
     public function userMessage(): string
     {
         return __('filament.pages.legal.history.redaction.refusals.'.$this->reason->value, [
-            'min' => 3,
-            'max' => 200,
+            'min' => LegalDatumRedaction::MIN_LENGTH,
+            'max' => LegalDatumRedaction::MAX_LENGTH,
         ]);
     }
 }

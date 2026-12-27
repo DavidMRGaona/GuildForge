@@ -9,10 +9,11 @@ use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionCoveringModel;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 
 /**
- * The legal pages a person saved, and when (core#1286), never the text. The history names an account id and
+ * The legal pages a person saved, the versions they covered a datum in, and when (core#1286), never the text. The history names an account id and
  * nothing else, and it stays: it is how the association proves what a page said on a day. Once the account is
  * anonymized the id leads to nobody. Erasing answers Anonymized.
  */
@@ -62,20 +63,24 @@ final class LegalPageVersionsPersonalDataSource extends AccountScopedPersonalDat
             ]);
         }
 
-        foreach (LegalPageVersionModel::query()->select(['id', 'page', 'redacted_at'])->where('redacted_by', $userId)->orderBy('redacted_at')->orderBy('id')->get() as $version) {
-            $data[] = ['page' => $version->page, 'reason' => 'covered', 'at' => $this->values->iso($version->redacted_at)];
+        foreach (LegalPageVersionCoveringModel::query()->with('version:id,page')->where('covered_by', $userId)->orderBy('covered_at')->orderBy('id')->get() as $covering) {
+            $data[] = ['page' => $covering->version->page, 'reason' => 'covered', 'at' => $this->values->iso($covering->covered_at)];
             $records[] = new PersonalDataRecordDTO(__(self::TEXTS.'record_covered'), [
-                (string) __(self::TEXTS.'fields.page') => (string) __(self::TEXTS.'pages.'.$version->page),
-                (string) __(self::TEXTS.'fields.when') => $this->values->when($version->redacted_at),
+                (string) __(self::TEXTS.'fields.page') => (string) __(self::TEXTS.'pages.'.$covering->version->page),
+                (string) __(self::TEXTS.'fields.when') => $this->values->when($covering->covered_at),
             ]);
         }
 
         return $records === [] ? PersonalDataExportDTO::nothing() : new PersonalDataExportDTO(['versions' => $data], $records);
     }
 
-    /** The history stays as it is: it names an id alone */
+    /**
+     * The history stays as it is: it names an id alone. Who covered a datum goes, the day it was covered stays.
+     */
     protected function eraseForAccount(string $userId): PersonalDataErasureDTO
     {
+        LegalPageVersionCoveringModel::query()->where('covered_by', $userId)->update(['covered_by' => null]);
+
         return PersonalDataErasureDTO::anonymized();
     }
 }

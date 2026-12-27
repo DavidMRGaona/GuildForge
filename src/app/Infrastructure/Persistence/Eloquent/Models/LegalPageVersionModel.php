@@ -21,8 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string $fingerprint
  * @property string|null $changed_by account id only, never a name
  * @property Carbon $created_at
- * @property Carbon|null $redacted_at
- * @property string|null $redacted_by
+ * @property Carbon|null $redacted_at the last day a datum was covered in it (LegalPageVersionCoveringModel has them all)
  * @property-read UserModel|null $actor
  *
  * @method static Builder<LegalPageVersionModel> withoutTexts()
@@ -51,7 +50,6 @@ final class LegalPageVersionModel extends Model
         'changed_by',
         'created_at',
         'redacted_at',
-        'redacted_by',
     ];
 
     /**

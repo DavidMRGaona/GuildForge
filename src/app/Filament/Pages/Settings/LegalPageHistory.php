@@ -7,15 +7,12 @@ namespace App\Filament\Pages\Settings;
 use App\Application\Content\Services\RichTextSanitizerInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageVersionTextsDTO;
-use App\Application\Legal\DTOs\LegalRedactionPreviewDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
-use App\Application\Legal\Services\LegalVersionRedactionInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Enums\LegalVersionReason;
-use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
 use App\Domain\Legal\Text\LegalDatumRedaction;
 use App\Domain\Legal\Text\LegalTextDiff;
 use App\Domain\Legal\Text\LegalTextFingerprint;
@@ -25,19 +22,16 @@ use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Impersonation\ReadOnlyActions;
 use App\Filament\Support\NarrowTable;
+use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionCoveringModel;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Services\LegalPageService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Forms\Components\Checkbox;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -48,16 +42,15 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
 /**
  * The versions of the legal pages (core#1286): who changed what and when, to read what a page said on a date, compare
- * it with the text now, bring it back to the editor, or cover a personal datum that should not have been in it.
+ * it with the text now, or bring it back to the editor. Covering a personal datum has its own page (LegalDatumCovering).
  *
- * The list never loads the texts of the versions. Opening, comparing and restoring need `pages.manage`, covering a datum
- * also `privacy.manage` (administration alone), checked again when the action runs.
+ * The list never loads the texts of the versions. Opening, comparing and restoring need `pages.manage`, checked again
+ * when the action runs.
  */
 final class LegalPageHistory extends Page implements HasForms, HasTable
 {
@@ -69,8 +62,6 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
     }
 
     public const string PERMISSION = 'pages.manage';
-
-    public const string COVER_PERMISSION = 'privacy.manage';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-clock';
 
@@ -152,7 +143,6 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
                     $this->viewAction(),
                     $this->compareAction(),
                     $this->restoreAction(),
-                    $this->coverAction(),
                     RowDetailsAction::make(),
                 ]),
             ])
@@ -174,6 +164,13 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
                 ->icon('heroicon-o-arrow-left')
                 ->color('gray')
                 ->url(LegalPagesSettings::getUrl()),
+            Action::make('coverDatum')
+                ->label(__('filament.pages.legal.history.actions.cover'))
+                ->icon('heroicon-o-eye-slash')
+                ->color('danger')
+                ->outlined()
+                ->visible(static fn (): bool => LegalDatumCovering::canAccess())
+                ->url(LegalDatumCovering::getUrl()),
             $this->knowledgeGuideAction('core.panel.legal-pages'),
         ]);
     }
@@ -244,9 +241,8 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             ->label(__('filament.pages.legal.history.actions.restore'))
             ->icon('heroicon-o-arrow-uturn-left')
             ->authorize(static fn (): bool => self::userCan(self::PERMISSION))
-            ->requiresConfirmation(static fn (LegalPageVersionModel $record): bool => $record->redacted_at !== null)
             ->modalHeading(__('filament.pages.legal.history.actions.restore_heading'))
-            ->modalDescription(static fn (LegalPageVersionModel $record): string => (string) __('filament.pages.legal.history.actions.restore_description').($record->redacted_at === null
+            ->modalDescription(static fn (?LegalPageVersionModel $record): string => __('filament.pages.legal.history.actions.restore_description').($record?->redacted_at === null
                 ? ''
                 : ' '.__('filament.pages.legal.history.actions.restore_covered', ['mark' => LegalDatumRedaction::MARK])))
             ->modalSubmitActionLabel(__('filament.pages.legal.history.actions.restore_continue'))
@@ -278,107 +274,6 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
         return $clean($before) === $clean($after);
     }
 
-    private function coverAction(): Action
-    {
-        return Action::make('coverDatum')
-            ->label(__('filament.pages.legal.history.actions.cover'))
-            ->icon('heroicon-o-eye-slash')
-            ->color('danger')
-            ->authorize(static fn (): bool => self::userCan(self::PERMISSION) && self::userCan(self::COVER_PERMISSION))
-            ->modalHeading(__('filament.pages.legal.history.redaction.heading'))
-            ->modalDescription(__('filament.pages.legal.history.redaction.description', ['mark' => LegalDatumRedaction::MARK]))
-            ->modalSubmitActionLabel(__('filament.pages.legal.history.redaction.submit'))
-            ->schema(static fn (LegalPageVersionModel $record): array => [
-                TextInput::make('datum')
-                    ->label(__('filament.pages.legal.history.redaction.datum'))
-                    ->helperText(__('filament.pages.legal.history.redaction.datum_help'))
-                    ->required()
-                    ->minLength(LegalDatumRedaction::MIN_LENGTH)
-                    ->maxLength(LegalDatumRedaction::MAX_LENGTH)
-                    ->autocomplete(false)
-                    ->live(debounce: 600),
-                ViewComponent::make('filament.pages.legal-history.redaction-preview')
-                    ->viewData(static fn (Get $get): array => self::previewData($record->id, (string) $get('datum')))
-                    ->columnSpanFull(),
-                Checkbox::make('everywhere')
-                    ->label(__('filament.pages.legal.history.redaction.everywhere'))
-                    ->visible(static fn (Get $get): bool => (self::previewFor($record->id, (string) $get('datum'))['preview']->inOtherVersions ?? 0) > 0),
-                Checkbox::make('confirmation')
-                    ->label(__('filament.pages.legal.history.redaction.confirmation'))
-                    ->accepted()
-                    ->validationMessages(['accepted' => __('filament.pages.legal.history.redaction.confirmation_required')]),
-            ])
-            ->action(static function (LegalPageVersionModel $record, array $data): void {
-                self::cover($record->id, (string) ($data['datum'] ?? ''), (bool) ($data['everywhere'] ?? false));
-            });
-    }
-
-    /**
-     * What the person sees under the datum they type: how many times it is there, or why it cannot be covered.
-     *
-     * @return array{preview: ?LegalRedactionPreviewDTO, refusal: ?string}
-     */
-    private static function previewFor(string $versionId, string $datum): array
-    {
-        if (trim($datum) === '') {
-            return ['preview' => null, 'refusal' => null];
-        }
-
-        // Counted once for each request: the form asks again for each field that shows it
-        static $asked = [];
-        $key = $versionId.'|'.sha1($datum);
-
-        if (! isset($asked[$key])) {
-            try {
-                $asked[$key] = ['preview' => app(LegalVersionRedactionInterface::class)->preview((string) Auth::id(), $versionId, $datum), 'refusal' => null];
-            } catch (LegalRedactionRefusedException $exception) {
-                $asked[$key] = ['preview' => null, 'refusal' => $exception->userMessage()];
-            }
-        }
-
-        return $asked[$key];
-    }
-
-    /**
-     * What the preview view draws: the preview or the refusal, and the names of the pages whose last version stays.
-     *
-     * @return array{preview: ?LegalRedactionPreviewDTO, refusal: ?string, stillInPages: string}
-     */
-    private static function previewData(string $versionId, string $datum): array
-    {
-        $asked = self::previewFor($versionId, $datum);
-
-        return $asked + ['stillInPages' => self::pageNames($asked['preview']->stillIn ?? [])];
-    }
-
-    /**
-     * @param  list<string>  $slugs
-     */
-    private static function pageNames(array $slugs): string
-    {
-        return implode(', ', array_map(static fn (string $slug): string => '"'.__(LegalPageService::LEGAL_PAGES[$slug]['title_key']).'"', $slugs));
-    }
-
-    private static function cover(string $versionId, string $datum, bool $everywhere): void
-    {
-        try {
-            $result = app(LegalVersionRedactionInterface::class)->cover((string) Auth::id(), $versionId, $datum, $everywhere);
-        } catch (LegalRedactionRefusedException $exception) {
-            Notification::make()->danger()->title(__('filament.pages.legal.history.redaction.not_covered'))->body($exception->userMessage())->persistent()->send();
-
-            return;
-        }
-
-        $notification = Notification::make()->success()->title(trans_choice('filament.pages.legal.history.redaction.covered', $result->versions, ['count' => $result->versions]));
-
-        if ($result->stillIn !== []) {
-            // It says where it still is, so nobody thinks it is gone: the last version of a page is taken out by editing the text
-            $notification->body(__('filament.pages.legal.history.redaction.covered_still_in', ['pages' => self::pageNames($result->stillIn)]))->persistent();
-        }
-
-        $notification->send();
-    }
-
     /**
      * What a page would show now, saved or not published: the version is compared with the text in the editor's store.
      */
@@ -408,7 +303,7 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             __('filament.pages.legal.history.columns.reason') => self::reasonLabel($version->reason->value),
             __('filament.pages.legal.history.columns.actor') => self::actorNameOf($version->changedBy),
             __('filament.pages.legal.history.columns.published') => $version->published ? __('filament.pages.legal.history.published_yes') : __('filament.pages.legal.history.published_no'),
-            __('filament.pages.legal.history.columns.covered') => $version->redactedAt instanceof \DateTimeImmutable ? __('filament.pages.legal.history.covered_on', ['date' => $zone->format($version->redactedAt, 'd/m/Y')]) : '',
+            __('filament.pages.legal.history.columns.covered') => self::coverings($version->id),
         ], static fn (string $value): bool => $value !== '');
     }
 
@@ -463,6 +358,20 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
         $account = UserModel::query()->withTrashed()->find($accountId);
 
         return $account === null ? (string) __('filament.pages.legal.history.erased_actor') : PublicName::orAccountName($account->display_name, $account->name);
+    }
+
+    /**
+     * Every day a datum was covered in the version, and who did it.
+     */
+    private static function coverings(string $versionId): string
+    {
+        return LegalPageVersionCoveringModel::query()->with('actor')->where('version_id', $versionId)->orderBy('covered_at')->orderBy('id')->get()
+            ->map(static fn (LegalPageVersionCoveringModel $covering): string => __('filament.pages.legal.history.covered_by', [
+                'date' => app(TimezoneServiceInterface::class)->format($covering->covered_at, 'd/m/Y'),
+                'name' => $covering->actor === null ? __('filament.pages.legal.history.erased_actor') : PublicName::orAccountName($covering->actor->display_name, $covering->actor->name),
+            ]))
+            ->unique()
+            ->implode(', ');
     }
 
     private static function redactedLine(LegalPageVersionModel $record): string

@@ -6,42 +6,49 @@ namespace App\Infrastructure\Legal\History;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
-use App\Application\Legal\DTOs\LegalRedactionPreviewDTO;
+use App\Application\Legal\DTOs\LegalDatumGroupDTO;
+use App\Application\Legal\DTOs\LegalDatumSearchDTO;
 use App\Application\Legal\DTOs\LegalRedactionResultDTO;
-use App\Application\Legal\DTOs\LegalRedactionSnippetDTO;
 use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\LegalVersionRedactionInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Legal\Enums\LegalDatumPlaceKind;
 use App\Domain\Legal\Enums\LegalRedactionRefusal;
 use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
+use App\Domain\Legal\Text\LegalDatumPlace;
 use App\Domain\Legal\Text\LegalDatumRedaction;
+use App\Domain\Legal\Text\LegalDatumSite;
+use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionCoveringModel;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Services\LegalPageService;
+use DateTimeImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 /**
- * Covers a datum in the old versions of the legal pages (core#1286). Nothing here writes the datum: the logs say
- * who and how many versions, the exceptions say why, never what.
+ * Looks for a datum in the versions of the legal pages and covers the chosen places (core#1286). One version is read at a
+ * time, however many there are. Nothing here writes the datum: the logs say who and how many, the exceptions why.
  */
 final readonly class LegalVersionRedaction implements LegalVersionRedactionInterface
 {
-    /** What is covered in each version: the text as written and the page as it showed it */
-    private const array TEXT_COLUMNS = ['content', 'rendered'];
+    /** More different phrases than anybody can go through one by one: the datum is too common */
+    public const int MAX_GROUPS = 300;
+
+    /** The same for places, whether or not they read the same */
+    public const int MAX_PLACES = 5000;
 
     private const string PERMISSION = 'privacy.manage';
 
     private const string PAGES_PERMISSION = 'pages.manage';
 
-    private const int CHUNK_SIZE = 50;
-
-    /** How many places are shown before covering */
-    private const int SNIPPETS = 3;
+    /** How much of its paragraph is shown on each side of a place */
+    private const int AROUND = 90;
 
     public function __construct(
         private ImpersonationContextInterface $impersonation,
@@ -51,118 +58,104 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
         private TimezoneServiceInterface $timezone,
     ) {}
 
-    public function preview(string $accountId, string $versionId, string $datum): LegalRedactionPreviewDTO
+    public function search(string $accountId, #[\SensitiveParameter] string $datum): LegalDatumSearchDTO
     {
         $this->assertMayCover($accountId);
-        $needle = LegalDatumRedaction::validated($datum);
+        $datum = LegalDatumRedaction::validated($datum);
 
-        try {
-            $version = $this->version($versionId);
+        return $this->guarded('looked for', $accountId, function () use ($datum): LegalDatumSearchDTO {
             $latest = $this->latestIds();
-            $this->assertNotTheLatest($version, $latest);
-            $inVersion = $this->occurrences($version, $needle);
+            $groups = [];
+            $places = 0;
 
-            if ($inVersion === 0) {
-                throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NotFound);
+            foreach (array_keys(LegalPageService::LEGAL_PAGES) as $page) {
+                $versions = LegalPageVersionModel::query()->select(['id', 'page', 'created_at'])->where('page', $page)->orderByDesc('created_at')->orderByDesc('id')->get();
+
+                foreach ($versions as $version) {
+                    foreach ($this->sitesOf($version->id, $datum) as $print => $site) {
+                        $phrase = $this->phrase($site, $version->page, $version->id === ($latest[$page] ?? null));
+                        $id = 'g'.substr(sha1(json_encode($phrase, JSON_THROW_ON_ERROR)), 0, 16);
+                        $groups[$id] ??= ['phrase' => $phrase, 'versions' => []];
+                        $groups[$id]['versions'][$version->id]['at'] = DateTimeImmutable::createFromInterface($version->created_at);
+                        $groups[$id]['versions'][$version->id]['places'][] = $print;
+
+                        if (++$places > self::MAX_PLACES || count($groups) > self::MAX_GROUPS) {
+                            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::TooManyPlaces);
+                        }
+                    }
+                }
             }
 
-            // It must be coverable, or the person is told before confirming
-            $this->coveredColumns($version, $needle);
+            $found = array_map(static fn (string $id, array $group): LegalDatumGroupDTO => new LegalDatumGroupDTO($id, ...$group['phrase'], versions: $group['versions']), array_keys($groups), array_values($groups));
+            $shown = array_column(array_filter($found, static fn (LegalDatumGroupDTO $group): bool => $group->latest), 'page');
 
-            ['coverable' => $coverable, 'stillIn' => $stillIn] = $this->othersSaying($needle, $version->id, $latest);
-            $context = $this->contextOf($version, $needle);
-
-            return new LegalRedactionPreviewDTO(
-                inVersion: $inVersion,
-                inOtherVersions: $coverable,
-                inCurrentText: $this->currentTextSays($needle),
-                stillIn: $stillIn,
-                snippets: $context['snippets'],
-                wordCuts: $context['word_cuts'],
-            );
-        } catch (LegalRedactionRefusedException $exception) {
-            throw $exception;
-        } catch (Throwable $exception) {
-            Log::warning('A datum of the legal pages could not be looked for', ['exception' => $exception::class]);
-
-            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::Unavailable);
-        }
+            return new LegalDatumSearchDTO($found, array_values(array_diff($this->pagesSayingItNow($datum), $shown)));
+        });
     }
 
-    public function cover(string $accountId, string $versionId, string $datum, bool $everywhere): LegalRedactionResultDTO
+    public function cover(string $accountId, #[\SensitiveParameter] string $datum, array $chosen): LegalRedactionResultDTO
     {
         $this->assertMayCover($accountId);
-        $needle = LegalDatumRedaction::validated($datum);
-        $stillIn = [];
+        $datum = LegalDatumRedaction::validated($datum);
+        $chosen = array_filter($chosen, static fn (array $prints): bool => $prints !== []);
 
-        try {
-            $covered = DB::transaction(function () use ($accountId, $versionId, $needle, $everywhere, &$stillIn): int {
-                $version = $this->version($versionId, lock: true);
-                // Every row is locked before the latest ones are looked up: a version saved meanwhile is not among the rows
-                // locked here, and one saved after the lookup is never read as another version to cover
-                $others = $everywhere ? $this->lockedOthers($version->id) : [];
-                $latest = $this->latestIds();
-                $this->assertNotTheLatest($version, $latest);
-
-                if ($this->occurrences($version, $needle) === 0) {
-                    throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NotFound);
-                }
-
-                $targets = [$version];
-
-                if ($everywhere) {
-                    foreach ($others as $other) {
-                        if (! $this->says($other, $needle)) {
-                            continue;
-                        }
-
-                        // The last version of a page says what the page says now: it stays as it is
-                        if (($latest[$other->page] ?? null) === $other->id) {
-                            $stillIn[$other->page] = true;
-
-                            continue;
-                        }
-
-                        $targets[] = $other;
-                    }
-                } else {
-                    // Only this one is covered, but where the page says it now is told all the same
-                    foreach ($this->othersSaying($needle, $version->id, $latest)['stillIn'] as $page) {
-                        $stillIn[$page] = true;
-                    }
-                }
-
-                // All or nothing: one that cannot be covered safely stops the whole of it
-                $changes = [];
-
-                foreach ($targets as $target) {
-                    $changes[$target->id] = $this->coveredColumns($target, $needle);
-                }
-
-                $day = Carbon::instance($this->timezone->toStorage($this->timezone->today()));
-
-                foreach ($targets as $target) {
-                    // The fingerprint goes too: it was made of the text with the datum, and only the latest version's is
-                    // ever compared (a version that is not the latest is the only kind that is covered)
-                    $target->forceFill($changes[$target->id] + ['fingerprint' => '']);
-                    $target->redacted_at ??= $day;
-                    $target->redacted_by ??= $accountId;
-                    $target->save();
-                }
-
-                return count($targets);
-            });
-        } catch (LegalRedactionRefusedException $exception) {
-            throw $exception;
-        } catch (Throwable $exception) {
-            Log::warning('A datum of the legal pages could not be covered', ['actor_id' => $accountId, 'exception' => $exception::class]);
-
-            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::Unavailable);
+        if ($chosen === []) {
+            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NothingMarked);
         }
 
-        Log::info('A datum was covered in versions of the legal pages', ['actor_id' => $accountId, 'versions' => $covered]);
+        $result = $this->guarded('covered', $accountId, fn (): LegalRedactionResultDTO => DB::transaction(function () use ($accountId, $datum, $chosen): LegalRedactionResultDTO {
+            $ids = array_filter(array_keys($chosen), Str::isUuid(...));
+            // All of them at once and always in the same order: two people covering at the same time wait for each other
+            $versions = LegalPageVersionModel::query()->select(['id', 'page'])->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            // Looked up once they are locked: a version saved meanwhile only makes one more of these an old one
+            $latest = $this->latestIds();
 
-        return new LegalRedactionResultDTO($covered, $this->inPageOrder($stillIn));
+            if ($versions->count() !== count($chosen) || $versions->contains(static fn (LegalPageVersionModel $version): bool => ($latest[$version->page] ?? null) === $version->id)) {
+                throw LegalRedactionRefusedException::because(LegalRedactionRefusal::Changed);
+            }
+
+            $day = Carbon::instance($this->timezone->toStorage($this->timezone->today()));
+            $covered = 0;
+
+            foreach ($versions as $version) {
+                $covered += $this->coverIn($version->id, $datum, $chosen[$version->id], $day);
+                LegalPageVersionCoveringModel::query()->create(['id' => (string) Str::uuid7(), 'version_id' => $version->id, 'covered_by' => $accountId, 'covered_at' => $day]);
+            }
+
+            return new LegalRedactionResultDTO($covered, $versions->count());
+        }));
+
+        Log::info('A datum was covered in versions of the legal pages', ['actor_id' => $accountId, 'versions' => $result->versions, 'places' => $result->places]);
+
+        return $result;
+    }
+
+    /**
+     * Covers the chosen places of one version in its two texts.
+     *
+     * @param  list<string>  $prints
+     */
+    private function coverIn(string $id, #[\SensitiveParameter] string $datum, array $prints, Carbon $day): int
+    {
+        $version = $this->texts($id);
+        $sites = array_intersect_key($this->sitesOf($version, $datum), array_flip($prints));
+
+        // Each one is still there, word by word, exactly where it was when it was shown
+        if (count($sites) !== count($prints)) {
+            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::Changed);
+        }
+
+        $places = static fn (string $text): array => array_values(array_filter(array_map(static fn (LegalDatumSite $site): ?LegalDatumPlace => $site->{$text}, $sites)));
+
+        $version->forceFill([
+            'content' => LegalDatumRedaction::cover($version->content, $places('written')),
+            'rendered' => LegalDatumRedaction::cover($version->rendered, $places('shown')),
+            // Made of the text with the datum. Only the latest version's is ever compared, and that one is never covered
+            'fingerprint' => '',
+            'redacted_at' => $day,
+        ])->save();
+
+        return count($sites);
     }
 
     private function assertMayCover(string $accountId): void
@@ -181,15 +174,23 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
     }
 
     /**
-     * The last version of a page is what the fingerprint of the daily review is compared with, and it is what the page
-     * says now: the datum is taken out of the text first, which keeps a new version, and then the old one may be covered.
+     * Whatever fails is told as such, with nothing of the datum: a message of the database might carry it.
      *
-     * @param  array<string, string>  $latest
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
      */
-    private function assertNotTheLatest(LegalPageVersionModel $version, array $latest): void
+    private function guarded(string $what, string $accountId, callable $work): mixed
     {
-        if (($latest[$version->page] ?? null) === $version->id) {
-            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::LatestVersion);
+        try {
+            return $work();
+        } catch (LegalRedactionRefusedException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::warning('A datum of the legal pages could not be '.$what, ['actor_id' => $accountId, 'exception' => $exception::class]);
+
+            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::Unavailable);
         }
     }
 
@@ -213,135 +214,89 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
         return $latest;
     }
 
-    /**
-     * @param  array<string, bool>  $pages
-     * @return list<string> in the order of the pages
-     */
-    private function inPageOrder(array $pages): array
+    private function texts(string $id): LegalPageVersionModel
     {
-        return array_values(array_filter(array_keys(LegalPageService::LEGAL_PAGES), static fn (string $page): bool => isset($pages[$page])));
+        return LegalPageVersionModel::query()->select(['id', 'content', 'rendered'])->findOrFail($id);
     }
 
-    private function version(string $id, bool $lock = false): LegalPageVersionModel
+    /**
+     * The places of a version by their fingerprint: keyed, of the version, the datum, which of its texts, the bytes and
+     * the whole paragraph around. Anything that moved or reads another way has another one.
+     *
+     * @return array<string, LegalDatumSite>
+     */
+    private function sitesOf(string|LegalPageVersionModel $version, #[\SensitiveParameter] string $datum): array
     {
-        $query = LegalPageVersionModel::query()->whereKey($id);
+        $version = is_string($version) ? $this->texts($version) : $version;
+        $key = config('app.key');
 
-        if ($lock) {
-            $query->lockForUpdate();
+        if (! is_string($key) || $key === '') {
+            throw new RuntimeException('The application key is missing.');
         }
 
-        $version = Str::isUuid($id) ? $query->first() : null;
+        $print = static fn (?LegalDatumPlace $place): ?array => $place instanceof LegalDatumPlace ? [$place->kind->value, $place->from, $place->to, $place->context] : null;
+        $sites = [];
 
-        return $version ?? throw LegalRedactionRefusedException::because(LegalRedactionRefusal::VersionNotFound);
-    }
-
-    /**
-     * @return list<LegalPageVersionModel> every other version, locked
-     */
-    private function lockedOthers(string $except): array
-    {
-        return array_values(LegalPageVersionModel::query()->select(['id', 'page', 'content', 'rendered', 'redacted_at', 'redacted_by', 'fingerprint'])->where('id', '!=', $except)->orderBy('id')->lockForUpdate()->get()->all());
-    }
-
-    /**
-     * Whether the version says it, in either text: told as soon as one does, and quickly for those that do not.
-     */
-    private function says(LegalPageVersionModel $version, string $needle): bool
-    {
-        return array_any(self::TEXT_COLUMNS, static fn (string $column): bool => LegalDatumRedaction::says((string) $version->{$column}, $needle));
-    }
-
-    private function occurrences(LegalPageVersionModel $version, string $needle): int
-    {
-        return max(...array_map(static fn (string $column): int => LegalDatumRedaction::count((string) $version->{$column}, $needle), self::TEXT_COLUMNS));
-    }
-
-    /**
-     * The columns of the version that say it, covered.
-     *
-     * @return array<string, string>
-     *
-     * @throws LegalRedactionRefusedException
-     */
-    private function coveredColumns(LegalPageVersionModel $version, string $needle): array
-    {
-        $covered = [];
-
-        foreach (self::TEXT_COLUMNS as $column) {
-            try {
-                // It checks that nothing of it is left, in any case or way of writing it
-                $covered[$column] = LegalDatumRedaction::cover((string) $version->{$column}, $needle);
-            } catch (LegalRedactionRefusedException $exception) {
-                if ($exception->reason !== LegalRedactionRefusal::NotFound) {
-                    throw $exception;
-                }
-            }
+        foreach (LegalDatumSite::of($version->content, $version->rendered, $datum) as $site) {
+            $sites[substr(hash_hmac('sha256', json_encode([$version->id, $datum, $print($site->written), $print($site->shown)], JSON_THROW_ON_ERROR), 'legal-datum-place|'.$key), 0, 32)] = $site;
         }
 
-        return $covered;
+        return $sites;
     }
 
     /**
-     * The other versions that say it: how many can be covered, and the pages whose last version says it and stays.
+     * What a place reads like, which is what groups the versions.
      *
-     * @param  array<string, string>  $latest
-     * @return array{coverable: int, stillIn: list<string>}
+     * @return array{page: string, kind: LegalDatumPlaceKind, before: string, match: string, after: string, asWritten: ?string, onlyIn: ?string, latest: bool}
      */
-    private function othersSaying(string $needle, string $except, array $latest): array
+    private function phrase(LegalDatumSite $site, string $page, bool $latest): array
     {
-        $coverable = 0;
-        $stillIn = [];
+        $place = $site->place();
+        [$before, $after] = $this->around($place);
+        $written = ! $site->written instanceof LegalDatumPlace || ! $site->shown instanceof LegalDatumPlace ? null : implode($site->written->match, $this->around($site->written));
 
-        $rows = LegalPageVersionModel::query()->select(['id', 'page', 'content', 'rendered'])->where('id', '!=', $except)->orderBy('id')->lazy(self::CHUNK_SIZE);
-
-        foreach ($rows as $row) {
-            if (! $this->says($row, $needle)) {
-                continue;
-            }
-
-            if (($latest[$row->page] ?? null) === $row->id) {
-                $stillIn[$row->page] = true;
-
-                continue;
-            }
-
-            $coverable++;
-        }
-
-        return ['coverable' => $coverable, 'stillIn' => $this->inPageOrder($stillIn)];
+        return [
+            'page' => $page,
+            'kind' => $place->kind,
+            'before' => $before,
+            'match' => $place->match,
+            'after' => $after,
+            'asWritten' => $written === $before.$place->match.$after ? null : $written,
+            'onlyIn' => match (true) {
+                ! $site->shown instanceof LegalDatumPlace => 'written',
+                ! $site->written instanceof LegalDatumPlace => 'shown',
+                default => null,
+            },
+            'latest' => $latest,
+        ];
     }
 
     /**
-     * A bit of text around the first places of the version, from the page as it showed it (or the text as written).
-     *
-     * @return array{snippets: list<LegalRedactionSnippetDTO>, word_cuts: int}
+     * @return array{0: string, 1: string} a bit of text before and after, cut between words
      */
-    private function contextOf(LegalPageVersionModel $version, string $needle): array
+    private function around(LegalDatumPlace $place): array
     {
-        foreach (self::TEXT_COLUMNS as $column) {
-            $found = LegalDatumRedaction::context((string) $version->{$column}, $needle, self::SNIPPETS);
+        $before = mb_strlen($place->before) <= self::AROUND ? $place->before : '…'.preg_replace('/^\S*\s/u', '', mb_substr($place->before, -self::AROUND));
+        $after = mb_strlen($place->after) <= self::AROUND ? $place->after : preg_replace('/\s\S*$/u', '', mb_substr($place->after, 0, self::AROUND)).'…';
 
-            if ($found['snippets'] !== []) {
-                return [
-                    'snippets' => array_map(static fn (array $snippet): LegalRedactionSnippetDTO => new LegalRedactionSnippetDTO($snippet['before'], $snippet['match'], $snippet['after'], $snippet['cuts_word']), $found['snippets']),
-                    'word_cuts' => $found['word_cuts'],
-                ];
-            }
-        }
-
-        return ['snippets' => [], 'word_cuts' => 0];
+        return [$before, $after];
     }
 
-    private function currentTextSays(string $needle): bool
+    /**
+     * @return list<string> the pages whose text in the editor says it, as written or filled in
+     */
+    private function pagesSayingItNow(#[\SensitiveParameter] string $datum): array
     {
-        foreach (LegalPageService::LEGAL_PAGES as $page) {
+        $pages = [];
+
+        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
             $stored = (string) $this->settings->getStored($page['prefix'].'content', '');
 
-            if ($stored !== '' && (LegalDatumRedaction::count($stored, $needle) > 0 || LegalDatumRedaction::count($this->renderer->render($stored), $needle) > 0)) {
-                return true;
+            if ($stored !== '' && (LegalDatumRedaction::find($stored, $datum) !== [] || LegalDatumRedaction::find($this->renderer->render($stored), $datum) !== [])) {
+                $pages[] = $slug;
             }
         }
 
-        return false;
+        return $pages;
     }
 }
