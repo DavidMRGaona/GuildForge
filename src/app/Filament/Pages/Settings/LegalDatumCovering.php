@@ -38,6 +38,9 @@ final class LegalDatumCovering extends Page
 
     private const string TEXTS = 'filament.pages.legal.history.redaction.';
 
+    /** What a list may weigh in the browser's requests: Livewire refuses one of more than 1 MB */
+    private const int MAX_STATE_BYTES = 700_000;
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-eye-slash';
 
     protected static ?string $slug = 'paginas-legales/historial/tapar-dato';
@@ -52,7 +55,7 @@ final class LegalDatumCovering extends Page
     /**
      * What the last search found, as it is drawn, for the datum it was made with.
      *
-     * @var array{datum: string, groups: array<string, array{page: string, kind: string, before: string, match: string, after: string, as_written: ?string, only_in: ?string, latest: bool, coverable: bool, count: int, dates: list<string>, places: array<string, list<string>>}>, in_editor: list<string>}|null
+     * @var array{datum: string, groups: array<string, array{page: string, kind: string, before: string, match: string, after: string, link_text: ?string, as_written: ?string, only_in: ?string, latest: bool, coverable: bool, count: int, dates: list<string>, places: array<string, list<string>>}>, in_editor: list<string>}|null
      */
     #[Locked]
     public ?array $found = null;
@@ -64,7 +67,8 @@ final class LegalDatumCovering extends Page
     #[Locked]
     public array $summarised = [];
 
-    public bool $confirmed = false;
+    /** The box, as the browser sends it: only `true` is a yes */
+    public mixed $confirmed = false;
 
     public function getTitle(): string
     {
@@ -125,6 +129,7 @@ final class LegalDatumCovering extends Page
     public function updatedMarked(): void
     {
         $this->confirmed = false;
+        $this->resetErrorBag('confirmed');
     }
 
     public function search(): void
@@ -145,8 +150,8 @@ final class LegalDatumCovering extends Page
         $marked = $this->marked();
 
         try {
-            if ($this->found === null || $marked !== $this->summarised) {
-                // Not what was on the screen when the button was pressed (another datum has already forgotten the list)
+            if ($this->found === null) {
+                // Another datum has already forgotten the list
                 throw LegalRedactionRefusedException::because(LegalRedactionRefusal::Changed);
             }
 
@@ -154,7 +159,15 @@ final class LegalDatumCovering extends Page
                 throw LegalRedactionRefusedException::because(LegalRedactionRefusal::NothingMarked);
             }
 
-            if (! $this->confirmed) {
+            if ($marked !== $this->summarised) {
+                // Marked since the summary on the screen was drawn: it is drawn again and asks for the box again
+                $this->confirmed = false;
+                $this->addError('confirmed', __(self::TEXTS.'confirmation_again'));
+
+                return;
+            }
+
+            if ($this->confirmed !== true) {
                 $this->addError('confirmed', __(self::TEXTS.'confirmation_required'));
 
                 return;
@@ -255,6 +268,7 @@ final class LegalDatumCovering extends Page
                 'before' => $group->before,
                 'match' => $group->match,
                 'after' => $group->after,
+                'link_text' => $group->linkText,
                 'as_written' => $group->asWritten,
                 'only_in' => $group->onlyIn,
                 'latest' => $group->latest,
@@ -265,7 +279,14 @@ final class LegalDatumCovering extends Page
             ];
         }
 
-        $this->found = ['datum' => $datum, 'groups' => $groups, 'in_editor' => $search->inEditor];
+        $found = ['datum' => $datum, 'groups' => $groups, 'in_editor' => $search->inEditor];
+
+        // It travels as text inside another text, so its quotes weigh twice
+        if (strlen(json_encode(json_encode($found, JSON_THROW_ON_ERROR), JSON_THROW_ON_ERROR)) > self::MAX_STATE_BYTES) {
+            throw LegalRedactionRefusedException::because(LegalRedactionRefusal::TooManyPlaces);
+        }
+
+        $this->found = $found;
     }
 
     private function forget(): void

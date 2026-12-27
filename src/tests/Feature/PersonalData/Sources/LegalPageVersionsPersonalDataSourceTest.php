@@ -74,7 +74,9 @@ final class LegalPageVersionsPersonalDataSourceTest extends TestCase
         $export = $this->personalDataSource()->exportFor($subject);
 
         $this->assertSame([['aviso-legal', 'covered'], ['aviso-legal', 'covered']], array_map(static fn (array $row): array => [$row['page'], $row['reason']], $export->data['versions']));
-        $this->assertStringStartsWith('2026-06-01', $export->data['versions'][0]['at']);
+        // Only the day is kept: an hour would be made up
+        $this->assertSame(['2026-06-01', '2026-07-01'], array_column($export->data['versions'], 'at'));
+        $this->assertContains('01/06/2026', $export->records[0]->fields);
         $this->assertCount(2, $export->records);
         $this->assertStringNotContainsString('dato retirado', (string) json_encode($export));
         $this->assertStringNotContainsString('personal_data.sources', (string) json_encode($export));

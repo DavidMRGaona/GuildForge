@@ -18,9 +18,11 @@ final readonly class LegalDatumGroupDTO
         public string $page,
         public LegalDatumPlaceKind $kind,
         public string $before,
-        /** Exactly what is taken out. For a link, its whole address */
+        /** Exactly what is taken out. For a link, its address (a part of it, when it is very long) */
         public string $match,
         public string $after,
+        /** What the link says, when it is an address that goes */
+        public ?string $linkText,
         /** The same phrase as written, with its labels, when it does not read the same */
         public ?string $asWritten,
         /** `written` or `shown` when only one of the two texts of the versions says it there */

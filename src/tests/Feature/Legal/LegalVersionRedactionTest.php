@@ -14,6 +14,7 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Legal\Enums\LegalDatumPlaceKind;
 use App\Domain\Legal\Enums\LegalRedactionRefusal;
 use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
+use App\Infrastructure\Legal\History\LegalVersionRedaction;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionCoveringModel;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -146,6 +147,55 @@ final class LegalVersionRedactionTest extends TestCase
         $this->assertSame([], $this->phrases());
     }
 
+    /** Two equal paragraphs of a version are two places: each one is counted and covered */
+    public function test_two_equal_paragraphs_are_two_places(): void
+    {
+        $this->newest();
+        $one = $this->version('<p>Escriba a '.self::DATUM.'</p><p>Escriba a '.self::DATUM.'</p>');
+        $groups = $this->phrases();
+
+        $this->assertCount(1, $groups);
+        $this->assertSame(2, $groups[0]->places());
+        $places = $groups[0]->versions[$one->id]['places'];
+        $this->assertCount(2, array_unique($places));
+
+        $this->redaction()->cover($this->admin->id, self::DATUM, [$one->id => [$places[1]]]);
+        $this->assertSame('<p>Escriba a '.self::DATUM.'</p><p>Escriba a [dato retirado]</p>', $this->reload($one)->content);
+    }
+
+    /** The bit shown is the same, the paragraphs are not: they can be told apart and marked apart */
+    public function test_paragraphs_of_a_version_that_only_differ_further_away_are_rows_apart(): void
+    {
+        $this->newest();
+        $filler = str_repeat('relleno igual ', 12);
+        $text = "<p>Demandado: {$filler}Ana {$filler}</p><p>Demandante: {$filler}Ana {$filler}</p>";
+        $one = $this->version($text);
+        $this->version($text);
+        $this->version("<p>Demandado: {$filler}Ana {$filler}</p>", 'aviso-legal');
+        $this->version("<p>Demandada: {$filler}Ana {$filler}</p>", 'aviso-legal');
+
+        $groups = $this->phrases('Ana');
+
+        $this->assertCount(3, $groups);
+        $this->assertStringStartsWith('Demandado: ', $groups[0]->before);
+        $this->assertStringStartsWith('Demandante: ', $groups[1]->before);
+        $this->assertSame([2, 2], [count($groups[0]->versions), count($groups[1]->versions)]);
+        // Never both in one version: one row, as short as any other
+        $this->assertStringStartsWith('…', $groups[2]->before);
+        $this->assertCount(2, $groups[2]->versions);
+
+        $this->redaction()->cover($this->admin->id, 'Ana', $this->placesOf($groups[1]));
+        $this->assertSame("<p>Demandado: {$filler}Ana {$filler}</p><p>Demandante: {$filler}[dato retirado] {$filler}</p>", $this->reload($one)->content);
+    }
+
+    public function test_links_to_one_address_with_another_text_are_rows_apart(): void
+    {
+        $this->newest();
+        $this->version('<p><a href="mailto:'.self::DATUM.'">Secretaría</a> y <a href="mailto:'.self::DATUM.'">Presidencia</a></p>');
+
+        $this->assertSame(['Secretaría', 'Presidencia'], array_map(static fn (LegalDatumGroupDTO $group): ?string => $group->linkText, $this->phrases()));
+    }
+
     /** What nobody marked stays, also where the datum is a piece of other words (A2) */
     public function test_only_what_is_marked_changes(): void
     {
@@ -200,6 +250,13 @@ final class LegalVersionRedactionTest extends TestCase
         $this->app->make(SettingsServiceInterface::class)->set('legal_privacy_content', '<p>Hoy aún dice '.self::DATUM.'</p>');
 
         $this->assertSame([self::PAGE], $this->redaction()->search($this->admin->id, self::DATUM)->inEditor);
+
+        // Also when only a label filled in says it
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('legal_privacy_content', '<p>Escriba a {{email}}</p>');
+        $this->assertSame([], $this->redaction()->search($this->admin->id, self::DATUM)->inEditor);
+        $settings->set('legal_entity_email', self::DATUM);
+        $this->assertSame([self::PAGE], $this->redaction()->search($this->admin->id, self::DATUM)->inEditor);
     }
 
     public function test_a_place_that_cannot_be_covered_is_shown_and_does_not_stop_the_others(): void
@@ -223,6 +280,7 @@ final class LegalVersionRedactionTest extends TestCase
         $two = $this->version('<p>Dos '.self::DATUM.'</p>');
         $same = $this->version('<p>Dos '.self::DATUM.'</p>');
         $chosen = $this->placesOf(...$this->phrases());
+        $key = config('app.key');
         $cover = fn (array $places, string $datum = self::DATUM) => $this->refusal(fn () => $this->redaction()->cover($this->admin->id, $datum, $places));
 
         $this->assertSame(LegalRedactionRefusal::NothingMarked, $cover([]));
@@ -234,6 +292,11 @@ final class LegalVersionRedactionTest extends TestCase
         $this->assertSame(LegalRedactionRefusal::Changed, $cover([$one->id => [...$chosen[$one->id], ...$chosen[$one->id]]]));
         $this->assertSame(LegalRedactionRefusal::Changed, $cover([...$chosen, (string) Str::uuid7() => ['x']]));
         $this->assertSame(LegalRedactionRefusal::Changed, $cover([...$chosen, 'not-an-id' => ['x']]));
+
+        // Made with the site's own key: nobody else can make one
+        config(['app.key' => 'base64:'.base64_encode(str_repeat('b', 32))]);
+        $this->assertSame(LegalRedactionRefusal::Changed, $cover([$one->id => $chosen[$one->id]]));
+        config(['app.key' => $key]);
 
         // The words around it are others: what was shown is not there any more, though the datum is in the same bytes
         $two->forceFill(array_fill_keys(['content', 'rendered'], '<p>Dos '.self::DATUM.' más</p>'))->save();
@@ -343,6 +406,16 @@ final class LegalVersionRedactionTest extends TestCase
         $this->newest();
         $this->version(implode('', array_map(static fn (int $number): string => "<p>La ley {$number}</p>", range(1, 301))));
 
+        $this->assertSame(LegalRedactionRefusal::TooManyPlaces, $this->refusal(fn () => $this->redaction()->search($this->admin->id, 'ley')));
+    }
+
+    public function test_one_phrase_in_too_many_places_is_refused_too(): void
+    {
+        $this->newest();
+        $this->version(str_repeat('<p>La ley</p>', LegalVersionRedaction::MAX_PLACES));
+        $this->assertCount(1, $this->phrases('ley'));
+
+        $this->version('<p>La ley</p>');
         $this->assertSame(LegalRedactionRefusal::TooManyPlaces, $this->refusal(fn () => $this->redaction()->search($this->admin->id, 'ley')));
     }
 }

@@ -191,6 +191,7 @@ return [
                         'comment' => 'En un comentario del código, que no se ve en la página:',
                         'unsafe' => 'En la dirección de una imagen, en una etiqueta que se rellena sola o dentro del código:',
                     ],
+                    'link_text' => 'Texto del enlace: ":text"',
                     'as_written' => 'En el texto del editor, con sus etiquetas:',
                     'only_in' => [
                         'written' => 'Solo está en el texto del editor. La página no lo mostraba.',
@@ -205,6 +206,7 @@ return [
                     'versions' => '{1} :count versión|[2,*] :count versiones',
                     'confirmation' => 'Entiendo que no se puede deshacer',
                     'confirmation_required' => 'Marca la casilla para continuar.',
+                    'confirmation_again' => 'Has cambiado lo marcado. Mira cuántos sitios son y marca otra vez la casilla.',
                     'submit' => 'Tapar lo marcado',
                     'covered' => '{1} Dato tapado en :count sitio de :versions|[2,*] Dato tapado en :count sitios de :versions',
                     'left' => '{0} No queda ningún otro sitio en las versiones antiguas.|{1} Queda :count sitio sin tapar en las versiones antiguas.|[2,*] Quedan :count sitios sin tapar en las versiones antiguas.',

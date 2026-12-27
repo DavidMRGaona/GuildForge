@@ -172,6 +172,7 @@ return [
                         'comment' => 'In a comment of the code, not seen on the page:',
                         'unsafe' => 'In the address of an image, in a label that is filled in by itself or inside the code:',
                     ],
+                    'link_text' => 'Text of the link: ":text"',
                     'as_written' => 'In the text of the editor, with its labels:',
                     'only_in' => [
                         'written' => 'It is only in the text of the editor. The page did not show it.',
@@ -186,6 +187,7 @@ return [
                     'versions' => '{1} :count version|[2,*] :count versions',
                     'confirmation' => 'I understand it cannot be undone',
                     'confirmation_required' => 'Tick the box to go on.',
+                    'confirmation_again' => 'What is marked has changed. Look at how many places it is and tick the box again.',
                     'submit' => 'Cover what is marked',
                     'covered' => '{1} Datum covered in :count place of :versions|[2,*] Datum covered in :count places of :versions',
                     'left' => '{0} No other place is left in the old versions.|{1} :count place is left in the old versions.|[2,*] :count places are left in the old versions.',

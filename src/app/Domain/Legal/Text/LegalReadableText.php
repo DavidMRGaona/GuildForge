@@ -12,11 +12,18 @@ use RuntimeException;
  * comes from.
  *
  * Folded means: entities decoded, no case, no accents, compatibility forms as ordinary ones (full-width digits,
- * ligatures), every kind of space as one and nothing invisible. The position of each byte is kept in runs, not one by one,
+ * ligatures), every kind of space, dash, apostrophe and quotes as the plain one and nothing invisible. The position of each byte is kept in runs, not one by one,
  * so a long text takes a few times its own size and no more.
  */
 final class LegalReadableText
 {
+    /** Marks that are typed one way and printed another, as the plain ones: apostrophes, quotes and dashes */
+    private const array PLAIN_MARKS = [
+        "\u{2018}" => "'", "\u{2019}" => "'", "\u{201A}" => "'", "\u{201B}" => "'", "\u{02B9}" => "'", "\u{02BC}" => "'", "\u{2032}" => "'", "\u{00B4}" => "'", "\u{2039}" => "'", "\u{203A}" => "'", '`' => "'",
+        "\u{201C}" => '"', "\u{201D}" => '"', "\u{201E}" => '"', "\u{201F}" => '"', "\u{2033}" => '"', "\u{00AB}" => '"', "\u{00BB}" => '"',
+        "\u{2212}" => '-', "\u{2043}" => '-',
+    ];
+
     /** Stands where a paragraph, a cell or anything else that is read apart begins or ends */
     private const string BREAK = "\x01";
 
@@ -45,7 +52,7 @@ final class LegalReadableText
             $byte = $token[0];
 
             if ($byte < "\x80" && ($byte !== '&' || $token === '&')) {
-                $this->run(strtolower(strtr($token, "\t\n\r\f\v", '     ')), $at + $offset, 0);
+                $this->run(strtolower(strtr($token, "\t\n\r\f\v`", "     '")), $at + $offset, 0);
 
                 continue;
             }
@@ -111,6 +118,8 @@ final class LegalReadableText
      */
     public static function fold(string $text): string
     {
+        $text = strtr($text, self::PLAIN_MARKS);
+
         // Again after the case, which may write an accent apart. It answers false when it cannot, and "0" is not a failure
         foreach ([MB_CASE_FOLD, null] as $case) {
             $apart = Normalizer::normalize($text, Normalizer::FORM_KD);
@@ -120,7 +129,7 @@ final class LegalReadableText
 
         $text = (string) preg_replace('/[\p{M}\p{Cf}\x{115F}\x{1160}\x{3164}\x{FFA0}]+/u', '', $text);
 
-        return (string) preg_replace('/[\s\p{Z}]/u', ' ', $text);
+        return (string) preg_replace(['/[\s\p{Z}]/u', '/\p{Pd}/u'], [' ', '-'], $text);
     }
 
     /**

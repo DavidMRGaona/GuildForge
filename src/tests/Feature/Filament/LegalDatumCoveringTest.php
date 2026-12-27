@@ -169,23 +169,84 @@ final class LegalDatumCoveringTest extends TestCase
         $this->assertSame($one->content, $this->text($one));
     }
 
-    /** The same, all in one request: another datum, or marks the summary did not count */
-    public function test_what_was_not_on_the_screen_when_confirming_is_refused(): void
+    /** The same, all in one request */
+    public function test_another_datum_sent_with_the_confirmation_is_refused(): void
+    {
+        $this->version('<p>Sin datos</p>');
+        $one = $this->version('<p>Presupuesto de '.self::DATUM.'</p>');
+        $page = $this->searching();
+
+        $page->set('marked', [$this->groupWith($page, 'Presupuesto')])->set('confirmed', true)
+            ->update(calls: [['method' => 'cover', 'params' => [], 'path' => '']], updates: ['data.datum' => 'pre'])
+            ->assertNotified($this->refusal(LegalRedactionRefusal::Changed));
+
+        $this->assertSame($one->content, $this->text($one));
+    }
+
+    /** Marks the summary did not count, the box ticked with them or before: the list stays and the box is asked for again */
+    public function test_marks_sent_with_the_confirmation_are_kept_and_ask_for_the_box_again(): void
     {
         $this->version('<p>Sin datos</p>');
         $one = $this->version('<p>Presupuesto de '.self::DATUM.'</p><p>Otra '.self::DATUM.'</p>');
 
-        foreach ([['data.datum' => 'pre'], ['marked' => 'both'], ['marked' => 'both', 'confirmed' => true]] as $change) {
+        foreach ([[], ['confirmed' => true]] as $also) {
             $page = $this->searching();
-            $first = $this->groupWith($page, 'Presupuesto');
-            $change = array_replace($change, isset($change['marked']) ? ['marked' => [$first, $this->groupWith($page, 'Otra')]] : []);
+            $both = [$this->groupWith($page, 'Presupuesto'), $this->groupWith($page, 'Otra')];
 
-            $page->set('marked', [$first])->set('confirmed', true)
-                ->update(calls: [['method' => 'cover', 'params' => [], 'path' => '']], updates: $change)
-                ->assertNotified($this->refusal(LegalRedactionRefusal::Changed));
-
+            $page->set('marked', [$both[0]])->set('confirmed', true)
+                ->update(calls: [['method' => 'cover', 'params' => [], 'path' => '']], updates: ['marked' => $both, ...$also])
+                ->assertHasErrors('confirmed')
+                ->assertSee(__(self::TEXTS.'confirmation_again'))
+                ->assertSet('marked', $both)
+                ->assertSet('confirmed', false)
+                ->assertSee('Vas a tapar 2 sitios en 1 versión.');
             $this->assertSame($one->content, $this->text($one));
         }
+
+        $page->set('confirmed', true)->call('cover')->assertHasNoErrors();
+        $this->assertSame('<p>Presupuesto de [dato retirado]</p><p>Otra [dato retirado]</p>', $this->text($one));
+    }
+
+    public function test_only_true_ticks_the_box(): void
+    {
+        $this->version('<p>Sin datos</p>');
+        $one = $this->version('<p>Uno '.self::DATUM.'</p>');
+
+        foreach (['no', 'false', 'on', 1, ['x'], null] as $value) {
+            $page = $this->searching();
+            $page->set('marked', [$this->groupWith($page, 'Uno')])->set('confirmed', $value)->call('cover')->assertHasErrors('confirmed');
+        }
+
+        $this->assertSame($one->content, $this->text($one));
+    }
+
+    public function test_it_says_what_a_link_says_and_what_only_one_of_the_texts_has(): void
+    {
+        $this->version('<p>Sin datos</p>');
+        $this->version('<p>Texto <a href="mailto:'.self::DATUM.'">la secretaría</a></p><!-- '.self::DATUM.' -->')->forceFill(['rendered' => '<p>Texto <a href="mailto:'.self::DATUM.'">la secretaría</a></p><p>Dice '.self::DATUM.'</p>'])->save();
+
+        $this->searching()
+            ->assertSee(__(self::TEXTS.'link_text', ['text' => 'la secretaría']))
+            ->assertSee(__(self::TEXTS.'only_in.written'))
+            ->assertSee(__(self::TEXTS.'only_in.shown'));
+    }
+
+    /** An image in the text itself weighs what it weighs: the page keeps only the bit that is read */
+    public function test_a_huge_address_does_not_travel_and_a_list_too_heavy_is_refused(): void
+    {
+        $this->version('<p>Sin datos</p>');
+        $image = str_repeat('QUJD', 200_000);
+        $one = $this->version('<p>Uno '.self::DATUM."<img src=\"data:image/png;base64,{$image}/".self::DATUM.'"></p>');
+        $page = $this->searching();
+
+        $this->assertLessThan(20_000, strlen((string) json_encode($page->get('found'))));
+        $page->set('marked', [$this->groupWith($page, 'Uno')])->set('confirmed', true)->call('cover')->assertHasNoErrors();
+        $this->assertStringStartsWith('<p>Uno [dato retirado]<img src="data:', $this->text($one));
+
+        // Few enough places, each with a very long paragraph that has to be shown whole
+        $filler = str_repeat('ñandú ', 160);
+        $this->version(implode('', array_map(static fn (int $number): string => "<p>{$number} {$filler}Berta {$filler}{$number}</p>", range(1, 299))));
+        $this->searching('Berta')->assertSet('found', null)->assertNotified($this->refusal(LegalRedactionRefusal::TooManyPlaces, 'not_searched'));
     }
 
     public function test_other_marks_need_the_box_again(): void

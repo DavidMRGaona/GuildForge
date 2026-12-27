@@ -12,6 +12,9 @@
             'bg-gray-200 text-gray-950 dark:bg-gray-700 dark:text-white' => ! $group['coverable'],
         ])>{{ $group['match'] }}</mark>{{ $group['after'] }}</span>
     </{{ $tag }}>
+    @if ($group['link_text'] !== null)
+        <p class="text-gray-600 [overflow-wrap:anywhere] dark:text-gray-400" lang="es">{{ __($texts.'link_text', ['text' => $group['link_text']]) }}</p>
+    @endif
     @if ($group['as_written'] !== null)
         <p class="text-gray-600 [overflow-wrap:anywhere] dark:text-gray-400">{{ __($texts.'as_written') }} <span lang="es">{{ $group['as_written'] }}</span></p>
     @endif
@@ -22,7 +25,7 @@
         <p class="text-gray-600 dark:text-gray-400">{{ $group['dates'][0] }}</p>
     @else
         <details wire:ignore.self class="text-gray-600 dark:text-gray-400">
-            <summary class="cursor-pointer py-1">
+            <summary class="scroll-mt-20 scroll-mb-48 cursor-pointer py-1">
                 {{ trans_choice($texts.'in_versions', count($group['dates']), ['count' => count($group['dates'])]) }}@if ($group['count'] > count($group['dates'])) ({{ __($texts.'in_places', ['count' => $group['count']]) }})@endif.
                 <span class="underline">{{ __($texts.'show_dates') }}</span>
             </summary>

@@ -48,6 +48,16 @@ final class LegalDatumRedactionTest extends TestCase
         yield 'a line of the source' => ['María Núñez', "María\n   Núñez"];
         yield 'a dot instead of a space' => ['Ana Pérez', 'ana.perez'];
         yield 'a dash instead of a space' => ['Ana Pérez', 'ana-perez'];
+        yield 'a printed apostrophe' => ["D'Abreu", 'D’Abreu'];
+        yield 'a printed apostrophe as an entity' => ["D'Abreu", 'D&rsquo;Abreu'];
+        yield 'a printed apostrophe the datum has' => ['D’Abreu', "D'Abreu"];
+        yield 'another apostrophe' => ["D'Abreu", 'D´Abreu'];
+        yield 'a grave accent as an apostrophe' => ["D'Abreu", 'D`Abreu'];
+        yield 'a space instead of a dash' => ['García-López', 'García López'];
+        yield 'another dash' => ['García-López', "García\u{2011}López"];
+        yield 'a dash between spaces' => ['García-López', "García \u{2013} López"];
+        yield 'angle quotes' => ['Ana "la Roja" Pérez', 'Ana «la Roja» Pérez'];
+        yield 'curly quotes' => ['Ana "la Roja" Pérez', 'Ana &ldquo;la Roja&rdquo; Pérez'];
         yield 'full width digits' => ['600 000 000', '６００ ０００ ０００'];
         yield 'commas' => ['600 000 000', '600,000,000'];
         yield 'low lines' => ['600 000 000', '600_000_000'];
@@ -73,6 +83,7 @@ final class LegalDatumRedactionTest extends TestCase
     #[DataProvider('waysOfWritingIt')]
     public function test_what_is_found_in_one_kind_of_place_is_found_in_the_others(string $datum, string $written): void
     {
+        $written = str_replace('"', '&quot;', $written);
         $places = LegalDatumRedaction::find("<p>{$written} <a href=\"tel:{$written}\" title=\"x {$written}\">aquí</a><!-- {$written} --></p>", $datum);
 
         $this->assertEqualsCanonicalizing(
@@ -140,6 +151,39 @@ final class LegalDatumRedactionTest extends TestCase
         $this->assertSame('<p>Escriba <a class="b">aquí</a></p>', LegalDatumRedaction::cover($html, [$place]));
     }
 
+    public function test_a_link_says_its_text_and_a_very_long_address_is_shown_in_part_and_goes_whole(): void
+    {
+        $html = '<p><a href="https://x.es/'.str_repeat('a', 900).'/perez/'.str_repeat('b', 900).'">La <b>secretaría</b></a> <a href="/perez"><img src="a.png"></a></p>';
+        [$long, $image] = LegalDatumRedaction::find($html, 'Pérez');
+
+        $this->assertSame('La secretaría', $long->linkText);
+        $this->assertSame('…'.str_repeat('a', 249).'/perez/'.str_repeat('b', 249).'…', $long->match);
+        $this->assertNull($image->linkText);
+        $this->assertSame('<p><a>La <b>secretaría</b></a> <a><img src="a.png"></a></p>', LegalDatumRedaction::cover($html, [$long, $image]));
+    }
+
+    public function test_what_a_browser_takes_for_a_comment_is_one(): void
+    {
+        $this->assertSame('<p>x<![CDATA[ a > b [dato retirado] ]]>y<!DOCTYPE [dato retirado]>z<!-- [dato retirado] --></p>', $this->coverAll('<p>x<![CDATA[ a > b Ana ]]>y<!DOCTYPE Ana>z<!-- Ana --></p>', 'Ana'));
+        $this->assertSame([LegalDatumPlaceKind::Comment], array_map(static fn (LegalDatumPlace $place): LegalDatumPlaceKind => $place->kind, LegalDatumRedaction::find('<![CDATA[Ana]]>', 'Ana')));
+    }
+
+    public function test_places_that_overlap_are_not_covered(): void
+    {
+        $html = '<p>Ana y Ana</p>';
+        [$one] = LegalDatumRedaction::find($html, 'Ana');
+        [$longer] = LegalDatumRedaction::find($html, 'Ana y');
+
+        foreach ([[$one, $one], [$longer, $one]] as $places) {
+            try {
+                LegalDatumRedaction::cover($html, $places);
+                $this->fail('It should refuse');
+            } catch (LegalRedactionRefusedException $exception) {
+                $this->assertSame(LegalRedactionRefusal::Changed, $exception->reason);
+            }
+        }
+    }
+
     public function test_an_address_written_with_percents_is_found(): void
     {
         $this->assertSame('<p><a>a</a> <a>b</a></p>', $this->coverAll('<p><a href="https://x.es/?q=Mar%C3%ADa%20N%C3%BA%C3%B1ez">a</a> <a href="https://x.es/?a=1&amp;q=maria+nunez">b</a></p>', 'María Núñez'));
@@ -172,6 +216,7 @@ final class LegalDatumRedactionTest extends TestCase
         yield 'a style' => ['<style>.ana { color: red }</style>'];
         yield 'a label' => ['<p>{{ana}}</p>'];
         yield 'a label in a link' => ['<p><a href="mailto:{{ana}}">x</a></p>'];
+        yield 'an image written in the text itself' => ['<p><img src="data:image/png;base64,'.str_repeat('QUJD', 50000).'/ana/'.str_repeat('QUJD', 50000).'"></p>'];
         yield 'a title with no quotes' => ['<p title=ana>x</p>'];
     }
 
@@ -182,6 +227,9 @@ final class LegalDatumRedactionTest extends TestCase
 
         $this->assertCount(1, $places);
         $this->assertSame(LegalDatumPlaceKind::Unsafe, $places[0]->kind);
+        // Only the datum and what is around it: the address may be a whole image
+        $this->assertSame('ana', $places[0]->match);
+        $this->assertLessThanOrEqual(LegalDatumRedaction::CONTEXT, max(mb_strlen($places[0]->before), mb_strlen($places[0]->after)));
         $this->expectException(LegalRedactionRefusedException::class);
         LegalDatumRedaction::cover($html, $places);
     }
@@ -230,11 +278,30 @@ final class LegalDatumRedactionTest extends TestCase
         $this->assertCount(2, $sites);
         $this->assertNull($sites[0]->written);
         $this->assertNull($sites[1]->shown);
-        $this->assertSame(LegalDatumPlaceKind::Comment, $sites[1]->kind());
+        $this->assertSame(LegalDatumPlaceKind::Comment, $sites[1]->place()->kind);
 
         // Not the same paragraph with its labels filled in: another one
         $this->assertCount(2, LegalDatumSite::of('<p>{{nombre}}: Ana viene</p>', '<p>Club: Ana se va</p>', 'Ana'));
         $this->assertCount(2, LegalDatumSite::of('<p>De {{nombre}}: Ana</p>', '<p>Con Club: Ana</p>', 'Ana'));
+        // The same words in another kind of place, or written another way
+        $this->assertCount(2, LegalDatumSite::of('<p>Ana</p>', '<p><img alt="Ana"></p>', 'Ana'));
+        $this->assertCount(2, LegalDatumSite::of('<p>{{nombre}}: Ana</p>', '<p><img alt="Club: Ana"></p>', 'Ana'));
+        $this->assertCount(2, LegalDatumSite::of('<p>{{nombre}}: Ana</p>', '<p>Club: ANA</p>', 'Ana'));
+    }
+
+    /** One that may be this one or that one is never paired: covering it could change what was not shown */
+    public function test_a_place_that_may_be_two_is_shown_apart(): void
+    {
+        $this->assertCount(3, LegalDatumSite::of('<p>{{nombre}} Ana</p>', '<p>Club Ana</p><p>Socios Ana</p>', 'Ana'));
+        $this->assertCount(3, LegalDatumSite::of('<p>{{nombre}} Ana</p><p>{{direccion}} Ana</p>', '<p>Club Ana</p>', 'Ana'));
+    }
+
+    public function test_a_link_whose_text_is_filled_in_is_one_site(): void
+    {
+        $sites = LegalDatumSite::of('<p><a href="mailto:ana@x.es">{{nombre}}</a></p>', '<p><a href="mailto:ana@x.es" rel="noopener">Club</a></p>', 'ana@x.es');
+
+        $this->assertCount(1, $sites);
+        $this->assertSame('Club', $sites[0]->place()->linkText);
     }
 
     /**

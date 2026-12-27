@@ -36,7 +36,7 @@
                             <ul class="divide-y divide-gray-200 dark:divide-white/10">
                                 @foreach ($kinds['coverable'] as $id => $group)
                                     <li wire:key="{{ $id }}" class="flex gap-3 py-3 first:pt-0 last:pb-0">
-                                        <x-filament::input.checkbox id="datum-{{ $id }}" value="{{ $id }}" wire:model.live="marked" class="mt-0.5 shrink-0" />
+                                        <x-filament::input.checkbox id="datum-{{ $id }}" value="{{ $id }}" wire:model.live="marked" class="mt-0.5 shrink-0 scroll-mt-20 scroll-mb-48" />
                                         @include('filament.pages.legal-history.datum-phrase')
                                     </li>
                                 @endforeach
@@ -68,7 +68,7 @@
             @endforeach
 
             @if ($chosenPlaces > 0)
-                {{-- In sight however long the list is --}}
+                {{-- In sight however long the list is. What the keyboard reaches keeps clear of it (`scroll-mb-48`) --}}
                 <div class="sticky bottom-0 z-10 -mx-2 space-y-3 rounded-t-xl border border-gray-200 bg-white p-4 shadow-lg dark:border-white/10 dark:bg-gray-900" wire:key="confirm">
                     <p role="status" class="text-sm font-medium text-gray-950 dark:text-white">
                         {{ trans_choice($texts.'summary', $chosenPlaces, ['count' => $chosenPlaces, 'versions' => trans_choice($texts.'versions', $chosenVersions, ['count' => $chosenVersions])]) }}

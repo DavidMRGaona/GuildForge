@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Legal\Text;
 
-use App\Domain\Legal\Enums\LegalDatumPlaceKind;
-
 /**
  * One place of a version that says a datum, in the two texts the version keeps (core#1286): as written and as the page
  * showed it. Covering it covers both. Where only one of them says it, or it cannot be told that both are the same place,
@@ -43,15 +41,19 @@ final readonly class LegalDatumSite
             }
         }
 
+        // Only where there is no doubt: one that may be this one or that one is shown apart from both
         $left = array_merge(...array_values($waiting));
-        sort($left);
+        $candidates = [];
 
-        foreach ($inWritten as $w => $place) {
-            $filled = isset($pairs[$w]) ? null : array_find($left, static fn (int $s): bool => self::isFilledIn($place, $inShown[$s]));
+        foreach (array_diff_key($inWritten, $pairs) as $w => $place) {
+            $candidates[$w] = array_values(array_filter($left, static fn (int $s): bool => self::isFilledIn($place, $inShown[$s])));
+        }
 
-            if ($filled !== null) {
-                $pairs[$w] = $filled;
-                $left = array_values(array_diff($left, [$filled]));
+        $claims = array_count_values(array_merge(...array_values($candidates)));
+
+        foreach ($candidates as $w => $shownThere) {
+            if (count($shownThere) === 1 && $claims[$shownThere[0]] === 1) {
+                $pairs[$w] = $shownThere[0];
             }
         }
 
@@ -77,22 +79,17 @@ final readonly class LegalDatumSite
         return $this->shown ?? $this->written ?? throw new \LogicException('A site has a place.');
     }
 
-    public function kind(): LegalDatumPlaceKind
-    {
-        return $this->place()->kind;
-    }
-
     /**
-     * Whether the paragraph as written, with anything in the place of its labels, is the one shown. Long paragraphs are
-     * not compared: they are shown as two sites.
+     * Whether the paragraph (or the text of the link) as written, with anything in the place of its labels, is the one
+     * shown. Long paragraphs are not compared: they are shown as two sites.
      */
     private static function isFilledIn(LegalDatumPlace $written, LegalDatumPlace $shown): bool
     {
-        if ($written->kind !== $shown->kind || $written->match !== $shown->match || ! str_contains($written->before.$written->after, '{{')) {
+        if ($written->kind !== $shown->kind || $written->match !== $shown->match || ! str_contains($written->before.$written->after.$written->linkText, '{{')) {
             return false;
         }
 
-        foreach ([[$written->before, $shown->before], [$written->after, $shown->after]] as [$text, $filled]) {
+        foreach ([[$written->before, $shown->before], [$written->after, $shown->after], [(string) $written->linkText, (string) $shown->linkText]] as [$text, $filled]) {
             if (max(mb_strlen($text), mb_strlen($filled)) >= LegalDatumRedaction::CONTEXT) {
                 return false;
             }

@@ -30,7 +30,10 @@ final class LegalDatumRedaction
     /** How much of a long paragraph is kept on each side of a place */
     public const int CONTEXT = 1000;
 
-    private const string TAG = '#<!--.*?-->|<![^>]*+>|</?[A-Za-z][^\s/>]*+(?:\s++[^\s=/>]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\'>]++))?+)*+\s*+/?+>#s';
+    /** How much of an address is shown whole */
+    private const int ADDRESS = 500;
+
+    private const string TAG = '#<!--.*?-->|<!\[CDATA\[.*?\]\]>|<![^>]*+>|</?[A-Za-z][^\s/>]*+(?:\s++[^\s=/>]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\'>]++))?+)*+\s*+/?+>#s';
 
     private const string ATTRIBUTE = '/\s++[^\s=\/>]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\'>]++))?+/';
 
@@ -44,7 +47,7 @@ final class LegalDatumRedaction
     private const array HINTS = ['title', 'alt', 'aria-label'];
 
     /** What may stand between two characters of a datum when one of them is a digit */
-    private const string SEPARATORS = '(?: *+[.,_()\/+\p{Pd}\x{2212}\x{00B7}\x{2022}\x{2044}]){0,3} *+';
+    private const string SEPARATORS = '(?: *+[.,_()\/+\-\x{00B7}\x{2022}\x{2044}]){0,3} *+';
 
     /**
      * Every place of the text that says the datum, in order.
@@ -78,8 +81,9 @@ final class LegalDatumRedaction
 
             if ($raw !== null) {
                 $raw = $tag === "</{$raw}>" || ($name === $raw && str_starts_with($tag, '</')) ? null : $raw;
-            } elseif (str_starts_with($tag, '<!--')) {
-                array_push($places, ...self::placesIn(substr($tag, 4, -3), $start + 4, $pattern, LegalDatumPlaceKind::Comment));
+            } elseif (str_starts_with($tag, '<!')) {
+                // A comment, a declaration or anything else a browser does not show
+                array_push($places, ...self::placesIn(substr($tag, 2, -1), $start + 2, $pattern, LegalDatumPlaceKind::Comment));
             } elseif ($name !== '') {
                 if ($name === 'br') {
                     $read->space($start, strlen($tag));
@@ -90,7 +94,7 @@ final class LegalDatumRedaction
                     $raw = $name;
                 }
 
-                array_push($places, ...self::placesInTag($tag, $start, $pattern));
+                array_push($places, ...self::placesInTag($html, $tag, $start, $pattern));
             }
         }
 
@@ -221,11 +225,12 @@ final class LegalDatumRedaction
     }
 
     /**
-     * What was typed. A space is any number of them, or what an address writes instead (`ana.perez@`, `/ana-perez`).
+     * What was typed. A space or a dash is any number of spaces, or what may be written instead (`García-López`, `García
+     * López`, `ana.perez@`, `/ana-perez`).
      */
     private static function literal(string $text): string
     {
-        return (string) preg_replace('/ +/', '(?: +|[._+\p{Pd}])', preg_quote($text, '/'));
+        return (string) preg_replace('/(?: |\\\\-)+/', '(?: *+[._+\-] *+| ++)', preg_quote($text, '/'));
     }
 
     private static function optional(string $text): string
@@ -236,7 +241,7 @@ final class LegalDatumRedaction
     /**
      * @return list<LegalDatumPlace>
      */
-    private static function placesInTag(string $tag, int $at, string $pattern): array
+    private static function placesInTag(string $html, string $tag, int $at, string $pattern): array
     {
         $places = [];
 
@@ -260,27 +265,51 @@ final class LegalDatumRedaction
 
             // An address may write it percent-encoded, or as a form does
             $address = LegalReadableText::decode($inside);
-            $says = array_merge(...array_map(static function (string $written) use ($pattern): array {
-                $read = new LegalReadableText;
-                $read->add(mb_scrub($written, 'UTF-8'), 0);
+            $says = array_merge(...array_map(
+                static fn (string $written): array => self::placesIn(mb_scrub($written, 'UTF-8'), 0, $pattern, LegalDatumPlaceKind::Link),
+                array_values(array_unique([$inside, rawurldecode($address), urldecode($address)])),
+            ));
 
-                return $read->find($pattern);
-            }, array_values(array_unique([$inside, rawurldecode($address), urldecode($address)]))));
-
-            if ($says !== []) {
-                $places[] = new LegalDatumPlace(
-                    in_array($name, self::LINKS, true) && ! array_any($says, static fn (array $found): bool => $found['label']) ? LegalDatumPlaceKind::Link : LegalDatumPlaceKind::Unsafe,
-                    $at + $offset,
-                    $at + $offset + strlen($attribute),
-                    '',
-                    $address,
-                    '',
-                    sha1($name."\0".$address),
-                );
+            if ($says === []) {
+                continue;
             }
+
+            $link = in_array($name, self::LINKS, true) && ! array_any($says, static fn (LegalDatumPlace $place): bool => $place->kind === LegalDatumPlaceKind::Unsafe);
+            $linkText = $link ? self::linkText($html, $at + strlen($tag)) : null;
+
+            $places[] = new LegalDatumPlace(
+                $link ? LegalDatumPlaceKind::Link : LegalDatumPlaceKind::Unsafe,
+                $at + $offset,
+                $at + $offset + strlen($attribute),
+                // A link shows its address, which is what goes. Where nothing goes, only the datum and what is around it
+                $link ? '' : $says[0]->before,
+                $link ? self::shortened($address, $says[0]) : $says[0]->match,
+                $link ? '' : $says[0]->after,
+                sha1($name."\0".$address."\0".$linkText),
+                $linkText,
+            );
         }
 
         return $places;
+    }
+
+    /**
+     * What a link that opens there says, up to where it closes.
+     */
+    private static function linkText(string $html, int $at): ?string
+    {
+        $closes = stripos($html, '</a', $at);
+        $text = $closes === false ? '' : trim(self::readable(substr($html, $at, $closes - $at), true));
+
+        return $text === '' ? null : mb_substr($text, 0, self::CONTEXT);
+    }
+
+    /**
+     * An address as it is, or the part that says the datum when it is too long to be read.
+     */
+    private static function shortened(string $address, LegalDatumPlace $says): string
+    {
+        return mb_strlen($address) <= self::ADDRESS ? $address : '…'.mb_substr($says->before, -intdiv(self::ADDRESS, 2)).$says->match.mb_substr($says->after, 0, intdiv(self::ADDRESS, 2)).'…';
     }
 
     /**

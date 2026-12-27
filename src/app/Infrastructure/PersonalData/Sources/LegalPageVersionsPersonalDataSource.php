@@ -8,6 +8,7 @@ use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
+use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionCoveringModel;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
@@ -21,7 +22,7 @@ final class LegalPageVersionsPersonalDataSource extends AccountScopedPersonalDat
 {
     private const string TEXTS = 'personal_data.sources.legal_page_versions.';
 
-    public function __construct(private readonly PersonalDataValues $values) {}
+    public function __construct(private readonly PersonalDataValues $values, private readonly TimezoneServiceInterface $timezone) {}
 
     public function key(): string
     {
@@ -64,10 +65,11 @@ final class LegalPageVersionsPersonalDataSource extends AccountScopedPersonalDat
         }
 
         foreach (LegalPageVersionCoveringModel::query()->with('version:id,page')->where('covered_by', $userId)->orderBy('covered_at')->orderBy('id')->get() as $covering) {
-            $data[] = ['page' => $covering->version->page, 'reason' => 'covered', 'at' => $this->values->iso($covering->covered_at)];
+            // Only the day is kept: an hour would be made up
+            $data[] = ['page' => $covering->version->page, 'reason' => 'covered', 'at' => $this->timezone->format($covering->covered_at, 'Y-m-d')];
             $records[] = new PersonalDataRecordDTO(__(self::TEXTS.'record_covered'), [
                 (string) __(self::TEXTS.'fields.page') => (string) __(self::TEXTS.'pages.'.$covering->version->page),
-                (string) __(self::TEXTS.'fields.when') => $this->values->when($covering->covered_at),
+                (string) __(self::TEXTS.'fields.when') => $this->timezone->format($covering->covered_at, 'd/m/Y'),
             ]);
         }
 

@@ -50,6 +50,9 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
     /** How much of its paragraph is shown on each side of a place */
     private const int AROUND = 90;
 
+    /** The same when two paragraphs of a version read the same with only that */
+    private const int PARAGRAPH = 900;
+
     public function __construct(
         private ImpersonationContextInterface $impersonation,
         private AuthorizationServiceInterface $authorization,
@@ -65,28 +68,37 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
 
         return $this->guarded('looked for', $accountId, function () use ($datum): LegalDatumSearchDTO {
             $latest = $this->latestIds();
-            $groups = [];
+            $phrases = [];
             $places = 0;
 
             foreach (array_keys(LegalPageService::LEGAL_PAGES) as $page) {
                 $versions = LegalPageVersionModel::query()->select(['id', 'page', 'created_at'])->where('page', $page)->orderByDesc('created_at')->orderByDesc('id')->get();
 
                 foreach ($versions as $version) {
-                    foreach ($this->sitesOf($version->id, $datum) as $print => $site) {
-                        $phrase = $this->phrase($site, $version->page, $version->id === ($latest[$page] ?? null));
-                        $id = 'g'.substr(sha1(json_encode($phrase, JSON_THROW_ON_ERROR)), 0, 16);
-                        $groups[$id] ??= ['phrase' => $phrase, 'versions' => []];
-                        $groups[$id]['versions'][$version->id]['at'] = DateTimeImmutable::createFromInterface($version->created_at);
-                        $groups[$id]['versions'][$version->id]['places'][] = $print;
+                    $isLatest = $version->id === ($latest[$page] ?? null);
 
-                        if (++$places > self::MAX_PLACES || count($groups) > self::MAX_GROUPS) {
+                    foreach ($this->sitesOf($version->id, $datum) as $print => $site) {
+                        $phrase = $this->phrase($site, $page, $isLatest, self::AROUND);
+                        $id = $this->idOf($phrase);
+                        $whole = $site->written?->context.'|'.$site->shown?->context;
+                        $phrases[$id]['phrase'] = $phrase;
+                        $phrases[$id]['paragraphs'][$whole] ??= ['phrase' => $this->phrase($site, $page, $isLatest, self::PARAGRAPH), 'versions' => []];
+                        $phrases[$id]['paragraphs'][$whole]['versions'][$version->id]['at'] = DateTimeImmutable::createFromInterface($version->created_at);
+                        $phrases[$id]['paragraphs'][$whole]['versions'][$version->id]['places'][] = $print;
+
+                        if (++$places > self::MAX_PLACES || count($phrases) > self::MAX_GROUPS) {
                             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::TooManyPlaces);
                         }
                     }
                 }
             }
 
-            $found = array_map(static fn (string $id, array $group): LegalDatumGroupDTO => new LegalDatumGroupDTO($id, ...$group['phrase'], versions: $group['versions']), array_keys($groups), array_values($groups));
+            $found = array_merge(...array_map(fn (array $phrase): array => $this->groupsOf($phrase['phrase'], $phrase['paragraphs']), array_values($phrases)));
+
+            if (count($found) > self::MAX_GROUPS) {
+                throw LegalRedactionRefusedException::because(LegalRedactionRefusal::TooManyPlaces);
+            }
+
             $shown = array_column(array_filter($found, static fn (LegalDatumGroupDTO $group): bool => $group->latest), 'page');
 
             return new LegalDatumSearchDTO($found, array_values(array_diff($this->pagesSayingItNow($datum), $shown)));
@@ -245,15 +257,46 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
     }
 
     /**
-     * What a place reads like, which is what groups the versions.
+     * The rows of places that read the same with a bit of text around: one for all the versions. When a version has two
+     * of them in paragraphs that are not the same (`Demandado: … Ana …`, `Demandante: … Ana …`), each paragraph is a row
+     * and is shown whole, so the person can tell them apart.
      *
-     * @return array{page: string, kind: LegalDatumPlaceKind, before: string, match: string, after: string, asWritten: ?string, onlyIn: ?string, latest: bool}
+     * @param  array{page: string, kind: LegalDatumPlaceKind, before: string, match: string, after: string, linkText: ?string, asWritten: ?string, onlyIn: ?string, latest: bool}  $phrase
+     * @param  array<string, array{phrase: array{page: string, kind: LegalDatumPlaceKind, before: string, match: string, after: string, linkText: ?string, asWritten: ?string, onlyIn: ?string, latest: bool}, versions: array<string, array{at: DateTimeImmutable, places: list<string>}>}>  $paragraphs  by their whole context
+     * @return list<LegalDatumGroupDTO>
      */
-    private function phrase(LegalDatumSite $site, string $page, bool $latest): array
+    private function groupsOf(array $phrase, array $paragraphs): array
+    {
+        $versions = array_column($paragraphs, 'versions');
+        $together = array_replace(...$versions);
+
+        if (array_sum(array_map(count(...), $versions)) > count($together)) {
+            return array_map(fn (array $paragraph, string $whole): LegalDatumGroupDTO => new LegalDatumGroupDTO($this->idOf([$paragraph['phrase'], $whole]), ...$paragraph['phrase'], versions: $paragraph['versions']), array_values($paragraphs), array_keys($paragraphs));
+        }
+
+        uasort($together, static fn (array $a, array $b): int => $b['at'] <=> $a['at']);
+
+        return [new LegalDatumGroupDTO($this->idOf($phrase), ...$phrase, versions: $together)];
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $what
+     */
+    private function idOf(array $what): string
+    {
+        return 'g'.substr(sha1(json_encode($what, JSON_THROW_ON_ERROR)), 0, 16);
+    }
+
+    /**
+     * What a place reads like, with so many characters on each side.
+     *
+     * @return array{page: string, kind: LegalDatumPlaceKind, before: string, match: string, after: string, linkText: ?string, asWritten: ?string, onlyIn: ?string, latest: bool}
+     */
+    private function phrase(LegalDatumSite $site, string $page, bool $latest, int $around): array
     {
         $place = $site->place();
-        [$before, $after] = $this->around($place);
-        $written = ! $site->written instanceof LegalDatumPlace || ! $site->shown instanceof LegalDatumPlace ? null : implode($site->written->match, $this->around($site->written));
+        [$before, $after] = $this->around($place, $around);
+        $written = ! $site->written instanceof LegalDatumPlace || ! $site->shown instanceof LegalDatumPlace ? null : implode($site->written->match, $this->around($site->written, $around));
 
         return [
             'page' => $page,
@@ -261,6 +304,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
             'before' => $before,
             'match' => $place->match,
             'after' => $after,
+            'linkText' => $place->linkText === null ? null : Str::limit($place->linkText, $around, '…'),
             'asWritten' => $written === $before.$place->match.$after ? null : $written,
             'onlyIn' => match (true) {
                 ! $site->shown instanceof LegalDatumPlace => 'written',
@@ -274,10 +318,10 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
     /**
      * @return array{0: string, 1: string} a bit of text before and after, cut between words
      */
-    private function around(LegalDatumPlace $place): array
+    private function around(LegalDatumPlace $place, int $around): array
     {
-        $before = mb_strlen($place->before) <= self::AROUND ? $place->before : '…'.preg_replace('/^\S*\s/u', '', mb_substr($place->before, -self::AROUND));
-        $after = mb_strlen($place->after) <= self::AROUND ? $place->after : preg_replace('/\s\S*$/u', '', mb_substr($place->after, 0, self::AROUND)).'…';
+        $before = mb_strlen($place->before) <= $around ? $place->before : '…'.preg_replace('/^\S*\s/u', '', mb_substr($place->before, -$around));
+        $after = mb_strlen($place->after) <= $around ? $place->after : preg_replace('/\s\S*$/u', '', mb_substr($place->after, 0, $around)).'…';
 
         return [$before, $after];
     }
