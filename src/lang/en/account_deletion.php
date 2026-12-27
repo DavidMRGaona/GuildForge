@@ -92,6 +92,8 @@ return [
             'to_review' => 'There is data here that nobody touched, because it is not known whose it is: :sections.',
             'to_review_section' => '{1} :section (1 account)|[2,*] :section (:count accounts)',
             'to_review_what_to_do' => 'Check by hand what nobody touched, in the module of each section. It is usually records with a repeated or shared email. Delete only the ones you know are no longer needed: some may belong to somebody else or have to be kept. If you already have an email, look it up in "Personal data" to see what else there is.',
+            'part_to_review' => 'Everything here was deleted except for a part that has to be checked: :sections.',
+            'part_to_review_what_to_do' => 'Check that part by hand, in the module of each section. It is usually something written next to the data of other people, such as a phone number in a list. Take out only what you know is no longer needed.',
         ],
         'blocked_sources' => [
             'subject' => 'Somebody could not delete their account',

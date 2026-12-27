@@ -289,6 +289,59 @@ final class PersonalDataPageTest extends TestCase
         Livewire::test(PersonalDataPage::class)->assertSee('Ficha de socio (hasta el 01/03/2033)');
     }
 
+    /** core#1381: all that was surely theirs goes, and only what could not be told apart waits */
+    public function test_the_page_says_that_the_rest_goes_when_only_a_part_waits(): void
+    {
+        $person = static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Contacto', [])]);
+        $this->offerPersonalData(new FakePersonalDataSource(
+            'contacts.people',
+            $person,
+            static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::parse('2033-03-01'), 'Un teléfono está escrito junto a otros.', restErased: true),
+            label: 'Contactos',
+        ));
+
+        $this->searched()
+            ->mountAction('erase')
+            ->assertMountedActionModalSee(['Contactos (menos una parte)', 'Se borra todo menos una parte', 'Un teléfono está escrito junto a otros.'])
+            ->assertMountedActionModalDontSee(['No se ha encontrado nada que borrar', 'No se toca hasta que alguien lo revise'])
+            ->setActionData(['current_password' => 'secreta-123', 'confirmation' => true])
+            ->callMountedAction()
+            ->assertNotified(Notification::make()
+                ->title('Datos borrados en parte')
+                ->body(__('filament.data_requests.erase.pending_help'))
+                ->warning()
+                ->persistent())
+            ->assertSee('Contactos (borrado menos una parte, por revisar)');
+    }
+
+    public function test_each_kind_of_review_has_its_own_heading(): void
+    {
+        $day = CarbonImmutable::parse('2033-03-01');
+        $this->offerPersonalData(
+            new FakePersonalDataSource('contacts.people', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview($day, 'Un teléfono.', restErased: true), label: 'Contactos'),
+            new FakePersonalDataSource('memberships.member', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview($day, 'Dos fichas.'), label: 'Ficha de socio'),
+        );
+
+        $page = $this->searched()->mountAction('erase')->assertMountedActionModalSee('Contactos (menos una parte)');
+
+        $this->view('filament.pages.personal-data.preview', ['preview' => $page->get('preview')])
+            ->assertSeeInOrder(['No se toca hasta que alguien lo revise', 'Ficha de socio', 'Dos fichas.', 'Se borra todo menos una parte', 'Contactos', 'Un teléfono.'])
+            ->assertDontSee('Ficha de socio (menos una parte)');
+    }
+
+    /** Entries written before core#1381 do not say it */
+    public function test_older_entries_to_review_are_told_as_before(): void
+    {
+        PersonalDataRequestModel::query()->create([
+            'action' => 'erased',
+            'actor_id' => $this->admin->id,
+            'kept' => [['source' => 'memberships.member', 'until' => '2033-03-01', 'at_least' => false, 'review' => true]],
+            'modules_left_out' => ['inactive' => [], 'uninstalled' => [], 'undeclared' => []],
+        ]);
+
+        Livewire::test(PersonalDataPage::class)->assertSee('Ficha de socio (por revisar)');
+    }
+
     /** Before erasing, whoever answers reads what was found and where to sort it out, and what the person is told */
     public function test_the_page_and_the_dialog_give_the_note_for_whoever_answers(): void
     {

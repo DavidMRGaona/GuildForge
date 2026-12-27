@@ -78,6 +78,7 @@ return [
             'kept_at_least_until' => '- :what. :why At least until :day.',
             'kept_without_end' => '- :what. :why',
             'review' => 'Still to be checked:',
+            'part' => ':what: only a part, because we do not know whether it is yours. The rest is already deleted.',
             'module' => 'Whatever the module ":module" keeps.',
             'address_left_out' => 'Whatever was kept under your email without signing in to your account.',
             'other_accounts' => '{1} An account that has this email unconfirmed. If it is yours, tell us.|[2,*] Several accounts that have this email unconfirmed. If any is yours, tell us.',

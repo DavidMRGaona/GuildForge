@@ -882,6 +882,26 @@ final class DeactivatedAccountsTest extends TestCase
         $this->assertStringContainsString('Personas de contacto (2 cuentas)', (string) SiteNotificationModel::query()->orderByDesc('sort_key')->firstOrFail()->body);
     }
 
+    /** core#1381 */
+    public function test_what_was_erased_but_for_a_part_is_never_told_as_untouched(): void
+    {
+        app()->setLocale('es');
+        $this->deactivated();
+        $this->withInactiveModules([]);
+        $this->offerPersonalData(
+            $this->app->make(AccountPersonalDataSource::class),
+            new FakePersonalDataSource('contacts.people', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(Carbon::now()->addMonth(), 'No se sabe', restErased: true), label: 'Personas de contacto'),
+        );
+        $this->sweepOn(self::TOLD);
+        $this->sweepOn(self::ENDS);
+
+        $mail = $this->mails[1]->toMail($this->admin);
+        $told = implode(' ', array_map(strval(...), $mail->introLines));
+        $this->assertStringContainsString('Aquí se ha borrado todo menos una parte que hay que revisar: Personas de contacto (1 cuenta).', $told);
+        $this->assertStringNotContainsString('nadie ha tocado', $told);
+        $this->assertSame(PersonalDataPage::getUrl(), $mail->actionUrl);
+    }
+
     /** There is nothing to put right on the modules page, unless a module is what failed */
     #[DataProvider('failuresNextToSomethingToReview')]
     public function test_the_button_leads_to_the_modules_only_when_one_has_to_be_put_right(Throwable $failure, bool $modules): void

@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Application\Modules\Services\EnabledModulesResolverInterface;
 use App\Application\Modules\Services\ModuleChangeWindowInterface;
 use App\Application\Modules\Services\ModuleInstallerInterface;
+use App\Application\Modules\Services\ModuleRemovalWarningsInterface;
 use App\Application\Modules\Services\ModuleSettingsConfigInterface;
 use App\Application\Modules\Services\ModuleSettingsStoreInterface;
 use App\Application\Modules\Services\UninstalledModulesInterface;
@@ -33,6 +34,7 @@ use App\Infrastructure\Modules\Listeners\KeepQueueWorkersInStepWithModules;
 use App\Infrastructure\Modules\Listeners\RefreshModuleSettingsForEachJob;
 use App\Infrastructure\Modules\Services\CacheModuleChangeWindow;
 use App\Infrastructure\Modules\Services\ModuleInstaller;
+use App\Infrastructure\Modules\Services\ModuleRemovalWarnings;
 use App\Infrastructure\Modules\Services\ModuleSettingsConfig;
 use App\Infrastructure\Modules\Services\SettingsTableModuleSettingsStore;
 use App\Infrastructure\Modules\Services\UninstalledModules;
@@ -58,6 +60,7 @@ final class ModulesServiceProvider extends ServiceProvider
         // Bound before any module provider registers: they read their settings through it
         $this->app->bind(ModuleSettingsStoreInterface::class, SettingsTableModuleSettingsStore::class);
         $this->app->bind(UninstalledModulesInterface::class, UninstalledModules::class);
+        $this->app->bind(ModuleRemovalWarningsInterface::class, ModuleRemovalWarnings::class);
         // One per process: remembers the booted modules and the settings version they were read with (core#825)
         $this->app->singleton(ModuleSettingsConfigInterface::class, ModuleSettingsConfig::class);
         // Scoped: works out each module's settings page once per request, so a problem is logged once

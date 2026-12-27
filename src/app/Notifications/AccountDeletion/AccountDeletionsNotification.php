@@ -122,21 +122,29 @@ abstract class AccountDeletionsNotification extends Notification implements HasM
     }
 
     /**
-     * What somebody has to look into (core#1272) and how, for the notices that tell of accounts erased.
+     * What somebody has to look into (core#1272) and how, for the notices that tell of accounts erased: a pair
+     * for what nobody touched and another for what was erased but for a part (core#1381).
      *
      * @param  list<DataToReviewDTO>  $toReview
-     * @return array{string, string}|null null with nothing to review
+     * @return list<array{string, string}>
      */
-    protected function aboutDataToReview(array $toReview): ?array
+    protected function aboutDataToReview(array $toReview): array
     {
-        if ($toReview === []) {
-            return null;
+        $texts = 'account_deletion.notices.modules_left_out.';
+        $pairs = [];
+
+        foreach (['to_review' => false, 'part_to_review' => true] as $key => $restErased) {
+            $sections = array_map(
+                static fn (DataToReviewDTO $kept): string => trans_choice($texts.'to_review_section', $kept->accounts, ['section' => $kept->label, 'count' => $kept->accounts]),
+                array_filter($toReview, static fn (DataToReviewDTO $kept): bool => $kept->restErased === $restErased),
+            );
+
+            if ($sections !== []) {
+                $pairs[] = [(string) __($texts.$key, ['sections' => implode(', ', $sections)]), (string) __($texts.$key.'_what_to_do')];
+            }
         }
 
-        $key = 'account_deletion.notices.modules_left_out.to_review';
-        $sections = array_map(static fn (DataToReviewDTO $kept): string => trans_choice($key.'_section', $kept->accounts, ['section' => $kept->label, 'count' => $kept->accounts]), $toReview);
-
-        return [(string) __($key, ['sections' => implode(', ', $sections)]), (string) __($key.'_what_to_do')];
+        return $pairs;
     }
 
     protected function text(string $line): string

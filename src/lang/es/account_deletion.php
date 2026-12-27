@@ -92,6 +92,8 @@ return [
             'to_review' => 'Aquí hay datos que nadie ha tocado, porque no se puede saber de quién son: :sections.',
             'to_review_section' => '{1} :section (1 cuenta)|[2,*] :section (:count cuentas)',
             'to_review_what_to_do' => 'Revisa a mano lo que nadie ha tocado, en el módulo de cada apartado. Suelen ser fichas con un email repetido o de uso compartido. Borra solo las que sepas que ya no hacen falta: algunas pueden ser de otra persona o hay que conservarlas. Si ya tienes un email, búscalo en "Datos personales" para ver qué más hay.',
+            'part_to_review' => 'Aquí se ha borrado todo menos una parte que hay que revisar: :sections.',
+            'part_to_review_what_to_do' => 'Revisa a mano esa parte, en el módulo de cada apartado. Suele ser un dato escrito junto a los de otras personas, como un teléfono en una lista. Quita solo lo que sepas que ya no hace falta.',
         ],
         'blocked_sources' => [
             'subject' => 'Alguien no ha podido darse de baja',
