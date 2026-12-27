@@ -927,6 +927,8 @@ public static function getNavigationParentItem(): ?string
 }
 ```
 
+Return the parent always, without asking who may open it (core ≥ the release with game-tables#439): for whoever does not see the parent in that same group, because it is closed to them or hidden, the entry stands on its own in the group, in the place its `getNavigationSort()` gives it (`App\Filament\Support\PanelNavigation`; Filament would leave it out). Give it a sort that also makes sense there. A page the viewer may not open is never shown, with or without its parent. There are two levels only: an entry hanging from a secondary one stands on its own too.
+
 **Settings pages** join the «Configuración» cluster instead of a group. Their label is short and says what they configure («Mesas», «Reservas»), never «Configuración» again:
 
 ```php
@@ -959,7 +961,7 @@ A result opens the edit page or the view page when the person may use it; otherw
 
 Pages of different modules may share a plural label (core ≥ the release with #1335). For whoever may search more than one of them, each heading adds the menu entry its page hangs from (`getNavigationParentItem()`) or, without one, its navigation group, as in «Subvenciones (Tesorería)» and «Subvenciones (Transparencia)». A page with neither, such as one inside a cluster, keeps the plain label. The module does nothing for it. Pages with the same name and the same addition, or none, share one heading, so give them different names.
 
-The heading shows the parent entry as the resource returns it, without checking that the viewer may open it. Return it only to whoever may see that entry and `null` otherwise, e.g. `return GameResource::canViewAny() ? GameResource::getNavigationLabel() : null;`: the heading then never names a page closed to the viewer, and the menu shows the child on its own instead of hiding it with its parent.
+The heading names the parent entry only to whoever sees it in the menu, and the navigation group to everybody else, as the menu does with the page itself (core ≥ the release with game-tables#439): it never names a page closed to the viewer, and the resource has nothing to check.
 
 Check it in the module's tests with the core's helper, which fails for any resource under the given prefix that declares nothing:
 
