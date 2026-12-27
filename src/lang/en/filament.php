@@ -983,6 +983,7 @@ return [
         ],
         'inactiveWidget' => [
             'heading' => 'Inactive roles',
+            'empty' => 'You have no inactive roles left to review',
             'person' => 'Person',
             'roles' => 'Inactive roles',
             'reasons' => [
@@ -1447,6 +1448,7 @@ return [
         ],
         'widget' => [
             'heading' => 'Pending proposals',
+            'empty' => 'You have no proposals left to review',
             'title' => 'Proposal',
             'submitted_at' => 'Sent',
             'types' => [

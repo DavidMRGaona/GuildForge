@@ -13,13 +13,14 @@ use App\Filament\Resources\EventResource;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use DateTimeInterface;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 
 /**
  * Proposals from the web awaiting review, oldest first (core#575). Only for whoever may review a
- * type, with that type's proposals, and only while one is pending.
+ * type, with that type's proposals, and on the dashboard only while one is pending.
  */
 class PendingProposalsWidget extends TableWidget
 {
@@ -27,6 +28,9 @@ class PendingProposalsWidget extends TableWidget
 
     protected int|string|array $columnSpan = 'full';
 
+    /**
+     * Whether the dashboard has it when it is loaded: with none pending there is nothing to show
+     */
     public static function canView(): bool
     {
         foreach (self::reviewableTypes() as [, $model]) {
@@ -36,6 +40,16 @@ class PendingProposalsWidget extends TableWidget
         }
 
         return false;
+    }
+
+    /**
+     * Filament asks canView() again at every request of the widget. Once it is on the page only the
+     * permission counts: when the last proposal is reviewed meanwhile, the table is empty, not forbidden.
+     */
+    #[Unexposed]
+    public function bootCanAuthorizeAccess(): void
+    {
+        abort_unless(self::reviewableTypes() !== [], 403);
     }
 
     public function getTableHeading(): string
@@ -60,6 +74,8 @@ class PendingProposalsWidget extends TableWidget
                     ->dateTime('d/m/Y'),
             ])
             ->recordUrl(fn (array $record): ?string => is_string($record['url'] ?? null) ? $record['url'] : null)
+            ->emptyStateHeading(__('filament.proposals.widget.empty'))
+            ->emptyStateIcon('heroicon-o-check-circle')
             ->paginated(false);
     }
 
