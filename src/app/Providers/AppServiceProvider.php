@@ -247,6 +247,7 @@ use App\Infrastructure\Navigation\Listeners\DeactivateMenuItemsOnModuleDisabled;
 use App\Infrastructure\Navigation\Listeners\DeleteMenuItemsOnModuleUninstalled;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Repositories\EloquentMenuItemRepository;
+use App\Infrastructure\Navigation\Services\LegalMenuLinks;
 use App\Infrastructure\Navigation\Services\MenuItemHrefResolver;
 use App\Infrastructure\Navigation\Services\MenuService;
 use App\Infrastructure\Navigation\Services\RouteRegistry;
@@ -627,6 +628,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(MenuItemRepositoryInterface::class, EloquentMenuItemRepository::class);
         $this->app->singleton(MenuItemHrefResolverInterface::class, MenuItemHrefResolver::class);
         // Scoped: it remembers each menu for one request or job
+        $this->app->scoped(LegalMenuLinks::class);
         $this->app->scoped(MenuServiceInterface::class, MenuService::class);
         $this->app->singleton(RouteRegistryInterface::class, RouteRegistry::class);
         $this->app->singleton(FooterMenusInterface::class, SettingsFooterMenus::class);

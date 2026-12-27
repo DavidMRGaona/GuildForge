@@ -2,6 +2,8 @@
 
 The four legal pages (privacy policy, legal notice, cookie policy, terms and conditions) are written in *Sitio web → Páginas legales*. Each page keeps its text and its switch in the `settings` table (`legal_<page>_content`, `legal_<page>_published`). `LegalTextRendererInterface::render()` is the one place that turns a text into what the page shows (labels filled in, HTML cleaned); `LegalPageService` is both the reader of the public page and that renderer.
 
+Whoever links a legal page asks `LegalPageServiceInterface::getPublishedTitles()` first, since an unpublished one answers 404: the configurable footer, the search, the link page and the menus (core#1369) do. In the menus (`LegalMenuLinks`), a link of the list or an address of the site written by hand is left out while its page is not published, or while that cannot be checked, and the list of links in the panel says why. A module that links one from a page or a mail does the same.
+
 ## History of versions (core#1286)
 
 The history exists to prove what a page said on a date. A version is written to `legal_page_versions` whenever **what the page shows, or whether it is published, is not what the last version says**. That covers a new text, a change of the data of the association the text fills in, and the switch. Each version keeps the text as written, the text as the page showed it, whether it was published, the account id that saved it (an id only, never a name) and the moment.
