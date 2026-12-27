@@ -34,7 +34,7 @@ La política de privacidad tiene además dos formas de hacerse, que se explican 
 
 ## Política de privacidad: montada o texto propio
 
-En su pestaña, **Cómo se hace esta política** tiene dos opciones. Cambiar de una a otra no borra nada, porque cada texto se guarda aparte. La página pública sigue igual hasta que guardes o apliques.
+En su pestaña, **Cómo se hace esta política** tiene dos opciones. Cambiar de una a otra no borra nada, porque cada texto se guarda aparte. La montada entra en uso cuando la aplicas, y el texto propio cuando guardas. Hasta entonces la página pública sigue igual.
 
 | Opción | Cómo es |
 |---|---|
@@ -45,14 +45,22 @@ Si ya tenías un texto guardado, sigues con él como **Texto propio**. Si no hab
 
 ### Aplicar la política montada
 
-1. Elige **Montada**. La web tarda unos segundos en montarla con los módulos de ahora.
+1. Elige **Montada**. La web tarda unos segundos en montarla con los módulos de ahora. Mientras, puedes seguir escribiendo y guardar.
 2. Lee la que saldría y, si ya habías aplicado una, los párrafos que cambian.
 3. Pulsa **Aplicar la política montada** y confirma.
-4. Si la página no estaba publicada, activa **Publicada** y pulsa **Guardar**.
+4. Si la página no estaba publicada, activa **Publicada** y pulsa **Guardar**. Si **Publicada** ya estaba activada, la página se publica al aplicar.
 
-La página muestra siempre la última que aplicaste. No cambia sola al activar, quitar o actualizar un módulo: vuelve a esta pantalla para ver qué cambiaría y aplicarla otra vez. Lo que sí se actualiza solo son los datos de la asociación y los plazos.
+**Guardar** nunca cambia de texto propio a montada. Si tienes marcada **Montada** sin aplicarla, guarda lo demás y te avisa de que la política sigue siendo el texto propio.
 
-Si a la política le falta algo, un aviso dice qué módulo es y por qué, y para aplicarla así tienes que marcar una casilla. Si no se puede montar, no cambia nada: prueba con **Volver a montar** y, si sigue igual, mira en **Módulos** si alguno da problemas.
+En este modo, la página muestra la última que aplicaste. No cambia sola al activar, quitar o actualizar un módulo: vuelve a esta pantalla para ver qué cambiaría y aplicarla otra vez. Lo que sí se actualiza solo son los datos de la asociación y los plazos.
+
+Si a la política le falta algo, un aviso dice qué módulo es y por qué, y para aplicarla así tienes que marcar una casilla. Si no se puede montar, no cambia nada: prueba con **Volver a montar** y, si sigue igual, mira en **Módulos** si alguno da problemas. Solo se monta una vez cada vez en todo el sitio, así que si otra persona la está montando verás que se espera a su resultado.
+
+### Pasar al texto propio
+
+Elige **Texto propio**, escribe la política y pulsa **Guardar**. Si la página usaba la montada, antes de guardar te enseña cómo empieza el texto que se va a ver y si la página queda publicada. La última política montada no se borra.
+
+La página nunca se publica vacía. Si falta el texto, o si todavía no has aplicado ninguna política montada, **Guardar** se rechaza con **Publicada** activada y te dice qué falta.
 
 ### Apartado de la asociación
 
@@ -60,7 +68,9 @@ Debajo tienes un editor para añadir lo que la web no sabe, por ejemplo lo que l
 
 ### Copiar a texto propio
 
-**Copiar a texto propio** abre la política montada, con el apartado de la asociación, en el editor del texto propio para que la cambies. No se guarda nada hasta que pulses **Guardar**. Si ya había un texto propio escrito, te pide marcar una casilla, porque lo sustituye. Desde ahí el texto ya no sigue a los módulos.
+**Copiar a texto propio** abre la última política aplicada, o la que saldría ahora si no has aplicado ninguna, en el editor del texto propio para que la cambies. Lleva el apartado de la asociación que tengas guardado. No se guarda nada hasta que pulses **Guardar**. Desde ahí el texto ya no sigue a los módulos.
+
+Si a la política le falta algo, te dice qué es y te pide marcar una casilla, como al aplicarla. Si ya había un texto propio, te pide otra casilla porque lo sustituye. El que estaba guardado pasa al historial cuando guardas. Lo que hubieras escrito en él sin guardar se pierde.
 
 ### Plazos en la política de privacidad
 
@@ -131,7 +141,7 @@ Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie
 
 ### Restaurar una versión
 
-**Restaurar en el editor** abre la versión en el editor de su página. No guarda ni publica nada. Revisa el texto, cámbialo si hace falta y pulsa **Guardar**. Si no lo cambias, la versión queda anotada como restaurada. Si lo retocas antes de guardar, queda como "Guardado en el editor". Si ya tenías el editor abierto en otra pestaña, ahí no se toca nada. El interruptor **Publicada** no cambia solo. Una versión de la política de privacidad vuelve siempre como **Texto propio**, aunque fuera montada: al guardar, la política pasa a ese modo, y la última montada se conserva.
+**Restaurar en el editor** abre la versión en el editor de su página. No guarda ni publica nada. Revisa el texto, cámbialo si hace falta y pulsa **Guardar**. Si no lo cambias, la versión queda anotada como restaurada. Si lo retocas antes de guardar, queda como "Guardado en el editor". Si ya tenías el editor abierto en otra pestaña, ahí no se toca nada. El interruptor **Publicada** no cambia solo. Una versión de la política de privacidad vuelve siempre como **Texto propio**, aunque fuera montada: al guardar, la política pasa a ese modo, y la última montada se conserva. Si ya había un texto propio guardado, no se pierde: pasa al historial como "Texto propio guardado antes de sustituirlo".
 
 ### Tapar un dato personal
 
@@ -149,8 +159,10 @@ Para quitar también el prefijo de un teléfono, escríbelo con él. Así solo s
 
 En dos sitios el dato se enseña, pero no se puede marcar:
 
-- **La última versión de cada página**, porque es lo que la página dice ahora. Quita el dato en el editor y guarda. Se crea una versión nueva y la anterior ya se puede tapar.
+- **La última versión de cada página**, porque es lo que la página dice ahora. Quita el dato en el editor y guarda. Se crea una versión nueva y la anterior ya se puede tapar. La política montada no se edita: corrige el dato en **Datos de la asociación** o en el módulo que lo dice y aplícala otra vez.
 - **Donde quitarlo rompería el texto**, como la dirección de una imagen.
+
+La política de privacidad guarda varios textos: el propio, la última montada y el apartado de la asociación. Si el dato está en alguno, la búsqueda dice en cuál, si la página lo usa ahora y cómo quitarlo.
 
 Al terminar, el aviso dice cuántos sitios se han tapado y cuántos quedan. Revisa los textos por si el dato está escrito de otra manera, por ejemplo una fecha con el mes en letra o un DNI sin la letra.
 

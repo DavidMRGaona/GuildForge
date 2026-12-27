@@ -18,6 +18,7 @@ use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Enums\PolicyGapReason;
 use App\Domain\Legal\Enums\PrivacyPolicyMode;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
+use App\Domain\Legal\Text\LegalDatumRedaction;
 use App\Filament\Impersonation\PanelReadOnlyRule;
 use App\Filament\Livewire\AssembledPolicyPreview;
 use App\Filament\Pages\Settings\LegalPageHistory;
@@ -622,6 +623,21 @@ final class PrivacyPolicyModePageTest extends TestCase
         // The one that takes its place comes after it
         $this->assertSame('restored', array_last($this->versions())[0] ?? null);
         $this->assertSame('restored', LegalPageVersionModel::query()->latestShown(PrivacyPolicyKeys::SLUG)->value('reason'));
+    }
+
+    public function test_restoring_a_version_with_a_datum_covered_says_that_and_that_it_is_an_own_text(): void
+    {
+        $this->storeApplied();
+        $version = $this->version('<p>Escriba a '.LegalDatumRedaction::MARK.'</p>');
+        $version->forceFill(['kind' => 'assembled', 'redacted_at' => now()])->save();
+
+        Livewire::test(LegalPageHistory::class)->mountAction(TestAction::make('restoreVersion')->table($version))
+            ->assertMountedActionModalSee(['la política pasa a "Texto propio"', 'Esta versión tiene un dato retirado']);
+
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => LegalPagesSettings::stageRestoration($version->id)])->test(LegalPagesSettings::class);
+        $said = implode(' ', array_map(static fn (array $notice): string => $notice['title'].' '.($notice['body'] ?? ''), $this->notices()));
+        $this->assertStringContainsString('Al guardar, la política pasa a "Texto propio"', $said);
+        $this->assertStringContainsString('Esta versión tiene un dato retirado', $said);
     }
 
     public function test_a_restored_text_left_aside_never_names_a_version_of_the_assembled_one(): void

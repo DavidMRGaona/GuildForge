@@ -1255,7 +1255,6 @@ final class LegalPagesSettings extends Page implements HasForms
             ->title(__('filament.pages.legal.policy.copied_title'))
             ->body(__('filament.pages.legal.policy.copied_body'))
             ->warning()
-            ->persistent()
             ->send();
     }
 

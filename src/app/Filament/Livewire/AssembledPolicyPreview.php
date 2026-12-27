@@ -123,7 +123,7 @@ final class AssembledPolicyPreview extends Component
         $session = session()->driver();
 
         if ($session->isStarted()) {
-            $session->flush();
+            $session->forget(array_keys($session->all()));
             $session->start();
         }
     }
