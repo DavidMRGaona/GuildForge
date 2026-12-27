@@ -128,6 +128,30 @@ final class ModuleRemovalWarningsTest extends TestCase
         $this->assertSame('Newsletter', ModuleModel::query()->value('display_name'));
     }
 
+    /** What it does in transactions of its own is undone with them, and what waits for the commit never runs */
+    public function test_a_module_that_uses_transactions_to_answer_changes_nothing_either(): void
+    {
+        $this->installModuleOnDisk('newsletter', <<<'PHP'
+            public function warningsBeforeRemoval(\App\Domain\Modules\Enums\ModuleRemoval $removal): array
+            {
+                return \Illuminate\Support\Facades\DB::transaction(function (): array {
+                    \App\Infrastructure\Persistence\Eloquent\Models\ModuleModel::query()->update(['display_name' => 'Otro']);
+                    \Illuminate\Support\Facades\DB::afterCommit(static fn () => config(['newsletter_ran' => true]));
+
+                    return ['Texto'];
+                });
+            }
+            PHP);
+        $level = DB::transactionLevel();
+
+        $this->assertSame(['Texto'], $this->ask('newsletter')->texts);
+        DB::transaction(static fn (): bool => true); // whoever asked goes on, and commits
+
+        $this->assertSame($level, DB::transactionLevel());
+        $this->assertSame('Newsletter', ModuleModel::query()->value('display_name'));
+        $this->assertNull(config('newsletter_ran'));
+    }
+
     /** One that waits for a row somebody holds must not keep a module from being turned off */
     public function test_one_that_waits_for_a_lock_gives_up_and_the_limits_end_with_the_question(): void
     {

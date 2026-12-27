@@ -198,7 +198,7 @@ return [
             'unchecked_disable' => 'It could not be checked whether this module leaves anything pending. You can disable it anyway.',
             'unchecked_uninstall' => 'It could not be checked whether this module leaves anything pending. You can uninstall it anyway.',
             'accept_loss_label' => 'I have read the warning and want to delete the data',
-            'accept_loss_required' => 'Tick that you have read the warning to be able to delete the data.',
+            'accept_loss_required' => 'Confirm that you have read the warning before deleting the data.',
         ],
         'empty' => [
             'title' => 'No modules',
