@@ -68,6 +68,7 @@ return [
             ],
             'kept' => 'Conservamos lo siguiente:',
             'kept_until' => '- :what. :why Fecha: :day.',
+            'kept_at_least_until' => '- :what. :why Al menos hasta el :day.',
             'kept_without_end' => '- :what. :why',
             'review' => 'Queda por revisar:',
             'module' => 'Lo que guarde el módulo ":module".',
@@ -398,9 +399,12 @@ return [
         'legal_page_versions' => [
             'label' => 'Páginas legales',
             'record' => 'Página legal que guardaste',
+            'record_covered' => 'Dato retirado de una página legal que hiciste',
             'categories' => [
                 'saved' => 'Qué páginas legales guardaste y cuándo, sin su texto',
                 'saved_purpose' => 'Poder demostrar qué decía cada página legal en una fecha y quién la cambió',
+                'covered' => 'En qué páginas legales retiraste un dato de una versión antigua y cuándo, sin lo que decía',
+                'covered_purpose' => 'Poder demostrar quién retiró un dato personal de una versión antigua y cuándo',
             ],
             'fields' => [
                 'page' => 'Página',

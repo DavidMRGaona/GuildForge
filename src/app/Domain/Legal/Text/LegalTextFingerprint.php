@@ -41,9 +41,9 @@ final class LegalTextFingerprint
     }
 
     /**
-     * Of what the page shows and whether it is published, keyed: the fingerprint stays in a version when a datum
-     * of it is covered later, and without a key it would let anybody who reads the table check a guessed value
-     * against it. The key is the site's own, so the same text has another fingerprint on every installation.
+     * Of what the page shows and whether it is published, keyed: without a key anybody who reads the table could
+     * check a guessed text against it. The key is the site's own, so the same text has another fingerprint on every
+     * installation. Covering a datum in a version empties it.
      */
     public static function of(string $rendered, bool $published, string $key): string
     {

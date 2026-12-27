@@ -219,6 +219,68 @@ final class PersonalDataPageTest extends TestCase
         $this->assertDatabaseCount('personal_data_requests', 0);
     }
 
+    public function test_the_dialog_and_the_log_say_at_least_until_when(): void
+    {
+        $this->offerPersonalData(
+            new FakePersonalDataSource('transparency.board', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedAtLeastUntil(CarbonImmutable::parse('2033-03-01'), 'El cargo sigue vigente.'), label: 'Junta directiva'),
+            new FakePersonalDataSource('memberships.member', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedByLaw(CarbonImmutable::parse('2034-04-02'), 'La ley obliga.'), label: 'Ficha de socio'),
+        );
+
+        $this->searched()
+            ->mountAction('erase')
+            ->assertMountedActionModalSee(['Al menos hasta el 01/03/2033.', 'Fecha: 02/04/2034.'])
+            ->assertMountedActionModalDontSee(['Fecha: 01/03/2033', 'Al menos hasta el 02/04/2034'])
+            ->setActionData(['current_password' => 'secreta-123', 'confirmation' => true])
+            ->callMountedAction()
+            ->assertSee('Al menos hasta el 01/03/2033.')
+            ->assertSee('Junta directiva (al menos hasta el 01/03/2033)')
+            ->assertSee('Ficha de socio (hasta el 02/04/2034)');
+    }
+
+    /** Entries written before core#1165 do not say it */
+    public function test_older_entries_of_the_log_are_told_as_before(): void
+    {
+        PersonalDataRequestModel::query()->create([
+            'action' => 'erased',
+            'actor_id' => $this->admin->id,
+            'kept' => [['source' => 'memberships.member', 'until' => '2033-03-01', 'review' => false]],
+            'modules_left_out' => ['inactive' => [], 'uninstalled' => [], 'undeclared' => []],
+        ]);
+
+        Livewire::test(PersonalDataPage::class)->assertSee('Ficha de socio (hasta el 01/03/2033)');
+    }
+
+    /** Before erasing, whoever answers reads what was found and where to sort it out, and what the person is told */
+    public function test_the_page_and_the_dialog_give_the_note_for_whoever_answers(): void
+    {
+        $this->offerPersonalData(new FakePersonalDataSource(
+            'contacts.people',
+            static fn (): PersonalDataExportDTO => PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Contactos', []), 'Hay <b>tres</b> fichas en Contactos.'),
+            static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::parse('2033-03-01'), 'Varias personas.', 'Aclara <b>antes</b> de quién es cada una.'),
+            label: 'Contactos',
+        ));
+
+        $this->searched()
+            ->assertSee('Solo para ti: Hay <b>tres</b> fichas en Contactos.')
+            ->assertSee('A la persona se le dice: "Varias personas."')
+            ->mountAction('erase')
+            ->assertMountedActionModalSee(['Solo para ti: Aclara <b>antes</b> de quién es cada una.', 'Lo que se le dirá a la persona: Varias personas.'])
+            ->setActionData(['current_password' => 'secreta-123', 'confirmation' => true])
+            ->callMountedAction()
+            ->assertSet('reply', static fn (string $reply): bool => ! str_contains($reply, 'Aclara'));
+    }
+
+    public function test_without_a_note_for_whoever_answers_nothing_is_said_of_it(): void
+    {
+        $this->offerPersonalData(new FakePersonalDataSource(
+            'contacts.people',
+            static fn (): PersonalDataExportDTO => PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Contactos', [])),
+            static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::parse('2033-03-01'), 'Varias personas.'),
+        ));
+
+        $this->searched()->assertDontSee('Solo para ti')->mountAction('erase')->assertMountedActionModalDontSee('Solo para ti');
+    }
+
     public function test_an_account_with_an_unverified_address_is_warned_about_before_its_address_is_gone(): void
     {
         $user = $this->person(['email_verified_at' => null]);

@@ -18,8 +18,24 @@ const assign = vi.fn();
 const PREVIEW = {
     dueAt: '2027-01-05T10:00:00+01:00',
     retained: [
-        { label: 'Libro de socios', until: '2033-01-15', reason: 'Lo pide la ley' },
-        { label: 'Cargos', until: null, reason: 'La asociación lo ha decidido' },
+        {
+            label: 'Libro de socios',
+            until: '2033-01-15',
+            atLeast: false,
+            reason: 'Lo pide la ley',
+        },
+        {
+            label: 'Cargos',
+            until: null,
+            atLeast: false,
+            reason: 'La asociación lo ha decidido',
+        },
+        {
+            label: 'Junta directiva',
+            until: '2031-06-30',
+            atLeast: true,
+            reason: 'El cargo sigue vigente',
+        },
     ],
     inactiveModules: ['Encuestas'],
     undeclaredModules: ['Inventario'],
@@ -89,6 +105,9 @@ describe('AccountDeletionDialog', () => {
         expect(kept[0]?.text()).toContain('Fecha orientativa: 15 de enero de 2033');
         expect(kept[1]?.text()).toContain('Cargos');
         expect(kept[1]?.text()).toContain('Sin fecha de fin');
+        // The earliest day it may go, nobody knows which yet (core#1165)
+        expect(kept[2]?.text()).toContain('Al menos hasta el 30 de junio de 2031.');
+        expect(kept[2]?.text()).not.toContain('Fecha orientativa');
         expect(retained).not.toContain('Hasta');
         const inactive = wrapper.get('[data-testid="account-deletion-modules"]').text();
         expect(inactive).toContain('Encuestas');

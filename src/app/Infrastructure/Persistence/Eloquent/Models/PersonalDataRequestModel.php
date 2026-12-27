@@ -20,7 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $actor_id
  * @property string|null $user_id
  * @property string|null $address_mark
- * @property list<array{source: string, until: string|null, review: bool}> $kept
+ * @property list<array{source: string, until: string|null, at_least?: bool, review: bool}> $kept `at_least` since core#1165
  * @property array{inactive: list<string>, uninstalled: list<string>, undeclared: list<string>} $modules_left_out
  * @property Carbon $created_at
  */

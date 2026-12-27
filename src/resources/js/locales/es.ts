@@ -1205,6 +1205,7 @@ export default {
                     copy: 'Si quieres una copia de tus datos, pídela y descárgala antes con "Descargar mis datos", en la pestaña "Cuenta". Al darte de baja se borra la que tengas y no podrás pedir otra, salvo que canceles la baja.',
                     retained: 'Esto lo conservamos un tiempo',
                     date: 'Fecha orientativa: {date}.',
+                    atLeastDate: 'Al menos hasta el {date}.',
                     withoutEnd: 'Sin fecha de fin.',
                     inactiveModules:
                         'Estas partes de la web están apagadas ahora, y sus datos no se borrarían: {modules}. Avisaremos a la administración para que las encienda antes de que acabe el plazo.',
