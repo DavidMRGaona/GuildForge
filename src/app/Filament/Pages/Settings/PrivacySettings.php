@@ -22,6 +22,7 @@ use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Support\NarrowTable;
+use App\Filament\Support\PersonalDataSourceNames;
 use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -416,7 +417,7 @@ final class PrivacySettings extends Page implements HasForms, HasTable
 
     /**
      * Copies of «Descargar mis datos» that could not be prepared lately (core#1058): which sources fail,
-     * by key, never whose copies they were. Null when none did.
+     * never whose copies they were. Null when none did.
      */
     private function exportFailures(): ?string
     {
@@ -429,11 +430,12 @@ final class PrivacySettings extends Page implements HasForms, HasTable
         $when = app(TimezoneServiceInterface::class)->format($failures->lastAt);
 
         $texts = 'filament.privacy_settings.export_failures.';
-        $stopped = implode(', ', $failures->stoppedAt);
+        $names = app(PersonalDataSourceNames::class);
+        $stopped = $names->list($failures->stoppedAt);
 
         return match (true) {
             $failures->sources !== [] => implode(' ', array_filter([
-                __($texts.'sources', ['when' => $when, 'sources' => implode(', ', $failures->sources)]),
+                __($texts.'sources', ['when' => $when, 'sources' => $names->list($failures->sources)]),
                 $stopped === '' ? null : __($texts.'also_stopped', ['sources' => $stopped]),
             ])),
             $stopped !== '' => __($texts.'stopped', ['when' => $when, 'sources' => $stopped]),

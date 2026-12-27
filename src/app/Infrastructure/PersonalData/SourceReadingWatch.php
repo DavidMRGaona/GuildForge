@@ -17,8 +17,8 @@ use WeakReference;
 /**
  * Which personal data source is being read right now (core#1093). A process that runs out of memory or of
  * time dies there and no `catch` hears of it, so the reader says it before each source: whoever has to
- * write it down first is told (telling()), and when PHP itself ends the process the log and the panel
- * get the key. Never whose data it was. One per process.
+ * write it down first is told (telling()), and when PHP itself ends the process the log gets the key, and
+ * the panel too unless somebody had already written it down. Never whose data it was. One per process.
  */
 final class SourceReadingWatch
 {
@@ -115,6 +115,12 @@ final class SourceReadingWatch
 
         try {
             Log::error('The process ended while a personal data source was being read, out of memory or of time.', ['key' => $key]);
+
+            // Written down already, and told where it belongs: a copy somebody asked for, in «Privacidad»
+            if ($this->listener instanceof Closure) {
+                return;
+            }
+
             $this->container->make(Cache::class)->put(self::CACHE_KEY, ['source' => $key, 'at' => now()->getTimestamp()], now()->addDays(self::REMEMBERED_DAYS));
         } catch (Throwable) {
             // Nothing else can be done here

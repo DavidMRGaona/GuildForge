@@ -79,6 +79,17 @@ final class SourceReadingWatchTest extends TestCase
         $this->assertSame(['core.account', 'read', null, 'forum.posts', null], $told, 'Once read, whatever dies next is not its fault.');
     }
 
+    /** A copy somebody asked for keeps it in its own row, and «Privacidad» tells it: once is enough */
+    public function test_what_somebody_already_wrote_down_goes_to_the_log_alone(): void
+    {
+        $log = Log::spy();
+
+        $this->watch()->telling(static fn (): null => null, fn () => $this->watch()->during('forum.posts', fn () => $this->watch()->ended()));
+
+        $log->shouldHaveReceived('error')->once();
+        $this->assertNull($this->watch()->lastUnfinished());
+    }
+
     /**
      * A process of its own that really runs out of memory: nothing else shows that PHP gets to say it, with
      * the framework drawing its error page before.

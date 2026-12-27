@@ -149,18 +149,23 @@ final class PrivacySettingsTest extends TestCase
     public function test_a_copy_that_died_says_where_it_stopped_apart_from_what_fails(): void
     {
         $failed = static fn (array $attributes) => PersonalDataExportModel::query()->create(['user_id' => UserModel::factory()->create()->id, 'status' => DataExportStatus::Failed, 'requested_at' => now(), 'failed_sources' => [], ...$attributes]);
-        $failed(['reading_source' => 'core.private-messages']);
+        $failed(['reading_source' => 'core.private-messages', 'requested_at' => '2026-12-20 10:00:00']);
+        // Neither a stop nor a failing source: its day is not the one to tell
+        $failed(['requested_at' => '2026-12-26 10:00:00']);
 
         $this->page()
-            ->assertSee('El proceso se paró mientras leía esta parte: core.private-messages.')
+            ->assertSee('Alguna copia se paró mientras leía estos datos: Mensajes privados. La última se pidió el 20/12/2026')
+            ->assertDontSee('26/12/2026')
             ->assertDontSee('Fallan estas fuentes')
             ->assertDontSee('No ha fallado ninguna fuente');
 
-        $failed(['failed_sources' => ['forum.posts']]);
+        // A module that is gone has no name any more
+        $failed(['failed_sources' => ['core.email-log', 'old-board.posts'], 'requested_at' => '2026-12-22 10:00:00']);
 
         $this->page()
-            ->assertSee('Fallan estas fuentes de datos personales: forum.posts.')
-            ->assertSee('Además, alguna copia se paró mientras leía esta parte: core.private-messages.');
+            ->assertSee('La última se pidió el 22/12/2026')
+            ->assertSee('Fallan estas fuentes de datos personales: Correos enviados, old-board.posts.')
+            ->assertSee('Además, alguna copia se paró mientras leía estos datos: Mensajes privados.');
     }
 
     public function test_saving_changes_a_period_and_shows_the_change_in_the_history(): void
