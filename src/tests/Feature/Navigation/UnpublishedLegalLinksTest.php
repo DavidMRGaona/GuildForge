@@ -72,6 +72,7 @@ final class UnpublishedLegalLinksTest extends TestCase
             'with an anchor' => ['/aviso-legal#cookies'],
             'the whole address' => ['https://www.example.org/aviso-legal'],
             'the whole address, with everything' => ['http://WWW.example.org/aviso-legal/?a=1#b'],
+            'without www' => ['https://example.org/aviso-legal'],
             'without the protocol' => ['//www.example.org/aviso-legal'],
             'the address the site is visited at' => ['http://localhost/aviso-legal'],
             'escaped' => ['/aviso%2Dlegal'],
@@ -92,6 +93,7 @@ final class UnpublishedLegalLinksTest extends TestCase
 
     #[TestWith(['https://www.example.com/aviso-legal'])]
     #[TestWith(['https://example.org.example.com/aviso-legal'])]
+    #[TestWith(['https://wwwexample.org/aviso-legal'])]
     #[TestWith(['/articulos/aviso-legal'])]
     #[TestWith(['/aviso-legal-antiguo'])]
     #[TestWith(['/?pagina=aviso-legal'])]

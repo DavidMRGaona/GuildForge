@@ -64,7 +64,7 @@ final class LegalMenuLinks
             return null;
         }
 
-        if (isset($parts['host']) && ! in_array(strtolower($parts['host']), $this->ownHosts(), true)) {
+        if (isset($parts['host']) && ! in_array($this->withoutWww($parts['host']), $this->ownHosts(), true)) {
             return null;
         }
 
@@ -77,9 +77,14 @@ final class LegalMenuLinks
     private function ownHosts(): array
     {
         return array_map(
-            static fn (string $url): string => strtolower((string) parse_url($url, PHP_URL_HOST)),
+            fn (string $url): string => $this->withoutWww((string) parse_url($url, PHP_URL_HOST)),
             [(string) config('app.url'), url('/')],
         );
+    }
+
+    private function withoutWww(string $host): string
+    {
+        return (string) preg_replace('/\Awww\./', '', strtolower($host));
     }
 
     /**
