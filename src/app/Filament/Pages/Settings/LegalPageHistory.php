@@ -36,7 +36,10 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 
 /**
  * The versions of the legal pages (core#1286): who changed what and when, to read what a page said on a date, compare
@@ -50,7 +53,9 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
     use ChecksPermissions;
     use HasKnowledgeGuideAction;
     use InteractsWithForms;
-    use InteractsWithTable;
+    use InteractsWithTable {
+        resolveTableRecord as private resolveTableRecordFromTable;
+    }
 
     public const string PERMISSION = 'pages.manage';
 
@@ -159,6 +164,16 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
         ]);
     }
 
+    /**
+     * A row key that is not an id is no row: the database would refuse it with an error.
+     *
+     * @return Model|array<string, mixed>|null
+     */
+    protected function resolveTableRecord(?string $key): Model|array|null
+    {
+        return $key !== null && ! Str::isUuid($key) ? null : $this->resolveTableRecordFromTable($key);
+    }
+
     private function viewAction(): Action
     {
         return ReadOnlyActions::allow(Action::make('viewVersion')
@@ -191,12 +206,15 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             ->modalContent(static function (LegalPageVersionModel $record): View {
                 $version = app(LegalPageVersionsInterface::class)->find($record->id);
                 $current = $version === null ? '' : self::currentText($version->page);
+                $sameText = $version !== null && LegalTextDiff::same($version->rendered, $current);
 
                 return view('filament.pages.legal-history.compare', [
                     'version' => $version,
                     'details' => $version === null ? [] : self::details($version),
                     'blocks' => $version === null ? [] : LegalTextDiff::compare($version->rendered, $current),
-                    'sameText' => $version !== null && LegalTextDiff::same($version->rendered, $current),
+                    'sameText' => $sameText,
+                    // The words are the same but not the page: a link, an image or the format changed
+                    'sameWords' => $version !== null && $sameText && ! self::sameMarkup($version->rendered, $current),
                     'currentIsEmpty' => LegalTextDiff::blocks($current) === [],
                 ]);
             })
@@ -211,8 +229,24 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             ->icon('heroicon-o-arrow-uturn-left')
             ->authorize(static fn (): bool => self::userCan(self::PERMISSION))
             ->modalHeading(__('filament.pages.legal.history.actions.restore_heading'))
+            ->modalDescription(__('filament.pages.legal.history.actions.restore_description'))
             ->modalSubmitActionLabel(__('filament.pages.legal.history.actions.restore_continue'))
-            ->action(fn (LegalPageVersionModel $record) => $this->redirect(LegalPagesSettings::getUrl([LegalPagesSettings::RESTORE_QUERY => $record->id]))));
+            ->action(function (LegalPageVersionModel $record) {
+                // The address carries nothing: the editor takes the version from the session, once
+                LegalPagesSettings::stageRestoration($record->id, (string) Auth::id());
+
+                return $this->redirect(LegalPagesSettings::getUrl());
+            }));
+    }
+
+    /**
+     * Whether two texts draw the same page: their cleaned HTML, apart from the blanks between tags.
+     */
+    private static function sameMarkup(string $before, string $after): bool
+    {
+        $clean = static fn (string $html): string => trim((string) preg_replace('/\s+/u', ' ', app(RichTextSanitizerInterface::class)->sanitize($html, EditorImageOrigin::Legal)));
+
+        return $clean($before) === $clean($after);
     }
 
     /**
@@ -295,7 +329,7 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             return (string) __('filament.pages.legal.history.no_actor');
         }
 
-        $account = UserModel::query()->find($accountId);
+        $account = UserModel::query()->withTrashed()->find($accountId);
 
         return $account === null ? (string) __('filament.pages.legal.history.erased_actor') : PublicName::orAccountName($account->display_name, $account->name);
     }

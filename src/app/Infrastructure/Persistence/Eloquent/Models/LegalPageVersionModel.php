@@ -73,7 +73,7 @@ final class LegalPageVersionModel extends Model
      */
     public function scopeWithoutTexts(Builder $query): void
     {
-        $query->select(['id', 'page', 'kind', 'reason', 'published', 'changed_by', 'created_at', 'redacted_at']);
+        $query->select(['id', 'page', 'kind', 'reason', 'published', 'changed_by', 'created_at']);
     }
 
     /**
@@ -81,6 +81,6 @@ final class LegalPageVersionModel extends Model
      */
     public function actor(): BelongsTo
     {
-        return $this->belongsTo(UserModel::class, 'changed_by');
+        return $this->belongsTo(UserModel::class, 'changed_by')->withTrashed();
     }
 }

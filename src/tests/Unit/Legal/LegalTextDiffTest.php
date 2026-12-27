@@ -24,8 +24,8 @@ final class LegalTextDiffTest extends TestCase
         );
 
         $this->assertNotNull($blocks);
-        $this->assertSame(LegalDiffKind::Same, $blocks[0]->kind());
-        $this->assertNull($blocks[1]->kind(), 'The second paragraph changed in part');
+        $this->assertSame([LegalDiffKind::Same], array_map(static fn ($segment) => $segment->kind, $blocks[0]->segments));
+        $this->assertGreaterThan(1, count($blocks[1]->segments), 'The second paragraph changed in part');
         $kinds = array_map(static fn ($segment): string => $segment->kind->value.':'.trim($segment->text), $blocks[1]->segments);
         $this->assertContains('removed:5', $kinds);
         $this->assertContains('added:7', $kinds);
@@ -37,7 +37,12 @@ final class LegalTextDiffTest extends TestCase
         $blocks = LegalTextDiff::compare('<p>Uno</p><p>Dos</p>', '<p>Uno</p>');
 
         $this->assertNotNull($blocks);
-        $this->assertSame([LegalDiffKind::Same, LegalDiffKind::Removed], array_map(static fn ($block) => $block->kind(), $blocks));
+        $this->assertSame([LegalDiffKind::Same, LegalDiffKind::Removed], array_map(static fn ($block) => $block->segments[0]->kind, $blocks));
+    }
+
+    public function test_the_cells_of_a_table_are_paragraphs_of_their_own(): void
+    {
+        $this->assertSame(['Uno', 'Dos', 'Tres'], LegalTextDiff::blocks('<table><tr><th>Uno</th><td>Dos</td><td>Tres</td></tr></table>'));
     }
 
     public function test_texts_too_long_to_compare_give_nothing(): void
@@ -65,7 +70,7 @@ final class LegalTextDiffTest extends TestCase
         $this->assertNotNull($blocks);
         $this->assertSame(
             [LegalDiffKind::Same, LegalDiffKind::Removed, LegalDiffKind::Added, LegalDiffKind::Same],
-            array_map(static fn ($block) => $block->kind(), $blocks),
+            array_map(static fn ($block) => $block->segments[0]->kind, $blocks),
         );
     }
 }
