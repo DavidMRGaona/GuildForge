@@ -49,6 +49,11 @@ final readonly class PersonalDataExportDTO
         if ($forStaff !== null && (! $needsReview || trim($forStaff) === '' || mb_strlen($forStaff) > PersonalDataErasureDTO::MAX_REASON_LENGTH)) {
             throw new InvalidArgumentException('Only an export that needs a review has a note for whoever answers, of at most '.PersonalDataErasureDTO::MAX_REASON_LENGTH.' characters.');
         }
+
+        // Shown next to what the person is told: without it nobody would ever see the note
+        if ($forStaff !== null && (! is_string($data['notice'] ?? null) || trim($data['notice']) === '')) {
+            throw new InvalidArgumentException('An export with a note for whoever answers also has the notice for the person.');
+        }
     }
 
     public static function nothing(): self

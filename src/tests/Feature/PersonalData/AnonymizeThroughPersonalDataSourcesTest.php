@@ -210,7 +210,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
                 ->persistent());
     }
 
-    public function test_the_panel_gives_the_note_for_whoever_answers_when_there_is_one(): void
+    public function test_the_panel_gives_the_note_for_whoever_answers_apart_from_the_reason(): void
     {
         $user = $this->deactivatedAccountInThePanel();
         $this->moduleSource(static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Varias personas usan este email.', 'Hay tres fichas. Aclara en Contactos de quién es cada una.'));
@@ -219,7 +219,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
             ->callAction('anonymize', ['confirmation' => true])
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
-                ->body(__('filament.users.actions.anonymizedToReview', ['source' => 'Datos de prueba', 'reason' => 'Hay tres fichas. Aclara en Contactos de quién es cada una.']))
+                ->body(__('filament.users.actions.anonymizedToReview', ['source' => 'Datos de prueba', 'reason' => 'Varias personas usan este email.']).' Solo para ti: Hay tres fichas. Aclara en Contactos de quién es cada una.')
                 ->warning()
                 ->persistent());
     }

@@ -278,6 +278,21 @@ final class PersonalDataDTOsTest extends TestCase
         new PersonalDataExportDTO(['a' => 1], [], forStaff: 'Hay tres fichas.');
     }
 
+    /** The panel shows it next to what the person is told: alone, nobody would ever see it */
+    public function test_a_note_for_whoever_answers_goes_with_the_notice_for_the_person(): void
+    {
+        foreach ([[], ['a' => 1], ['notice' => ' '], ['notice' => ['Varias personas.']]] as $data) {
+            try {
+                new PersonalDataExportDTO($data, [], needsReview: true, forStaff: 'Hay tres fichas.');
+                $this->fail('A note nobody would see must not pass.');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->assertTrue((new PersonalDataExportDTO(['a' => 1], [], needsReview: true))->needsReview, 'Without a note nothing changes.');
+    }
+
     public function test_an_export_that_needs_a_review_says_why(): void
     {
         $this->expectException(InvalidArgumentException::class);
