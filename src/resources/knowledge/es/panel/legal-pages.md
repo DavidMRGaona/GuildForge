@@ -54,7 +54,7 @@ Si ya tenías un texto guardado, sigues con él como **Texto propio**. Si no hab
 
 En este modo, la página muestra la última que aplicaste. No cambia sola al activar, quitar o actualizar un módulo: vuelve a esta pantalla para ver qué cambiaría y aplicarla otra vez. Lo que sí se actualiza solo son los datos de la asociación y los plazos.
 
-Si a la política le falta algo, un aviso dice qué módulo es y por qué, y para aplicarla así tienes que marcar una casilla. Si no se puede montar, no cambia nada: prueba con **Volver a montar** y, si sigue igual, mira en **Módulos** si alguno da problemas. Solo se monta una vez cada vez en todo el sitio, así que si otra persona la está montando verás que se espera a su resultado.
+Si a la política le falta algo, un aviso dice qué módulo es y por qué, y para aplicarla así tienes que marcar una casilla. Si no se puede montar, no cambia nada: prueba con **Volver a montar** y, si sigue igual, mira en **Módulos** si alguno da problemas. En todo el sitio se monta de una en una. Si otra persona la está montando, se espera a su resultado.
 
 ### Pasar al texto propio
 

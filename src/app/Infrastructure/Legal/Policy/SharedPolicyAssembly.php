@@ -32,6 +32,9 @@ final readonly class SharedPolicyAssembly implements SharedPolicyAssemblyInterfa
 
     private const string LAST = 'legal_policy_assembly:last';
 
+    /** When something it is made of changed for the last time */
+    private const string CHANGED = 'legal_policy_assembly:changed';
+
     private const string KEPT = 'legal_policy_assembly:kept:';
 
     public function __construct(private PolicyAssemblyRunnerInterface $runner) {}
@@ -70,6 +73,16 @@ final readonly class SharedPolicyAssembly implements SharedPolicyAssemblyInterfa
         }
     }
 
+    public function forget(): void
+    {
+        try {
+            // A moment and not a deletion: one that is running now would come back with what there was before
+            Cache::put(self::CHANGED, $this->now(), self::KEEP_SECONDS);
+        } catch (Throwable $exception) {
+            Log::warning('The last assembled privacy policy could not be forgotten', ['exception' => $exception::class]);
+        }
+    }
+
     public function find(string $fingerprint): ?PolicyAssemblyDTO
     {
         try {
@@ -85,6 +98,7 @@ final readonly class SharedPolicyAssembly implements SharedPolicyAssemblyInterfa
 
     private function assemble(): PolicyAssemblyAnswerDTO
     {
+        $from = $this->now();
         $assembly = $this->runner->assemble();
         $line = $assembly instanceof PolicyAssemblyDTO ? PolicyAssemblyOutput::toLine($assembly) : null;
 
@@ -92,19 +106,25 @@ final readonly class SharedPolicyAssembly implements SharedPolicyAssemblyInterfa
             Cache::put(self::KEPT.hash('sha256', $assembly->fingerprint()), $line, self::KEEP_SECONDS);
         }
 
-        Cache::put(self::LAST, ['at' => $this->now(), 'line' => $line], self::KEEP_SECONDS);
+        Cache::put(self::LAST, ['from' => $from, 'at' => $this->now(), 'line' => $line], self::KEEP_SECONDS);
 
         return PolicyAssemblyAnswerDTO::done($assembly);
     }
 
     /**
-     * The last answer, when it is from that moment on.
+     * The last answer, when it is from that moment on and nothing changed since it began.
      */
     private function last(float $since): ?PolicyAssemblyAnswerDTO
     {
         $last = Cache::get(self::LAST);
 
         if (! is_array($last) || ! is_float($last['at'] ?? null) || $last['at'] < $since) {
+            return null;
+        }
+
+        $changed = Cache::get(self::CHANGED);
+
+        if (is_float($changed) && ($last['from'] ?? 0) <= $changed) {
             return null;
         }
 

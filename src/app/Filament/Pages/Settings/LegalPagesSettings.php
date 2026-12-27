@@ -588,7 +588,11 @@ final class LegalPagesSettings extends Page implements HasForms
         // The page would stop showing the assembled policy: whoever saves says so first. A page opened before somebody
         // changed the policy goes straight on, to be refused
         if ($policy->usesAssembled() && $after->mode === PrivacyPolicyMode::Own && $policy->fingerprint() === $this->loadedPolicyState) {
-            $this->refuseNothingToShow($policy, $after);
+            // One made only of labels is found out when saving, with the data of the association that are saved with it
+            if (LegalTextFingerprint::blank($after->ownText)) {
+                $this->refuseNothingToShow($policy, $after, $this->showsNothing($policy));
+            }
+
             $this->mountAction('goToOwnText');
 
             return;
@@ -618,7 +622,12 @@ final class LegalPagesSettings extends Page implements HasForms
             })
             ->modalSubmitActionLabel(__('filament.pages.legal.policy.to_own.submit'))
             ->action(function (): void {
-                $this->persist($this->form->getState());
+                try {
+                    $this->persist($this->form->getState());
+                } catch (ValidationException $exception) {
+                    // Said apart: the field is behind the dialog, which closes
+                    $this->refused('filament.pages.legal.history.not_saved_title', $exception->getMessage());
+                }
             });
     }
 
@@ -654,15 +663,15 @@ final class LegalPagesSettings extends Page implements HasForms
                 $stillOwn = $policy->mode === PrivacyPolicyMode::Own && $this->chosenMode($policy, $formData) === PrivacyPolicyMode::Assembled;
                 $formData[PrivacyPolicyKeys::MODE] = $this->modeToStore($policy, $formData);
                 $after = $this->policyAfter($policy, $formData);
-                $nothingToShow = $this->refuseNothingToShow($policy, $after);
+                $showedNothing = $this->showsNothing($policy);
                 $this->saveSettings($settingsService, $formData);
+                // With the data of the association already saved: a text made of labels may have been left with nothing
+                $nothingToShow = $this->refuseNothingToShow($policy, $after, $showedNothing);
 
-                // One the page does not show has no version of its own yet, and goes before the one that takes its place
-                if ($policy->mode === PrivacyPolicyMode::Assembled) {
-                    $this->keepReplacedText($policy, $after);
-                }
-
+                // Before the version that takes its place, or the history would seem to say that it came back
+                $this->keepReplacedText($policy, $after, $beforeShown[PrivacyPolicyKeys::SLUG]);
                 $this->recordVersions($before, $beforeShown, $this->textsAfter($before, $after, $formData));
+                // Nothing is recorded when the page goes on showing the same with other words written (a label and its datum)
                 $this->keepReplacedText($policy, $after);
             });
         } catch (LegalTextChangedMeanwhileException) {
@@ -769,9 +778,11 @@ final class LegalPagesSettings extends Page implements HasForms
      * what is missing. When it was already so before the save, the rest of the page can still be saved, and what is
      * missing comes back to be told.
      *
+     * @param  bool  $showedNothing  whether the policy had nothing to show before anything was saved
+     *
      * @throws ValidationException
      */
-    private function refuseNothingToShow(PrivacyPolicyStateDTO $before, PrivacyPolicyStateDTO $after): ?string
+    private function refuseNothingToShow(PrivacyPolicyStateDTO $before, PrivacyPolicyStateDTO $after, bool $showedNothing): ?string
     {
         if (! $after->published || ! $this->showsNothing($after)) {
             return null;
@@ -779,7 +790,7 @@ final class LegalPagesSettings extends Page implements HasForms
 
         $missing = (string) __('filament.pages.legal.policy.nothing_to_show.'.$after->mode->value);
 
-        if ($before->published && $before->mode === $after->mode && $this->showsNothing($before)) {
+        if ($before->published && $before->mode === $after->mode && $showedNothing) {
             return $missing;
         }
 
@@ -803,20 +814,23 @@ final class LegalPagesSettings extends Page implements HasForms
 
     /**
      * An own text that a restored version or a copy takes the place of is kept in the history, if it is not there yet.
+     *
+     * @param  string|null  $shown  what the page showed, to leave to `recordVersions()` what it is going to keep itself
      */
-    private function keepReplacedText(PrivacyPolicyStateDTO $before, PrivacyPolicyStateDTO $after): void
+    private function keepReplacedText(PrivacyPolicyStateDTO $before, PrivacyPolicyStateDTO $after, ?string $shown = null): void
     {
         if (! $this->ownTextReplaced || $before->ownText === $after->ownText) {
             return;
         }
 
         $actor = Auth::id();
-        $inForce = $before->mode === PrivacyPolicyMode::Own && $before->inForce()->published;
+        $inForce = $before->mode === PrivacyPolicyMode::Own;
 
         app(LegalPageVersionsInterface::class)->keepReplaced(
             PrivacyPolicyKeys::SLUG,
-            new LegalPageSnapshotDTO($before->ownText, $inForce, kind: LegalTextKind::Own),
+            new LegalPageSnapshotDTO($before->ownText, $inForce && $before->inForce()->published, $inForce ? $shown : null, LegalTextKind::Own),
             $actor === null ? null : (string) $actor,
+            $inForce && $shown !== null,
         );
     }
 

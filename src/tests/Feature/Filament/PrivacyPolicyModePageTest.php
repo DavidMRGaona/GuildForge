@@ -255,7 +255,7 @@ final class PrivacyPolicyModePageTest extends TestCase
         $this->store([...$key($stored), 'legal_entity_name' => 'Antes']);
         $before = $this->shown();
 
-        $page = $this->page()->fillForm([...$key($form), 'legal_entity_name' => 'Después'])->call('save')
+        $page = $this->page()->fillForm([...$key($form), 'legal_entity_name' => 'Después', 'legal_entity_phone' => ''])->call('save')
             ->assertHasFormErrors([PrivacyPolicyKeys::PUBLISHED])
             ->assertDispatched('form-validation-error')
             ->assertActionNotMounted('goToOwnText');
@@ -264,6 +264,36 @@ final class PrivacyPolicyModePageTest extends TestCase
         $this->assertSame($before, $this->shown());
         $this->assertSame('Antes', $this->settings()->getStored('legal_entity_name'), 'Nothing is saved');
         $this->assertSame([], $this->versions());
+    }
+
+    public function test_a_text_made_of_labels_is_looked_at_with_the_data_saved_with_it(): void
+    {
+        $this->store(['legal_entity_name' => 'Asociación Dados', PrivacyPolicyKeys::MODE => 'own', PrivacyPolicyKeys::OWN_TEXT => '<p>{{nombre}}</p>', PrivacyPolicyKeys::PUBLISHED => '1']);
+        $this->assertSame('<p>Asociación Dados</p>', $this->shown());
+
+        // Emptying the datum would leave the page blank
+        $this->page()->fillForm(['legal_entity_name' => ''])->call('save')->assertHasFormErrors([PrivacyPolicyKeys::PUBLISHED]);
+        $this->assertSame('<p>Asociación Dados</p>', $this->shown());
+        $this->assertSame('Asociación Dados', $this->settings()->getStored('legal_entity_name'));
+        $this->assertSame([], $this->versions());
+
+        // And filling it in, in the same save that publishes it, is enough
+        $this->store(['legal_entity_name' => '', PrivacyPolicyKeys::PUBLISHED => '']);
+        $this->page()->fillForm(['legal_entity_name' => 'Club', PrivacyPolicyKeys::PUBLISHED => true])->call('save')->assertHasNoFormErrors();
+        $this->assertSame('<p>Club</p>', $this->shown());
+    }
+
+    public function test_going_to_an_own_text_that_shows_nothing_is_refused_after_the_dialog_too(): void
+    {
+        $this->storeApplied(['content' => '<p>{{nombre}}</p>']);
+        $this->store(['legal_entity_name' => 'Asociación Dados']);
+
+        $this->page()->fillForm([PrivacyPolicyKeys::MODE => 'own', 'legal_entity_name' => ''])->call('save')
+            ->assertActionMounted('goToOwnText')->callMountedAction()
+            ->assertNotified('No se ha guardado nada');
+
+        $this->assertStringContainsString('Montada', (string) $this->shown());
+        $this->assertSame('Asociación Dados', $this->settings()->getStored('legal_entity_name'));
     }
 
     public function test_a_switch_that_was_on_with_nothing_to_show_does_not_stop_the_rest_of_the_page(): void
@@ -638,6 +668,33 @@ final class PrivacyPolicyModePageTest extends TestCase
         $said = implode(' ', array_map(static fn (array $notice): string => $notice['title'].' '.($notice['body'] ?? ''), $this->notices()));
         $this->assertStringContainsString('Al guardar, la política pasa a "Texto propio"', $said);
         $this->assertStringContainsString('Esta versión tiene un dato retirado', $said);
+    }
+
+    public function test_the_text_in_use_is_kept_before_the_restored_one_when_the_history_has_it_written_in_another_way(): void
+    {
+        $this->store(['legal_entity_name' => 'Asociación Dados', PrivacyPolicyKeys::MODE => 'own', PrivacyPolicyKeys::OWN_TEXT => '<p>Asociación Dados</p>', PrivacyPolicyKeys::PUBLISHED => '1']);
+        $this->app->make(LegalPageVersionsInterface::class)->reviewCurrent(PrivacyPolicyKeys::SLUG);
+        // It shows the same, so no version was written for it
+        $this->store([PrivacyPolicyKeys::OWN_TEXT => '<p>{{nombre}}</p>']);
+        $old = $this->version('<p>Versión antigua</p>');
+
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => LegalPagesSettings::stageRestoration($old->id)])->test(LegalPagesSettings::class)
+            ->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame(['saved', 'before_history', 'replaced', 'restored'], array_column($this->versions(), 0));
+        $this->assertSame('<p>{{nombre}}</p>', LegalPageVersionModel::query()->where('reason', 'replaced')->sole()->content);
+    }
+
+    public function test_the_text_in_use_is_kept_also_when_the_page_goes_on_showing_the_same(): void
+    {
+        $this->storeApplied(['mode' => 'own', 'applied' => '<p>Asociación Dados</p>', 'content' => '<p>{{nombre}}</p>']);
+        $this->store(['legal_entity_name' => 'Asociación Dados']);
+
+        $this->page()->callAction($this->action('copyToOwnText'), ['confirmation' => true])->assertHasNoActionErrors()
+            ->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame('<p>Asociación Dados</p>', $this->settings()->getStored(PrivacyPolicyKeys::OWN_TEXT));
+        $this->assertSame('<p>{{nombre}}</p>', LegalPageVersionModel::query()->where('reason', 'replaced')->sole()->content);
     }
 
     public function test_a_restored_text_left_aside_never_names_a_version_of_the_assembled_one(): void
