@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Navigation;
 
 use App\Application\Footer\Services\FooterLayoutServiceInterface;
+use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
+use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Navigation\DTOs\MenuItemDTO;
 use App\Application\Navigation\Services\MenuServiceInterface;
 use App\Application\Services\LegalPageServiceInterface;
@@ -18,7 +20,9 @@ use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Inertia\Testing\AssertableInertia as Assert;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -76,10 +80,12 @@ final class UnpublishedLegalLinksTest extends TestCase
 
         return [
             'assembled, with nothing applied yet' => [[...$assembled, ...$own, ...$on], false],
+            'assembled, with an applied text that says nothing' => [[...$assembled, PrivacyPolicyKeys::APPLIED_TEXT => '<p> &nbsp;</p>', ...$own, ...$on], false],
             'assembled and applied, not published' => [[...$assembled, ...$applied], false],
             'assembled, applied and published' => [[...$assembled, ...$applied, ...$on], true],
             'its own text, with only the assembled one written' => [[PrivacyPolicyKeys::MODE => PrivacyPolicyMode::Own->value, ...$applied, ...$on], false],
             'its own text, published' => [[...$own, ...$on], true],
+            'its own text, that says nothing' => [[PrivacyPolicyKeys::OWN_TEXT => '<p></p>', ...$on], false],
         ];
     }
 
@@ -98,6 +104,80 @@ final class UnpublishedLegalLinksTest extends TestCase
 
         $this->assertSame($shown ? ['Inicio', 'Privacidad'] : ['Inicio'], $this->labels());
         $this->get('/'.PrivacyPolicyKeys::SLUG)->assertStatus($shown ? 200 : 404);
+    }
+
+    /**
+     * Putting the policy together runs the code of every module in a process of its own: never to draw a menu
+     */
+    public function test_reading_the_menu_never_puts_the_policy_together_and_it_goes_as_soon_as_the_page_does(): void
+    {
+        $this->link('Privacidad', ['url' => '/politica-de-privacidad']);
+        $settings = app(SettingsServiceInterface::class);
+        $settings->set(PrivacyPolicyKeys::MODE, PrivacyPolicyMode::Assembled->value);
+        $settings->set(PrivacyPolicyKeys::PUBLISHED, '1');
+        $this->mock(PolicyAssemblyRunnerInterface::class)->shouldNotReceive('assemble');
+        $this->mock(PrivacyPolicyAssemblerInterface::class)->shouldNotReceive('assemble');
+        Process::fake();
+        $drawn = function (int $links): void {
+            $this->app->forgetScopedInstances();
+            $this->get('/')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->has('navigation.header', $links));
+        };
+
+        $drawn(0);
+        $settings->set(PrivacyPolicyKeys::APPLIED_TEXT, '<p>La montada.</p>');
+        $drawn(1);
+        $settings->set(PrivacyPolicyKeys::PUBLISHED, '0');
+        $drawn(0);
+
+        Process::assertNothingRan();
+    }
+
+    /**
+     * Asked once per page: only the settings are read, which is where the pages say it, as many times with
+     * one link as with one in every menu. With the cache in the database, where each read is a query
+     */
+    public function test_checking_many_links_costs_what_checking_one_does(): void
+    {
+        config(['cache.default' => 'database']);
+        $this->publish(true);
+        $this->link('Aviso legal', ['url' => '/contacto']);
+        $links = array_map(fn (MenuLocation $location): MenuItemModel => $this->link('Privacidad', ['url' => '/contacto', 'location' => $location]), MenuLocation::cases());
+        $queries = function (): array {
+            $this->app->forgetScopedInstances();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->get('/')->assertOk();
+            $all = array_column(DB::getQueryLog(), 'query');
+            $cache = array_filter($all, static fn (string $query): bool => str_contains($query, 'from "cache"'));
+
+            return [count($cache), count($all) - count($cache)];
+        };
+        $queries();
+        [, $without] = $queries();
+
+        $links[0]->update(['url' => '/politica-de-privacidad']);
+        [$readsOfOne, $withOne] = $queries();
+
+        foreach ($links as $link) {
+            $link->update(['url' => '/politica-de-privacidad']);
+        }
+
+        $this->assertSame($without, $withOne, 'Nothing is asked of the database but the settings.');
+        $this->assertSame([$readsOfOne, $withOne], $queries());
+    }
+
+    public function test_the_page_somebody_is_on_is_drawn_when_the_links_cannot_be_checked(): void
+    {
+        $this->link('Contacto', ['url' => '/contacto']);
+        $this->link('Aviso legal', ['url' => '/aviso-legal']);
+        $legalPages = Mockery::mock(LegalPageServiceInterface::class);
+        $legalPages->allows('isValidSlug')->andReturnUsing(static fn (string $slug): bool => $slug === 'aviso-legal');
+        $legalPages->allows('getPublishedTitles')->andThrow(new RuntimeException('down'));
+        $this->app->instance(LegalPageServiceInterface::class, $legalPages);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+            ->has('navigation.header', 1)
+            ->where('navigation.header.0.label', 'Contacto'));
     }
 
     /**
