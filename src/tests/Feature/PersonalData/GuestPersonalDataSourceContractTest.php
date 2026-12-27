@@ -165,6 +165,74 @@ final class GuestPersonalDataSourceContractTest extends TestCase
         $this->assertPersonalDataNoteStaysApart(PersonalDataExportDTO::nothing());
     }
 
+    /**
+     * core#1381: what a source says when something is left to review is what it did.
+     *
+     * @return iterable<string, array{Closure(Builder): mixed, bool, array<string, list<string>>}>
+     */
+    public static function reviewsThatSayWhatWasDone(): iterable
+    {
+        yield 'nothing was touched' => [static fn (): null => null, false, []];
+        yield 'only saved again' => [static fn (Builder $rows): int => $rows->update(['updated_at' => now()->addHour()]), false, []];
+        yield 'all but a part went' => [static fn (Builder $rows): int => $rows->update(['user_id' => null, 'email' => null]), true, ['personal_data_guests' => ['name']]];
+    }
+
+    /**
+     * @param  Closure(Builder): mixed  $write
+     * @param  array<string, list<string>>  $left
+     */
+    #[DataProvider('reviewsThatSayWhatWasDone')]
+    public function test_a_review_that_says_what_was_done_passes(Closure $write, bool $restErased, array $left): void
+    {
+        $this->assertTrue($this->reviewAfter($write, $restErased, $left)->needsReview);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(Builder): mixed, bool, array<string, list<string>>, string}>
+     */
+    public static function reviewsThatSayOtherwise(): iterable
+    {
+        $forget = static fn (Builder $rows): int => $rows->update(['user_id' => null, 'email' => null]);
+
+        yield 'something went and it is not said' => [$forget, false, [], 'say so with restErased'];
+        yield 'nothing went and it says so' => [static fn (): null => null, true, ['personal_data_guests' => ['name', 'email']], 'but nothing was'];
+        yield 'more is left than it declares' => [static fn (Builder $rows): int => $rows->update(['name' => 'Anónimo']), true, ['personal_data_guests' => ['name']], 'and eraseFor() says that the rest was erased'];
+    }
+
+    /**
+     * @param  Closure(Builder): mixed  $write
+     * @param  array<string, list<string>>  $left
+     */
+    #[DataProvider('reviewsThatSayOtherwise')]
+    public function test_a_review_that_says_otherwise_is_refused(Closure $write, bool $restErased, array $left, string $why): void
+    {
+        try {
+            $this->reviewAfter($write, $restErased, $left);
+        } catch (AssertionFailedError $failure) {
+            $this->assertStringContainsString($why, $failure->getMessage());
+
+            return;
+        }
+
+        $this->fail('The panel would tell something that did not happen.');
+    }
+
+    public function test_an_answer_that_waits_for_nobody_is_no_review(): void
+    {
+        $person = PersonalDataPerson::make();
+        $this->seedPersonalData(PersonalDataSubject::forEmail($person->email), $person);
+
+        try {
+            $this->assertPersonalDataReviewIsTrue(PersonalDataSubject::forEmail($person->email), $person);
+        } catch (AssertionFailedError $failure) {
+            $this->assertStringContainsString('needsReview()', $failure->getMessage());
+
+            return;
+        }
+
+        $this->fail('Nothing is left to review.');
+    }
+
     public function test_saving_again_what_a_row_already_held_is_no_change(): void
     {
         $this->erase = static function (Builder $rows): PersonalDataErasureDTO {
@@ -231,6 +299,24 @@ final class GuestPersonalDataSourceContractTest extends TestCase
         }
 
         $this->fail('A second erasure that writes something must not pass.');
+    }
+
+    /**
+     * @param  Closure(Builder): mixed  $write
+     * @param  array<string, list<string>>  $left
+     */
+    private function reviewAfter(Closure $write, bool $restErased, array $left): PersonalDataErasureDTO
+    {
+        $this->erase = static function (Builder $rows) use ($write, $restErased): PersonalDataErasureDTO {
+            $write($rows);
+
+            return PersonalDataErasureDTO::needsReview(CarbonImmutable::now()->addMonth(), 'No se sabe de quién es.', restErased: $restErased);
+        };
+        $person = PersonalDataPerson::make();
+        $subject = PersonalDataSubject::forEmail($person->email);
+        $this->seedPersonalData($subject, $person);
+
+        return $this->assertPersonalDataReviewIsTrue($subject, $person, $left);
     }
 
     protected function normalisesStoredEmails(): bool

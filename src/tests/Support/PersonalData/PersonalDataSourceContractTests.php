@@ -117,6 +117,41 @@ trait PersonalDataSourceContractTests
     }
 
     /**
+     * For a source that cannot always tell whose something is (core#1059): store that case first, as in the
+     * module's own test, and this erases it as the core does and checks that needsReview() says what was
+     * done, since the panel, the notices and the answer for the person repeat it. Without `restErased` no row
+     * may change; with it (core#1381) something went, and nothing names the person outside `$left`, the
+     * columns of what could not be told apart (table => columns).
+     *
+     * @param  array<string, list<string>>  $left
+     */
+    protected function assertPersonalDataReviewIsTrue(PersonalDataSubject $subject, PersonalDataPerson $person, array $left = []): PersonalDataErasureDTO
+    {
+        $before = $this->rowsOf($this->personalDataTables(), ['updated_at']);
+        $erasure = $this->erasePersonalData($subject);
+        $after = $this->rowsOf($this->personalDataTables(), ['updated_at']);
+
+        $this->assertTrue($erasure->needsReview, 'The source must answer needsReview() for what it cannot tell whose it is.');
+        $this->assertErasureIsValid($erasure);
+
+        if (! $erasure->restErased) {
+            $this->assertSame($before, $after, 'eraseFor() changed something and the panel would tell that nobody touched anything: say so with restErased.');
+
+            return $erasure;
+        }
+
+        $this->assertNotSame($before, $after, 'eraseFor() says that the rest was erased, but nothing was.');
+
+        foreach ($this->personalDataTables() as $table) {
+            foreach ($this->personalDataLeftIn($table, $person, $left[$table] ?? []) as $found) {
+                $this->fail("Table '{$table}' still holds the person's {$found}, and eraseFor() says that the rest was erased.");
+            }
+        }
+
+        return $erasure;
+    }
+
+    /**
      * The note a review carries for whoever answers the request (core#1165) is in nothing the person gets.
      * Checked on every answer these tests ask for; a source that uses it also calls this with the answers
      * of its own test for the case it cannot tell.

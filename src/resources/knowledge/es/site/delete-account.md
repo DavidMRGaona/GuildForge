@@ -58,7 +58,7 @@ Cuando acaba el plazo se borran tus datos personales, y ya no se puede recuperar
 
 Hay datos que se conservan más tiempo, por ejemplo la ficha de quienes forman parte de una asociación. Si es tu caso, antes de confirmar los ves en **Esto lo conservamos un tiempo**, cada uno con su motivo: puede ser porque lo pide la ley o porque la asociación tiene una razón para guardarlos. La fecha que aparece es orientativa, y el motivo explica a qué se refiere. Si pone **Al menos hasta el**, todavía no se sabe cuándo se podrán borrar. Si pone **Sin fecha de fin**, la asociación ha decidido no ponerles plazo.
 
-También puede salir ahí un aviso de que no se sabe qué datos son tuyos, por ejemplo si varias personas usáis el mismo email. En ese caso no se cambia nada en ellos: escribe a la asociación para que lo revise.
+También puede salir ahí un aviso de que no se sabe qué datos son tuyos, por ejemplo si varias personas usáis el mismo email. En ese caso no se cambia nada en ellos: escribe a la asociación para que lo revise. Si pone **Solo una parte**, lo demás sí se borra.
 
 Si el diálogo nombra partes de la web apagadas o que se quitaron, tus datos de esas partes no se borrarían. La administración recibe un aviso para arreglarlo antes de que acabe el plazo.
 

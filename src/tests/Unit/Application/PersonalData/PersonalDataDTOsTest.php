@@ -204,6 +204,23 @@ final class PersonalDataDTOsTest extends TestCase
         $this->assertFalse($erasure->isRetainedIndefinitely());
     }
 
+    /** core#1381: without saying more, nothing was touched, as every module that already uses it means */
+    public function test_what_needs_a_review_says_whether_the_rest_went(): void
+    {
+        $untouched = PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Varias personas.', 'Hay dos fichas.');
+        $rest = PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Un teléfono junto a otros.', restErased: true);
+
+        $this->assertFalse($untouched->restErased);
+        $this->assertTrue($rest->restErased);
+        $this->assertTrue($rest->needsReview, 'The request waits in both cases.');
+        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $rest->outcome);
+        $this->assertNull($rest->forStaff);
+
+        foreach ([PersonalDataErasureDTO::erased(), PersonalDataErasureDTO::anonymized(), PersonalDataErasureDTO::retainedIndefinitely('Sin plazo.')] as $other) {
+            $this->assertFalse($other->restErased);
+        }
+    }
+
     public function test_only_what_needs_a_review_says_so(): void
     {
         $this->assertFalse(PersonalDataErasureDTO::erased()->needsReview);
