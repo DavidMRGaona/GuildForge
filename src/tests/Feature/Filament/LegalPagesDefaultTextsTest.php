@@ -7,6 +7,7 @@ namespace Tests\Feature\Filament;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Filament\Pages\Settings\LegalPagesSettings;
+use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Database\Seeders\LegalSettingsSeeder;
@@ -32,6 +33,9 @@ final class LegalPagesDefaultTextsTest extends TestCase
         $this->seed(LegalSettingsSeeder::class);
         $seeded = SettingModel::query()->whereIn('key', array_keys($offered))->pluck('value', 'key')->all();
 
+        // Neither writes a privacy policy: a site without one starts in the assembled mode (core#1286)
+        $this->assertSame('', $offered[PrivacyPolicyKeys::OWN_TEXT]);
+        unset($offered[PrivacyPolicyKeys::OWN_TEXT], $offered[PrivacyPolicyKeys::PUBLISHED]);
         $this->assertCount(count($offered), $seeded);
 
         foreach ($offered as $key => $value) {

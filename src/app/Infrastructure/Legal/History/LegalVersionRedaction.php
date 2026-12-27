@@ -9,16 +9,22 @@ use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalDatumGroupDTO;
 use App\Application\Legal\DTOs\LegalDatumSearchDTO;
 use App\Application\Legal\DTOs\LegalRedactionResultDTO;
+use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
 use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\LegalVersionRedactionInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Legal\Enums\LegalDatumPlaceKind;
 use App\Domain\Legal\Enums\LegalRedactionRefusal;
+use App\Domain\Legal\Enums\LegalTextKind;
+use App\Domain\Legal\Enums\PrivacyPolicyMode;
+use App\Domain\Legal\Enums\PrivacyPolicyText;
 use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
 use App\Domain\Legal\Text\LegalDatumPlace;
 use App\Domain\Legal\Text\LegalDatumRedaction;
 use App\Domain\Legal\Text\LegalDatumSite;
+use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionCoveringModel;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -57,6 +63,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
         private ImpersonationContextInterface $impersonation,
         private AuthorizationServiceInterface $authorization,
         private SettingsServiceInterface $settings,
+        private LegalTextStoreInterface $store,
         private LegalTextRendererInterface $renderer,
         private TimezoneServiceInterface $timezone,
     ) {}
@@ -101,7 +108,14 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
 
             $shown = array_column(array_filter($found, static fn (LegalDatumGroupDTO $group): bool => $group->latest), 'page');
 
-            return new LegalDatumSearchDTO($found, array_values(array_diff($this->pagesSayingItNow($datum), $shown)));
+            $policy = $this->store->privacyPolicy();
+
+            return new LegalDatumSearchDTO(
+                $found,
+                array_values(array_diff($this->pagesSayingItNow($datum, $policy), $shown)),
+                $this->policyTextsSayingIt($datum, $policy),
+                $policy->usesAssembled(),
+            );
         });
     }
 
@@ -207,7 +221,8 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
     }
 
     /**
-     * The newest version of each page, by page.
+     * The newest version of each page, by page. An own text kept before it was replaced is never one: it says nothing of
+     * what the page shows, so it can be covered.
      *
      * @return array<string, string>
      */
@@ -216,7 +231,7 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
         $latest = [];
 
         foreach (array_keys(LegalPageService::LEGAL_PAGES) as $page) {
-            $id = LegalPageVersionModel::query()->where('page', $page)->orderByDesc('created_at')->orderByDesc('id')->value('id');
+            $id = LegalPageVersionModel::query()->latestShown($page)->value('id');
 
             if (is_string($id)) {
                 $latest[$page] = $id;
@@ -327,20 +342,45 @@ final readonly class LegalVersionRedaction implements LegalVersionRedactionInter
     }
 
     /**
-     * @return list<string> the pages whose text in the editor says it, as written or filled in
+     * @return list<string> the pages that show the text of their editor and whose text says it, as written or filled in
      */
-    private function pagesSayingItNow(#[\SensitiveParameter] string $datum): array
+    private function pagesSayingItNow(#[\SensitiveParameter] string $datum, PrivacyPolicyStateDTO $policy): array
     {
         $pages = [];
 
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
-            $stored = (string) $this->settings->getStored($page['prefix'].'content', '');
+            // The one of the policy is only what the page shows in one of its modes
+            if ($slug === PrivacyPolicyKeys::SLUG && $policy->mode !== PrivacyPolicyMode::Own) {
+                continue;
+            }
 
-            if ($stored !== '' && (LegalDatumRedaction::find($stored, $datum) !== [] || LegalDatumRedaction::find($this->renderer->render($stored), $datum) !== [])) {
+            if ($this->says((string) $this->settings->getStored($page['prefix'].'content', ''), $datum)) {
                 $pages[] = $slug;
             }
         }
 
         return $pages;
+    }
+
+    /**
+     * The texts kept of the policy apart from an own text in use, which counts as any other page: each one is mended in
+     * another place, and one that is not in use now may come back.
+     *
+     * @return array<string, bool> PrivacyPolicyText => whether the page uses it now
+     */
+    private function policyTextsSayingIt(#[\SensitiveParameter] string $datum, PrivacyPolicyStateDTO $policy): array
+    {
+        $assembled = $policy->usesAssembled();
+
+        return array_map(static fn (array $text): bool => $text[2], array_filter([
+            PrivacyPolicyText::Applied->value => [$policy->appliedText, LegalTextKind::Assembled, $assembled],
+            PrivacyPolicyText::Addendum->value => [$policy->addendum, LegalTextKind::Assembled, $assembled],
+            PrivacyPolicyText::Own->value => [$policy->mode === PrivacyPolicyMode::Own ? '' : $policy->ownText, LegalTextKind::Own, false],
+        ], fn (array $text): bool => $this->says($text[0], $datum, $text[1])));
+    }
+
+    private function says(string $text, #[\SensitiveParameter] string $datum, LegalTextKind $kind = LegalTextKind::Own): bool
+    {
+        return $text !== '' && (LegalDatumRedaction::find($text, $datum) !== [] || LegalDatumRedaction::find($this->renderer->render($text, $kind), $datum) !== []);
     }
 }

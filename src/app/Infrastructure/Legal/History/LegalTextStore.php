@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Infrastructure\Legal\History;
 
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
+use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
 use App\Application\Legal\Services\LegalTextStoreInterface;
+use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Services\LegalPageService;
 use Illuminate\Support\Str;
@@ -37,6 +39,27 @@ final readonly class LegalTextStore implements LegalTextStoreInterface
         return $this->readKeys($keys, true);
     }
 
+    public function privacyPolicy(): PrivacyPolicyStateDTO
+    {
+        return $this->policyFrom(SettingModel::query()->whereIn('key', PrivacyPolicyKeys::SHOWN)->pluck('value', 'key')->all());
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $rows
+     */
+    private function policyFrom(array $rows): PrivacyPolicyStateDTO
+    {
+        $value = static fn (string $key): ?string => isset($rows[$key]) ? (string) $rows[$key] : null;
+
+        return PrivacyPolicyStateDTO::fromStored(
+            $value(PrivacyPolicyKeys::MODE),
+            $value(PrivacyPolicyKeys::OWN_TEXT),
+            $value(PrivacyPolicyKeys::APPLIED_TEXT),
+            $value(PrivacyPolicyKeys::ADDENDUM),
+            $value(PrivacyPolicyKeys::PUBLISHED),
+        );
+    }
+
     /**
      * @return list<string>
      */
@@ -49,7 +72,7 @@ final readonly class LegalTextStore implements LegalTextStoreInterface
             $keys[] = $page['prefix'].'published';
         }
 
-        return $keys;
+        return array_values(array_unique([...$keys, ...PrivacyPolicyKeys::SHOWN]));
     }
 
     /**
@@ -65,7 +88,7 @@ final readonly class LegalTextStore implements LegalTextStoreInterface
             $query->lockForUpdate();
         }
 
-        $rows = $query->pluck('value', 'key');
+        $rows = $query->pluck('value', 'key')->all();
         $texts = [];
 
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
@@ -74,6 +97,9 @@ final readonly class LegalTextStore implements LegalTextStoreInterface
                 in_array((string) ($rows[$page['prefix'].'published'] ?? ''), ['1', 'true'], true),
             );
         }
+
+        // The privacy policy is its own text or the assembled one, as its mode says
+        $texts[PrivacyPolicyKeys::SLUG] = $this->policyFrom($rows)->inForce();
 
         return $texts;
     }

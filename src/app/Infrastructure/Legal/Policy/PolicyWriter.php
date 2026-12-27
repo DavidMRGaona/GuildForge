@@ -333,7 +333,7 @@ final readonly class PolicyWriter
     private function statistics(): string
     {
         return $this->usage->measured
-            ? UsageStatisticsSection::html(13, false, $this->usage->heatmaps, $this->usage->errors, $this->usage->panel)
+            ? UsageStatisticsSection::html(13, $this->usage->heatmaps, $this->usage->errors, $this->usage->panel)
             : '';
     }
 

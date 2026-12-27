@@ -160,8 +160,30 @@ return response()->streamDownload(fn () => print($bytes), 'plantilla-socios.xlsx
 - `rows`: optional example rows, each a list no wider than the header, of texts, ints, finite floats or `null` (an empty cell).
 - Every text (headers included) in UTF-8 and at most 32767 characters, what a cell holds.
 - `sheetName`: `Hoja1` by default; UTF-8, 1 to 31 characters, without `\ / ? * [ ] :` and not starting or ending with `'`.
+- `title` and `author`: optional, see [the properties of the file](#the-properties-of-the-file). UTF-8, one line without control characters, non-blank and up to 255 characters.
 
-Anything else throws `InvalidArgumentException` when the DTO is built. The header is bold and stays in view while scrolling, and each column is as wide as its longest text (10 to 60 characters). Texts are always written as text, never as formulas, so a value starting with `=` is safe. U+FFFE and U+FFFF, which XML cannot hold, are left out of headers, cells and the sheet name (core ≥ the release with #1329), so the module does not look for them. Write dates as `YYYY-MM-DD` texts: the reader gives them back unchanged. `SpreadsheetWriteException` means the temporary folder could not be created or written, or openspout failed.
+Anything else throws `InvalidArgumentException` when the DTO is built. The header is bold and stays in view while scrolling, and each column is as wide as its longest text (10 to 60 characters). Texts are always written as text, never as formulas, so a value starting with `=` is safe. U+FFFE and U+FFFF, which XML cannot hold, are left out of headers, cells, the sheet name (core ≥ the release with #1329), the title and the author, so the module does not look for them. Write dates as `YYYY-MM-DD` texts: the reader gives them back unchanged. `SpreadsheetWriteException` means the temporary folder could not be created or written, or openspout failed.
+
+### The properties of the file
+
+Every workbook carries a title and an author that spreadsheet programs and file managers show apart from the cells (*Archivo → Información* in Excel). Give them when the file is a document somebody keeps or hands over, such as a report for a public body (core ≥ the release with #1330):
+
+```php
+new SpreadsheetTemplateDTO(
+    headers: $headers,
+    rows: $rows,
+    title: 'Memoria de actividades 2026',
+    author: $association,
+);
+```
+
+- `title` is usually the document's name, the same the file has, without its extension.
+- `author` is whoever signs the document, such as the association. **Never a person's name**, nor in the title: the file carries both wherever it is sent, and few people know they are there.
+- A text somebody wrote by hand may be longer than 255 characters or have a line break, and the DTO refuses it: cut and clean it first.
+- Without them (`null`, the default) both properties are empty, never the library's. So are the program that made the file, who changed it last, the subject, the keywords, the description, the category and the language, which a module cannot set.
+- The dates of creation and last change are always there, and are when the file was written.
+
+The reader ignores all of them.
 
 ## Exporting texts people wrote
 

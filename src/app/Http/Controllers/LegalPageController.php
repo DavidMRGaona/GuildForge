@@ -30,6 +30,7 @@ final class LegalPageController extends Controller
         return Inertia::render('Legal/Show', [
             'title' => $page->title,
             'content' => $page->content,
+            'language' => $page->language,
             'lastUpdated' => app(TimezoneServiceInterface::class)->iso($page->lastUpdated),
             'seo' => $this->seo->forPage(new SeoPageDTO(title: $page->title))->toArray(),
         ]);

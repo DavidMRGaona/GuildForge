@@ -34,6 +34,7 @@ use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInt
 use App\Application\Factories\ResponseDTOFactoryInterface;
 use App\Application\Footer\Services\FooterLayoutServiceInterface;
 use App\Application\Footer\Services\FooterRendererInterface;
+use App\Application\Legal\Services\AssembledPolicyInterface;
 use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalMailNoticeServiceInterface;
@@ -41,13 +42,14 @@ use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\LegalVersionRedactionInterface;
+use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
 use App\Application\Legal\Services\PolicyPiecesKeeperInterface;
 use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesRegistryInterface;
-use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Legal\Services\RetentionLabelsInterface;
+use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
 use App\Application\Legal\Services\SiteLabelsInterface;
 use App\Application\Mail\Services\EmailQuotaServiceInterface;
 use App\Application\Mail\Services\MailBrandingServiceInterface;
@@ -202,8 +204,10 @@ use App\Infrastructure\Legal\LegalMailNoticeRegistry;
 use App\Infrastructure\Legal\LegalMailNoticeService;
 use App\Infrastructure\Legal\Pieces\PrivacyPolicyPiecesReader;
 use App\Infrastructure\Legal\Pieces\PrivacyPolicyPiecesRegistry;
+use App\Infrastructure\Legal\Policy\AssembledPolicy;
 use App\Infrastructure\Legal\Policy\PrivacyPolicyAssembler;
-use App\Infrastructure\Legal\PrivacyPolicyTemplateService;
+use App\Infrastructure\Legal\Policy\ProcessPolicyAssemblyRunner;
+use App\Infrastructure\Legal\Policy\SharedPolicyAssembly;
 use App\Infrastructure\Legal\RetentionLabels;
 use App\Infrastructure\Legal\SiteLabels;
 use App\Infrastructure\Mail\Failures\FailedMails;
@@ -223,6 +227,7 @@ use App\Infrastructure\Mail\Ses\SnsMessageValidator;
 use App\Infrastructure\Mail\Ses\SnsMessageValidatorInterface;
 use App\Infrastructure\Modules\Listeners\BuildModuleAssetsOnEnabled;
 use App\Infrastructure\Modules\Listeners\ClearCachesOnModuleChange;
+use App\Infrastructure\Modules\Listeners\ForgetAssembledPolicyOnModuleChange;
 use App\Infrastructure\Modules\Listeners\KeepPolicyPiecesOnModuleChange;
 use App\Infrastructure\Modules\Listeners\SyncPermissionsOnModuleChange;
 use App\Infrastructure\Modules\Services\EnabledModulesResolver;
@@ -262,6 +267,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\GalleryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\HeroSlideModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentArticleRepository;
@@ -443,10 +449,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(LegalTextStoreInterface::class, LegalTextStore::class);
         $this->app->singleton(RetentionLabelsInterface::class, RetentionLabels::class);
         $this->app->singleton(SiteLabelsInterface::class, SiteLabels::class);
-        $this->app->singleton(PrivacyPolicyTemplateInterface::class, PrivacyPolicyTemplateService::class);
         $this->app->singleton(PrivacyPolicyPiecesRegistryInterface::class, PrivacyPolicyPiecesRegistry::class);
         $this->app->scoped(PrivacyPolicyPiecesReaderInterface::class, PrivacyPolicyPiecesReader::class);
         $this->app->scoped(PrivacyPolicyAssemblerInterface::class, PrivacyPolicyAssembler::class);
+        // Applied from the panel, put together in a process of its own (core#1286)
+        $this->app->bind(PolicyAssemblyRunnerInterface::class, ProcessPolicyAssemblyRunner::class);
+        $this->app->bind(SharedPolicyAssemblyInterface::class, SharedPolicyAssembly::class);
+        $this->app->bind(AssembledPolicyInterface::class, AssembledPolicy::class);
         // What a module said is kept for when its code is not there to say it (core#1288)
         $this->app->bind(KeptPolicyPiecesInterface::class, KeptPolicyPieces::class);
         $this->app->bind(PolicyPiecesKeeperInterface::class, PolicyPiecesKeeper::class);
@@ -944,6 +953,10 @@ class AppServiceProvider extends ServiceProvider
         );
         // What the module says in the privacy policy is kept, for when it is not there to say it (core#1288)
         Event::listen([ModuleEnabled::class, ModuleUpdated::class, ModuleUpdateCompleted::class], KeepPolicyPiecesOnModuleChange::class);
+        // And the policy put together a moment ago is not the one that would come out now (core#1286)
+        Event::listen([ModuleEnabled::class, ModuleDisabled::class, ModuleUpdated::class, ModuleUninstalled::class, ModuleUpdateCompleted::class], ForgetAssembledPolicyOnModuleChange::class);
+        SettingModel::saved(static fn (SettingModel $setting) => resolve(ForgetAssembledPolicyOnModuleChange::class)->settingChanged($setting));
+        SettingModel::deleted(static fn (SettingModel $setting) => resolve(ForgetAssembledPolicyOnModuleChange::class)->settingChanged($setting));
         Event::listen(
             ModuleUninstalled::class,
             DeleteMenuItemsOnModuleUninstalled::class,

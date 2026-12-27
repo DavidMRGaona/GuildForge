@@ -26,6 +26,9 @@
             @if ($found['in_editor'] !== [])
                 <p class="text-warning-700 dark:text-warning-400">{{ __($texts.'still_in', ['pages' => implode(', ', array_map(static fn (string $slug): string => '"'.$pageNames[$slug].'"', $found['in_editor']))]) }}</p>
             @endif
+            @foreach ($policyTexts as $text)
+                <p class="text-warning-700 dark:text-warning-400">{{ $text }}</p>
+            @endforeach
         </div>
 
         <form wire:submit="cover" class="space-y-6">
@@ -48,7 +51,7 @@
                                 <div class="rounded-lg bg-gray-50 p-4 text-sm dark:bg-white/5">
                                     <h3 class="font-medium text-gray-950 dark:text-white">{{ __($texts.$kind.'_heading') }}</h3>
                                     <p class="mt-1 text-gray-600 dark:text-gray-400">
-                                        {{ __($texts.$kind.'_help') }}
+                                        {{ __($texts.$kind.($kind === 'latest' && $slug === $policy && $found['policy_assembled'] ? '_help_assembled' : '_help')) }}
                                         @if ($kind === 'latest')
                                             <x-filament::link :href="\App\Filament\Pages\Settings\LegalPagesSettings::getUrl()">{{ __($texts.'open_editor') }}</x-filament::link>
                                         @endif

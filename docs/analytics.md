@@ -155,8 +155,7 @@ Nothing in the code names a host: moving to another instance, self-hosted or in 
 
 The core's privacy policy has its own section, "Estadísticas de uso", with a list that says what the code does: what is measured (the page without parameters or ids, the referrer, the device, browser, operating system, screen size and language, some actions, the search term with its limits, never a name, an email or what somebody writes apart from what is searched for), that the tool sets no cookies, the daily pseudonym and the audience type, that the IP address and the browser are used to work out the session and the approximate location (country, region and city) and that the tool does not store the address, heatmaps and session replays, browser errors without their message, the panel measured apart, what is not measured (the pages of private messages, account settings, notices and password recovery, apart from counting that a conversation was started, a notice opened, browser notifications turned on or the public profile saved, never with whom or what it holds), Do Not Track and Global Privacy Control, what the data are for ("No usamos estos datos para saber qué hace una persona concreta") and how long they are kept. Section 5 keeps the legal basis, whether giving the data is compulsory and refers to it.
 
-- **Template** (`PrivacyPolicyTemplate`, `UsageStatisticsSection`): the section is always there, with each optional line prefixed "si la asociación lo ha activado". It sits before "Modificaciones". Its version is 3.
-- **Assembled policy** (`PrivacyPolicyAssembler`): the section is written only if the site measures its use (`AnalyticsConfigurationInterface::enabled()`). The lines about replays, browser errors and the panel appear only if each is on (`heatmapPaths()`, `capturesErrors()`, `measuresPanel()`). Numbering and cross-references hold with and without it. If the measurement cannot be read, the section is written and the policy is not marked complete (`PolicyAssemblyDTO::$measurementRead`).
+- **Assembled policy** (`PrivacyPolicyAssembler`, `UsageStatisticsSection`): the section goes before "Modificaciones" and is written only if the site measures its use (`AnalyticsConfigurationInterface::enabled()`). The lines about replays, browser errors and the panel appear only if each is on (`heatmapPaths()`, `capturesErrors()`, `measuresPanel()`). Numbering and cross-references hold with and without it. If the measurement cannot be read, the section is written and the policy is not marked complete (`PolicyAssemblyDTO::$measurementRead`).
 
 ### Data of the tool
 
@@ -171,7 +170,7 @@ They reach the text through labels that stand for whole sentences, like the `{{p
 | `{{estadisticas_transferencias}}` | The possible transfer outside the EEA with the guarantees (adequacy decision or article 46), only with provider and mark |
 | `{{estadisticas_conservacion}}` | How long the data, replays included, are kept |
 
-An empty datum removes its whole sentence, and its list item or paragraph when the label is alone in it. If the settings cannot be read, the sentence is left out and nothing is invented. A label nobody knows is left as written. `{{plazo_propuestas}}` is the period rejected proposals are kept (`proposals_rejected_retention_days`), in the template and in the assembled policy.
+An empty datum removes its whole sentence, and its list item or paragraph when the label is alone in it. If the settings cannot be read, the sentence is left out and nothing is invented. A label nobody knows is left as written. `{{plazo_propuestas}}` is the period rejected proposals are kept (`proposals_rejected_retention_days`).
 
 Saving any of these settings refreshes the legal pages in the search index, like the retention periods.
 
