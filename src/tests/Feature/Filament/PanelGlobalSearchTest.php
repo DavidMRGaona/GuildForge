@@ -11,6 +11,7 @@ use App\Filament\Resources\KnowledgeGuideResource;
 use App\Filament\Resources\MenuItemResource;
 use App\Filament\Resources\RoleResource;
 use App\Filament\Resources\TagResource;
+use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use App\Infrastructure\Persistence\Eloquent\Models\ArticleModel;
@@ -30,8 +31,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\Support\Filament\AdminPanel;
 use Tests\Support\Filament\AssertsGlobalSearchConvention;
+use Tests\Support\Filament\GlobalSearch\ForbiddenZoneFixtureResource;
 use Tests\Support\Filament\GlobalSearch\LowercaseLabelFixtureResource;
+use Tests\Support\Filament\GlobalSearch\ShowcaseZoneFixtureResource;
+use Tests\Support\Filament\GlobalSearch\SiteAnnexZoneFixtureResource;
+use Tests\Support\Filament\GlobalSearch\SiteZoneFixtureResource;
 use Tests\Support\Filament\GlobalSearch\UnsearchedFixtureResource;
+use Tests\Support\Filament\GlobalSearch\WarehouseZoneFixtureResource;
 use Tests\TestCase;
 
 /**
@@ -170,6 +176,89 @@ final class PanelGlobalSearchTest extends TestCase
         $this->assertArrayHasKey('Cosas de prueba', $results);
         $this->assertArrayNotHasKey('cosas de prueba', $results);
         $this->assertSame(LowercaseLabelFixtureResource::RESULT_URL, $results['Cosas de prueba'][0]->url);
+    }
+
+    public function test_two_pages_with_the_same_name_keep_their_results_apart(): void
+    {
+        // Both in the same menu group: only the entry each one hangs from tells them apart (core#1335)
+        $this->assertSame([
+            'Zonas de prueba (Almacén)' => ['Zzq zona del almacén'],
+            'Zonas de prueba (Escaparate)' => ['Zzq zona del escaparate'],
+        ], $this->zonesFound('Zzq', [WarehouseZoneFixtureResource::class, ShowcaseZoneFixtureResource::class]));
+    }
+
+    public function test_a_page_with_a_repeated_name_that_hangs_from_no_entry_says_its_menu_group(): void
+    {
+        $this->assertSame([
+            'Zonas de prueba (Almacén)' => ['Zzq zona del almacén'],
+            'Zonas de prueba ('.PanelNavigationGroup::Site->getLabel().')' => ['Zzq zona de la web'],
+            'Zonas de prueba (Escaparate)' => ['Zzq zona del escaparate'],
+        ], $this->zonesFound('Zzq', [
+            WarehouseZoneFixtureResource::class,
+            SiteZoneFixtureResource::class,
+            ShowcaseZoneFixtureResource::class,
+        ]));
+    }
+
+    public function test_a_repeated_name_says_which_page_it_is_even_when_only_one_finds_something(): void
+    {
+        $this->assertSame(
+            ['Zonas de prueba (Escaparate)' => ['Zzq zona del escaparate']],
+            $this->zonesFound('Zzq zona del escaparate', [WarehouseZoneFixtureResource::class, ShowcaseZoneFixtureResource::class]),
+        );
+    }
+
+    public function test_pages_nothing_tells_apart_share_one_heading_and_lose_no_result(): void
+    {
+        $this->assertSame([
+            'Zonas de prueba ('.PanelNavigationGroup::Site->getLabel().')' => ['Zzq zona de la web', 'Zzq zona aneja de la web'],
+            'Zonas de prueba (Almacén)' => ['Zzq zona del almacén'],
+        ], $this->zonesFound('Zzq', [
+            SiteZoneFixtureResource::class,
+            WarehouseZoneFixtureResource::class,
+            SiteAnnexZoneFixtureResource::class,
+        ]));
+    }
+
+    public function test_a_page_the_viewer_may_not_open_is_neither_found_nor_hinted_at(): void
+    {
+        $this->assertSame(
+            ['Zonas de prueba' => ['Zzq zona del almacén']],
+            $this->zonesFound('Zzq', [WarehouseZoneFixtureResource::class, ForbiddenZoneFixtureResource::class]),
+        );
+    }
+
+    public function test_groups_follow_the_order_their_pages_ask_for(): void
+    {
+        ShowcaseZoneFixtureResource::globalSearchSort(-1);
+
+        try {
+            $found = $this->zonesFound('Zzq', [WarehouseZoneFixtureResource::class, ShowcaseZoneFixtureResource::class]);
+        } finally {
+            ShowcaseZoneFixtureResource::globalSearchSort(null);
+        }
+
+        $this->assertSame(['Zonas de prueba (Escaparate)', 'Zonas de prueba (Almacén)'], array_keys($found));
+    }
+
+    /**
+     * What an administrator finds with these pages in the panel: titles by group heading, in order
+     *
+     * @param  list<class-string<FilamentResource>>  $resources
+     * @return array<string, list<string>>
+     */
+    private function zonesFound(string $query, array $resources): array
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        AdminPanel::get()->resources($resources);
+
+        return array_map(
+            static fn (array $group): array => array_map(
+                static fn (GlobalSearchResult $result): string => $result->title instanceof Htmlable ? $result->title->toHtml() : $result->title,
+                $group,
+            ),
+            $this->search($query),
+        );
     }
 
     /**
