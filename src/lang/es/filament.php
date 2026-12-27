@@ -1163,6 +1163,10 @@ return [
         'singular' => 'elemento de menú',
         'plural' => 'Elementos de menú',
         'submenu_of' => 'Submenú de :parent',
+        'legal_page' => [
+            'unpublished' => 'El enlace no sale en la web: su página no está publicada',
+            'unknown' => 'El enlace no sale en la web: no se ha podido comprobar si su página está publicada',
+        ],
         'fields' => [
             'location' => 'Ubicación',
             'parent' => 'Elemento padre',

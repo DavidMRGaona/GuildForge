@@ -1163,6 +1163,10 @@ return [
         'singular' => 'menu item',
         'plural' => 'Menu items',
         'submenu_of' => 'Submenu of :parent',
+        'legal_page' => [
+            'unpublished' => 'The link is not on the site: its page is not published',
+            'unknown' => 'The link is not on the site: whether its page is published could not be checked',
+        ],
         'fields' => [
             'location' => 'Location',
             'parent' => 'Parent item',
