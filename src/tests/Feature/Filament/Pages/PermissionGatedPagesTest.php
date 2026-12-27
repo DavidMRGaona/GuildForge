@@ -90,6 +90,10 @@ final class PermissionGatedPagesTest extends TestCase
             'disable' => ['disableModule', ['any-module']],
             'confirm uninstall' => ['confirmUninstall', ['any-module']],
             'uninstall' => ['uninstallModule', []],
+            // Public for the view, so the browser can call them too
+            'removal warnings' => ['removalWarnings', ['any-module', 'disable']],
+            'uninstall warnings' => ['uninstallWarnings', []],
+            'module to disable' => ['moduleToDisable', []],
         ];
     }
 

@@ -360,6 +360,8 @@ final class ModulesPage extends Page implements HasForms
      */
     public function removalWarnings(string $name, ModuleRemoval $removal): ModuleRemovalWarningsDTO
     {
+        abort_unless($this->canManageModules(), 403);
+
         $module = $this->moduleNamed($name);
 
         return $module instanceof Module
@@ -370,6 +372,8 @@ final class ModulesPage extends Page implements HasForms
     /** The module the dialog to turn one off is about */
     public function moduleToDisable(): ?Module
     {
+        abort_unless($this->canManageModules(), 403);
+
         return $this->confirmingDisable === null ? null : $this->moduleNamed($this->confirmingDisable);
     }
 
@@ -385,6 +389,8 @@ final class ModulesPage extends Page implements HasForms
     /** What the uninstall dialog says now, by whether the data goes too */
     public function uninstallWarnings(): ModuleRemovalWarningsDTO
     {
+        abort_unless($this->canManageModules(), 403);
+
         return $this->removalWarnings(
             (string) $this->confirmingUninstall,
             $this->confirmDeleteData ? ModuleRemoval::UninstallDeletingData : ModuleRemoval::UninstallKeepingData,
