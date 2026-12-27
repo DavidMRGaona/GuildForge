@@ -9,6 +9,7 @@ use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalDatumGroupDTO;
 use App\Application\Legal\DTOs\LegalDatumSearchDTO;
 use App\Application\Legal\Services\LegalVersionRedactionInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Legal\Enums\LegalDatumPlaceKind;
 use App\Domain\Legal\Enums\LegalRedactionRefusal;
@@ -354,5 +355,20 @@ final class LegalDatumCoveringTest extends TestCase
         $this->app->instance(ImpersonationContextInterface::class, $context);
 
         $this->searching()->assertSet('found', null)->assertNotified($this->refusal(LegalRedactionRefusal::Impersonating, 'not_searched'));
+    }
+
+    public function test_it_says_where_the_datum_is_in_an_assembled_policy_and_never_sends_to_an_editor_that_cannot_mend_it(): void
+    {
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('legal_privacy_mode', 'assembled');
+        $settings->set('legal_privacy_applied', '<p>Montada '.self::DATUM.'</p>');
+        $settings->set('legal_privacy_addendum', '<p>Apartado '.self::DATUM.'</p>');
+        $settings->set('legal_privacy_content', '<p>Propio '.self::DATUM.'</p>');
+        $this->version('<p>La última '.self::DATUM.'</p>');
+
+        $this->searching()
+            ->assertSee(['en la política de privacidad montada que muestra la página', 'en el apartado de la asociación', 'volvería a salir al pasar a "Texto propio"'])
+            ->assertSee('La política montada no se edita.')
+            ->assertDontSee('Quita el dato en el editor y guarda');
     }
 }

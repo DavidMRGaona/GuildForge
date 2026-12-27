@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Legal\Services;
 
+use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 
 /**
@@ -12,7 +13,11 @@ use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
  */
 interface LegalTextRendererInterface
 {
-    public function render(string $content): string;
+    /**
+     * The labels of an assembled policy are filled in Spanish, the only language it is put together in, whatever the
+     * language of the site.
+     */
+    public function render(string $content, LegalTextKind $kind = LegalTextKind::Own): string;
 
     /**
      * The same, for what a version keeps: a label that could not be worked out would show as a sentence saying so,
@@ -20,5 +25,11 @@ interface LegalTextRendererInterface
      *
      * @throws LegalHistoryNotWritableException when any label could not be read now
      */
-    public function renderReadable(string $content): string;
+    public function renderReadable(string $content, LegalTextKind $kind = LegalTextKind::Own): string;
+
+    /**
+     * The same, or null when a label could not be read now, for whoever goes on without it. Safe inside a
+     * transaction: a label that fails with an SQL error does not leave it aborted.
+     */
+    public function renderReadableOrNull(string $content, LegalTextKind $kind = LegalTextKind::Own): ?string;
 }

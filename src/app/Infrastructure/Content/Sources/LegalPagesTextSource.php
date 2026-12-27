@@ -24,6 +24,6 @@ final class LegalPagesTextSource extends SettingsEditorTextSource
 
     protected function keys(): array
     {
-        return ['legal_privacy_content', 'legal_notice_content', 'legal_cookies_content', 'legal_terms_content'];
+        return ['legal_privacy_content', 'legal_privacy_addendum', 'legal_notice_content', 'legal_cookies_content', 'legal_terms_content'];
     }
 }

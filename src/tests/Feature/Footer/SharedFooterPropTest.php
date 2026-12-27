@@ -45,6 +45,7 @@ final class SharedFooterPropTest extends TestCase
         $settings = app(SettingsServiceInterface::class);
         $settings->set('guild_name', 'Asociación de ejemplo');
         $settings->set('legal_notice_published', '1');
+        $settings->set('legal_privacy_content', '<p>Texto</p>');
         $settings->set('legal_privacy_published', '1');
         $settings->set('legal_terms_published', '0');
         MenuItemModel::factory()->create(['location' => MenuLocation::Footer2, 'label' => 'Discord', 'url' => 'https://discord.gg/x']);

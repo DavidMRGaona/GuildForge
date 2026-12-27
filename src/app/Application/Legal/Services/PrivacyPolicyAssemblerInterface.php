@@ -13,8 +13,8 @@ use App\Application\Legal\DTOs\PolicyAssemblyDTO;
  * It never throws and fails closed: a module that cannot be read, did not load, whose copy cannot be read or
  * that has no text of any kind is listed in the answer with its reason, and the answer is then not complete. The answer is in Spanish whatever the language of the site (PolicyAssemblyDTO::LANGUAGE).
  *
- * Nothing here saves or shows anything: the template and the notice of the panel keep working as they did
- * until the panel uses this (core#1286).
+ * It runs the code of every module, so nothing in a web request asks it directly: PolicyAssemblyRunnerInterface runs
+ * it in a process of its own (core#1286). Nothing here saves or shows anything.
  */
 interface PrivacyPolicyAssemblerInterface
 {

@@ -15,7 +15,6 @@ use App\Filament\Pages\Settings\LegalPagesSettings;
 use App\Filament\Support\LegalLabels\LegalLabelRow;
 use App\Filament\Support\LegalLabels\LegalLabelsCatalog;
 use App\Filament\Support\LegalLabels\LegalTextPage;
-use App\Infrastructure\Legal\PrivacyPolicyTemplate;
 use App\Infrastructure\Legal\Templates\CookiePolicyTemplate;
 use App\Infrastructure\Legal\Templates\LegalNoticeTemplate;
 use App\Infrastructure\Legal\Templates\TermsTemplate;
@@ -24,6 +23,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
+use Tests\Support\Legal\ReviewedPrivacyPolicy;
 use Tests\TestCase;
 
 final class LegalLabelsTableTest extends TestCase
@@ -62,7 +62,7 @@ final class LegalLabelsTableTest extends TestCase
     public static function pages(): array
     {
         return [
-            'privacy policy' => [LegalTextPage::PrivacyPolicy, [...RetentionLabel::cases(), ...UsageStatisticsLabel::cases()], PrivacyPolicyTemplate::content()],
+            'privacy policy' => [LegalTextPage::PrivacyPolicy, [...RetentionLabel::cases(), ...UsageStatisticsLabel::cases()], ReviewedPrivacyPolicy::content()],
             'legal notice' => [LegalTextPage::LegalNotice, [], LegalNoticeTemplate::content()],
             'cookie policy' => [LegalTextPage::CookiePolicy, [SiteLabel::Cookies, SiteLabel::BrowserStorage, SiteLabel::EmbeddedContent, SiteLabel::ChangeCookies], CookiePolicyTemplate::content()],
             'terms' => [LegalTextPage::Terms, [SiteLabel::ReportContent], TermsTemplate::content()],

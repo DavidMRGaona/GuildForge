@@ -2,37 +2,16 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Legal;
-
-use App\Infrastructure\Legal\Policy\UsageStatisticsSection;
+namespace Tests\Support\Legal;
 
 /**
- * The privacy policy the site offers as a starting point (core#1061): the text a form shows when
- * nothing was saved and the one a fresh install is seeded with. The text a site saves is its own:
- * nothing here ever rewrites it. When this text changes in a way people should read again, raise
- * VERSION; sites whose saved text is based on an older version (or on none, before there were
- * versions) get a notice on the legal pages settings, with the differences, and decide.
- *
- * The retention labels ({{plazo_socios}}…, see RetentionLabel) are filled in when the page is shown,
- * with the clauses of `lang/es/legal.php` (`retention`). Those clauses are part of the published text
- * as much as this HTML: PrivacyPolicyTemplateVersionTest ties both to VERSION and fails when either
- * changes without raising it, so a wording fix never reaches a site without its notice.
+ * The privacy policy as it was reviewed, whole, for a site with every module. It was the template sites started from
+ * until the policy was put together from the modules (core#1286); what the code writes now is compared with it,
+ * sentence by sentence, in PrivacyPolicyAssemblerReviewedTextTest, which lists every change made since.
  */
-final class PrivacyPolicyTemplate
+final class ReviewedPrivacyPolicy
 {
-    public const int VERSION = 6;
-
     public static function content(): string
-    {
-        // The section of statistics (core#1306) is written once, for this template and the assembled policy
-        return str_replace(
-            '<h2>13. Modificaciones de la política de privacidad</h2>',
-            UsageStatisticsSection::html(13, true)."\n".'<h2>14. Modificaciones de la política de privacidad</h2>',
-            self::base(),
-        );
-    }
-
-    private static function base(): string
     {
         return <<<'HTML'
 <h2>1. Normativa aplicable</h2>
@@ -330,7 +309,26 @@ Datos registrales: {{registro}}</p>
 <li>Revisiones periódicas de los sistemas de información.</li>
 </ul>
 
-<h2>13. Modificaciones de la política de privacidad</h2>
+<h2>13. Estadísticas de uso</h2>
+<p>Si la asociación mide el uso del sitio, usamos una herramienta de estadísticas para saber qué partes de la web se usan. Esto es lo que medimos y cómo:</p>
+<ul>
+<li>{{estadisticas_herramienta}}</li>
+<li><strong>Qué medimos:</strong> la página que visita, sin parámetros ni identificadores (las direcciones que llevan una cifra o un código se cuentan como una sola), la página de la que viene (si es de otro sitio, solo su origen), el tipo de dispositivo, el navegador, el sistema operativo, el tamaño de pantalla y el idioma, que la herramienta recibe de su navegador, y algunas acciones, como apuntarse a una actividad o publicar algo. Nunca su nombre, su correo ni lo que escribe, salvo lo que busca en el buscador del sitio.</li>
+<li><strong>Búsquedas y filtros:</strong> lo que busca en el buscador del sitio: ese término se envía en minúsculas y cortado, y solo si no parece un correo, un teléfono, una dirección web ni un código o una clave. Contamos además qué filtros se usan en los listados, solo con los valores que la web ofrece.</li>
+<li><strong>Cookies:</strong> la herramienta no usa cookies.</li>
+<li><strong>Seudónimo:</strong> para enlazar las páginas que visita en un mismo día usamos un seudónimo que cambia cada día. Lo acompañamos del tipo de público al que pertenece (visitante, persona con cuenta, socio o equipo de la asociación), pero nunca de su nombre, su correo ni ningún otro dato que le identifique.</li>
+<li><strong>Dirección IP y navegador:</strong> para unir a su visita las acciones que contamos desde nuestro servidor, pasamos a la herramienta su dirección IP y su navegador. La herramienta los usa para calcular la sesión y su ubicación aproximada (país, región y ciudad), y no guarda la dirección IP.</li>
+<li><strong>Reproducciones de la visita:</strong> si la asociación lo ha activado, en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación. Se guardan el mismo plazo que el resto de los datos de medición.</li>
+<li><strong>Errores del navegador:</strong> si la asociación lo ha activado, contamos los errores de la página, sin su mensaje, y en qué página ocurren.</li>
+<li><strong>Panel de gestión:</strong> si la asociación lo ha activado, medimos también el panel de gestión, aparte de la web pública, para saber qué usa el equipo. Esas visitas no se mezclan con las del público.</li>
+<li><strong>Lo que no medimos:</strong> las páginas de mensajes privados, de ajustes de la cuenta, de avisos y de recuperación de la contraseña, ni lo que ocurre mientras la administración ve la web como otra cuenta. De esas funciones contamos algunas acciones, como empezar una conversación, abrir un aviso (con su categoría), activar las notificaciones del navegador, guardar el perfil público o cambiar una preferencia, nunca con quién ni su contenido.</li>
+<li><strong>No rastrear:</strong> si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.</li>
+<li><strong>Para qué usamos estos datos:</strong> para saber qué se usa y qué no. No usamos estos datos para saber qué hace una persona concreta.</li>
+<li>{{estadisticas_conservacion}}</li>
+</ul>
+<p>La base legal de esta medición y si es obligatorio darla están en el apartado 5.</p>
+
+<h2>14. Modificaciones de la política de privacidad</h2>
 <p>Nos reservamos el derecho de modificar la presente política de privacidad para adaptarla a novedades legislativas o jurisprudenciales. En tales supuestos, se anunciarán en esta página los cambios introducidos. Los plazos de conservación del apartado 7 se actualizan en esta página en el momento en que cambian.</p>
 HTML;
     }

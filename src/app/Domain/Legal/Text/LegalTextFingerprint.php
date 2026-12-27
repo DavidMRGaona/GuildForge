@@ -17,6 +17,9 @@ final class LegalTextFingerprint
     /** Tags that make a block (or a break): the white space around them shows nothing */
     private const string BLOCKS = 'p|div|h[1-6]|ul|ol|li|table|thead|tbody|tfoot|tr|td|th|blockquote|pre|hr|br|figure';
 
+    /** Tags that show something with no words in them */
+    private const string SHOWS_WITHOUT_WORDS = 'img|picture|svg|video|audio|iframe|embed|object';
+
     /**
      * The text as the comparison reads it.
      */
@@ -31,13 +34,18 @@ final class LegalTextFingerprint
     }
 
     /**
-     * Whether there is nothing to read: no text, or only the empty paragraphs the editor leaves.
+     * Whether there is nothing to read nor to look at: no text, or only tags with nothing in them, whichever they are
+     * (the editor leaves empty paragraphs, headings and lists), blanks and characters nobody sees.
      */
     public static function blank(string $html): bool
     {
-        $text = self::replace('#<p\b[^>]*+>(?:\s++|&nbsp;|<br\s*+/?+>)*+</p>#i', '', $html);
+        if (preg_match('#<(?:'.self::SHOWS_WITHOUT_WORDS.')\b#i', $html) === 1) {
+            return false;
+        }
 
-        return self::normalise($text) === '';
+        $words = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return self::replace('#[\s\p{Z}\p{Cc}\p{Cf}]++#u', '', $words) === '';
     }
 
     /**

@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Infrastructure\Legal\Policy;
 
 /**
- * The section «Estadísticas de uso» of the privacy policy (core#1306), written once for the template (which
- * says «si la asociación lo ha activado» of what is optional) and for the assembled policy (which says what the
- * site does and leaves out what it does not). What the code does is in `docs/analytics.md`: each sentence
+ * The section «Estadísticas de uso» of the privacy policy (core#1306), as the assembled policy writes it: it
+ * says what the site does and leaves out what it does not. What the code does is in `docs/analytics.md`: each sentence
  * is checked against it. The data of the tool (its name, where it is hosted, who serves it, how long the data
  * are kept) are labels read when the text is shown (UsageStatisticsLabels).
  *
@@ -15,11 +14,9 @@ namespace App\Infrastructure\Legal\Policy;
  */
 final class UsageStatisticsSection
 {
-    public static function html(int $number, bool $template, bool $heatmaps = true, bool $errors = true, bool $panel = true): string
+    public static function html(int $number, bool $heatmaps = true, bool $errors = true, bool $panel = true): string
     {
-        $intro = $template
-            ? 'Si la asociación mide el uso del sitio, usamos una herramienta de estadísticas para saber qué partes de la web se usan. Esto es lo que medimos y cómo:'
-            : 'Para saber qué partes de la web se usan, medimos las visitas y el uso del sitio con una herramienta de estadísticas. Esto es lo que medimos y cómo:';
+        $intro = 'Para saber qué partes de la web se usan, medimos las visitas y el uso del sitio con una herramienta de estadísticas. Esto es lo que medimos y cómo:';
 
         $items = [
             '{{estadisticas_herramienta}}',
@@ -31,15 +28,15 @@ final class UsageStatisticsSection
         ];
 
         if ($heatmaps) {
-            $items[] = '<strong>Reproducciones de la visita:</strong> '.self::optional($template, 'en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación. Se guardan el mismo plazo que el resto de los datos de medición.');
+            $items[] = '<strong>Reproducciones de la visita:</strong> '.'en algunas páginas públicas se guarda también una reproducción de la visita, con dónde se pulsa y hasta dónde se baja, con los textos y los formularios ocultos según lo que configure la asociación. Se guardan el mismo plazo que el resto de los datos de medición.';
         }
 
         if ($errors) {
-            $items[] = '<strong>Errores del navegador:</strong> '.self::optional($template, 'contamos los errores de la página, sin su mensaje, y en qué página ocurren.');
+            $items[] = '<strong>Errores del navegador:</strong> '.'contamos los errores de la página, sin su mensaje, y en qué página ocurren.';
         }
 
         if ($panel) {
-            $items[] = '<strong>Panel de gestión:</strong> '.self::optional($template, 'medimos también el panel de gestión, aparte de la web pública, para saber qué usa el equipo. Esas visitas no se mezclan con las del público.');
+            $items[] = '<strong>Panel de gestión:</strong> '.'medimos también el panel de gestión, aparte de la web pública, para saber qué usa el equipo. Esas visitas no se mezclan con las del público.';
         }
         $items[] = '<strong>Lo que no medimos:</strong> las páginas de mensajes privados, de ajustes de la cuenta, de avisos y de recuperación de la contraseña, ni lo que ocurre mientras la administración ve la web como otra cuenta. De esas funciones contamos algunas acciones, como empezar una conversación, abrir un aviso (con su categoría), activar las notificaciones del navegador, guardar el perfil público o cambiar una preferencia, nunca con quién ni su contenido.';
         $items[] = '<strong>No rastrear:</strong> si su navegador pide no ser rastreado (Do Not Track o Global Privacy Control), no medimos nada.';
@@ -51,10 +48,5 @@ final class UsageStatisticsSection
             .implode('', array_map(static fn (string $item): string => '<li>'.$item."</li>\n", $items))
             .'</ul>'."\n"
             ."<p>La base legal de esta medición y si es obligatorio darla están en el apartado 5.</p>\n";
-    }
-
-    private static function optional(bool $template, string $sentence): string
-    {
-        return $template ? 'si la asociación lo ha activado, '.$sentence : $sentence;
     }
 }
