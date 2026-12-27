@@ -59,7 +59,8 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
                 RetentionLabel::CookieConsentLog => $this->amount($this->required($policy, RetentionPeriodKey::CookieConsentLog)),
                 RetentionLabel::ArchivedContacts => $this->amount($this->required($policy, RetentionPeriodKey::ArchivedContacts)),
                 RetentionLabel::DataRequests => $this->amount($this->required($policy, RetentionPeriodKey::DataRequests)),
-                RetentionLabel::InternalLogs => $this->internalLogs($policy),
+                RetentionLabel::InternalLogs => $this->clause($policy, RetentionPeriodKey::InternalLogs),
+                RetentionLabel::AccountingRecords => $this->clause($policy, RetentionPeriodKey::AccountingRecords),
                 RetentionLabel::RejectedProposals => $this->days(resolve(ProposalSettingsServiceInterface::class)->settings()->rejectedRetentionDays),
                 RetentionLabel::AccountInactivity => $this->inactivity($policy),
                 RetentionLabel::GuestAnonymization => $this->guests($policy),
@@ -95,17 +96,15 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
     }
 
     /**
-     * Read with period(): the period can be switched off, and then the records have no end date
+     * Read with period(): these can be switched off, and then what they keep has no end date
      */
-    private function internalLogs(RetentionPolicyInterface $policy): string
+    private function clause(RetentionPolicyInterface $policy, RetentionPeriodKey $key): string
     {
-        $period = $policy->period(RetentionPeriodKey::InternalLogs);
+        $period = $policy->period($key);
 
-        if (! $period instanceof RetentionPeriod) {
-            return (string) __('legal.retention.internal_logs_off');
-        }
-
-        return (string) __('legal.retention.internal_logs_on', ['period' => $this->amount($period)]);
+        return $period instanceof RetentionPeriod
+            ? (string) __('legal.retention.'.$key->value.'_on', ['period' => $this->amount($period)])
+            : (string) __('legal.retention.'.$key->value.'_off');
     }
 
     private function inactivity(RetentionPolicyInterface $policy): string

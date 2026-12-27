@@ -107,6 +107,7 @@ final class RetentionPolicyTest extends TestCase
         $this->assertEquals(new RetentionPeriod(2, RetentionUnit::Years), $policy->period(RetentionPeriodKey::ArchivedContacts));
         $this->assertEquals(new RetentionPeriod(3, RetentionUnit::Years), $policy->period(RetentionPeriodKey::DataRequests));
         $this->assertEquals(new RetentionPeriod(3, RetentionUnit::Years), $policy->period(RetentionPeriodKey::InternalLogs));
+        $this->assertEquals(new RetentionPeriod(10, RetentionUnit::Years), $policy->period(RetentionPeriodKey::AccountingRecords));
         $this->assertNull($policy->guestAnonymization());
         $this->assertSame(21, $policy->deletionGrace()->amount);
     }

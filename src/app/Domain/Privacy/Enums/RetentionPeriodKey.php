@@ -47,10 +47,16 @@ enum RetentionPeriodKey: string
      */
     case InternalLogs = 'internal_logs';
 
+    /**
+     * How long the association's books keep who paid or was paid, the notes and the vouchers, counted from the
+     * day the accounts of their year were approved (core#1387). The figures and the approved accounts stay
+     */
+    case AccountingRecords = 'accounting_records';
+
     public function unit(): RetentionUnit
     {
         return match ($this) {
-            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts, self::DataRequests, self::InternalLogs => RetentionUnit::Years,
+            self::AccountInactivity, self::FormerMembers, self::CookieConsentLog, self::ArchivedContacts, self::DataRequests, self::InternalLogs, self::AccountingRecords => RetentionUnit::Years,
             default => RetentionUnit::Days,
         };
     }
@@ -69,6 +75,8 @@ enum RetentionPeriodKey: string
             // What the law gives to claim that a right was not attended (LOPDGDD, art. 72.1.k)
             self::DataRequests => 3,
             self::InternalLogs => 3,
+            // The longest the tax office may look back at (Ley 58/2003, art. 66 bis)
+            self::AccountingRecords => 10,
         };
     }
 
@@ -80,6 +88,8 @@ enum RetentionPeriodKey: string
             self::InactivityNotice, self::DeletionGrace => 7,
             // The quota and the statistics count the current month
             self::EmailLog => 31,
+            // What the Commercial Code asks to keep vouchers for (art. 30), in case it applies to the association
+            self::AccountingRecords => 6,
         };
     }
 
@@ -90,7 +100,7 @@ enum RetentionPeriodKey: string
             self::AccountInactivity => 10,
             self::InactivityNotice => 90,
             self::DeletionGrace => 30,
-            self::FormerMembers => 15,
+            self::FormerMembers, self::AccountingRecords => 15,
             self::CookieConsentLog, self::ArchivedContacts, self::DataRequests, self::InternalLogs => 6,
         };
     }
@@ -98,13 +108,14 @@ enum RetentionPeriodKey: string
     /**
      * Only these may be switched off, at the risk of whoever does it: the data is then kept
      * without a limit. An association may want to keep the name of everybody who was in its members'
-     * register (core#1236), or who was given each role and by whom (core#1266). The others protect the person (a notice, a grace period) or are logs nobody
+     * register (core#1236), who was given each role and by whom (core#1266), or its vouchers while somebody
+     * looks into its accounts (core#1387). The others protect the person (a notice, a grace period) or are logs nobody
      * needs for ever.
      */
     public function canBeDisabled(): bool
     {
         return match ($this) {
-            self::GuestAnonymization, self::AccountInactivity, self::FormerMembers, self::InternalLogs => true,
+            self::GuestAnonymization, self::AccountInactivity, self::FormerMembers, self::InternalLogs, self::AccountingRecords => true,
             default => false,
         };
     }

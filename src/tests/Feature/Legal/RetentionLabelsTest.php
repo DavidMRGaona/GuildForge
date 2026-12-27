@@ -8,6 +8,7 @@ use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Legal\Enums\RetentionLabel;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -137,6 +138,20 @@ final class RetentionLabelsTest extends TestCase
 
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing());
         $this->assertSame('durante el plazo que la asociación tiene establecido', $this->resolve('{{plazo_registros}}'));
+    }
+
+    #[Test]
+    public function the_accounting_clause_says_since_when_and_what_waits_longer(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $this->assertSame('durante 10 años desde que se aprueban las cuentas del ejercicio. Los de una subvención, además, hasta que esté cerrada y pase ese tiempo desde el fin de su justificación. Los de un préstamo, una fianza o dinero de otras personas, al menos hasta que se devuelva', $this->resolve('{{plazo_contabilidad}}'));
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountingRecords));
+        $this->assertSame('sin fecha de fin', $this->resolve('{{plazo_contabilidad}}'));
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing());
+        $this->assertSame('durante el plazo que la asociación tiene establecido', $this->resolve('{{plazo_contabilidad}}'));
+        $this->assertTrue(RetentionLabel::AccountingRecords->isClause());
     }
 
     #[Test]

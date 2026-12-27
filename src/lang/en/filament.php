@@ -309,6 +309,7 @@ return [
                     'plazo_contactos' => 'Years the contact people of an archived organization are kept.',
                     'plazo_peticiones' => 'Years it is kept that the administration answered a request about personal data.',
                     'plazo_registros' => 'Sentence about the history of roles, the administration access as another account and the forum moderation.',
+                    'plazo_contabilidad' => 'Sentence about who paid or was paid, the notes and the vouchers of the accounts.',
                     'plazo_propuestas' => 'Days rejected proposals are kept, from Proposals.',
                 ],
                 'usage' => [
@@ -2163,6 +2164,10 @@ return [
             'internal_logs' => [
                 'label' => 'Internal logs of the administration',
                 'description' => 'Who gave or took each role, which administrator saw the site as another account, and the other records the site keeps of what the administration does. Each entry is deleted this long after its date, except the one that explains a role the person still has. If the association tells its members by their role, who was one further back than this will not be known.',
+            ],
+            'accounting_records' => [
+                'label' => 'Suppliers and vouchers of the accounts',
+                'description' => 'Who paid or was paid, the notes and the vouchers of each entry of the treasury, with their tax number. They are deleted this long after the accounts of the year are approved. Those of a grant also wait until it is closed and the same time has passed since its justification was due, and those of a loan or a deposit, until it is given back. The amounts, the dates, the concepts and the approved accounts are kept. It only applies if the site keeps the treasury.',
             ],
         ],
         'fields' => [

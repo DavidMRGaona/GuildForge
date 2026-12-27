@@ -22,6 +22,7 @@ The reader lives in `App\Application\Privacy\Services`, the period keys and unit
 | `archived_contacts` | `period(RetentionPeriodKey::ArchivedContacts)` | 2 years | 1–6 years | No | Whichever module keeps the contact people of other organizations (core#1194): counted from the moment the organization was archived, from the last note in its history or from the last person added, whichever is **latest**. An organization in use again stops it. When it is not known since when an organization is archived, count from a later moment, never an earlier one |
 | `data_requests` | `period(RetentionPeriodKey::DataRequests)` | 3 years | 1–6 years | No | The core (`personal-data:prune-requests`, core#1059): what the administration did with somebody's data, counted from the day it did it ([answering somebody](./personal-data.md#answering-somebody-from-the-panel)) |
 | `internal_logs` | `period(RetentionPeriodKey::InternalLogs)` | 3 years | 1–6 years | Yes (core#1266) | The core (`internal-logs:prune`) for the role history and the impersonations, and any module that keeps a log of what its own administration does, such as a moderation log: counted from the date of each entry ([below](#internal-logs)) |
+| `accounting_records` | `period(RetentionPeriodKey::AccountingRecords)` | 10 years | 6–15 years | Yes (core#1387) | The treasury module: who paid or was paid, the notes and the vouchers of a fiscal year, counted from the moment its accounts are marked as approved ([below](#accounting-records)) |
 
 `period(RetentionPeriodKey $key): ?RetentionPeriod` answers any of them, and is the only way to read a key added later: a new method would break the modules' own test doubles. A site that saved its periods before a key existed reads that key's default. Defaults and bounds are fixed in `RetentionPeriodKey` (the same on every site); each site only chooses a value inside them. Until a site chooses, the defaults apply: no migration writes a value.
 
@@ -41,7 +42,7 @@ $cutoff = $period->before(new DateTimeImmutable('now'));
 
 ## Two answers that must never be confused
 
-- **`null`**: the administration switched the period off, at its own risk. Keep the data; erase nothing for that reason. Only `guest_anonymization`, `account_inactivity`, `former_members` and `internal_logs` can be off: `period()` never answers `null` for the others.
+- **`null`**: the administration switched the period off, at its own risk. Keep the data; erase nothing for that reason. Only `guest_anonymization`, `account_inactivity`, `former_members`, `internal_logs` and `accounting_records` can be off: `period()` never answers `null` for the others.
 - **`RetentionPolicyUnavailableException`**: the policy cannot be read now (the database failed, or the stored value cannot be trusted: another version, a wrong type, a value out of bounds). Stop that run and erase nothing; the next run tries again. **Never fall back to a default**: erasing is not undone. The exception never carries its cause; `reason` is `unreadable` or `malformed` (or `switched_off`, only from `formerMembers()`: see [below](#former-members)). The core logs a warning once a day (`The retention policy could not be read`, with the reason and, for `unreadable`, the failing class), so the module need not log it again.
 
 ## Former members
@@ -65,6 +66,15 @@ One period for every record of what the administration does (core#1266). A modul
 - **Role history** (`role_audit_log`): the last entry about a role an account still holds stays, whatever its age and whether it says the role was given or taken (then it was given again by hand). It goes on the first run after another entry follows it.
 - **What the role history tells about the past.** Without a members register it also says [who was a member on a day](./association-member-history.md#without-a-members-register-the-role). Each batch writes down in `roles.history_known_since`, in the transaction that deletes it, since when it still tells the same of everybody. Before that moment the answer is «unknown», never «not a member», and a longer period chosen later does not bring it back. Only `RoleHistoryPruner` deletes from that table: a row deleted any other way makes the figures of the past wrong.
 - **Impersonations** (`impersonation_log`): counted from when each one ended. One without an end counts from its start: it is a session that expired, since none lasts the year the shortest period does.
+
+## Accounting records
+
+For whoever keeps the association's books (core#1387). What goes is what may name somebody and only proves an entry: who paid or was paid, the notes and the vouchers, wherever they are copied. The amounts, the dates, the concepts and the approved accounts stay as they were.
+
+- **Counted from the moment the accounts of the year are marked as approved** on the site, never from the day of the assembly, which may be typed years later: accounts of the past approved today would lose their vouchers the same night. A year that is not approved keeps everything.
+- **What may still have to be proved waits longer.** What a grant paid for, and the other expenses of its activity, wait until it is closed and the same period has passed since its justification was due. What is of a loan, a deposit or money of others waits until nothing is left to give back.
+- **The minimum is six years**, not one, since what is deleted may be asked for by law: article 30 of the Commercial Code, in case it applies, and the four years of article 66 of Ley 58/2003 and of article 39 of Ley 38/2003.
+- `null` is also how a site stops the deletion while somebody looks into its accounts.
 
 ## Reading it
 
@@ -104,6 +114,7 @@ The default privacy policy does not carry numbers: it holds labels that the publ
 | `{{plazo_contactos}}` | how long the contact people of an archived organization are kept, as an amount ("2 años") |
 | `{{plazo_peticiones}}` | how long it is kept that the administration answered somebody about their personal data, as an amount ("3 años") |
 | `{{plazo_registros}}` | a whole clause about the records of what the administration does (role history, impersonations and the forum's moderation log): the period counted from the date of each entry, or "sin fecha de fin" when it is switched off. Read with `period()` |
+| `{{plazo_contabilidad}}` | a whole clause about who paid or was paid, the notes and the vouchers of the books: the period since the accounts are approved and what waits longer, or "sin fecha de fin" when it is switched off. Read with `period()`. Only the pieces of the treasury use it |
 
 - `LegalPageServiceInterface::getPublishedPage()` fills them in (through `RetentionLabelsInterface`) before the placeholders like `{{nombre}}` and before the HTML is cleaned; the value is escaped. The search index reads the page through the same service, and the four legal texts (privacy, legal notice, cookies and terms, since a label may sit in any of them) are refreshed in the search index when the periods are saved. Code that shows `legal_*_content` any other way must call `RetentionLabelsInterface::resolve()`.
 - The policy is read only when the text holds a label. If it cannot be read (`RetentionPolicyUnavailableException`, or any other failure) each label becomes a sentence with no number ("el plazo que la asociación tiene establecido"…); the page keeps working and never shows the label as written.
@@ -111,7 +122,7 @@ The default privacy policy does not carry numbers: it holds labels that the publ
 
 ## Tests
 
-`Tests\Support\Privacy\FakeRetentionPolicy` starts with every period at its default. `with($key, $amount)` changes one (bounds are not checked, so a test can use 1), `disabled($key)` switches off one of the four that may be (`formerMembers()` then throws as on a site), and `failing()` makes every read throw (a `RetentionPolicyUnavailableException` unless another failure is given). Bind it over the interface:
+`Tests\Support\Privacy\FakeRetentionPolicy` starts with every period at its default. `with($key, $amount)` changes one (bounds are not checked, so a test can use 1), `disabled($key)` switches off one of the five that may be (`formerMembers()` then throws as on a site), and `failing()` makes every read throw (a `RetentionPolicyUnavailableException` unless another failure is given). Bind it over the interface:
 
 ```php
 $this->app->instance(
