@@ -12,14 +12,17 @@ use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataArchiveException;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use Closure;
 use DOMDocument;
 use DOMNode;
 use DOMXPath;
+use Generator;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Support\PersonalData\FakeBatchPersonalDataSource;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\OffersPersonalDataSources;
 use Tests\TestCase;
@@ -297,6 +300,107 @@ final class PersonalDataArchiveBuilderTest extends TestCase
 
         $this->assertSame(450, substr_count($this->entry('index.html'), '<dd'));
         $this->assertStringContainsString('texto-450.', $this->entry('index.html'));
+    }
+
+    /** core#1093: the person gets the same copy, however the source hands it over */
+    public function test_a_source_in_batches_gives_the_same_files_as_all_at_once(): void
+    {
+        $this->travelTo('2026-12-27 10:00:00');
+        $batches = [
+            new PersonalDataExportDTO(['messages' => [['body' => "Hola\ny adiós"], ['body' => 'Dos']]], [new PersonalDataRecordDTO('Mensaje', ['Texto' => 'Hola']), new PersonalDataRecordDTO('Mensaje', ['Texto' => 'Dos'])]),
+            PersonalDataExportDTO::nothing(),
+            new PersonalDataExportDTO(['messages' => [['body' => 'Tres']], 'who' => 'anyone', 'blocks' => []], [new PersonalDataRecordDTO('Mensaje', ['Texto' => 'Tres'])]),
+        ];
+        $source = new FakeBatchPersonalDataSource('core.account', static fn (): array => $batches);
+
+        $this->offerPersonalData(new FakePersonalDataSource('core.account', export: $source->exportFor(...)));
+        $this->assertTrue($this->build()->written);
+        $whole = [$this->entry('datos/core.account.json'), $this->entry('index.html')];
+        File::delete($this->destination());
+
+        $this->offerPersonalData($source);
+        $this->assertTrue($this->build()->written);
+
+        $this->assertSame($whole, [$this->entry('datos/core.account.json'), $this->entry('index.html')]);
+        $this->assertCount(3, json_decode($whole[0], true, flags: JSON_THROW_ON_ERROR)['data']['messages']);
+    }
+
+    public function test_a_source_in_batches_with_nothing_says_so(): void
+    {
+        $this->offerPersonalData(new FakeBatchPersonalDataSource('core.account', static fn (): array => []));
+
+        $this->build();
+
+        $this->assertStringContainsString('"data": {}', $this->entry('datos/core.account.json'));
+        $this->assertSame(1, substr_count($this->entry('index.html'), 'No guardamos nada tuyo aquí.'));
+    }
+
+    /**
+     * @return iterable<string, array{Closure(): iterable<mixed>}>
+     */
+    public static function batchesThatFailHalfWay(): iterable
+    {
+        $batch = static fn (string $key): PersonalDataExportDTO => new PersonalDataExportDTO([$key => [1]], [new PersonalDataRecordDTO('Mensaje', [])]);
+
+        yield 'the source throws' => [static function () use ($batch): Generator {
+            yield $batch('messages');
+            throw new RuntimeException('ana@example.com');
+        }];
+        yield 'a key comes back once closed' => [static fn (): array => [$batch('messages'), $batch('blocks'), $batch('messages')]];
+        yield 'something else than a batch' => [static fn (): array => [$batch('messages'), ['messages' => [2]]]];
+    }
+
+    /**
+     * @param  Closure(): iterable<mixed>  $batches
+     */
+    #[DataProvider('batchesThatFailHalfWay')]
+    public function test_a_source_that_fails_half_way_leaves_no_file_at_all_and_is_named(Closure $batches): void
+    {
+        $this->offerPersonalData(
+            new FakePersonalDataSource('core.account'),
+            new FakeBatchPersonalDataSource('forum.posts', $batches),
+            new FakePersonalDataSource('surveys.answers', export: static fn (): PersonalDataExportDTO => throw new RuntimeException('x')),
+        );
+
+        $result = $this->build();
+
+        $this->assertFalse($result->written);
+        $this->assertSame(['forum.posts', 'surveys.answers'], $result->failedSources, 'The rest is still read, to name all of them at once.');
+        $this->assertSame([], $this->leftBehind());
+    }
+
+    /**
+     * core#1093: what a copy takes depends on the batch, not on the account. Ten times the data, 60 MB of
+     * it, in the memory of one batch: whole, it would take several times its size.
+     */
+    public function test_the_memory_does_not_grow_with_the_data(): void
+    {
+        $takes = function (int $batches): int {
+            $this->offerPersonalData(new FakeBatchPersonalDataSource('core.account', static function () use ($batches): Generator {
+                for ($batch = 0; $batch < $batches; $batch++) {
+                    $texts = array_map(static fn (int $row): string => str_repeat(md5($batch.'-'.$row), 96), range(1, 50));
+                    yield new PersonalDataExportDTO(['messages' => $texts], array_map(static fn (string $text): PersonalDataRecordDTO => new PersonalDataRecordDTO('Mensaje', ['Texto' => $text]), $texts));
+                }
+            }));
+            File::delete($this->destination());
+            gc_collect_cycles();
+            memory_reset_peak_usage();
+            $before = memory_get_usage();
+            $this->assertTrue($this->build()->written);
+
+            return memory_get_peak_usage() - $before;
+        };
+
+        $takes(1);
+        $small = $takes(40);
+        $large = $takes(400);
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($this->destination(), ZipArchive::RDONLY));
+        $this->assertGreaterThan(60_000_000, $zip->statName('datos/core.account.json')['size'] ?? 0, 'The large one is really large.');
+        $zip->close();
+        $this->assertLessThan(8 * 1024 * 1024, $large, 'It takes a few batches of 150 KB, never the 60 MB.');
+        $this->assertLessThan(2 * 1024 * 1024, $large - $small, 'Ten times the data takes the same.');
     }
 
     private function build(?PersonalDataSubject $subject = null): PersonalDataArchiveDTO

@@ -1918,6 +1918,10 @@ return [
             'heading' => '{1} There is one account with this email unconfirmed|[2,*] There are :count accounts with this email unconfirmed',
             'description' => 'Their data is not included, since nothing proves that the email is theirs. If the person asks for the account\'s data too, check it with them and open it from the account page.',
         ],
+        'unfinished' => [
+            'heading' => 'The site stopped while looking up personal data',
+            'description' => 'It happened on :when, while it was reading ":source". Most likely somebody has so much data there that the memory or the time runs out. Tell whoever runs the server, and say which part it is.',
+        ],
         'review' => [
             'heading' => 'To be checked: :source',
             'description' => 'Nobody can tell whose this is, so it is neither handed over nor deleted. Sort it out in that module and search again. The person is told: ":notice"',
@@ -2081,7 +2085,9 @@ return [
         'export_failures' => [
             'heading' => 'Some copies of "Download my data" could not be prepared',
             'sources' => 'The last one was requested on :when. These personal data sources fail: :sources. While they do, nobody can download their data: the detail is in the server log.',
-            'no_source' => 'The last one was requested on :when. No data source failed: check "Errors" and the server log for a full disk, a stopped queue or an account with so much data that its copy runs out of memory or time.',
+            'no_source' => 'The last one was requested on :when. No data source failed: check "Errors" and the server log for a full disk, a stopped queue or a job that ran out of time creating the file.',
+            'stopped' => 'A copy stopped while it was reading this data: :sources. The last one was asked for on :when. Most likely somebody has so much data there that the copy runs out of memory or of time. Tell whoever runs the server.',
+            'also_stopped' => 'Also, a copy stopped while it was reading this data: :sources.',
         ],
         'units' => [
             'days' => '{1} :count day|[2,*] :count days',
