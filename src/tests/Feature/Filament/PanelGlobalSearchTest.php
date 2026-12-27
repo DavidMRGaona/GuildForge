@@ -41,6 +41,7 @@ use Tests\Support\Filament\GlobalSearch\TablesZoneFixtureResource;
 use Tests\Support\Filament\GlobalSearch\UnsearchedFixtureResource;
 use Tests\Support\Filament\GlobalSearch\WarehouseZoneFixtureResource;
 use Tests\Support\Filament\Navigation\AdminOnlyFixturePage;
+use Tests\Support\Filament\Navigation\OtherGroupFixturePage;
 use Tests\TestCase;
 
 /**
@@ -246,6 +247,22 @@ final class PanelGlobalSearchTest extends TestCase
             'Zonas de prueba ('.PanelNavigationGroup::Site->getLabel().')',
             'Zonas de prueba ('.PanelNavigationGroup::Activities->getLabel().')',
         ], array_keys($this->zonesFound('Zzq', $resources, $this->editorWithPermissions(['tags.view_any']))));
+    }
+
+    /**
+     * An entry with that name in another group is not the one the page hangs from: the menu shows the
+     * page on its own there too
+     */
+    public function test_a_heading_does_not_name_an_entry_of_another_group(): void
+    {
+        AdminPanel::get()->navigationItems([
+            NavigationItem::make(AdminOnlyFixturePage::getNavigationLabel())->group(PanelNavigationGroup::Site->getLabel())->url('/admin/fixture'),
+        ])->pages([OtherGroupFixturePage::class]);
+
+        $this->assertSame([
+            'Zonas de prueba ('.PanelNavigationGroup::Site->getLabel().')',
+            'Zonas de prueba ('.PanelNavigationGroup::Activities->getLabel().')',
+        ], array_keys($this->zonesFound('Zzq', [SiteZoneFixtureResource::class, TablesZoneFixtureResource::class])));
     }
 
     public function test_groups_follow_the_order_their_pages_ask_for(): void
