@@ -23,6 +23,14 @@ final class PruneExpiredCacheCommandTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Expiries are whole seconds, and some of these fall on the very limit
+        $this->freezeSecond();
+    }
+
     public function test_it_deletes_what_expired_and_nothing_else(): void
     {
         $cache = Cache::store('database');
