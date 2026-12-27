@@ -162,6 +162,7 @@ return [
                     'body' => 'El texto de la versión del :date está en el editor de ":page". Todavía no se ha guardado ni publicado. Revísalo y guarda cuando quieras.',
                     'covered_body' => 'Esta versión tiene un dato retirado y en su lugar dice ":mark". Sustitúyelo antes de publicar.',
                     'missing' => 'Esa versión ya no existe.',
+                    'impersonating' => 'No se puede restaurar mientras impersonas, porque no se guardaría nada. Vuelve a tu cuenta y hazlo desde ahí.',
                 ],
                 'redaction' => [
                     'heading' => 'Tapar un dato personal',

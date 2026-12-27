@@ -55,6 +55,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Throwable;
 
 /**
@@ -125,11 +126,24 @@ final class LegalPagesSettings extends Page implements HasForms
     #[Locked]
     public string $restoredEditorState = '';
 
-    /** Where the history leaves the version to bring to the editor: the session, never the address */
+    /** Where the history leaves the versions to bring to the editor, each under a code of its own: the session */
     public const string RESTORE_SESSION_KEY = 'legal_pages.restore';
+
+    /** The address parameter that carries the code (never the version): spent when the editor opens */
+    public const string RESTORE_QUERY = 'restaurar';
 
     /** How long a version left for the editor waits for it */
     private const int RESTORE_SECONDS = 300;
+
+    /** How many versions can wait at once in one session (the oldest go first) */
+    private const int RESTORE_PENDING_MAX = 5;
+
+    /**
+     * The code of the version to bring in, as the address carries it. Livewire takes it from the address and drops it
+     * from there once it is spent, so reloading never asks again.
+     */
+    #[Url(as: 'restaurar', except: '')]
+    public string $restoreCode = '';
 
     /**
      * What each editor held when the page opened (a fingerprint per page): a text still held that way was not edited.
@@ -185,30 +199,48 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
-     * Leaves the version to restore for the editor to pick up (core#1286): in the session of the account that asked,
-     * not in the address, so reloading, saving or a recovered tab never brings the old text back over a newer one.
+     * Leaves a version to restore for the editor to pick up (core#1286) and returns its code, which goes in the address.
+     * The version stays in the session under a random code that works once and for a few minutes: two tabs restoring at
+     * the same time each get their own, and reloading or saving never brings the old text back over a newer one,
+     * because the code is spent by then. Only a few can wait at once.
      */
-    public static function stageRestoration(string $versionId, string $accountId): void
+    public static function stageRestoration(string $versionId): string
     {
-        session()->put(self::RESTORE_SESSION_KEY, ['id' => $versionId, 'account' => $accountId, 'at' => now()->getTimestamp()]);
+        $now = now()->getTimestamp();
+        $pending = array_filter(
+            (array) session()->get(self::RESTORE_SESSION_KEY, []),
+            static fn (mixed $entry): bool => is_array($entry) && is_string($entry['id'] ?? null) && is_int($entry['at'] ?? null) && $now - $entry['at'] <= self::RESTORE_SECONDS,
+        );
+        $code = Str::random(40);
+        $pending[$code] = ['id' => $versionId, 'at' => $now];
+        session()->put(self::RESTORE_SESSION_KEY, array_slice($pending, -self::RESTORE_PENDING_MAX, null, true));
+
+        return $code;
     }
 
     /**
-     * The version the history left for this account, once: taking it removes it, and it is only the account's own,
-     * recent one.
+     * The version a code stands for, once: taking it removes it. A code that is spent, old or never given leaves the
+     * current text, without a word: a reload carries a spent one all the time.
      */
-    private function stagedRestoration(): ?string
+    private function takeStagedRestoration(string $code): ?string
     {
-        $staged = session()->pull(self::RESTORE_SESSION_KEY);
+        $pending = session()->get(self::RESTORE_SESSION_KEY);
 
-        if (! is_array($staged) || ! is_string($staged['id'] ?? null) || ! is_string($staged['account'] ?? null) || ! is_int($staged['at'] ?? null)) {
+        if ($code === '' || ! is_array($pending) || ! isset($pending[$code]) || ! is_array($pending[$code])) {
             return null;
         }
 
-        $age = now()->getTimestamp() - $staged['at'];
-        $fresh = $age >= -5 && $age <= self::RESTORE_SECONDS;
+        $entry = $pending[$code];
+        unset($pending[$code]);
+        session()->put(self::RESTORE_SESSION_KEY, $pending);
 
-        return $fresh && $staged['account'] === (string) Auth::id() && Str::isUuid($staged['id']) ? $staged['id'] : null;
+        if (! is_string($entry['id'] ?? null) || ! is_int($entry['at'] ?? null)) {
+            return null;
+        }
+
+        $age = now()->getTimestamp() - $entry['at'];
+
+        return $age >= -5 && $age <= self::RESTORE_SECONDS && Str::isUuid($entry['id']) ? $entry['id'] : null;
     }
 
     /**
@@ -219,7 +251,10 @@ final class LegalPagesSettings extends Page implements HasForms
      */
     private function restoreFromHistory(array &$data): bool
     {
-        $id = $this->stagedRestoration();
+        $code = $this->restoreCode;
+        // The address stops asking for it from here on
+        $this->restoreCode = '';
+        $id = $this->takeStagedRestoration($code);
 
         if ($id === null) {
             return false;
