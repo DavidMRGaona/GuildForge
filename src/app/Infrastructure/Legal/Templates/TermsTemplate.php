@@ -10,6 +10,17 @@ namespace App\Infrastructure\Legal\Templates;
  */
 final class TermsTemplate
 {
+    /**
+     * The fingerprint of the words of every version (LegalTemplateCatalog::fingerprint()). A change of words adds one at
+     * the end, so sites are told of it. The earlier ones are what sites have stored: they never change.
+     */
+    public const array VERSIONS = [
+        1 => '4b84d043ca34beee722c28ba6dbf0af59b71017db2f7b2e0f5a93265f6e85c0f',
+        2 => '15f7287d3cfce52bb1b7990afe8b5b067122da5187330935c5d4f722a224a57d',
+        3 => '132ac5d052394d1df33973391bd080978b6a192f5b133ec81157b79436219800',
+        4 => 'bbb4ae286d8b6504a6d588840ee0fe21c2596608e671de422d33c480dec7a392',
+    ];
+
     public static function content(): string
     {
         return <<<'HTML'
@@ -57,7 +68,8 @@ Datos registrales: {{registro}}</p>
 <h2>8. Moderación, avisos y reclamaciones</h2>
 <p>La asociación no revisa todo lo que se publica. Algunos contenidos pueden necesitar su aprobación antes de verse. Si un contenido es ilícito o incumple estas condiciones, puede ocultarlo o borrarlo, y puede limitar durante un tiempo que su autor escriba en el sitio o desactivar su cuenta. Lo deciden personas de la asociación, teniendo en cuenta la gravedad, si se repite y los derechos de todas las partes.</p>
 <p>Si cree que un contenido es ilícito o incumple estas condiciones, escriba a {{email}}, diga en qué página está y explique por qué. {{denunciar_contenido}}</p>
-<p>Si no está de acuerdo con una decisión sobre algo suyo o sobre un aviso que ha enviado, escriba a {{email}}. Puede pedir que le expliquen el motivo y que se revise. Esto no le impide acudir a los tribunales.</p>
+<p>{{motivo_decisiones}}</p>
+<p>Si no está de acuerdo con una decisión sobre algo suyo o sobre un aviso que ha enviado, escriba a {{email}} y pida que se revise. También puede preguntar el motivo de cualquier otra decisión que le afecte. Esto no le impide acudir a los tribunales.</p>
 
 <h2>9. Fotografías de las actividades</h2>
 <p>La asociación puede publicar fotografías de sus eventos y actividades. Cuándo le pide su consentimiento y cómo puede pedir que se retire una fotografía se explica en el apartado "Fotografías" de la política de privacidad.</p>

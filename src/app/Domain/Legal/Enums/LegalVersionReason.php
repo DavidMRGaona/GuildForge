@@ -21,6 +21,9 @@ enum LegalVersionReason: string
     /** A policy put together by the code was applied */
     case Applied = 'applied';
 
+    /** The template of the site took the place of the text (core#1307) */
+    case TemplateApplied = 'template_applied';
+
     /**
      * An own text of the privacy policy a restored version or a copy was about to replace, kept so it is never lost. The
      * page may never have shown it, so it says nothing of what the page shows now

@@ -77,6 +77,11 @@ return [
         'forum' => 'el foro',
         'messages' => 'los mensajes privados',
     ],
+    // Only what the site tells by itself: neither every decision nor, in a whole discussion, everybody who wrote in it
+    'reasons' => [
+        'without_forum' => 'Cuando la asociación oculta un mensaje privado suyo o le retira los mensajes privados durante un tiempo, le dice el motivo sin que tenga que pedirlo.',
+        'with_forum' => 'Cuando la asociación oculta, borra o no aprueba algo que ha escrito en el foro, le suspende en él, oculta un mensaje privado suyo o le retira los mensajes privados durante un tiempo, le dice el motivo sin que tenga que pedirlo. Si oculta o borra un tema entero, el motivo lo recibe quien lo abrió, y a quienes solo escribieron en él se les avisa.',
+    ],
     // When something cannot be read: a sentence that says so, never part of a list
     'unavailable' => [
         'tabla_cookies' => 'La lista de cookies no se puede mostrar completa en este momento. Vuelva a intentarlo más tarde o pídala a la asociación.',
@@ -84,5 +89,6 @@ return [
         'contenido_incrustado' => 'En algunas páginas puede haber un mapa, vídeos o publicaciones de otros servicios, que pueden recibir su dirección IP y guardar sus propias cookies al cargarse.',
         'cambiar_cookies' => 'Si este sitio le ha mostrado un aviso para elegir cookies, puede cambiar su elección desde sus preferencias de cookies.',
         'denunciar_contenido' => '',
+        'motivo_decisiones' => '',
     ],
 ];

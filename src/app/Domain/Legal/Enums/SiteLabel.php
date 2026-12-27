@@ -26,6 +26,9 @@ enum SiteLabel: string
     /** Sentences: where a message can be reported from the site itself. Nothing when there is nowhere */
     case ReportContent = 'denunciar_contenido';
 
+    /** Sentences: the decisions of the moderation whose reason is told without asking for it, forum included when it tells them */
+    case DecisionReasons = 'motivo_decisiones';
+
     /**
      * Written as people type it: spaces, capitals, the editor's tags or non-breaking spaces inside the
      * braces, like RetentionLabel::PATTERN. The first group is the name.

@@ -254,7 +254,7 @@ return [
                 'retention_note' => 'If a period is switched off in Privacy, its sentence says so and promises no deletion.',
                 'entity_only' => 'On this page only the data of the association work. The periods and the usage statistics work in the privacy policy.',
                 'cookies_note' => 'On this page the data of the association work, and the labels that say what the site keeps in the browser and what it shows from other services. The periods and the usage statistics work in the privacy policy.',
-                'terms_note' => 'On this page the data of the association work, and the label that says where a message can be reported. The periods and the usage statistics work in the privacy policy.',
+                'terms_note' => 'On this page the data of the association work, and the labels that say where a message can be reported and which decisions come with their reason. The periods and the usage statistics work in the privacy policy.',
                 'table_rows' => '{1} A table with 1 row: :names|[2,*] A table with :count rows: :names',
                 'columns' => ['label' => 'Label', 'meaning' => 'What it is', 'now' => 'Right now'],
                 'copy' => 'Copy',
@@ -282,6 +282,7 @@ return [
                         'contenido_incrustado' => 'It cannot be read now. The page has a general sentence.',
                         'cambiar_cookies' => 'It cannot be read now. The page has a general sentence.',
                         'denunciar_contenido' => 'There is nowhere to report from the message itself now, or it cannot be read. The sentence is left out.',
+                        'motivo_decisiones' => 'It cannot be read now. The sentence is left out.',
                     ],
                 ],
                 'fill_in' => [
@@ -323,6 +324,7 @@ return [
                     'contenido_incrustado' => 'Sentences about the map of the about page and the services whose videos or posts may be shown.',
                     'cambiar_cookies' => 'How to change the choice of cookies, with the link if the site has a banner.',
                     'denunciar_contenido' => 'Where a message can be reported from the site itself.',
+                    'motivo_decisiones' => 'Which moderation decisions come with their reason without anybody asking.',
                 ],
             ],
             'policy' => [

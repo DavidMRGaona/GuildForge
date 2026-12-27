@@ -11,6 +11,15 @@ namespace App\Infrastructure\Legal\Templates;
  */
 final class CookiePolicyTemplate
 {
+    /**
+     * The fingerprint of the words of every version (LegalTemplateCatalog::fingerprint()). A change of words adds one at
+     * the end, so sites are told of it. The earlier ones are what sites have stored: they never change.
+     */
+    public const array VERSIONS = [
+        1 => '7ace5e1f4244b73597454decc3fa70513fa4582cff87b8366e6634c6935bf9c6',
+        2 => '89b2c4ec7f3e4e47eb719091324093fcc61a2f5bc653724d567086b70d2def28',
+    ];
+
     public static function content(): string
     {
         return <<<'HTML'

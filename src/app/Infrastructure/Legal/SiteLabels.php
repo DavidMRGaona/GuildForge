@@ -14,6 +14,9 @@ use App\Domain\Cookies\Enums\CookieType;
 use App\Domain\Legal\Enums\SiteLabel;
 use App\Domain\Legal\Text\PolicyEnumeration;
 use App\Domain\Messaging\Enums\MessagingOpenTo;
+use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
+use App\Domain\Modules\ValueObjects\ModuleName;
+use App\Domain\Modules\ValueObjects\ModuleVersion;
 use App\Infrastructure\Cookies\BrowserList;
 use App\Infrastructure\Cookies\BrowserListUnavailableException;
 use App\Infrastructure\Cookies\ConsentModule;
@@ -23,6 +26,7 @@ use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Route;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -34,7 +38,12 @@ final readonly class SiteLabels implements SiteLabelsInterface
     public const string WARNING_PREFIX = 'site_labels:warned:';
 
     /** Modules whose messages can be reported from the message itself, and how the sentence names them */
-    private const array REPORTS_FROM_MODULES = ['forum'];
+    private const array REPORTS_FROM_MODULES = [self::FORUM];
+
+    /** The module and its first version that tells the author why the moderation took something away */
+    private const string FORUM = 'forum';
+
+    private const string FORUM_TELLS_REASONS_SINCE = '2.5.0';
 
     private DailyWarnings $warnings;
 
@@ -90,6 +99,7 @@ final readonly class SiteLabels implements SiteLabelsInterface
                 SiteLabel::EmbeddedContent => $this->embeddedContent(),
                 SiteLabel::ChangeCookies => $this->changeCookies(),
                 SiteLabel::ReportContent => $this->reportContent(),
+                SiteLabel::DecisionReasons => $this->decisionReasons(),
             };
         } catch (Throwable $exception) {
             LabelFailures::note();
@@ -192,6 +202,36 @@ final readonly class SiteLabels implements SiteLabelsInterface
         }
 
         return $places === [] ? '' : e((string) __('cookies.report.from_the_message', ['places' => PolicyEnumeration::join($places)]));
+    }
+
+    /**
+     * What the site really tells (core#1317, and the forum since its own notices). When nobody can say whether the forum
+     * is here, or which one, the sentence leaves it out: it never promises more than what is done.
+     */
+    private function decisionReasons(): string
+    {
+        $forum = false;
+
+        try {
+            $forum = $this->forumTellsReasons();
+        } catch (Throwable $exception) {
+            LabelFailures::note();
+            $this->warn(SiteLabel::DecisionReasons, $exception);
+        }
+
+        return e((string) __('cookies.reasons.'.($forum ? 'with_forum' : 'without_forum')));
+    }
+
+    private function forumTellsReasons(): bool
+    {
+        if (! in_array(self::FORUM, $this->container->make(ModuleLoader::class)->loadedModules(), true)) {
+            return false;
+        }
+
+        $forum = $this->container->make(ModuleRepositoryInterface::class)->findByName(new ModuleName(self::FORUM))
+            ?? throw new RuntimeException('The forum runs and its version is not known.');
+
+        return $forum->version()->isGreaterThanOrEqual(ModuleVersion::fromString(self::FORUM_TELLS_REASONS_SINCE));
     }
 
     /**

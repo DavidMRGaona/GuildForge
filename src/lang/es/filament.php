@@ -273,7 +273,7 @@ return [
                 'retention_note' => 'Si un plazo está desactivado en Privacidad, su frase lo dice y no promete ningún borrado.',
                 'entity_only' => 'En esta página solo valen los datos de la asociación. Los plazos y las estadísticas de uso valen en la política de privacidad.',
                 'cookies_note' => 'En esta página valen los datos de la asociación y las etiquetas que dicen qué guarda la web en el navegador y qué muestra de otros servicios. Los plazos y las estadísticas de uso valen en la política de privacidad.',
-                'terms_note' => 'En esta página valen los datos de la asociación y la etiqueta que dice dónde se puede denunciar un mensaje. Los plazos y las estadísticas de uso valen en la política de privacidad.',
+                'terms_note' => 'En esta página valen los datos de la asociación y las etiquetas que dicen dónde se puede denunciar un mensaje y de qué decisiones se dice el motivo. Los plazos y las estadísticas de uso valen en la política de privacidad.',
                 'table_rows' => '{1} Una tabla con 1 fila: :names|[2,*] Una tabla con :count filas: :names',
                 'columns' => ['label' => 'Etiqueta', 'meaning' => 'Qué es', 'now' => 'Ahora mismo'],
                 'copy' => 'Copiar',
@@ -301,6 +301,7 @@ return [
                         'contenido_incrustado' => 'No se puede leer ahora. La página lleva una frase general.',
                         'cambiar_cookies' => 'No se puede leer ahora. La página lleva una frase general.',
                         'denunciar_contenido' => 'Ahora no hay dónde denunciar desde el propio mensaje, o no se puede leer. La frase no sale.',
+                        'motivo_decisiones' => 'No se puede leer ahora. La frase no sale.',
                     ],
                 ],
                 'fill_in' => [
@@ -342,6 +343,7 @@ return [
                     'contenido_incrustado' => 'Frases sobre el mapa de "Nosotros" y los servicios de los que se pueden mostrar vídeos o publicaciones.',
                     'cambiar_cookies' => 'Cómo cambiar la elección sobre las cookies, con el enlace si el sitio tiene banner.',
                     'denunciar_contenido' => 'Dónde se puede denunciar un mensaje desde el propio sitio.',
+                    'motivo_decisiones' => 'De qué decisiones de moderación se dice el motivo sin que haya que pedirlo.',
                 ],
             ],
             'policy' => [

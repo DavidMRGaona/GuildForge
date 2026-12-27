@@ -19,4 +19,12 @@ final readonly class LegalPageSnapshotDTO
         /** Whose text it is, which also decides the language its labels are filled in */
         public LegalTextKind $kind = LegalTextKind::Own,
     ) {}
+
+    /**
+     * What is stored, to know whether somebody changed it since a page was opened.
+     */
+    public function fingerprint(): string
+    {
+        return hash('sha256', (string) json_encode([$this->content, $this->published]));
+    }
 }

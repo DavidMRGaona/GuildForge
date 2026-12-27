@@ -10,6 +10,15 @@ namespace App\Infrastructure\Legal\Templates;
  */
 final class LegalNoticeTemplate
 {
+    /**
+     * The fingerprint of the words of every version (LegalTemplateCatalog::fingerprint()). A change of words adds one at
+     * the end, so sites are told of it. The earlier ones are what sites have stored: they never change.
+     */
+    public const array VERSIONS = [
+        1 => '997f44fccca0d4c76d8f571be580c951350dc6ba9fbf02dd01a49a7fb1a79f39',
+        2 => 'b49f07d155c0e92f4772398355f02333e774a3e7b4f47ee655ae306ff76a762c',
+    ];
+
     public static function content(): string
     {
         return <<<'HTML'
