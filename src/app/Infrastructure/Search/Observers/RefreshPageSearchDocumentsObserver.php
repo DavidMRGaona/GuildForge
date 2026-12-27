@@ -6,6 +6,7 @@ namespace App\Infrastructure\Search\Observers;
 
 use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Search\Services\SearchIndexerInterface;
+use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Privacy\RetentionSettingsStore;
 use App\Infrastructure\Proposals\Services\ProposalSettingsService;
@@ -123,6 +124,11 @@ final class RefreshPageSearchDocumentsObserver
         // So may the data of the analytics tool and the period of rejected proposals (core#1306)
         if (in_array($key, self::LEGAL_TEXT_KEYS, true)) {
             return array_keys(LegalPageService::LEGAL_PAGES);
+        }
+
+        // The privacy policy shows its own text or the one last applied, as its mode says (core#1286)
+        if (in_array($key, PrivacyPolicyKeys::SHOWN, true)) {
+            return [PrivacyPolicyKeys::SLUG];
         }
 
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {

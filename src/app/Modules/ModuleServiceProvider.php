@@ -46,7 +46,9 @@ use App\Application\Realtime\Contracts\RealtimeChannelInterface;
 use App\Application\Registration\Contracts\RegistrationFieldInterface;
 use App\Application\Search\Contracts\IndexedSearchSourceInterface;
 use App\Application\SiteBlocks\Contracts\SiteBlockInterface;
+use App\Application\SiteNotifications\Contracts\NamedPeopleSourceInterface;
 use App\Application\Surveys\Contracts\SurveySubjectSourceInterface;
+use App\Domain\Modules\Enums\ModuleRemoval;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Component;
 use Illuminate\Support\Facades\Gate;
@@ -343,6 +345,19 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * @return array<class-string<AnnouncedContentSourceInterface>>
      */
     public function registerAnnouncedContentSources(): array
+    {
+        return [];
+    }
+
+    /**
+     * Register the sources that say which records of this module still are somebody (core#1216), one per
+     * type its notices name with PersonReference::of(). With one, a notice stored while the person is
+     * being erased is forgotten too. Without it, that notice keeps the name until its time is up. See
+     * docs/modules/site-notifications.md.
+     *
+     * @return array<class-string<NamedPeopleSourceInterface>>
+     */
+    public function registerNamedPeopleSources(): array
     {
         return [];
     }
@@ -653,6 +668,23 @@ abstract class ModuleServiceProvider extends ServiceProvider
     public function keepsNoPersonalData(): bool
     {
         return false;
+    }
+
+    /**
+     * What this module leaves pending, or takes with it, if it stops running now (core#1379): work that
+     * waits until it is turned on again, or that is lost with its data. One short text for each thing, in
+     * plain words and with its number, drawn as text by the panel and by `module:disable`. Nothing to say
+     * is an empty list. It only warns: whoever is in charge may go on.
+     *
+     * Asked too of a module that is off, which is how it is uninstalled, on a provider that was neither
+     * registered nor booted: read your tables with the query builder and use your translations, never your
+     * routes, configuration or container bindings. No calls to other services, since somebody is waiting.
+     *
+     * @return list<string>
+     */
+    public function warningsBeforeRemoval(ModuleRemoval $removal): array
+    {
+        return [];
     }
 
     /**

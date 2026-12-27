@@ -214,6 +214,21 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
                 ->persistent());
     }
 
+    /** core#1381 */
+    public function test_the_panel_says_that_the_rest_went_when_only_a_part_waits(): void
+    {
+        $user = $this->deactivatedAccountInThePanel();
+        $this->moduleSource(static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Un teléfono está escrito junto a otros.', restErased: true));
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize', ['confirmation' => true])
+            ->assertNotified(Notification::make()
+                ->title(__('filament.users.actions.anonymized'))
+                ->body($this->paragraphs('Queda por revisar una parte de "Datos de prueba": no se puede saber de quién es. Lo demás ya está borrado. Motivo: Un teléfono está escrito junto a otros.'))
+                ->warning()
+                ->persistent());
+    }
+
     public function test_the_panel_gives_the_note_for_whoever_answers_apart_from_the_reason(): void
     {
         $user = $this->deactivatedAccountInThePanel();

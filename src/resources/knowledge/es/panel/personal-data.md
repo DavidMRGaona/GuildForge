@@ -65,6 +65,8 @@ Al terminar, la página te da un texto con lo que se ha hecho y lo que se conser
 
 A veces varias personas comparten un email, como en una familia. Entonces el módulo no entrega ni borra nada.
 
+Otras veces solo hay dudas con una parte, como un teléfono escrito junto a los de otras personas. Entonces se borra todo lo demás, y el diálogo lo pone en **Se borra todo menos una parte**. Aclara esa parte antes de borrar, porque después puede que ya no se encuentre.
+
 Si la página dice **Pendiente de revisar**, la petición todavía no está atendida del todo. Busca a la persona en ese módulo y aclara de quién es cada ficha, por ejemplo corrigiendo el email de las demás. Después repite la búsqueda aquí.
 
 Lo que pone después de **Solo para ti** te dice qué se ha encontrado y dónde se aclara. La persona no lo ve en ningún sitio.
@@ -76,6 +78,8 @@ Algunos módulos aún no usan ese aviso y lo cuentan como algo que se conserva. 
 Un módulo desactivado, o desinstalado sin borrar sus datos, puede guardar datos de la persona que esta página no ve. Los nombra antes de descargar y de borrar. Actívalos primero si puedes, sobre todo antes de borrar una cuenta: después su email ya no estará y no se podrán encontrar.
 
 Si una parte de la web falla, no se descarga ni se borra nada, y la página dice cuál es. Avisa a quien administra el servidor.
+
+Si la página da un error al buscar, descargar o borrar, vuelve a entrar. Cuando pone **La web se paró al consultar datos personales**, dice en qué parte estaba. Suele pasar si una persona tiene muchísimos datos ahí. Avisa a quien administra el servidor y dile qué parte es. El aviso se quita solo a los siete días.
 
 ## Peticiones atendidas
 

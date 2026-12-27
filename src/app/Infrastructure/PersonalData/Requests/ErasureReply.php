@@ -44,7 +44,7 @@ final readonly class ErasureReply
             ...$erased->modules->uninstalled,
         ];
         $pending = [
-            ...array_map(static fn (PersonalDataSourceErasureDTO $source): string => $source->label.'.', $toReview),
+            ...array_map(static fn (PersonalDataSourceErasureDTO $source): string => $source->erasure->restErased ? __(self::TEXTS.'part', ['what' => $source->label]) : $source->label.'.', $toReview),
             ...array_map(static fn (string $module): string => __(self::TEXTS.'module', ['module' => $module]), $modules),
             ...($erased->addressLeftOut ? [__(self::TEXTS.'address_left_out')] : []),
             ...($erased->otherAccounts > 0 ? [trans_choice(self::TEXTS.'other_accounts', $erased->otherAccounts)] : []),

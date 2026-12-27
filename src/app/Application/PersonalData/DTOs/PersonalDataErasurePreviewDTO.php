@@ -24,17 +24,18 @@ final readonly class PersonalDataErasurePreviewDTO
     ) {}
 
     /**
-     * The sources with something that goes, or is left with nothing that names the person.
+     * The sources with something that goes, or is left with nothing that names the person. The ones that leave
+     * only a part to look into are here and in `$kept` (core#1381).
      *
      * @return list<PersonalDataFindingDTO>
      */
     public function goes(): array
     {
-        $kept = array_map(static fn (PersonalDataSourceErasureDTO $source): string => $source->key, $this->kept);
+        $kept = array_column(array_map(static fn (PersonalDataSourceErasureDTO $source): array => [$source->key, $source->erasure->restErased], $this->kept), 1, 0);
 
         return array_values(array_filter(
             $this->found,
-            static fn (PersonalDataFindingDTO $source): bool => $source->records > 0 && ! in_array($source->key, $kept, true),
+            static fn (PersonalDataFindingDTO $source): bool => $kept[$source->key] ?? $source->records > 0,
         ));
     }
 
@@ -48,6 +49,7 @@ final readonly class PersonalDataErasurePreviewDTO
                 $source->erasure->needsReview,
                 $source->erasure->atLeast,
                 $source->erasure->forStaff,
+                $source->erasure->restErased,
             ], $this->kept),
             $this->modules->inactive,
             $this->modules->undeclared,

@@ -96,6 +96,7 @@ final class PageSearchSourceTest extends TestCase
 
     public function test_a_check_keeps_only_pages_that_are_still_visible(): void
     {
+        $this->settings->set('legal_privacy_content', '<p>Texto</p>');
         $this->settings->set('legal_privacy_published', '1');
         $this->settings->set('legal_notice_published', '0');
 

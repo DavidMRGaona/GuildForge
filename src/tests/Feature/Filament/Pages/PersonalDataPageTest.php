@@ -16,6 +16,7 @@ use App\Filament\Resources\UserResource\Pages\EditUser;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataRequestModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\SourceReadingWatch;
 use App\Notifications\PersonalData\PersonalDataCopyMadeNotification;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
@@ -119,6 +120,20 @@ final class PersonalDataPageTest extends TestCase
             ->assertActionVisible('personalData')
             ->assertActionHasUrl('personalData', PersonalDataPage::getUrl([PersonalDataPage::ACCOUNT_PARAMETER => (string) $user->id]));
         $this->assertStringNotContainsString('lucia', PersonalDataPage::getUrl([PersonalDataPage::ACCOUNT_PARAMETER => (string) $user->id]));
+    }
+
+    /** core#1093: the page that died could not say it, so the next one does, with the name people read */
+    public function test_it_says_where_it_stopped_the_last_time(): void
+    {
+        Livewire::test(PersonalDataPage::class)->assertDontSee('La web se paró');
+        $this->travelTo('2026-12-27 11:30:00');
+        $watch = $this->app->make(SourceReadingWatch::class);
+        $watch->during('forum.posts', static fn () => $watch->ended());
+
+        Livewire::test(PersonalDataPage::class)
+            ->assertSee('La web se paró al consultar datos personales')
+            ->assertSee('27/12/2026')
+            ->assertSee('mientras consultaba "Mensajes del foro"');
     }
 
     public function test_what_is_not_an_address_and_a_failing_source_are_told(): void
@@ -248,6 +263,59 @@ final class PersonalDataPageTest extends TestCase
         ]);
 
         Livewire::test(PersonalDataPage::class)->assertSee('Ficha de socio (hasta el 01/03/2033)');
+    }
+
+    /** core#1381: all that was surely theirs goes, and only what could not be told apart waits */
+    public function test_the_page_says_that_the_rest_goes_when_only_a_part_waits(): void
+    {
+        $person = static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Contacto', [])]);
+        $this->offerPersonalData(new FakePersonalDataSource(
+            'contacts.people',
+            $person,
+            static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::parse('2033-03-01'), 'Un teléfono está escrito junto a otros.', restErased: true),
+            label: 'Contactos',
+        ));
+
+        $this->searched()
+            ->mountAction('erase')
+            ->assertMountedActionModalSee(['Contactos (menos una parte)', 'Se borra todo menos una parte', 'Un teléfono está escrito junto a otros.'])
+            ->assertMountedActionModalDontSee(['No se ha encontrado nada que borrar', 'No se toca hasta que alguien lo revise'])
+            ->setActionData(['current_password' => 'secreta-123', 'confirmation' => true])
+            ->callMountedAction()
+            ->assertNotified(Notification::make()
+                ->title('Datos borrados en parte')
+                ->body(__('filament.data_requests.erase.pending_help'))
+                ->warning()
+                ->persistent())
+            ->assertSee('Contactos (borrado menos una parte, por revisar)');
+    }
+
+    public function test_each_kind_of_review_has_its_own_heading(): void
+    {
+        $day = CarbonImmutable::parse('2033-03-01');
+        $this->offerPersonalData(
+            new FakePersonalDataSource('contacts.people', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview($day, 'Un teléfono.', restErased: true), label: 'Contactos'),
+            new FakePersonalDataSource('memberships.member', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview($day, 'Dos fichas.'), label: 'Ficha de socio'),
+        );
+
+        $page = $this->searched()->mountAction('erase')->assertMountedActionModalSee('Contactos (menos una parte)');
+
+        $this->view('filament.pages.personal-data.preview', ['preview' => $page->get('preview')])
+            ->assertSeeInOrder(['No se toca hasta que alguien lo revise', 'Ficha de socio', 'Dos fichas.', 'Se borra todo menos una parte', 'Contactos', 'Un teléfono.'])
+            ->assertDontSee('Ficha de socio (menos una parte)');
+    }
+
+    /** Entries written before core#1381 do not say it */
+    public function test_older_entries_to_review_are_told_as_before(): void
+    {
+        PersonalDataRequestModel::query()->create([
+            'action' => 'erased',
+            'actor_id' => $this->admin->id,
+            'kept' => [['source' => 'memberships.member', 'until' => '2033-03-01', 'at_least' => false, 'review' => true]],
+            'modules_left_out' => ['inactive' => [], 'uninstalled' => [], 'undeclared' => []],
+        ]);
+
+        Livewire::test(PersonalDataPage::class)->assertSee('Ficha de socio (por revisar)');
     }
 
     /** Before erasing, whoever answers reads what was found and where to sort it out, and what the person is told */

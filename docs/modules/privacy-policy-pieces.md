@@ -16,7 +16,7 @@ A **use** (`uses()`) is what only the module does: its own block of section 5. T
 
 ## The slots
 
-Everything the template says today for a module fits in these, and nothing else is offered.
+Everything the policy says of a module fits in these, and nothing else is offered.
 
 | Method | Section | Holds | Example |
 |---|---|---|---|
@@ -96,7 +96,7 @@ The core's reserves (see below) are modules written against the contract with wh
 
 ## How the policy is put together (core#1285)
 
-`PrivacyPolicyAssemblerInterface::assemble()` (scoped, never throws) returns a `PolicyAssemblyDTO`: the text, and apart from it what is missing and why. Nothing saves or shows it yet: the template and the notice of the legal pages settings keep working as they did until the panel uses it (core#1286).
+`PrivacyPolicyAssemblerInterface::assemble()` (scoped, never throws) returns a `PolicyAssemblyDTO`: the text, and apart from it what is missing and why. It saves nothing. It runs the code of every module, so nothing in a web request asks it: the panel goes through `SharedPolicyAssemblyInterface`, which runs, one at a time for the whole site, `privacy-policy:assemble` in a process of its own, and the page shows the last one applied (core#1286, see [legal pages](../legal-pages.md#the-privacy-policy-assembled-or-own-text-core1286)). `PolicyAssemblyDTO::$moduleTexts` says, for each module with something to say, whose text it is (`own`, `kept` or `reserve`), of which version, and a fingerprint of its words.
 
 - **Order**: the core rules it (`PolicyModuleOrder`), with the order of the policy reviewed in core#1061: each module's blocks of section 5 come after the block of the core named in `SECTION_FIVE`, and the lines of the other sections and the phrases of the slots follow the same order. A module the core does not know goes last in each section, by name. Each module's own uses, categories and lines go by their `order`. The same modules always give the same text. A phrase said by several modules is said once, and a retention line said by two modules in the same words too.
 - **Usage statistics** (core#1306): the core's own section "Estadísticas de uso" goes before "Modificaciones" and is written only if the site measures its use (`AnalyticsConfigurationInterface::enabled()`, through `UsageMeasurementDTO`), so the numbering of the last sections shifts by one with it. Its lines about replays, browser errors and the panel appear only if each is on. The data of the tool (name, hosting, provider, transfer, months kept) are not in the assembled text: they are labels (`{{estadisticas_*}}`, see `docs/analytics.md`) resolved when the page is shown. When the measurement cannot be read, the section is written and `PolicyAssemblyDTO::$measurementRead` is false, so `isComplete()` is too. Modules never write about the analytics tool.

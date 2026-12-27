@@ -7,7 +7,6 @@ namespace Tests\Feature\Filament;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
-use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Pages\Settings\LegalDatumCovering;
@@ -182,61 +181,6 @@ final class LegalPageHistoryTest extends TestCase
         $this->assertSame('<p>Texto antiguo</p>', $settings->getStored('legal_privacy_content'));
         $last = LegalPageVersionModel::query()->where('page', self::PAGE)->orderByDesc('created_at')->orderByDesc('id')->first();
         $this->assertSame('restored', $last?->reason);
-    }
-
-    public function test_saving_a_restored_policy_forgets_the_template_version_so_the_new_one_is_offered_again(): void
-    {
-        $settings = $this->app->make(SettingsServiceInterface::class);
-        $template = $this->app->make(PrivacyPolicyTemplateInterface::class);
-        $settings->set('legal_privacy_content', '<p>Texto de ahora, de una plantilla distinta</p>');
-        $template->markCurrentVersionApplied();
-        $template->dismissCurrentVersion();
-        $this->assertFalse($template->newerTemplateAvailable(), 'The site has dealt with the current template');
-        $old = $this->version('<p>Texto antiguo</p>');
-
-        $this->openingRestored($old->id)
-            ->call('save');
-
-        $this->assertSame('<p>Texto antiguo</p>', $settings->getStored('legal_privacy_content'));
-        $this->assertSame('0', $settings->getStored('legal_privacy_template_version'));
-        $this->assertSame('0', $settings->getStored('legal_privacy_template_dismissed'));
-        $this->assertTrue($template->newerTemplateAvailable(), 'The old text is offered the new template again');
-
-        // Applying it afterwards notes it as always
-        $template->markCurrentVersionApplied();
-        $this->assertSame((string) $template->currentVersion(), $settings->getStored('legal_privacy_template_version'));
-    }
-
-    public function test_a_restored_policy_edited_before_saving_also_forgets_the_template_version(): void
-    {
-        $settings = $this->app->make(SettingsServiceInterface::class);
-        $template = $this->app->make(PrivacyPolicyTemplateInterface::class);
-        $settings->set('legal_privacy_content', '<p>Texto de ahora, de una plantilla distinta</p>');
-        $template->markCurrentVersionApplied();
-        $old = $this->version('<p>Texto antiguo</p>');
-
-        $this->openingRestored($old->id)
-            ->set('data.legal_privacy_content', '<p>Texto antiguo, retocado</p>')
-            ->call('save');
-
-        $this->assertSame('<p>Texto antiguo, retocado</p>', $settings->getStored('legal_privacy_content'));
-        $this->assertSame('saved', LegalPageVersionModel::query()->where('page', self::PAGE)->orderByDesc('created_at')->orderByDesc('id')->first()?->reason, 'Edited, so it is a new text');
-        $this->assertSame('0', $settings->getStored('legal_privacy_template_version'));
-        $this->assertTrue($template->newerTemplateAvailable());
-    }
-
-    public function test_a_save_that_restores_nothing_leaves_the_template_version_alone(): void
-    {
-        $settings = $this->app->make(SettingsServiceInterface::class);
-        $template = $this->app->make(PrivacyPolicyTemplateInterface::class);
-        $settings->set('legal_privacy_content', '<p>Texto de ahora</p>');
-        $template->markCurrentVersionApplied();
-
-        Livewire::test(LegalPagesSettings::class)
-            ->set('data.legal_entity_phone', '600000000')
-            ->call('save');
-
-        $this->assertSame((string) $template->currentVersion(), $settings->getStored('legal_privacy_template_version'));
     }
 
     public function test_a_restored_text_that_was_edited_afterwards_is_a_new_text(): void
@@ -474,21 +418,6 @@ final class LegalPageHistoryTest extends TestCase
 
         $this->assertStringContainsString('{{nombre}}', $this->editorText($page->instance()));
         $this->assertStringNotContainsString('Asociación de ejemplo', $this->editorText($page->instance()));
-    }
-
-    public function test_restoring_another_page_leaves_the_template_version_of_the_policy_alone(): void
-    {
-        $settings = $this->app->make(SettingsServiceInterface::class);
-        $template = $this->app->make(PrivacyPolicyTemplateInterface::class);
-        $template->markCurrentVersionApplied();
-        $settings->set('legal_privacy_content', '<p>Política propia, de otra plantilla</p>');
-        $settings->set('legal_notice_content', '<p>Aviso de ahora</p>');
-        $old = $this->version('<p>Aviso antiguo</p>', 'aviso-legal');
-
-        $this->openingRestored($old->id)->call('save');
-
-        $this->assertSame('<p>Aviso antiguo</p>', $settings->getStored('legal_notice_content'));
-        $this->assertSame((string) $template->currentVersion(), $settings->getStored('legal_privacy_template_version'));
     }
 
     public function test_the_actions_are_refused_again_when_they_run(): void

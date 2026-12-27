@@ -10,6 +10,7 @@ use App\Application\Analytics\Services\AnalyticsSettingsServiceInterface;
 use App\Application\Legal\DTOs\KeptPolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
+use App\Application\Legal\DTOs\PolicyModuleTextDTO;
 use App\Application\Legal\DTOs\PolicyPiecesDTO;
 use App\Application\Legal\DTOs\PolicyPiecesSetDTO;
 use App\Application\Legal\DTOs\UsageMeasurementDTO;
@@ -18,6 +19,7 @@ use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Legal\Services\PrivacyPolicyPiecesReaderInterface;
 use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Domain\Legal\Enums\PolicyGapReason;
+use App\Domain\Legal\Enums\PolicyTextOrigin;
 use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
 use App\Domain\Modules\ValueObjects\ModuleName;
@@ -151,7 +153,46 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
             $set->modulesRead,
             measurementRead: $measurementRead,
             keptTextModules: $kept,
+            moduleTexts: $this->moduleTexts($pieces, $kept, $reserves),
         );
+    }
+
+    /**
+     * @param  array<string, PolicyPiecesDTO>  $pieces  by module, sorted
+     * @param  array<string, string>  $kept  module => version of its copy
+     * @param  list<string>  $reserves
+     * @return list<PolicyModuleTextDTO>
+     */
+    private function moduleTexts(array $pieces, array $kept, array $reserves): array
+    {
+        $texts = [];
+
+        foreach ($pieces as $module => $said) {
+            $texts[] = new PolicyModuleTextDTO(
+                $module,
+                match (true) {
+                    isset($kept[$module]) => PolicyTextOrigin::Kept,
+                    in_array($module, $reserves, true) => PolicyTextOrigin::Reserve,
+                    default => PolicyTextOrigin::Own,
+                },
+                $kept[$module] ?? $this->installedVersion($module),
+                PolicyPiecesFingerprint::of($said),
+            );
+        }
+
+        return $texts;
+    }
+
+    /**
+     * Null for one that is not installed, or when it cannot be told: only the text decides what the policy says.
+     */
+    private function installedVersion(string $module): ?string
+    {
+        try {
+            return $this->modules->findByName(new ModuleName($module))?->version()->value();
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

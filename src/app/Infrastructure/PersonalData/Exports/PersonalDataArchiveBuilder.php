@@ -5,22 +5,26 @@ declare(strict_types=1);
 namespace App\Infrastructure\PersonalData\Exports;
 
 use App\Application\PersonalData\DTOs\PersonalDataArchiveDTO;
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataSourceDescriptionDTO;
-use App\Application\PersonalData\DTOs\PersonalDataSourceExportDTO;
+use App\Application\PersonalData\Enums\PersonalDataReadOutcome;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
+use App\Application\PersonalData\Services\PersonalDataBatchReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\PersonalData\Exceptions\PersonalDataArchiveException;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSourceKey;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use Closure;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Throwable;
 use ZipArchive;
 
 /**
- * Writes the ZIP source by source (core#1058): each one is read, written to disk and let go before the
- * next, so the memory it takes is that of the largest source and not of the whole account. Everything
+ * Writes the ZIP source by source (core#1058), and each source batch by batch (core#1093): each one is
+ * read, written to disk and let go before the next, so the memory it takes is that of the largest batch
+ * and not of the whole account. Everything
  * is prepared in a folder of its own next to the destination, only its owner may enter it, and the ZIP
  * is moved into place once closed: whoever looks sees it whole or not at all. The folder always goes,
  * whatever happens.
@@ -36,7 +40,8 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
     private const int RECORDS_AT_ONCE = 200;
 
     public function __construct(
-        private PersonalDataReaderInterface $reader,
+        private PersonalDataReaderInterface $sources,
+        private PersonalDataBatchReaderInterface $reader,
         private PersonalDataArchivePage $page,
         private TimezoneServiceInterface $timezone,
     ) {}
@@ -61,7 +66,7 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
 
     private function write(PersonalDataSubject $subject, string $work, string $destination): PersonalDataArchiveDTO
     {
-        $descriptions = $this->reader->describe();
+        $descriptions = $this->sources->describe();
 
         if (! $descriptions->isRead()) {
             return PersonalDataArchiveDTO::failed($descriptions->failedSources);
@@ -75,30 +80,26 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
             'source' => $source,
             'file' => self::DATA_FOLDER.$this->fileName($source->key),
         ], $descriptions->sources);
-        $page = $this->create($work.'/index.html');
-        $this->append($page, $this->page->opening($descriptions->sources, $descriptions->inactiveModules, $descriptions->undeclaredModules));
+        $page = ArchiveFile::create($work.'/index.html');
+        $page->append($this->page->opening($descriptions->sources, $descriptions->inactiveModules, $descriptions->undeclaredModules));
 
         $failed = [];
         $toReview = [];
         foreach ($sources as $index => ['source' => $source, 'file' => $file]) {
-            $result = $this->reader->exportFrom($source->key, $subject);
+            // Once one failed the rest is still read, so the administration learns every source to fix at once
+            $needsReview = $failed === []
+                ? $this->writeSource($subject, $source, $work.'/'.$index.'.json', $page, $file)
+                : $this->read($subject, $source, static fn (): null => null);
 
-            if (! $result->export instanceof PersonalDataSourceExportDTO) {
-                // The rest is still read, so the administration learns every source to fix at once
+            if ($needsReview === null) {
                 $failed[] = $source->key;
-            } elseif ($failed === []) {
-                if ($result->export->export->needsReview) {
-                    $toReview[] = $source->key;
-                }
-                $this->writeJson($work.'/'.$index.'.json', $result->export);
-                $this->writeSection($page, $source, $file, $result->export);
+            } elseif ($needsReview) {
+                $toReview[] = $source->key;
             }
-
-            unset($result);
         }
 
-        $this->append($page, $this->page->closing());
-        fclose($page);
+        $page->append($this->page->closing());
+        $page->close();
 
         if ($failed !== []) {
             return PersonalDataArchiveDTO::failed($failed);
@@ -128,30 +129,56 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
         return $key->value.'.json';
     }
 
-    private function writeJson(string $path, PersonalDataSourceExportDTO $source): void
+    /**
+     * Both versions of a source, as its batches come.
+     *
+     * @return bool|null whether it needs a review; null when it failed, and what was written of it is worth nothing
+     */
+    private function writeSource(PersonalDataSubject $subject, PersonalDataSourceDescriptionDTO $source, string $path, ArchiveFile $page, string $file): ?bool
     {
-        $file = $this->create($path);
-        $this->append($file, json_encode([
+        $json = SourceJsonFile::create($path, [
             'source' => $source->key,
             'label' => $source->label,
             'exported_at' => $this->timezone->iso(now()),
-            'data' => (object) $source->export->data,
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR)."\n");
-        fclose($file);
+        ]);
+        $isEmpty = true;
+
+        $needsReview = $this->read($subject, $source, function (PersonalDataExportDTO $batch) use ($json, $page, $source, $file, &$isEmpty): void {
+            if ($isEmpty) {
+                $page->append($this->page->sectionOpening($source, $file, false));
+                $isEmpty = false;
+            }
+
+            $json->add($batch->data);
+
+            foreach (array_chunk($batch->records, self::RECORDS_AT_ONCE) as $records) {
+                $page->append($this->page->records($records));
+            }
+        });
+
+        if ($isEmpty) {
+            $page->append($this->page->sectionOpening($source, $file, true));
+        }
+
+        $page->append($this->page->sectionClosing());
+        $json->close();
+
+        return $needsReview;
     }
 
     /**
-     * @param  resource  $page
+     * @param  Closure(PersonalDataExportDTO): mixed  $take
+     * @return bool|null whether it needs a review; null when it failed
      */
-    private function writeSection($page, PersonalDataSourceDescriptionDTO $source, string $file, PersonalDataSourceExportDTO $export): void
+    private function read(PersonalDataSubject $subject, PersonalDataSourceDescriptionDTO $source, Closure $take): ?bool
     {
-        $this->append($page, $this->page->sectionOpening($source, $file, $export->export->isEmpty()));
+        $needsReview = false;
+        $outcome = $this->reader->readInBatches($source->key, $subject, static function (PersonalDataExportDTO $batch) use ($take, &$needsReview): void {
+            $needsReview = $batch->needsReview;
+            $take($batch);
+        });
 
-        foreach (array_chunk($export->export->records, self::RECORDS_AT_ONCE) as $records) {
-            $this->append($page, $this->page->records($records));
-        }
-
-        $this->append($page, $this->page->sectionClosing());
+        return $outcome === PersonalDataReadOutcome::Read ? $needsReview : null;
     }
 
     /**
@@ -172,31 +199,6 @@ final readonly class PersonalDataArchiveBuilder implements PersonalDataArchiveBu
         // The files are read and compressed here, one by one
         if (! $packed || ! @$zip->close() || ! chmod($path, 0600)) {
             throw PersonalDataArchiveException::notWritten('zip');
-        }
-    }
-
-    /**
-     * @return resource
-     */
-    private function create(string $path)
-    {
-        $file = @fopen($path, 'xb');
-
-        if ($file === false) {
-            throw PersonalDataArchiveException::notWritten('file');
-        }
-
-        return $file;
-    }
-
-    /**
-     * @param  resource  $file
-     */
-    private function append($file, #[\SensitiveParameter] string $text): void
-    {
-        // A full disk writes less than asked: a cut page must never look whole
-        if (@fwrite($file, $text) !== strlen($text)) {
-            throw PersonalDataArchiveException::notWritten('content');
         }
     }
 }

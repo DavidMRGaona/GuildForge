@@ -49,6 +49,7 @@ final readonly class RichTextMediaSource implements MediaUsageSourceInterface, R
     /** Settings keys holding rich text, with the page that edits them */
     public const array SETTING_PAGES = [
         'legal_privacy_content' => LegalPagesSettings::class,
+        'legal_privacy_addendum' => LegalPagesSettings::class,
         'legal_notice_content' => LegalPagesSettings::class,
         'legal_cookies_content' => LegalPagesSettings::class,
         'legal_terms_content' => LegalPagesSettings::class,

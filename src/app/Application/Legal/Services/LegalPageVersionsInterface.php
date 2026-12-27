@@ -7,7 +7,6 @@ namespace App\Application\Legal\Services;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\DTOs\LegalPageVersionDTO;
 use App\Application\Legal\DTOs\LegalPageVersionTextsDTO;
-use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 
@@ -29,7 +28,7 @@ interface LegalPageVersionsInterface
      * `$after` differs from the last version. When the last
      * version is not what `$before` shows (the page changed by itself since: a period, a module), that is kept
      * first as a `Reviewed` version with no account, so the save is never credited with it, and `Saved` follows
-     * only when `$after` differs from `$before`. Refuses while impersonating, in any mode.
+     * only when `$after` differs from `$before`. Each snapshot says whose text it is (`kind`). Refuses while impersonating, in any mode.
      *
      * @return bool whether a version was written
      *
@@ -41,8 +40,23 @@ interface LegalPageVersionsInterface
         LegalPageSnapshotDTO $after,
         ?string $actorId,
         LegalVersionReason $reason = LegalVersionReason::Saved,
-        LegalTextKind $kind = LegalTextKind::Own,
     ): bool;
+
+    /**
+     * Keeps a text a save is about to replace with a restored version or a copy, when no version has it as it was
+     * written: it may never have been what the page showed (the privacy policy keeps an own text its mode does not use),
+     * and then nothing else would keep it. Called inside the same transaction, so when it cannot write, the text is not
+     * replaced either. It is not the latest version for `recordChange()` nor for the review: it says nothing of what the
+     * page shows. Call it before `recordChange()`, so the version that takes its place comes after it.
+     *
+     * @param  bool  $shownNow  the text is what the page shows, with `rendered` filled in when it could be read: nothing is
+     *                          written when `recordChange()` is about to keep it itself, as the page's first version or
+     *                          as a review
+     * @return bool whether a version was written
+     *
+     * @throws LegalHistoryNotWritableException also while impersonating
+     */
+    public function keepReplaced(string $page, LegalPageSnapshotDTO $text, ?string $actorId, bool $shownNow = false): bool;
 
     /**
      * The daily review: what the page shows now against the last version, for the changes nobody saved (a

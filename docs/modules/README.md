@@ -523,7 +523,7 @@ final class MyModuleServiceProvider extends ModuleServiceProvider
 
 Register dynamic relationships on core models in `register()`, not `boot()` (see [Extending core functionality](#extending-core-functionality)).
 
-The other hooks are read by the core when the module loads: `registerPermissions()`, `registerSlots()`, `registerPagePrefixes()`, `registerRoutes()`, `registerCalendarSources()`, `registerCalendarAttendanceSources()`, `registerSearchSources()`, `registerSurveySubjectSources()`, `registerActivitySources()`, `registerPeriodActivitySources()`, `registerPeriodTotalsSources()`, `registerAnnouncedContentSources()`, `registerMailSubjectTitleSources()`, `registerPaymentSources()`, `registerConversationContexts()`, `registerConversationParties()`, `registerPublicationSources()`, `registerLinkableRecordSources()`, `registerKnowledgeCapabilities()`, `registerMailCategories()`, `registerEditableMails()` and `registerNavigation()`. The panel reads `registerFilamentPages()`, `registerFilamentWidgets()`, `getSettingsPage()` and `getSettingsSchema()`. The full list is in the [quick reference](#serviceprovider-methods).
+The other hooks are read by the core when the module loads: `registerPermissions()`, `registerSlots()`, `registerPagePrefixes()`, `registerRoutes()`, `registerCalendarSources()`, `registerCalendarAttendanceSources()`, `registerSearchSources()`, `registerSurveySubjectSources()`, `registerActivitySources()`, `registerPeriodActivitySources()`, `registerPeriodTotalsSources()`, `registerAnnouncedContentSources()`, `registerMailSubjectTitleSources()`, `registerNamedPeopleSources()`, `registerPaymentSources()`, `registerConversationContexts()`, `registerConversationParties()`, `registerPublicationSources()`, `registerLinkableRecordSources()`, `registerKnowledgeCapabilities()`, `registerMailCategories()`, `registerEditableMails()` and `registerNavigation()`. The panel reads `registerFilamentPages()`, `registerFilamentWidgets()`, `getSettingsPage()` and `getSettingsSchema()`. The full list is in the [quick reference](#serviceprovider-methods).
 
 `onEnable()` and `onDisable()` are declared on the base class, but the core never calls them: set up data in migrations and seeders, which run when the module is first enabled.
 
@@ -1556,6 +1556,36 @@ Steps:
 6. Dispatch `ModuleUninstalled`; the menu items that carry the module's name are deleted.
 
 Uninstalling with data only cleans what the module keeps in its own tables and in `module_settings:<name>`: store every setting of your own there (or in a table of the module), never under other keys of `settings`, or it stays behind.
+
+### Warning before a module stops running
+
+A module may have work half done that waits for good once it is off, or that is lost with its data: deletions still to be made at a provider, messages not sent yet. It says so with an optional method of its provider (core ≥ the release with #1379):
+
+```php
+use App\Domain\Modules\Enums\ModuleRemoval;
+
+public function warningsBeforeRemoval(ModuleRemoval $removal): array
+{
+    $pending = DB::table('mymodule_pending')->count();
+
+    if ($pending === 0) {
+        return [];
+    }
+
+    return [trans_choice($removal === ModuleRemoval::UninstallDeletingData
+        ? 'my-module::messages.pending_lost'
+        : 'my-module::messages.pending_waits', $pending, ['count' => $pending])];
+}
+```
+
+- `$removal` says what is about to happen: `Disable`, `UninstallKeepingData` or `UninstallDeletingData`. What waits in the first two may be lost in the third, so give each its own text.
+- Return one short text for each thing (up to 5, cut to 400 characters), in plain words and with its number. They are always drawn as text: no HTML and no Markdown. Return an empty list when there is nothing to say, and the module is turned off at once, as any other.
+- **It only warns.** Whoever is in charge may go on. Uninstalling with `UninstallDeletingData` asks them to tick a box first when there is any text. `module:disable` writes the texts and goes on.
+- **When it is not asked**: a module just discovered, never turned on and with none of its migrations run, has nothing to say; one put back over the data of an earlier installation is asked. Nor is a module that others need asked before turning it off, since it cannot be turned off, nor any module before an update, a rollback or a deployment.
+- **It is asked of a module that is off too**, which is how it is uninstalled, on a provider that was neither registered nor booted. Read your tables with the query builder and use your translations; your configuration, settings (`config()`), routes and container bindings are not there. Never call another service: somebody is waiting for the dialog. It is only a question: whatever you write in the database is undone and what you leave for `DB::afterCommit()` never runs, unless you call `DB::commit()` without a transaction of your own or use another connection. On PostgreSQL a query gives up after 5 seconds, or 2 waiting for a lock.
+- If it throws, returns something that is not a text or cannot be read (broken UTF-8), or the module cannot run on this core, people are told that it could not be checked and can go on all the same. The texts that can be read are still shown. The log keeps the module and the exception's class, never its message.
+
+The core asks through `App\Application\Modules\Services\ModuleRemovalWarningsInterface`, which never throws. What no code can catch (a PHP fatal error, running out of memory, an endless loop) breaks the dialog: `php artisan module:disable <name> --without-asking` turns such a module off. Uninstalling it asks it again, so its dialog does not open: install first a version of the module that answers (**Instalar / actualizar**, with the module still off) and uninstall that one.
 
 ### Module events
 
@@ -2618,7 +2648,7 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `module:discover` | Register the modules found on disk |
 | `module:enable {module}` | Enable a module (runs migrations and seeders the first time) |
 | `module:enable {module} --migrate --seed` | Enable and run pending migrations and seeders |
-| `module:disable {module}` | Disable a module |
+| `module:disable {module} {--without-asking}` | Disable a module, saying first what it leaves pending; `--without-asking` does not ask it, for one that breaks or hangs when asked |
 | `module:migrate {module}` | Run module migrations |
 | `module:migrate {module} --rollback [--step=N]` | Roll back module migrations |
 | `module:seed {module}` | Run the seeders that have not run yet |
@@ -2679,12 +2709,14 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `registerPersonalDataSources()` | `class-string<PersonalDataSourceInterface>[]` | What the module keeps about people, to hand it over and erase it; keys start with the module, read by consumers through a reader that fails closed as a whole (see [Personal data sources](./personal-data.md)) |
 | `registerPrivacyPolicyPieces()` | `class-string<PrivacyPolicyPiecesInterface>[]` | What the module says in the privacy policy about what it keeps: uses, categories, retention, recipients, transfers, what happens when somebody leaves and the phrases it adds to the core's lists. A single invalid part makes the module unreadable (see [Privacy policy pieces](./privacy-policy-pieces.md)) |
 | `keepsNoPersonalData()` | `bool` (`false`) | Return `true` only when the module keeps nothing about people and offers no personal data source; until then it is named as undeclared in every export and erasure (see [Personal data sources](./personal-data.md#failing-closed)) |
+| `warningsBeforeRemoval(ModuleRemoval)` | `string[]` | What the module leaves pending or takes with it, said before turning it off or uninstalling it; asked of a module that is off too, only warns (see [Warning before a module stops running](#warning-before-a-module-stops-running)) |
 | `registerPaymentSources()` | `class-string<PaymentSourceInterface>[]` | The payments the module received, for the treasury module; types start with the module, a payment never says who paid it, `withdrawn` is the only sign of an annulment, read by consumers through a reader that fails closed (see [Payment sources](./payment-sources.md)) |
 | `registerEventParticipantSources()` | `class-string<EventParticipantSourceInterface>[]` | Who takes part in an event through the module (registrations, players and directors of its tables), read by consumers through `EventParticipantsInterface`, which joins every source and fails closed (see [Event participants](./event-participants.md)) |
 | `registerPeriodActivitySources()` | `class-string<PeriodActivitySourceInterface>[]` | The activities the association held through the module in a period, asked by date for reports; types start with the module, nothing in draft or cancelled, read by consumers through `PeriodActivitiesInterface`, which fails closed per source; it hands over account ids to work out figures with, and only the figures may be shown or stored (see [Period activities](./period-activities.md)) |
 | `registerPeriodTotalsSources()` | `class-string<PeriodTotalsSourceInterface>[]` | How much there was of what the module keeps in a period, for reports: a key, a name and a number, and nothing else. Types start with the module, an empty period gives zeros, what cannot be worked out is an exception. Read by consumers through `PeriodTotalsInterface`, which fails closed per source (see [Period totals](./period-totals.md)) |
 | `registerAnnouncedContentSources()` | `class-string<AnnouncedContentSourceInterface>[]` | Whether something the module announced can still be announced; types start with the module and go in the event that announces it, asked by senders through `AnnouncedContentInterface`, which fails closed (see [Announced content](./announced-content.md)) |
 | `registerMailSubjectTitleSources()` | `class-string<MailSubjectTitleSourceInterface>[]` | What the things the module tells people about are called now, for the list of what each person muted; one per type of its mail subjects, only the titles the account may read (see [Mail categories](./mail-categories.md#saying-what-a-muted-thing-is-called-now)) |
+| `registerNamedPeopleSources()` | `class-string<NamedPeopleSourceInterface>[]` | Which records of the module still are somebody, one per type its notices name (`PersonReference::of()`), so a notice stored while the person is being erased does not keep their name; optional (see [Site notifications](./site-notifications.md#notices-that-name-people)) |
 | `registerFeeScheduleProvider()` | `class-string<FeeScheduleProviderInterface>\|null` | The fees in force, for the transparency portal and other consumers; one module at most (with two, neither counts), read through `FeeScheduleInterface`, which fails closed (see [Fee schedule](./fee-schedule.md)) |
 | `registerReceivedGrantsProvider()` | `class-string<ReceivedGrantsProviderInterface>\|null` | The grants the association has been awarded, for the transparency portal and other consumers; one module at most (with two, neither counts), read through `ReceivedGrantsInterface`, which fails closed, and never published without a person deciding it (see [Received grants](./received-grants.md)) |
 | `registerAssociationMemberCountProvider()` | `class-string<AssociationMemberCountProviderInterface>\|null` | How many members the module's members register holds now, with or without an account; one module at most, read by consumers through `AssociationMemberCountInterface`, which counts the association member role's holders when no module offers it and fails closed when the provider does (see [Association member count](./association-member-count.md)) |

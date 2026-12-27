@@ -41,6 +41,7 @@ use Illuminate\Support\Facades\Notification;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Support\PersonalData\FakeBatchPersonalDataSource;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\PreparesDataExports;
 use Tests\Support\Privacy\FakeRetentionPolicy;
@@ -258,6 +259,25 @@ final class PersonalDataRequestsTest extends TestCase
         $this->assertStringNotContainsString('secreto', (string) json_encode($findings));
     }
 
+    /** core#1093: counted as it comes, so looking somebody up does not take all they have in memory */
+    public function test_what_comes_in_batches_is_counted_whole(): void
+    {
+        $batch = static fn (int $records): PersonalDataExportDTO => new PersonalDataExportDTO(['messages' => [$records]], array_fill(0, $records, new PersonalDataRecordDTO('Mensaje', [])));
+        $this->offerPersonalData(
+            new FakeBatchPersonalDataSource('forum.posts', static fn (): array => [$batch(200), $batch(200), $batch(3)]),
+            new FakeBatchPersonalDataSource('surveys.answers', static fn (): array => []),
+            new FakeBatchPersonalDataSource('inventory.loans', static fn (): array => [$batch(0)]),
+            new FakeBatchPersonalDataSource('memberships.member', static fn (): array => [PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Ficha', []), self::STAFF_NOTE)]),
+        );
+
+        $sources = array_column($this->requests()->find($this->adminId(), $this->byAddress())->sources, null, 'key');
+
+        $this->assertSame(403, $sources['forum.posts']->records);
+        $this->assertSame(0, $sources['surveys.answers']->records);
+        $this->assertSame(1, $sources['inventory.loans']->records, 'Something with no record of its own still counts.');
+        $this->assertSame(['Varias personas.', self::STAFF_NOTE], [$sources['memberships.member']->notice, $sources['memberships.member']->forStaff]);
+    }
+
     public function test_a_failing_source_stops_looking_copying_and_erasing_and_is_named(): void
     {
         $broken = static fn (): never => throw new RuntimeException('lucia.ferrer@example.org');
@@ -379,9 +399,9 @@ final class PersonalDataRequestsTest extends TestCase
         $entry = PersonalDataRequestModel::query()->sole();
         $this->assertSame(PersonalDataRequestAction::Erased, $entry->action);
         $this->assertSame([
-            ['source' => 'inventory.loans', 'until' => null, 'at_least' => false, 'review' => false],
-            ['source' => 'memberships.member', 'until' => CarbonImmutable::today()->addMonth()->toDateString(), 'at_least' => false, 'review' => true],
-            ['source' => 'transparency.board', 'until' => CarbonImmutable::today()->addYears(4)->toDateString(), 'at_least' => true, 'review' => false],
+            ['source' => 'inventory.loans', 'until' => null, 'at_least' => false, 'review' => false, 'rest_erased' => false],
+            ['source' => 'memberships.member', 'until' => CarbonImmutable::today()->addMonth()->toDateString(), 'at_least' => false, 'review' => true, 'rest_erased' => false],
+            ['source' => 'transparency.board', 'until' => CarbonImmutable::today()->addYears(4)->toDateString(), 'at_least' => true, 'review' => false, 'rest_erased' => false],
         ], $entry->kept);
         $this->assertStringNotContainsStringIgnoringCase('lucia', (string) json_encode(DB::table('personal_data_requests')->get()));
     }
@@ -438,6 +458,8 @@ final class PersonalDataRequestsTest extends TestCase
         yield 'the day is now the earliest one' => [PersonalDataErasureDTO::retainedByLaw($day, 'Motivo.'), PersonalDataErasureDTO::retainedAtLeastUntil($day, 'Motivo.')];
         yield 'the day is no longer the earliest one' => [PersonalDataErasureDTO::retainedAtLeastUntil($day, 'Motivo.'), PersonalDataErasureDTO::retainedByLaw($day, 'Motivo.')];
         yield 'the note for whoever answers' => [PersonalDataErasureDTO::needsReview($day, 'Motivo.', 'Hay dos fichas.'), PersonalDataErasureDTO::needsReview($day, 'Motivo.', 'Hay tres fichas.')];
+        yield 'the rest goes too now' => [PersonalDataErasureDTO::needsReview($day, 'Motivo.'), PersonalDataErasureDTO::needsReview($day, 'Motivo.', restErased: true)];
+        yield 'the rest stays now' => [PersonalDataErasureDTO::needsReview($day, 'Motivo.', restErased: true), PersonalDataErasureDTO::needsReview($day, 'Motivo.')];
     }
 
     #[DataProvider('whatIsReadInTheDialog')]
@@ -585,6 +607,34 @@ final class PersonalDataRequestsTest extends TestCase
         $this->assertStringNotContainsString('borrado', $reply);
     }
 
+    /** core#1381: everything that was surely theirs is gone, and only what could not be told apart waits */
+    public function test_the_answer_says_that_the_rest_went_when_only_a_part_waits(): void
+    {
+        $this->offerPersonalData($this->sourceThatLeavesAPart());
+
+        $done = $this->erase($this->byAddress());
+        $reply = $this->app->make(ErasureReply::class)->for($done);
+
+        $this->assertSame(PersonalDataErasureProgress::Partial, $done->progress(), 'Still to be looked into.');
+        $this->assertStringContainsString('Hemos borrado una parte de tus datos', $reply);
+        $this->assertStringContainsString("Queda por revisar:\n- Contactos: solo una parte, porque no sabemos si es tuya. Lo demás ya está borrado.", $reply);
+        $this->assertStringNotContainsString('atendido', $reply);
+        $this->assertTrue(PersonalDataRequestModel::query()->sole()->kept[0]['rest_erased'] ?? null);
+    }
+
+    /** A source that says so did erase, whatever its export counts */
+    public function test_what_went_counts_what_a_source_erased_but_for_a_part(): void
+    {
+        $this->offerPersonalData(
+            $this->sourceThatLeavesAPart(records: 0),
+            new FakePersonalDataSource('memberships.member', static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Ficha', [])]), static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::today()->addMonth(), 'Varias personas.')),
+        );
+
+        $preview = $this->requests()->previewErasure($this->adminId(), $this->byAddress());
+
+        $this->assertSame(['contacts.people'], array_column($preview->goes(), 'key'));
+    }
+
     public function test_the_answer_says_at_least_until_when(): void
     {
         $day = CarbonImmutable::today()->addYears(4)->format('d/m/Y');
@@ -704,6 +754,16 @@ final class PersonalDataRequestsTest extends TestCase
         yield fn (): mixed => $this->requests()->previewErasure($actorId, $target);
         yield fn (): mixed => $this->requests()->export($actorId, $target, false);
         yield fn (): mixed => $this->requests()->erase($actorId, $target, 'x');
+    }
+
+    private function sourceThatLeavesAPart(int $records = 1): FakePersonalDataSource
+    {
+        return new FakePersonalDataSource(
+            'contacts.people',
+            static fn (): PersonalDataExportDTO => $records === 0 ? PersonalDataExportDTO::nothing() : new PersonalDataExportDTO(['a' => 1], [new PersonalDataRecordDTO('Contacto', [])]),
+            static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::today()->addMonth(), 'Un teléfono está escrito junto a otros.', restErased: true),
+            label: 'Contactos',
+        );
     }
 
     /**

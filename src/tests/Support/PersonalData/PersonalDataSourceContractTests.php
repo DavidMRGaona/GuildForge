@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Tests\Support\PersonalData;
 
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
+use App\Application\PersonalData\Contracts\ExportsPersonalDataInBatches;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
+use App\Application\PersonalData\Enums\PersonalDataReadOutcome;
+use App\Application\PersonalData\PersonalDataBatches;
+use App\Application\PersonalData\Services\PersonalDataBatchReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\PersonalData\PersonalDataErasureOutcome;
@@ -117,6 +121,49 @@ trait PersonalDataSourceContractTests
     }
 
     /**
+     * For a source that cannot always tell whose something is (core#1059): store that case first, as in the
+     * module's own test, and this erases it as the core does and checks that needsReview() says what was
+     * done, since the panel, the notices and the answer for the person repeat it. Without `restErased` no row
+     * may change; with it (core#1381) something went, and what names the person is only in `$left`, the
+     * columns of what could not be told apart (table => columns). There must be something there: a source
+     * that erased everything answers erased().
+     *
+     * @param  array<string, list<string>>  $left
+     */
+    protected function assertPersonalDataReviewIsTrue(PersonalDataSubject $subject, PersonalDataPerson $person, array $left = []): PersonalDataErasureDTO
+    {
+        $before = $this->rowsOf($this->personalDataTables(), ['updated_at']);
+        $erasure = $this->erasePersonalData($subject);
+        $after = $this->rowsOf($this->personalDataTables(), ['updated_at']);
+
+        $this->assertTrue($erasure->needsReview, 'The source must answer needsReview() for what it cannot tell whose it is.');
+        $this->assertErasureIsValid($erasure);
+
+        if (! $erasure->restErased) {
+            $this->assertSame($before, $after, 'eraseFor() changed something and the panel would tell that nobody touched anything: say so with restErased.');
+
+            return $erasure;
+        }
+
+        $this->assertNotSame($before, $after, 'eraseFor() says that the rest was erased, but nothing was.');
+
+        foreach ($this->personalDataTables() as $table) {
+            foreach ($this->personalDataLeftIn($table, $person, $left[$table] ?? []) as $found) {
+                $this->fail("Table '{$table}' still holds the person's {$found}, and eraseFor() says that the rest was erased.");
+            }
+        }
+
+        // Nothing is outside $left by now, so whatever is found is in it
+        $this->assertNotSame(
+            [],
+            array_merge(...array_map(fn (string $table): array => $this->personalDataLeftIn($table, $person, []), $this->personalDataTables())),
+            'eraseFor() asks for a review and left nothing to look into: answer erased() or anonymized().',
+        );
+
+        return $erasure;
+    }
+
+    /**
      * The note a review carries for whoever answers the request (core#1165) is in nothing the person gets.
      * Checked on every answer these tests ask for; a source that uses it also calls this with the answers
      * of its own test for the case it cannot tell.
@@ -140,6 +187,26 @@ trait PersonalDataSourceContractTests
             (string) $text,
             'The person would read a note that only whoever answers the request may read.',
         ));
+    }
+
+    /**
+     * What the source hands over, all at once. One that also does it in batches (core#1093) must give the
+     * same, in the same order: the core reads the batches.
+     */
+    private function personalDataExportedFor(PersonalDataSubject $subject): PersonalDataExportDTO
+    {
+        $source = $this->personalDataSource();
+        $export = $source->exportFor($subject);
+
+        if ($source instanceof ExportsPersonalDataInBatches) {
+            $joined = PersonalDataBatches::collect($source->exportInBatches($subject));
+
+            $this->assertSame($export->data, $joined->data, 'exportInBatches() must give the data exportFor() gives.');
+            $this->assertEquals($export->records, $joined->records, 'exportInBatches() must give the records exportFor() gives.');
+            $this->assertSame([$export->needsReview, $export->forStaff], [$joined->needsReview, $joined->forStaff], 'exportInBatches() must need a review when exportFor() does.');
+        }
+
+        return $export;
     }
 
     public function test_personal_data_source_key_belongs_to_its_owner(): void
@@ -168,6 +235,11 @@ trait PersonalDataSourceContractTests
         $this->assertTrue(
             $this->app->make(PersonalDataReaderInterface::class)->exportFrom($source->key(), $subject)->isRead(),
             'The core could not read its export: see the warning in the log.',
+        );
+        $this->assertSame(
+            PersonalDataReadOutcome::Read,
+            $this->app->make(PersonalDataBatchReaderInterface::class)->readInBatches($source->key(), $subject, static fn (): null => null),
+            'The core could not read its export batch by batch: see the warning in the log.',
         );
     }
 
@@ -239,10 +311,10 @@ trait PersonalDataSourceContractTests
         $this->seedPersonalData($this->personalDataAccountSubject($person), $person);
 
         $stranger = $this->personalDataAccountSubject(PersonalDataPerson::make());
-        $export = $this->personalDataSource()->exportFor($stranger);
+        $export = $this->personalDataExportedFor($stranger);
 
         $this->assertSame([], $this->personalDataNamedIn(json_encode($export->data).json_encode($export->records), $person), 'Nothing of another person is handed over.');
-        $this->assertTrue($this->personalDataSource()->exportFor(PersonalDataSubject::forEmail(PersonalDataPerson::make()->email))->isEmpty());
+        $this->assertTrue($this->personalDataExportedFor(PersonalDataSubject::forEmail(PersonalDataPerson::make()->email))->isEmpty());
     }
 
     public function test_personal_data_erasure_leaves_nothing_that_names_the_person(): void
@@ -308,7 +380,7 @@ trait PersonalDataSourceContractTests
     {
         if (! $this->storesDataOfEmailsWithoutAccount()) {
             // Nothing to find for an address with no account; asking must not fail
-            $this->assertTrue($this->personalDataSource()->exportFor(PersonalDataSubject::forEmail(PersonalDataPerson::make()->email))->isEmpty());
+            $this->assertTrue($this->personalDataExportedFor(PersonalDataSubject::forEmail(PersonalDataPerson::make()->email))->isEmpty());
             $this->assertErasureIsValid($this->erasePersonalData(PersonalDataSubject::forEmail(PersonalDataPerson::make()->email)));
 
             return;
@@ -347,7 +419,7 @@ trait PersonalDataSourceContractTests
 
     private function assertExportsSomething(PersonalDataSubject $subject): void
     {
-        $export = $this->personalDataSource()->exportFor($subject);
+        $export = $this->personalDataExportedFor($subject);
 
         $this->assertPersonalDataNoteStaysApart($export);
         $this->assertFalse($export->isEmpty(), 'What was stored is handed over.');
@@ -375,7 +447,7 @@ trait PersonalDataSourceContractTests
             }
         }
 
-        $after = $this->personalDataSource()->exportFor($subject);
+        $after = $this->personalDataExportedFor($subject);
 
         if ($erasure->outcome === PersonalDataErasureOutcome::Erased) {
             $this->assertTrue($after->isEmpty(), 'Nothing is handed over once erased.');
@@ -383,7 +455,7 @@ trait PersonalDataSourceContractTests
             $this->assertSame([], $this->personalDataNamedIn(json_encode($after->data).json_encode($after->records), $person), 'Nothing handed over names the person once anonymized.');
         }
 
-        $this->assertFalse($this->personalDataSource()->exportFor($otherSubject)->isEmpty(), "Another person's data must stay.");
+        $this->assertFalse($this->personalDataExportedFor($otherSubject)->isEmpty(), "Another person's data must stay.");
     }
 
     private function assertErasureIsValid(PersonalDataErasureDTO $erasure): void

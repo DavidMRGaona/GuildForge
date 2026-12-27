@@ -6,6 +6,7 @@ namespace Tests\Unit\Legal;
 
 use App\Domain\Legal\Text\LegalTextFingerprint;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class LegalTextFingerprintTest extends TestCase
@@ -37,10 +38,29 @@ final class LegalTextFingerprintTest extends TestCase
         );
     }
 
-    public function test_a_text_with_empty_paragraphs_only_is_blank(): void
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function texts(): array
     {
-        $this->assertTrue(LegalTextFingerprint::blank('<p></p><p><br></p><p>&nbsp;</p>'));
-        $this->assertFalse(LegalTextFingerprint::blank('<p>Algo</p>'));
+        return [
+            'nothing' => ['', true],
+            'the empty paragraphs of the editor' => ['<p></p><p><br></p><p>&nbsp;</p>', true],
+            'any other empty tags' => ['<h2></h2><ul><li><p><strong> </strong></p></li></ul><hr>', true],
+            'a table with nothing in it' => ['<table><tr><td></td></tr></table>', true],
+            'a comment' => ['<!-- por escribir -->', true],
+            'characters nobody sees' => ["<p>\u{200B}&#160;\u{FEFF}</p>", true],
+            'words' => ['<p>Algo</p>', false],
+            'only a picture' => ['<p><img src="https://ejemplo.org/a.png"></p>', false],
+            'only a video' => ['<iframe src="https://ejemplo.org/v"></iframe>', false],
+            'only a number' => ['<p>0</p>', false],
+        ];
+    }
+
+    #[DataProvider('texts')]
+    public function test_a_text_is_blank_when_there_is_nothing_to_read_nor_to_look_at(string $html, bool $blank): void
+    {
+        $this->assertSame($blank, LegalTextFingerprint::blank($html));
     }
 
     public function test_the_switch_is_part_of_the_fingerprint(): void

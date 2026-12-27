@@ -456,4 +456,15 @@ final class RichTextMediaSourceTest extends TestCase
         $this->assertSame(LegalPagesSettings::getUrl(), $this->source()->editUrl('legal_versions:'.$id, $this->editorWithPermissions(['pages.manage'])));
         $this->assertNull($this->source()->editUrl('legal_versions:'.$id, $this->editorWithPermissions(['events.view_any'])));
     }
+
+    public function test_the_section_of_the_association_in_the_privacy_policy_counts_whichever_mode_it_is_in(): void
+    {
+        $settings = app(SettingsServiceInterface::class);
+        $settings->set('legal_privacy_mode', 'own');
+        $settings->set('legal_privacy_addendum', '<p><img src="'.self::BASE.'guildforge/legal/content/2026/12/sello.png"></p>');
+
+        $this->assertTrue($this->source()->usesFile(new MediaFileId('legal/content/2026/12/sello')));
+        $this->assertSame([['legal/content/2026/12/sello', 'settings:legal_privacy_addendum', 'En el texto', 'Política de privacidad · Apartado de la asociación']], $this->usages());
+        $this->assertCount(1, $this->source()->usagesFor('settings:legal_privacy_addendum'));
+    }
 }

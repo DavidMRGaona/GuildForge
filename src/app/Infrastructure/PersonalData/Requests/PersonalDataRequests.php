@@ -13,11 +13,13 @@ use App\Application\PersonalData\DTOs\PersonalDataCopyDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasurePreviewDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasuresResultDTO;
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataFindingDTO;
 use App\Application\PersonalData\DTOs\PersonalDataFindingsDTO;
-use App\Application\PersonalData\DTOs\PersonalDataSourceExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataTargetDTO;
+use App\Application\PersonalData\Enums\PersonalDataReadOutcome;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
+use App\Application\PersonalData\Services\PersonalDataBatchReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
@@ -55,6 +57,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         private AuthorizationServiceInterface $authorization,
         private Gate $gate,
         private PersonalDataReaderInterface $reader,
+        private PersonalDataBatchReaderInterface $batches,
         private PersonalDataArchiveBuilderInterface $builder,
         private DataExportFiles $files,
         private InactiveModulesInterface $modules,
@@ -104,26 +107,35 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         $findings = [];
         $failed = [];
 
-        // One at a time and let go, as the ZIP is written: only how much there is matters here
+        // One batch at a time and let go, as the ZIP is written: only how much there is matters here
         foreach ($descriptions->sources as $source) {
-            $export = $this->reader->exportFrom($source->key, $subject)->export;
+            $records = null;
+            $notice = null;
+            $forStaff = null;
+            $outcome = $this->batches->readInBatches($source->key, $subject, static function (PersonalDataExportDTO $batch) use (&$records, &$notice, &$forStaff): void {
+                $records = ($records ?? 0) + count($batch->records);
 
-            if (! $export instanceof PersonalDataSourceExportDTO) {
+                if ($batch->needsReview) {
+                    $notice = $batch->data['notice'] ?? null;
+                    $forStaff = $batch->forStaff;
+                }
+            });
+
+            if ($outcome !== PersonalDataReadOutcome::Read) {
                 $failed[] = $source->key;
 
                 continue;
             }
 
-            $notice = $export->export->needsReview ? $export->export->data['notice'] ?? null : null;
             $findings[] = new PersonalDataFindingDTO(
                 $source->key,
                 $source->label,
                 $source->module,
-                $export->export->isEmpty() ? 0 : max(1, count($export->export->records)),
+                // Something with no record of its own still counts
+                $records === null ? 0 : max(1, $records),
                 is_string($notice) ? $notice : null,
-                $export->export->forStaff,
+                $forStaff,
             );
-            unset($export);
         }
 
         if ($failed !== []) {

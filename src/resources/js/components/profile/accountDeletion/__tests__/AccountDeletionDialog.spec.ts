@@ -22,19 +22,29 @@ const PREVIEW = {
             label: 'Libro de socios',
             until: '2033-01-15',
             atLeast: false,
+            restErased: false,
             reason: 'Lo pide la ley',
         },
         {
             label: 'Cargos',
             until: null,
             atLeast: false,
+            restErased: false,
             reason: 'La asociación lo ha decidido',
         },
         {
             label: 'Junta directiva',
             until: '2031-06-30',
             atLeast: true,
+            restErased: false,
             reason: 'El cargo sigue vigente',
+        },
+        {
+            label: 'Contactos',
+            until: '2027-02-05',
+            atLeast: false,
+            restErased: true,
+            reason: 'Un teléfono está escrito junto a otros',
         },
     ],
     inactiveModules: ['Encuestas'],
@@ -108,6 +118,9 @@ describe('AccountDeletionDialog', () => {
         // The earliest day it may go, nobody knows which yet (core#1165)
         expect(kept[2]?.text()).toContain('Al menos hasta el 30 de junio de 2031.');
         expect(kept[2]?.text()).not.toContain('Fecha orientativa');
+        // Only what could not be told apart is left, and the person reads it (core#1381)
+        expect(kept[3]?.text()).toContain('Solo una parte. Lo demás se borra.');
+        expect(kept[0]?.text()).not.toContain('Solo una parte');
         expect(retained).not.toContain('Hasta');
         const inactive = wrapper.get('[data-testid="account-deletion-modules"]').text();
         expect(inactive).toContain('Encuestas');
