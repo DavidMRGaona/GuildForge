@@ -324,7 +324,7 @@ onBeforeUnmount(() => {
             aria-modal="true"
             :aria-labelledby="`${uid}-title`"
             :aria-describedby="`${uid}-intro`"
-            class="fixed inset-0 z-[61] flex flex-col bg-surface shadow-2xl sm:inset-y-0 sm:left-auto sm:w-[28rem] sm:border-l sm:border-default lg:w-[32rem] dark:shadow-depth"
+            class="fixed inset-0 z-[61] flex flex-col border-default bg-surface shadow-2xl sm:inset-y-0 sm:left-auto sm:w-[28rem] sm:border-l lg:w-[32rem] dark:shadow-depth"
             data-testid="profile-editor"
             @keydown="onKeydown"
         >

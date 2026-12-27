@@ -335,6 +335,31 @@ describe('SearchPanel', () => {
         expect(mocks.visit).toHaveBeenCalledWith('/buscar?q=orcos');
     });
 
+    it('draws the line under the field only with something below it', async () => {
+        mountPanel();
+        const row = dom().get('[role="search"]');
+
+        // A phone fills the screen with the panel: there the line always ends the field
+        expect(row.classes()).toEqual(expect.arrayContaining(['border-b', 'md:border-b-0']));
+
+        suggestions.query.value = 'dragones';
+        await nextTick();
+        expect(row.classes()).not.toContain('md:border-b-0');
+
+        suggestions.results.value = [makeHit('Uno')];
+        suggestions.total.value = 1;
+        await nextTick();
+        expect(row.classes()).not.toContain('md:border-b-0');
+    });
+
+    it('keeps everything inside its rounded corners', () => {
+        mountPanel();
+
+        expect(dom().get('[role="dialog"]').classes()).toEqual(
+            expect.arrayContaining(['md:rounded-lg', 'md:overflow-hidden'])
+        );
+    });
+
     it('names the suggestion list', () => {
         suggestions.query.value = 'dra';
         suggestions.results.value = [makeHit('Uno')];
