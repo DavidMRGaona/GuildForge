@@ -82,7 +82,7 @@ describe('TheFooter', () => {
         it('falls back to the default links without a footer menu', () => {
             page.props = {
                 ...fixedFooterProps,
-                navigation: { header: [], footer: [] },
+                navigation: { header: [], footer: [], hasOwnFooterMenu: false },
                 footer: null,
             };
 
@@ -91,6 +91,20 @@ describe('TheFooter', () => {
                 .map((link) => link.attributes('href'));
 
             expect(links).toEqual(['/eventos', '/articulos', '/galeria', '/nosotros']);
+        });
+
+        it('draws no links, not even its own, when the site has a menu with nothing to show', () => {
+            page.props = {
+                ...fixedFooterProps,
+                navigation: { header: [], footer: [], hasOwnFooterMenu: true },
+                footer: null,
+            };
+
+            const wrapper = mountFooter();
+
+            expect(wrapper.find('nav').exists()).toBe(false);
+            expect(wrapper.text()).toContain('© 2026 Asociación de ejemplo');
+            expect(wrapper.find('a[aria-label="Discord"]').exists()).toBe(true);
         });
     });
 

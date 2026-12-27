@@ -14,7 +14,7 @@ const page = usePage();
 const currentYear = computed(() => new Date().getFullYear());
 const appName = computed(() => page.props.appName as string);
 
-// Fallback footer links if none configured
+// Only for a site that keeps no footer link at all, not even one turned off (core#1397)
 const fallbackLinks: MenuItem[] = [
     {
         id: 'events',
@@ -59,10 +59,10 @@ const fallbackLinks: MenuItem[] = [
 ];
 
 const navigation = computed(() => page.props.navigation as Navigation | undefined);
-const footerLinks = computed(() => {
-    const items = navigation.value?.footer;
-    return items && items.length > 0 ? items : fallbackLinks;
-});
+const footerLinks = computed(() =>
+    navigation.value?.hasOwnFooterMenu === false ? fallbackLinks : (navigation.value?.footer ?? [])
+);
+const hasLinks = computed(() => footerLinks.value.length > 0);
 
 const socialLinks = computed(() => page.props.socialLinks as SocialMediaLinks | undefined);
 
@@ -151,9 +151,12 @@ const hasSocialLinks = computed(() => {
     </footer>
     <footer v-else class="site-footer bg-neutral-800 dark:bg-neutral-900">
         <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-            <div class="md:flex md:items-center md:justify-between">
+            <div :class="hasLinks ? 'md:flex md:items-center md:justify-between' : undefined">
                 <!-- Footer links -->
-                <nav class="flex flex-wrap justify-center gap-x-6 gap-y-2 md:justify-start">
+                <nav
+                    v-if="hasLinks"
+                    class="flex flex-wrap justify-center gap-x-6 gap-y-2 md:justify-start"
+                >
                     <Link
                         v-for="link in footerLinks"
                         :key="link.id"
@@ -166,7 +169,7 @@ const hasSocialLinks = computed(() => {
                 </nav>
 
                 <!-- Copyright & Social -->
-                <div class="mt-6 text-center md:mt-0 md:text-right">
+                <div :class="hasLinks ? 'mt-6 text-center md:mt-0 md:text-right' : 'text-center'">
                     <p class="text-sm text-neutral-300 dark:text-neutral-400">
                         {{ t('layout.copyright', { year: currentYear, appName }) }}
                     </p>
@@ -175,14 +178,14 @@ const hasSocialLinks = computed(() => {
                     </p>
                     <div
                         v-if="hasSocialLinks && socialLinks"
-                        class="mt-3 flex justify-center md:justify-end"
+                        :class="['mt-3 flex justify-center', hasLinks ? 'md:justify-end' : '']"
                     >
                         <SocialLinks
                             :links="socialLinks"
                             size="sm"
                             variant="dark"
                             balanced
-                            class="md:ml-auto md:mr-0"
+                            :class="hasLinks ? 'md:ml-auto md:mr-0' : undefined"
                         />
                     </div>
                 </div>

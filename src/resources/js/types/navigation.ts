@@ -22,4 +22,6 @@ export interface MenuItem {
 export interface Navigation {
     header: MenuItem[];
     footer: MenuItem[];
+    /** False only while the site keeps no link for the fixed footer, not even one turned off */
+    hasOwnFooterMenu: boolean;
 }

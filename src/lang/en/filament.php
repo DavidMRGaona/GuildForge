@@ -1215,6 +1215,8 @@ return [
         'legal_page' => [
             'unpublished' => 'The link is not on the site: its page is not published',
             'unknown' => 'The link is not on the site: whether its page is published could not be checked',
+            'unpublished_opens' => 'On the site it does not lead to its page, which is not published, but it opens the links under it',
+            'unknown_opens' => 'On the site it does not lead to its page, because whether it is published could not be checked, but it opens the links under it',
         ],
         'fields' => [
             'location' => 'Location',
