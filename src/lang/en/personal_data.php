@@ -68,6 +68,7 @@ return [
             ],
             'kept' => 'We keep the following:',
             'kept_until' => '- :what. :why Date: :day.',
+            'kept_at_least_until' => '- :what. :why At least until :day.',
             'kept_without_end' => '- :what. :why',
             'review' => 'Still to be checked:',
             'module' => 'Whatever the module ":module" keeps.',

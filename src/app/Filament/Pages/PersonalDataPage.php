@@ -96,7 +96,7 @@ final class PersonalDataPage extends Page implements HasTable
     /**
      * The person found, as the page tells it. The address is here to be asked for again, and shown to whoever typed it.
      *
-     * @var array{searched: string|null, userId: string|null, address: string|null, otherAccounts: list<string>, addressUnreadable: bool, sources: list<array{key: string, label: string, module: string|null, records: int, notice: string|null}>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
+     * @var array{searched: string|null, userId: string|null, address: string|null, otherAccounts: list<string>, addressUnreadable: bool, sources: list<array{key: string, label: string, module: string|null, records: int, notice: string|null, forStaff: string|null}>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
      */
     #[Locked]
     public ?array $found = null;
@@ -104,7 +104,7 @@ final class PersonalDataPage extends Page implements HasTable
     /**
      * What the dialog of the erasure shows, worked out when it opens.
      *
-     * @var array{acceptance: string, kept: list<array{label: string, reason: string, until: string|null, review: bool}>, erased: list<string>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
+     * @var array{acceptance: string, kept: list<array{label: string, reason: string, until: string|null, atLeast: bool, review: bool, forStaff: string|null}>, erased: list<string>, modules: array{inactive: list<string>, undeclared: list<string>, uninstalled: list<string>}}|null
      */
     #[Locked]
     public ?array $preview = null;
@@ -199,7 +199,10 @@ final class PersonalDataPage extends Page implements HasTable
                     ->warning(),
             ]),
             ...array_map(static fn (array $source): Callout => Callout::make(__(self::TEXTS.'review.heading', ['source' => $source['label']]))
-                ->description(__(self::TEXTS.'review.description', ['notice' => $source['notice']]))
+                ->description(new HtmlString(implode('<br>', array_map(e(...), array_filter([
+                    (string) __(self::TEXTS.'review.description', ['notice' => $source['notice']]),
+                    $source['forStaff'] === null ? null : (string) __(self::TEXTS.'review.for_staff', ['note' => $source['forStaff']]),
+                ])))))
                 ->warning(), array_values(array_filter($found['sources'], static fn (array $source): bool => $source['notice'] !== null))),
             ...$this->moduleCallouts($found['modules']),
             View::make('filament.pages.personal-data.sources')->viewData([
@@ -402,7 +405,9 @@ final class PersonalDataPage extends Page implements HasTable
                     'label' => $source->label,
                     'reason' => (string) $source->erasure->retentionReason,
                     'until' => $source->erasure->retainedUntil?->format('d/m/Y'),
+                    'atLeast' => $source->erasure->atLeast,
                     'review' => $source->erasure->needsReview,
+                    'forStaff' => $source->erasure->forStaff,
                 ], $preview->kept),
                 'erased' => array_map(static fn (PersonalDataFindingDTO $source): string => $source->label, $preview->goes()),
                 'modules' => $this->modulesAsArray($preview->modules),
@@ -679,6 +684,7 @@ final class PersonalDataPage extends Page implements HasTable
             $lines[] = __(self::TEXTS.'log.'.match (true) {
                 $kept['review'] => 'kept_review',
                 $kept['until'] === null => 'kept_no_end',
+                $kept['at_least'] ?? false => 'kept_at_least_until',
                 default => 'kept_until',
             }, [
                 'source' => $this->sourceLabel($kept['source']),
@@ -714,7 +720,7 @@ final class PersonalDataPage extends Page implements HasTable
 
     /**
      * @param  list<PersonalDataFindingDTO>  $sources
-     * @return list<array{key: string, label: string, module: string|null, records: int, notice: string|null}>
+     * @return list<array{key: string, label: string, module: string|null, records: int, notice: string|null, forStaff: string|null}>
      */
     private function sourcesAsArray(array $sources): array
     {
@@ -724,6 +730,7 @@ final class PersonalDataPage extends Page implements HasTable
             'module' => $source->module,
             'records' => $source->records,
             'notice' => $source->notice,
+            'forStaff' => $source->forStaff,
         ], $sources);
     }
 

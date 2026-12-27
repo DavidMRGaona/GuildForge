@@ -20,7 +20,9 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Livewire\Notifications;
 use Filament\Notifications\Notification;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -28,6 +30,7 @@ use Livewire\Livewire;
 use Mockery;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
+use Tests\Support\PersonalData\OffersPersonalDataSources;
 use Tests\TestCase;
 
 /**
@@ -37,6 +40,7 @@ use Tests\TestCase;
 final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
 {
     use LazilyRefreshDatabase;
+    use OffersPersonalDataSources;
 
     public function test_anonymizing_asks_every_source_with_the_verified_address(): void
     {
@@ -130,7 +134,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
             ->callMountedAction()
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
-                ->body(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => 'surveys']))
+                ->body($this->paragraphs(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => 'surveys'])))
                 ->warning()
                 ->persistent());
 
@@ -154,7 +158,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
             ->callMountedAction()
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
-                ->body(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => 'Mesas de juego, surveys']))
+                ->body($this->paragraphs(__('filament.users.actions.anonymizedWithInactiveModules', ['modules' => 'Mesas de juego, surveys'])))
                 ->warning()
                 ->persistent());
 
@@ -205,9 +209,50 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
             ->callAction('anonymize', ['confirmation' => true])
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
-                ->body(__('filament.users.actions.anonymizedToReview', ['source' => 'Datos de prueba', 'reason' => 'Varias personas usan este email.']))
+                ->body($this->paragraphs(__('filament.users.actions.anonymizedToReview', ['source' => 'Datos de prueba', 'reason' => 'Varias personas usan este email.'])))
                 ->warning()
                 ->persistent());
+    }
+
+    public function test_the_panel_gives_the_note_for_whoever_answers_apart_from_the_reason(): void
+    {
+        $user = $this->deactivatedAccountInThePanel();
+        $this->moduleSource(static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Varias personas usan este email.', 'Hay tres fichas. Aclara en Contactos de quién es cada una.'));
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize', ['confirmation' => true])
+            ->assertNotified(Notification::make()
+                ->title(__('filament.users.actions.anonymized'))
+                ->body($this->paragraphs(__('filament.users.actions.anonymizedToReview', ['source' => 'Datos de prueba', 'reason' => 'Varias personas usan este email.']), 'Solo para ti: Hay tres fichas. Aclara en Contactos de quién es cada una.'))
+                ->warning()
+                ->persistent());
+    }
+
+    /** The panel draws the text of a notice as HTML, and these come from modules and from what people wrote */
+    public function test_the_notice_draws_names_reasons_and_notes_as_text(): void
+    {
+        $user = $this->deactivatedAccountInThePanel();
+        $hostile = '<b>%s</b><a href="https://example.org">x</a>';
+        $this->offerPersonalData(
+            new FakePersonalDataSource('contacts.people', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), sprintf($hostile, 'motivo'), sprintf($hostile, 'nota')), label: sprintf($hostile, 'contactos')),
+            new FakePersonalDataSource('minutes.names', erase: static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::retainedIndefinitely(sprintf($hostile, 'actas')), label: sprintf($hostile, 'actas')),
+        );
+        $this->withInactiveModules([], uninstalled: [sprintf($hostile, 'tablón')]);
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])->callAction('anonymize', ['confirmation' => true]);
+
+        $this->app->make(NotificationMailbox::class)->flush();
+        $panel = new Notifications;
+        $panel->mount();
+        $panel->pullNotifications();
+        $drawn = (string) str((string) $panel->notifications->sole()->toEmbeddedHtml())->after('fi-no-notification-body')->before('</div>');
+        $this->assertSame(4, substr_count($drawn, '<p'), 'The reason, the note, what stays without an end and the module, each apart.');
+        $this->assertStringNotContainsString('<b>', $drawn);
+        $this->assertStringNotContainsString('<a', $drawn);
+        foreach (['motivo', 'nota', 'contactos', 'actas', 'tablón'] as $value) {
+            $this->assertStringContainsString(sprintf($hostile, $value), html_entity_decode($drawn, ENT_QUOTES), 'It reads as it was written.');
+        }
+        $this->assertStringContainsString('<p>Solo para ti: &lt;b&gt;nota', $drawn);
     }
 
     public function test_the_dialog_says_when_the_modules_cannot_be_read(): void
@@ -231,7 +276,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
             ->callAction('anonymize', ['confirmation' => true])
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
-                ->body(__('filament.users.actions.anonymizedWithUnreadableAddress'))
+                ->body($this->paragraphs(__('filament.users.actions.anonymizedWithUnreadableAddress')))
                 ->warning()
                 ->persistent());
 
@@ -250,7 +295,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
             ->callMountedAction()
             ->assertNotified(Notification::make()
                 ->title(__('filament.users.actions.anonymized'))
-                ->body(__('filament.users.actions.anonymizedWithUndeclaredModules', ['modules' => 'tournaments']))
+                ->body($this->paragraphs(__('filament.users.actions.anonymizedWithUndeclaredModules', ['modules' => 'tournaments'])))
                 ->warning()
                 ->persistent());
 
@@ -267,7 +312,7 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
             ->callAction('anonymize', ['confirmation' => true])
             ->assertNotified(Notification::make()
                 ->title('Usuario anonimizado')
-                ->body('Se conservan datos sin fecha de fin en "Datos de prueba". Motivo: La asociación conserva el nombre de quienes han sido socios.')
+                ->body($this->paragraphs('Se conservan datos sin fecha de fin en "Datos de prueba". Motivo: La asociación conserva el nombre de quienes han sido socios.'))
                 ->warning()
                 ->persistent());
 
@@ -282,6 +327,12 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
         Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
             ->callAction('anonymize', ['confirmation' => true])
             ->assertNotified(Notification::make()->title('Usuario anonimizado')->success());
+    }
+
+    /** What the panel says, a paragraph for each thing, as it is drawn: escaped */
+    private function paragraphs(string ...$texts): string
+    {
+        return implode('', array_map(static fn (string $text): string => '<p>'.e($text).'</p>', $texts));
     }
 
     private function deactivatedAccountInThePanel(): UserModel

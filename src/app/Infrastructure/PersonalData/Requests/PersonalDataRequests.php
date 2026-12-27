@@ -121,6 +121,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
                 $source->module,
                 $export->export->isEmpty() ? 0 : max(1, count($export->export->records)),
                 is_string($notice) ? $notice : null,
+                $export->export->forStaff,
             );
             unset($export);
         }

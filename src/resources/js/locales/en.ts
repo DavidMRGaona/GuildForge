@@ -1204,6 +1204,7 @@ export default {
                     copy: 'If you want a copy of your data, ask for it and download it first with "Download my data", in the "Account" tab. Deleting your account deletes the copy you have, and you cannot ask for another one unless you keep the account.',
                     retained: 'We keep this for a while',
                     date: 'Approximate date: {date}.',
+                    atLeastDate: 'At least until {date}.',
                     withoutEnd: 'No end date.',
                     inactiveModules:
                         'These parts of the site are off now, and their data would not be erased: {modules}. We will ask the administration to turn them on before the time is up.',

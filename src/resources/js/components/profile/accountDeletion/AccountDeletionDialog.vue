@@ -322,9 +322,12 @@ const inputClasses =
                                 <p class="text-base-secondary">
                                     {{
                                         item.until
-                                            ? t('auth.profile.deletion.dialog.date', {
-                                                  date: dayLabel(item.until),
-                                              })
+                                            ? t(
+                                                  item.atLeast
+                                                      ? 'auth.profile.deletion.dialog.atLeastDate'
+                                                      : 'auth.profile.deletion.dialog.date',
+                                                  { date: dayLabel(item.until) }
+                                              )
                                             : t('auth.profile.deletion.dialog.withoutEnd')
                                     }}
                                 </p>
