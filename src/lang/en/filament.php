@@ -1834,6 +1834,7 @@ return [
         'review' => [
             'heading' => 'To be checked: :source',
             'description' => 'Nobody can tell whose this is, so it is neither handed over nor deleted. Sort it out in that module and search again. The person is told: ":notice"',
+            'for_staff' => 'Only for you: :note',
         ],
         'sources' => [
             'heading' => 'Where there is data',
@@ -1886,6 +1887,7 @@ return [
             'reason' => 'What the person will be told: :reason',
             'no_end' => 'With no end date.',
             'until' => 'Date: :day.',
+            'at_least_until' => 'At least until :day.',
             'log' => 'What you did will be written down, with an encrypted fingerprint of the email and the identifier of the account if there is one. Never the email or the data.',
             'told' => [
                 'complete' => 'Data deleted',
@@ -1918,6 +1920,7 @@ return [
             'anonymized' => 'Anonymized account',
             'gone' => 'Deleted account',
             'kept_until' => ':source (until :day)',
+            'kept_at_least_until' => ':source (at least until :day)',
             'kept_no_end' => ':source (no end date)',
             'kept_review' => ':source (to be checked)',
             'modules' => 'Not included: :modules',

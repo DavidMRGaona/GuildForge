@@ -68,6 +68,7 @@ return [
             ],
             'kept' => 'Conservamos lo siguiente:',
             'kept_until' => '- :what. :why Fecha: :day.',
+            'kept_at_least_until' => '- :what. :why Al menos hasta el :day.',
             'kept_without_end' => '- :what. :why',
             'review' => 'Queda por revisar:',
             'module' => 'Lo que guarde el módulo ":module".',

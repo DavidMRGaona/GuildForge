@@ -158,6 +158,40 @@ final class PersonalDataDTOsTest extends TestCase
         }
     }
 
+    /** core#1165: nobody can say the day yet, only that it will not be before this one */
+    public function test_what_is_kept_at_least_until_a_day_says_so(): void
+    {
+        $erasure = PersonalDataErasureDTO::retainedAtLeastUntil(new \DateTimeImmutable('2033-01-15 17:30:00'), 'El cargo sigue vigente.');
+
+        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $erasure->outcome, 'Whoever only knows the three outcomes still tells it as kept.');
+        $this->assertSame('2033-01-15', $erasure->retainedUntil?->toDateString());
+        $this->assertSame('El cargo sigue vigente.', $erasure->retentionReason);
+        $this->assertTrue($erasure->atLeast);
+        $this->assertFalse($erasure->needsReview);
+        $this->assertFalse($erasure->isRetainedIndefinitely());
+    }
+
+    public function test_only_what_is_kept_at_least_until_a_day_says_so(): void
+    {
+        $this->assertFalse(PersonalDataErasureDTO::erased()->atLeast);
+        $this->assertFalse(PersonalDataErasureDTO::anonymized()->atLeast);
+        $this->assertFalse(PersonalDataErasureDTO::retainedByLaw(CarbonImmutable::tomorrow(), 'Art. 32 LOPDGDD')->atLeast);
+        $this->assertFalse(PersonalDataErasureDTO::retainedIndefinitely('Sin plazo.')->atLeast);
+        $this->assertFalse(PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Varias personas.')->atLeast);
+    }
+
+    public function test_the_earliest_day_is_still_to_come_and_has_a_reason(): void
+    {
+        foreach ([[CarbonImmutable::today(), 'Motivo'], [CarbonImmutable::tomorrow(), ' ']] as [$until, $reason]) {
+            try {
+                PersonalDataErasureDTO::retainedAtLeastUntil($until, $reason);
+                $this->fail('What is kept needs a day to come, and why.');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     /** core#1059: nobody can tell yet whose it is, so nothing was touched and somebody has to look into it */
     public function test_what_needs_a_review_is_kept_until_the_day_to_answer_and_says_so(): void
     {
@@ -201,6 +235,47 @@ final class PersonalDataDTOsTest extends TestCase
         $this->assertSame([$record], $export->records);
         $this->assertFalse(PersonalDataExportDTO::nothing()->needsReview);
         $this->assertFalse((new PersonalDataExportDTO(['a' => 1], []))->needsReview);
+    }
+
+    /** What only whoever answers the request reads goes apart from everything the person gets */
+    public function test_a_review_may_carry_a_note_for_whoever_answers(): void
+    {
+        $record = new PersonalDataRecordDTO('Ficha', ['Aviso' => 'Varias personas usan este email.']);
+        $erasure = PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Varias personas usan este email.', 'Hay tres fichas.');
+        $export = PersonalDataExportDTO::needsReview('Varias personas usan este email.', $record, 'Hay tres fichas.');
+
+        $this->assertSame('Hay tres fichas.', $erasure->forStaff);
+        $this->assertSame('Varias personas usan este email.', $erasure->retentionReason);
+        $this->assertSame('Hay tres fichas.', $export->forStaff);
+        $this->assertSame(['notice' => 'Varias personas usan este email.'], $export->data);
+        $this->assertSame([$record], $export->records);
+        $this->assertNull(PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Varias personas.')->forStaff);
+        $this->assertNull(PersonalDataExportDTO::needsReview('Varias personas.', $record)->forStaff);
+        $this->assertNull(PersonalDataExportDTO::nothing()->forStaff);
+    }
+
+    public function test_a_note_for_whoever_answers_says_something_and_is_short(): void
+    {
+        foreach ([' ', str_repeat('a', PersonalDataErasureDTO::MAX_REASON_LENGTH + 1)] as $note) {
+            foreach ([
+                static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Varias personas.', $note),
+                static fn (): PersonalDataExportDTO => PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Ficha', []), $note),
+            ] as $build) {
+                try {
+                    $build();
+                    $this->fail('An empty or endless note must not pass.');
+                } catch (InvalidArgumentException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+        }
+    }
+
+    public function test_only_an_export_that_needs_a_review_carries_a_note(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new PersonalDataExportDTO(['a' => 1], [], forStaff: 'Hay tres fichas.');
     }
 
     public function test_an_export_that_needs_a_review_says_why(): void

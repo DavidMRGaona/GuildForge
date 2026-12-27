@@ -210,6 +210,20 @@ final class AnonymizeThroughPersonalDataSourcesTest extends TestCase
                 ->persistent());
     }
 
+    public function test_the_panel_gives_the_note_for_whoever_answers_when_there_is_one(): void
+    {
+        $user = $this->deactivatedAccountInThePanel();
+        $this->moduleSource(static fn (): PersonalDataErasureDTO => PersonalDataErasureDTO::needsReview(CarbonImmutable::tomorrow(), 'Varias personas usan este email.', 'Hay tres fichas. Aclara en Contactos de quién es cada una.'));
+
+        Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
+            ->callAction('anonymize', ['confirmation' => true])
+            ->assertNotified(Notification::make()
+                ->title(__('filament.users.actions.anonymized'))
+                ->body(__('filament.users.actions.anonymizedToReview', ['source' => 'Datos de prueba', 'reason' => 'Hay tres fichas. Aclara en Contactos de quién es cada una.']))
+                ->warning()
+                ->persistent());
+    }
+
     public function test_the_dialog_says_when_the_modules_cannot_be_read(): void
     {
         $modules = Mockery::mock(InactiveModulesInterface::class);

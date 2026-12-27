@@ -1834,6 +1834,7 @@ return [
         'review' => [
             'heading' => 'Pendiente de revisar: :source',
             'description' => 'No se puede saber de quién es lo que hay, así que no se entrega ni se borra. Acláralo en ese módulo y vuelve a buscar. A la persona se le dice: ":notice"',
+            'for_staff' => 'Solo para ti: :note',
         ],
         'sources' => [
             'heading' => 'Dónde hay datos',
@@ -1886,6 +1887,7 @@ return [
             'reason' => 'Lo que se le dirá a la persona: :reason',
             'no_end' => 'Sin fecha de fin.',
             'until' => 'Fecha: :day.',
+            'at_least_until' => 'Al menos hasta el :day.',
             'log' => 'Quedará apuntado lo que has hecho, con una huella cifrada del email y el identificador de la cuenta si la hay. Nunca el email ni los datos.',
             'told' => [
                 'complete' => 'Datos borrados',
@@ -1918,6 +1920,7 @@ return [
             'anonymized' => 'Cuenta anonimizada',
             'gone' => 'Cuenta eliminada',
             'kept_until' => ':source (hasta el :day)',
+            'kept_at_least_until' => ':source (al menos hasta el :day)',
             'kept_no_end' => ':source (sin fecha de fin)',
             'kept_review' => ':source (por revisar)',
             'modules' => 'Sin incluir: :modules',
