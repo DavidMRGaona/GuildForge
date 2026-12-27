@@ -312,8 +312,9 @@ final class XlsxPreflight
     }
 
     /**
-     * openspout 4 fills the row with as many empty cells as its "spans" say before reading any, with
-     * no limit of its own (GHSA-84qc-g7hh-cwgg). The number is taken here just as it takes it: the
+     * openspout fills the row with as many empty cells as its "spans" say before reading any. Since
+     * 4.33.1 it stops at the last spreadsheet column by itself (GHSA-84qc-g7hh-cwgg); here the file
+     * is refused instead of read cut short. The number is taken just as it takes it: the
      * text after the first colon, cast to int. Without spans (null) the row is as wide as the
      * sheet's dimension.
      */
