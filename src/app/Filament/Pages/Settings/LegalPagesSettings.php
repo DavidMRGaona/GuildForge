@@ -13,7 +13,7 @@ use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
-use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
+use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
@@ -24,7 +24,6 @@ use App\Domain\Legal\Enums\PrivacyPolicyMode;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Domain\Legal\Exceptions\LegalTextChangedMeanwhileException;
 use App\Domain\Legal\Exceptions\LegalTextNotReadableException;
-use App\Domain\Legal\Exceptions\PolicyNotAppliedException;
 use App\Domain\Legal\Text\LegalDatumRedaction;
 use App\Domain\Legal\Text\LegalEditorState;
 use App\Domain\Legal\Text\LegalTextFingerprint;
@@ -34,6 +33,7 @@ use App\Filament\Concerns\ManagesPageSettings;
 use App\Filament\Forms\RichEditor\EditorImages;
 use App\Filament\Impersonation\ReadOnlyActions;
 use App\Filament\Impersonation\ReadsOnly;
+use App\Filament\Livewire\AssembledPolicyPreview;
 use App\Filament\Support\LegalLabels\LegalLabelsCatalog;
 use App\Filament\Support\LegalLabels\LegalTextPage;
 use App\Filament\Support\LegalLabels\UnknownLegalLabels;
@@ -45,7 +45,6 @@ use App\Infrastructure\Legal\Templates\CookiePolicyTemplate;
 use App\Infrastructure\Legal\Templates\LegalNoticeTemplate;
 use App\Infrastructure\Legal\Templates\TermsTemplate;
 use App\Infrastructure\Services\LegalPageService;
-use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Radio;
@@ -57,6 +56,7 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Livewire as LivewireComponent;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -70,7 +70,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use RuntimeException;
 use Throwable;
@@ -116,15 +118,13 @@ final class LegalPagesSettings extends Page implements HasForms
 
     /**
      * The policy the site would have now, as the process that put it together answered (PolicyAssemblyOutput). Null until
-     * the panel of the assembled mode is seen for the first time, and when it could not be put together.
+     * the panel of the assembled mode, a component of its own, has it (`takeAssembly()`), and when it could not be put
+     * together.
      *
      * @var array<string, mixed>|null
      */
     #[Locked]
     public ?array $assembly = null;
-
-    #[Locked]
-    public bool $assemblyFailed = false;
 
     /**
      * The other three texts and their switches as they were when the page opened (a fingerprint): saving is refused when
@@ -146,6 +146,13 @@ final class LegalPagesSettings extends Page implements HasForms
     /** What the editor of the restored page held once the text was put in (a fingerprint): edited further, it is a new text */
     #[Locked]
     public string $restoredEditorState = '';
+
+    /**
+     * The own text in the editor came from an old version or from a copy, so saving it replaces the one that is stored:
+     * that one is kept in the history first.
+     */
+    #[Locked]
+    public bool $ownTextReplaced = false;
 
     /** The address parameter that carries the code (never the version): spent when the editor opens */
     public const string RESTORE_QUERY = 'restaurar';
@@ -170,6 +177,9 @@ final class LegalPagesSettings extends Page implements HasForms
 
     /** The section of the assembled policy, which holds its actions (core#1286) */
     public const string ASSEMBLED_POLICY_KEY = 'assembledPolicy';
+
+    /** What the panel of the assembled policy says when it has put it together */
+    public const string ASSEMBLED = 'privacy-policy-assembled';
 
     public static function getNavigationLabel(): string
     {
@@ -203,12 +213,6 @@ final class LegalPagesSettings extends Page implements HasForms
 
         $policy = $this->policy();
         $data[PrivacyPolicyKeys::MODE] = $policy->mode->value;
-
-        // With nothing applied there is nothing published, whatever a switch left on says
-        if ($policy->mode === PrivacyPolicyMode::Assembled && ! $policy->hasApplied()) {
-            $data[PrivacyPolicyKeys::PUBLISHED] = '';
-        }
-
         $this->loadedPolicyState = $policy->fingerprint();
         $this->loadedTextsState = $this->textsState($this->readTexts());
         $this->form->fill($data);
@@ -308,6 +312,7 @@ final class LegalPagesSettings extends Page implements HasForms
         // Whatever mode it was written in, a version comes back as a text of the association's own
         if ($version->page === PrivacyPolicyKeys::SLUG) {
             $data[PrivacyPolicyKeys::MODE] = PrivacyPolicyMode::Own->value;
+            $this->ownTextReplaced = true;
         }
 
         $this->restoredVersion = $version->id;
@@ -504,17 +509,16 @@ final class LegalPagesSettings extends Page implements HasForms
                                 Toggle::make(PrivacyPolicyKeys::PUBLISHED)
                                     ->label(__('filament.pages.legal.fields.published')),
                                 $this->assembledPolicySection(),
-                                // Both texts are saved with the page whichever is in sight: changing the mode loses nothing
+                                // The browser shows the ones of the mode at once, without asking the server. Both texts are
+                                // saved with the page whichever is in sight: changing the mode loses nothing
                                 EditorImages::configure(RichEditor::make(PrivacyPolicyKeys::ADDENDUM)
                                     ->label(__('filament.pages.legal.policy.addendum'))
                                     ->helperText(__('filament.pages.legal.policy.addendum_help'))
-                                    ->visible(fn (Get $get): bool => $this->isMode($get, PrivacyPolicyMode::Assembled))
-                                    ->dehydratedWhenHidden()
+                                    ->visibleJs($this->whileMode(PrivacyPolicyMode::Assembled))
                                     ->columnSpanFull(), EditorImageOrigin::Legal),
                                 EditorImages::configure(RichEditor::make(PrivacyPolicyKeys::OWN_TEXT)
                                     ->label(__('filament.pages.legal.fields.content'))
-                                    ->visible(fn (Get $get): bool => $this->isMode($get, PrivacyPolicyMode::Own))
-                                    ->dehydratedWhenHidden()
+                                    ->visibleJs($this->whileMode(PrivacyPolicyMode::Own))
                                     ->columnSpanFull(), EditorImageOrigin::Legal),
                                 $this->unknownLabels(PrivacyPolicyKeys::ADDENDUM, PrivacyPolicyMode::Assembled),
                                 $this->unknownLabels(PrivacyPolicyKeys::OWN_TEXT, PrivacyPolicyMode::Own),
@@ -575,13 +579,63 @@ final class LegalPagesSettings extends Page implements HasForms
             ->columnSpanFull();
     }
 
-    public function save(SettingsServiceInterface $settingsService): void
+    public function save(): void
     {
         $formData = $this->form->getState();
+        $policy = $this->policy();
+        $after = $this->policyAfter($policy, $formData);
+
+        // The page would stop showing the assembled policy: whoever saves says so first. A page opened before somebody
+        // changed the policy goes straight on, to be refused
+        if ($policy->usesAssembled() && $after->mode === PrivacyPolicyMode::Own && $policy->fingerprint() === $this->loadedPolicyState) {
+            $this->refuseNothingToShow($policy, $after);
+            $this->mountAction('goToOwnText');
+
+            return;
+        }
+
+        $this->persist($formData);
+    }
+
+    /**
+     * Asked when saving takes the page from the assembled policy to the own text.
+     */
+    public function goToOwnTextAction(): Action
+    {
+        return Action::make('goToOwnText')
+            ->requiresConfirmation()
+            ->modalIcon('heroicon-o-document-text')
+            ->modalHeading(__('filament.pages.legal.policy.to_own.heading'))
+            ->modalDescription(function (): string {
+                $start = Str::limit(Str::squish(UnknownLegalLabels::textOf($this->data[PrivacyPolicyKeys::OWN_TEXT] ?? null, ' ')), 160);
+
+                return implode(' ', [
+                    $start === '' ? __('filament.pages.legal.policy.to_own.no_words') : __('filament.pages.legal.policy.to_own.text', ['start' => $start]),
+                    // Saving with the switch on and nothing to show has already been refused
+                    __('filament.pages.legal.policy.to_own.'.(($this->data[PrivacyPolicyKeys::PUBLISHED] ?? false) ? 'published' : 'unpublished')),
+                    __('filament.pages.legal.policy.to_own.kept'),
+                ]);
+            })
+            ->modalSubmitActionLabel(__('filament.pages.legal.policy.to_own.submit'))
+            ->action(function (): void {
+                $this->persist($this->form->getState());
+            });
+    }
+
+    /**
+     * @param  array<string, mixed>  $formData
+     */
+    private function persist(array $formData): void
+    {
+        abort_unless(self::userCan('pages.manage'), 403);
+
+        $settingsService = app(SettingsServiceInterface::class);
+        $stillOwn = false;
+        $nothingToShow = null;
 
         // The text and its version are written together: when the history cannot be written, nothing is saved
         try {
-            DB::transaction(function () use ($settingsService, $formData): void {
+            DB::transaction(function () use ($settingsService, $formData, &$stillOwn, &$nothingToShow): void {
                 // The rows of the four texts are locked and read from the table, so two people saving at once
                 // never undo each other, and a page opened with an older text never overwrites a newer one
                 $before = app(LegalTextStoreInterface::class)->readForSave();
@@ -597,9 +651,19 @@ final class LegalPagesSettings extends Page implements HasForms
                 $beforeShown = array_map($this->shownOrNull(...), $before);
 
                 $formData = $this->keepTextsNotEdited($before, $policy, $formData);
+                $stillOwn = $policy->mode === PrivacyPolicyMode::Own && $this->chosenMode($policy, $formData) === PrivacyPolicyMode::Assembled;
                 $formData[PrivacyPolicyKeys::MODE] = $this->modeToStore($policy, $formData);
+                $after = $this->policyAfter($policy, $formData);
+                $nothingToShow = $this->refuseNothingToShow($policy, $after);
                 $this->saveSettings($settingsService, $formData);
-                $this->recordVersions($before, $beforeShown, $this->textsAfter($before, $policy, $formData));
+
+                // One the page does not show has no version of its own yet, and goes before the one that takes its place
+                if ($policy->mode === PrivacyPolicyMode::Assembled) {
+                    $this->keepReplacedText($policy, $after);
+                }
+
+                $this->recordVersions($before, $beforeShown, $this->textsAfter($before, $after, $formData));
+                $this->keepReplacedText($policy, $after);
             });
         } catch (LegalTextChangedMeanwhileException) {
             $this->refused('filament.pages.legal.history.stale_title', __('filament.pages.legal.history.stale_body'));
@@ -621,6 +685,7 @@ final class LegalPagesSettings extends Page implements HasForms
         $this->restoredVersion = '';
         $this->restoredPage = '';
         $this->restoredEditorState = '';
+        $this->ownTextReplaced = false;
         $this->loadedEditorStates = $this->editorStates();
 
         foreach ($this->mailNotices() as $notice) {
@@ -635,7 +700,16 @@ final class LegalPagesSettings extends Page implements HasForms
             ->success()
             ->send();
 
+        if ($stillOwn) {
+            $this->warn('filament.pages.legal.policy.still_own_title', __('filament.pages.legal.policy.still_own_body'));
+        }
+
+        if (is_string($nothingToShow)) {
+            $this->warn('filament.pages.legal.policy.nothing_to_show_title', $nothingToShow);
+        }
+
         $this->warnOfUnknownLabels();
+        $this->dispatch(AssembledPolicyPreview::CHANGED)->to(AssembledPolicyPreview::class);
     }
 
     private function policy(): PrivacyPolicyStateDTO
@@ -643,27 +717,107 @@ final class LegalPagesSettings extends Page implements HasForms
         return app(LegalTextStoreInterface::class)->privacyPolicy();
     }
 
-    private function isMode(Get $get, PrivacyPolicyMode $mode): bool
+    private function whileMode(PrivacyPolicyMode $mode): string
     {
-        return $get(PrivacyPolicyKeys::MODE) === $mode->value;
+        return sprintf("\$get('%s') === '%s'", PrivacyPolicyKeys::MODE, $mode->value);
     }
 
     /**
-     * The mode this save leaves. It comes from the choice in the form only when it is one of the two, and the assembled
-     * one is never stored before there is something applied to show: applying it is what goes to it (`modeField()`
-     * refuses the save that would take a text or a published page away).
+     * The mode marked in the form, or the one there is when what comes is not one of the two.
+     *
+     * @param  array<string, mixed>  $formData
+     */
+    private function chosenMode(PrivacyPolicyStateDTO $policy, array $formData): PrivacyPolicyMode
+    {
+        return PrivacyPolicyMode::tryFrom((string) ($formData[PrivacyPolicyKeys::MODE] ?? '')) ?? $policy->mode;
+    }
+
+    /**
+     * The mode this save leaves. Saving goes to the own text and never to the assembled policy: that is for applying it,
+     * which shows what the page is going to say (core#1286).
      *
      * @param  array<string, mixed>  $formData
      */
     private function modeToStore(PrivacyPolicyStateDTO $policy, array $formData): string
     {
-        $chosen = PrivacyPolicyMode::tryFrom((string) ($formData[PrivacyPolicyKeys::MODE] ?? '')) ?? $policy->mode;
-
-        if ($chosen === PrivacyPolicyMode::Assembled && ! $policy->hasApplied()) {
-            return $policy->chosen ? $policy->mode->value : '';
+        if ($policy->mode === PrivacyPolicyMode::Own || $this->chosenMode($policy, $formData) === PrivacyPolicyMode::Own) {
+            return PrivacyPolicyMode::Own->value;
         }
 
-        return $chosen->value;
+        // While nobody has chosen, nothing is written, unless an own text written and left aside would be taken for the choice
+        return $policy->chosen || ! LegalTextFingerprint::blank((string) ($formData[PrivacyPolicyKeys::OWN_TEXT] ?? '')) ? PrivacyPolicyMode::Assembled->value : '';
+    }
+
+    /**
+     * What is kept of the policy after this save.
+     *
+     * @param  array<string, mixed>  $formData
+     */
+    private function policyAfter(PrivacyPolicyStateDTO $policy, array $formData): PrivacyPolicyStateDTO
+    {
+        return PrivacyPolicyStateDTO::fromStored(
+            $this->modeToStore($policy, $formData),
+            (string) ($formData[PrivacyPolicyKeys::OWN_TEXT] ?? ''),
+            $policy->appliedText,
+            (string) ($formData[PrivacyPolicyKeys::ADDENDUM] ?? ''),
+            ($formData[PrivacyPolicyKeys::PUBLISHED] ?? false) ? '1' : '',
+        );
+    }
+
+    /**
+     * An empty policy is never published: a save that would leave the switch on with nothing to show is refused, saying
+     * what is missing. When it was already so before the save, the rest of the page can still be saved, and what is
+     * missing comes back to be told.
+     *
+     * @throws ValidationException
+     */
+    private function refuseNothingToShow(PrivacyPolicyStateDTO $before, PrivacyPolicyStateDTO $after): ?string
+    {
+        if (! $after->published || ! $this->showsNothing($after)) {
+            return null;
+        }
+
+        $missing = (string) __('filament.pages.legal.policy.nothing_to_show.'.$after->mode->value);
+
+        if ($before->published && $before->mode === $after->mode && $this->showsNothing($before)) {
+            return $missing;
+        }
+
+        // Takes the person to the switch, whichever tab they are in
+        $this->dispatch('form-validation-error', livewireId: $this->getId());
+
+        throw ValidationException::withMessages(['data.'.PrivacyPolicyKeys::PUBLISHED => $missing]);
+    }
+
+    /**
+     * No text, or one made only of labels with nothing to fill them in. One that cannot be read now is not known to be
+     * empty.
+     */
+    private function showsNothing(PrivacyPolicyStateDTO $policy): bool
+    {
+        $text = $policy->inForce();
+        $shown = $this->shownOrNull($text);
+
+        return LegalTextFingerprint::blank($text->content) || ($shown !== null && LegalTextFingerprint::blank($shown));
+    }
+
+    /**
+     * An own text that a restored version or a copy takes the place of is kept in the history, if it is not there yet.
+     */
+    private function keepReplacedText(PrivacyPolicyStateDTO $before, PrivacyPolicyStateDTO $after): void
+    {
+        if (! $this->ownTextReplaced || $before->ownText === $after->ownText) {
+            return;
+        }
+
+        $actor = Auth::id();
+        $inForce = $before->mode === PrivacyPolicyMode::Own && $before->inForce()->published;
+
+        app(LegalPageVersionsInterface::class)->keepReplaced(
+            PrivacyPolicyKeys::SLUG,
+            new LegalPageSnapshotDTO($before->ownText, $inForce, kind: LegalTextKind::Own),
+            $actor === null ? null : (string) $actor,
+        );
     }
 
     /**
@@ -684,13 +838,7 @@ final class LegalPagesSettings extends Page implements HasForms
             );
         }
 
-        $after[PrivacyPolicyKeys::SLUG] = PrivacyPolicyStateDTO::fromStored(
-            (string) $formData[PrivacyPolicyKeys::MODE],
-            (string) ($formData[PrivacyPolicyKeys::OWN_TEXT] ?? ''),
-            $policy->appliedText,
-            (string) ($formData[PrivacyPolicyKeys::ADDENDUM] ?? ''),
-            ($formData[PrivacyPolicyKeys::PUBLISHED] ?? false) ? '1' : '',
-        )->inForce();
+        $after[PrivacyPolicyKeys::SLUG] = $policy->inForce();
 
         return $after;
     }
@@ -790,7 +938,7 @@ final class LegalPagesSettings extends Page implements HasForms
         $plan = [];
 
         foreach ($after as $slug => $now) {
-            $changed = $now->content !== $before[$slug]->content || $now->published !== $before[$slug]->published || $now->kind !== $before[$slug]->kind;
+            $changed = $now->content !== $before[$slug]->content || $now->published !== $before[$slug]->published;
             $shown = $this->shownOrNull($now);
 
             if ($shown === null) {
@@ -854,8 +1002,8 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
-     * Whose text the policy is. The choice only changes what is in sight: the page goes on showing what it showed until
-     * something is saved or applied.
+     * Whose text the policy is. The choice only changes what is in sight, in the browser and at once: the page goes on
+     * showing what it showed until something is saved or applied.
      */
     private function modeField(): Radio
     {
@@ -871,19 +1019,6 @@ final class LegalPagesSettings extends Page implements HasForms
             ])
             ->helperText(__('filament.pages.legal.policy.mode_help'))
             ->required()
-            ->live()
-            ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
-                $policy = $this->policy();
-
-                if ($value !== PrivacyPolicyMode::Assembled->value || $policy->hasApplied()) {
-                    return;
-                }
-
-                // Nothing applied: saving would leave a published page, or the text there is, with nothing to show
-                if ($policy->mode === PrivacyPolicyMode::Own || (bool) $get(PrivacyPolicyKeys::PUBLISHED)) {
-                    $fail(__('filament.pages.legal.policy.apply_first'));
-                }
-            })
             ->columnSpanFull();
     }
 
@@ -895,69 +1030,98 @@ final class LegalPagesSettings extends Page implements HasForms
         return Section::make(__('filament.pages.legal.policy.assembled_title'))
             ->key(self::ASSEMBLED_POLICY_KEY)
             ->description(__('filament.pages.legal.policy.assembled_description'))
-            ->visible(fn (Get $get): bool => $this->isMode($get, PrivacyPolicyMode::Assembled))
+            ->visibleJs($this->whileMode(PrivacyPolicyMode::Assembled))
             ->schema([
-                ViewComponent::make('filament.pages.settings.assembled-policy')
-                    ->viewData(fn (): array => app(AssembledPolicyPanel::class)->data($this->policy(), $this->assembled(), $this->assemblyFailed)),
+                // Asks for what would come out now by itself, once it is in sight
+                LivewireComponent::make(AssembledPolicyPreview::class)->key('assembledPolicyPreview'),
             ])
-            ->footerActions([
-                Action::make('applyAssembledPolicy')
-                    ->label(__('filament.pages.legal.policy.apply'))
-                    ->icon('heroicon-o-check')
-                    ->visible(fn (): bool => $this->canApply())
-                    ->modalHeading(__('filament.pages.legal.policy.apply_heading'))
-                    ->modalDescription(__('filament.pages.legal.policy.apply_description'))
-                    ->modalSubmitActionLabel(__('filament.pages.legal.policy.apply'))
-                    ->schema(fn (): array => $this->assembled()?->isComplete() !== false ? [] : [
-                        ViewComponent::make('filament.pages.settings.assembled-policy-gaps')
-                            ->viewData(fn (): array => ['gaps' => app(AssembledPolicyPanel::class)->gaps($this->assembled())]),
-                        Checkbox::make('confirmation')
-                            ->label(__('filament.pages.legal.policy.apply_checkbox'))
-                            ->accepted()
-                            ->validationMessages(['accepted' => __('filament.pages.legal.policy.apply_checkbox_required')]),
-                    ])
-                    ->action(function (array $data): void {
-                        $this->applyAssembledPolicy((bool) ($data['confirmation'] ?? false));
-                    }),
-                Action::make('copyToOwnText')
-                    ->label(__('filament.pages.legal.policy.copy'))
-                    ->icon('heroicon-o-document-duplicate')
-                    ->color('gray')
-                    ->visible(fn (): bool => $this->policy()->hasApplied() || $this->assembled() instanceof PolicyAssemblyDTO)
-                    ->modalHeading(__('filament.pages.legal.policy.copy_heading'))
-                    ->modalDescription(fn (): string => __($this->policy()->hasApplied() ? 'filament.pages.legal.policy.copy_description' : 'filament.pages.legal.policy.copy_description_not_applied'))
-                    ->modalSubmitActionLabel(__('filament.pages.legal.policy.copy'))
-                    ->schema(fn (): array => $this->hasOwnText() ? [
-                        Checkbox::make('confirmation')
-                            ->label(__('filament.pages.legal.policy.copy_checkbox'))
-                            ->accepted()
-                            ->validationMessages(['accepted' => __('filament.pages.legal.policy.copy_checkbox_required')]),
-                    ] : [])
-                    ->action(function (array $data): void {
-                        $this->copyToOwnText((bool) ($data['confirmation'] ?? false));
-                    }),
-                ReadOnlyActions::allow(Action::make('assembleAgain')
-                    ->label(__('filament.pages.legal.policy.assemble_again'))
-                    ->icon('heroicon-o-arrow-path')
-                    ->color('gray')
-                    ->visible(fn (): bool => $this->assembly !== null || $this->assemblyFailed)
-                    ->action(fn () => $this->assemblePolicy())),
-            ])
+            ->footerActions([$this->applyAction(), $this->copyAction()])
             ->columnSpanFull();
     }
 
+    private function applyAction(): Action
+    {
+        return Action::make('applyAssembledPolicy')
+            ->label(__('filament.pages.legal.policy.apply'))
+            ->icon('heroicon-o-check')
+            ->visible(fn (): bool => $this->canApply())
+            ->modalHeading(__('filament.pages.legal.policy.apply_heading'))
+            ->modalDescription(function (): string {
+                $policy = $this->policy();
+
+                return implode(' ', array_filter([
+                    __('filament.pages.legal.policy.apply_description'),
+                    // Already in sight of everybody, nothing changes about that
+                    $policy->inForce()->published ? null : __('filament.pages.legal.policy.'.($policy->published ? 'apply_publishes' : 'apply_unpublished')),
+                ]));
+            })
+            ->modalSubmitActionLabel(__('filament.pages.legal.policy.apply'))
+            ->schema(fn (): array => $this->gapsToAccept(app(AssembledPolicyPanel::class)->gaps($this->assembled()), 'confirmation', 'apply_checkbox'))
+            ->action(function (array $data): void {
+                $this->applyAssembledPolicy((bool) ($data['confirmation'] ?? false));
+            });
+    }
+
+    private function copyAction(): Action
+    {
+        return Action::make('copyToOwnText')
+            ->label(__('filament.pages.legal.policy.copy'))
+            ->icon('heroicon-o-document-duplicate')
+            ->color('gray')
+            ->visible(fn (): bool => $this->canCopy())
+            ->modalHeading(__('filament.pages.legal.policy.copy_heading'))
+            ->modalDescription(fn (): string => implode(' ', array_filter([
+                __($this->policy()->hasApplied() ? 'filament.pages.legal.policy.copy_description' : 'filament.pages.legal.policy.copy_description_not_applied'),
+                $this->hasOwnText() ? __('filament.pages.legal.policy.copy_replaces') : null,
+            ])))
+            ->modalSubmitActionLabel(__('filament.pages.legal.policy.copy'))
+            ->schema(fn (): array => [
+                ...$this->gapsToAccept($this->gapsOfTheCopy(), 'gaps', 'copy_gaps_checkbox'),
+                ...($this->hasOwnText() ? [$this->mandatoryBox('confirmation', 'copy_checkbox')] : []),
+            ])
+            ->action(function (array $data): void {
+                $this->copyToOwnText((bool) ($data['gaps'] ?? false), (bool) ($data['confirmation'] ?? false));
+            });
+    }
+
     /**
-     * Puts the policy together to show it, in a process of its own. Asked by the page the first time the panel is
-     * seen, never while the page is drawn: it takes a moment, and the other tabs do not need it. It saves nothing.
+     * What is missing, named, and the box to go on all the same. Nothing when nothing is.
+     *
+     * @param  list<array{module: ?string, text: string}>  $gaps
+     * @return list<ViewComponent|Checkbox>
      */
+    private function gapsToAccept(array $gaps, string $box, string $text): array
+    {
+        return $gaps === [] ? [] : [
+            ViewComponent::make('filament.pages.settings.assembled-policy-gaps')->viewData(['gaps' => $gaps]),
+            $this->mandatoryBox($box, $text),
+        ];
+    }
+
+    private function mandatoryBox(string $name, string $text): Checkbox
+    {
+        return Checkbox::make($name)
+            ->label(__('filament.pages.legal.policy.'.$text))
+            ->accepted()
+            ->validationMessages(['accepted' => __('filament.pages.legal.policy.'.$text.'_required')]);
+    }
+
+    /**
+     * The panel of the assembled policy has put it together, or could not. It says which one by its fingerprint: the
+     * policy itself comes from the server, so the browser never says what it is.
+     */
+    #[On(self::ASSEMBLED)]
     #[ReadsOnly]
-    public function assemblePolicy(): void
+    public function takeAssembly(?string $fingerprint = null): void
     {
         abort_unless(self::userCan('pages.manage'), 403);
 
-        $assembly = app(PolicyAssemblyRunnerInterface::class)->assemble();
+        $this->keepAssembly($fingerprint === null ? null : app(SharedPolicyAssemblyInterface::class)->find($fingerprint));
+    }
+
+    private function keepAssembly(?PolicyAssemblyDTO $assembly): void
+    {
         $this->assembly = $assembly instanceof PolicyAssemblyDTO ? PolicyAssemblyOutput::toArray($assembly) : null;
-        $this->assemblyFailed = ! $assembly instanceof PolicyAssemblyDTO;
     }
 
     private function assembled(): ?PolicyAssemblyDTO
@@ -994,16 +1158,7 @@ final class LegalPagesSettings extends Page implements HasForms
         $actor = Auth::id();
 
         try {
-            app(AssembledPolicyInterface::class)->apply($seen->fingerprint(), $this->loadedPolicyState, $gapsAccepted, $actor === null ? null : (string) $actor);
-        } catch (PolicyNotAppliedException $exception) {
-            // What came out this time is what is shown from now on, so the person decides on it
-            if ($exception->reason !== PolicyNotAppliedReason::GapsNotAccepted) {
-                $this->assemblePolicy();
-            }
-
-            $this->refused('filament.pages.legal.policy.not_applied_title', __('filament.pages.legal.policy.not_applied.'.$exception->reason->value));
-
-            return;
+            $result = app(AssembledPolicyInterface::class)->apply($seen->fingerprint(), $this->loadedPolicyState, $gapsAccepted, $actor === null ? null : (string) $actor);
         } catch (LegalTextChangedMeanwhileException) {
             $this->refused('filament.pages.legal.history.stale_title', __('filament.pages.legal.history.stale_body'));
 
@@ -1018,9 +1173,25 @@ final class LegalPagesSettings extends Page implements HasForms
             return;
         }
 
+        // What came out this time is what is shown from now on, so the person decides on it. While somebody else is at it,
+        // what there is stays
+        if ($result->reason !== PolicyNotAppliedReason::Busy) {
+            $this->keepAssembly($result->assembly);
+            $this->dispatch(AssembledPolicyPreview::CHANGED, fingerprint: $result->assembly?->fingerprint(), failed: ! $result->assembly instanceof PolicyAssemblyDTO)->to(AssembledPolicyPreview::class);
+        }
+
+        if ($result->reason instanceof PolicyNotAppliedReason) {
+            $this->refused('filament.pages.legal.policy.not_applied_title', __('filament.pages.legal.policy.not_applied.'.$result->reason->value));
+
+            return;
+        }
+
         $policy = $this->policy();
         // Only the policy was written: a change somebody made to another page meanwhile is still found out on saving
         $this->loadedPolicyState = $policy->fingerprint();
+        // What there is now, not what the form said when it opened: the next save would undo it
+        $this->data[PrivacyPolicyKeys::MODE] = $policy->mode->value;
+        $this->data[PrivacyPolicyKeys::PUBLISHED] = $policy->published;
 
         Notification::make()
             ->title(__('filament.pages.legal.policy.applied_title'))
@@ -1038,12 +1209,33 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
+     * A copy comes from the applied policy, which is only applied with the modules read, or from one that could read them:
+     * without that nobody knows what is missing from the text.
+     */
+    private function canCopy(): bool
+    {
+        return $this->policy()->hasApplied() || $this->assembled()?->modulesRead === true;
+    }
+
+    /**
+     * @return list<array{module: ?string, text: string}>
+     */
+    private function gapsOfTheCopy(): array
+    {
+        $panel = app(AssembledPolicyPanel::class);
+
+        return $this->policy()->hasApplied() ? $panel->appliedGaps() : $panel->gaps($this->assembled());
+    }
+
+    /**
      * Puts the assembled policy, as applied, in the editor of the own text and goes to that mode. Like restoring a
      * version, nothing is saved or published until the person saves.
      */
-    private function copyToOwnText(bool $confirmed): void
+    private function copyToOwnText(bool $gapsAccepted, bool $replaceAccepted): void
     {
-        abort_unless(self::userCan('pages.manage') && ($confirmed || ! $this->hasOwnText()), 403);
+        abort_unless(self::userCan('pages.manage') && $this->canCopy(), 403);
+        abort_unless($gapsAccepted || $this->gapsOfTheCopy() === [], 403);
+        abort_unless($replaceAccepted || ! $this->hasOwnText(), 403);
 
         $policy = $this->policy();
         $assembly = $this->assembled();
@@ -1057,6 +1249,7 @@ final class LegalPagesSettings extends Page implements HasForms
             PrivacyPolicyKeys::OWN_TEXT => $text,
             PrivacyPolicyKeys::MODE => PrivacyPolicyMode::Own->value,
         ]));
+        $this->ownTextReplaced = true;
 
         Notification::make()
             ->title(__('filament.pages.legal.policy.copied_title'))
@@ -1073,7 +1266,8 @@ final class LegalPagesSettings extends Page implements HasForms
     {
         return ViewComponent::make('filament.components.legal-unknown-labels')
             ->viewData(fn (): array => ['labels' => app(UnknownLegalLabels::class)->in($this->data[$field] ?? null)])
-            ->visible(fn (Get $get): bool => (! $mode instanceof PrivacyPolicyMode || $this->isMode($get, $mode)) && app(UnknownLegalLabels::class)->in($this->data[$field] ?? null) !== [])
+            ->visible(fn (): bool => app(UnknownLegalLabels::class)->in($this->data[$field] ?? null) !== [])
+            ->visibleJs($mode instanceof PrivacyPolicyMode ? $this->whileMode($mode) : null)
             ->columnSpanFull();
     }
 
@@ -1100,6 +1294,11 @@ final class LegalPagesSettings extends Page implements HasForms
                 ->persistent()
                 ->send();
         }
+    }
+
+    private function warn(string $title, string $body): void
+    {
+        Notification::make()->title(__($title))->body($body)->warning()->persistent()->send();
     }
 
     private function refused(string $title, string $body): void

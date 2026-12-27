@@ -1,6 +1,7 @@
 {{--
-    The assembled privacy policy, only to read (core#1286): see AssembledPolicyPanel::data() for what comes in.
-    What would come out now is asked for once, when the panel is first in sight: it takes a moment.
+    The assembled privacy policy, only to read (core#1286): see AssembledPolicyPanel::data() for what comes in, and
+    AssembledPolicyPreview, whose view this is. What would come out now is asked for once, when the panel is first in
+    sight: it takes a moment, and the page around it goes on meanwhile.
 --}}
 @php
     $notice = 'rounded-lg border border-warning-300 bg-warning-50 p-3 text-warning-800 dark:border-warning-700 dark:bg-warning-950/40 dark:text-warning-200';
@@ -19,10 +20,18 @@
         @if ($appliedAt !== null)
             {{ __('filament.pages.legal.policy.status.applied_at', ['date' => $appliedAt]) }}
         @endif
+        @if ($willPublish)
+            {{ __('filament.pages.legal.policy.status.will_publish') }}
+        @endif
     </p>
 
-    @if (! $loaded && ! $failed)
-        <p x-data x-intersect.once="$wire.assemblePolicy()" role="status" class="flex items-center gap-2 text-gray-500 dark:text-gray-400">
+    @if ($busy)
+        <p wire:key="busy" wire:poll.2s="assemble" role="status" class="flex items-center gap-2 text-gray-500 dark:text-gray-400">
+            <x-filament::loading-indicator class="h-5 w-5 shrink-0" />
+            {{ __('filament.pages.legal.policy.busy') }}
+        </p>
+    @elseif (! $loaded && ! $failed)
+        <p wire:key="first" x-data x-intersect.once="$wire.assemble()" role="status" class="flex items-center gap-2 text-gray-500 dark:text-gray-400">
             <x-filament::loading-indicator class="h-5 w-5 shrink-0" />
             {{ __('filament.pages.legal.policy.assembling') }}
         </p>
@@ -62,4 +71,10 @@
             </details>
         @endif
     @endforeach
+
+    @if ($loaded || $failed)
+        <x-filament::button color="gray" size="sm" icon="heroicon-o-arrow-path" wire:click="assembleAgain">
+            {{ __('filament.pages.legal.policy.assemble_again') }}
+        </x-filament::button>
+    @endif
 </div>

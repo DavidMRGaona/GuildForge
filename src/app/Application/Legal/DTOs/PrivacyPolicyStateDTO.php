@@ -43,7 +43,7 @@ final readonly class PrivacyPolicyStateDTO
 
     public function hasApplied(): bool
     {
-        return trim($this->appliedText) !== '';
+        return ! LegalTextFingerprint::blank($this->appliedText);
     }
 
     public function hasOwnText(): bool
@@ -52,13 +52,21 @@ final readonly class PrivacyPolicyStateDTO
     }
 
     /**
-     * What the page holds: the last text applied or saved, never one put together now. In the assembled mode with
-     * nothing applied yet there is nothing to show, so the page is not published whatever the switch says.
+     * Whether the assembled policy is what the page holds, published or not.
+     */
+    public function usesAssembled(): bool
+    {
+        return $this->mode === PrivacyPolicyMode::Assembled && $this->hasApplied();
+    }
+
+    /**
+     * What the page holds: the last text applied or saved, never one put together now. With nothing to show (an own
+     * text with no words, or nothing applied yet) the page is not published, whatever the switch says.
      */
     public function inForce(): LegalPageSnapshotDTO
     {
         if ($this->mode === PrivacyPolicyMode::Own) {
-            return new LegalPageSnapshotDTO($this->ownText, $this->published, kind: $this->mode->kind());
+            return new LegalPageSnapshotDTO($this->ownText, $this->published && $this->hasOwnText(), kind: $this->mode->kind());
         }
 
         return new LegalPageSnapshotDTO($this->assembledText(), $this->published && $this->hasApplied(), kind: $this->mode->kind());

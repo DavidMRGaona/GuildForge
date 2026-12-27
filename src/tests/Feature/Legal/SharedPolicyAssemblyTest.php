@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Legal;
+
+use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
+use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
+use Closure;
+use Illuminate\Support\Facades\Cache;
+use RuntimeException;
+use Tests\Support\Legal\InProcessPolicyAssemblyRunner;
+use Tests\TestCase;
+
+/**
+ * One process at a time for the whole site, and its answer for everybody during a few seconds (core#1286).
+ */
+final class SharedPolicyAssemblyTest extends TestCase
+{
+    private InProcessPolicyAssemblyRunner $runner;
+
+    /**
+     * @param  (Closure(): ?PolicyAssemblyDTO)|null  $assemble
+     */
+    private function shared(?Closure $assemble = null): SharedPolicyAssemblyInterface
+    {
+        $this->runner = new InProcessPolicyAssemblyRunner($assemble ?? static fn (): PolicyAssemblyDTO => new PolicyAssemblyDTO('<p>Montada</p>', [], [], []));
+        $this->app->instance(PolicyAssemblyRunnerInterface::class, $this->runner);
+
+        return $this->app->make(SharedPolicyAssemblyInterface::class);
+    }
+
+    public function test_an_answer_serves_everybody_for_a_few_seconds(): void
+    {
+        $this->freezeSecond();
+        $shared = $this->shared();
+
+        $first = $shared->get();
+        $this->travel(9)->seconds();
+        $this->assertSame($first->assembly?->fingerprint(), $shared->get()->assembly?->fingerprint());
+        $this->assertSame(1, $this->runner->runs);
+
+        $this->travel(2)->seconds();
+        $shared->get();
+        $this->assertSame(2, $this->runner->runs);
+    }
+
+    public function test_a_failure_is_not_tried_again_at_once_either(): void
+    {
+        $shared = $this->shared(static fn (): null => null);
+
+        $this->assertNull($shared->get()->assembly);
+        $answer = $shared->get();
+        $this->assertNull($answer->assembly);
+        $this->assertFalse($answer->busy);
+        $this->assertSame(1, $this->runner->runs);
+    }
+
+    public function test_whoever_asks_for_a_new_one_gets_it(): void
+    {
+        $shared = $this->shared();
+        $shared->get();
+        $this->travel(1)->second();
+
+        $shared->get(again: true);
+
+        $this->assertSame(2, $this->runner->runs);
+    }
+
+    public function test_while_one_is_running_nobody_starts_another(): void
+    {
+        $during = [];
+        $shared = $this->shared(function () use (&$during): PolicyAssemblyDTO {
+            $shared = $this->app->make(SharedPolicyAssemblyInterface::class);
+            $during = [$shared->get()->busy, $shared->get(again: true)->busy, $shared->get(waitSeconds: 1)->busy];
+
+            return new PolicyAssemblyDTO('<p>Montada</p>', [], [], []);
+        });
+
+        $this->assertNotNull($shared->get()->assembly);
+        $this->assertSame([true, true, true], $during);
+        $this->assertSame(1, $this->runner->runs);
+        $this->assertTrue(Cache::lock('legal_policy_assembly:lock', 1)->get(), 'The lock is given back');
+    }
+
+    public function test_the_lock_is_given_back_when_something_fails(): void
+    {
+        $shared = $this->shared(static fn (): never => throw new RuntimeException('down'));
+
+        $this->assertNull($shared->get()->assembly);
+        $this->assertTrue(Cache::lock('legal_policy_assembly:lock', 1)->get());
+    }
+
+    public function test_one_is_found_by_its_fingerprint_for_a_while_and_nothing_else_is(): void
+    {
+        $shared = $this->shared();
+        $assembly = $shared->get()->assembly;
+        $this->assertNotNull($assembly);
+
+        $this->assertSame('<p>Montada</p>', $shared->find($assembly->fingerprint())?->html);
+        $this->assertNull($shared->find('another'));
+        $this->travel(11)->minutes();
+        $this->assertNull($shared->find($assembly->fingerprint()));
+    }
+
+    public function test_without_a_cache_it_is_a_failure_and_never_an_error(): void
+    {
+        $shared = $this->shared();
+        Cache::shouldReceive('get')->andThrow(new RuntimeException('down'));
+
+        $answer = $shared->get();
+
+        $this->assertNull($answer->assembly);
+        $this->assertFalse($answer->busy);
+        $this->assertNull($shared->find('x'));
+        $this->assertSame(0, $this->runner->runs);
+    }
+}

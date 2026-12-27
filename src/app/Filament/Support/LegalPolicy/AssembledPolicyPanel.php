@@ -14,7 +14,6 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Enums\LegalTextKind;
 use App\Domain\Legal\Enums\PolicyGapReason;
-use App\Domain\Legal\Enums\PrivacyPolicyMode;
 use App\Domain\Legal\Text\LegalDiffBlock;
 use App\Domain\Legal\Text\LegalTextDiff;
 use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
@@ -38,7 +37,7 @@ final readonly class AssembledPolicyPanel
     ) {}
 
     /**
-     * @return array{failed: bool, loaded: bool, modulesRead: bool, inUse: bool, published: bool, appliedAt: ?string, applied: ?string, now: ?string, gaps: list<array{module: ?string, text: string}>, same: bool, blocks: list<LegalDiffBlock>|null}
+     * @return array{failed: bool, loaded: bool, modulesRead: bool, inUse: bool, published: bool, willPublish: bool, appliedAt: ?string, applied: ?string, now: ?string, gaps: list<array{module: ?string, text: string}>, same: bool, blocks: list<LegalDiffBlock>|null}
      */
     public function data(PrivacyPolicyStateDTO $policy, ?PolicyAssemblyDTO $assembly, bool $failed): array
     {
@@ -51,8 +50,9 @@ final readonly class AssembledPolicyPanel
             'failed' => $failed,
             'loaded' => $assembly instanceof PolicyAssemblyDTO,
             'modulesRead' => ! $assembly instanceof PolicyAssemblyDTO || $assembly->modulesRead,
-            'inUse' => $policy->mode === PrivacyPolicyMode::Assembled && $policy->hasApplied(),
+            'inUse' => $policy->usesAssembled(),
             'published' => $policy->inForce()->published,
+            'willPublish' => $policy->published && ! $policy->inForce()->published,
             'appliedAt' => $appliedAt instanceof \DateTimeImmutable ? $this->timezone->format($appliedAt, 'd/m/Y H:i') : null,
             'applied' => $applied,
             'now' => $now,
@@ -69,17 +69,36 @@ final readonly class AssembledPolicyPanel
      */
     public function gaps(?PolicyAssemblyDTO $assembly): array
     {
-        if (! $assembly instanceof PolicyAssemblyDTO) {
-            return [];
+        return $assembly instanceof PolicyAssemblyDTO ? $this->inWords($assembly->gaps, $assembly->measurementRead) : [];
+    }
+
+    /**
+     * The same of the policy that was applied, as it was noted then.
+     *
+     * @return list<array{module: ?string, text: string}>
+     */
+    public function appliedGaps(): array
+    {
+        $missing = AppliedPolicyRecord::missing($this->settings->getStored(PrivacyPolicyKeys::APPLIED_RECORD));
+
+        return $missing === null
+            ? [['module' => null, 'text' => (string) __('filament.pages.legal.policy.gaps.not_noted')]]
+            : $this->inWords($missing['gaps'], $missing['measurementRead']);
+    }
+
+    /**
+     * @param  list<PolicyGapDTO>  $gaps
+     * @return list<array{module: ?string, text: string}>
+     */
+    private function inWords(array $gaps, bool $measurementRead): array
+    {
+        $words = array_map(fn (PolicyGapDTO $gap): array => ['module' => $this->moduleName($gap->module), 'text' => $this->explain($gap)], $gaps);
+
+        if (! $measurementRead) {
+            $words[] = ['module' => null, 'text' => (string) __('filament.pages.legal.policy.gaps.measurement')];
         }
 
-        $gaps = array_map(fn (PolicyGapDTO $gap): array => ['module' => $this->moduleName($gap->module), 'text' => $this->explain($gap)], $assembly->gaps);
-
-        if (! $assembly->measurementRead) {
-            $gaps[] = ['module' => null, 'text' => (string) __('filament.pages.legal.policy.gaps.measurement')];
-        }
-
-        return $gaps;
+        return $words;
     }
 
     private function explain(PolicyGapDTO $gap): string

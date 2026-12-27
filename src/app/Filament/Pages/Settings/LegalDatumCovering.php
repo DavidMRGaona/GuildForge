@@ -11,6 +11,7 @@ use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
 use App\Domain\Legal\Text\LegalDatumRedaction;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
+use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Services\LegalPageService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -55,7 +56,7 @@ final class LegalDatumCovering extends Page
     /**
      * What the last search found, as it is drawn, for the datum it was made with.
      *
-     * @var array{datum: string, groups: array<string, array{page: string, kind: string, before: string, match: string, after: string, link_text: ?string, as_written: ?string, only_in: ?string, latest: bool, coverable: bool, count: int, dates: list<string>, places: array<string, list<string>>}>, in_editor: list<string>}|null
+     * @var array{datum: string, groups: array<string, array{page: string, kind: string, before: string, match: string, after: string, link_text: ?string, as_written: ?string, only_in: ?string, latest: bool, coverable: bool, count: int, dates: list<string>, places: array<string, list<string>>}>, in_editor: list<string>, policy_texts: array<string, bool>, policy_assembled: bool}|null
      */
     #[Locked]
     public ?array $found = null;
@@ -198,13 +199,13 @@ final class LegalDatumCovering extends Page
             $this->lookFor($datum);
             $left = trans_choice(self::TEXTS.'left', $this->placesLeft(), ['count' => $this->placesLeft()]);
         } catch (LegalRedactionRefusedException) {
-            $left = __(self::TEXTS.'left_unknown');
+            $left = (string) __(self::TEXTS.'left_unknown');
         }
 
         Notification::make()
             ->success()
             ->title(trans_choice(self::TEXTS.'covered', $result->places, ['count' => $result->places, 'versions' => trans_choice(self::TEXTS.'versions', $result->versions, ['count' => $result->versions])]))
-            ->body(implode(' ', array_filter([$left, $this->stillInNow(), __(self::TEXTS.'look_again')])))
+            ->body(implode(' ', array_filter([$left, $this->stillInNow(), ...$this->policyTexts(), (string) __(self::TEXTS.'look_again')])))
             ->persistent()
             ->send();
     }
@@ -235,6 +236,8 @@ final class LegalDatumCovering extends Page
         return [
             'pages' => $pages,
             'pageNames' => array_map(self::pageName(...), array_combine(array_keys(LegalPageService::LEGAL_PAGES), array_keys(LegalPageService::LEGAL_PAGES))),
+            'policyTexts' => $this->policyTexts(),
+            'policy' => PrivacyPolicyKeys::SLUG,
             'chosenPlaces' => array_sum(array_column($chosen, 'count')),
             'chosenVersions' => count(array_merge(...array_column($chosen, 'places'))),
         ];
@@ -279,7 +282,7 @@ final class LegalDatumCovering extends Page
             ];
         }
 
-        $found = ['datum' => $datum, 'groups' => $groups, 'in_editor' => $search->inEditor];
+        $found = ['datum' => $datum, 'groups' => $groups, 'in_editor' => $search->inEditor, 'policy_texts' => $search->policyTexts, 'policy_assembled' => $search->policyIsAssembled];
 
         // It travels as text inside another text, so its quotes weigh twice
         if (strlen(json_encode(json_encode($found, JSON_THROW_ON_ERROR), JSON_THROW_ON_ERROR)) > self::MAX_STATE_BYTES) {
@@ -325,9 +328,28 @@ final class LegalDatumCovering extends Page
      */
     private function stillInNow(): ?string
     {
-        $pages = array_unique([...array_column(array_filter($this->found['groups'] ?? [], static fn (array $group): bool => $group['latest']), 'page'), ...($this->found['in_editor'] ?? [])]);
+        $latest = array_column(array_filter($this->found['groups'] ?? [], static fn (array $group): bool => $group['latest']), 'page');
+
+        // No editor changes an assembled policy: `policyTexts()` says where the datum is
+        if ($this->found['policy_assembled'] ?? false) {
+            $latest = array_diff($latest, [PrivacyPolicyKeys::SLUG]);
+        }
+
+        $pages = array_unique([...$latest, ...($this->found['in_editor'] ?? [])]);
 
         return $pages === [] ? null : (string) __(self::TEXTS.'still_in', ['pages' => implode(', ', array_map(static fn (string $slug): string => '"'.self::pageName($slug).'"', $pages))]);
+    }
+
+    /**
+     * Which of the texts kept of the privacy policy say the datum, and what to do about each one.
+     *
+     * @return list<string>
+     */
+    private function policyTexts(): array
+    {
+        $texts = $this->found['policy_texts'] ?? [];
+
+        return array_map(static fn (string $text, bool $inUse): string => (string) __(self::TEXTS.'policy_texts.'.$text.($inUse ? '' : '_kept')), array_keys($texts), array_values($texts));
     }
 
     private static function pageName(string $slug): string

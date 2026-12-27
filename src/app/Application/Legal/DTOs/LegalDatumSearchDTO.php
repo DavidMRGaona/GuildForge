@@ -14,5 +14,9 @@ final readonly class LegalDatumSearchDTO
         public array $groups,
         /** @var list<string> pages (slugs) whose text in the editor says it although their latest version does not */
         public array $inEditor = [],
+        /** @var array<string, bool> the other texts kept of the privacy policy that say it (PrivacyPolicyText), and whether the page uses them now */
+        public array $policyTexts = [],
+        /** Whether the page of the policy shows the assembled one, which nobody edits */
+        public bool $policyIsAssembled = false,
     ) {}
 }

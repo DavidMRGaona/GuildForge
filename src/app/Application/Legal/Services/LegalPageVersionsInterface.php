@@ -43,6 +43,19 @@ interface LegalPageVersionsInterface
     ): bool;
 
     /**
+     * Keeps a text a save is about to replace with a restored version or a copy, when no version has it as it was
+     * written: it may never have been what the page showed (the privacy policy keeps an own text its mode does not use),
+     * and then nothing else would keep it. Called inside the same transaction, so when it cannot write, the text is not
+     * replaced either. It is not the latest version for `recordChange()` nor for the review: it says nothing of what the
+     * page shows.
+     *
+     * @return bool whether a version was written
+     *
+     * @throws LegalHistoryNotWritableException also while impersonating
+     */
+    public function keepReplaced(string $page, LegalPageSnapshotDTO $text, ?string $actorId): bool;
+
+    /**
      * The daily review: what the page shows now against the last version, for the changes nobody saved (a
      * period, the analytics tool, a module, a command that moves images or converts content). It reads the text,
      * renders it and compares it in one transaction that locks the same rows a save locks, so a save made at that

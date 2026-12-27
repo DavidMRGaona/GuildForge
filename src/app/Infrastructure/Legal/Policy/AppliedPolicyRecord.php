@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Legal\Policy;
 
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\DTOs\PolicyGapDTO;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Throwable;
@@ -40,6 +41,25 @@ final class AppliedPolicyRecord
             $data = json_decode((string) $record, true, flags: JSON_THROW_ON_ERROR);
 
             return is_array($data) && is_string($data['applied_at'] ?? null) ? new DateTimeImmutable($data['applied_at']) : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * What was missing from the applied policy, and whether it could be read if the site measures its use. Null when
+     * there is no record or it cannot be read: then nobody knows.
+     *
+     * @return array{gaps: list<PolicyGapDTO>, measurementRead: bool}|null
+     */
+    public static function missing(?string $record): ?array
+    {
+        try {
+            $data = json_decode((string) $record, true, flags: JSON_THROW_ON_ERROR);
+
+            return is_array($data) && is_bool($data['measurement_read'] ?? null)
+                ? ['gaps' => PolicyAssemblyOutput::gaps($data['gaps'] ?? null), 'measurementRead' => $data['measurement_read']]
+                : null;
         } catch (Throwable) {
             return null;
         }

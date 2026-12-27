@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Legal;
 
+use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\DTOs\PolicyGapDTO;
+use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Legal\Enums\PolicyGapReason;
 use App\Domain\Legal\Enums\PrivacyPolicyMode;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
@@ -148,5 +152,42 @@ final class PrivacyPolicyModeTest extends TestCase
             [['own', '<p>Mi texto</p>'], ['assembled', '<p>Montada</p>']],
             LegalPageVersionModel::query()->orderBy('created_at')->orderBy('id')->get()->map(static fn (LegalPageVersionModel $row): array => [$row->kind, $row->rendered])->all(),
         );
+    }
+
+    public function test_an_own_text_with_nothing_in_it_is_never_published(): void
+    {
+        $this->set(PrivacyPolicyKeys::MODE, 'own');
+        $this->set(PrivacyPolicyKeys::PUBLISHED, '1');
+
+        foreach (['', '<p></p>', '<h2><br></h2>'] as $empty) {
+            $this->set(PrivacyPolicyKeys::OWN_TEXT, $empty);
+            $this->assertNull($this->app->make(LegalPageServiceInterface::class)->getPublishedPage(PrivacyPolicyKeys::SLUG));
+            $this->get($this->url())->assertNotFound();
+        }
+
+        // Only a picture is something to show
+        $this->set(PrivacyPolicyKeys::OWN_TEXT, '<p><img src="https://res.cloudinary.com/x/a.png" alt="Política"></p>');
+        $this->get($this->url())->assertOk();
+    }
+
+    public function test_the_state_is_another_one_when_any_of_the_texts_is(): void
+    {
+        $state = static fn (string ...$changed): string => PrivacyPolicyStateDTO::fromStored(...['mode' => 'own', 'ownText' => 'a', 'appliedText' => 'b', 'addendum' => 'c', 'published' => '1', ...$changed])->fingerprint();
+
+        $states = [$state(), $state(mode: 'assembled'), $state(ownText: 'x'), $state(appliedText: 'x'), $state(addendum: 'x'), $state(published: '')];
+        $this->assertCount(6, array_unique($states));
+    }
+
+    public function test_the_policy_shown_is_another_one_when_its_text_its_gaps_or_what_was_read_are(): void
+    {
+        $prints = array_map(static fn (PolicyAssemblyDTO $assembly): string => $assembly->fingerprint(), [
+            new PolicyAssemblyDTO('<p>a</p>', [], [], []),
+            new PolicyAssemblyDTO('<p>b</p>', [], [], []),
+            new PolicyAssemblyDTO('<p>a</p>', [new PolicyGapDTO('forum', PolicyGapReason::NoText, false)], [], []),
+            new PolicyAssemblyDTO('<p>a</p>', [], [], [], modulesRead: false),
+            new PolicyAssemblyDTO('<p>a</p>', [], [], [], measurementRead: false),
+        ]);
+
+        $this->assertCount(5, array_unique($prints));
     }
 }

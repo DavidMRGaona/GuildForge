@@ -100,6 +100,33 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
         return true;
     }
 
+    public function keepReplaced(string $page, LegalPageSnapshotDTO $text, ?string $actorId): bool
+    {
+        if (LegalTextFingerprint::blank($text->content)) {
+            return false;
+        }
+
+        try {
+            if (LegalPageVersionModel::query()->where('page', $page)->where('kind', $text->kind->value)->where('content', $text->content)->exists()) {
+                return false;
+            }
+        } catch (Throwable $exception) {
+            Log::warning('The history of a legal page could not be read', ['page' => $page, 'exception' => $exception::class]);
+
+            throw LegalHistoryNotWritableException::unavailable();
+        }
+
+        if ($this->impersonation->isActive()) {
+            throw LegalHistoryNotWritableException::impersonating();
+        }
+
+        // With a datum that cannot be read now, the text as it was written: what matters is not to lose it
+        $shown = $text->rendered ?? $this->renderer->renderReadableOrNull($text->content, $text->kind) ?? $text->content;
+        $this->write(fn () => $this->insert($page, $text->kind, LegalVersionReason::Replaced, $text->content, $shown, $text->published, $actorId), $page);
+
+        return true;
+    }
+
     public function reviewCurrent(string $page): bool
     {
         try {
@@ -193,11 +220,7 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
     private function lastFingerprint(string $page): ?string
     {
         try {
-            $last = LegalPageVersionModel::query()
-                ->where('page', $page)
-                ->orderByDesc('created_at')
-                ->orderByDesc('id')
-                ->value('fingerprint');
+            $last = LegalPageVersionModel::query()->latestShown($page)->value('fingerprint');
         } catch (Throwable $exception) {
             Log::warning('The history of a legal page could not be read', ['page' => $page, 'exception' => $exception::class]);
 

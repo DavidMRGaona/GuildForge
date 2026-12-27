@@ -87,14 +87,7 @@ final class PolicyAssemblyOutput
 
             $assembly = new PolicyAssemblyDTO(
                 html: self::text($data['html'] ?? null),
-                gaps: array_map(static fn (array $gap): PolicyGapDTO => new PolicyGapDTO(
-                    self::text($gap['module'] ?? null),
-                    PolicyGapReason::from(self::text($gap['reason'] ?? null)),
-                    self::flag($gap['reserve'] ?? null),
-                    self::optionalText($gap['cause'] ?? null),
-                    self::optionalText($gap['class'] ?? null),
-                    self::flag($gap['kept'] ?? null),
-                ), self::rows($data['gaps'] ?? null)),
+                gaps: self::gaps($data['gaps'] ?? null),
                 reserveModules: self::names($data['reserves'] ?? null),
                 ownTextModules: self::names($data['own'] ?? null),
                 modulesRead: self::flag($data['modules_read'] ?? null),
@@ -113,6 +106,23 @@ final class PolicyAssemblyOutput
         }
 
         return trim($assembly->html) === '' ? null : $assembly;
+    }
+
+    /**
+     * @return list<PolicyGapDTO>
+     *
+     * @throws Throwable when they are not what toArray() writes
+     */
+    public static function gaps(mixed $value): array
+    {
+        return array_map(static fn (array $gap): PolicyGapDTO => new PolicyGapDTO(
+            self::text($gap['module'] ?? null),
+            PolicyGapReason::from(self::text($gap['reason'] ?? null)),
+            self::flag($gap['reserve'] ?? null),
+            self::optionalText($gap['cause'] ?? null),
+            self::optionalText($gap['class'] ?? null),
+            self::flag($gap['kept'] ?? null),
+        ), self::rows($value));
     }
 
     private static function text(mixed $value): string

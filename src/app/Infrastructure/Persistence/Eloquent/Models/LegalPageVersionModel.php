@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Eloquent\Models;
 
+use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property-read UserModel|null $actor
  *
  * @method static Builder<LegalPageVersionModel> withoutTexts()
+ * @method static Builder<LegalPageVersionModel> latestShown(string $page)
  */
 final class LegalPageVersionModel extends Model
 {
@@ -72,6 +74,16 @@ final class LegalPageVersionModel extends Model
     public function scopeWithoutTexts(Builder $query): void
     {
         $query->select(['id', 'page', 'kind', 'reason', 'published', 'changed_by', 'created_at', 'redacted_at']);
+    }
+
+    /**
+     * The newest version that says what a page shows: a text kept only so it is not lost (`Replaced`) is not one.
+     *
+     * @param  Builder<LegalPageVersionModel>  $query
+     */
+    public function scopeLatestShown(Builder $query, string $page): void
+    {
+        $query->where('page', $page)->where('reason', '!=', LegalVersionReason::Replaced->value)->orderByDesc('created_at')->orderByDesc('id');
     }
 
     /**

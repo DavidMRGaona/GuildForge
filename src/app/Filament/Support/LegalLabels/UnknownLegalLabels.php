@@ -39,10 +39,12 @@ final readonly class UnknownLegalLabels
 
     /**
      * The words an editor holds, without its format.
+     *
+     * @param  string  $between  what goes where the format changes: a blank keeps two paragraphs apart
      */
-    public static function textOf(mixed $text): string
+    public static function textOf(mixed $text, string $between = ''): string
     {
-        return trim(str_replace(self::SPLIT, '', self::flatten($text)));
+        return trim(str_replace(self::SPLIT, $between, self::flatten($text)));
     }
 
     private function isKnown(string $written, string $name): bool

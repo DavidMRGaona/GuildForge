@@ -22,6 +22,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -437,5 +438,69 @@ final class LegalVersionRedactionTest extends TestCase
 
         $this->version('<p>La ley</p>');
         $this->assertSame(LegalRedactionRefusal::TooManyPlaces, $this->refusal(fn () => $this->redaction()->search($this->admin->id, 'ley')));
+    }
+
+    /**
+     * @return array<string, array{string, list<string>, list<string>, array<string, bool>}> the mode, which texts say it, the pages told and the texts told
+     */
+    public static function policyTexts(): array
+    {
+        return [
+            'the section, in use' => ['assembled', ['addendum'], [], ['addendum' => true]],
+            'the applied policy, in use' => ['assembled', ['applied'], [], ['applied' => true]],
+            'the own text, left aside' => ['assembled', ['content'], [], ['own' => false]],
+            'the own text, in use' => ['own', ['content'], [self::PAGE], []],
+            'the assembled ones, left aside' => ['own', ['applied', 'addendum'], [], ['applied' => false, 'addendum' => false]],
+            'all of them' => ['own', ['content', 'applied', 'addendum'], [self::PAGE], ['applied' => false, 'addendum' => false]],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $saying
+     * @param  list<string>  $pages
+     * @param  array<string, bool>  $texts
+     */
+    #[DataProvider('policyTexts')]
+    public function test_it_tells_which_of_the_texts_of_the_policy_say_it_and_whether_the_page_uses_them(string $mode, array $saying, array $pages, array $texts): void
+    {
+        $this->newest();
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('legal_privacy_mode', $mode);
+
+        foreach (['content', 'applied', 'addendum'] as $text) {
+            $settings->set('legal_privacy_'.$text, '<p>'.(in_array($text, $saying, true) ? self::DATUM : 'Nada').'</p>');
+        }
+
+        $search = $this->redaction()->search($this->admin->id, self::DATUM);
+
+        $this->assertSame($pages, $search->inEditor);
+        $this->assertSame($texts, $search->policyTexts);
+        $this->assertSame($mode === 'assembled', $search->policyIsAssembled);
+    }
+
+    public function test_a_label_filled_in_counts_in_the_applied_policy_too(): void
+    {
+        $this->newest();
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('legal_privacy_applied', '<p>Escriba a {{email}}</p>');
+        $settings->set('legal_entity_email', self::DATUM);
+
+        $this->assertSame(['applied' => true], $this->redaction()->search($this->admin->id, self::DATUM)->policyTexts);
+    }
+
+    public function test_an_own_text_kept_before_replacing_it_is_never_the_latest_and_can_be_covered(): void
+    {
+        $shown = $this->version('<p>Lo que enseña la página: '.self::DATUM.'</p>');
+        $kept = $this->version('<p>Borrador '.self::DATUM.'</p>');
+        $kept->forceFill(['reason' => 'replaced', 'created_at' => now()])->save();
+
+        $groups = $this->phrases();
+        $covering = array_values(array_filter($groups, static fn (LegalDatumGroupDTO $group): bool => $group->canBeCovered()));
+        $this->assertCount(2, $groups);
+        $this->assertCount(1, $covering);
+        $this->redaction()->cover($this->admin->id, self::DATUM, $this->placesOf($covering[0]));
+
+        $this->assertSame('<p>Borrador [dato retirado]</p>', $this->reload($kept)->content);
+        $this->assertStringContainsString(self::DATUM, $this->reload($shown)->content);
     }
 }

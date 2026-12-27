@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Tests\Feature\Legal;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Legal\DTOs\PolicyApplicationDTO;
+use App\Application\Legal\DTOs\PolicyAssemblyAnswerDTO;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
 use App\Application\Legal\DTOs\PolicyModuleTextDTO;
+use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
 use App\Application\Legal\Services\AssembledPolicyInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
+use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\PolicyGapReason;
@@ -20,13 +24,15 @@ use App\Domain\Legal\Enums\PolicyTextOrigin;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Domain\Legal\Exceptions\LegalTextChangedMeanwhileException;
 use App\Domain\Legal\Exceptions\LegalTextNotReadableException;
-use App\Domain\Legal\Exceptions\PolicyNotAppliedException;
+use App\Infrastructure\Legal\Policy\AppliedPolicyRecord;
 use App\Infrastructure\Legal\Policy\PolicyAssemblyOutput;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Search\Jobs\RefreshSearchDocumentJob;
 use Closure;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -59,6 +65,8 @@ final class AssembledPolicyTest extends TestCase
     private function answering(?PolicyAssemblyDTO $assembly): void
     {
         $this->app->instance(PolicyAssemblyRunnerInterface::class, new InProcessPolicyAssemblyRunner(static fn (): ?PolicyAssemblyDTO => $assembly));
+        // Another one than the last answer, which would do for a few seconds
+        Cache::forget('legal_policy_assembly:last');
     }
 
     private function state(): string
@@ -66,24 +74,19 @@ final class AssembledPolicyTest extends TestCase
         return $this->app->make(LegalTextStoreInterface::class)->privacyPolicy()->fingerprint();
     }
 
-    private function apply(PolicyAssemblyDTO $seen, bool $accepted = false, ?string $state = null): PolicyAssemblyDTO
+    private function apply(PolicyAssemblyDTO $seen, bool $accepted = false, ?string $state = null): PolicyApplicationDTO
     {
         return $this->app->make(AssembledPolicyInterface::class)->apply($seen->fingerprint(), $state ?? $this->state(), $accepted, self::ACTOR);
     }
 
     /**
-     * @param  Closure(): mixed  $applying
+     * @param  Closure(): PolicyApplicationDTO  $applying
      */
     private function assertRefused(PolicyNotAppliedReason $reason, Closure $applying): void
     {
         $before = $this->state();
 
-        try {
-            $applying();
-            $this->fail('It was applied');
-        } catch (PolicyNotAppliedException $exception) {
-            $this->assertSame($reason, $exception->reason);
-        }
+        $this->assertSame($reason, $applying()->reason);
 
         $this->assertSame($before, $this->state(), 'Nothing was saved');
         $this->assertSame(0, LegalPageVersionModel::query()->count());
@@ -243,5 +246,64 @@ final class AssembledPolicyTest extends TestCase
     public function test_an_answer_that_does_not_fit_is_no_policy(string $output): void
     {
         $this->assertNull(PolicyAssemblyOutput::fromOutput($output));
+    }
+
+    public function test_while_somebody_else_puts_it_together_for_too_long_it_says_so(): void
+    {
+        $busy = Mockery::mock(SharedPolicyAssemblyInterface::class);
+        $busy->shouldReceive('get')->once()->withArgs(static fn (bool $again = false, int $waitSeconds = 0): bool => ! $again && $waitSeconds > 0 && $waitSeconds <= 10)->andReturn(PolicyAssemblyAnswerDTO::busy());
+        $this->app->instance(SharedPolicyAssemblyInterface::class, $busy);
+
+        $this->assertRefused(PolicyNotAppliedReason::Busy, fn () => $this->apply(self::assembly()));
+    }
+
+    public function test_the_texts_are_read_and_locked_before_writing(): void
+    {
+        $this->answering(self::assembly());
+        $real = $this->app->make(LegalTextStoreInterface::class);
+        $state = $this->state();
+        $calls = [];
+        $store = Mockery::mock(LegalTextStoreInterface::class);
+        $store->shouldReceive('readForSave')->once()->andReturnUsing(function () use ($real, &$calls): array {
+            $calls[] = ['locks', DB::transactionLevel() > 1];
+
+            return $real->readForSave();
+        });
+        $store->shouldReceive('privacyPolicy')->andReturnUsing(function () use ($real, &$calls): PrivacyPolicyStateDTO {
+            $calls[] = ['reads', DB::transactionLevel() > 1];
+
+            return $real->privacyPolicy();
+        });
+        $this->app->instance(LegalTextStoreInterface::class, $store);
+
+        $this->apply(self::assembly(), state: $state);
+
+        // Read before the lock, a save made at that moment would be undone
+        $this->assertSame([['locks', true], ['reads', true]], array_slice($calls, 0, 2));
+    }
+
+    public function test_the_version_before_says_whose_text_it_was(): void
+    {
+        // An assembled one applied before there was a history
+        $this->settings()->set(PrivacyPolicyKeys::MODE, 'assembled');
+        $this->settings()->set(PrivacyPolicyKeys::APPLIED_TEXT, '<p>Montada antigua</p>');
+        $this->answering(self::assembly());
+
+        $this->apply(self::assembly());
+
+        $this->assertSame([['before_history', 'assembled'], ['applied', 'assembled']], LegalPageVersionModel::query()->orderBy('created_at')->orderBy('id')->get()->map(static fn (LegalPageVersionModel $row): array => [$row->reason, $row->kind])->all());
+    }
+
+    public function test_what_was_missing_is_noted_and_a_record_that_cannot_be_read_is_not_a_whole_policy(): void
+    {
+        $record = AppliedPolicyRecord::encode(new PolicyAssemblyDTO('<p>a</p>', [new PolicyGapDTO('dice', PolicyGapReason::NoText, false)], [], [], measurementRead: false), now());
+
+        $missing = AppliedPolicyRecord::missing($record);
+        $this->assertSame('dice', $missing['gaps'][0]->module ?? null);
+        $this->assertFalse($missing['measurementRead'] ?? null);
+
+        foreach ([null, '', '{}', '{"measurement_read":true}', '{"measurement_read":true,"gaps":[{"module":"x","reason":"y"}]}'] as $broken) {
+            $this->assertNull(AppliedPolicyRecord::missing($broken));
+        }
     }
 }

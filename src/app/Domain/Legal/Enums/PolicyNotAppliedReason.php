@@ -12,6 +12,9 @@ enum PolicyNotAppliedReason: string
     /** It could not be put together: its process failed or answered nothing that can be read */
     case NotAssembled = 'not_assembled';
 
+    /** Somebody else is putting it together, and it took longer than this request can wait */
+    case Busy = 'busy';
+
     /** The installed modules could not be read, so nobody knows what is missing from the text */
     case ModulesUnread = 'modules_unread';
 

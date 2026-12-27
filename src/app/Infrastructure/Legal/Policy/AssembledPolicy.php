@@ -6,12 +6,13 @@ namespace App\Infrastructure\Legal\Policy;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
+use App\Application\Legal\DTOs\PolicyApplicationDTO;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\Services\AssembledPolicyInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
-use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
+use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Enums\PolicyNotAppliedReason;
@@ -19,7 +20,6 @@ use App\Domain\Legal\Enums\PrivacyPolicyMode;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Domain\Legal\Exceptions\LegalTextChangedMeanwhileException;
 use App\Domain\Legal\Exceptions\LegalTextNotReadableException;
-use App\Domain\Legal\Exceptions\PolicyNotAppliedException;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Search\Observers\RefreshPageSearchDocumentsObserver;
 use Illuminate\Support\Facades\DB;
@@ -27,8 +27,11 @@ use Illuminate\Support\Facades\Log;
 
 final readonly class AssembledPolicy implements AssembledPolicyInterface
 {
+    /** With the process and the save, well below the 60 seconds a web request has */
+    private const int WAIT_SECONDS = 10;
+
     public function __construct(
-        private PolicyAssemblyRunnerInterface $runner,
+        private SharedPolicyAssemblyInterface $assemblies,
         private LegalTextStoreInterface $store,
         private LegalTextRendererInterface $renderer,
         private LegalPageVersionsInterface $versions,
@@ -37,29 +40,30 @@ final readonly class AssembledPolicy implements AssembledPolicyInterface
         private RefreshPageSearchDocumentsObserver $search,
     ) {}
 
-    public function apply(string $seen, string $state, bool $gapsAccepted, ?string $actorId): PolicyAssemblyDTO
+    public function apply(string $seen, string $state, bool $gapsAccepted, ?string $actorId): PolicyApplicationDTO
     {
         if ($this->impersonation->isActive()) {
             throw LegalHistoryNotWritableException::impersonating();
         }
 
         // Outside the transaction: it takes a while, and nobody waits for the locked rows meanwhile
-        $assembly = $this->runner->assemble();
+        $answer = $this->assemblies->get(waitSeconds: self::WAIT_SECONDS);
+        $assembly = $answer->assembly;
 
         if (! $assembly instanceof PolicyAssemblyDTO) {
-            throw new PolicyNotAppliedException(PolicyNotAppliedReason::NotAssembled);
+            return PolicyApplicationDTO::refused($answer->busy ? PolicyNotAppliedReason::Busy : PolicyNotAppliedReason::NotAssembled);
         }
 
         if (! $assembly->modulesRead) {
-            throw new PolicyNotAppliedException(PolicyNotAppliedReason::ModulesUnread);
+            return PolicyApplicationDTO::refused(PolicyNotAppliedReason::ModulesUnread, $assembly);
         }
 
         if (! hash_equals($assembly->fingerprint(), $seen)) {
-            throw new PolicyNotAppliedException(PolicyNotAppliedReason::Changed);
+            return PolicyApplicationDTO::refused(PolicyNotAppliedReason::Changed, $assembly);
         }
 
         if (! $assembly->isComplete() && ! $gapsAccepted) {
-            throw new PolicyNotAppliedException(PolicyNotAppliedReason::GapsNotAccepted);
+            return PolicyApplicationDTO::refused(PolicyNotAppliedReason::GapsNotAccepted, $assembly);
         }
 
         // One refresh of the search document for all the settings, and after the commit
@@ -74,7 +78,7 @@ final readonly class AssembledPolicy implements AssembledPolicyInterface
         // Who applied it is in the history; here only that it happened
         Log::info('The assembled privacy policy was applied', ['actor_id' => $actorId, 'gaps' => count($assembly->gaps)]);
 
-        return $assembly;
+        return PolicyApplicationDTO::applied($assembly);
     }
 
     private function write(PolicyAssemblyDTO $assembly, string $state, ?string $actorId): void
