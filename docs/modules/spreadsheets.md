@@ -161,7 +161,7 @@ return response()->streamDownload(fn () => print($bytes), 'plantilla-socios.xlsx
 - Every text (headers included) in UTF-8 and at most 32767 characters, what a cell holds.
 - `sheetName`: `Hoja1` by default; UTF-8, 1 to 31 characters, without `\ / ? * [ ] :` and not starting or ending with `'`.
 
-Anything else throws `InvalidArgumentException` when the DTO is built. The header is bold and stays in view while scrolling, and each column is as wide as its longest text (10 to 60 characters). Texts are always written as text, never as formulas, so a value starting with `=` is safe. Write dates as `YYYY-MM-DD` texts: the reader gives them back unchanged. `SpreadsheetWriteException` means the temporary folder could not be created or written, or openspout failed.
+Anything else throws `InvalidArgumentException` when the DTO is built. The header is bold and stays in view while scrolling, and each column is as wide as its longest text (10 to 60 characters). Texts are always written as text, never as formulas, so a value starting with `=` is safe. U+FFFE and U+FFFF, which XML cannot hold, are left out of headers, cells and the sheet name (core ≥ the release with #1329), so the module does not look for them. Write dates as `YYYY-MM-DD` texts: the reader gives them back unchanged. `SpreadsheetWriteException` means the temporary folder could not be created or written, or openspout failed.
 
 ## Exporting texts people wrote
 

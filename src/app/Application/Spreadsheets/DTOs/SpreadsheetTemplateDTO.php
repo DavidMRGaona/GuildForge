@@ -13,6 +13,8 @@ use InvalidArgumentException;
  */
 final readonly class SpreadsheetTemplateDTO
 {
+    public const string DEFAULT_SHEET_NAME = 'Hoja1';
+
     private const int MAX_SHEET_NAME_LENGTH = 31;
 
     /** Characters a spreadsheet cell holds at most (Excel and LibreOffice). */
@@ -27,7 +29,7 @@ final readonly class SpreadsheetTemplateDTO
     public function __construct(
         public array $headers,
         public array $rows = [],
-        public string $sheetName = 'Hoja1',
+        public string $sheetName = self::DEFAULT_SHEET_NAME,
     ) {
         $this->assertHeaders($headers);
         $this->assertRows($rows, count($headers));

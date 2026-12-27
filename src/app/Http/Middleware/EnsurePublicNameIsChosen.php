@@ -68,6 +68,10 @@ final readonly class EnsurePublicNameIsChosen
 
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->routeIs('public-name.*')) {
+            $this->keepWarning($request);
+        }
+
         $user = $request->user();
 
         if (! $user instanceof UserModel
@@ -81,6 +85,8 @@ final readonly class EnsurePublicNameIsChosen
             || $this->emailVerification->mustVerify($user)) {
             return $next($request);
         }
+
+        $this->keepWarning($request);
 
         if ($request->expectsJson() && ! $request->hasHeader('X-Inertia')) {
             return response()->json(
@@ -97,6 +103,15 @@ final readonly class EnsurePublicNameIsChosen
         return $request->isMethod('GET')
             ? redirect()->guest(route('public-name.show'))
             : redirect()->route('public-name.show');
+    }
+
+    /**
+     * A warning flashed for the page asked for waits until the person gets there (core#1346): the
+     * screen comes in between without drawing it, and an invalid name goes through it once more.
+     */
+    private function keepWarning(Request $request): void
+    {
+        $request->session()->keep(['warning']);
     }
 
     /**
