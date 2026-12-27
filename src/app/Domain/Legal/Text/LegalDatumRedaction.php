@@ -78,7 +78,7 @@ final class LegalDatumRedaction
      * @param  array{raw: string, folded: string, reduced: string, digits: ?string}  $prepared
      * @return array{found: int, parsed: list<array{type: string, raw: string, chars: list<array{char: string, from: int, to: int}>, tag: string, raw_element: bool}>, items: list<array{char: string, place: array{segment: int, from: int, to: int, whole: bool}|null}>, matches: list<array{start: int, end: int}>}
      */
-    private static function analyse(string $html, array $prepared): array
+    private static function analyse(string $html, array $prepared, bool $prefilter = true): array
     {
         $none = ['found' => 0, 'parsed' => [], 'items' => [], 'matches' => []];
 
@@ -87,7 +87,7 @@ final class LegalDatumRedaction
         }
 
         // Most texts do not say it: that is known without reading them tag by tag
-        if (! self::mayContain($html, $prepared)) {
+        if ($prefilter && ! self::mayContain($html, $prepared)) {
             return $none;
         }
 
@@ -175,7 +175,7 @@ final class LegalDatumRedaction
 
         // Nothing may be left: neither read, nor in an attribute, nor written anywhere else in the text, in any case or
         // encoding: what cannot be covered safely stops the whole thing. It is the same comparison that found it
-        if (self::count($result, $datum) > 0) {
+        if (self::analyse($result, $prepared, prefilter: false)['found'] > 0) {
             throw LegalRedactionRefusedException::because(LegalRedactionRefusal::UnsafePlace);
         }
 
@@ -230,11 +230,30 @@ final class LegalDatumRedaction
     }
 
     /**
+     * A text with its percent escapes decoded, and any byte that is not UTF-8 replaced: one bad escape (`%F1`) must not
+     * make the rest unreadable.
+     */
+    private static function unescape(string $text): string
+    {
+        return mb_scrub(rawurldecode($text), 'UTF-8');
+    }
+
+    /**
+     * The same as a form encodes it, where `+` is a space.
+     */
+    private static function unescapeForm(string $text): string
+    {
+        return mb_scrub(urldecode($text), 'UTF-8');
+    }
+
+    /**
      * A whole text folded to compare it: no invisible characters, every run of spaces as one, canonical Unicode
      * form and no difference of case.
      */
     private static function foldQuick(string $text): string
     {
+        // A pattern that fails on a byte that is not UTF-8 would give an empty text, which says nothing
+        $text = mb_scrub($text, 'UTF-8');
         $text = (string) preg_replace(self::INVISIBLE, '', $text);
         $text = (string) preg_replace('/(?:[\s\p{Z}\x{0085}])+/u', ' ', $text);
 
@@ -263,8 +282,8 @@ final class LegalDatumRedaction
         $variants = [self::entities((string) preg_replace(self::TAG, '', $html)), $written];
 
         if ($encoded) {
-            $variants[] = rawurldecode($written);
-            $variants[] = urldecode($written);
+            $variants[] = self::unescape($written);
+            $variants[] = self::unescapeForm($written);
         }
 
         foreach ($variants as $variant) {
@@ -279,7 +298,7 @@ final class LegalDatumRedaction
 
         $length = strlen($needle['digits']);
 
-        foreach ($encoded ? [$written, rawurldecode($written), urldecode($written)] : [$written] as $variant) {
+        foreach ($encoded ? [$written, self::unescape($written), self::unescapeForm($written)] : [$written] as $variant) {
             $digits = (string) preg_replace('/\D+/', '', $variant);
 
             for ($at = 0; $at + self::MIN_DIGITS <= $length; $at++) {
@@ -306,7 +325,7 @@ final class LegalDatumRedaction
         $text = (string) preg_replace('/&(#[xX][0-9A-Fa-f]{1,6})(?![0-9A-Fa-f;])/', '&$1;', $text);
         $text = (string) preg_replace('/&(amp|lt|gt|quot|nbsp)(?![;])/', '&$1;', $text);
 
-        return html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        return html_entity_decode($text, ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     /**
@@ -533,7 +552,103 @@ final class LegalDatumRedaction
             $found[] = ['start' => $folded['from'][$at], 'end' => $folded['to'][$end - 1]];
         }
 
+        // A number is the same number written another way: with dashes, dots, brackets, no spaces, a country prefix
+        if ($needle['digits'] !== null) {
+            $found = self::united([...$found, ...self::numberRuns($items, $needle['digits'])]);
+        }
+
         return $found;
+    }
+
+    /**
+     * The numbers a text writes (digits with the spaces, dots, dashes and brackets people put in them) that are the
+     * datum's digits, part of them or have them inside, with or without the country prefix.
+     *
+     * @param  list<array{char: string, place: mixed}>  $items
+     * @return list<array{start: int, end: int}>
+     */
+    private static function numberRuns(array $items, string $digits): array
+    {
+        $runs = [];
+        $start = null;
+        $last = null;
+        $number = '';
+        $lead = null;
+
+        foreach ($items as $index => $item) {
+            $char = $item['char'];
+
+            if (strlen($char) === 1 && ctype_digit($char)) {
+                $start ??= $lead ?? $index;
+                $last = $index;
+                $number .= $char;
+                $lead = null;
+
+                continue;
+            }
+
+            // A plus or an opening bracket right before the digits belongs to the number
+            if ($start === null && ($char === '+' || $char === '(')) {
+                $lead ??= $index;
+
+                continue;
+            }
+
+            $joins = in_array($char, ['+', '(', ')', '.', '-'], true) || preg_match(self::SPACE, $char) === 1 || preg_match(self::INVISIBLE, $char) === 1;
+
+            if (! $joins || $char === "\u{0001}") {
+                self::keepRun($runs, $start, $last, $number, $digits);
+                $start = $last = null;
+                $number = '';
+            }
+
+            if ($start === null) {
+                $lead = null;
+            }
+        }
+
+        self::keepRun($runs, $start, $last, $number, $digits);
+
+        return $runs;
+    }
+
+    /**
+     * Keeps a run of digits when it is the datum's number, part of it or has it inside.
+     *
+     * @param  list<array{start: int, end: int}>  $runs
+     */
+    private static function keepRun(array &$runs, ?int $start, ?int $last, string $number, string $digits): void
+    {
+        if ($start !== null && $last !== null && strlen($number) >= self::MIN_DIGITS && (str_contains($number, $digits) || str_contains($digits, $number))) {
+            $runs[] = ['start' => $start, 'end' => $last];
+        }
+    }
+
+    /**
+     * Places that touch each other are one place.
+     *
+     * @param  list<array{start: int, end: int}>  $places
+     * @return list<array{start: int, end: int}>
+     */
+    private static function united(array $places): array
+    {
+        usort($places, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+
+        $united = [];
+
+        foreach ($places as $place) {
+            $last = array_key_last($united);
+
+            if ($last !== null && $place['start'] <= $united[$last]['end']) {
+                $united[$last]['end'] = max($united[$last]['end'], $place['end']);
+
+                continue;
+            }
+
+            $united[] = $place;
+        }
+
+        return $united;
     }
 
     /**
@@ -577,13 +692,13 @@ final class LegalDatumRedaction
         // As written, with its entities decoded and percent- or form-decoded (`%40`, `+`), in either order
         $variants = [
             $html,
-            rawurldecode($html),
-            urldecode($html),
+            self::unescape($html),
+            self::unescapeForm($html),
             self::entities($html),
-            self::entities(rawurldecode($html)),
-            self::entities(urldecode($html)),
-            rawurldecode(self::entities($html)),
-            urldecode(self::entities($html)),
+            self::entities(self::unescape($html)),
+            self::entities(self::unescapeForm($html)),
+            self::unescape(self::entities($html)),
+            self::unescapeForm(self::entities($html)),
         ];
 
         return array_any($variants, fn (string $variant): bool => self::saysFolded($variant, $needle, links: false));
@@ -680,7 +795,7 @@ final class LegalDatumRedaction
 
         foreach ($parsed as $segment) {
             if ($segment['type'] === 'comment') {
-                $hits += self::saysFolded($segment['raw'], $needle, links: true) || self::saysFolded(rawurldecode($segment['raw']), $needle, links: true) || self::saysFolded(urldecode($segment['raw']), $needle, links: true) ? 1 : 0;
+                $hits += self::saysFolded($segment['raw'], $needle, links: true) || self::saysFolded(self::unescape($segment['raw']), $needle, links: true) || self::saysFolded(self::unescapeForm($segment['raw']), $needle, links: true) ? 1 : 0;
             }
         }
 
@@ -717,11 +832,11 @@ final class LegalDatumRedaction
         $decoded = self::entities($value);
         $count = 0;
 
-        foreach ([$decoded, rawurldecode($decoded), urldecode($decoded)] as $variant) {
+        foreach ([$decoded, self::unescape($decoded), self::unescapeForm($decoded)] as $variant) {
             $count = max($count, mb_check_encoding($variant, 'UTF-8') ? self::occurrences(self::foldQuick($variant), $needle['folded']) : 0);
         }
 
-        if ($count === 0 && ($needle['digits'] !== null && (self::sameDigits($decoded, $needle['digits']) || self::sameDigits(rawurldecode($decoded), $needle['digits']) || self::sameDigits(urldecode($decoded), $needle['digits'])))) {
+        if ($count === 0 && ($needle['digits'] !== null && (self::sameDigits($decoded, $needle['digits']) || self::sameDigits(self::unescape($decoded), $needle['digits']) || self::sameDigits(self::unescapeForm($decoded), $needle['digits'])))) {
             return 1;
         }
 

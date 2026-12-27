@@ -156,7 +156,14 @@ final class LegalDatumRedactionTest extends TestCase
             'a phone in a chat link with a message' => ['<p><a href="https://wa.me/34600000000?text=Hola">WhatsApp</a></p>', '600 000 000', '<p><a>WhatsApp</a></p>'],
             'a phone with the prefix against a link without it' => ['<p><a href="tel:600000000">llamar</a></p>', '+34 600 000 000', '<p><a>llamar</a></p>'],
             'a phone with a percent-encoded prefix' => ['<p><a href="tel:%2B34%20600%20000%20000">llamar</a></p>', '600 000 000', '<p><a>llamar</a></p>'],
-            'a phone in a title' => ['<p><abbr title="Teléfono 34600000000">T</abbr></p>', '600 000 000', '<p><abbr title="'.self::MARK.'">T</abbr></p>'],
+            'a phone with no spaces' => ['<p>Llame al 600000000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with dashes' => ['<p>Llame al 600-000-000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with dots and brackets' => ['<p>Llame al (+34) 600.000.000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with the prefix glued' => ['<p>Llame al +34600000000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with the prefix and spaces' => ['<p>Llame al +34 600 000 000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone split by an emphasis' => ['<p>Llame al 600 <strong>000</strong> 000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.'<strong></strong> hoy.</p>'],
+            'a phone typed with a prefix against a text without it' => ['<p>Llame al 600000000 hoy.</p>', '+34 600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone in a title' => ['<p><abbr title="Teléfono 34600000000">T</abbr></p>', '600 000 000', '<p><abbr title="Teléfono '.self::MARK.'">T</abbr></p>'],
             'the datum in capitals with a mark and a joiner' => ["<p>CALLE\u{200D} MAYOR\u{00A0}\u{00A0}3</p>", 'calle mayor 3', '<p>'.self::MARK.'</p>'],
         ];
     }
@@ -188,6 +195,41 @@ final class LegalDatumRedactionTest extends TestCase
         $this->assertStringNotContainsString('tel:', $phone);
         $this->assertStringNotContainsString('wa.me', $phone);
         $this->assertStringContainsString('Contacto: <a>'.self::MARK.'</a> o <a>WhatsApp</a>, '.self::MARK.'.</p>', $phone);
+    }
+
+    public function test_other_numbers_in_the_text_are_left_alone(): void
+    {
+        $html = '<p>Llame al 911 222 333 o escriba el 2026-12-01, la referencia 12345 o el 6000.</p>';
+
+        $this->assertSame(0, LegalDatumRedaction::count($html, '600 000 000'));
+        $this->assertSame(0, LegalDatumRedaction::count($html, '600-000-000'));
+    }
+
+    public function test_a_bad_percent_escape_never_hides_the_datum_next_to_it(): void
+    {
+        $html = '<p><a href="mailto:ana%40x.es">escribir</a> <a href="/buscar?n=%F1">buscar</a> <a href="/p?q=ana%40x.es&amp;n=%F1">otra</a></p>';
+
+        $this->assertSame(2, LegalDatumRedaction::count($html, 'ana@x.es'));
+        $covered = LegalDatumRedaction::cover($html, 'ana@x.es');
+
+        $this->assertSame('<p><a>escribir</a> <a href="/buscar?n=%F1">buscar</a> <a>otra</a></p>', $covered);
+        $this->assertSame(0, LegalDatumRedaction::count($covered, 'ana@x.es'));
+    }
+
+    public function test_a_comment_and_a_link_with_a_bad_escape_are_covered_and_the_end_is_checked_in_full(): void
+    {
+        $html = '<p>Hola</p><!-- tel:%2B34600000000 --> <a href="x%F1y?z=%2B34600000000">t</a>';
+
+        $covered = LegalDatumRedaction::cover($html, '600 000 000');
+
+        $this->assertSame('<p>Hola</p><!-- tel:%2B'.self::MARK.' --> <a>t</a>', $covered);
+        $this->assertSame(0, LegalDatumRedaction::count($covered, '600 000 000'));
+    }
+
+    public function test_what_the_quick_look_would_miss_is_still_refused_at_the_end(): void
+    {
+        // Written in a place that cannot be cut and in a form only the full comparison reads
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-n="x%F1y%2B34600000000">Hola</p>', '600 000 000');
     }
 
     public function test_a_number_in_a_link_is_told_from_other_numbers(): void
