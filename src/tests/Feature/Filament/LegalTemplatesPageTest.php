@@ -58,6 +58,7 @@ final class LegalTemplatesPageTest extends TestCase
 
         Livewire::test(LegalPagesSettings::class)
             ->assertSee('no consta de cuál salió')
+            ->assertSee('Plantilla sin revisar')
             ->assertSee('dice lo mismo que la plantilla')
             ->assertActionVisible($this->action('compare'))
             ->assertActionVisible($this->action('apply'))
@@ -109,6 +110,7 @@ final class LegalTemplatesPageTest extends TestCase
             ->callAction($this->action('apply'), ['confirmation' => true])
             ->assertHasNoActionErrors()
             ->assertNotified('Plantilla aplicada')
+            ->assertDispatched('refresh-sidebar')
             ->assertFormSet(['legal_entity_phone' => '600 111 222'])
             ->assertActionDoesNotExist($this->action('apply'));
 
@@ -176,6 +178,7 @@ final class LegalTemplatesPageTest extends TestCase
         Livewire::test(LegalPagesSettings::class)
             ->callAction($this->action('keep'))
             ->assertNotified('Te quedas con tu texto')
+            ->assertDispatched('refresh-sidebar')
             ->assertSee('Elegiste quedarte con tu texto')
             ->assertActionDoesNotExist($this->action('keep'))
             ->assertActionVisible($this->action('compare'))

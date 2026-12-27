@@ -422,7 +422,7 @@ return [
             ],
             'template' => [
                 'title' => 'Template of the site',
-                'badge' => 'Review',
+                'tab_badge' => 'Template not reviewed',
                 'navigation_badge' => 'Legal pages with a template nobody has reviewed',
                 'states' => [
                     'current' => 'The saved text says the same as the template the site comes with now.',

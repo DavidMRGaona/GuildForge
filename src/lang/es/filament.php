@@ -441,7 +441,7 @@ return [
             ],
             'template' => [
                 'title' => 'Plantilla de la web',
-                'badge' => 'Revisar',
+                'tab_badge' => 'Plantilla sin revisar',
                 'navigation_badge' => 'Páginas legales con una plantilla sin revisar',
                 'states' => [
                     'current' => 'El texto guardado dice lo mismo que la plantilla que trae la web ahora.',

@@ -36,7 +36,7 @@ La política de privacidad tiene además dos formas de hacerse, que se explican 
 
 La web trae una plantilla de cada uno de estos tres textos. A veces cambia, por ejemplo porque la web hace algo nuevo. **El texto que tienes guardado nunca cambia solo**: la web te avisa y decides tú.
 
-Cuando hay una plantilla que no has revisado, **Páginas legales** lleva un número en el menú y la pestaña de ese texto dice **Revisar**. Dentro, el apartado **Plantilla de la web** explica qué es tu texto:
+Cuando hay una plantilla que no has revisado, **Páginas legales** lleva un número en el menú, y la pestaña de ese texto también. Dentro, el apartado **Plantilla de la web** explica qué es tu texto:
 
 - **Dice lo mismo que la plantilla de ahora**: no hay nada que hacer.
 - **Sale de la plantilla de ahora, con cambios hechos a mano**: tampoco hay aviso, aunque puedes compararlos.

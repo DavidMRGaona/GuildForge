@@ -208,6 +208,9 @@ final class LegalPagesSettings extends Page implements HasForms
     /** The section of the assembled policy, which holds its actions (core#1286) */
     public const string ASSEMBLED_POLICY_KEY = 'assembledPolicy';
 
+    /** Filament's own event: the menu is drawn apart from the page, and its number changes with what is done here */
+    private const string REDRAW_MENU = 'refresh-sidebar';
+
     /** What the panel of the assembled policy says when it has put it together */
     public const string ASSEMBLED = 'privacy-policy-assembled';
 
@@ -773,6 +776,7 @@ final class LegalPagesSettings extends Page implements HasForms
         $this->ownTextReplaced = false;
         $this->offeredTemplates = [];
         $this->templateStatuses = [];
+        $this->dispatch(self::REDRAW_MENU);
         $this->loadedEditorStates = $this->editorStates();
 
         foreach ($this->mailNotices() as $notice) {
@@ -1215,13 +1219,14 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
-     * Which tab the number of the menu is about.
+     * Which tabs the number of the menu is about: the numbers of the tabs add up to it.
      */
     private function withTemplateNotice(Tab $tab, string $page): Tab
     {
         return $tab
-            ->badge(fn (): ?string => $this->templateStatus($page)?->hasNotice() ? (string) __('filament.pages.legal.template.badge') : null)
-            ->badgeColor('warning');
+            ->badge(fn (): ?string => $this->templateStatus($page)?->hasNotice() ? '1' : null)
+            ->badgeColor('warning')
+            ->badgeTooltip(__('filament.pages.legal.template.tab_badge'));
     }
 
     /**
@@ -1357,6 +1362,8 @@ final class LegalPagesSettings extends Page implements HasForms
         } finally {
             $this->templateStatuses = [];
         }
+
+        $this->dispatch(self::REDRAW_MENU);
 
         if ($refusal instanceof LegalTemplateRefusal) {
             $this->refused('filament.pages.legal.template.refused_title', __('filament.pages.legal.template.refusals.'.$refusal->value));
