@@ -30,6 +30,7 @@ It leaves out what never counted: drafts, previews, what was deleted, hidden by 
 In exchange, **only the figure leaves the module**:
 
 - Never an id, a person's name, a title or a date, not even inside a key or a name. `PeriodTotalDTO` has nowhere to put them: never add a field to it.
+- Never a name made from the data ("Messages, the last one: ..."). The core cannot see it, and only the module's test does (see [Testing](#testing)).
 - Never one total per record ("answers to *this* survey") nor split by something that not every member can know exists ("messages in the board's category"). The list of totals is always the same one, written in the code.
 
 ## Offering totals
@@ -44,7 +45,7 @@ public function registerPeriodTotalsSources(): array
 A source implements three methods:
 
 - `type()`: `<module>.<thing>` (`forum.activity`), the module name, a dot and a name in snake_case or kebab-case, 100 characters at most. Consumers store it, so it never changes.
-- `label()`: a translated name ("Foro"), used as the heading of its figures and to say which ones could not be read.
+- `label()`: a translated name ("Foro"), used as the heading of its figures and to say which ones could not be read. Always the same one, kept like the name of a total.
 - `totals(ActivityPeriod $period)`: its figures for the period, in the order they are shown.
 
 ```php
@@ -65,17 +66,35 @@ public function totals(ActivityPeriod $period): array
 | Field | What it is |
 |---|---|
 | `key` | snake_case, 64 characters at most, unique in its source. Consumers store it, so it never changes |
-| `label` | Translated name people read, never blank |
+| `label` | Translated name people read, always the same one. It is kept on one line of plain text, without control or format characters, and cut to 120 characters. Blank, or not UTF-8, it is refused |
 | `count` | A whole number from 0 |
 
 Anything else throws `InvalidPeriodTotalException`, and the source fails.
 
-- **The period is half-open**: from `$period->start`, included, to `$period->end`, left out. Bounds go through `TimezoneServiceInterface::toStorage()`.
+- **The period is half-open**: from `$period->start`, included, to `$period->end`, left out. Bounds go through `TimezoneServiceInterface::toStorage()`. For a column that holds a day, see [Columns that hold a day](#columns-that-hold-a-day).
 - **The same answer for everybody**: never read the signed-in user, the session or the request. The reader is asked from queued jobs, where a query limited to what the current user may see finds nothing.
 - **A period with nothing in it gives zeros**, one per total, never an empty list: a source without totals fails.
 - **What cannot be worked out is an exception**, and it goes up. Never a 0, nor the other totals without it: whoever reads a report cannot see that something is missing. A module with parts that fail apart offers a source for each.
 - **Count in the database**: a year may hold thousands of posts.
 - Sources are built from the container in each call: keep no state in static properties.
+
+### Columns that hold a day
+
+A `date` column (the day an anonymous answer came in, the day the venue is booked) has no hour and no zone, so it is never compared with an instant. On a site in Madrid that stores in UTC, 2026 starts at 23:00 of 31 December 2025: compared with that, a column of days takes in 31 December 2025 and leaves out 31 December 2026. Compare days with days, the ones the period has on the clocks people see:
+
+```php
+$firstDay = $this->timezone->toDisplay($period->start)->format('Y-m-d');
+$dayAfter = $this->timezone->toDisplay($period->end)->format('Y-m-d');
+
+return $this->countedBookings()->where('date', '>=', $firstDay)->where('date', '<', $dayAfter);
+```
+
+- The end stays left out: the report of a year ends at midnight of 1 January, a day that belongs to the next one.
+- A period that does not start and end at midnight cannot be told from a column of days: whole days are counted, and the day it ends is left out.
+- A day written in another zone (the venue's) is counted as it is written. It is the day people see, so never convert it.
+- Bind the text of the day, as above, also when the model casts the column to a date.
+
+### Rows that go away
 
 A source counts the rows it still has. When a module deletes rows, the figure of a period already read goes down when it is read again, so say so in the module's documentation if it happens.
 
@@ -116,6 +135,14 @@ The hook is read as soon as the module's provider is built, before the module bo
 
 The support is in `Tests\Support\PeriodTotals`:
 
-- **Modules that offer totals** extend `PeriodTotalsSourceTestCase` (a `ModuleTestCase` that enables the module) with `$moduleName`, and say how to build the source, something it counts and one of each thing it does not (`periodTotalsSource()`, `createCountedInPeriodTotals($at)`, `createUncountedInPeriodTotals($at)`). The checks, in the trait `PeriodTotalsSourceContractTests`, make sure the core reads the source, that an empty period gives the same totals at zero (so no name or title is in them), both ends of the year people see, that nothing uncounted appears, that more things take no more queries, and that the answer is the same for nobody, a signed-in account and an administrator. Run them on PostgreSQL too. What they cannot check: that each figure counts what its name says.
-- **Consumers** bind `FakePeriodTotals` as `PeriodTotalsInterface` and say what each source answers with `read($type, $label, $totals)`, `failed($type, $label)`, `unavailable($module)`, `inactive($module)`, `uninstalled($label)` and `modulesUnreadable()`. It keeps the periods in `$asked`.
+- **Modules that offer totals** extend `PeriodTotalsSourceTestCase` (a `ModuleTestCase` that enables the module) with `$moduleName`, and say how to build the source, something that counts in every one of its totals and one of each thing it does not count (`periodTotalsSource()`, `createCountedInPeriodTotals($at)`, `createUncountedInPeriodTotals($at)`). Run it on PostgreSQL too. The checks, in the trait `PeriodTotalsSourceContractTests`, make sure that:
+  - the module registers the source, and the core reads it and gives what it answers.
+  - the totals, their names and the name of the source are the same before there is anything to count, afterwards and for an empty period, which gives zeros. This is what keeps a title, a person's name or a date out of them, so give what the test creates a title of its own.
+  - each total counts what happens at the first instant and in the last hour of the year people see, and nothing at the instant it ends.
+  - nothing uncounted appears, more things take no more queries, and the answer is the same for nobody, a signed-in account and an administrator.
+
+  The clock is set after the year they use, so a source that only counts up to now gives the same result whatever day they run.
+
+  **What they cannot check**, and a review has to: that each figure counts what its name says, that a failure is not turned into a 0 (a `rescue()` or a `catch` around a query), that the request or the session is not read for something other than who is signed in, and that the rows are counted in the database and not loaded to count them.
+- **Consumers** bind `FakePeriodTotals` as `PeriodTotalsInterface` and say what each source answers with `read($type, $label, $totals)`, `failed($type, $label)`, `unavailable($module)`, `inactive($module)`, `uninstalled($label)` and `modulesUnreadable()`. It keeps the periods in `$asked`, and refuses with a `LogicException` what the core never answers: no totals, a key twice, or a type or a name that is not one.
 - `FakePeriodTotalsSource` is a source that answers the totals it was given or throws the failure it was given. Register it in `PeriodTotalsSourceRegistryInterface` to stand for another module's source with the real reader.
