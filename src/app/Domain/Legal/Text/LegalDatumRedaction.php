@@ -84,7 +84,7 @@ final class LegalDatumRedaction
             } elseif (str_starts_with($tag, '<!')) {
                 // A comment, a declaration or anything else a browser does not show. What opens and closes it is never touched
                 [$opens, $closes] = match (true) {
-                    str_starts_with($tag, '<!--') => [4, strlen($tag) > 6 && str_ends_with($tag, '-->') ? 3 : 1],
+                    str_starts_with($tag, '<!--') => [4, str_ends_with($tag, '-->') ? 3 : 1],
                     str_starts_with($tag, '<![CDATA[') => [9, str_ends_with($tag, ']]>') ? 3 : 1],
                     default => [2, 1],
                 };
