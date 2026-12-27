@@ -38,7 +38,7 @@ final class NamedPeopleCheckLockTest extends TestCase
 
     private PersonReference $guest;
 
-    private UserModel $owner;
+    private ?UserModel $owner = null;
 
     /** @var list<string> */
     private array $handlesBefore = [];
@@ -76,7 +76,7 @@ final class NamedPeopleCheckLockTest extends TestCase
 
             ExampleGuestSource::down();
             // Its notices go with it. The history of addresses outlives accounts on purpose: only this test's own go
-            $this->owner->forceDelete();
+            $this->owner?->forceDelete();
             DB::table('user_profile_handles')->whereNotIn('handle_hash', $this->handlesBefore)->delete();
             DB::purge(self::SECOND);
         }
@@ -89,7 +89,7 @@ final class NamedPeopleCheckLockTest extends TestCase
         $log = Log::spy();
         $erasure = ErasureElsewhere::start($this->guest);
 
-        $this->owner->notify($this->noticeNaming($this->guest));
+        $this->owner?->notify($this->noticeNaming($this->guest));
 
         $this->assertSame('', $erasure->end());
         $this->assertSame([[(string) $this->guest->id()]], ExampleGuestSource::$asked);
@@ -108,7 +108,7 @@ final class NamedPeopleCheckLockTest extends TestCase
         usort($guests, static fn (PersonReference $a, PersonReference $b): int => $a->id() <=> $b->id());
         $erasure = ErasureElsewhere::start($guests[1], $guests[0]);
 
-        $this->owner->notify($this->noticeNaming(...$guests));
+        $this->owner?->notify($this->noticeNaming(...$guests));
 
         $this->assertSame('', $erasure->end());
         $log->shouldNotHaveReceived('warning');
@@ -118,20 +118,21 @@ final class NamedPeopleCheckLockTest extends TestCase
     public function test_it_gives_up_on_an_erasure_that_does_not_end_and_the_sweep_sees_to_it(): void
     {
         $log = Log::spy();
-        $this->app->when(NamedPeopleCheck::class)->needs('$waitMs')->give(static fn (): int => 300);
+        $this->app->when(NamedPeopleCheck::class)->needs('$waitMs')->give(static fn (): int => 700);
         DB::connection(self::SECOND)->statement("SET lock_timeout = '8s'");
-        $second = ExampleGuestSource::guest();
+        $guests = [$this->guest, ...array_map(static fn (): PersonReference => ExampleGuestSource::guest(), range(1, 4))];
 
         // The erasure under way, on this connection
         DB::beginTransaction();
-        ExampleGuestSource::anonymize($this->guest);
-        ExampleGuestSource::anonymize($second);
+        array_map(ExampleGuestSource::anonymize(...), $guests);
 
         $started = microtime(true);
-        $this->onSecond(fn () => $this->owner->notify($this->noticeNaming($this->guest, $second)));
+        $this->onSecond(fn () => $this->owner?->notify($this->noticeNaming(...$guests)));
 
-        // The limit is for all of them together, and costs the delivery nothing: the notice is there
-        $this->assertLessThan(4, microtime(true) - $started);
+        // One limit for the five of them, which would be 3.5 seconds with one each. It costs the delivery
+        // nothing, the notice is there, and the connection goes on with its own limit
+        $this->assertLessThan(3, microtime(true) - $started);
+        $this->assertSame('8s', DB::connection(self::SECOND)->scalar('show lock_timeout'));
         $log->shouldHaveReceived('warning')->once()->withArgs(static fn (string $message, array $context): bool => $context === [
             'module' => ExampleGuestSource::MODULE,
             'type' => ExampleGuestSource::TYPE,
@@ -142,7 +143,7 @@ final class NamedPeopleCheckLockTest extends TestCase
         $this->assertSame(1, $this->notices());
 
         DB::commit();
-        $this->assertSame(2, $this->onSecond(fn () => $this->app->make(NamedPeopleCheckInterface::class)->sweep())->forgotten);
+        $this->assertSame(5, $this->onSecond(fn () => $this->app->make(NamedPeopleCheckInterface::class)->sweep())->forgotten);
         $this->assertSame(0, $this->notices());
     }
 
@@ -150,7 +151,7 @@ final class NamedPeopleCheckLockTest extends TestCase
     public function test_a_notice_it_cannot_delete_in_time_is_told_to_nobody(): void
     {
         $this->app->when(NamedPeopleCheck::class)->needs('$waitMs')->give(static fn (): int => 300);
-        $this->owner->notify($this->noticeNaming($this->guest));
+        $this->owner?->notify($this->noticeNaming($this->guest));
         ExampleGuestSource::anonymize($this->guest);
         DB::connection(self::SECOND)->statement("SET lock_timeout = '8s'");
 
@@ -169,6 +170,7 @@ final class NamedPeopleCheckLockTest extends TestCase
         $gone = $this->onSecond(fn () => $this->app->make(NamedPeopleCheckInterface::class)->afterStoring([$this->guest]));
 
         $this->assertTrue($gone);
+        $this->assertSame('300ms', DB::connection(self::SECOND)->scalar('show lock_timeout'), 'The limit of the check stays on the connection.');
     }
 
     /**
@@ -178,7 +180,7 @@ final class NamedPeopleCheckLockTest extends TestCase
     public function test_while_it_asks_it_holds_that_record_and_nothing_else(): void
     {
         $other = ExampleGuestSource::guest();
-        $this->owner->notify($this->noticeNaming($this->guest));
+        $this->owner?->notify($this->noticeNaming($this->guest));
         $waits = [];
         ExampleGuestSource::$answer = function (array $ids) use (&$waits, $other): array {
             $waits[] = [
@@ -186,7 +188,7 @@ final class NamedPeopleCheckLockTest extends TestCase
                     [(string) $this->guest->id(), (string) $other->id()],
                     fn (string $id): bool => $this->waitsOnSecond(fn () => DB::table(ExampleGuestSource::TABLE)->where('id', $id)->update(['name' => 'Eva'])),
                 )) === $ids,
-                'account' => $this->waitsOnSecond(fn () => DB::table('users')->where('id', $this->owner->id)->lockForUpdate()->value('id')),
+                'account' => $this->waitsOnSecond(fn () => DB::table('users')->where('id', $this->owner?->id)->lockForUpdate()->value('id')),
                 'notices' => $this->waitsOnSecond(static fn () => DB::table('site_notifications')->lockForUpdate()->pluck('id')),
             ];
 

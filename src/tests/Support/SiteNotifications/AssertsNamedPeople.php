@@ -91,10 +91,10 @@ trait AssertsNamedPeople
 
     /**
      * For a module with a source for the type (core#1216). `$erase` is the module's own erasure, in its
-     * transaction. It must write on the record (or lock it) before it forgets the notices: the core
-     * waits for that row, and one that forgets first leaves a gap no check sees. Then a notice stored
-     * just before the erasure ended is forgotten as well. Deleting what the record hangs from (its
-     * table, its tournament) counts, since the database takes it along.
+     * transaction. It must write on the record before it forgets the notices, or lock it in the same
+     * transaction: the core waits for that row, and one that forgets first leaves a gap no check sees.
+     * Then a notice stored just before the erasure ended is forgotten as well. Deleting what the record
+     * hangs from (its table, its tournament) counts, since the database takes it along.
      *
      * For a record of an account, pass the erasure of the whole account (UserServiceInterface::anonymize()):
      * the module's part alone leaves the account, and so the record, being somebody.
@@ -117,12 +117,16 @@ trait AssertsNamedPeople
         $this->assertSame([1, 1], $this->noticesNaming($person), 'The notices of somebody nobody has erased are gone.');
 
         $watch = new RecordWatch($source->table(), $person);
-        $erase();
-        $watch->stop();
+
+        try {
+            $erase();
+        } finally {
+            $watch->stop();
+        }
 
         $this->assertNoNoticeNames($person);
         $this->assertNotNull($watch->heldWhenForgotten, 'The erasure does not forget the notices that name the record.');
-        $this->assertTrue($watch->heldWhenForgotten, 'The erasure must write on the record, or lock it, before it forgets the notices.');
+        $this->assertTrue($watch->heldWhenForgotten, 'The erasure must write on the record, or lock it in the same transaction, before it forgets the notices.');
 
         // Stored behind the back of the erasure
         $this->keepNoticesNaming($person);

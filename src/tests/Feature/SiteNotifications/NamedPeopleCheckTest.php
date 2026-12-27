@@ -358,9 +358,12 @@ final class NamedPeopleCheckTest extends TestCase
             $this->markTestSkipped('Row locks need PostgreSQL');
         }
 
-        $guest = ExampleGuestSource::guest();
+        [$guest, $other] = [ExampleGuestSource::guest(), ExampleGuestSource::guest()];
+        $lock = static fn (PersonReference $person): mixed => DB::table(ExampleGuestSource::TABLE)->where('id', $person->id())->lockForUpdate()->value('id');
 
-        $this->assertErasureLeavesNobodyNamed($guest, $this->erasure($guest, static fn () => DB::table(ExampleGuestSource::TABLE)->where('id', $guest->id())->lockForUpdate()->value('id')));
+        $this->assertErasureLeavesNobodyNamed($guest, $this->erasure($guest, static fn () => $lock($guest)));
+        // In a part of the erasure that ended well, its transaction still has it
+        $this->assertErasureLeavesNobodyNamed($other, $this->erasure($other, static fn () => DB::transaction(static fn () => $lock($other))));
     }
 
     /**
@@ -372,6 +375,7 @@ final class NamedPeopleCheckTest extends TestCase
             'nothing' => [static fn () => null],
             'an update of no row' => [static fn () => DB::table(ExampleGuestSource::TABLE)->where('name', 'Nadie')->update(['name' => 'Invitado/a'])],
             'only a look' => [static fn (PersonReference $guest) => DB::table(ExampleGuestSource::TABLE)->where('id', $guest->id())->value('id')],
+            'an update of somebody else' => [static fn () => ExampleGuestSource::anonymize(ExampleGuestSource::guest())],
             'a lock on somebody else' => [static fn () => DB::table(ExampleGuestSource::TABLE)->where('id', ExampleGuestSource::guest()->id())->lockForUpdate()->value('id')],
         ];
     }
@@ -388,6 +392,58 @@ final class NamedPeopleCheckTest extends TestCase
         $this->expectExceptionMessage('before it forgets');
 
         $this->assertErasureLeavesNobodyNamed($guest, $this->erasure($guest, static fn () => $before($guest)));
+    }
+
+    /**
+     * The transaction of the test would keep any lock: on a site these are gone before the notices are.
+     *
+     * @return array<string, array{Closure(Closure(): mixed, Closure(): mixed): mixed}> what each does with the lock and then the rest
+     */
+    public static function locksLetGoTooSoon(): array
+    {
+        return [
+            'no transaction' => [static function (Closure $lock, Closure $rest): void {
+                $lock();
+                $rest();
+            }],
+            'a transaction of its own' => [static function (Closure $lock, Closure $rest): void {
+                DB::transaction(static fn (): mixed => DB::transaction(static fn (): mixed => $lock()));
+                DB::transaction(static fn (): mixed => $rest());
+            }],
+            'a savepoint undone' => [static fn (Closure $lock, Closure $rest) => DB::transaction(static function () use ($lock, $rest): void {
+                DB::beginTransaction();
+                $lock();
+                DB::rollBack();
+                $rest();
+            })],
+            'and then a lock on somebody else' => [static function (Closure $lock, Closure $rest): void {
+                DB::transaction(static fn (): mixed => $lock());
+                DB::transaction(static function () use ($rest): void {
+                    DB::table(ExampleGuestSource::TABLE)->where('id', ExampleGuestSource::guest()->id())->lockForUpdate()->value('id');
+                    $rest();
+                });
+            }],
+        ];
+    }
+
+    /**
+     * @param  Closure(Closure(): mixed, Closure(): mixed): mixed  $erase
+     */
+    #[DataProvider('locksLetGoTooSoon')]
+    public function test_the_check_for_modules_finds_a_lock_let_go_before_it_forgets(Closure $erase): void
+    {
+        $guest = ExampleGuestSource::guest();
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('before it forgets');
+
+        $this->assertErasureLeavesNobodyNamed($guest, static fn () => $erase(
+            static fn () => DB::table(ExampleGuestSource::TABLE)->where('id', $guest->id())->lockForUpdate()->value('id'),
+            static function () use ($guest): void {
+                app(NoticesNamingPeopleInterface::class)->forget([$guest]);
+                ExampleGuestSource::anonymize($guest);
+            },
+        ));
     }
 
     /**
