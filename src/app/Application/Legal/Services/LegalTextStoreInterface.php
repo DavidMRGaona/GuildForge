@@ -20,4 +20,13 @@ interface LegalTextStoreInterface
      * @return array<string, LegalPageSnapshotDTO> by page slug
      */
     public function read(bool $lock = false): array;
+
+    /**
+     * What a save reads: like `read(lock: true)`, but the rows a site never saved are created empty first (a null
+     * value reads as nothing saved, as a missing row does), so two first saves at once wait for each other. Inside
+     * the caller's transaction: when the save does not happen, the rows do not either.
+     *
+     * @return array<string, LegalPageSnapshotDTO> by page slug
+     */
+    public function readForSave(): array;
 }

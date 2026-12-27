@@ -152,6 +152,37 @@ final class LegalHistoryRaceTest extends TestCase
         }
     }
 
+    public function test_two_first_saves_on_a_site_with_no_text_wait_for_each_other(): void
+    {
+        $default = (string) config('database.default');
+        $store = $this->app->make(LegalTextStoreInterface::class);
+
+        // A site that never saved a legal text: the rows are not there to be locked
+        $keys = [];
+
+        foreach (LegalPageService::LEGAL_PAGES as $page) {
+            $keys[] = $page['prefix'].'content';
+            $keys[] = $page['prefix'].'published';
+        }
+
+        SettingModel::query()->whereIn('key', $keys)->delete();
+        $this->assertSame(0, SettingModel::query()->whereIn('key', $keys)->count());
+
+        DB::connection($default)->beginTransaction();
+        $store->readForSave();
+
+        try {
+            $this->onTheSecondConnection(fn (): array => $this->app->make(LegalTextStoreInterface::class)->readForSave());
+            $this->fail('The second first save did not wait for the first');
+        } catch (QueryException $exception) {
+            $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
+        } finally {
+            DB::connection($default)->rollBack();
+        }
+
+        $this->assertSame(0, SettingModel::query()->whereIn('key', $keys)->count(), 'A save that does not happen leaves no rows');
+    }
+
     public function test_the_daily_review_waits_for_a_save_in_progress_and_then_finds_nothing_to_do(): void
     {
         $default = (string) config('database.default');

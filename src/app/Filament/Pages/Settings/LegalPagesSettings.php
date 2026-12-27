@@ -14,6 +14,8 @@ use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
+use App\Domain\Legal\Exceptions\LegalTextNotReadableException;
+use App\Domain\Legal\Text\LegalEditorState;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\ManagesPageSettings;
@@ -386,25 +388,35 @@ final class LegalPagesSettings extends Page implements HasForms
             $stale = DB::transaction(function () use ($settingsService, $formData): bool {
                 // The rows of the four texts are locked and read from the table, so two people saving at once
                 // never undo each other, and a page opened with an older text never overwrites a newer one
-                $stored = $this->readTexts(lock: true);
+                $stored = app(LegalTextStoreInterface::class)->readForSave();
 
                 if ($this->textsState($stored) !== $this->loadedTextsState) {
                     return true;
                 }
 
-                $before = [];
+                $before = $stored;
 
-                foreach ($stored as $slug => $snapshot) {
-                    $before[$slug] = new LegalPageSnapshotDTO($snapshot->content, $snapshot->published, app(LegalTextRendererInterface::class)->renderReadable($snapshot->content));
-                }
+                // What each page shows now, or nothing when a datum its text uses cannot be read: that alone never
+                // stops a save, only a page this save changes and that would still not be readable does
+                $beforeShown = array_map(fn (LegalPageSnapshotDTO $snapshot): ?string => $this->shownOrNull($snapshot->content), $before);
 
                 $formData = $this->keepTextsNotEdited($before, $formData);
                 $this->saveSettings($settingsService, $formData);
-                $this->recordVersions($before, $formData);
+                $this->recordVersions($before, $beforeShown, $formData);
                 $this->recordTemplateVersion((string) ($formData['legal_privacy_content'] ?? ''));
 
                 return false;
             });
+        } catch (LegalTextNotReadableException $exception) {
+            // Nothing was saved and the form keeps what was written
+            Notification::make()
+                ->title(__('filament.pages.legal.history.unreadable_title'))
+                ->body(__('filament.pages.legal.history.unreadable_body', ['pages' => $this->pageTitles($exception->pages)]))
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return;
         } catch (LegalHistoryNotWritableException $exception) {
             Notification::make()
                 ->title(__($exception->isImpersonation() ? 'filament.pages.legal.history.impersonating_title' : 'filament.pages.legal.history.not_saved_title'))
@@ -476,7 +488,7 @@ final class LegalPagesSettings extends Page implements HasForms
         $states = [];
 
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
-            $states[$slug] = hash('sha256', (string) json_encode($this->data[$page['prefix'].'content'] ?? null));
+            $states[$slug] = LegalEditorState::fingerprint($this->data[$page['prefix'].'content'] ?? null);
         }
 
         return $states;
@@ -512,21 +524,82 @@ final class LegalPagesSettings extends Page implements HasForms
      * Keeps a version of each page whose shown text changed with this save (core#1286): a new text, the data of
      * the association it fills in, or the switch.
      *
+     * A page whose text cannot be read now (a period, a datum of the analytics tool or the cookies) never keeps the
+     * sentence that stands in for it: a page this save changes, that stays published and still cannot be read,
+     * stops the whole save. Unpublishing a page, and saving a text that no longer uses the datum, always work.
+     *
      * @param  array<string, LegalPageSnapshotDTO>  $before
+     * @param  array<string, string|null>  $beforeShown  what each page showed before, null when it could not be read
      * @param  array<string, mixed>  $formData
+     *
+     * @throws LegalTextNotReadableException
      */
-    private function recordVersions(array $before, array $formData): void
+    private function recordVersions(array $before, array $beforeShown, array $formData): void
     {
         $versions = app(LegalPageVersionsInterface::class);
         $actor = Auth::id();
+        $blocked = [];
+        $plan = [];
 
         foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
             // The text the page holds after this save: the form's, or what it already held
             $content = array_key_exists($page['prefix'].'content', $formData) ? (string) $formData[$page['prefix'].'content'] : $before[$slug]->content;
             $published = array_key_exists($page['prefix'].'published', $formData) ? (bool) $formData[$page['prefix'].'published'] : $before[$slug]->published;
+            $changed = $content !== $before[$slug]->content || $published !== $before[$slug]->published;
+            $shown = $this->shownOrNull($content);
 
-            $versions->recordChange($slug, $before[$slug], new LegalPageSnapshotDTO($content, $published), $actor === null ? null : (string) $actor);
+            if ($shown === null) {
+                // Unpublishing is always allowed, and a page nobody changed is the review's to keep when it can be read
+                if ($changed && (! $before[$slug]->published || $published)) {
+                    $blocked[] = $slug;
+                }
+
+                continue;
+            }
+
+            // Not changed and not readable before: nothing is known about what it showed, the review keeps it
+            if (! $changed && $beforeShown[$slug] === null) {
+                continue;
+            }
+
+            $plan[$slug] = [
+                $beforeShown[$slug] === null ? null : new LegalPageSnapshotDTO($before[$slug]->content, $before[$slug]->published, $beforeShown[$slug]),
+                new LegalPageSnapshotDTO($content, $published, $shown),
+            ];
         }
+
+        if ($blocked !== []) {
+            throw new LegalTextNotReadableException($blocked);
+        }
+
+        foreach ($plan as $slug => [$was, $now]) {
+            $versions->recordChange($slug, $was, $now, $actor === null ? null : (string) $actor);
+        }
+    }
+
+    /**
+     * What the text shows, or null when a datum it uses cannot be read now. The sentence that stands in for the
+     * datum is never returned.
+     */
+    private function shownOrNull(string $content): ?string
+    {
+        try {
+            return app(LegalTextRendererInterface::class)->renderReadable($content);
+        } catch (LegalHistoryNotWritableException $exception) {
+            if ($exception->reason !== 'unreadable') {
+                throw $exception;
+            }
+
+            return null;
+        }
+    }
+
+    /**
+     * @param  list<string>  $slugs
+     */
+    private function pageTitles(array $slugs): string
+    {
+        return implode(', ', array_map(static fn (string $slug): string => '"'.__(LegalPageService::LEGAL_PAGES[$slug]['title_key']).'"', $slugs));
     }
 
     /**

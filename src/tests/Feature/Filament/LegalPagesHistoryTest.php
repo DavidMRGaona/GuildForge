@@ -6,15 +6,18 @@ namespace Tests\Feature\Filament;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Filament\Pages\Settings\LegalPagesSettings;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 final class LegalPagesHistoryTest extends TestCase
@@ -140,6 +143,162 @@ final class LegalPagesHistoryTest extends TestCase
             ->call('save');
 
         $this->assertSame([], $this->rows('aviso-legal'));
+    }
+
+    /**
+     * The state the editor gives back after opening a text: each list item with its inline content in a paragraph.
+     *
+     * @return array<string, mixed>
+     */
+    private function openedByTheBrowser(): array
+    {
+        $paragraph = static fn (string $text): array => ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $text]]];
+
+        return ['type' => 'doc', 'content' => [
+            ['type' => 'bulletList', 'content' => [
+                ['type' => 'listItem', 'content' => [$paragraph('uno')]],
+                ['type' => 'listItem', 'content' => [$paragraph('dos'), ['type' => 'orderedList', 'content' => [
+                    ['type' => 'listItem', 'content' => [$paragraph('anidado')]],
+                ]]]],
+                // Already a paragraph: the editor leaves it as the server gave it, with its alignment
+                ['type' => 'listItem', 'content' => [['type' => 'paragraph', 'attrs' => ['textAlign' => 'start'], 'content' => [['type' => 'text', 'text' => 'con párrafo']]]]],
+            ]],
+        ]];
+    }
+
+    public function test_saving_only_a_phone_never_rewrites_a_list_the_editor_wrapped_in_paragraphs_on_opening(): void
+    {
+        $stored = '<ul><li>uno</li><li>dos<ol><li>anidado</li></ol></li><li><p>con párrafo</p></li></ul>';
+        $this->settings()->set('legal_notice_content', $stored);
+
+        Livewire::test(LegalPagesSettings::class)
+            // What the browser sends back: the same text, every item wrapped
+            ->set('data.legal_notice_content', $this->openedByTheBrowser())
+            ->set('data.legal_entity_phone', '600000000')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame($stored, $this->settings()->getStored('legal_notice_content'));
+        $this->assertSame('600000000', $this->settings()->getStored('legal_entity_phone'));
+        $this->assertSame([], $this->rows('aviso-legal'), 'No version of a text nobody touched, in nobody\'s name');
+    }
+
+    public function test_a_real_change_in_a_list_is_still_saved_and_kept(): void
+    {
+        $this->settings()->set('legal_notice_content', '<ul><li>uno</li></ul>');
+        $edited = ['type' => 'doc', 'content' => [['type' => 'bulletList', 'content' => [
+            ['type' => 'listItem', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'uno cambiado']]]]],
+        ]]]];
+
+        Livewire::test(LegalPagesSettings::class)
+            ->set('data.legal_notice_content', $edited)
+            ->call('save');
+
+        $this->assertStringContainsString('uno cambiado', (string) $this->settings()->getStored('legal_notice_content'));
+        $this->assertSame(['before_history', 'saved'], array_map(static fn ($v): string => $v->reason, $this->rows('aviso-legal')));
+    }
+
+    /** The periods cannot be read now: a text that uses one of them cannot be checked */
+    private function breakTheRetentionPeriods(): void
+    {
+        $this->app->bind(RetentionPolicyInterface::class, static function (): never {
+            throw new RuntimeException('the periods cannot be read');
+        });
+    }
+
+    public function test_a_text_that_uses_an_unreadable_datum_does_not_stop_saving_something_else(): void
+    {
+        $this->settings()->set('legal_privacy_content', '<p>Guardamos sus datos {{plazo_baja}}</p>');
+        $this->settings()->set('legal_privacy_published', '1');
+        $this->settings()->set('legal_notice_content', '<p>Aviso</p>');
+        $this->breakTheRetentionPeriods();
+
+        Livewire::test(LegalPagesSettings::class)
+            ->set('data.legal_entity_phone', '600000000')
+            ->set('data.legal_notice_content', '<p>Aviso cambiado</p>')
+            ->call('save')
+            ->assertNotNotified(__('filament.pages.legal.history.unreadable_title'));
+
+        $this->assertSame('600000000', $this->settings()->getStored('legal_entity_phone'));
+        $this->assertSame([], $this->rows('politica-de-privacidad'), 'Nothing is kept for a page nobody changed and that cannot be read');
+        $this->assertSame(['before_history', 'saved'], array_map(static fn ($v): string => $v->reason, $this->rows('aviso-legal')));
+    }
+
+    public function test_changing_a_text_that_still_uses_an_unreadable_datum_stops_the_save_and_keeps_the_form(): void
+    {
+        $this->settings()->set('legal_privacy_content', '<p>Guardamos sus datos {{plazo_baja}}</p>');
+        $this->settings()->set('legal_privacy_published', '1');
+        $this->breakTheRetentionPeriods();
+
+        $page = Livewire::test(LegalPagesSettings::class)
+            ->set('data.legal_privacy_content', '<p>Guardamos sus datos {{plazo_baja}} y más</p>')
+            ->set('data.legal_notice_content', '<p>Otro aviso</p>')
+            ->call('save')
+            // It names the page, says a datum cannot be read, where to look and that the form keeps what was written
+            ->assertNotified(Notification::make()
+                ->title(__('filament.pages.legal.history.unreadable_title'))
+                ->body(__('filament.pages.legal.history.unreadable_body', ['pages' => '"'.__('legal.privacy_policy').'"']))
+                ->danger()
+                ->persistent());
+
+        $this->assertStringContainsString('Otro aviso', (string) json_encode($page->get('data.legal_notice_content')));
+        $this->assertStringContainsString('Privacidad y Módulos', __('filament.pages.legal.history.unreadable_body'));
+
+        $this->assertSame('<p>Guardamos sus datos {{plazo_baja}}</p>', $this->settings()->getStored('legal_privacy_content'));
+        $this->assertNull($this->settings()->getStored('legal_notice_content'), 'Nothing is saved, not even what could be');
+        $this->assertSame(0, LegalPageVersionModel::query()->count());
+    }
+
+    public function test_a_text_that_no_longer_uses_the_unreadable_datum_is_saved_with_no_made_up_sentence(): void
+    {
+        $this->settings()->set('legal_privacy_content', '<p>Guardamos sus datos {{plazo_baja}}</p>');
+        $this->settings()->set('legal_privacy_published', '1');
+        $this->breakTheRetentionPeriods();
+
+        Livewire::test(LegalPagesSettings::class)
+            ->set('data.legal_privacy_content', '<p>Guardamos sus datos el tiempo necesario</p>')
+            ->call('save')
+            ->assertNotNotified(__('filament.pages.legal.history.unreadable_title'));
+
+        $this->assertSame('<p>Guardamos sus datos el tiempo necesario</p>', $this->settings()->getStored('legal_privacy_content'));
+
+        $rows = $this->rows('politica-de-privacidad');
+
+        $this->assertSame(['saved'], array_map(static fn ($v): string => $v->reason, $rows), 'What the page showed before cannot be known, so it is not kept as a baseline');
+
+        foreach ($rows as $row) {
+            $this->assertStringNotContainsString('no se puede', $row->rendered);
+            $this->assertStringNotContainsString('{{', $row->rendered);
+        }
+    }
+
+    public function test_unpublishing_a_page_that_uses_an_unreadable_datum_always_works_and_keeps_no_made_up_version(): void
+    {
+        $this->settings()->set('legal_privacy_content', '<p>Guardamos sus datos {{plazo_baja}}</p>');
+        $this->settings()->set('legal_privacy_published', '1');
+        $this->breakTheRetentionPeriods();
+
+        Livewire::test(LegalPagesSettings::class)
+            ->set('data.legal_privacy_published', false)
+            ->call('save')
+            ->assertNotNotified(__('filament.pages.legal.history.unreadable_title'));
+
+        $this->assertContains((string) $this->settings()->getStored('legal_privacy_published'), ['', '0']);
+        $this->assertSame([], $this->rows('politica-de-privacidad'));
+    }
+
+    public function test_publishing_a_page_that_uses_an_unreadable_datum_is_stopped(): void
+    {
+        $this->settings()->set('legal_privacy_content', '<p>Guardamos sus datos {{plazo_baja}}</p>');
+        $this->settings()->set('legal_privacy_published', '0');
+        $this->breakTheRetentionPeriods();
+
+        Livewire::test(LegalPagesSettings::class)
+            ->set('data.legal_privacy_published', true)
+            ->call('save')
+            ->assertNotified(__('filament.pages.legal.history.unreadable_title'));
+
+        $this->assertSame('0', $this->settings()->getStored('legal_privacy_published'));
     }
 
     public function test_the_text_is_not_saved_when_its_version_cannot_be_written(): void

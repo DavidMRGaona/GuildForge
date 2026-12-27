@@ -74,6 +74,8 @@ return [
                 'impersonating_body' => 'Impersonating does not allow changing the legal pages, not even simulating. Go back to your account to save them.',
                 'not_saved_title' => 'Nothing has been saved',
                 'not_saved_body' => 'The version history could not be saved, so no change has been saved. Try again and, if it keeps happening, tell whoever runs the site.',
+                'unreadable_title' => 'Nothing has been saved',
+                'unreadable_body' => 'The text of :pages uses a datum that cannot be read now (a period, the usage statistics or the cookie list), and a text that cannot be checked is not saved. Look at Privacy and Modules, or remove that datum from the text. What you wrote is still in the form: do not reload the page.',
             ],
             'labels_table' => [
                 'title' => 'Data that fills itself in',

@@ -93,6 +93,8 @@ return [
                 'impersonating_body' => 'Impersonar no deja cambiar las páginas legales, ni siquiera simulando. Vuelve a tu cuenta para guardarlas.',
                 'not_saved_title' => 'No se ha guardado nada',
                 'not_saved_body' => 'No se ha podido guardar el historial de versiones, así que no se ha guardado ningún cambio. Inténtalo de nuevo y, si sigue pasando, avisa a quien administra el sitio.',
+                'unreadable_title' => 'No se ha guardado nada',
+                'unreadable_body' => 'El texto de :pages usa un dato que ahora no se puede leer (un plazo, las estadísticas de uso o la lista de cookies), y no se guarda un texto que no se puede comprobar. Mira Privacidad y Módulos, o quita ese dato del texto. Lo que has escrito sigue en el formulario: no recargues la página.',
             ],
             'labels_table' => [
                 'title' => 'Datos que se rellenan solos',
