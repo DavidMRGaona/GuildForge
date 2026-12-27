@@ -54,7 +54,8 @@ interface PersonalDataSourceInterface
     /**
      * Erases or anonymizes everything exportFor() hands over, so that nothing it keeps names the
      * person any more: erased() also when it kept nothing; retainedByLaw() only for what must be kept
-     * for a while, until when and why (anything else is gone), or retainedIndefinitely() when the
+     * for a while, until when and why (anything else is gone), retainedAtLeastUntil() when that day is
+     * not known yet, only the earliest it could be (core#1165), or retainedIndefinitely() when the
      * retention period that covers it is switched off, so there is no day (core#1236). The person reads
      * that reason, so it must be true and say why it is kept: the law, when one makes the source keep it, or the
      * legitimate interest that justifies it, never a law that does not. It runs in the caller's

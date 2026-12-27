@@ -34,7 +34,7 @@ final readonly class PersonalDataRequestLog
             PersonalDataRequestAction::Exported,
             $actorId,
             $subject,
-            array_map(static fn (string $key): array => ['source' => $key, 'until' => null, 'review' => true], $sourcesToReview),
+            array_map(static fn (string $key): array => ['source' => $key, 'until' => null, 'at_least' => false, 'review' => true], $sourcesToReview),
             $modules,
         );
     }
@@ -51,6 +51,7 @@ final readonly class PersonalDataRequestLog
             array_map(static fn (PersonalDataSourceErasureDTO $source): array => [
                 'source' => $source->key,
                 'until' => $source->erasure->retainedUntil?->format('Y-m-d'),
+                'at_least' => $source->erasure->atLeast,
                 'review' => $source->erasure->needsReview,
             ], $kept),
             $modules,
@@ -79,7 +80,7 @@ final readonly class PersonalDataRequestLog
     }
 
     /**
-     * @param  list<array{source: string, until: string|null, review: bool}>  $kept
+     * @param  list<array{source: string, until: string|null, at_least: bool, review: bool}>  $kept
      */
     private function write(PersonalDataRequestAction $action, string $actorId, PersonalDataSubject $subject, array $kept, ModulesLeftOutDTO $modules): PersonalDataRequestModel
     {
