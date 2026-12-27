@@ -149,6 +149,10 @@ use App\Filament\Support\PlainLabel;
 use App\Filament\Support\SentenceCase;
 use App\Filament\Support\UploadedProfilePictures;
 use App\Filament\View\ReadableButtonComponent;
+use App\Http\Middleware\LimitLivewireRequests;
+use App\Http\Middleware\ThrottleWhereListed;
+use App\Http\Support\LivewireCaller;
+use App\Http\Support\VisitorLine;
 use App\Infrastructure\Association\Fees\FeeScheduleReader;
 use App\Infrastructure\Association\Grants\ReceivedGrantsReader;
 use App\Infrastructure\Auth\UuidEloquentUserProvider;
@@ -358,17 +362,20 @@ use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\JobTimedOut;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use League\Flysystem\Filesystem;
 use Livewire\Livewire;
+use Livewire\Mechanisms\HandleRequests\RequireLivewireHeaders;
 use Psr\Log\LoggerInterface;
 use Resend\Contracts\Client as ResendClientContract;
 use Resend\Laravel\Events\EmailBounced;
@@ -731,6 +738,25 @@ class AppServiceProvider extends ServiceProvider
                     ->by('pending:'.($pending->token ?? 'none').'|'.($request->ip() ?? 'unknown'));
             }
         );
+
+        // Livewire requests of whoever cannot open the panel (core#1351), which need no more than its
+        // sign-in form. Generous, since several people may be behind one address; the attempts at a
+        // password have their own limit. Accounts are counted apart from guests, also by address, so
+        // opening many of them gives nobody more
+        RateLimiter::for(
+            'livewire-outsiders',
+            static fn (Request $request): Limit|array => match (LivewireCaller::of($request)) {
+                // On its own: within a list Laravel would count everybody together
+                LivewireCaller::PanelUser => Limit::none(),
+                LivewireCaller::Guest => Limit::perMinute(120)->by('guests:'.VisitorLine::of($request->ip())),
+                LivewireCaller::Outsider => [
+                    Limit::perMinute(120)->by('account:'.$request->user()?->getAuthIdentifier()),
+                    Limit::perMinute(120)->by('accounts:'.VisitorLine::of($request->ip())),
+                ],
+            }
+        );
+        Livewire::setUpdateRoute(static fn (array $handle, string $path): Route => RouteFacade::post($path, $handle)
+            ->middleware(['web', RequireLivewireHeaders::class, ThrottleWhereListed::class.':livewire-outsiders', LimitLivewireRequests::class]));
 
         // Rate limiter for contact form: 3 submissions per minute per IP
         RateLimiter::for(

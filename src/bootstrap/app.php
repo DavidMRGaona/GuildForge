@@ -30,6 +30,9 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Livewire\Exceptions\MaxNestingDepthExceededException;
+use Livewire\Exceptions\PayloadTooLargeException;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 $app = Application::configure(basePath: dirname(__DIR__))
@@ -117,6 +120,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $exceptions->map(
             MaxNestingDepthExceededException::class,
             static fn (MaxNestingDepthExceededException $exception): Throwable => new UnprocessableEntityHttpException('Too many nested levels.', $exception),
+        );
+
+        // Livewire's limit of size (`livewire.payload.max_size`), the same way (core#1351)
+        $exceptions->map(
+            PayloadTooLargeException::class,
+            static fn (PayloadTooLargeException $exception): Throwable => new HttpException(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, 'The page is too large.', $exception),
         );
 
         // Server errors grouped by fingerprint, for the panel's «Errores» page and its notices
