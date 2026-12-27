@@ -12,5 +12,6 @@
     "Verify your email address": "Verifica tu correo electrónico",
     "Please click the button below to verify your email address.": "Pulsa el botón para verificar tu dirección de correo electrónico.",
     "Verify Email Address": "Verificar correo electrónico",
-    "If you did not create an account, no further action is required.": "Si no has creado una cuenta, puedes ignorar este correo."
+    "If you did not create an account, no further action is required.": "Si no has creado una cuenta, puedes ignorar este correo.",
+    "Too Many Requests": "Demasiadas peticiones seguidas. Espera un poco y vuelve a intentarlo."
 }
