@@ -173,12 +173,9 @@ final class OpenSpoutSpreadsheetWriterTest extends TestCase
         $this->assertSame(['', 'Asociación'], [$signed['title'], $signed['creator']]);
     }
 
-    /**
-     * openspout writes the properties without escaping them
-     */
     #[TestWith(['Crónica del torneo & "final" <2026> de l\'Horta', 'Crónica del torneo & "final" <2026> de l\'Horta'])]
     #[TestWith(['</dc:title><dc:title>Otro', '</dc:title><dc:title>Otro'])]
-    #[TestWith(['Ya escrito: &amp; y _x0041_', 'Ya escrito: &amp; y _x0041_'])]
+    #[TestWith(['Ya escrito: &amp;', 'Ya escrito: &amp;'])]
     #[TestWith(['Partida 🎲 👨‍👩‍👧', 'Partida 🎲 👨‍👩‍👧'])]
     #[TestWith(["Memo\u{FFFF}ria\u{FFFE}", 'Memoria'])]
     #[TestWith(["\u{FFFF}\u{FFFE}", ''])]

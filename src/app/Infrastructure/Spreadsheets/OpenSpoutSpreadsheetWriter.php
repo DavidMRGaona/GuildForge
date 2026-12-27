@@ -104,25 +104,16 @@ final readonly class OpenSpoutSpreadsheetWriter implements SpreadsheetWriterInte
 
     /**
      * Every property openspout would fill in with its own name is given here, empty when the template
-     * says nothing (core#1330).
+     * says nothing (core#1330). It escapes them itself.
      */
     private function properties(SpreadsheetTemplateDTO $template): Properties
     {
         return new Properties(
-            title: $this->property($template->title),
+            title: $this->clean($template->title ?? ''),
             application: null,
-            creator: $this->property($template->author),
+            creator: $this->clean($template->author ?? ''),
             lastModifiedBy: null,
         );
-    }
-
-    /**
-     * openspout puts the properties in their XML as they come. They are escaped as plain XML, not as
-     * openspout does with cells, whose `_x0041_` means nothing in a property.
-     */
-    private function property(?string $text): ?string
-    {
-        return $text === null ? null : htmlspecialchars($this->clean($text), ENT_QUOTES | ENT_XML1, 'UTF-8');
     }
 
     private function clean(string $text): string
