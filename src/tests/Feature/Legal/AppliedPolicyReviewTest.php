@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
+use RuntimeException;
 use Tests\Support\Legal\InProcessPolicyAssemblyRunner;
 use Tests\TestCase;
 
@@ -333,6 +334,28 @@ final class AppliedPolicyReviewTest extends TestCase
 
         Queue::assertPushedTimes(ReviewAppliedPolicyJob::class, 1);
         Queue::assertPushed(ReviewAppliedPolicyJob::class, static fn (ReviewAppliedPolicyJob $job): bool => $job->delay === ReviewAppliedPolicyJob::AFTER_A_CHANGE_SECONDS);
+    }
+
+    public function test_a_change_inside_a_transaction_asks_once_it_is_committed_and_never_when_it_is_undone(): void
+    {
+        $this->applied(self::policy());
+
+        try {
+            DB::transaction(static function (): never {
+                event(new ModuleEnabled('id', 'forum'));
+
+                throw new RuntimeException('undone');
+            });
+        } catch (RuntimeException) {
+            Queue::assertNotPushed(ReviewAppliedPolicyJob::class);
+        }
+
+        DB::transaction(static function (): void {
+            event(new ModuleEnabled('id', 'forum'));
+            Queue::assertNotPushed(ReviewAppliedPolicyJob::class);
+        });
+
+        Queue::assertPushedTimes(ReviewAppliedPolicyJob::class, 1);
     }
 
     public function test_a_change_during_the_second_look_wait_or_during_a_check_is_not_lost(): void

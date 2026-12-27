@@ -386,8 +386,8 @@ return [
                     'site' => 'Texto de la web',
                     'statistics' => 'Estadísticas de uso',
                     'kinds' => [
-                        'module_added' => 'La política aplicada no dice nada de él.',
-                        'module_removed' => 'Ya no guarda datos de personas en el sitio, y la política aplicada todavía habla de él.',
+                        'module_added' => 'La política aplicada no dice nada de este módulo.',
+                        'module_removed' => 'Ya no guarda datos de personas en el sitio, y la política aplicada todavía habla de este módulo.',
                         'module_changed' => 'Ahora dice otra cosa sobre los datos que trata.',
                         'site_text' => 'Ha cambiado la parte que escribe la web, que es igual en todos los sitios.',
                         'statistics_added' => 'El sitio mide ahora su uso, y la política aplicada no lo dice.',

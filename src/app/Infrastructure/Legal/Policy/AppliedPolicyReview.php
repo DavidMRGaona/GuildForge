@@ -36,8 +36,8 @@ final readonly class AppliedPolicyReview implements AppliedPolicyReviewInterface
     /** The process takes 30 seconds at most, and a job has 60 */
     private const int WAIT_SECONDS = 10;
 
-    /** With nothing new, the moment of the last check is not written again before this */
-    private const int NOTE_AGAIN_SECONDS = 3600;
+    /** With nothing new, the moment of the last check is not written again before this: each write renews the settings cache */
+    private const int NOTE_AGAIN_SECONDS = 60;
 
     public function __construct(
         private SharedPolicyAssemblyInterface $assemblies,

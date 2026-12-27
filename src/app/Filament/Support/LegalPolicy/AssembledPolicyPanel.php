@@ -74,10 +74,17 @@ final readonly class AssembledPolicyPanel
     /**
      * What the applied policy no longer fits, in words (core#1287). Nothing when it fits.
      *
+     * @param  PolicyAssemblyDTO|null  $now  the policy that would come out now, if it is at hand: it knows what stands in for a module that cannot be read
      * @return array{changes: list<array{module: string, text: string}>, unrecorded: bool, onlyGaps: bool, notice: bool, keptAt: ?string, checkedAt: ?string, fingerprint: string}
      */
-    public function review(): array
+    public function review(?PolicyAssemblyDTO $now = null): array
     {
+        $gaps = [];
+
+        foreach ($now->gaps ?? [] as $gap) {
+            $gaps[$gap->module.' '.$gap->reason->value] = $this->explain($gap);
+        }
+
         $status = $this->review->status();
         $names = AppliedPolicyRecord::names($this->settings->getStored(PrivacyPolicyKeys::APPLIED_RECORD));
         $day = fn (?DateTimeImmutable $moment): ?string => $moment instanceof DateTimeImmutable ? $this->timezone->format($moment, 'd/m/Y H:i') : null;
@@ -97,9 +104,9 @@ final readonly class AssembledPolicyPanel
                     $change->kind === PolicyChangeKind::SiteText => (string) __('filament.pages.legal.policy.review.site'),
                     default => (string) __('filament.pages.legal.policy.review.statistics'),
                 },
-                'text' => (string) __($change->reason instanceof PolicyGapReason
-                    ? 'filament.pages.legal.policy.gaps.'.$change->reason->value
-                    : 'filament.pages.legal.policy.review.kinds.'.$change->kind->value),
+                'text' => $change->reason instanceof PolicyGapReason
+                    ? $gaps[$change->module.' '.$change->reason->value] ?? (string) __('filament.pages.legal.policy.gaps.'.$change->reason->value)
+                    : (string) __('filament.pages.legal.policy.review.kinds.'.$change->kind->value),
             ];
         }
 

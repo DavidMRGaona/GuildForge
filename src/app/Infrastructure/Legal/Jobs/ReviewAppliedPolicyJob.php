@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -39,19 +40,21 @@ final class ReviewAppliedPolicyJob implements ShouldBeUniqueUntilProcessing, Sho
     public function __construct(public readonly bool $secondLook = false)
     {
         $this->delay = $secondLook ? self::SECOND_LOOK_SECONDS : self::AFTER_A_CHANGE_SECONDS;
-        $this->afterCommit = true;
     }
 
     /**
-     * Never fails whoever changed something: the daily check comes all the same.
+     * Never fails whoever changed something: the daily check comes all the same. The whole of it after the commit, not
+     * only the job: taking the lock that makes it unique, when somebody has it, can abort the caller's transaction.
      */
     public static function ask(bool $secondLook = false): void
     {
-        try {
-            self::dispatch($secondLook);
-        } catch (Throwable $exception) {
-            Log::warning('A check of the applied privacy policy could not be queued', ['exception' => $exception::class]);
-        }
+        DB::afterCommit(static function () use ($secondLook): void {
+            try {
+                self::dispatch($secondLook);
+            } catch (Throwable $exception) {
+                Log::warning('A check of the applied privacy policy could not be queued', ['exception' => $exception::class]);
+            }
+        });
     }
 
     /**

@@ -118,7 +118,7 @@ final class AppliedPolicyReviewPageTest extends TestCase
 
         Livewire::test(AssembledPolicyPreview::class)
             ->assertSee('La política aplicada ya no encaja con lo que hace el sitio')
-            ->assertSeeInOrder(['forum.', 'todavía habla de él', 'Encuestas.', 'no dice nada de él', 'Estadísticas de uso.', 'la política aplicada no lo dice'])
+            ->assertSeeInOrder(['forum.', 'todavía habla de este módulo', 'Encuestas.', 'no dice nada de este módulo', 'Estadísticas de uso.', 'la política aplicada no lo dice'])
             ->assertSee('La página no cambia sola');
     }
 
@@ -143,7 +143,7 @@ final class AppliedPolicyReviewPageTest extends TestCase
         Livewire::test(LegalPagesSettings::class)
             ->assertSee('Política sin revisar')
             ->mountAction($this->keepAction())
-            ->assertMountedActionModalSee(['surveys.', 'no dice nada de él', 'la política lo estará callando'])
+            ->assertMountedActionModalSee(['surveys.', 'no dice nada de este módulo', 'la política lo estará callando'])
             ->callMountedAction()
             ->assertNotified('Mantienes la política actual')
             ->assertDispatched('refresh-sidebar')
@@ -189,7 +189,24 @@ final class AppliedPolicyReviewPageTest extends TestCase
             ->call('assemble')
             ->assertSee('dice.')
             ->assertSee('Explícalo en el apartado de la asociación')
-            ->assertSee('aplicar la nueva no lo arregla');
+            ->assertSee('aplicar la nueva no lo arregla')
+            // Said once, and nothing next to it that sounds as if all were well
+            ->assertDontSee('A esta política le falta algo')
+            ->assertDontSee('Lo aplicado es lo mismo que saldría ahora');
+    }
+
+    public function test_what_was_already_missing_when_it_was_applied_is_still_said_apart(): void
+    {
+        $gaps = [new PolicyGapDTO('dice', PolicyGapReason::NoText, false)];
+        $this->now(self::policy(gaps: $gaps));
+        $state = $this->app->make(LegalTextStoreInterface::class)->privacyPolicy()->fingerprint();
+        $this->app->make(AssembledPolicyInterface::class)->apply(self::policy(gaps: $gaps)->fingerprint(), $state, true, null);
+
+        Livewire::test(AssembledPolicyPreview::class)
+            ->call('assemble')
+            ->assertDontSee('ya no encaja')
+            ->assertSee('A esta política le falta algo')
+            ->assertSee('Lo aplicado es lo mismo que saldría ahora');
     }
 
     public function test_without_a_whole_record_it_says_so_and_supposes_nothing(): void

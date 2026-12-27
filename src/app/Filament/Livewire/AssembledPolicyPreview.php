@@ -86,9 +86,14 @@ final class AssembledPolicyPreview extends Component
     {
         $assembly = $this->assembly === null ? null : PolicyAssemblyOutput::fromArray($this->assembly);
 
+        $data = $panel->data($texts->privacyPolicy(), $assembly, $this->failed);
+        $review = $panel->review($assembly);
+
         return view('filament.pages.settings.assembled-policy', [
-            ...$panel->data($texts->privacyPolicy(), $assembly, $this->failed),
-            'review' => $panel->review(),
+            ...$data,
+            // What is new since the policy was applied is said in the notice, and only there
+            'gaps' => array_values(array_filter($data['gaps'], static fn (array $gap): bool => ! in_array($gap, $review['changes'], true))),
+            'review' => $review,
             'busy' => $this->busy,
         ]);
     }

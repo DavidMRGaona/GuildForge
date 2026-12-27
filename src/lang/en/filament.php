@@ -367,8 +367,8 @@ return [
                     'site' => 'Text of the site',
                     'statistics' => 'Usage statistics',
                     'kinds' => [
-                        'module_added' => 'The applied policy says nothing about it.',
-                        'module_removed' => 'It no longer keeps data about people on the site, and the applied policy still talks about it.',
+                        'module_added' => 'The applied policy says nothing about this module.',
+                        'module_removed' => 'It no longer keeps data about people on the site, and the applied policy still talks about this module.',
                         'module_changed' => 'It says something else now about the data it handles.',
                         'site_text' => 'The part the site writes, the same on every site, has changed.',
                         'statistics_added' => 'The site now measures its use, and the applied policy does not say it.',

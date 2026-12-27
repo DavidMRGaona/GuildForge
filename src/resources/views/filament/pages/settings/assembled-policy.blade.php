@@ -57,9 +57,12 @@
         @endif
 
         @if ($same)
-            <p class="rounded-lg border border-success-300 bg-success-50 p-3 text-success-800 dark:border-success-700 dark:bg-success-950/40 dark:text-success-200">
-                {{ __('filament.pages.legal.policy.same') }}
-            </p>
+            {{-- With something new to say above, it would sound as if all were well --}}
+            @if ($review['changes'] === [])
+                <p class="rounded-lg border border-success-300 bg-success-50 p-3 text-success-800 dark:border-success-700 dark:bg-success-950/40 dark:text-success-200">
+                    {{ __('filament.pages.legal.policy.same') }}
+                </p>
+            @endif
         @elseif ($blocks === null)
             <p class="{{ $notice }}">{{ __('filament.pages.legal.history.compare_too_long') }}</p>
         @elseif ($applied !== null)
