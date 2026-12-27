@@ -1,0 +1,293 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Legal;
+
+use App\Domain\Legal\Enums\LegalRedactionRefusal;
+use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
+use App\Domain\Legal\Text\LegalDatumRedaction;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class LegalDatumRedactionTest extends TestCase
+{
+    private const string MARK = '[dato retirado]';
+
+    public function test_it_covers_a_datum_written_in_plain_text_and_counts_it(): void
+    {
+        $html = '<p>Escriba a ana@ejemplo.org o a ana@ejemplo.org.</p>';
+
+        $this->assertSame(2, LegalDatumRedaction::count($html, 'ana@ejemplo.org'));
+        $this->assertSame('<p>Escriba a '.self::MARK.' o a '.self::MARK.'.</p>', LegalDatumRedaction::cover($html, 'ana@ejemplo.org'));
+    }
+
+    public function test_it_finds_a_datum_split_by_inline_tags(): void
+    {
+        $html = '<p>Escriba a <strong>ana</strong>@<em>ejemplo.org</em> hoy</p>';
+
+        $this->assertSame(1, LegalDatumRedaction::count($html, 'ana@ejemplo.org'));
+        $this->assertSame('<p>Escriba a <strong>'.self::MARK.'</strong><em></em> hoy</p>', LegalDatumRedaction::cover($html, 'ana@ejemplo.org'));
+    }
+
+    public function test_it_finds_a_datum_written_with_entities_and_non_breaking_spaces(): void
+    {
+        $html = '<p>Calle&nbsp;Mayor 1, Ma&#100;rid y ana&#64;ejemplo.org</p>';
+
+        $this->assertSame(1, LegalDatumRedaction::count($html, 'Calle Mayor 1'));
+        $this->assertSame('<p>'.self::MARK.', Ma&#100;rid y ana&#64;ejemplo.org</p>', LegalDatumRedaction::cover($html, 'Calle Mayor 1'));
+        $this->assertSame('<p>Calle&nbsp;Mayor 1, Ma&#100;rid y '.self::MARK.'</p>', LegalDatumRedaction::cover($html, 'ana@ejemplo.org'));
+    }
+
+    public function test_a_link_that_held_the_datum_loses_its_address_and_keeps_its_text(): void
+    {
+        $html = '<p><a href="mailto:ana@ejemplo.org" class="x">ana@ejemplo.org</a></p>';
+
+        $this->assertSame('<p><a class="x">'.self::MARK.'</a></p>', LegalDatumRedaction::cover($html, 'ana@ejemplo.org'));
+    }
+
+    public function test_a_title_or_an_alt_text_gets_the_mark(): void
+    {
+        $html = '<p><abbr title="Ana Pérez">AP</abbr></p>';
+
+        $this->assertSame('<p><abbr title="'.self::MARK.'">AP</abbr></p>', LegalDatumRedaction::cover($html, 'Ana Pérez'));
+    }
+
+    public function test_it_refuses_a_datum_in_a_place_it_cannot_cover_without_breaking_the_text(): void
+    {
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p><img src="https://ejemplo.org/ana-perez.png" alt="x"></p>', 'ana-perez');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-owner="Ana Pérez">Texto</p>', 'Ana Pérez');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p>Escriba a {{email}}</p>', '{{email}}');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, "<p>Hola</p>\xB1\xFF ana@ejemplo.org", 'ana@ejemplo.org');
+    }
+
+    public function test_it_says_when_the_datum_is_not_there_and_changes_nothing(): void
+    {
+        $this->assertSame(0, LegalDatumRedaction::count('<p>Texto</p>', 'ana@ejemplo.org'));
+        $this->assertRefused(LegalRedactionRefusal::NotFound, '<p>Texto</p>', 'ana@ejemplo.org');
+    }
+
+    public function test_it_never_crosses_a_paragraph(): void
+    {
+        $this->assertSame(0, LegalDatumRedaction::count('<p>Calle</p><p>Mayor</p>', 'CalleMayor'));
+        $this->assertSame(0, LegalDatumRedaction::count('<p>Calle</p><p>Mayor</p>', 'Calle Mayor'));
+    }
+
+    public function test_a_datum_too_short_or_too_long_is_refused(): void
+    {
+        $this->assertRefused(LegalRedactionRefusal::TooShort, '<p>Texto</p>', ' ab ');
+        $this->assertRefused(LegalRedactionRefusal::TooLong, '<p>Texto</p>', str_repeat('a', 201));
+    }
+
+    public function test_it_covers_a_datum_in_a_comment_without_touching_the_rest(): void
+    {
+        $this->assertSame('<p>Hola</p><!-- '.self::MARK.' -->', LegalDatumRedaction::cover('<p>Hola</p><!-- Ana Pérez -->', 'Ana Pérez'));
+    }
+
+    public function test_it_covers_the_datum_whatever_the_case_it_is_written_in(): void
+    {
+        $html = '<p>Escriba a Ana.Perez@EJEMPLO.org o a ANA.PEREZ@ejemplo.ORG</p>';
+
+        $this->assertSame(2, LegalDatumRedaction::count($html, 'ana.perez@ejemplo.org'));
+        $this->assertSame('<p>Escriba a '.self::MARK.' o a '.self::MARK.'</p>', LegalDatumRedaction::cover($html, 'ana.perez@ejemplo.org'));
+    }
+
+    public function test_a_link_with_the_datum_percent_encoded_loses_its_address(): void
+    {
+        $html = '<p><a href="mailto:ana.perez%40ejemplo.org">escribir</a> y <a href="https://ejemplo.org/?q=ANA.PEREZ@ejemplo.org">buscar</a></p>';
+
+        $this->assertSame(2, LegalDatumRedaction::count($html, 'ana.perez@ejemplo.org'));
+        $this->assertSame('<p><a>escribir</a> y <a>buscar</a></p>', LegalDatumRedaction::cover($html, 'ana.perez@ejemplo.org'));
+    }
+
+    public function test_a_datum_written_where_nobody_reads_it_still_counts_and_is_never_left_behind(): void
+    {
+        foreach (['<p>Hola</p><script>var a = "ana.perez@ejemplo.org";</script>', '<p data-owner="ana.perez%40ejemplo.org">Hola</p>', '<ana.perez@ejemplo.org>Hola'] as $html) {
+            $this->assertSame(1, LegalDatumRedaction::count($html, 'ana.perez@ejemplo.org'), $html);
+            $this->assertRefused(LegalRedactionRefusal::UnsafePlace, $html, 'ana.perez@ejemplo.org');
+        }
+    }
+
+    public function test_a_link_with_the_datum_as_a_form_encodes_it_loses_its_address_and_a_plus_in_the_datum_is_still_found(): void
+    {
+        $html = '<p><a href="https://ejemplo.org/mapa?q=Calle+Mayor+1">Calle Mayor 1</a> y <a href="https://ejemplo.org/mapa?q=Calle%20Mayor%201">otra</a></p>';
+
+        $this->assertSame(3, LegalDatumRedaction::count($html, 'Calle Mayor 1'));
+        $this->assertSame('<p><a>'.self::MARK.'</a> y <a>otra</a></p>', LegalDatumRedaction::cover($html, 'Calle Mayor 1'));
+        $this->assertSame('<p><a>'.self::MARK.'</a></p>', LegalDatumRedaction::cover('<p><a href="mailto:ana+x@ejemplo.org">ana+x@ejemplo.org</a></p>', 'ana+x@ejemplo.org'));
+    }
+
+    public function test_the_datum_encoded_that_way_where_nobody_reads_it_is_refused(): void
+    {
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p>Texto</p><script>var u = "?q=Calle+Mayor+1";</script>', 'Calle Mayor 1');
+        $this->assertSame('<p>Texto</p><!-- ?q='.self::MARK.' -->', LegalDatumRedaction::cover('<p>Texto</p><!-- ?q=Calle Mayor 1 -->', 'Calle Mayor 1'));
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p>Texto</p><!-- ?q=Calle+Mayor+1 -->', 'Calle Mayor 1');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-q="Calle&#43;Mayor&#43;1">Texto</p>', 'Calle Mayor 1');
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-q="Calle+Mayor+1">Texto</p>', 'Calle Mayor 1');
+    }
+
+    /**
+     * Every way a person could have written the same datum: each one is found, covered, and nothing of it is left.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function variants(): array
+    {
+        return [
+            'a phone in a tel link' => ['<p>Llame al 600 000 000 o <a href="tel:+34600000000">aquí</a>.</p>', '600 000 000', '<p>Llame al '.self::MARK.' o <a>aquí</a>.</p>'],
+            'two spaces in a row' => ['<p>Vive en Calle  Mayor 3.</p>', 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a line break' => ["<p>Vive en Calle\nMayor 3.</p>", 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a tab and a carriage return' => ["<p>Vive en Calle\t\r\nMayor 3.</p>", 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a non-breaking space and a space' => ['<p>Vive en Calle&nbsp; Mayor 3.</p>', 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a space and a non-breaking space' => ['<p>Vive en Calle &#160;Mayor 3.</p>', 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a narrow no-break space' => ["<p>Vive en Calle\u{202F}Mayor 3.</p>", 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a thin space' => ["<p>Vive en Calle\u{2009}Mayor 3.</p>", 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a zero width space' => ["<p>Vive en Ca\u{200B}lle Mayor 3.</p>", 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a zero width joiner entity' => ['<p>Vive en Ca&#8205;lle Mayor 3.</p>', 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a soft hyphen' => ["<p>Vive en Ca\u{00AD}lle Mayor 3.</p>", 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a soft hyphen entity' => ['<p>Vive en Ca&shy;lle Mayor 3.</p>', 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'a place to break the word' => ['<p>Vive en Ca<wbr>lle Mayor 3.</p>', 'Calle Mayor 3', '<p>Vive en '.self::MARK.'<wbr>.</p>'],
+            'a line break tag' => ['<p>Vive en Calle<br>Mayor 3.</p>', 'Calle Mayor 3', '<p>Vive en '.self::MARK.'.</p>'],
+            'accents as a letter and a mark' => ["<p>Escriba a Mari\u{0301}a Pe\u{0301}rez hoy.</p>", 'María Pérez', '<p>Escriba a '.self::MARK.' hoy.</p>'],
+            'the datum with accents as a letter and a mark' => ['<p>Escriba a María Pérez hoy.</p>', "Mari\u{0301}a Pe\u{0301}rez", '<p>Escriba a '.self::MARK.' hoy.</p>'],
+            'an entity with no semicolon' => ['<p>Escriba a ana&#64ejemplo.org hoy.</p>', 'ana@ejemplo.org', '<p>Escriba a '.self::MARK.' hoy.</p>'],
+            'a hexadecimal entity with no semicolon' => ['<p>Escriba a ana&#x40x.es hoy.</p>', 'ana@x.es', '<p>Escriba a '.self::MARK.' hoy.</p>'],
+            'a phone in a chat link' => ['<p>Escriba al <a href="https://wa.me/34600000000">600 000 000</a>.</p>', '600 000 000', '<p>Escriba al <a>'.self::MARK.'</a>.</p>'],
+            'a phone in a chat link with a message' => ['<p><a href="https://wa.me/34600000000?text=Hola">WhatsApp</a></p>', '600 000 000', '<p><a>WhatsApp</a></p>'],
+            'a phone with the prefix against a link without it' => ['<p><a href="tel:600000000">llamar</a></p>', '+34 600 000 000', '<p><a>llamar</a></p>'],
+            'a phone with a percent-encoded prefix' => ['<p><a href="tel:%2B34%20600%20000%20000">llamar</a></p>', '600 000 000', '<p><a>llamar</a></p>'],
+            'a phone with no spaces' => ['<p>Llame al 600000000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with dashes' => ['<p>Llame al 600-000-000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with dots and brackets' => ['<p>Llame al (+34) 600.000.000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with the prefix glued' => ['<p>Llame al +34600000000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone with the prefix and spaces' => ['<p>Llame al +34 600 000 000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone split by an emphasis' => ['<p>Llame al 600 <strong>000</strong> 000 hoy.</p>', '600 000 000', '<p>Llame al '.self::MARK.'<strong></strong> hoy.</p>'],
+            'a phone typed with a prefix against a text without it' => ['<p>Llame al 600000000 hoy.</p>', '+34 600 000 000', '<p>Llame al '.self::MARK.' hoy.</p>'],
+            'a phone in a title' => ['<p><abbr title="Teléfono 34600000000">T</abbr></p>', '600 000 000', '<p><abbr title="Teléfono '.self::MARK.'">T</abbr></p>'],
+            'the datum in capitals with a mark and a joiner' => ["<p>CALLE\u{200D} MAYOR\u{00A0}\u{00A0}3</p>", 'calle mayor 3', '<p>'.self::MARK.'</p>'],
+        ];
+    }
+
+    #[DataProvider('variants')]
+    public function test_a_datum_written_in_another_way_is_found_covered_and_not_left_behind(string $html, string $datum, string $expected): void
+    {
+        $this->assertGreaterThan(0, LegalDatumRedaction::count($html, $datum));
+
+        $covered = LegalDatumRedaction::cover($html, $datum);
+
+        $this->assertSame($expected, $covered);
+        $this->assertSame(0, LegalDatumRedaction::count($covered, $datum), 'Nothing of it is left, by the same comparison');
+    }
+
+    public function test_several_ways_of_writing_it_in_one_text_are_all_covered(): void
+    {
+        $html = "<p>Vive en Calle  Mayor 3, o en Calle\nMayor&nbsp;3, o en Ca\u{00AD}lle Mayor 3.</p>"
+            .'<p>Contacto: <a href="tel:+34600000000">600 000 000</a> o <a href="https://wa.me/34600000000">WhatsApp</a>, 600&nbsp;000&nbsp;000.</p>';
+
+        $address = LegalDatumRedaction::cover($html, 'Calle Mayor 3');
+
+        $this->assertSame(0, LegalDatumRedaction::count($address, 'Calle Mayor 3'));
+        $this->assertSame('<p>Vive en '.self::MARK.', o en '.self::MARK.', o en '.self::MARK.'.</p>', substr($address, 0, strpos($address, '</p>') + 4));
+
+        $phone = LegalDatumRedaction::cover($html, '600 000 000');
+
+        $this->assertSame(0, LegalDatumRedaction::count($phone, '600 000 000'));
+        $this->assertStringNotContainsString('tel:', $phone);
+        $this->assertStringNotContainsString('wa.me', $phone);
+        $this->assertStringContainsString('Contacto: <a>'.self::MARK.'</a> o <a>WhatsApp</a>, '.self::MARK.'.</p>', $phone);
+    }
+
+    public function test_other_numbers_in_the_text_are_left_alone(): void
+    {
+        $html = '<p>Llame al 911 222 333 o escriba el 2026-12-01, la referencia 12345 o el 6000.</p>';
+
+        $this->assertSame(0, LegalDatumRedaction::count($html, '600 000 000'));
+        $this->assertSame(0, LegalDatumRedaction::count($html, '600-000-000'));
+    }
+
+    public function test_a_bad_percent_escape_never_hides_the_datum_next_to_it(): void
+    {
+        $html = '<p><a href="mailto:ana%40x.es">escribir</a> <a href="/buscar?n=%F1">buscar</a> <a href="/p?q=ana%40x.es&amp;n=%F1">otra</a></p>';
+
+        $this->assertSame(2, LegalDatumRedaction::count($html, 'ana@x.es'));
+        $covered = LegalDatumRedaction::cover($html, 'ana@x.es');
+
+        $this->assertSame('<p><a>escribir</a> <a href="/buscar?n=%F1">buscar</a> <a>otra</a></p>', $covered);
+        $this->assertSame(0, LegalDatumRedaction::count($covered, 'ana@x.es'));
+    }
+
+    public function test_a_comment_and_a_link_with_a_bad_escape_are_covered_and_the_end_is_checked_in_full(): void
+    {
+        $html = '<p>Hola</p><!-- tel:%2B34600000000 --> <a href="x%F1y?z=%2B34600000000">t</a>';
+
+        $covered = LegalDatumRedaction::cover($html, '600 000 000');
+
+        $this->assertSame('<p>Hola</p><!-- tel:%2B'.self::MARK.' --> <a>t</a>', $covered);
+        $this->assertSame(0, LegalDatumRedaction::count($covered, '600 000 000'));
+    }
+
+    public function test_what_the_quick_look_would_miss_is_still_refused_at_the_end(): void
+    {
+        // Written in a place that cannot be cut and in a form only the full comparison reads
+        $this->assertRefused(LegalRedactionRefusal::UnsafePlace, '<p data-n="x%F1y%2B34600000000">Hola</p>', '600 000 000');
+    }
+
+    public function test_a_number_in_a_link_is_told_from_other_numbers(): void
+    {
+        $html = '<p><a href="https://ejemplo.org/p/2026/12">fecha</a> <a href="tel:+34911222333">otro</a></p>';
+
+        $this->assertSame(0, LegalDatumRedaction::count($html, '600 000 000'));
+        $this->assertSame(1, LegalDatumRedaction::count($html, '911 222 333'));
+        $this->assertSame(0, LegalDatumRedaction::count($html, '12 12 12'), 'Few digits never count as a number');
+    }
+
+    public function test_another_letter_with_a_mark_is_not_the_datum(): void
+    {
+        $this->assertSame(0, LegalDatumRedaction::count('<p>Escriba a María.</p>', 'Maria'));
+        $this->assertSame(0, LegalDatumRedaction::count("<p>Escriba a Mari\u{0301}a.</p>", 'Mari'));
+    }
+
+    public function test_it_shows_a_bit_of_text_around_the_first_places_and_says_when_a_word_is_cut(): void
+    {
+        $html = '<p>Si no sabe qué hacer, pregunte porque tiene que hacerlo. Y que no se olvide. Que sí. Y que no.</p>';
+
+        $context = LegalDatumRedaction::context($html, 'que', limit: 2, radius: 10);
+
+        $this->assertCount(2, $context['snippets']);
+        $this->assertSame('que', mb_strtolower($context['snippets'][0]['match']));
+        $this->assertStringEndsWith('por', $context['snippets'][0]['before']);
+        $this->assertSame(['porque' => true, 'tiene que' => false], [
+            'porque' => $context['snippets'][0]['cuts_word'],
+            'tiene que' => $context['snippets'][1]['cuts_word'],
+        ]);
+        $this->assertSame(1, $context['word_cuts'], 'Only the one in "porque"; "qué" has another letter');
+    }
+
+    public function test_a_datum_inside_another_longer_one_is_told(): void
+    {
+        $context = LegalDatumRedaction::context('<p>Escriba a mariana@x.es o a ana@x.es.</p>', 'ana@x.es');
+
+        $this->assertSame(1, $context['word_cuts']);
+        $this->assertTrue($context['snippets'][0]['cuts_word']);
+        $this->assertFalse($context['snippets'][1]['cuts_word']);
+    }
+
+    public function test_the_context_shows_only_what_is_read(): void
+    {
+        $context = LegalDatumRedaction::context('<p>Hola <strong>ana</strong>@x.es <a href="mailto:ana@x.es">y</a></p><!-- ana@x.es -->', 'ana@x.es');
+
+        $this->assertCount(1, $context['snippets']);
+        $this->assertSame('ana@x.es', $context['snippets'][0]['match']);
+        $this->assertSame('Hola ', $context['snippets'][0]['before']);
+    }
+
+    private function assertRefused(LegalRedactionRefusal $reason, string $html, string $datum): void
+    {
+        try {
+            LegalDatumRedaction::cover($html, $datum);
+            $this->fail('It should refuse');
+        } catch (LegalRedactionRefusedException $exception) {
+            $this->assertSame($reason, $exception->reason);
+        }
+    }
+}
