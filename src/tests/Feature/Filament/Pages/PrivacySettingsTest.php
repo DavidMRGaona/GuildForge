@@ -35,6 +35,7 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
 use Tests\TestCase;
@@ -47,6 +48,8 @@ final class PrivacySettingsTest extends TestCase
 {
     use CreatesUsersWithPermissions;
     use LazilyRefreshDatabase;
+
+    private const string ALSO_DECIDED = 'El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos.';
 
     private UserModel $admin;
 
@@ -308,12 +311,40 @@ final class PrivacySettingsTest extends TestCase
             ->assertMountedActionModalSee('Vas a desactivar')
             ->assertMountedActionModalDontSee('módulo de socios');
 
-        // Shortened while on: the usual dialog, which already says that it may be tonight
+        // Shortened while on: the usual dialog already says that it may be tonight, and the box only
+        // what else goes with the period
         $this->page()
             ->fillForm(['former_members_amount' => 4])
             ->mountAction('save')
-            ->assertMountedActionModalSee('de 6 años a 4 años')
+            ->assertMountedActionModalSee(['de 6 años a 4 años', __('filament.privacy_settings.risk.former_members.shorter.heading')])
             ->assertMountedActionModalDontSee(__('filament.privacy_settings.risk.former_members.back_on.heading'));
+
+        $this->page()
+            ->fillForm(['email_log_amount' => 31])
+            ->mountAction('save')
+            ->assertMountedActionModalDontSee(__('filament.privacy_settings.risk.former_members.shorter.heading'));
+    }
+
+    /**
+     * The period also decides over names kept elsewhere, such as those of the board (core#1340)
+     *
+     * @param  array<string, bool|int>  $change
+     */
+    #[TestWith([true, ['former_members_enabled' => false]])]
+    #[TestWith([true, ['former_members_amount' => 4]])]
+    #[TestWith([false, ['former_members_enabled' => true]])]
+    public function test_every_dialog_about_former_members_says_what_else_the_period_decides(bool $isOn, array $change): void
+    {
+        if (! $isOn) {
+            $this->otherAdminSaves(['former_members' => new RetentionSetting(6, false)], riskAccepted: true);
+        }
+
+        $this->page()->fillForm($change)->mountAction('save')->assertMountedActionModalSee(self::ALSO_DECIDED);
+    }
+
+    public function test_the_period_of_former_members_says_what_else_it_decides(): void
+    {
+        $this->assertStringContainsString(self::ALSO_DECIDED, __('filament.privacy_settings.periods.former_members.description'));
     }
 
     public function test_switching_former_members_back_on_says_that_records_are_emptied_that_night(): void

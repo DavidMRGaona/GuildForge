@@ -1953,7 +1953,7 @@ return [
             ],
             'former_members' => [
                 'label' => 'Conservación de exsocios',
-                'description' => 'La ficha de quien deja de ser socio queda bloqueada y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan.',
+                'description' => 'La ficha de quien deja de ser socio queda bloqueada y se anonimiza este tiempo después de la baja. Los periodos y las cuotas se conservan. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos.',
             ],
             'email_log' => [
                 'label' => 'Registro de correos enviados',
@@ -2037,11 +2037,15 @@ return [
             'former_members' => [
                 'off' => [
                     'heading' => 'Qué supone no borrar nunca las fichas de exsocios',
-                    'description' => 'Se guardarán sin fecha de fin datos personales de quienes ya no son socios. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace. Si alguien pide que se borren los suyos, habrá que atenderlo igualmente. Antes de desactivarlo, actualiza el módulo de socios: con una versión que no lo entienda, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.',
+                    'description' => 'Se guardarán sin fecha de fin datos personales de quienes ya no son socios. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos. La protección de datos pide no conservarlos más tiempo del necesario, así que la asociación tiene que poder justificar por qué lo hace. Si alguien pide que se borren los suyos, habrá que atenderlo igualmente. Antes de desactivarlo, actualiza el módulo de socios: con una versión que no lo entienda, no se podrá borrar la cuenta de quien tenga ficha de socio, actual o de baja.',
                 ],
                 'back_on' => [
                     'heading' => 'Las fichas que ya superen el plazo se vaciarán',
-                    'description' => 'Esta misma noche, las fichas de quienes dejaron de ser socios hace más de :amount perderán el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas. No se podrá deshacer.',
+                    'description' => 'Esta misma noche, las fichas de quienes dejaron de ser socios hace más de :amount perderán el nombre, los datos de contacto, la dirección, la fecha de nacimiento y las notas. El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos. No se podrá deshacer.',
+                ],
+                'shorter' => [
+                    'heading' => 'Qué más depende de este plazo',
+                    'description' => 'El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos.',
                 ],
             ],
         ],
