@@ -9,6 +9,7 @@ use App\Application\Spreadsheets\Enums\SpreadsheetFormat;
 use App\Infrastructure\Spreadsheets\OpenSpoutSpreadsheetReader;
 use App\Infrastructure\Spreadsheets\OpenSpoutSpreadsheetWriter;
 use DOMDocument;
+use DOMElement;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
@@ -133,6 +134,71 @@ final class OpenSpoutSpreadsheetWriterTest extends TestCase
         $this->assertStringContainsString('name="Hoja1"', $this->entry($bytes, 'xl/workbook.xml'));
     }
 
+    /**
+     * openspout fills them in with its own name and «Untitled Spreadsheet» (core#1330)
+     */
+    public function test_without_title_and_author_the_properties_are_empty(): void
+    {
+        $bytes = (new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(['Nombre'], [['Ana']], 'Socios'));
+
+        $this->assertSame(
+            ['title' => '', 'subject' => '', 'creator' => '', 'lastModifiedBy' => '', 'keywords' => '', 'description' => '', 'category' => '', 'language' => ''],
+            $this->textProperties($bytes),
+        );
+        $this->assertNothingNamesTheLibrary($bytes);
+    }
+
+    public function test_the_properties_hold_the_title_and_the_author(): void
+    {
+        $bytes = (new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(
+            headers: ['Nombre'],
+            rows: [['Ana']],
+            title: 'Memoria de actividades 2026',
+            author: 'Asociación de ejemplo',
+        ));
+
+        $this->assertSame(
+            ['title' => 'Memoria de actividades 2026', 'subject' => '', 'creator' => 'Asociación de ejemplo', 'lastModifiedBy' => '', 'keywords' => '', 'description' => '', 'category' => '', 'language' => ''],
+            $this->textProperties($bytes),
+        );
+        $this->assertNothingNamesTheLibrary($bytes);
+    }
+
+    public function test_the_title_and_the_author_go_one_without_the_other(): void
+    {
+        $titled = $this->textProperties((new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(['Nombre'], title: 'Memoria')));
+        $signed = $this->textProperties((new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(['Nombre'], author: 'Asociación')));
+
+        $this->assertSame(['Memoria', ''], [$titled['title'], $titled['creator']]);
+        $this->assertSame(['', 'Asociación'], [$signed['title'], $signed['creator']]);
+    }
+
+    #[TestWith(['Crónica del torneo & "final" <2026> de l\'Horta', 'Crónica del torneo & "final" <2026> de l\'Horta'])]
+    #[TestWith(['</dc:title><dc:title>Otro', '</dc:title><dc:title>Otro'])]
+    #[TestWith(['Ya escrito: &amp;', 'Ya escrito: &amp;'])]
+    #[TestWith(['Partida 🎲 👨‍👩‍👧', 'Partida 🎲 👨‍👩‍👧'])]
+    #[TestWith(["Memo\u{FFFF}ria\u{FFFE}", 'Memoria'])]
+    #[TestWith(["\u{FFFF}\u{FFFE}", ''])]
+    public function test_any_title_and_author_are_written_as_text(string $text, string $written): void
+    {
+        $bytes = (new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(['Nombre'], [['Ana']], title: $text, author: $text));
+
+        $properties = $this->textProperties($bytes);
+        $this->assertSame($written, $properties['title']);
+        $this->assertSame($written, $properties['creator']);
+    }
+
+    public function test_the_reader_does_not_notice_the_properties(): void
+    {
+        $with = (new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(['Nombre'], [['Ana']], title: 'Socios & <más>', author: 'Asociación'));
+        $without = (new OpenSpoutSpreadsheetWriter)->write(new SpreadsheetTemplateDTO(['Nombre'], [['Ana']]));
+
+        $this->assertEquals(
+            (new OpenSpoutSpreadsheetReader)->read($this->store($without)),
+            (new OpenSpoutSpreadsheetReader)->read($this->store($with)),
+        );
+    }
+
     public function test_no_temporary_file_outlives_a_write(): void
     {
         $root = (string) tempnam(sys_get_temp_dir(), 'gf-sheet-test-');
@@ -146,6 +212,46 @@ final class OpenSpoutSpreadsheetWriterTest extends TestCase
         } finally {
             @rmdir($root);
         }
+    }
+
+    /**
+     * Every property of docProps/core.xml that is a text, by name: all but the dates and the revision
+     *
+     * @return array<string, string>
+     */
+    private function textProperties(string $bytes): array
+    {
+        $document = new DOMDocument;
+        $this->assertTrue($document->loadXML($this->entry($bytes, 'docProps/core.xml')));
+
+        $properties = [];
+
+        foreach ($document->documentElement->childNodes ?? [] as $node) {
+            if ($node instanceof DOMElement && ! in_array($node->localName, ['created', 'modified', 'revision'], true)) {
+                $this->assertArrayNotHasKey((string) $node->localName, $properties);
+                $properties[(string) $node->localName] = $node->textContent;
+            }
+        }
+
+        return $properties;
+    }
+
+    private function assertNothingNamesTheLibrary(string $bytes): void
+    {
+        $app = new DOMDocument;
+        $this->assertTrue($app->loadXML($this->entry($bytes, 'docProps/app.xml')));
+        $this->assertSame('', $app->getElementsByTagName('Application')->item(0)?->textContent);
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($this->store($bytes)));
+
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $name = (string) $zip->getNameIndex($index);
+            $this->assertNotSame('docProps/custom.xml', $name);
+            $this->assertDoesNotMatchRegularExpression('/openspout|untitled/i', $name.$zip->getFromIndex($index), $name);
+        }
+
+        $zip->close();
     }
 
     private function entry(string $bytes, string $name): string
