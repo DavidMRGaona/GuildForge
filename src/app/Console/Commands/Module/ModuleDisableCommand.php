@@ -22,7 +22,9 @@ final class ModuleDisableCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'module:disable {module : The name of the module to disable}';
+    protected $signature = 'module:disable
+        {module : The name of the module to disable}
+        {--without-asking : Do not ask the module what it leaves pending, for one that breaks or hangs when asked}';
 
     /**
      * The console command description.
@@ -48,7 +50,11 @@ final class ModuleDisableCommand extends Command
 
         try {
             $name = new ModuleName($moduleName);
-            $this->sayWhatItLeavesPending($name);
+
+            if (! $this->option('without-asking')) {
+                $this->sayWhatItLeavesPending($name);
+            }
+
             $this->moduleManager->disable($name);
             $this->info("Module \"{$moduleName}\" has been disabled.");
 
@@ -69,13 +75,18 @@ final class ModuleDisableCommand extends Command
     }
 
     /**
-     * It only warns (core#1379): the command is also run by scripts, with nobody to answer.
+     * It only warns (core#1379): the command is also run by scripts, with nobody to answer. Nothing is said
+     * of a module others need, since it will not be disabled.
      */
     private function sayWhatItLeavesPending(ModuleName $name): void
     {
         $module = $this->moduleManager->find($name);
 
         if (! $module instanceof Module || ! $module->isEnabled()) {
+            return;
+        }
+
+        if (! $this->moduleManager->getDependents($name)->enabled()->isEmpty()) {
             return;
         }
 

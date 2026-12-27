@@ -31,7 +31,7 @@ Tus ajustes se conservan cuando el módulo se actualiza. Solo los módulos con o
 ## Habilitar o deshabilitar
 
 - **Habilitar**: activa el módulo. La primera vez prepara sus datos. Si sale la marca **Incompatible**, no se puede habilitar: deja el ratón sobre el botón para ver por qué.
-- **Deshabilitar**: lo apaga sin borrar nada. Sus datos siguen ahí para cuando lo vuelvas a habilitar. Si el módulo tiene algo pendiente, antes te lo dice y te pide que lo confirmes.
+- **Deshabilitar**: lo apaga sin borrar nada. Sus datos siguen ahí para cuando lo vuelvas a habilitar. Si el módulo deja algo pendiente, o no se ha podido comprobar, antes te lo dice y te pide que lo confirmes.
 
 Un módulo que otros necesitan sale con **Requerido por**: deshabilita antes los que dependen de él.
 
@@ -54,7 +54,7 @@ Solo se puede desinstalar un módulo deshabilitado.
 
 1. Pulsa **Desinstalar** en su tarjeta.
 2. Decide si marcas **Eliminar también los datos del módulo**. Si el módulo no va a volver, lo mejor es borrarlos.
-3. Si el módulo avisa de que se pierde algo pendiente, léelo y marca **He leído el aviso y quiero eliminar los datos**. Solo sale si vas a borrar los datos.
+3. Si el módulo avisa de que se pierde algo pendiente, léelo y marca **He leído el aviso y quiero eliminar los datos**. La casilla solo sale si vas a borrar los datos.
 4. Pulsa **Sí, desinstalar**.
 
 > [!WARNING]

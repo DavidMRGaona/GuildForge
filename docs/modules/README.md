@@ -1581,10 +1581,11 @@ public function warningsBeforeRemoval(ModuleRemoval $removal): array
 - `$removal` says what is about to happen: `Disable`, `UninstallKeepingData` or `UninstallDeletingData`. What waits in the first two may be lost in the third, so give each its own text.
 - Return one short text for each thing (up to 5, cut to 400 characters), in plain words and with its number. They are always drawn as text: no HTML and no Markdown. Return an empty list when there is nothing to say, and the module is turned off at once, as any other.
 - **It only warns.** Whoever is in charge may go on. Uninstalling with `UninstallDeletingData` asks them to tick a box first when there is any text. `module:disable` writes the texts and goes on.
-- **It is asked of a module that is off too**, which is how it is uninstalled, on a provider that was neither registered nor booted. Read your tables with the query builder and use your translations; your configuration, settings (`config()`), routes and container bindings are not there. Never call another service: somebody is waiting for the dialog.
-- If it throws, returns something that is not a text or the module cannot run on this core, people are told that it could not be checked and can go on all the same. The log keeps the module and the exception's class, never its message.
+- **When it is not asked**: a module just discovered, never turned on and with none of its migrations run, has nothing to say; one put back over the data of an earlier installation is asked. Nor is a module that others need asked before turning it off, since it cannot be turned off, nor any module before an update, a rollback or a deployment.
+- **It is asked of a module that is off too**, which is how it is uninstalled, on a provider that was neither registered nor booted. Read your tables with the query builder and use your translations; your configuration, settings (`config()`), routes and container bindings are not there. Never call another service: somebody is waiting for the dialog. It is only a question: whatever you write in the database is undone, and on PostgreSQL a query gives up after 5 seconds, or 2 waiting for a lock.
+- If it throws, returns something that is not a text or cannot be read (broken UTF-8), or the module cannot run on this core, people are told that it could not be checked and can go on all the same. The texts that can be read are still shown. The log keeps the module and the exception's class, never its message.
 
-The core asks through `App\Application\Modules\Services\ModuleRemovalWarningsInterface`, which never throws. An update does not ask, since the module goes on running after it.
+The core asks through `App\Application\Modules\Services\ModuleRemovalWarningsInterface`, which never throws. What no code can catch (a PHP fatal error, running out of memory, an endless loop) breaks the dialog: `php artisan module:disable <name> --without-asking` turns such a module off.
 
 ### Module events
 
@@ -2647,7 +2648,7 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `module:discover` | Register the modules found on disk |
 | `module:enable {module}` | Enable a module (runs migrations and seeders the first time) |
 | `module:enable {module} --migrate --seed` | Enable and run pending migrations and seeders |
-| `module:disable {module}` | Disable a module |
+| `module:disable {module} {--without-asking}` | Disable a module, saying first what it leaves pending; `--without-asking` does not ask it, for one that breaks or hangs when asked |
 | `module:migrate {module}` | Run module migrations |
 | `module:migrate {module} --rollback [--step=N]` | Roll back module migrations |
 | `module:seed {module}` | Run the seeders that have not run yet |

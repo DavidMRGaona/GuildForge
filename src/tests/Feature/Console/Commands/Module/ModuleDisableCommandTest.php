@@ -105,4 +105,29 @@ final class ModuleDisableCommandTest extends TestCase
             ->expectsOutput('Module "newsletter" has been disabled.')
             ->assertExitCode(0);
     }
+
+    /** For a module that dies when asked, which nothing else could turn off */
+    public function test_it_can_be_told_not_to_ask(): void
+    {
+        $module = $this->installModuleOnDisk('newsletter', "public function warningsBeforeRemoval(\App\Domain\Modules\Enums\ModuleRemoval \$removal): array { return ['Quedan 3']; }", enabled: true);
+
+        $this->artisanCommand('module:disable', ['module' => 'newsletter', '--without-asking' => true])
+            ->doesntExpectOutputToContain('Quedan 3')
+            ->doesntExpectOutputToContain('Could not check')
+            ->expectsOutput('Module "newsletter" has been disabled.')
+            ->assertExitCode(0);
+
+        $this->assertSame('disabled', $module->refresh()->status);
+    }
+
+    public function test_a_module_others_need_says_only_that(): void
+    {
+        $this->installModuleOnDisk('newsletter', "public function warningsBeforeRemoval(\App\Domain\Modules\Enums\ModuleRemoval \$removal): array { return ['Quedan 3']; }", enabled: true);
+        ModuleModel::factory()->enabled()->create(['name' => 'popups', 'dependencies' => ['newsletter']]);
+
+        $this->artisanCommand('module:disable', ['module' => 'newsletter'])
+            ->doesntExpectOutputToContain('Quedan 3')
+            ->expectsOutput('Cannot disable module "newsletter". It is required by: popups')
+            ->assertExitCode(1);
+    }
 }

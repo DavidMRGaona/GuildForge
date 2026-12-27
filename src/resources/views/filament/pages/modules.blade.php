@@ -1,5 +1,13 @@
 <x-filament-panels::page>
-    <div class="space-y-6">
+    {{-- The cross, Escape and a click outside only close a dialog in the browser: forget it here too, or its
+         module is asked again on every render (core#1379) --}}
+    <div
+        class="space-y-6"
+        x-on:modal-closed.window="
+            if ($event.detail.id === 'confirm-disable' && $wire.confirmingDisable) $wire.cancelDisable()
+            if ($event.detail.id === 'confirm-uninstall' && $wire.confirmingUninstall) $wire.cancelUninstall()
+        "
+    >
         {{-- Filters and Search --}}
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             {{-- Filter Tabs --}}
@@ -243,12 +251,13 @@
 
         {{-- Shared dialog to turn a module off, only when there is something to tell (core#1379) --}}
         @if($this->canManageModules() && ($moduleToDisable = $this->moduleToDisable()) !== null)
-            <x-filament::modal id="confirm-disable">
+            <x-filament::modal id="confirm-disable" aria-describedby="confirm-disable.warnings">
                 <x-slot name="heading">
                     {{ __('modules.filament.confirm.disable_title', ['name' => $moduleToDisable->displayName() ?: $moduleToDisable->name()->value]) }}
                 </x-slot>
 
                 @include('filament.pages.partials.module-removal-warnings', [
+                    'id' => 'confirm-disable.warnings',
                     'warnings' => $this->removalWarnings($moduleToDisable->name()->value, \App\Domain\Modules\Enums\ModuleRemoval::Disable),
                     'unchecked' => __('modules.filament.confirm.unchecked_disable'),
                 ])
@@ -314,29 +323,33 @@
 
                 @if($this->canManageModules())
                     @php($warnings = $this->uninstallWarnings())
-                    @include('filament.pages.partials.module-removal-warnings', [
-                        'warnings' => $warnings,
-                        'unchecked' => __('modules.filament.confirm.unchecked_uninstall'),
-                    ])
+                    {{-- Always there, so what appears when the data goes too is told to a screen reader --}}
+                    <div role="status">
+                        @include('filament.pages.partials.module-removal-warnings', [
+                            'id' => 'confirm-uninstall.warnings',
+                            'warnings' => $warnings,
+                            'unchecked' => __('modules.filament.confirm.unchecked_uninstall'),
+                        ])
 
-                    @if($confirmDeleteData && $warnings->texts !== [])
-                        <div class="mt-4">
-                            <label class="flex items-start gap-3 cursor-pointer">
+                        @if($confirmDeleteData && $warnings->texts !== [])
+                            <label class="mt-4 flex items-start gap-3 cursor-pointer">
                                 <input
                                     type="checkbox"
                                     wire:model="acceptLoss"
-                                    @error('acceptLoss') aria-invalid="true" aria-describedby="accept-loss-error" @enderror
+                                    @error('acceptLoss') aria-invalid="true" @enderror
+                                    aria-describedby="confirm-uninstall.warnings @error('acceptLoss') accept-loss-error @enderror"
                                     class="fi-checkbox-input shrink-0 rounded border-neutral-300 text-primary-600 shadow-sm focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 mt-0.5"
                                 />
                                 <span class="text-sm font-medium text-neutral-700 dark:text-neutral-200">
                                     {{ __('modules.filament.confirm.accept_loss_label') }}
                                 </span>
                             </label>
-                            @error('acceptLoss')
-                                <p id="accept-loss-error" role="alert" class="mt-2 text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p>
-                            @enderror
-                        </div>
-                    @endif
+                        @endif
+                    </div>
+
+                    @error('acceptLoss')
+                        <p id="accept-loss-error" role="alert" class="mt-2 text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p>
+                    @enderror
                 @endif
 
                 <x-slot name="footerActions">

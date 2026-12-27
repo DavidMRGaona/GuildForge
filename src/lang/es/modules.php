@@ -198,7 +198,7 @@ return [
             'unchecked_disable' => 'No se ha podido comprobar si este módulo deja algo pendiente. Puedes deshabilitarlo igualmente.',
             'unchecked_uninstall' => 'No se ha podido comprobar si este módulo deja algo pendiente. Puedes desinstalarlo igualmente.',
             'accept_loss_label' => 'He leído el aviso y quiero eliminar los datos',
-            'accept_loss_required' => 'Marca la casilla para eliminar los datos del módulo.',
+            'accept_loss_required' => 'Marca que has leído el aviso para poder eliminar los datos.',
         ],
         'empty' => [
             'title' => 'No hay módulos',

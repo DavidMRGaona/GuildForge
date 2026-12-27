@@ -16,18 +16,24 @@ trait WritesModuleFiles
 {
     private ?string $writtenModulesPath = null;
 
+    /** @var array<string, string> */
+    private array $writtenNamespaces = [];
+
     /**
      * @param  string  $declares  Methods of its provider, in PHP
      * @param  array<string, string>  $messages  Its `lang/es/messages.php`
+     * @param  bool  $installed  Whether it was ever turned on; false is how discovering it leaves it
+     * @param  string|null  $table  A table its only migration creates, not run
      */
-    private function installModuleOnDisk(string $name, string $declares, bool $enabled = false, array $messages = [], string $core = '>=2.0'): ModuleModel
+    private function installModuleOnDisk(string $name, string $declares, bool $enabled = false, array $messages = [], string $core = '>=2.0', bool $installed = true, ?string $table = null): ModuleModel
     {
         if ($this->writtenModulesPath === null) {
             $this->writtenModulesPath = sys_get_temp_dir().'/gf-written-'.bin2hex(random_bytes(8));
             config(['modules.path' => $this->writtenModulesPath]);
         }
 
-        $namespace = 'Modules\\Written'.str_replace('.', '', uniqid('S', true));
+        // One written again in the same test is the same module: PHP loads its file once
+        $namespace = $this->writtenNamespaces[$name] ??= 'Modules\\Written'.str_replace('.', '', uniqid('S', true));
         $folder = $this->writtenModulesPath.'/'.$name;
         File::ensureDirectoryExists($folder.'/src');
         File::put($folder.'/module.json', json_encode([
@@ -58,6 +64,30 @@ trait WritesModuleFiles
             File::put($folder.'/lang/es/messages.php', '<?php return '.var_export($messages, true).';');
         }
 
+        if ($table !== null) {
+            File::ensureDirectoryExists($folder.'/database/migrations');
+            File::put($folder.'/database/migrations/2026_01_01_000001_create_'.$table.'.php', <<<PHP
+                <?php
+
+                use Illuminate\\Database\\Migrations\\Migration;
+                use Illuminate\\Database\\Schema\\Blueprint;
+                use Illuminate\\Support\\Facades\\Schema;
+
+                return new class extends Migration
+                {
+                    public function up(): void
+                    {
+                        Schema::create('{$table}', fn (Blueprint \$table) => \$table->uuid('id')->primary());
+                    }
+
+                    public function down(): void
+                    {
+                        Schema::dropIfExists('{$table}');
+                    }
+                };
+                PHP);
+        }
+
         $factory = $enabled ? ModuleModel::factory()->enabled() : ModuleModel::factory()->disabled();
 
         return $factory->create([
@@ -66,7 +96,7 @@ trait WritesModuleFiles
             'path' => $folder,
             'namespace' => $namespace,
             'provider' => 'WrittenServiceProvider',
-            'installed_at' => now(),
+            'installed_at' => $installed ? now() : null,
         ]);
     }
 

@@ -77,6 +77,9 @@ final class ModulesPage extends Page implements HasForms
 
     public ?string $confirmingDisable = null;
 
+    /** @var array<string, ModuleRemovalWarningsDTO> what each module said in this request: asking takes time */
+    private array $removalWarnings = [];
+
     protected TimezoneServiceInterface $timezone;
 
     public static function getNavigationGroup(): string
@@ -331,13 +334,15 @@ final class ModulesPage extends Page implements HasForms
 
     /**
      * Asks first only when there is something to tell (core#1379): what the module leaves pending, or that
-     * it could not be checked. Any other module is turned off at once.
+     * it could not be checked. Any other module is turned off at once, and one others need says so at once.
      */
     public function confirmDisable(string $name, ModuleManagerServiceInterface $moduleManager): void
     {
         abort_unless($this->canManageModules(), 403);
 
-        if ($this->removalWarnings($name, ModuleRemoval::Disable)->isEmpty()) {
+        $needed = collect($this->getDependents($name, $moduleManager))->contains(static fn (Module $module): bool => $module->isEnabled());
+
+        if ($needed || $this->removalWarnings($name, ModuleRemoval::Disable)->isEmpty()) {
             $this->disableModule($name, $moduleManager);
 
             return;
@@ -364,7 +369,7 @@ final class ModulesPage extends Page implements HasForms
 
         $module = $this->moduleNamed($name);
 
-        return $module instanceof Module
+        return $this->removalWarnings[$name.':'.$removal->value] ??= $module instanceof Module
             ? app(ModuleRemovalWarningsInterface::class)->of($module, $removal)
             : ModuleRemovalWarningsDTO::of([]);
     }
