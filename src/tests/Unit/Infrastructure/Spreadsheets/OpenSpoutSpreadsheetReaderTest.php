@@ -525,10 +525,10 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
     {
         $this->assertBoundedFailure(
             SpreadsheetReadFailure::Empty,
-            $this->workbook([
-                'customXml/item1.xml' => '<?xml version="1.0"?><x>'.str_repeat('<a/>', 30_000_000).'</x>',
-                'xl/worksheets/sheet1.xml' => $this->sheetXml('<row r="1"><c r="A1" t="inlineStr"><is><t>Nombre</t></is></c></row>'),
-            ]),
+            $this->workbook(
+                ['xl/worksheets/sheet1.xml' => $this->sheetXml('<row r="1"><c r="A1" t="inlineStr"><is><t>Nombre</t></is></c></row>')],
+                files: ['customXml/item1.xml' => $this->fileOfElements(30_000_000)],
+            ),
             maxSeconds: 3.0,
         );
     }
@@ -645,8 +645,9 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
      *
      * @param  array<string, string>  $entries
      * @param  list<string>  $remove
+     * @param  array<string, string>  $files  entries too large to hold as a text, by the path of their contents
      */
-    private function workbook(array $entries, array $remove = []): string
+    private function workbook(array $entries, array $remove = [], array $files = []): string
     {
         $path = $this->temporaryFile((string) file_get_contents(self::FIXTURES.'members.xlsx'));
         $zip = new ZipArchive;
@@ -660,7 +661,32 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
             $zip->addFromString($name, $contents);
         }
 
+        foreach ($files as $name => $file) {
+            $zip->addFile($file, $name);
+        }
+
         $zip->close();
+
+        return $path;
+    }
+
+    /**
+     * An XML file with that many elements, written piece by piece: as a text, 30 million of them take
+     * over 200 MB, which a process that has run many tests before may not have left.
+     */
+    private function fileOfElements(int $elements): string
+    {
+        $path = $this->temporaryFile('');
+        $file = fopen($path, 'w');
+        $this->assertIsResource($file);
+        fwrite($file, '<?xml version="1.0"?><x>');
+
+        for ($left = $elements; $left > 0; $left -= 100_000) {
+            fwrite($file, str_repeat('<a/>', min($left, 100_000)));
+        }
+
+        fwrite($file, '</x>');
+        fclose($file);
 
         return $path;
     }
