@@ -1015,6 +1015,24 @@ public function registerFilamentWidgets(): array
 
 Admins toggle and order dashboard widgets on the dashboard settings page. A table widget reads its row limit with `app(App\Application\Services\DashboardWidgetConfigServiceInterface::class)->getLimit(static::class, 5)`.
 
+Filament asks `canView()` when the dashboard loads and again at every request of the widget, and answers 403 when it is false. A widget shown only while there is something to do (pending reviews, for example) therefore needs both halves apart, or it fails for whoever has it open when the last one is settled:
+
+```php
+public static function canView(): bool
+{
+    return self::mayReview() && self::pending()->exists();
+}
+
+// Once it is on the page only the permission counts: with nothing left, the table is empty
+#[Filament\Support\Components\Attributes\Unexposed]
+public function bootCanAuthorizeAccess(): void
+{
+    abort_unless(self::mayReview(), 403);
+}
+```
+
+Give its table an `emptyStateHeading()` of its own, and test both: the last one settled with the widget open (`->call('$refresh')->assertOk()`), and the permission lost meanwhile (`assertForbidden()`).
+
 ---
 
 ## Public pages and frontend translations
