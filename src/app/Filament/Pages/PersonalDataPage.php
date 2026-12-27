@@ -719,6 +719,10 @@ final class PersonalDataPage extends Page implements HasTable
             $lines[] = __(self::TEXTS.'log.modules', ['modules' => implode(', ', $names)]);
         }
 
+        if ($entry->files_left_out > 0) {
+            $lines[] = trans_choice(self::TEXTS.'log.files', $entry->files_left_out);
+        }
+
         return $lines;
     }
 

@@ -37,26 +37,53 @@ final class ArchiveFileNamesTest extends TestCase
     #[DataProvider('names')]
     public function test_a_name_is_made_safe(string $given, string $expected): void
     {
-        $safe = ArchiveFileNames::safe($given);
+        $safe = ArchiveFileNames::safe($given, 'application/octet-stream');
 
         $this->assertSame($expected === 'fo?to.jpg' ? 'fo-to.jpg' : $expected, $safe);
-        $this->assertSame($safe, ArchiveFileNames::safe($safe), 'Safe already.');
+        $this->assertSame($safe, ArchiveFileNames::safe($safe, 'application/octet-stream'), 'Safe already.');
     }
 
     public function test_a_long_name_keeps_its_extension_and_whole_letters(): void
     {
-        $safe = ArchiveFileNames::safe(str_repeat('ñ', 300).'.jpeg');
+        $safe = ArchiveFileNames::safe(str_repeat('ñ', 300).'.jpeg', 'image/jpeg');
 
         $this->assertLessThanOrEqual(150, strlen($safe));
         $this->assertStringEndsWith('ñ.jpeg', $safe);
         $this->assertTrue(mb_check_encoding($safe, 'UTF-8'));
     }
 
+    /**
+     * @return iterable<string, array{string, string, string, bool}>
+     */
+    public static function kinds(): iterable
+    {
+        yield 'its own' => ['foto.JPEG', 'image/jpeg', 'foto.JPEG', true];
+        yield 'none' => ['foto', 'image/jpeg', 'foto.jpg', true];
+        yield 'a page that is a PDF' => ['informe.html', 'application/pdf', 'informe.html.pdf', true];
+        yield 'a page that is a picture, and a long name' => [str_repeat('a', 200).'.html', 'image/png', str_repeat('a', 146).'.png', true];
+        yield 'a page' => ['informe.html', 'text/html', 'informe.html', false];
+        yield 'a page that says it is a picture' => ['foto.jpg', 'text/html', 'foto.jpg.html', false];
+        yield 'a drawing with scripts' => ['logo.svg', 'image/svg+xml', 'logo.svg', false];
+        yield 'a program' => ['juego.exe', 'application/octet-stream', 'juego.exe', false];
+        yield 'nobody knows what' => ['partida.xyz', 'application/x-made-up', 'partida.xyz', false];
+        yield 'without any' => ['partida', 'application/octet-stream', 'partida', false];
+    }
+
+    #[DataProvider('kinds')]
+    public function test_the_extension_is_that_of_what_it_is_and_only_what_runs_nothing_is_linked(string $given, string $contentType, string $expected, bool $linked): void
+    {
+        $safe = ArchiveFileNames::safe($given, $contentType);
+
+        $this->assertSame($expected, $safe);
+        $this->assertSame($safe, ArchiveFileNames::safe($safe, $contentType), 'Right already.');
+        $this->assertSame($linked, ArchiveFileNames::mayBeLinked($safe));
+    }
+
     public function test_no_two_are_alike_in_a_folder_capitals_apart(): void
     {
         $names = new ArchiveFileNames;
 
-        $given = array_map($names->next(...), ['foto.jpg', 'Foto.JPG', 'x/foto.jpg', 'foto (2).jpg', 'foto.jpg', 'nota', 'nota']);
+        $given = array_map(static fn (string $name): string => $names->next($name, 'application/octet-stream'), ['foto.jpg', 'Foto.JPG', 'x/foto.jpg', 'foto (2).jpg', 'foto.jpg', 'nota', 'nota']);
 
         $this->assertSame(['foto.jpg', 'Foto (2).JPG', 'foto (3).jpg', 'foto (2) (2).jpg', 'foto (4).jpg', 'nota', 'nota (2)'], $given);
     }

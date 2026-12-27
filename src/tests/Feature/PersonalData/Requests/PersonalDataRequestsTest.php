@@ -341,6 +341,7 @@ final class PersonalDataRequestsTest extends TestCase
 
         $this->assertLessThanOrEqual(PersonalDataRequestRules::MAX_COPY_BYTES, $copy->bytes);
         $this->assertSame(2, $copy->filesLeftOut);
+        $this->assertSame(2, PersonalDataRequestModel::query()->sole()->files_left_out, 'The log says how many.');
         $names = array_keys($this->contentsOf($copy->stream));
         $this->assertContains('archivos/surveys.answers/a.mp4', $names);
         $this->assertContains('archivos/surveys.answers/c.mp4', $names);

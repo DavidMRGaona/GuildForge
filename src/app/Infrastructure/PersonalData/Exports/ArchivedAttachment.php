@@ -37,6 +37,12 @@ final readonly class ArchivedAttachment
         return (string) Number::withLocale(app()->getLocale(), fn (): string => Number::fileSize($this->attachment->bytes, maxPrecision: 1));
     }
 
+    /** Included, and of a kind that runs nothing when somebody follows the link */
+    public function isLinked(): bool
+    {
+        return $this->status === self::INCLUDED && ArchiveFileNames::mayBeLinked($this->name);
+    }
+
     /** Relative address for the page, each part of the path escaped */
     public function href(): string
     {

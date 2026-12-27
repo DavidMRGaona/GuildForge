@@ -157,13 +157,24 @@ A record takes the files that came with it (core#1155):
 
 ```php
 new PersonalDataRecordDTO($survey->title, $fields, attachments: [
-    new PersonalDataAttachmentDTO($file->original_name, $file->content_type, $file->size, fn () => $this->files->readStream($file)),
+    new PersonalDataAttachmentDTO($file->original_name, $file->content_type, $file->size, function () use ($file) {
+        $disk = Storage::disk('local');
+
+        if (! $disk->exists($file->path)) {
+            return null; // gone: the page says so
+        }
+
+        return $disk->readStream($file->path) ?? throw new RuntimeException('A file is there and does not open.');
+    }),
 ]);
 ```
 
 - **The content is asked for when the ZIP is written**, one file at a time, never when somebody is only looked up. The closure gives a stream from its start: a resource or a PSR-7 stream, as `PrivateFileStoreInterface::open()` does. Never read the file to build the DTO.
 - **`bytes` is exactly what it takes.** Another amount means that it was read badly and the copy fails, so nobody gets half a file.
-- **`null` only when the file is known to be gone**: the page says so. Anything else that keeps it from being read is an exception, which fails the source and the whole copy. `PrivateFileStoreInterface::open()` throws for a missing file too, so there a file that is gone fails the copy.
+- **`null` only when the file is known to be gone**: the page says so. Anything else that keeps it from being read is an exception, which fails the source and the whole copy, so it can be tried again.
+- **Never give back what `readStream()` returns as it comes.** The `local`, `public` and `s3` disks have `throw => false`: it answers `null` for any failure, and one that passes would tell the person that their file is not there any more. Ask `exists()` first, as above.
+- With `PrivateFileStoreInterface::open()`, catch `PrivateFileUnavailableException` and answer `null` only when its `$missing` is true. Let any other go up.
+- **`contentType` is read from the bytes**, never from the name. The copy adds the extension of that type when the name has another one (`informe.html` that is a PDF goes as `informe.html.pdf`), and the page links only kinds a browser or a reader opens without running anything. The rest are in the folder too, without a link.
 - The name is the one the person gave it. The copy takes away paths and hidden characters, and numbers those that repeat. Never log it.
 - Only files of that person: never one that somebody else sent, even when it is about them. An export that needs a review takes none.
 - The page shows them as one more field of the record, «Archivos», so the record's own fields do not list them again. `$data` may still say which answer each one belongs to.
@@ -517,6 +528,6 @@ From a user page the account is asked for by its id, with its address only when 
 - **The password**, and a code with two-factor authentication on, are asked for both, on the limit `two-factor-manage` of the account settings (`App\Filament\Support\IdentityProof`).
 - **The person** is mailed when a copy is made, unless whoever makes it unticks the box. Never after an erasure, since the mail would write the address down again: the page gives a text to answer them with (`ErasureReply`). It says what is still pending: what needs a review, the modules left out, an address that was not looked for because the account did not verify it, and accounts that name the address unconfirmed. While something is, neither the text nor the panel's notice says the request is answered (`PersonalDataErasedDTO::progress()`). It also says what the log keeps of the person, and until which day.
 
-**The log** (`personal_data_requests`) keeps who did what, when, which sources kept something and which modules were left out, for the period `data_requests`. The person is told by the account's id and by a keyed fingerprint of the address (`AddressMark`), never by the address: whoever knows the address finds the entries by looking it up, except those of another account that still exists and had the address before. Changing the application key without keeping the old one in `APP_PREVIOUS_KEYS` makes older entries impossible to find by address. Technical logs carry ids and that fingerprint only.
+**The log** (`personal_data_requests`) keeps who did what, when, which sources kept something, which modules were left out and how many files did not fit in the copy, for the period `data_requests`. The person is told by the account's id and by a keyed fingerprint of the address (`AddressMark`), never by the address: whoever knows the address finds the entries by looking it up, except those of another account that still exists and had the address before. Changing the application key without keeping the old one in `APP_PREVIOUS_KEYS` makes older entries impossible to find by address. Technical logs carry ids and that fingerprint only.
 
 A module does nothing for this beyond its source, but [`needsReview()`](#erasing) lets one that cannot tell whose something is say it.

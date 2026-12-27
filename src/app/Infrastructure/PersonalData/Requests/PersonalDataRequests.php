@@ -181,7 +181,7 @@ final readonly class PersonalDataRequests implements PersonalDataRequestsInterfa
         }
 
         // Before it is handed over: a copy nobody wrote down never leaves
-        DB::transaction(fn (): PersonalDataRequestModel => $this->log->exported($actorId, $target->subject, $toReview, $modules));
+        DB::transaction(fn (): PersonalDataRequestModel => $this->log->exported($actorId, $target->subject, $toReview, $modules, $filesLeftOut));
 
         return new PersonalDataCopyDTO($stream, $bytes, $toReview, $modules, $tellPerson ? $this->tell($target->subject) : null, $filesLeftOut);
     }

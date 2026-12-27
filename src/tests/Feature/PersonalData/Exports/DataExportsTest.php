@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\PersonalData\Exports;
 
+use App\Application\PersonalData\DTOs\PersonalDataAttachmentDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
+use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\PersonalData\Services\DataExportsInterface;
 use App\Application\PersonalData\Services\PersonalDataArchiveBuilderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
@@ -30,6 +32,7 @@ use App\Notifications\PersonalData\DataExportReadyNotification;
 use App\Notifications\PersonalData\DataExportRequestedNotification;
 use ArrayObject;
 use Closure;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Queue\MaxAttemptsExceededException;
@@ -44,6 +47,7 @@ use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\PreparesDataExports;
@@ -559,6 +563,40 @@ final class DataExportsTest extends TestCase
         $failures = $this->dataExports()->recentFailures();
         $this->assertSame([], $failures?->stoppedAt);
         $this->assertSame([], $failures->sources);
+    }
+
+    /** core#1155: a store that fails for a moment costs an attempt, never the file nor the copy */
+    public function test_a_file_that_cannot_be_read_for_a_moment_is_in_the_copy_of_the_next_attempt(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->queued($user);
+        $tries = 0;
+        $file = new PersonalDataAttachmentDTO('foto.jpg', 'image/jpeg', 5, static function () use (&$tries): StreamInterface {
+            $tries++;
+
+            return $tries === 1 ? throw new RuntimeException('down') : Utils::streamFor('photo');
+        });
+        $this->offerPersonalData(new FakePersonalDataSource('surveys.answers', export: static fn (): PersonalDataExportDTO => new PersonalDataExportDTO(['answers' => [1]], [new PersonalDataRecordDTO('Respuesta', [], [$file])])));
+
+        try {
+            $this->app->call((new BuildDataExportJob($export->id))->handle(...));
+            $this->fail('The first attempt had to fail.');
+        } catch (PersonalDataArchiveException $exception) {
+            $this->assertSame(['surveys.answers'], $exception->failedSources);
+        }
+
+        $this->assertSame(DataExportStatus::Pending, $export->refresh()->status, 'The queue tries again.');
+        $this->assertSame([], $this->filesOnDisk());
+
+        $this->app->call((new BuildDataExportJob($export->id))->handle(...));
+
+        $this->assertSame(DataExportStatus::Ready, $export->refresh()->status);
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($this->app->make(DataExportFiles::class)->pathForNew((string) $export->file), ZipArchive::RDONLY));
+        $this->assertSame('photo', $zip->getFromName('archivos/surveys.answers/foto.jpg'));
+        $zip->close();
+        $this->assertNull($export->reading_source);
+        Notification::assertNotSentTo($user, DataExportFailedNotification::class);
     }
 
     /** What an attempt says is what failed: the source it had got to is to blame for nothing */

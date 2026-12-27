@@ -53,21 +53,21 @@ final class ArchiveAttachments
         if ($attachment->bytes > $this->maxBytes - $this->bytes) {
             $this->leftOut++;
 
-            return new ArchivedAttachment($attachment, ArchivedAttachment::LEFT_OUT, ArchiveFileNames::safe($attachment->name));
+            return new ArchivedAttachment($attachment, ArchivedAttachment::LEFT_OUT, ArchiveFileNames::safe($attachment->name, $attachment->contentType));
         }
 
         $this->assertDiskHasRoomFor($attachment->bytes);
         $content = $this->reading($attachment->open(...));
 
         if ($content === null) {
-            return new ArchivedAttachment($attachment, ArchivedAttachment::GONE, ArchiveFileNames::safe($attachment->name));
+            return new ArchivedAttachment($attachment, ArchivedAttachment::GONE, ArchiveFileNames::safe($attachment->name, $attachment->contentType));
         }
 
         // Numbered: the name somebody gave it never names anything on the server
         $path = $this->work.'/file-'.count($this->files);
         $this->copy($content, $path, $attachment->bytes);
 
-        $name = ($this->names[$source] ??= new ArchiveFileNames)->next($attachment->name);
+        $name = ($this->names[$source] ??= new ArchiveFileNames)->next($attachment->name, $attachment->contentType);
         $file = self::FOLDER.$source.'/'.$name;
         $this->files[$path] = $file;
         $this->bytes += $attachment->bytes;

@@ -11,10 +11,10 @@
 <dd class="files">
 <ul>
 @foreach ($files as $file)
-@if ($file->status === \App\Infrastructure\PersonalData\Exports\ArchivedAttachment::INCLUDED)
+@if ($file->isLinked())
 <li><a href="{{ $file->href() }}"><bdi>{{ $file->name }}</bdi></a> ({{ $file->size() }})</li>
 @else
-<li><bdi>{{ $file->name }}</bdi> ({{ $file->size() }}). {{ __('personal_data.archive.attachment_'.$file->status) }}</li>
+<li><bdi>{{ $file->name }}</bdi> ({{ $file->size() }}). {{ __('personal_data.archive.attachment_'.($file->file === null ? $file->status : 'unlinked')) }}</li>
 @endif
 @endforeach
 </ul>

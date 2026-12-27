@@ -27,8 +27,9 @@ final readonly class PersonalDataRequestLog
 
     /**
      * @param  list<string>  $sourcesToReview  keys of the sources that could not tell whose something is
+     * @param  int  $filesLeftOut  how many of the person's files did not fit
      */
-    public function exported(string $actorId, PersonalDataSubject $subject, array $sourcesToReview, ModulesLeftOutDTO $modules): PersonalDataRequestModel
+    public function exported(string $actorId, PersonalDataSubject $subject, array $sourcesToReview, ModulesLeftOutDTO $modules, int $filesLeftOut = 0): PersonalDataRequestModel
     {
         return $this->write(
             PersonalDataRequestAction::Exported,
@@ -36,6 +37,7 @@ final readonly class PersonalDataRequestLog
             $subject,
             array_map(static fn (string $key): array => ['source' => $key, 'until' => null, 'at_least' => false, 'review' => true], $sourcesToReview),
             $modules,
+            $filesLeftOut,
         );
     }
 
@@ -82,7 +84,7 @@ final readonly class PersonalDataRequestLog
     /**
      * @param  list<array{source: string, until: string|null, at_least: bool, review: bool}>  $kept
      */
-    private function write(PersonalDataRequestAction $action, string $actorId, PersonalDataSubject $subject, array $kept, ModulesLeftOutDTO $modules): PersonalDataRequestModel
+    private function write(PersonalDataRequestAction $action, string $actorId, PersonalDataSubject $subject, array $kept, ModulesLeftOutDTO $modules, int $filesLeftOut = 0): PersonalDataRequestModel
     {
         $email = $subject->email();
         $entry = PersonalDataRequestModel::query()->create([
@@ -92,6 +94,7 @@ final readonly class PersonalDataRequestLog
             'address_mark' => $email === null ? null : $this->marks->of($email),
             'kept' => $kept,
             'modules_left_out' => ['inactive' => $modules->inactive, 'uninstalled' => $modules->uninstalled, 'undeclared' => $modules->undeclared],
+            'files_left_out' => $filesLeftOut,
         ]);
 
         DB::afterCommit(static fn () => Log::info('Personal data '.$action->value.' by the administration', [

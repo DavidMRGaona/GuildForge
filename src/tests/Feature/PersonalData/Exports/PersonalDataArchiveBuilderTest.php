@@ -438,6 +438,46 @@ final class PersonalDataArchiveBuilderTest extends TestCase
         $this->assertSame([], glob($this->folder.'/.work-*'));
     }
 
+    public function test_what_a_browser_would_run_is_in_the_folder_without_a_link(): void
+    {
+        $page = '<script>alert(1)</script>';
+        $open = static fn (): StreamInterface => Utils::streamFor($page);
+        $this->offerPersonalData($this->sourceWithFiles('surveys.answers',
+            new PersonalDataAttachmentDTO('informe.html', 'application/pdf', strlen($page), $open),
+            new PersonalDataAttachmentDTO('web.html', 'text/html', strlen($page), $open),
+            new PersonalDataAttachmentDTO('dibujo.svg', 'image/svg+xml', strlen($page), $open),
+        ));
+
+        $this->assertTrue($this->build()->written);
+
+        $links = array_map(static fn (DOMNode $node): string => (string) $node->nodeValue, $this->nodes($this->xpath(), '//main//li/a/@href'));
+        $this->assertSame(['archivos/surveys.answers/informe.html.pdf'], $links);
+        $this->assertSame($page, $this->entry('archivos/surveys.answers/web.html'));
+        $this->assertSame($page, $this->entry('archivos/surveys.answers/dibujo.svg'));
+        $this->assertStringContainsString('<bdi>web.html</bdi> (25 B). Está en la carpeta &quot;archivos&quot;, sin enlace por seguridad.', $this->entry('index.html'));
+    }
+
+    /** Whatever unpacks it reads the name as it was written only when the ZIP says it is UTF-8 */
+    public function test_a_name_with_accents_is_marked_as_utf_8_in_the_zip(): void
+    {
+        $this->offerPersonalData($this->sourceWithFiles('surveys.answers', $this->file("Ficha de Iñigo, an\u{0303}o 2, «épica».jpg", 'x')));
+
+        $this->assertTrue($this->build()->written);
+
+        $name = 'archivos/surveys.answers/Ficha de Iñigo, año 2, «épica».jpg';
+        $this->assertSame('x', $this->entry($name));
+        $zip = (string) file_get_contents($this->destination());
+        $inDirectory = strrpos($zip, $name);
+        $this->assertIsInt($inDirectory);
+        // The entry of the central directory: 46 bytes before the name, its flags after the first eight
+        $entry = substr($zip, $inDirectory - 46, 46);
+        $this->assertSame("PK\x01\x02", substr($entry, 0, 4));
+        $flags = unpack('v', substr($entry, 8, 2));
+        $this->assertIsArray($flags);
+        $this->assertSame(0x0800, $flags[1] & 0x0800);
+        $this->assertStringContainsString('href="archivos/surveys.answers/'.rawurlencode('Ficha de Iñigo, año 2, «épica».jpg').'"', $this->entry('index.html'));
+    }
+
     public function test_a_file_that_does_not_fit_is_named_without_opening_it_and_a_smaller_one_still_goes(): void
     {
         $this->offerPersonalData($this->sourceWithFiles('surveys.answers',

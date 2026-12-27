@@ -2016,6 +2016,7 @@ return [
             'kept_no_end' => ':source (no end date)',
             'kept_review' => ':source (to be checked)',
             'modules' => 'Not included: :modules',
+            'files' => '{1} Not included: one file that did not fit|[2,*] Not included: :count files that did not fit',
         ],
     ],
     'identity_proof' => [

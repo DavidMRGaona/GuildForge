@@ -2016,6 +2016,7 @@ return [
             'kept_no_end' => ':source (sin fecha de fin)',
             'kept_review' => ':source (por revisar)',
             'modules' => 'Sin incluir: :modules',
+            'files' => '{1} Sin incluir: un archivo que no cabía|[2,*] Sin incluir: :count archivos que no cabían',
         ],
     ],
     'identity_proof' => [

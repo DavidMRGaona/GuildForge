@@ -120,7 +120,7 @@ The answer carries the kind's `Content-Type`, `inline` for a PDF or an image and
 
 Put the route in the `web` group with `auth` (so the email verification setting applies) and `KeepOutOfSearchEngines`, and consider a per-account limit with `ThrottleWhereListed`.
 
-If you need the bytes without an answer, `open($path)` returns a PSR-7 stream.
+If you need the bytes without an answer, `open($path)` returns a PSR-7 stream. When the store answers that it does not have the file, the `PrivateFileUnavailableException` it throws has `$missing` true (core#1155): trying again will not help. Any other failure has it false and may pass.
 
 ## Releasing a file
 

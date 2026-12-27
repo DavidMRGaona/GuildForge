@@ -182,6 +182,7 @@ final class PersonalDataPageTest extends TestCase
         $notice = (string) $panel->notifications->sole()->toEmbeddedHtml();
         $this->assertStringContainsString('2 archivos no caben en la copia.', $notice);
         $this->assertStringNotContainsString('video.mp4', $notice);
+        Livewire::test(PersonalDataPage::class)->assertSee('Sin incluir: 2 archivos que no cabían');
     }
 
     public function test_whoever_unticks_the_box_tells_nobody(): void

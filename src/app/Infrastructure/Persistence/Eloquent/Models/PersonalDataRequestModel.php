@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $address_mark
  * @property list<array{source: string, until: string|null, at_least?: bool, review: bool}> $kept `at_least` since core#1165
  * @property array{inactive: list<string>, uninstalled: list<string>, undeclared: list<string>} $modules_left_out
+ * @property int $files_left_out since core#1155
  * @property Carbon $created_at
  */
 final class PersonalDataRequestModel extends Model
@@ -40,6 +41,7 @@ final class PersonalDataRequestModel extends Model
         'address_mark',
         'kept',
         'modules_left_out',
+        'files_left_out',
     ];
 
     /**
@@ -71,6 +73,7 @@ final class PersonalDataRequestModel extends Model
             'action' => PersonalDataRequestAction::class,
             'kept' => 'array',
             'modules_left_out' => 'array',
+            'files_left_out' => 'integer',
             'created_at' => 'datetime',
         ];
     }
