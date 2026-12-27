@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Http\Middleware;
 
+use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Application\SystemErrors\Services\SystemErrorRecorderInterface;
 use App\Filament\Auth\PanelLogin;
 use App\Filament\Resources\ArticleResource;
 use App\Filament\Resources\ArticleResource\Pages\EditArticle;
@@ -21,7 +23,9 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
+use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Filament\SendsLivewireRequests;
 use Tests\TestCase;
@@ -37,7 +41,7 @@ final class LimitLivewireRequestsTest extends TestCase
     use LazilyRefreshDatabase;
     use SendsLivewireRequests;
 
-    private const string LIMITER = 'livewire-guests';
+    private const string LIMITER = 'livewire-outsiders';
 
     protected function setUp(): void
     {
@@ -60,7 +64,7 @@ final class LimitLivewireRequestsTest extends TestCase
         $snapshot = $this->snapshot(ArticleResource::getUrl('edit', ['record' => $this->article(['Text'])]), EditArticle::class);
 
         $this->update($snapshot, $this->changes(20))->assertOk();
-        $this->update($snapshot, $this->changes(21))->assertStatus(413);
+        $this->update($snapshot, $this->changes(21))->assertBadRequest();
     }
 
     public function test_the_changes_of_every_component_count_together(): void
@@ -70,7 +74,7 @@ final class LimitLivewireRequestsTest extends TestCase
         $component = ['snapshot' => $snapshot, 'updates' => $this->changes(11), 'calls' => []];
 
         $this->send([$component])->assertOk();
-        $this->send([$component, $component])->assertStatus(413);
+        $this->send([$component, $component])->assertBadRequest();
     }
 
     public function test_a_path_past_the_limit_is_refused_before_touching_the_component(): void
@@ -94,19 +98,98 @@ final class LimitLivewireRequestsTest extends TestCase
         $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
         $long = ['data.email' => str_repeat('a', 64 * 1024)];
 
-        $this->update($snapshot, $long)->assertStatus(413);
+        $this->update($snapshot, $long)->assertUnauthorized();
         $this->update($snapshot, ['data.email' => str_repeat('a', 1024)])->assertOk();
 
         $this->actingAs(UserModel::factory()->admin()->create());
         $this->update($snapshot, $long)->assertOk();
     }
 
+    public function test_an_account_that_cannot_open_the_panel_sends_as_little(): void
+    {
+        $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
+        $this->actingAs(UserModel::factory()->create());
+
+        $this->update($snapshot, ['data.email' => str_repeat('a', 64 * 1024)])->assertForbidden();
+        $this->update($snapshot, ['data.email' => str_repeat('a', 1024)])->assertOk();
+    }
+
+    /**
+     * Somebody writing for long saves once the session is over, a short text or a long one: they are told
+     * that, and saving again on the same page after signing in elsewhere keeps what they wrote.
+     */
+    #[DataProvider('lengths')]
+    public function test_a_text_written_past_the_session_is_saved_after_signing_in_again(int $length): void
+    {
+        $this->mock(SystemErrorRecorderInterface::class, static function (MockInterface $recorder): void {
+            $recorder->shouldNotReceive('reported');
+        });
+        $admin = UserModel::factory()->admin()->create();
+        $this->actingAs($admin);
+        $article = $this->article(['original-word']);
+        $snapshot = $this->snapshot(ArticleResource::getUrl('edit', ['record' => $article]), EditArticle::class);
+        $written = [$this->pathOf('original-word', $snapshot) => str_repeat('b', $length)];
+
+        $this->signOut();
+        $this->update($snapshot, $written, 'save')->assertUnauthorized();
+        $this->assertStringContainsString('original-word', (string) $article->fresh()?->content);
+
+        $this->actingAs($admin);
+        $this->update($snapshot, $written, 'save')->assertOk();
+        $this->assertStringContainsString(str_repeat('b', $length), (string) $article->fresh()?->content);
+    }
+
+    #[DataProvider('lengths')]
+    public function test_somebody_who_lost_the_access_with_a_page_open_is_told_so(int $length): void
+    {
+        $admin = UserModel::factory()->admin()->create();
+        $this->actingAs($admin);
+        $article = $this->article(['original-word']);
+        $snapshot = $this->snapshot(ArticleResource::getUrl('edit', ['record' => $article]), EditArticle::class);
+
+        $this->signOut();
+        $this->actingAs(UserModel::factory()->create());
+        $this->update($snapshot, [$this->pathOf('original-word', $snapshot) => str_repeat('b', $length)], 'save')->assertForbidden();
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function lengths(): iterable
+    {
+        yield 'a short text' => [20];
+        yield 'one longer than a request without access may be' => [70 * 1024];
+    }
+
+    /** It never passes for a request with too many changes, nor for somebody without access */
+    public function test_an_access_that_cannot_be_checked_is_an_error_of_the_site(): void
+    {
+        $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
+        $this->mock(AuthorizationServiceInterface::class, static function (MockInterface $authorization): void {
+            $authorization->shouldReceive('can')->andThrow(new RuntimeException('down'));
+        });
+
+        $this->actingAs(UserModel::factory()->create());
+        $this->update($snapshot, ['data.email' => str_repeat('a', 64 * 1024)])->assertInternalServerError();
+    }
+
+    public function test_a_page_too_large_for_livewire_is_not_an_error_of_the_site(): void
+    {
+        $this->mock(SystemErrorRecorderInterface::class, static function (MockInterface $recorder): void {
+            $recorder->shouldNotReceive('reported');
+        });
+        $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
+        $this->actingAs(UserModel::factory()->admin()->create());
+
+        $this->update($snapshot, ['data.email' => str_repeat('a', 1024 * 1024)])->assertStatus(413);
+    }
+
     public function test_the_limits_can_be_switched_off(): void
     {
-        config(['livewire.payload.max_updates' => null, 'livewire.payload.guest_max_size' => null]);
+        config(['livewire.payload.max_updates' => null, 'livewire.payload.outsider_max_size' => null]);
         $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
 
-        $this->update($snapshot, [...$this->changes(1001), 'data.email' => str_repeat('a', 64 * 1024)])->assertOk();
+        $this->update($snapshot, [...$this->changes(2001), 'data.email' => str_repeat('a', 64 * 1024)])->assertOk();
     }
 
     public function test_the_livewire_address_counts_the_requests_of_whoever_has_not_signed_in(): void
@@ -130,17 +213,30 @@ final class LimitLivewireRequestsTest extends TestCase
         $this->shortenLimit(1);
         $snapshot = $this->snapshot('/admin/login', PanelLogin::class);
 
-        $this->update($snapshot, ['data.email' => str_repeat('a', 64 * 1024)])->assertStatus(413);
+        $this->update($snapshot, ['data.email' => str_repeat('a', 64 * 1024)])->assertUnauthorized();
         $this->update($snapshot, [])->assertTooManyRequests();
     }
 
-    public function test_whoever_has_signed_in_is_not_counted(): void
+    public function test_whoever_works_in_the_panel_is_not_counted(): void
     {
-        $request = Request::create('/');
-        $request->setUserResolver(static fn (): UserModel => new UserModel);
+        $limits = $this->limitsFor($this->requestOf(UserModel::factory()->editor()->create()));
 
-        $this->assertInstanceOf(Unlimited::class, $this->limitFor($request));
-        $this->assertSame(120, $this->limitFor(Request::create('/'))->maxAttempts);
+        $this->assertCount(1, $limits);
+        $this->assertInstanceOf(Unlimited::class, $limits[0]);
+    }
+
+    /** By account, and by address so many accounts of one person do not add up; apart from the guests' count */
+    public function test_an_account_that_cannot_open_the_panel_is_counted_by_account_and_address(): void
+    {
+        $limits = $this->limitsFor($this->requestOf(UserModel::factory()->create()));
+        $another = $this->limitsFor($this->requestOf(UserModel::factory()->create()));
+        $guest = $this->limitsFor(Request::create('/'));
+
+        $this->assertSame([120, 120], array_column($limits, 'maxAttempts'));
+        $this->assertNotSame($limits[0]->key, $another[0]->key);
+        $this->assertSame($limits[1]->key, $another[1]->key);
+        $this->assertSame([120], array_column($guest, 'maxAttempts'));
+        $this->assertNotContains($guest[0]->key, array_column($limits, 'key'));
     }
 
     /**
@@ -158,7 +254,7 @@ final class LimitLivewireRequestsTest extends TestCase
     #[DataProvider('addresses')]
     public function test_requests_are_counted_per_line(string $one, string $another, bool $together): void
     {
-        $keys = array_map(fn (string $address): string => $this->limitFor(Request::create('/', server: ['REMOTE_ADDR' => $address]))->key, [$one, $another]);
+        $keys = array_map(fn (string $address): string => $this->limitsFor(Request::create('/', server: ['REMOTE_ADDR' => $address]))[0]->key, [$one, $another]);
 
         $this->assertSame($together, $keys[0] === $keys[1]);
     }
@@ -195,7 +291,7 @@ final class LimitLivewireRequestsTest extends TestCase
         $from('203.0.113.6')->assertStatus($apart ? 200 : 429);
     }
 
-    /** The largest change a browser sends is moving a block of a long text: one change per block after it */
+    /** Moving a block of a long text is one change per block it goes past, when they are all alike */
     public function test_moving_a_paragraph_of_a_long_text_saves_it(): void
     {
         $this->actingAs(UserModel::factory()->admin()->create());
@@ -220,6 +316,38 @@ final class LimitLivewireRequestsTest extends TestCase
         $this->assertSame(array_map(trim(...), $moved), array_values(array_filter(array_map(trim(...), explode("\n", $saved)))));
     }
 
+    /**
+     * With headings in between, each block it goes past that is of another kind is three changes (kind,
+     * attributes and text), as the browser sends them.
+     */
+    public function test_moving_a_paragraph_of_a_long_text_with_headings_saves_it(): void
+    {
+        $this->actingAs(UserModel::factory()->admin()->create());
+        $blocks = array_map(static fn (int $number): array => [$number % 5 === 0 ? 'heading' : 'paragraph', "Block {$number} of the text"], range(0, 1000));
+        $article = $this->article(['first-word']);
+        $article->update(['content' => implode('', array_map(static fn (array $block): string => $block[0] === 'heading' ? "<h2>{$block[1]}</h2>" : "<p>{$block[1]}</p>", $blocks))]);
+        $snapshot = $this->snapshot(ArticleResource::getUrl('edit', ['record' => $article]), EditArticle::class);
+        $content = (string) preg_replace('/\.0\.content\.0\.text$/', '', $this->pathOf($blocks[0][1], $snapshot));
+
+        $moved = [$blocks[0], ...array_slice($blocks, 2), $blocks[1]];
+        $updates = [];
+        foreach ($moved as $index => [$type, $text]) {
+            if ($type !== $blocks[$index][0]) {
+                $updates["{$content}.{$index}.type"] = $type;
+                $updates["{$content}.{$index}.attrs"] = $type === 'heading' ? ['textAlign' => 'start', 'level' => 2] : ['textAlign' => 'start'];
+            }
+            if ($text !== $blocks[$index][1]) {
+                $updates["{$content}.{$index}.content.0.text"] = $text;
+            }
+        }
+        $this->assertGreaterThan(1750, count($updates));
+
+        $this->update($snapshot, $updates, 'save')->assertOk();
+
+        preg_match_all('/<(h2|p)[^>]*>([^<]*)</', (string) $article->fresh()?->content, $saved, PREG_SET_ORDER);
+        $this->assertSame($moved, array_map(static fn (array $block): array => [$block[1] === 'h2' ? 'heading' : 'paragraph', $block[2]], $saved));
+    }
+
     public function test_an_image_can_still_be_uploaded(): void
     {
         Storage::fake('images');
@@ -239,14 +367,18 @@ final class LimitLivewireRequestsTest extends TestCase
         $this->assertContains('upload:finished', array_column((array) $finished->json('components.0.effects.dispatches'), 'name'));
     }
 
-    public function test_the_panel_explains_a_request_with_too_many_changes(): void
+    public function test_the_panel_explains_every_refusal(): void
     {
         $this->actingAs(UserModel::factory()->admin()->create());
 
         $page = Livewire::test(EditArticle::class, ['record' => $this->article(['Text'])->getKey()])->instance();
         $this->assertInstanceOf(EditArticle::class, $page);
 
-        $this->assertSame('Hay demasiados cambios a la vez', $page->getErrorNotifications()[413]['title'] ?? null);
+        $titles = array_map(static fn (array $notification): ?string => $notification['title'], $page->getErrorNotifications());
+        $this->assertSame('Hay demasiados cambios a la vez', $titles[400] ?? null);
+        $this->assertSame('Tu sesión ha caducado', $titles[401] ?? null);
+        $this->assertSame('No tienes permiso para hacer esto', $titles[403] ?? null);
+        $this->assertSame('La página tiene demasiado contenido', $titles[413] ?? null);
     }
 
     /**
@@ -284,22 +416,39 @@ final class LimitLivewireRequestsTest extends TestCase
     {
         $limiter = RateLimiter::limiter(self::LIMITER);
         $this->assertNotNull($limiter);
-        RateLimiter::for(self::LIMITER, static function (Request $request) use ($limiter, $requests): Limit {
-            $limit = $limiter($request);
-            $limit->maxAttempts = $requests;
+        RateLimiter::for(self::LIMITER, static function (Request $request) use ($limiter, $requests): array {
+            $limits = $limiter($request);
+            foreach ($limits as $limit) {
+                $limit->maxAttempts = $requests;
+            }
 
-            return $limit;
+            return $limits;
         });
     }
 
-    private function limitFor(Request $request): Limit
+    /**
+     * @return list<Limit>
+     */
+    private function limitsFor(Request $request): array
     {
         $limiter = RateLimiter::limiter(self::LIMITER);
         $this->assertNotNull($limiter);
-        $limit = $limiter($request);
-        $this->assertInstanceOf(Limit::class, $limit);
 
-        return $limit;
+        return $limiter($request);
+    }
+
+    private function requestOf(UserModel $user): Request
+    {
+        $request = Request::create('/');
+        $request->setUserResolver(static fn (): UserModel => $user);
+
+        return $request;
+    }
+
+    private function signOut(): void
+    {
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
     }
 
     /**

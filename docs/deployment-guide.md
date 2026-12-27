@@ -761,7 +761,7 @@ Relevant configuration from `docker/prod/nginx.conf`:
 
 ### The visitor's address behind proxies
 
-Several limits count requests by the visitor's address (`Request::ip()`): signing in, the contact form, the search and, since core#1351, the Livewire requests of whoever has not signed in to the panel (120 a minute). When the application reads the address of a proxy instead, every visitor shares one count and a busy moment, or one person on purpose, keeps the others out.
+Several limits count requests by the visitor's address (`Request::ip()`): signing in, the contact form, the search and, since core#1351, the Livewire requests of whoever cannot open the panel, signed in or not (120 a minute). When the application reads the address of a proxy instead, every visitor shares one count and a busy moment, or one person on purpose, keeps the others out.
 
 The address comes from `X-Forwarded-For`, read from the end: each trusted proxy is skipped and the first address that is not one is the visitor's.
 
@@ -775,9 +775,9 @@ The address comes from `X-Forwarded-For`, read from the end: each trusted proxy 
 To check an installation, reading only:
 
 1. **Count the proxies**: where the domain's DNS records point (the server itself, or a CDN), and what passes the request on from there to the container.
-2. **Compare with the `TRUSTED_PROXIES` the container has**, not the one written in a file: with the configuration cached, `.env` is not read for it.
+2. **Compare with the `TRUSTED_PROXIES` the process has**, a real environment variable of the container: web requests never read it from `.env`, since the proxies are set before that file is loaded.
 3. **Look at an address the site wrote**: the newest rows of `impersonation_log`, those of `sessions` when they are kept in the database, or the `ip` of a refused bot in the log (with `bot-protection.log_blocks` on). It must be the public address of whoever it was. A private address (`10.…`, `172.16.…` to `172.31.…`, `192.168.…`), the server's own or one of the CDN's means the proxies are not all trusted.
-4. **The first proxy must drop the `X-Forwarded-For` a visitor sends**, unless it comes from another trusted proxy, and the application must not be reachable without going through it. Otherwise anybody writes the address they like and no limit by address holds.
+4. **The first proxy must not pass on the `X-Forwarded-For` a visitor sends as it came.** Replacing it is safe, and so is adding the visitor's address at the end, since it is read from there. The application must not be reachable without going through it either. Otherwise anybody writes the address they like and no limit by address holds.
 
 In IPv6 the Livewire limit counts by the first 64 bits, since one line has that many addresses to use.
 

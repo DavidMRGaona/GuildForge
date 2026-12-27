@@ -112,10 +112,25 @@ class AdminPanelProvider extends PanelProvider
                 body: static fn (): string => __('filament.nested_text_refused.body'),
                 statusCode: Response::HTTP_UNPROCESSABLE_ENTITY,
             )
-            // LimitLivewireRequests (core#1351)
+            // Why a request was refused, by its status (LimitLivewireRequests, core#1351)
             ->registerErrorNotification(
-                title: static fn (): string => __('filament.too_many_changes_refused.title'),
-                body: static fn (): string => __('filament.too_many_changes_refused.body'),
+                title: static fn (): string => __('filament.request_refused.too_many_changes.title'),
+                body: static fn (): string => __('filament.request_refused.too_many_changes.body'),
+                statusCode: Response::HTTP_BAD_REQUEST,
+            )
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.request_refused.session_over.title'),
+                body: static fn (): string => __('filament.request_refused.session_over.body'),
+                statusCode: Response::HTTP_UNAUTHORIZED,
+            )
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.request_refused.forbidden.title'),
+                body: static fn (): string => __('filament.request_refused.forbidden.body'),
+                statusCode: Response::HTTP_FORBIDDEN,
+            )
+            ->registerErrorNotification(
+                title: static fn (): string => __('filament.request_refused.too_large.title'),
+                body: static fn (): string => __('filament.request_refused.too_large.body'),
                 statusCode: Response::HTTP_REQUEST_ENTITY_TOO_LARGE,
             )
             ->globalSearch(PanelGlobalSearchProvider::class)

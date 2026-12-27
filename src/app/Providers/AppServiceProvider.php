@@ -150,6 +150,7 @@ use App\Filament\Support\UploadedProfilePictures;
 use App\Filament\View\ReadableButtonComponent;
 use App\Http\Middleware\LimitLivewireRequests;
 use App\Http\Middleware\ThrottleWhereListed;
+use App\Http\Support\LivewireCaller;
 use App\Http\Support\VisitorLine;
 use App\Infrastructure\Association\Fees\FeeScheduleReader;
 use App\Infrastructure\Association\Grants\ReceivedGrantsReader;
@@ -725,16 +726,23 @@ class AppServiceProvider extends ServiceProvider
             }
         );
 
-        // Livewire requests without signing in (core#1351): the panel's sign-in form. Generous, since
-        // several people may be behind one address; its attempts at a password have their own limit
+        // Livewire requests of whoever cannot open the panel (core#1351), which need no more than its
+        // sign-in form. Generous, since several people may be behind one address; the attempts at a
+        // password have their own limit. Accounts are counted apart from guests, also by address, so
+        // opening many of them gives nobody more
         RateLimiter::for(
-            'livewire-guests',
-            static fn (Request $request): Limit => $request->user() === null
-                ? Limit::perMinute(120)->by('ip:'.VisitorLine::of($request->ip()))
-                : Limit::none()
+            'livewire-outsiders',
+            static fn (Request $request): array => match (LivewireCaller::of($request)) {
+                LivewireCaller::PanelUser => [Limit::none()],
+                LivewireCaller::Guest => [Limit::perMinute(120)->by('guests:'.VisitorLine::of($request->ip()))],
+                LivewireCaller::Outsider => [
+                    Limit::perMinute(120)->by('account:'.$request->user()?->getAuthIdentifier()),
+                    Limit::perMinute(120)->by('accounts:'.VisitorLine::of($request->ip())),
+                ],
+            }
         );
         Livewire::setUpdateRoute(static fn (array $handle, string $path): Route => RouteFacade::post($path, $handle)
-            ->middleware(['web', RequireLivewireHeaders::class, ThrottleWhereListed::class.':livewire-guests', LimitLivewireRequests::class]));
+            ->middleware(['web', RequireLivewireHeaders::class, ThrottleWhereListed::class.':livewire-outsiders', LimitLivewireRequests::class]));
 
         // Rate limiter for contact form: 3 submissions per minute per IP
         RateLimiter::for(

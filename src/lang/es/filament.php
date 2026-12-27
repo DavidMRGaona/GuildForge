@@ -15,9 +15,23 @@ return [
         'title' => 'El texto tiene demasiados niveles',
         'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Deja menos listas, citas o tablas unas dentro de otras y vuelve a guardar.',
     ],
-    'too_many_changes_refused' => [
-        'title' => 'Hay demasiados cambios a la vez',
-        'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Deshaz el último cambio grande, guarda y hazlo después por partes.',
+    'request_refused' => [
+        'too_many_changes' => [
+            'title' => 'Hay demasiados cambios a la vez',
+            'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Deshaz el último cambio grande, guarda y hazlo después por partes.',
+        ],
+        'session_over' => [
+            'title' => 'Tu sesión ha caducado',
+            'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. No cierres ni recargues esta página: entra en el panel en otra pestaña, vuelve aquí y guarda otra vez.',
+        ],
+        'forbidden' => [
+            'title' => 'No tienes permiso para hacer esto',
+            'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Puede que haya cambiado tu acceso al panel o a esta página. Si crees que es un error, avisa a la administración.',
+        ],
+        'too_large' => [
+            'title' => 'La página tiene demasiado contenido',
+            'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Cópialo y repártelo en varias páginas más cortas.',
+        ],
     ],
     'hero_slides' => [
         'navigation' => 'Hero slides',

@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Support;
+
+use Filament\Facades\Filament;
+use Illuminate\Http\Request;
+
+/**
+ * Who sends a Livewire request (core#1351): the panel is the only part of the site that uses it, so
+ * whoever cannot open it needs no more than the sign-in form.
+ */
+enum LivewireCaller
+{
+    /** Not signed in, or the session is over */
+    case Guest;
+
+    /** Signed in, with an account that cannot open the panel now */
+    case Outsider;
+
+    case PanelUser;
+
+    /** While impersonating, the impersonated account is the one that counts. A check that fails is thrown */
+    public static function of(Request $request): self
+    {
+        $user = $request->user();
+
+        return match (true) {
+            $user === null => self::Guest,
+            $user->canAccessPanel(Filament::getDefaultPanel()) => self::PanelUser,
+            default => self::Outsider,
+        };
+    }
+}

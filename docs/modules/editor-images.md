@@ -37,7 +37,7 @@ It stores each image on the `images` disk in the folder of the current month wit
 
 The browser sends each correction with its path inside the document, and `payload.max_nesting_depth` in `config/livewire.php` limits how long it can be (core#1349). It leaves room for nine levels of lists in an editor whose state path has up to 8 steps (`data.columns.<id>.blocks.<id>.data.settings.content`). An editor placed deeper gets fewer levels: past the limit nothing is saved and the panel says so.
 
-`payload.max_updates` limits how many changes a request carries (1000, core#1351). The browser sends a text whole, as one change, when a block is added or taken away, and one change per block when one is moved, so only moving a block across more than a thousand others reaches it: nothing is saved, what was written stays on the page and the panel explains it.
+`payload.max_updates` limits how many changes a request carries (2000, core#1351). The browser sends a text whole, as one change, when a block is added or taken away. Moving a block is one change for each block it goes past, or three where the kind of block differs (a heading, a list), and making a whole text bold is one for each piece of text, links included. So only very long texts reach it: moving a paragraph past some 1100 blocks with a heading every five, or making about 660 paragraphs with a link in each bold at once. Nothing is saved then, what was written stays on the page and the panel explains it.
 
 ## 3. Moving the old images: editor text sources
 

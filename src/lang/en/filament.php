@@ -15,9 +15,23 @@ return [
         'title' => 'The text has too many levels',
         'body' => 'Nothing has been saved, but what you wrote is still here. Leave fewer lists, quotes or tables inside one another and save again.',
     ],
-    'too_many_changes_refused' => [
-        'title' => 'There are too many changes at once',
-        'body' => 'Nothing has been saved, but what you wrote is still here. Undo the last large change, save, and then make it in parts.',
+    'request_refused' => [
+        'too_many_changes' => [
+            'title' => 'There are too many changes at once',
+            'body' => 'Nothing has been saved, but what you wrote is still here. Undo the last large change, save, and then make it in parts.',
+        ],
+        'session_over' => [
+            'title' => 'Your session has expired',
+            'body' => 'Nothing has been saved, but what you wrote is still here. Do not close or reload this page: sign in to the panel in another tab, come back here and save again.',
+        ],
+        'forbidden' => [
+            'title' => 'You do not have permission to do this',
+            'body' => 'Nothing has been saved, but what you wrote is still here. Your access to the panel or to this page may have changed. If you think this is a mistake, tell the administrators.',
+        ],
+        'too_large' => [
+            'title' => 'The page has too much content',
+            'body' => 'Nothing has been saved, but what you wrote is still here. Copy it and split it into several shorter pages.',
+        ],
     ],
     'hero_slides' => [
         'navigation' => 'Hero slides',

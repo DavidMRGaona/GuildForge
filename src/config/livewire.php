@@ -290,12 +290,17 @@ return [
         // The two below are the core's own, checked by LimitLivewireRequests (core#1351).
         //
         // Changes per request, those of every component together. The browser joins the changes of a
-        // text into one whenever a block is added or taken away; the most it sends is one per block,
-        // when a block of a long text is moved. A thousand blocks of ordinary length fill max_size
-        'max_updates' => 1000,
+        // text into one when a block is added or taken away, but moving a block is a change for each
+        // one it goes past, three where the kind of block differs (a heading, a list), and making a
+        // whole text bold is one for each piece of it. 2000 is moving a paragraph past some 1100
+        // blocks with a heading every five. Saving takes ever longer as the text and the changes grow,
+        // so a higher limit would end in PHP's time limit, with nothing explained
+        'max_updates' => 2000,
 
-        // Bytes of a request from somebody who has not signed in: the sign-in form takes under 2 KB
-        'guest_max_size' => 64 * 1024,
+        // Bytes of a request from somebody who cannot open the panel, signed in or not: the sign-in
+        // form takes under 2 KB. The body is already received by then, so this bounds the work it
+        // gives, not what is read
+        'outsider_max_size' => 64 * 1024,
 
         'max_calls' => 50,           // Maximum method calls per request
         'max_components' => 200,     // Maximum components per batch request

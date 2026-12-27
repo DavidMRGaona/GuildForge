@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Support\LivewireCaller;
 use Closure;
 use Illuminate\Http\Request;
 use Livewire\Exceptions\MaxNestingDepthExceededException;
@@ -11,10 +12,15 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
- * Refuses a Livewire request that asks for more work than a page of the panel ever needs, before
- * anything of it is processed (core#1351). It adds to Livewire's own limits (`livewire.payload`):
- * how many changes a request carries and how large it may be without signing in. The depth of a path
- * is Livewire's own limit, with its own answer, checked here earlier. Each is off with null.
+ * Refuses a Livewire request that asks for more work than a page of the panel ever needs, before any
+ * component is touched (core#1351). By then the body has been received and parsed: this bounds what
+ * is done with it, not what is read. It adds to Livewire's own limits (`livewire.payload`) how many
+ * changes a request carries and how large it may be from somebody who cannot open the panel. The
+ * depth of a path is Livewire's own limit, with its own answer, checked here earlier. Each is off
+ * with null.
+ *
+ * The panel explains each refusal by its status (AdminPanelProvider): 400 too many changes, 401 the
+ * session is over, 403 no access, 413 the page is too large (bootstrap/app.php), 422 too many levels.
  */
 final class LimitLivewireRequests
 {
@@ -26,15 +32,40 @@ final class LimitLivewireRequests
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $guestMaxSize = config('livewire.payload.guest_max_size');
+        $caller = LivewireCaller::of($request);
 
-        if (is_int($guestMaxSize) && $request->user() === null && strlen($request->getContent()) > $guestMaxSize) {
-            throw new HttpException(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, 'The request is too large.');
+        if ($caller !== LivewireCaller::PanelUser) {
+            $this->checkSize($request, $caller);
         }
 
         $this->checkUpdates($request->input('components'));
 
-        return $next($request);
+        $response = $next($request);
+
+        // A page of the panel refuses a guest with a 403, as it does somebody without permission. The
+        // guest had to sign in to have that page open: what happened is that the session is over
+        if ($caller === LivewireCaller::Guest && $response->getStatusCode() === Response::HTTP_FORBIDDEN) {
+            throw $this->refusal($caller);
+        }
+
+        return $response;
+    }
+
+    private function checkSize(Request $request, LivewireCaller $caller): void
+    {
+        $maxSize = config('livewire.payload.outsider_max_size');
+
+        // Only a page of the panel sends this much, open since before the session or the access was lost
+        if (is_int($maxSize) && strlen($request->getContent()) > $maxSize) {
+            throw $this->refusal($caller);
+        }
+    }
+
+    private function refusal(LivewireCaller $caller): HttpException
+    {
+        return $caller === LivewireCaller::Guest
+            ? new HttpException(Response::HTTP_UNAUTHORIZED, 'The session is over.')
+            : new HttpException(Response::HTTP_FORBIDDEN, 'This account cannot open the panel.');
     }
 
     private function checkUpdates(mixed $components): void
@@ -54,7 +85,7 @@ final class LimitLivewireRequests
             $count += count($updates);
 
             if (is_int($maxUpdates) && $count > $maxUpdates) {
-                throw new HttpException(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, 'Too many changes in one request.');
+                throw new HttpException(Response::HTTP_BAD_REQUEST, 'Too many changes in one request.');
             }
 
             foreach (is_int($maxDepth) ? array_keys($updates) : [] as $path) {
