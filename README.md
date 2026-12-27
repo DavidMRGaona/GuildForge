@@ -257,6 +257,16 @@ Repository secrets used by the canary (same page):
 
 If the canary fails, the other targets are not deployed: fix and merge, or rerun Deploy from the Actions tab. `skip_canary` (manual run) deploys every target at once, for emergencies only. See `docs/deployment-guide.md`.
 
+## Legal page templates
+
+GuildForge ships starting texts for the privacy policy, the cookie policy, the legal notice and the terms and conditions, and each module adds its own paragraphs to the privacy policy. They are a starting point, not legal advice.
+
+- The texts, and the laws and articles they cite, were put together with automated drafting tools and have not been reviewed by a legal professional. A reference may be inaccurate, incomplete or out of date, however confident it sounds.
+- They were written with Spanish and European Union rules in mind. Other countries, regions or kinds of organisation may need something different.
+- Before publishing them, we strongly recommend checking every reference against its official source, consulting a qualified professional, and changing whatever is needed to match what your organisation really does and the law in force where you are.
+
+Whoever publishes the pages is responsible for what they say.
+
 ## License
 
 Proprietary – All rights reserved.
