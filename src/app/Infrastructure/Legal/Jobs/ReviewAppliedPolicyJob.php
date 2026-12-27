@@ -32,6 +32,8 @@ final class ReviewAppliedPolicyJob implements ShouldBeUniqueUntilProcessing, Sho
 
     private const int TRY_AGAIN_SECONDS = 120;
 
+    private static bool $asking = false;
+
     public int $tries = 3;
 
     /** The lock goes by itself should the job be lost */
@@ -49,10 +51,19 @@ final class ReviewAppliedPolicyJob implements ShouldBeUniqueUntilProcessing, Sho
     public static function ask(bool $secondLook = false): void
     {
         DB::afterCommit(static function () use ($secondLook): void {
+            // With a queue that runs jobs at once there is no later to wait for, and each would ask for the next
+            if (self::$asking) {
+                return;
+            }
+
+            self::$asking = true;
+
             try {
                 self::dispatch($secondLook);
             } catch (Throwable $exception) {
                 Log::warning('A check of the applied privacy policy could not be queued', ['exception' => $exception::class]);
+            } finally {
+                self::$asking = false;
             }
         });
     }

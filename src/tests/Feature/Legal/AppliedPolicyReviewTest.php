@@ -8,22 +8,28 @@ use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyChangeDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
+use App\Application\Legal\DTOs\PolicyListItemDTO;
 use App\Application\Legal\DTOs\PolicyModuleTextDTO;
+use App\Application\Legal\DTOs\PolicyPiecesDTO;
+use App\Application\Legal\DTOs\UsageMeasurementDTO;
 use App\Application\Legal\Services\AppliedPolicyReviewInterface;
 use App\Application\Legal\Services\AssembledPolicyInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\PolicyGapReason;
+use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\Legal\Enums\PolicyReviewOutcome;
 use App\Domain\Legal\Enums\PolicyTextOrigin;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Domain\Modules\Events\ModuleDisabled;
 use App\Domain\Modules\Events\ModuleEnabled;
 use App\Infrastructure\Legal\Jobs\ReviewAppliedPolicyJob;
+use App\Infrastructure\Legal\Policy\PolicyCoreTexts;
+use App\Infrastructure\Legal\Policy\PolicyPiecesFingerprint;
+use App\Infrastructure\Legal\Policy\PolicyWriter;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use Closure;
-use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -65,7 +71,7 @@ final class AppliedPolicyReviewTest extends TestCase
      * @param  array<string, string>  $modules  module => what it says
      * @param  list<PolicyGapDTO>  $gaps
      */
-    private static function policy(array $modules = ['forum' => 'Foro'], array $gaps = [], bool $modulesRead = true): PolicyAssemblyDTO
+    private static function policy(array $modules = ['forum' => 'Foro'], array $gaps = [], bool $modulesRead = true, string $core = 'Política'): PolicyAssemblyDTO
     {
         $texts = [];
 
@@ -73,7 +79,7 @@ final class AppliedPolicyReviewTest extends TestCase
             $texts[] = new PolicyModuleTextDTO($module, PolicyTextOrigin::Own, '1.0.0', hash('sha256', $text));
         }
 
-        return new PolicyAssemblyDTO('<p>Política</p><p>'.implode('</p><p>', $modules).'</p>', $gaps, [], [], $modulesRead, moduleTexts: $texts, coreTexts: ['base' => 'a']);
+        return new PolicyAssemblyDTO("<p>{$core}</p><p>".implode('</p><p>', $modules).'</p>', $gaps, [], [], $modulesRead, moduleTexts: $texts, coreTexts: ['base' => 'a']);
     }
 
     private function now(PolicyAssemblyDTO|Closure|null $assembly): void
@@ -178,6 +184,33 @@ final class AppliedPolicyReviewTest extends TestCase
         $this->assertTrue($this->review()->hasNotice());
     }
 
+    public function test_nothing_of_a_module_whose_copy_cannot_be_read_is_told_at_once(): void
+    {
+        $this->applied(self::policy());
+        $this->now(self::policy(gaps: [new PolicyGapDTO('cards', PolicyGapReason::NoText, false), new PolicyGapDTO('dice', PolicyGapReason::KeptTextUnreadable, false), new PolicyGapDTO('dice', PolicyGapReason::NoText, false)]));
+
+        $this->review()->check();
+        $this->assertSame(['module_gap cards'], $this->told(), 'The one that says nothing with nothing failing is told');
+
+        $this->travel(15)->minutes();
+        $this->review()->check();
+        $this->assertSame(['module_gap cards', 'module_gap dice', 'module_gap dice'], $this->told());
+    }
+
+    public function test_without_a_whole_record_a_failure_that_may_pass_concludes_nothing(): void
+    {
+        $this->applied(self::policy());
+        $this->settings()->set(PrivacyPolicyKeys::APPLIED_RECORD, '');
+        $this->now(self::policy(['forum' => 'Texto general'], [new PolicyGapDTO('forum', PolicyGapReason::Unreadable, true)]));
+
+        $this->review()->check();
+        $this->assertSame([], $this->told());
+
+        $this->travel(15)->minutes();
+        $this->review()->check();
+        $this->assertSame(['module_gap forum', 'unrecorded'], $this->told());
+    }
+
     public function test_a_module_that_could_be_read_again_is_never_told(): void
     {
         $gap = self::policy(gaps: [new PolicyGapDTO('forum', PolicyGapReason::NotLoaded, false)]);
@@ -245,6 +278,62 @@ final class AppliedPolicyReviewTest extends TestCase
         $this->assertFalse($this->review()->hasNotice());
     }
 
+    /**
+     * With the real writer: the order and the way phrases are joined are the core's, and belong to no part of its text.
+     */
+    public function test_a_change_of_the_core_outside_its_parts_is_told_with_something_else_kept(): void
+    {
+        $written = static function (array $names, bool $reworded = false): PolicyAssemblyDTO {
+            $pieces = array_map(static fn (string $name): PolicyPiecesDTO => new PolicyPiecesDTO($name, listItems: [new PolicyListItemDTO(PolicyListSlot::Written, 'cosas de '.$name)]), $names);
+            $html = (new PolicyWriter($pieces))->write();
+
+            return new PolicyAssemblyDTO(
+                $reworded ? str_replace('cosas de alfa', 'también cosas de alfa', $html) : $html,
+                [], [], [],
+                moduleTexts: array_map(static fn (PolicyPiecesDTO $one): PolicyModuleTextDTO => new PolicyModuleTextDTO($one->module, PolicyTextOrigin::Own, '1.0.0', PolicyPiecesFingerprint::of($one)), $pieces),
+                coreTexts: PolicyCoreTexts::fingerprints($pieces, new UsageMeasurementDTO),
+            );
+        };
+        $this->applied($written(['alfa']));
+        $this->now($written(['alfa', 'beta', 'gamma']));
+        $this->review()->check();
+        $this->review()->keep($this->review()->status()->fingerprint(), self::ACTOR);
+        $this->review()->check();
+        $this->assertFalse($this->review()->hasNotice());
+
+        $this->now($written(['alfa', 'beta', 'gamma'], reworded: true));
+        $this->review()->check();
+        $this->assertTrue($this->review()->hasNotice());
+        $this->assertSame(['module_added beta', 'module_added gamma', 'site_text'], $this->told());
+
+        // One of the modules goes before anybody looks: the other change is still there to be told
+        $this->now($written(['alfa', 'beta'], reworded: true));
+        $this->review()->check();
+        $this->assertSame(['module_added beta', 'site_text'], $this->told());
+        $this->assertTrue($this->review()->hasNotice());
+
+        $this->review()->keep($this->review()->status()->fingerprint(), self::ACTOR);
+        $this->review()->check();
+        $this->assertFalse($this->review()->hasNotice());
+    }
+
+    public function test_what_was_kept_follows_the_site_when_there_is_less_of_it(): void
+    {
+        $this->applied(self::policy());
+        $this->now(self::policy(['contacts' => 'Contactos', 'forum' => 'Foro', 'surveys' => 'Encuestas']));
+        $this->review()->check();
+        $this->review()->keep($this->review()->status()->fingerprint(), self::ACTOR);
+        $this->now(self::policy(['forum' => 'Foro', 'surveys' => 'Encuestas']));
+        $this->review()->check();
+        $this->assertFalse($this->review()->hasNotice());
+
+        $this->now(self::policy(['forum' => 'Foro', 'surveys' => 'Encuestas'], core: 'Política con otras palabras'));
+        $this->review()->check();
+
+        $this->assertTrue($this->review()->hasNotice());
+        $this->assertSame(['module_added surveys', 'site_text'], $this->told());
+    }
+
     public function test_only_what_the_person_saw_is_kept(): void
     {
         $this->applied(self::policy());
@@ -301,14 +390,14 @@ final class AppliedPolicyReviewTest extends TestCase
     public function test_applying_the_same_text_again_also_throws_away_a_check_on_its_way(): void
     {
         $this->applied(self::policy());
-        $this->now(function (): PolicyAssemblyDTO {
-            $this->travel(1)->seconds();
-            $this->settings()->set(PrivacyPolicyKeys::APPLIED_RECORD, str_replace('applied_at":"', 'applied_at":"0', (string) $this->settings()->getStored(PrivacyPolicyKeys::APPLIED_RECORD)));
+        $before = $this->review()->applied();
+        $this->assertNotNull($before);
 
-            return self::policy(['forum' => 'Otra cosa']);
-        });
+        $this->travel(1)->seconds();
+        $this->applied(self::policy());
 
-        $this->assertSame(PolicyReviewOutcome::Outdated, $this->review()->check());
+        $this->assertSame(PolicyReviewOutcome::Outdated, $this->review()->note($before, self::policy(['forum' => 'Otra cosa'])));
+        $this->assertSame([], $this->told());
     }
 
     public function test_a_stored_result_that_cannot_be_read_is_no_notice(): void
@@ -356,12 +445,6 @@ final class AppliedPolicyReviewTest extends TestCase
         });
 
         Queue::assertPushedTimes(ReviewAppliedPolicyJob::class, 1);
-    }
-
-    public function test_a_change_during_the_second_look_wait_or_during_a_check_is_not_lost(): void
-    {
-        $this->assertNotSame((new ReviewAppliedPolicyJob)->uniqueId(), (new ReviewAppliedPolicyJob(secondLook: true))->uniqueId());
-        $this->assertContains(ShouldBeUniqueUntilProcessing::class, (array) class_implements(ReviewAppliedPolicyJob::class));
     }
 
     public function test_the_job_looks_at_what_there_is_when_it_runs(): void

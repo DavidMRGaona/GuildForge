@@ -25,9 +25,11 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Mockery;
+use RuntimeException;
 use Tests\Support\Legal\InProcessPolicyAssemblyRunner;
 use Tests\TestCase;
 
@@ -150,7 +152,7 @@ final class AppliedPolicyReviewPageTest extends TestCase
             ->assertDontSee('Política sin revisar');
 
         $this->assertNull(LegalPagesSettings::getNavigationBadge());
-        Livewire::test(AssembledPolicyPreview::class)->assertSee('Elegiste mantener la actual')->assertSee('surveys.');
+        Livewire::test(AssembledPolicyPreview::class)->assertSee('La política actual se mantiene desde el')->assertSee('surveys.');
     }
 
     public function test_what_changed_with_the_dialog_open_is_not_kept(): void
@@ -176,9 +178,12 @@ final class AppliedPolicyReviewPageTest extends TestCase
         $context->shouldReceive('mode')->andReturnNull();
         $this->app->instance(ImpersonationContextInterface::class, $context);
 
-        $page->callMountedAction();
+        $page->callMountedAction()
+            ->assertNotified(__('filament.pages.legal.history.impersonating_title'))
+            ->assertNotNotified('Mantienes la política actual');
 
         $this->assertSame('1', LegalPagesSettings::getNavigationBadge());
+        $this->assertNull($this->review()->status()->keptAt);
     }
 
     public function test_a_module_without_text_is_told_even_when_applying_again_would_change_nothing(): void
@@ -193,6 +198,35 @@ final class AppliedPolicyReviewPageTest extends TestCase
             // Said once, and nothing next to it that sounds as if all were well
             ->assertDontSee('A esta política le falta algo')
             ->assertDontSee('Lo aplicado es lo mismo que saldría ahora');
+
+        // Nothing to apply, so nobody is told to
+        Livewire::test(LegalPagesSettings::class)
+            ->mountAction($this->keepAction())
+            ->assertMountedActionModalSee('Antes de mantenerla, revisa el módulo')
+            ->assertMountedActionModalDontSee('Lo recomendable es aplicar la nueva')
+            ->callMountedAction();
+        Livewire::test(AssembledPolicyPreview::class)
+            ->assertSee('La política actual se mantiene desde el')
+            ->assertDontSee('puedes aplicar la nueva');
+    }
+
+    public function test_a_result_that_cannot_be_noted_never_costs_the_policy_that_was_put_together(): void
+    {
+        $review = Mockery::mock(AppliedPolicyReviewInterface::class);
+        $review->shouldReceive('applied')->andReturn($this->review()->applied());
+        $review->shouldReceive('status')->andReturn($this->review()->status());
+        $review->shouldReceive('note')->once()->andThrow(new RuntimeException('no'));
+        $this->app->instance(AppliedPolicyReviewInterface::class, $review);
+        Log::spy();
+        $this->now(self::policy(['forum' => 'Otra cosa']));
+
+        Livewire::test(AssembledPolicyPreview::class)
+            ->call('assemble')
+            ->assertSet('failed', false)
+            ->assertSee('Otra cosa')
+            ->assertDispatched(LegalPagesSettings::ASSEMBLED);
+
+        Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => $context === ['exception' => RuntimeException::class])->once();
     }
 
     public function test_what_was_already_missing_when_it_was_applied_is_still_said_apart(): void
@@ -215,9 +249,17 @@ final class AppliedPolicyReviewPageTest extends TestCase
         $this->now($this->policy(['forum' => 'Otra cosa']));
         $this->review()->check();
 
+        // The paragraphs are only spoken of where they are
         Livewire::test(AssembledPolicyPreview::class)
             ->assertSee('No consta de qué se hizo la política aplicada')
-            ->assertDontSee('Ahora dice otra cosa');
+            ->assertDontSee('Ahora dice otra cosa')
+            ->assertDontSee('Más abajo tienes los párrafos')
+            ->call('assemble')
+            ->assertSee('Más abajo tienes los párrafos');
+        Livewire::test(LegalPagesSettings::class)
+            ->mountAction($this->keepAction())
+            ->assertMountedActionModalSee('No consta de qué se hizo')
+            ->assertMountedActionModalDontSee('Más abajo tienes los párrafos');
     }
 
     public function test_it_says_where_the_text_of_each_module_comes_from(): void

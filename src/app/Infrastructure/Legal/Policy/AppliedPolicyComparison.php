@@ -34,7 +34,7 @@ final class AppliedPolicyComparison
 
         $gaps = self::gaps($record, $now);
 
-        if (self::same($appliedText, $now->html)) {
+        if (self::sameText($appliedText, $now->html)) {
             return $gaps;
         }
 
@@ -142,12 +142,26 @@ final class AppliedPolicyComparison
         return $kind === null ? [] : [new PolicyChangeDTO($kind, (string) json_encode($now))];
     }
 
-    private static function same(string $before, string $after): bool
+    public static function sameText(string $before, string $after): bool
     {
         return LegalTextDiff::same($before, $after) && LegalTextTargets::of($before) === LegalTextTargets::of($after);
     }
 
-    private static function textFingerprint(string $html): string
+    /**
+     * Of what the policy is made of, whatever it reads: what each module says, the parts of the core's text and what is
+     * measured. When it is the same and the text is another, the core changed something that is in no part.
+     */
+    public static function composition(PolicyAssemblyDTO $now): string
+    {
+        $modules = array_map(static fn (PolicyModuleTextDTO $text): string => $text->fingerprint, array_column($now->moduleTexts, null, 'module'));
+        $core = $now->coreTexts;
+        ksort($modules);
+        ksort($core);
+
+        return hash('sha256', (string) json_encode([$modules, $core, $now->usage]));
+    }
+
+    public static function textFingerprint(string $html): string
     {
         return hash('sha256', (string) json_encode([LegalTextDiff::blocks($html), LegalTextTargets::of($html)]));
     }

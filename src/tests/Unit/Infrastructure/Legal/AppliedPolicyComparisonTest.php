@@ -10,14 +10,18 @@ use App\Application\Legal\DTOs\PolicyGapDTO;
 use App\Application\Legal\DTOs\PolicyListItemDTO;
 use App\Application\Legal\DTOs\PolicyModuleTextDTO;
 use App\Application\Legal\DTOs\PolicyPiecesDTO;
+use App\Application\Legal\DTOs\PolicyUseDTO;
 use App\Application\Legal\DTOs\UsageMeasurementDTO;
 use App\Domain\Legal\Enums\PolicyGapReason;
 use App\Domain\Legal\Enums\PolicyListSlot;
 use App\Domain\Legal\Enums\PolicyTextOrigin;
+use App\Domain\Legal\Text\LegalTextDiff;
+use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Infrastructure\Legal\Policy\AppliedPolicyComparison;
 use App\Infrastructure\Legal\Policy\AppliedPolicyRecord;
 use App\Infrastructure\Legal\Policy\PolicyAssemblyOutput;
 use App\Infrastructure\Legal\Policy\PolicyCoreTexts;
+use App\Infrastructure\Legal\Policy\PolicyWriter;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -216,6 +220,84 @@ final class AppliedPolicyComparisonTest extends TestCase
         // Whatever the module says in the gap
         $other = new PolicyPiecesDTO('others', listItems: [new PolicyListItemDTO(PolicyListSlot::Places, 'torneos')]);
         $this->assertSame($with['places'], PolicyCoreTexts::fingerprints([$other], new UsageMeasurementDTO)['places']);
+    }
+
+    public function test_what_the_core_says_in_the_gap_of_a_use_is_a_part_of_its_own(): void
+    {
+        $use = static fn (string $data): PolicyUseDTO => new PolicyUseDTO('channels.posts', 'Canales', $data, 'Interés legítimo.', [PersonalDataLegalBasis::LegitimateInterests], 'No.', 'Un año.');
+        $with = PolicyCoreTexts::parts([new PolicyPiecesDTO('channels', uses: [$use('Un anuncio cuando {{anunciado}}.')])], new UsageMeasurementDTO);
+
+        $this->assertStringContainsString('publica un artículo', $with['announced_gap']);
+        $this->assertArrayNotHasKey('announced_gap', PolicyCoreTexts::parts([new PolicyPiecesDTO('channels', uses: [$use('Un anuncio.')])], new UsageMeasurementDTO));
+    }
+
+    /**
+     * @return iterable<string, array{list<PolicyListSlot>, bool, bool}>
+     */
+    public static function shapes(): iterable
+    {
+        $slots = PolicyListSlot::cases();
+
+        foreach ([true, false] as $measured) {
+            yield 'every slot'.($measured ? ', measured' : '') => [$slots, true, $measured];
+
+            foreach ($slots as $i => $slot) {
+                yield 'all but '.$slot->value.($measured ? ', measured' : '') => [array_values(array_filter($slots, static fn (PolicyListSlot $other): bool => $other !== $slot)), true, $measured];
+
+                foreach (array_slice($slots, $i) as $other) {
+                    yield $slot->value.' and '.$other->value.($measured ? ', measured' : '') => [array_unique([$slot, $other], SORT_REGULAR), false, $measured];
+                }
+            }
+        }
+    }
+
+    /**
+     * Whatever the real writer says of its own has to be in some part, or a change of it could go untold. A text of the
+     * core that fails here needs a part in PolicyCoreTexts.
+     *
+     * @param  list<PolicyListSlot>  $slots
+     */
+    #[DataProvider('shapes')]
+    public function test_every_text_the_writer_puts_of_its_own_is_in_some_part(array $slots, bool $announces, bool $measured): void
+    {
+        [$modules, $usage] = $this->shape($slots, $announces, $measured);
+
+        $this->assertSame([], $this->outside(PolicyCoreTexts::parts($modules, $usage), (new PolicyWriter($modules, $usage))->write()));
+    }
+
+    public function test_a_text_of_the_core_outside_the_parts_would_be_found(): void
+    {
+        [$modules, $usage] = $this->shape(PolicyListSlot::cases(), true, true);
+        $parts = PolicyCoreTexts::parts($modules, $usage);
+        $written = (new PolicyWriter($modules, $usage))->write();
+
+        $this->assertContains('algo publica un artículo', $this->outside(array_diff_key($parts, ['announced_gap' => 0]), $written));
+        $this->assertSame(['un bloque nuevo que nadie apuntó'], $this->outside($parts, $written.'<p>Un bloque nuevo que nadie apuntó.</p>'));
+    }
+
+    /**
+     * @param  list<PolicyListSlot>  $slots
+     * @return array{list<PolicyPiecesDTO>, UsageMeasurementDTO}
+     */
+    private function shape(array $slots, bool $announces, bool $measured): array
+    {
+        $uses = $announces ? [new PolicyUseDTO('one.thing', 'Algo', 'Algo {{anunciado}}.', 'Algo.', [PersonalDataLegalBasis::Contract], 'Algo.', 'Algo.')] : [];
+        $items = array_map(static fn (PolicyListSlot $slot): PolicyListItemDTO => new PolicyListItemDTO($slot, $slot->commonPhrase() ?? 'algo'), $slots);
+
+        return [[new PolicyPiecesDTO('one', uses: $uses, listItems: array_values($items))], new UsageMeasurementDTO($measured, $measured, $measured, $measured)];
+    }
+
+    /**
+     * What a policy says between punctuation marks and conjunctions that no part says.
+     *
+     * @param  array<string, string>  $parts
+     * @return list<string>
+     */
+    private function outside(array $parts, string $html): array
+    {
+        $pieces = static fn (string $text): array => array_filter(array_map(trim(...), preg_split('/[.,:;()"]+|\s(?:y|e|o|u)\s/u', mb_strtolower(implode(' . ', LegalTextDiff::blocks($text)))) ?: []));
+
+        return array_values(array_diff($pieces($html), $pieces(implode("\n", $parts))));
     }
 
     public function test_what_the_policy_was_made_of_travels_with_it(): void

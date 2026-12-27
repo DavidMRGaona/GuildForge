@@ -14,10 +14,12 @@ use App\Filament\Pages\Settings\LegalPagesSettings;
 use App\Filament\Support\LegalPolicy\AssembledPolicyPanel;
 use App\Infrastructure\Legal\Policy\PolicyAssemblyOutput;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Isolate;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Throwable;
 
 /**
  * The assembled privacy policy inside the page of the legal texts, only to read (core#1286). Putting it together takes
@@ -115,8 +117,13 @@ final class AssembledPolicyPreview extends Component
 
         if ($applied !== null && $answer->assembly instanceof PolicyAssemblyDTO) {
             // What the daily check would find, already at hand: the menu tells it from now on (core#1287)
-            $review->note($applied, $answer->assembly);
-            $this->dispatch(LegalPagesSettings::REDRAW_MENU);
+            try {
+                $review->note($applied, $answer->assembly);
+                $this->dispatch(LegalPagesSettings::REDRAW_MENU);
+            } catch (Throwable $exception) {
+                // The policy is put together all the same, and the daily check comes later
+                Log::warning('What a check of the applied privacy policy found could not be noted', ['exception' => $exception::class]);
+            }
         }
 
         $this->dispatch(LegalPagesSettings::ASSEMBLED, fingerprint: $answer->assembly?->fingerprint())->to(LegalPagesSettings::class);

@@ -33,7 +33,11 @@
         ])>
             <h3 class="font-semibold">{{ __('filament.pages.legal.policy.review.'.($review['changes'] === [] ? 'title_unrecorded' : 'title')) }}</h3>
             @include('filament.pages.settings.assembled-policy-review-list', $review)
-            <p>{{ $review['notice'] ? __('filament.pages.legal.policy.review.'.($review['onlyGaps'] ? 'choose_gaps' : 'choose')) : __('filament.pages.legal.policy.review.kept', ['date' => $review['keptAt']]) }}</p>
+            {{-- Only when they are there: not while it is put together, nor when it could not be --}}
+            @if ($review['unrecorded'] && $loaded && $modulesRead && ($blocks ?? []) !== [])
+                <p>{{ __('filament.pages.legal.policy.review.unrecorded_below') }}</p>
+            @endif
+            <p>{{ __('filament.pages.legal.policy.review.'.($review['notice'] ? 'choose' : 'kept').($review['onlyGaps'] ? '_gaps' : ''), ['date' => $review['keptAt'] ?? '']) }}</p>
         </section>
     @endif
 

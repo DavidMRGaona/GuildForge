@@ -6,6 +6,7 @@ namespace App\Infrastructure\Legal\Policy;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\DTOs\PolicyChangeDTO;
 use App\Application\Legal\DTOs\PolicyReviewDTO;
 use App\Application\Legal\Services\AppliedPolicyReviewInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
@@ -17,16 +18,13 @@ use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Infrastructure\Legal\Jobs\ReviewAppliedPolicyJob;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Support\DailyWarnings;
-use DateTimeImmutable;
-use DateTimeInterface;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /**
- * See AppliedPolicyReviewInterface. Two settings: what the last check found (AppliedPolicyReviewNotes) and the changes
- * put aside. Applying empties both (AssembledPolicy).
+ * See AppliedPolicyReviewInterface. Two settings: what the last check found (AppliedPolicyReviewNotes) and what was put
+ * aside (KeptAppliedPolicy). Applying empties both (AssembledPolicy).
  */
 final readonly class AppliedPolicyReview implements AppliedPolicyReviewInterface
 {
@@ -83,8 +81,8 @@ final readonly class AppliedPolicyReview implements AppliedPolicyReviewInterface
             return PolicyReviewOutcome::Unknown;
         }
 
-        $secondLook = false;
-        $outcome = DB::transaction(function () use ($applied, $now, &$secondLook): PolicyReviewOutcome {
+        $waiting = false;
+        $outcome = DB::transaction(function () use ($applied, $now, &$waiting): PolicyReviewOutcome {
             // Applying and saving lock the same rows, so none of them happens between looking and noting
             $this->store->readForSave();
 
@@ -92,28 +90,56 @@ final readonly class AppliedPolicyReview implements AppliedPolicyReviewInterface
                 return PolicyReviewOutcome::Outdated;
             }
 
-            $found = AppliedPolicyComparison::changes($this->store->privacyPolicy()->appliedText, $this->stored(PrivacyPolicyKeys::APPLIED_RECORD), $now);
+            $appliedText = $this->store->privacyPolicy()->appliedText;
+            $found = AppliedPolicyComparison::changes($appliedText, $this->stored(PrivacyPolicyKeys::APPLIED_RECORD), $now);
 
             if ($found === null) {
                 return PolicyReviewOutcome::Unknown;
             }
 
             $before = AppliedPolicyReviewNotes::read($this->stored(PrivacyPolicyKeys::REVIEW));
-            $after = $before->after($found, now()->toDateTimeImmutable(), self::MAY_PASS_SECONDS);
-            $secondLook = array_diff_key($after->waiting, $before->waiting) !== [];
+            $after = $before->after($found, now()->toDateTimeImmutable(), self::MAY_PASS_SECONDS, AppliedPolicyComparison::textFingerprint($now->html), AppliedPolicyComparison::composition($now));
 
-            if ($after->keys() !== $before->keys() || $after->waiting !== $before->waiting || (int) $before->checkedAt?->getTimestamp() <= now()->getTimestamp() - self::NOTE_AGAIN_SECONDS) {
+            if (! AppliedPolicyComparison::sameText($appliedText, $now->html)) {
+                $after = $this->withWhatWasKept($before, $after);
+            }
+
+            $waiting = $after->waiting !== [];
+
+            if (! $after->saysTheSameAs($before) || (int) $before->checkedAt?->getTimestamp() <= now()->getTimestamp() - self::NOTE_AGAIN_SECONDS) {
                 $this->settings->set(PrivacyPolicyKeys::REVIEW, $after->encode());
             }
 
             return PolicyReviewOutcome::Done;
         });
 
-        if ($secondLook) {
+        // While there is something to look at again, and not only when it is new: the one asked for before may have come too
+        // soon for what failed after. Only one waits in the queue
+        if ($waiting) {
             ReviewAppliedPolicyJob::ask(secondLook: true);
         }
 
         return $outcome;
+    }
+
+    /**
+     * Looks at the policy that would come out next to the one there was when somebody kept the applied one.
+     */
+    private function withWhatWasKept(AppliedPolicyReviewNotes $before, AppliedPolicyReviewNotes $after): AppliedPolicyReviewNotes
+    {
+        $kept = KeptAppliedPolicy::read($this->stored(PrivacyPolicyKeys::REVIEW_KEPT));
+        $siteText = $kept->siteTextSince($before, $after);
+
+        if ($siteText instanceof PolicyChangeDTO) {
+            return $after->withSiteText($siteText);
+        }
+
+        // Nothing is concluded from a policy that may be another in a moment
+        if ($after->waiting === [] && $kept->covers($after) && ! $kept->isOf($after)) {
+            $this->settings->set(PrivacyPolicyKeys::REVIEW_KEPT, $kept->following($after)->encode());
+        }
+
+        return $after;
     }
 
     public function status(): PolicyReviewDTO
@@ -144,13 +170,11 @@ final readonly class AppliedPolicyReview implements AppliedPolicyReviewInterface
                 return 0;
             }
 
-            $keys = array_map(static fn ($change): string => $change->key(), $status->changes);
-            $this->settings->set(PrivacyPolicyKeys::REVIEW_KEPT, json_encode([
-                'at' => now()->format(DateTimeInterface::ATOM),
-                'keys' => array_values(array_unique([...$this->keptKeys($this->stored(PrivacyPolicyKeys::REVIEW_KEPT))['keys'], ...$keys])),
-            ], JSON_THROW_ON_ERROR));
+            $kept = KeptAppliedPolicy::read($this->stored(PrivacyPolicyKeys::REVIEW_KEPT))
+                ->with(AppliedPolicyReviewNotes::read($this->stored(PrivacyPolicyKeys::REVIEW)), now()->toDateTimeImmutable());
+            $this->settings->set(PrivacyPolicyKeys::REVIEW_KEPT, $kept->encode());
 
-            return count($keys);
+            return count($status->changes);
         });
 
         if ($kept > 0) {
@@ -163,27 +187,9 @@ final readonly class AppliedPolicyReview implements AppliedPolicyReviewInterface
     private function describe(mixed $review, mixed $kept): PolicyReviewDTO
     {
         $notes = AppliedPolicyReviewNotes::read($review);
-        $aside = $this->keptKeys($kept);
+        $aside = KeptAppliedPolicy::read($kept);
 
-        return new PolicyReviewDTO(
-            $notes->changes,
-            $notes->checkedAt,
-            $notes->changes !== [] && array_diff($notes->keys(), $aside['keys']) === [] ? $aside['at'] : null,
-        );
-    }
-
-    /**
-     * @return array{keys: list<string>, at: DateTimeImmutable|null} nothing when it cannot be read, so the notice comes back
-     */
-    private function keptKeys(mixed $stored): array
-    {
-        try {
-            $data = json_decode((string) $stored, true, flags: JSON_THROW_ON_ERROR);
-
-            return ['keys' => array_values(array_map(strval(...), $data['keys'])), 'at' => new DateTimeImmutable($data['at'])];
-        } catch (Throwable) {
-            return ['keys' => [], 'at' => null];
-        }
+        return new PolicyReviewDTO($notes->changes, $notes->checkedAt, $aside->covers($notes) ? $aside->at : null);
     }
 
     private function stored(string $key): ?string
