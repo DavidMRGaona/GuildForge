@@ -398,12 +398,9 @@ return [
         'legal_page_versions' => [
             'label' => 'Legal pages',
             'record' => 'Legal page you saved',
-            'record_covered' => 'Datum you covered in a legal page',
             'categories' => [
                 'saved' => 'Which legal pages you saved and when, without their text',
                 'saved_purpose' => 'To be able to prove what each legal page said on a date and who changed it',
-                'covered' => 'Which legal pages you covered a datum in, in an old version, and when, without what it said',
-                'covered_purpose' => 'To be able to show who took a personal datum out of an old version and when',
             ],
             'fields' => [
                 'page' => 'Page',

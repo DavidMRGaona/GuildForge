@@ -22,7 +22,6 @@ final readonly class LegalPageVersionTextsDTO
         public bool $published,
         public ?string $changedBy,
         public DateTimeImmutable $createdAt,
-        public ?DateTimeImmutable $redactedAt,
         public string $content,
         public string $rendered,
     ) {}

@@ -185,7 +185,6 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
             published: $row->published,
             changedBy: $row->changed_by,
             createdAt: DateTimeImmutable::createFromInterface($row->created_at),
-            redactedAt: $row->redacted_at === null ? null : DateTimeImmutable::createFromInterface($row->redacted_at),
             content: $row->content,
             rendered: $row->rendered,
         );

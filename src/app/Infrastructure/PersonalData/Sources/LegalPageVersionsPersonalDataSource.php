@@ -40,11 +40,6 @@ final class LegalPageVersionsPersonalDataSource extends AccountScopedPersonalDat
                 __(self::TEXTS.'categories.saved_purpose'),
                 PersonalDataLegalBasis::LegitimateInterests,
             ),
-            new PersonalDataCategoryDTO(
-                __(self::TEXTS.'categories.covered'),
-                __(self::TEXTS.'categories.covered_purpose'),
-                PersonalDataLegalBasis::LegitimateInterests,
-            ),
         ];
     }
 
@@ -59,14 +54,6 @@ final class LegalPageVersionsPersonalDataSource extends AccountScopedPersonalDat
                 (string) __(self::TEXTS.'fields.page') => (string) __('personal_data.sources.legal_page_versions.pages.'.$version->page),
                 (string) __(self::TEXTS.'fields.reason') => (string) __(self::TEXTS.'reasons.'.$version->reason),
                 (string) __(self::TEXTS.'fields.when') => $this->values->when($version->created_at),
-            ]);
-        }
-
-        foreach (LegalPageVersionModel::query()->select(['id', 'page', 'redacted_at'])->where('redacted_by', $userId)->orderBy('redacted_at')->orderBy('id')->get() as $version) {
-            $data[] = ['page' => $version->page, 'reason' => 'covered', 'at' => $this->values->iso($version->redacted_at)];
-            $records[] = new PersonalDataRecordDTO(__(self::TEXTS.'record_covered'), [
-                (string) __(self::TEXTS.'fields.page') => (string) __(self::TEXTS.'pages.'.$version->page),
-                (string) __(self::TEXTS.'fields.when') => $this->values->when($version->redacted_at),
             ]);
         }
 

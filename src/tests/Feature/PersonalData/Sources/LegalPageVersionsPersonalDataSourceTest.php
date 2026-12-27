@@ -60,22 +60,6 @@ final class LegalPageVersionsPersonalDataSourceTest extends TestCase
         $this->assertStringNotContainsString('personal_data.sources', $everything, 'Every page and reason has its words.');
     }
 
-    public function test_it_tells_the_covering_of_a_datum_with_the_page_and_the_day_never_what_it_said(): void
-    {
-        app()->setLocale('es');
-        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
-        $other = (string) UserModel::factory()->create()->id;
-        $this->version('aviso-legal', 'saved', $other, '<p>[dato retirado]</p>');
-        DB::table('legal_page_versions')->update(['redacted_at' => '2026-06-01 00:00:00', 'redacted_by' => $subject->userId()]);
-
-        $export = $this->personalDataSource()->exportFor($subject);
-
-        $this->assertSame(['covered'], array_column($export->data['versions'], 'reason'));
-        $this->assertCount(1, $export->records);
-        $this->assertStringNotContainsString('dato retirado', (string) json_encode($export));
-        $this->assertStringNotContainsString('personal_data.sources', (string) json_encode($export));
-    }
-
     public function test_the_history_stays_when_the_person_is_erased(): void
     {
         $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
