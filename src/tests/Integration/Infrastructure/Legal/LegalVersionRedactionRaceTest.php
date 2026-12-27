@@ -8,6 +8,7 @@ use App\Application\Legal\Services\LegalVersionRedactionInterface;
 use App\Domain\Legal\Enums\LegalRedactionRefusal;
 use App\Domain\Legal\Exceptions\LegalRedactionRefusedException;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -36,6 +37,11 @@ final class LegalVersionRedactionRaceTest extends TestCase
 
     private ?UserModel $admin = null;
 
+    /** @var list<string> */
+    private array $handlesBefore = [];
+
+    private bool $adminRoleExisted = true;
+
     protected function setUp(): void
     {
         // Before the application boots: with no wrapping transaction, booting it on SQLite would
@@ -47,6 +53,8 @@ final class LegalVersionRedactionRaceTest extends TestCase
 
         parent::setUp();
 
+        $this->handlesBefore = array_values(DB::table('user_profile_handles')->pluck('handle_hash')->map(static fn (mixed $hash): string => (string) $hash)->all());
+        $this->adminRoleExisted = RoleModel::query()->where('name', 'admin')->exists();
         $default = (string) config('database.default');
         config(['database.connections.'.self::SECOND => config('database.connections.'.$default)]);
         LegalPageVersionModel::query()->delete();
@@ -64,6 +72,11 @@ final class LegalVersionRedactionRaceTest extends TestCase
         DB::setDefaultConnection((string) config('database.default'));
         LegalPageVersionModel::query()->delete();
         $this->admin?->forceDelete();
+        // Address history outlives accounts on purpose; this test's own rows go, so later tests start clean
+        DB::table('user_profile_handles')->whereNotIn('handle_hash', $this->handlesBefore)->delete();
+        if (! $this->adminRoleExisted) {
+            RoleModel::query()->where('name', 'admin')->delete();
+        }
         DB::purge(self::SECOND);
 
         parent::tearDown();

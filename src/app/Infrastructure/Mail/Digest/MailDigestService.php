@@ -10,6 +10,7 @@ use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\Mail\Services\MailDigestServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Application\SiteNotifications\Services\NamedPeopleCheckInterface;
 use App\Domain\Mail\Enums\MailDelivery;
 use App\Domain\Mail\Repositories\MailDigestItemRepositoryInterface;
 use App\Domain\ValueObjects\UserId;
@@ -43,6 +44,7 @@ final readonly class MailDigestService implements MailDigestServiceInterface
         private MailDigestItemRepositoryInterface $items,
         private SettingsServiceInterface $settings,
         private TimezoneServiceInterface $timezone,
+        private NamedPeopleCheckInterface $people,
     ) {}
 
     public function holds(object $user, MailCategoryDTO $category, object $notification, ?MailSubjectDTO $subject): bool
@@ -61,6 +63,8 @@ final readonly class MailDigestService implements MailDigestServiceInterface
             return false;
         }
 
+        $namedPeople = NamedPeople::valid($line->namedPeople, $notification::class);
+
         // Held even when nothing is kept (an account it names is anonymized by now, core#1152):
         // sending it at once would name that person all the same
         $this->items->add(
@@ -71,8 +75,10 @@ final readonly class MailDigestService implements MailDigestServiceInterface
             $subject?->type,
             $subject?->id,
             $line->actorId,
-            NamedPeople::valid($line->namedPeople, $notification::class),
+            $namedPeople,
         );
+        // A guest, or another record of a module, erased while the line was being kept (core#1216)
+        $this->people->afterStoring($namedPeople);
 
         return true;
     }
