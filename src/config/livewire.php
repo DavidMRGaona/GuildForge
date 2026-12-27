@@ -277,7 +277,16 @@ return [
 
     'payload' => [
         'max_size' => 1024 * 1024,   // 1MB - maximum request payload size in bytes
-        'max_nesting_depth' => 10,   // Maximum depth of dot-notation property paths
+
+        // Maximum depth of dot-notation property paths. The rich editors send a corrected word with
+        // its whole path inside the document, two steps per node, so the default of 10 refused a word
+        // of any list (core#1349). 52 is what nine levels of lists need, as many as a word processor
+        // offers, where they start deepest: 8 steps to the footer's editor (or 2 to any other one and
+        // 6 of a table), 36 of the lists, 2 of the paragraph, 2 of the text and 4 of a link's address.
+        // A higher limit does not make a request dearer (max_size bounds it), but never remove it: it
+        // keeps a request from creating, and a page from storing, structures nobody would write
+        'max_nesting_depth' => 52,
+
         'max_calls' => 50,           // Maximum method calls per request
         'max_components' => 200,     // Maximum components per batch request
     ],

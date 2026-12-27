@@ -11,6 +11,10 @@ return [
     'impersonation_read_only' => [
         'refused' => 'Estás viendo como :name: no se guardan cambios',
     ],
+    'nested_text_refused' => [
+        'title' => 'El texto tiene demasiados niveles',
+        'body' => 'No se ha guardado nada, pero lo que has escrito sigue aquí. Deja menos listas, citas o tablas unas dentro de otras y vuelve a guardar.',
+    ],
     'hero_slides' => [
         'navigation' => 'Hero slides',
         'label' => 'slide',

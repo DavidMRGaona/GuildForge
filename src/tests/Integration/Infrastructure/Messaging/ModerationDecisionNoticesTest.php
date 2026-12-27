@@ -77,7 +77,7 @@ final class ModerationDecisionNoticesTest extends TestCase
         parent::setUp();
 
         app()->setLocale('es');
-        $this->travelTo('2026-12-26 10:00:00');
+        $this->travelTo('2026-12-26 10:00:00 UTC');
         app(MessagingSettingsServiceInterface::class)->save(MessagingOpenTo::PublicNames);
         $this->reviewsAt();
         $this->moderation = app(MessageModerationInterface::class);
@@ -94,7 +94,7 @@ final class ModerationDecisionNoticesTest extends TestCase
 
     public function test_the_author_of_a_hidden_message_is_told_why_by_mail_and_in_the_bell(): void
     {
-        $this->travelTo('2026-12-27 18:00:00');
+        $this->travelTo('2026-12-27 18:00:00 UTC');
 
         $this->assertTrue($this->hide());
 
@@ -437,7 +437,7 @@ final class ModerationDecisionNoticesTest extends TestCase
     {
         $this->holdTheQueue();
         $this->restrict(days: 1);
-        $this->travelTo('2026-12-28 10:00:00');
+        $this->travelTo('2026-12-28 10:00:00 UTC');
 
         $this->workTheQueue();
 
@@ -487,7 +487,7 @@ final class ModerationDecisionNoticesTest extends TestCase
         $this->restrict(days: 90);
         $this->giveBack();
 
-        $this->travelTo('2027-06-26 10:00:00');
+        $this->travelTo('2027-06-26 10:00:00 UTC');
         Artisan::call('messages:prune');
 
         $this->assertSame(0, MessagingRestrictionModel::query()->count());
