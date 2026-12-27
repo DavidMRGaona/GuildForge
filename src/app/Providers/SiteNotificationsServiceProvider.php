@@ -6,6 +6,8 @@ namespace App\Providers;
 
 use App\Application\SiteNews\Services\SiteNewsReaderInterface;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
+use App\Application\SiteNotifications\Services\NamedPeopleCheckInterface;
+use App\Application\SiteNotifications\Services\NamedPeopleSourceRegistryInterface;
 use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationPreferenceServiceInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
@@ -18,6 +20,8 @@ use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentSiteNotificatio
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentSiteNotificationRepository;
 use App\Infrastructure\SiteNews\EloquentSiteNewsReader;
 use App\Infrastructure\SiteNews\SiteNewsObserver;
+use App\Infrastructure\SiteNotifications\NamedPeopleCheck;
+use App\Infrastructure\SiteNotifications\NamedPeopleSourceRegistry;
 use App\Infrastructure\SiteNotifications\NoticesNamingPeople;
 use App\Infrastructure\SiteNotifications\SiteNotificationChannel;
 use App\Infrastructure\SiteNotifications\SiteNotificationPreferenceService;
@@ -40,6 +44,10 @@ final class SiteNotificationsServiceProvider extends ServiceProvider
         $this->app->bind(SiteNotificationServiceInterface::class, SiteNotificationService::class);
         $this->app->bind(SiteNotificationPreferenceServiceInterface::class, SiteNotificationPreferenceService::class);
         $this->app->bind(NoticesNamingPeopleInterface::class, NoticesNamingPeople::class);
+        // Which of the people named are still somebody (core#1216), filled by enabled modules through
+        // ModuleServiceProvider::registerNamedPeopleSources()
+        $this->app->singleton(NamedPeopleSourceRegistryInterface::class, NamedPeopleSourceRegistry::class);
+        $this->app->bind(NamedPeopleCheckInterface::class, NamedPeopleCheck::class);
         $this->app->scoped(SiteNotificationChannel::class);
         $this->app->bind(SiteNewsReaderInterface::class, EloquentSiteNewsReader::class);
     }

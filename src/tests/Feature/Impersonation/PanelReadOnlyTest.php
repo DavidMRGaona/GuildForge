@@ -309,13 +309,14 @@ final class PanelReadOnlyTest extends TestCase
             'modules: filter' => [ModulesPage::class, 'setFilter'],
             'modules: ask before uninstalling' => [ModulesPage::class, 'confirmUninstall'],
             'modules: do not uninstall' => [ModulesPage::class, 'cancelUninstall'],
+            'modules: do not turn off' => [ModulesPage::class, 'cancelDisable'],
             'module updates: follow the queue' => [ModuleUpdatesPage::class, 'pollUpdates'],
         ];
     }
 
     public function test_core_writes_are_not_marked(): void
     {
-        foreach ([[ModulesPage::class, 'uninstallModule'], [ModulesPage::class, 'enableModule'], [ModuleUpdatesPage::class, 'updateModule']] as [$page, $method]) {
+        foreach ([[ModulesPage::class, 'uninstallModule'], [ModulesPage::class, 'confirmDisable'], [ModulesPage::class, 'disableModule'], [ModulesPage::class, 'enableModule'], [ModuleUpdatesPage::class, 'updateModule']] as [$page, $method]) {
             $this->assertSame([], (new ReflectionMethod($page, $method))->getAttributes(ReadsOnly::class), $method);
         }
     }

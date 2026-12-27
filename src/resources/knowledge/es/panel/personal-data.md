@@ -65,6 +65,8 @@ Al terminar, la página te da un texto con lo que se ha hecho y lo que se conser
 
 A veces varias personas comparten un email, como en una familia. Entonces el módulo no entrega ni borra nada.
 
+Otras veces solo hay dudas con una parte, como un teléfono escrito junto a los de otras personas. Entonces se borra todo lo demás, y el diálogo lo pone en **Se borra todo menos una parte**. Aclara esa parte antes de borrar, porque después puede que ya no se encuentre.
+
 Si la página dice **Pendiente de revisar**, la petición todavía no está atendida del todo. Busca a la persona en ese módulo y aclara de quién es cada ficha, por ejemplo corrigiendo el email de las demás. Después repite la búsqueda aquí.
 
 Lo que pone después de **Solo para ti** te dice qué se ha encontrado y dónde se aclara. La persona no lo ve en ningún sitio.

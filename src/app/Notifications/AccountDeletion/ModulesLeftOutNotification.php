@@ -41,16 +41,12 @@ final class ModulesLeftOutNotification extends UncoveredModulesNotification
 
     protected function facts(): array
     {
-        $review = $this->aboutDataToReview($this->toReview);
-
-        return [...parent::facts(), ...($review === null ? [] : [$review[0]])];
+        return [...parent::facts(), ...array_column($this->aboutDataToReview($this->toReview), 0)];
     }
 
     protected function whatToDo(): array
     {
-        $review = $this->aboutDataToReview($this->toReview);
-
-        return [...parent::whatToDo(), ...($review === null ? [] : [$review[1]])];
+        return [...parent::whatToDo(), ...array_column($this->aboutDataToReview($this->toReview), 1)];
     }
 
     protected function action(): string

@@ -74,6 +74,18 @@ final readonly class PersonReference
         return $this->isValid() ? $this->type.':'.$this->id : null;
     }
 
+    /** What it is, `core.account` for an account; null when it is not valid or absent. */
+    public function type(): ?string
+    {
+        return $this->type;
+    }
+
+    /** The UUID, in lower case; null when it is not valid or absent. */
+    public function id(): ?string
+    {
+        return $this->id;
+    }
+
     /** The account it tells, null for a record of a module. */
     public function accountId(): ?string
     {

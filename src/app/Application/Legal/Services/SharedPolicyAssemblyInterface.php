@@ -23,6 +23,12 @@ interface SharedPolicyAssemblyInterface
     public function get(bool $again = false, int $waitSeconds = 0): PolicyAssemblyAnswerDTO;
 
     /**
+     * Something the policy is made of has changed: neither the last answer nor one being put together now serves whoever
+     * asks from here on. Never throws. What was put together can still be found by its fingerprint.
+     */
+    public function forget(): void;
+
+    /**
      * One put together a short while ago, by its fingerprint: how a part of a page hands it to another without the
      * browser saying what the policy is. Null when it is not kept any more or never was.
      */

@@ -100,7 +100,7 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
         return true;
     }
 
-    public function keepReplaced(string $page, LegalPageSnapshotDTO $text, ?string $actorId): bool
+    public function keepReplaced(string $page, LegalPageSnapshotDTO $text, ?string $actorId, bool $shownNow = false): bool
     {
         if (LegalTextFingerprint::blank($text->content)) {
             return false;
@@ -114,6 +114,11 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
             Log::warning('The history of a legal page could not be read', ['page' => $page, 'exception' => $exception::class]);
 
             throw LegalHistoryNotWritableException::unavailable();
+        }
+
+        // The save's own version of what the page showed goes in its place
+        if ($shownNow && $text->rendered !== null && $this->lastFingerprint($page) !== $this->fingerprintOf($text->rendered, $text->published)) {
+            return false;
         }
 
         if ($this->impersonation->isActive()) {

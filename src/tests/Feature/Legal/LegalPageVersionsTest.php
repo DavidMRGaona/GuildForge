@@ -379,4 +379,25 @@ final class LegalPageVersionsTest extends TestCase
             $this->assertSame($pages->getPublishedPage($slug)?->content, $this->app->make(LegalTextRendererInterface::class)->render($content), $slug);
         }
     }
+
+    public function test_a_replaced_text_is_kept_once_and_never_while_impersonating(): void
+    {
+        $text = $this->snapshot('<p>Borrador</p>');
+        $context = Mockery::mock(ImpersonationContextInterface::class);
+        $context->shouldReceive('isActive')->andReturn(true, false);
+        $this->app->instance(ImpersonationContextInterface::class, $context);
+
+        try {
+            $this->versions()->keepReplaced(self::PAGE, $text, null);
+            $this->fail('It was kept');
+        } catch (LegalHistoryNotWritableException $exception) {
+            $this->assertTrue($exception->isImpersonation());
+            $this->assertSame(0, LegalPageVersionModel::query()->count());
+        }
+
+        $this->assertTrue($this->versions()->keepReplaced(self::PAGE, $text, null));
+        $this->assertFalse($this->versions()->keepReplaced(self::PAGE, $text, null));
+        $this->assertFalse($this->versions()->keepReplaced(self::PAGE, $this->snapshot('<p></p>'), null));
+        $this->assertSame(['replaced'], LegalPageVersionModel::query()->pluck('reason')->all());
+    }
 }

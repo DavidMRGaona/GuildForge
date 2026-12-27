@@ -7,11 +7,22 @@ namespace Tests\Feature\Legal;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
 use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
+use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Modules\Events\ModuleDisabled;
+use App\Domain\Modules\Events\ModuleEnabled;
+use App\Domain\Modules\Events\ModuleUninstalled;
+use App\Domain\Modules\Events\ModuleUpdated;
+use App\Domain\Updates\Events\ModuleUpdateCompleted;
 use App\Infrastructure\Legal\Policy\PolicyAssemblyOutput;
+use App\Infrastructure\Modules\Listeners\ForgetAssembledPolicyOnModuleChange;
 use Closure;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Sleep;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use stdClass;
 use Tests\Support\Legal\InProcessPolicyAssemblyRunner;
 use Tests\TestCase;
 
@@ -20,6 +31,8 @@ use Tests\TestCase;
  */
 final class SharedPolicyAssemblyTest extends TestCase
 {
+    use LazilyRefreshDatabase;
+
     private InProcessPolicyAssemblyRunner $runner;
 
     /**
@@ -99,6 +112,62 @@ final class SharedPolicyAssemblyTest extends TestCase
 
         $this->assertSame('<p>De otra persona</p>', $shared->get(waitSeconds: 10)->assembly?->html);
         $this->assertSame(0, $this->runner->runs);
+    }
+
+    /**
+     * @return array<string, array{Closure(): mixed}>
+     */
+    public static function changes(): array
+    {
+        return [
+            'a change of any module' => [static fn () => app(ForgetAssembledPolicyOnModuleChange::class)->handle(new stdClass)],
+            'other settings' => [static fn () => app(SettingsServiceInterface::class)->set('module_settings:forum', '{"a":1}')],
+        ];
+    }
+
+    /**
+     * @param  Closure(): mixed  $change
+     */
+    #[DataProvider('changes')]
+    public function test_what_was_put_together_before_a_module_changed_serves_nobody(Closure $change): void
+    {
+        $shared = $this->shared();
+        $assembly = $shared->get()->assembly;
+        app(SettingsServiceInterface::class)->set('legal_entity_name', 'Nada que ver');
+        $shared->get();
+        $this->assertSame(1, $this->runner->runs);
+
+        $change();
+        $shared->get();
+
+        $this->assertSame(2, $this->runner->runs);
+        $this->assertNotNull($shared->find((string) $assembly?->fingerprint()), 'The one on somebody\'s screen is still found');
+    }
+
+    public function test_it_hears_of_every_change_of_a_module(): void
+    {
+        Event::fake();
+
+        foreach ([ModuleEnabled::class, ModuleDisabled::class, ModuleUpdated::class, ModuleUpdateCompleted::class, ModuleUninstalled::class] as $event) {
+            Event::assertListening($event, ForgetAssembledPolicyOnModuleChange::class);
+        }
+    }
+
+    public function test_one_that_was_running_when_a_module_changed_serves_nobody_either(): void
+    {
+        $shared = $this->shared(function (): PolicyAssemblyDTO {
+            if ($this->runner->runs === 1) {
+                $this->app->make(SharedPolicyAssemblyInterface::class)->forget();
+            }
+
+            return new PolicyAssemblyDTO('<p>Montada</p>', [], [], []);
+        });
+
+        $shared->get();
+        $this->travel(1)->second();
+        $shared->get();
+
+        $this->assertSame(2, $this->runner->runs);
     }
 
     public function test_the_lock_is_given_back_when_something_fails(): void

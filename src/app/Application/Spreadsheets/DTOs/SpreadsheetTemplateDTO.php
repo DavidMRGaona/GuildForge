@@ -20,20 +20,31 @@ final readonly class SpreadsheetTemplateDTO
     /** Characters a spreadsheet cell holds at most (Excel and LibreOffice). */
     public const int MAX_CELL_LENGTH = 32767;
 
+    /** Characters a property of the file holds at most (Office). */
+    public const int MAX_PROPERTY_LENGTH = 255;
+
     /**
      * @param  list<string>  $headers  Non-blank and different from each other (see SpreadsheetHeader)
      * @param  list<list<string|int|float|null>>  $rows  No wider than the header; null leaves the cell empty.
      *                                                   Texts (headers too) in UTF-8, up to 32767 characters; finite numbers
      * @param  string  $sheetName  1 to 31 characters, without \ / ? * [ ] : and not starting or ending with '
+     * @param  string|null  $title  The document's name, in the properties of the file: one line of up to 255
+     *                              characters. Null leaves the property empty
+     * @param  string|null  $author  Who signs the document, like the title. Never a person's name: the file
+     *                               carries it wherever it is sent
      */
     public function __construct(
         public array $headers,
         public array $rows = [],
         public string $sheetName = self::DEFAULT_SHEET_NAME,
+        public ?string $title = null,
+        public ?string $author = null,
     ) {
         $this->assertHeaders($headers);
         $this->assertRows($rows, count($headers));
         $this->assertSheetName($sheetName);
+        $this->assertProperty($title);
+        $this->assertProperty($author);
     }
 
     /**
@@ -115,6 +126,20 @@ final readonly class SpreadsheetTemplateDTO
             || str_starts_with($name, "'")
             || str_ends_with($name, "'")) {
             throw new InvalidArgumentException('Invalid spreadsheet sheet name');
+        }
+    }
+
+    private function assertProperty(?string $text): void
+    {
+        if ($text === null) {
+            return;
+        }
+
+        if (! mb_check_encoding($text, 'UTF-8')
+            || trim($text) === ''
+            || mb_strlen($text) > self::MAX_PROPERTY_LENGTH
+            || preg_match('/[\p{Cc}\p{Zl}\p{Zp}]/u', $text) === 1) {
+            throw new InvalidArgumentException('Spreadsheet template title and author must be one line of UTF-8 text, up to 255 characters');
         }
     }
 }

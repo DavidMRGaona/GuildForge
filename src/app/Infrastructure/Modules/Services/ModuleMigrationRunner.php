@@ -87,17 +87,9 @@ final readonly class ModuleMigrationRunner
     public function rollbackAll(Module $module): int
     {
         $migrationsPath = $this->resolveModulePath($module).'/database/migrations';
+        $names = $this->migrationNames($migrationsPath);
 
-        if (! is_dir($migrationsPath) || ! app()->bound('migrator')) {
-            return 0;
-        }
-
-        $names = array_map(
-            static fn (string $file): string => basename($file, '.php'),
-            glob($migrationsPath.'/*.php') ?: [],
-        );
-
-        if ($names === []) {
+        if ($names === [] || ! app()->bound('migrator')) {
             return 0;
         }
 
@@ -121,6 +113,30 @@ final readonly class ModuleMigrationRunner
         }
 
         return $before;
+    }
+
+    /**
+     * Whether rollbackAll() has something to undo: also of a module put back over the data an earlier
+     * installation left, not turned on yet (core#1379).
+     *
+     * @throws ModuleNotFoundException If the module directory does not exist
+     */
+    public function hasRun(Module $module): bool
+    {
+        $names = $this->migrationNames($this->resolveModulePath($module).'/database/migrations');
+
+        return $names !== [] && $this->ranCount($names) > 0;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function migrationNames(string $migrationsPath): array
+    {
+        return array_map(
+            static fn (string $file): string => basename($file, '.php'),
+            glob($migrationsPath.'/*.php') ?: [],
+        );
     }
 
     /**

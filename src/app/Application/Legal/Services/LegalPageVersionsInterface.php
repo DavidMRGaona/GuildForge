@@ -47,13 +47,16 @@ interface LegalPageVersionsInterface
      * written: it may never have been what the page showed (the privacy policy keeps an own text its mode does not use),
      * and then nothing else would keep it. Called inside the same transaction, so when it cannot write, the text is not
      * replaced either. It is not the latest version for `recordChange()` nor for the review: it says nothing of what the
-     * page shows.
+     * page shows. Call it before `recordChange()`, so the version that takes its place comes after it.
      *
+     * @param  bool  $shownNow  the text is what the page shows, with `rendered` filled in when it could be read: nothing is
+     *                          written when `recordChange()` is about to keep it itself, as the page's first version or
+     *                          as a review
      * @return bool whether a version was written
      *
      * @throws LegalHistoryNotWritableException also while impersonating
      */
-    public function keepReplaced(string $page, LegalPageSnapshotDTO $text, ?string $actorId): bool;
+    public function keepReplaced(string $page, LegalPageSnapshotDTO $text, ?string $actorId, bool $shownNow = false): bool;
 
     /**
      * The daily review: what the page shows now against the last version, for the changes nobody saved (a

@@ -34,7 +34,7 @@ final readonly class AnonymizationResultDTO
     }
 
     /**
-     * What nobody touched because its source cannot tell whose it is (core#1059).
+     * What is left because its source cannot tell whose it is (core#1059): everything it has, or only a part.
      *
      * @return list<PersonalDataSourceErasureDTO>
      */

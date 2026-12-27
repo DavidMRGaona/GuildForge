@@ -227,6 +227,7 @@ use App\Infrastructure\Mail\Ses\SnsMessageValidator;
 use App\Infrastructure\Mail\Ses\SnsMessageValidatorInterface;
 use App\Infrastructure\Modules\Listeners\BuildModuleAssetsOnEnabled;
 use App\Infrastructure\Modules\Listeners\ClearCachesOnModuleChange;
+use App\Infrastructure\Modules\Listeners\ForgetAssembledPolicyOnModuleChange;
 use App\Infrastructure\Modules\Listeners\KeepPolicyPiecesOnModuleChange;
 use App\Infrastructure\Modules\Listeners\SyncPermissionsOnModuleChange;
 use App\Infrastructure\Modules\Services\EnabledModulesResolver;
@@ -266,6 +267,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\GalleryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\HeroSlideModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
+use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\TagModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Repositories\EloquentArticleRepository;
@@ -951,6 +953,10 @@ class AppServiceProvider extends ServiceProvider
         );
         // What the module says in the privacy policy is kept, for when it is not there to say it (core#1288)
         Event::listen([ModuleEnabled::class, ModuleUpdated::class, ModuleUpdateCompleted::class], KeepPolicyPiecesOnModuleChange::class);
+        // And the policy put together a moment ago is not the one that would come out now (core#1286)
+        Event::listen([ModuleEnabled::class, ModuleDisabled::class, ModuleUpdated::class, ModuleUninstalled::class, ModuleUpdateCompleted::class], ForgetAssembledPolicyOnModuleChange::class);
+        SettingModel::saved(static fn (SettingModel $setting) => resolve(ForgetAssembledPolicyOnModuleChange::class)->settingChanged($setting));
+        SettingModel::deleted(static fn (SettingModel $setting) => resolve(ForgetAssembledPolicyOnModuleChange::class)->settingChanged($setting));
         Event::listen(
             ModuleUninstalled::class,
             DeleteMenuItemsOnModuleUninstalled::class,

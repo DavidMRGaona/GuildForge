@@ -315,6 +315,9 @@ const inputClasses =
                                 <p class="break-words font-medium text-base-primary">
                                     {{ item.label }}
                                 </p>
+                                <p v-if="item.restErased" class="text-base-secondary">
+                                    {{ t('auth.profile.deletion.dialog.onlyAPart') }}
+                                </p>
                                 <p v-if="item.reason" class="break-words text-base-secondary">
                                     {{ item.reason }}
                                 </p>

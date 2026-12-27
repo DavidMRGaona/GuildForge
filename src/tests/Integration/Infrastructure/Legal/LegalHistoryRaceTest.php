@@ -10,6 +10,7 @@ use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Filament\Pages\Settings\LegalPagesSettings;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Services\LegalPageService;
@@ -44,6 +45,8 @@ final class LegalHistoryRaceTest extends TestCase
     /** @var list<string> */
     private array $handlesBefore = [];
 
+    private bool $adminRoleExisted = true;
+
     protected function setUp(): void
     {
         // Before the application boots: with no wrapping transaction, booting it on SQLite would leave the in-memory
@@ -56,6 +59,7 @@ final class LegalHistoryRaceTest extends TestCase
         parent::setUp();
 
         $this->handlesBefore = array_values(DB::table('user_profile_handles')->pluck('handle_hash')->map(static fn (mixed $hash): string => (string) $hash)->all());
+        $this->adminRoleExisted = RoleModel::query()->where('name', 'admin')->exists();
         $default = (string) config('database.default');
         config(['database.connections.'.self::SECOND => config('database.connections.'.$default)]);
 
@@ -96,7 +100,9 @@ final class LegalHistoryRaceTest extends TestCase
             $this->user->forceDelete();
             DB::table('user_profile_handles')->whereNotIn('handle_hash', $this->handlesBefore)->delete();
         }
-
+        if (! $this->adminRoleExisted) {
+            RoleModel::query()->where('name', 'admin')->delete();
+        }
         DB::purge(self::SECOND);
 
         parent::tearDown();
