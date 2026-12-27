@@ -580,7 +580,8 @@ final class PrivacySettings extends Page implements HasForms, HasTable
     /**
      * What only the former members' period needs to say (core#1236): it keeps the names of people who
      * left, which the association must be able to justify, and an older members module does not
-     * understand it; switched back on, it empties at once whatever was waiting.
+     * understand it; switched back on, it empties at once whatever was waiting. All three say that
+     * modules follow it for more than the members' records, without naming any (core#1340).
      *
      * @return list<Component>
      */
@@ -606,7 +607,11 @@ final class PrivacySettings extends Page implements HasForms, HasTable
             ];
         }
 
-        return [];
+        return $new instanceof RetentionSetting ? [
+            Callout::make(__('filament.privacy_settings.risk.former_members.shorter.heading'))
+                ->description(__('filament.privacy_settings.risk.former_members.shorter.description'))
+                ->warning(),
+        ] : [];
     }
 
     private function notifyUnreadable(): void
