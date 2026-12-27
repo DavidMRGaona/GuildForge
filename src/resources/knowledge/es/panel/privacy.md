@@ -145,7 +145,7 @@ El plazo empieza el día en que las cuentas del ejercicio se marcan como aprobad
 - **Lo de una subvención**, con los demás gastos de su actividad, espera también a que esté cerrada y pase el mismo tiempo desde el fin de su plazo de justificación.
 - **Lo de un préstamo, una fianza o dinero de otras personas** espera a que no quede nada por devolver.
 
-Si hay una inspección o un juicio, desactiva el plazo hasta que termine: mientras esté desactivado no se borra nada. Si se vuelve a comprobar una subvención ya cerrada, basta con cambiar su estado en la tesorería para que deje de estar cerrada.
+Si hay una inspección o un juicio, desactiva el plazo hasta que termine: mientras esté desactivado no se borra nada. Si se vuelve a comprobar una subvención ya cerrada, cambia su estado en la tesorería para que deje de estar cerrada. Si su actividad está archivada, antes hay que recuperarla.
 
 ### Cuántos años elegir
 
