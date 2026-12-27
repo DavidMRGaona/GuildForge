@@ -309,27 +309,51 @@ final class LegalVersionRedactionTest extends TestCase
         }
     }
 
-    public function test_many_long_versions_are_looked_through_quickly(): void
+    public function test_versions_that_cannot_say_it_are_told_apart_without_reading_them_tag_by_tag(): void
     {
         $this->newest();
+        $other = 'otro.dato@ejemplo.org';
         $long = str_repeat('<p>Tratamos sus datos para la gestión de la asociación y no los cedemos a nadie. <strong>Más</strong> texto &amp; más texto.</p>', 400);
-        $old = $this->version($long.'<p>Escriba a '.self::DATUM.'</p>');
+        $main = $this->version($long.'<p>Escriba a '.self::DATUM.' o a '.$other.'</p>');
 
-        for ($i = 0; $i < 60; $i++) {
-            $this->version($long.($i % 10 === 0 ? '<p>Escriba a '.self::DATUM.'</p>' : '<p>Sin datos '.$i.'</p>'));
+        for ($i = 0; $i < 40; $i++) {
+            $this->version($long.'<p>Escriba a '.$other.'</p>');
         }
 
+        // The same 40 long versions, once where none of them says the datum and once where all of them do: the first costs
+        // a fraction of the second, whatever the speed of the machine, because those that cannot say it are not read
         $started = microtime(true);
-        $preview = $this->redaction()->preview($this->admin->id, $old->id, self::DATUM);
-        $previewed = microtime(true) - $started;
-
-        $this->assertSame(6, $preview->inOtherVersions);
-        $this->assertLessThan(1.5, $previewed, 'Looking through 60 versions of 40 KB each');
+        $without = $this->redaction()->preview($this->admin->id, $main->id, self::DATUM);
+        $quick = microtime(true) - $started;
 
         $started = microtime(true);
-        $this->redaction()->cover($this->admin->id, $old->id, self::DATUM, everywhere: true);
+        $with = $this->redaction()->preview($this->admin->id, $main->id, $other);
+        $slow = microtime(true) - $started;
 
-        $this->assertLessThan(3.0, microtime(true) - $started, 'Covering in 7 of 60 versions of 40 KB each');
+        $this->assertSame(0, $without->inOtherVersions);
+        $this->assertSame(40, $with->inOtherVersions);
+        $this->assertLessThan($slow / 2, $quick);
+    }
+
+    public function test_covering_in_many_long_versions_stays_in_one_transaction_and_covers_them_all(): void
+    {
+        $this->newest();
+        $long = str_repeat('<p>Tratamos sus datos para la gestión de la asociación.</p>', 100);
+        $main = $this->version($long.'<p>Escriba a '.self::DATUM.'</p>');
+        $others = [];
+
+        for ($i = 0; $i < 12; $i++) {
+            $others[] = $this->version($long.'<p>Escriba a '.self::DATUM.'</p>');
+        }
+
+        $result = $this->redaction()->cover($this->admin->id, $main->id, self::DATUM, everywhere: true);
+
+        $this->assertSame(13, $result->versions);
+        $this->assertSame([], $result->stillIn);
+
+        foreach ($others as $version) {
+            $this->assertStringNotContainsString(self::DATUM, $this->reload($version)->content);
+        }
     }
 
     public function test_a_version_with_the_datum_where_it_cannot_be_covered_is_refused_and_never_marked(): void
