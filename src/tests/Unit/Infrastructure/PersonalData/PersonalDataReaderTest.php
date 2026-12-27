@@ -18,6 +18,7 @@ use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\PersonalData\PersonalDataReader;
 use App\Infrastructure\PersonalData\PersonalDataSourceRegistry;
 use Closure;
+use Generator;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Database\Events\QueryExecuted;
@@ -32,12 +33,14 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionParameter;
 use RuntimeException;
 use stdClass;
+use Tests\Support\PersonalData\FakeBatchPersonalDataSource;
 use Tests\Support\PersonalData\FakePersonalDataSource;
 use Tests\Support\PersonalData\HarmlessJob;
 use Tests\Support\PersonalData\OutsideEffects;
@@ -165,6 +168,74 @@ final class PersonalDataReaderTest extends TestCase
         $this->assertSame(['a' => 'b'], $read->export?->export->data);
 
         $this->assertSame(PersonalDataReadOutcome::Missing, $this->reader->exportFrom('forum.drafts', $subject)->outcome);
+    }
+
+    /** core#1093 */
+    public function test_a_source_is_read_batch_by_batch_and_any_other_in_one(): void
+    {
+        $this->register(new FakeBatchPersonalDataSource('forum.posts', static fn (): array => [self::batch([1, 2]), PersonalDataExportDTO::nothing(), self::batch([3])]), 'forum');
+        $this->register(new FakePersonalDataSource('core.account', export: static fn (): PersonalDataExportDTO => self::batch([1, 2, 3])));
+        $this->register(new FakePersonalDataSource('core.empty'));
+
+        $this->assertSame([PersonalDataReadOutcome::Read, [[1, 2], [3]]], $this->taken('forum.posts'));
+        $this->assertSame([PersonalDataReadOutcome::Read, [[1, 2, 3]]], $this->taken('core.account'));
+        $this->assertSame([PersonalDataReadOutcome::Read, []], $this->taken('core.empty'), 'Nothing is no batch.');
+        $this->assertSame([PersonalDataReadOutcome::Missing, []], $this->taken('surveys.answers'));
+    }
+
+    public function test_a_source_that_fails_half_way_is_failed_after_what_was_taken(): void
+    {
+        $this->register(new FakeBatchPersonalDataSource('forum.posts', static function (): Generator {
+            yield self::batch([1]);
+            throw new RuntimeException('ana@example.com');
+        }), 'forum');
+        $this->register(new FakeBatchPersonalDataSource('core.account', static fn (): never => throw new RuntimeException('ana@example.com')));
+
+        $this->assertSame([PersonalDataReadOutcome::Failed, [[1]]], $this->taken('forum.posts'));
+        $this->assertSame([PersonalDataReadOutcome::Failed, []], $this->taken('core.account'));
+    }
+
+    public function test_no_batch_is_read_while_another_source_cannot_be_offered(): void
+    {
+        $this->register(new FakeBatchPersonalDataSource('core.account', static fn (): array => [self::batch([1])]));
+        $this->registry->register('tests.not-bound');
+
+        $this->assertSame([PersonalDataReadOutcome::Failed, []], $this->taken('core.account'));
+    }
+
+    /** A full disk is nobody's fault: blamed on the source, the administration would fix the wrong thing */
+    public function test_what_fails_taking_a_batch_goes_up_and_is_not_blamed_on_the_source(): void
+    {
+        $this->register(new FakeBatchPersonalDataSource('core.account', static fn (): array => [self::batch([1]), self::batch([2])]));
+        $log = Log::spy();
+
+        try {
+            $this->reader->readInBatches('core.account', PersonalDataSubject::forEmail('ana@example.com'), static fn (): never => throw new LogicException('disk'));
+            $this->fail('It should have gone up.');
+        } catch (LogicException) {
+            $log->shouldNotHaveReceived('warning');
+        }
+    }
+
+    /**
+     * @return array{0: PersonalDataReadOutcome, 1: list<mixed>}
+     */
+    private function taken(string $key): array
+    {
+        $taken = [];
+        $outcome = $this->reader->readInBatches($key, PersonalDataSubject::forEmail('ana@example.com'), static function (PersonalDataExportDTO $batch) use (&$taken): void {
+            $taken[] = $batch->data['messages'];
+        });
+
+        return [$outcome, $taken];
+    }
+
+    /**
+     * @param  list<int>  $messages
+     */
+    private static function batch(array $messages): PersonalDataExportDTO
+    {
+        return new PersonalDataExportDTO(['messages' => $messages], []);
     }
 
     public function test_a_source_that_cannot_be_offered_is_failed_not_missing(): void

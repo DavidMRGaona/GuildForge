@@ -12,9 +12,11 @@ use App\Domain\PersonalData\PersonalDataErasureOutcome;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\EmailLogModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\PersonalData\Batches\RowsInBatches;
 use App\Infrastructure\PersonalData\Sources\EmailLogPersonalDataSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceContractTests;
 use Tests\TestCase;
@@ -180,5 +182,18 @@ final class EmailLogPersonalDataSourceTest extends TestCase
         app(UserServiceInterface::class)->anonymize((string) $user->id);
 
         $this->assertSame([''], EmailLogModel::query()->pluck('recipient')->all());
+    }
+
+    /** core#1093: more than fit in a batch, all of the same second */
+    public function test_every_mail_comes_once_however_many_there_are(): void
+    {
+        $rows = RowsInBatches::SIZE + 5;
+        DB::table('email_logs')->insert(array_map(static fn (int $n): array => ['id' => (string) Str::uuid(), 'recipient' => ' Ana@Example.org', 'subject' => 'Correo '.$n, 'status' => 'sent', 'created_at' => '2026-01-01 10:00:00'], range(1, $rows)));
+
+        $export = $this->personalDataExportedFor(PersonalDataSubject::forEmail('ana@example.org'));
+
+        $this->assertSame(['mails'], array_keys($export->data));
+        $this->assertCount($rows, array_unique(array_column($export->data['mails'], 'subject')));
+        $this->assertCount($rows, $export->records);
     }
 }

@@ -1,4 +1,6 @@
 <x-filament-panels::page>
+    {{ $this->unfinished }}
+
     <form wire:submit="search" class="fi-sc-form">
         {{ $this->form }}
 
