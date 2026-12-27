@@ -208,9 +208,10 @@ final class OpenSpoutSpreadsheetReaderTest extends TestCase
     }
 
     /**
-     * openspout 4 fills the row up to its "spans" before reading a single cell, with or without a
-     * dimension (GHSA-84qc-g7hh-cwgg). The values stay small, so that without the check these
-     * tests fail instead of ending the whole run out of memory.
+     * openspout fills the row up to its "spans" before reading a single cell, with or without a
+     * dimension, and before 4.33.1 with no limit of its own (GHSA-84qc-g7hh-cwgg). The
+     * values stay small, so that without the check these tests fail instead of ending the whole run
+     * out of memory.
      */
     #[DataProvider('spansBeyondTheLastColumn')]
     public function test_row_spans_beyond_the_last_spreadsheet_column_are_refused_before_reading(string $spans, string $dimension): void
