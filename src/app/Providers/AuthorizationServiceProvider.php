@@ -12,6 +12,7 @@ use App\Application\Authorization\Services\AssociationMembersAmongInterface;
 use App\Application\Authorization\Services\AssociationMembershipServiceInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Authorization\Services\MemberRoleServiceInterface;
+use App\Application\Authorization\Services\MembersRegisterMemoryInterface;
 use App\Application\Authorization\Services\PermissionRegistryInterface;
 use App\Application\Authorization\Services\PermissionSyncRunnerInterface;
 use App\Application\Authorization\Services\RoleAuditLoggerInterface;
@@ -44,6 +45,7 @@ use App\Infrastructure\Authorization\Services\AuthorizationCacheVersion;
 use App\Infrastructure\Authorization\Services\AuthorizationService;
 use App\Infrastructure\Authorization\Services\InactiveRoleHolders;
 use App\Infrastructure\Authorization\Services\MemberRoleService;
+use App\Infrastructure\Authorization\Services\MembersRegisterMemory;
 use App\Infrastructure\Authorization\Services\PermissionRegistry;
 use App\Infrastructure\Authorization\Services\ProcessPermissionSyncRunner;
 use App\Infrastructure\Authorization\Services\RoleAuditContext;
@@ -112,6 +114,8 @@ class AuthorizationServiceProvider extends ServiceProvider
                 $warnings,
             );
         });
+        // Whether there was a register, for what must not take its absence for a no (core#1260)
+        $this->app->bind(MembersRegisterMemoryInterface::class, MembersRegisterMemory::class);
         // Per request or job, so a forbidden association member role is logged once per lifecycle
         $this->app->scoped(AssociationMemberRoleWarning::class);
         $this->app->singleton(MemberRoleServiceInterface::class, MemberRoleService::class);

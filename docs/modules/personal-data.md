@@ -422,6 +422,7 @@ An account not used since this was deployed has no value, and no migration makes
 | Two runs at once | The second one finds the account taken and does not warn it again |
 | 30 days after the day it named, and the account is still there | The warning expires and another one goes. It would be unfair to act on a day that went by long ago |
 | The account was used, deactivated or restored, joined the association, got a role, or the period is longer now | The warning is forgotten |
+| It is not known any more whether the account is of a member of the association (see [below](#who-is-a-member)) | The warning is forgotten too, and another one goes, with the whole notice, once it is known |
 | The period is switched off, or the site's sign-in is closed | Nobody is warned nor deactivated, and that run forgets the warnings: nobody could sign in to keep their account |
 | The period cannot be read, or no mail would leave now | Nothing is done, nothing is forgotten |
 | More than 100 mails in one run, deactivations first and then warnings, failed tries included | The rest wait for the next one, and the deactivation of whoever was not warned with them. All the accounts from before the deployment reach the end of the period on the same day, and would use up the site's mail quota |
@@ -438,7 +439,11 @@ The grace period comes after, with a mail of its own to come back. The notices a
 An account of somebody who holds the association member role is always left alone. Without the role, it depends on the members register, and two cases must be known:
 
 - **A register that only counts today's members** (`AssociationMemberCountProviderInterface` without `AssociationMemberHistoryProviderInterface`) answers «unknown» for everybody. Nobody is warned nor deactivated while that module is enabled. Each run that leaves accounts past their period alone for this logs one warning with how many they are (`membershipUnknown` in the sweep), and none when there are none.
-- **When the module with the register is switched off or uninstalled**, only the role is left to tell. A member without the role is then no member for the site, and may be warned and, after the whole notice, deactivated. Give members the role, or switch the inactivity period off, before turning that module off for long.
+- **When the module with the register does not run** (disabled, uninstalled, refused as incompatible with this core, or failing to start), only the role is left to tell, and a member without the role would pass for somebody who is not. The site remembers that there was a register (core#1260) and answers «unknown» for everybody without the role: nobody is warned nor deactivated until a module offers one again, with the same line in the log. The warnings already given are forgotten, so whoever is no member is warned again from the start once it is back.
+
+`MembersRegisterMemoryInterface` keeps it, in the settings row `members_register_seen_at`: each run of `accounts:sweep-inactive` writes it down while a module offers the history or the count, also with the period switched off. That the row is there says it, whatever it holds. Only the administration takes it away, from a notice on the «Privacidad» page that shows while the register is missing and the period is on: a dialog with a required box, after which only the role tells, as on a site that never had a register. Nobody leaves that day: whoever is past the period is warned first. Nothing else asks this service: today's count, the history and what is built on them still answer from the role when no module offers a register.
+
+**What it cannot know**: a register that stopped before the first run of the version that brings this, or that came and went between two runs. The site takes itself for one that never had it.
 
 ### Mails and notices
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament\Pages;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Application\Authorization\Services\MembersRegisterMemoryInterface;
 use App\Application\Mail\Services\MailPauseServiceInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Application\Privacy\Services\RetentionPolicySettingsInterface;
@@ -18,6 +19,7 @@ use App\Domain\Privacy\ValueObjects\RetentionSetting;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Pages\Settings\PrivacySettings;
+use App\Infrastructure\Authorization\Services\MembersRegisterMemory;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\PersonalDataExportModel;
 use App\Infrastructure\Persistence\Eloquent\Models\PrivacyRetentionChangeModel;
@@ -25,6 +27,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Privacy\RetentionSettingsStore;
 use Filament\Actions\Action;
+use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
@@ -38,6 +41,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\Support\Authorization\CreatesUsersWithPermissions;
+use Tests\Support\Authorization\FakesAssociationMemberHistoryProvider;
 use Tests\TestCase;
 
 /**
@@ -47,6 +51,7 @@ use Tests\TestCase;
 final class PrivacySettingsTest extends TestCase
 {
     use CreatesUsersWithPermissions;
+    use FakesAssociationMemberHistoryProvider;
     use LazilyRefreshDatabase;
 
     private const string ALSO_DECIDED = 'El mismo plazo vale para otros datos de antiguos socios que guarde la web, como los nombres de antiguos cargos cuya cuenta se borró.';
@@ -136,6 +141,108 @@ final class PrivacySettingsTest extends TestCase
             ->assertSee('quita la pausa')
             ->assertDontSee('a los 7 días si rebota')
             ->assertDontSee($this->admin->name);
+    }
+
+    public function test_it_says_that_the_members_register_is_not_there_only_when_it_matters(): void
+    {
+        $heading = 'El registro de socios no está disponible';
+        $this->page()->assertDontSee($heading)->assertActionDoesNotExist($this->retire());
+
+        $this->rememberedRegister();
+        $this->page()
+            ->assertSee($heading)
+            ->assertSee('ninguna cuenta se da de baja por falta de uso')
+            ->assertActionVisible($this->retire());
+
+        // Offered again, or with nobody leaving for lack of use anyway
+        $this->fakeAssociationMemberHistoryProvider();
+        $this->page()->assertDontSee($heading);
+        $this->withoutAssociationMemberHistoryProvider();
+        $this->otherAdminSaves(['account_inactivity' => new RetentionSetting(2, false)], riskAccepted: true);
+        $this->page()->assertDontSee($heading);
+    }
+
+    public function test_saying_that_there_is_no_register_any_more_needs_the_box(): void
+    {
+        $this->rememberedRegister();
+
+        $page = $this->page()
+            ->fillForm(['deletion_grace_amount' => 21])
+            ->mountAction($this->retire())
+            ->assertMountedActionModalSee('Quien sea socio y no lo tenga será una cuenta más')
+            ->callMountedAction()
+            ->assertHasFormErrors(['confirmation']);
+        $this->assertTrue($this->app->make(MembersRegisterMemoryInterface::class)->isMissing());
+
+        $page->fillForm(['confirmation' => true])
+            ->callMountedAction()
+            ->assertHasNoFormErrors()
+            ->assertNotified(Notification::make()
+                ->title('Guardado: los socios se reconocen solo por su rol')
+                ->body('La próxima revisión diaria volverá a mirar las cuentas sin uso.')
+                ->success())
+            ->assertDontSee('El registro de socios no está disponible')
+            // What was being typed stays, not saved
+            ->assertSet('data.deletion_grace_amount', 21);
+        $this->assertFalse($this->app->make(MembersRegisterMemoryInterface::class)->isMissing());
+        $this->assertSame(0, PrivacyRetentionChangeModel::query()->count());
+    }
+
+    public function test_a_register_that_came_back_meanwhile_is_not_forgotten(): void
+    {
+        $this->rememberedRegister();
+        $page = $this->page()->mountAction($this->retire())->fillForm(['confirmation' => true]);
+        $this->app->instance(MembersRegisterMemoryInterface::class, new class implements MembersRegisterMemoryInterface
+        {
+            public function remember(): void {}
+
+            public function isMissing(): bool
+            {
+                return true;
+            }
+
+            /** Back between drawing the dialog and confirming it */
+            public function retire(string $actorId): bool
+            {
+                return false;
+            }
+        });
+
+        $page->callMountedAction()->assertNotified('No se ha cambiado nada: el registro de socios vuelve a estar disponible.');
+    }
+
+    public function test_only_looking_as_somebody_else_does_not_say_there_is_no_register(): void
+    {
+        $this->rememberedRegister();
+        $this->actingAs($this->admin);
+        app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $this->admin, ImpersonationMode::ReadOnly, 'log-id');
+
+        Livewire::test(PrivacySettings::class)
+            ->callAction($this->retire(), ['confirmation' => true])
+            ->assertNotified(__('filament.impersonation_read_only.refused', ['name' => 'Laura']));
+
+        $this->assertTrue($this->app->make(MembersRegisterMemoryInterface::class)->isMissing());
+    }
+
+    public function test_saying_there_is_no_register_checks_the_permission_again(): void
+    {
+        $this->rememberedRegister();
+        $page = $this->page()->mountAction($this->retire())->fillForm(['confirmation' => true]);
+
+        $this->actingAs(UserModel::factory()->editor()->create());
+        $page->callMountedAction()->assertForbidden();
+
+        $this->assertTrue($this->app->make(MembersRegisterMemoryInterface::class)->isMissing());
+    }
+
+    private function rememberedRegister(): void
+    {
+        SettingModel::query()->create(['key' => MembersRegisterMemory::SEEN_AT, 'value' => '2026-12-28T08:30:00Z']);
+    }
+
+    private function retire(): TestAction
+    {
+        return TestAction::make('retireMembersRegister')->schemaComponent(PrivacySettings::MEMBERS_REGISTER_KEY, schema: 'form');
     }
 
     public function test_a_copy_that_failed_with_no_source_to_blame_points_to_the_server(): void

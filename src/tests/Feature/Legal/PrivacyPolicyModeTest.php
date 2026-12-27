@@ -10,6 +10,7 @@ use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
+use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\PolicyGapReason;
@@ -100,6 +101,18 @@ final class PrivacyPolicyModeTest extends TestCase
         // Back to the own text, which was kept
         $this->set(PrivacyPolicyKeys::MODE, 'own');
         $this->get($this->url())->assertInertia(static fn (AssertableInertia $props): AssertableInertia => $props->where('content', '<p>Mi texto</p>')->where('language', null)->etc());
+    }
+
+    /** What a site really assembles, on its page (core#1260) */
+    public function test_the_assembled_policy_says_that_nobody_leaves_while_membership_cannot_be_checked(): void
+    {
+        $this->set(PrivacyPolicyKeys::MODE, PrivacyPolicyMode::Assembled->value);
+        $this->set(PrivacyPolicyKeys::PUBLISHED, '1');
+        $this->set(PrivacyPolicyKeys::APPLIED_TEXT, $this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble()->html);
+
+        $this->get($this->url())->assertOk()->assertInertia(static fn (AssertableInertia $props): AssertableInertia => $props
+            ->where('content', static fn (string $content): bool => str_contains($content, 'además del de usuario. Tampoco se aplica mientras el sitio no pueda comprobar quién es socio. Las cuentas que desactiva'))
+            ->etc());
     }
 
     public function test_an_assembled_policy_is_whole_in_spanish_on_a_site_in_another_language(): void

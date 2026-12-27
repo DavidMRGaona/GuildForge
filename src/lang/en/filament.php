@@ -2171,6 +2171,18 @@ return [
             'paused' => 'It does not leave because the administration has its mails paused. For the period to go on, end the pause with "Resume now", among the notices in the settings of the account that has it. If you would rather keep it, turn off the "Accounts being deleted" mail there and leave the bell on. The notice will go out in the next daily run.',
             'not_arriving' => 'The notice has not arrived, or the daily run has not come yet. If the mail does not leave, it is tried again the next day, and after :days days if it bounces. If this does not go away, check that the site sends mail, that the address of whoever runs it works and that somebody has the "Accounts being deleted" notices on.',
         ],
+        'members_register' => [
+            'heading' => 'The members register is not available',
+            'description' => 'This site kept a members register and no module offers it now: it may be disabled, uninstalled, not working or not compatible with this version. Without it nobody can tell who is a member, so no account is deleted for lack of use. Meanwhile, those accounts are kept for longer than the privacy policy says. If this is temporary, enable the module again or update it.',
+            'retire' => 'We no longer keep a members register',
+            'dialog_heading' => 'Does the association no longer keep its members register on the site?',
+            'dialog' => 'The site will recognise members only by their role. A member without it will be one more account: if it is not used, it will get a warning by email and then be deleted. Before you confirm, give the role to the members who do not have it. Accounts already past the period will get that warning first, with its whole notice. If a module offers the register again, the site will use it again.',
+            'confirmation' => 'I understand that unused accounts of members without the role may be deleted',
+            'submit' => 'Yes, we no longer keep it',
+            'retired' => 'Saved: members are recognised only by their role',
+            'retired_body' => 'The next daily check will look at unused accounts again.',
+            'back' => 'Nothing was changed: the members register is available again.',
+        ],
         'export_failures' => [
             'heading' => 'Some copies of "Download my data" could not be prepared',
             'sources' => 'The last one was requested on :when. These personal data sources fail: :sources. While they do, nobody can download their data: the detail is in the server log.',
