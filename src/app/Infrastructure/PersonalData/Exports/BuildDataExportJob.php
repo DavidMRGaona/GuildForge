@@ -72,6 +72,8 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
                 return;
             }
 
+            // Where an earlier attempt died says nothing of this one
+            $this->reading(null);
             $user = UserModel::query()->whereNull('anonymized_at')->find($export->user_id);
 
             if (! $user instanceof UserModel) {

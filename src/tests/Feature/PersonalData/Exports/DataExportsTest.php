@@ -537,6 +537,30 @@ final class DataExportsTest extends TestCase
         Notification::assertSentToTimes($user, DataExportFailedNotification::class, 1);
     }
 
+    /** Each attempt starts over: what the first one died reading has nothing to do with a full disk later */
+    public function test_an_attempt_forgets_where_an_earlier_one_died(): void
+    {
+        $user = UserModel::factory()->create();
+        $export = $this->queued($user);
+        $export->forceFill(['reading_source' => 'forum.posts'])->save();
+        $archive = Mockery::mock(PersonalDataArchiveBuilderInterface::class);
+        $archive->shouldReceive('build')->once()->andThrow(PersonalDataArchiveException::notWritten('content'));
+        $this->app->instance(PersonalDataArchiveBuilderInterface::class, $archive);
+        $job = new BuildDataExportJob($export->id);
+
+        try {
+            $this->app->call([$job, 'handle']);
+            $this->fail('The attempt had to fail.');
+        } catch (PersonalDataArchiveException $exception) {
+            $job->failed($exception);
+        }
+
+        $this->assertSame(DataExportStatus::Failed, $export->refresh()->status);
+        $failures = $this->dataExports()->recentFailures();
+        $this->assertSame([], $failures?->stoppedAt);
+        $this->assertSame([], $failures->sources);
+    }
+
     /** What an attempt says is what failed: the source it had got to is to blame for nothing */
     public function test_an_attempt_that_fails_without_dying_blames_only_what_failed(): void
     {
