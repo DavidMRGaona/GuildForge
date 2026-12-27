@@ -14,8 +14,8 @@ use InvalidArgumentException;
  * nothing), anonymized it (the rows stay, nothing in them names the person), or keeps some of it
  * for a reason the person is told (translated): until a date, or without an end (core#1236), and
  * then `$retainedUntil` is null. Whoever shows until when something is kept says so in both cases.
- * With `$needsReview` (core#1059) it kept everything because it cannot tell whose it is: the request is
- * not answered until somebody looks into it; `$forStaff` then says what was found and where to sort it out
+ * With `$needsReview` (core#1059) it kept something because it cannot tell whose it is: everything, or only
+ * that, with the rest erased. The request is not answered until somebody looks into it; `$forStaff` then says what was found and where to sort it out
  * to whoever answers it, never to the person (core#1165).
  * With `$atLeast` (core#1165) the day is only the earliest one: nobody can say yet when it will be.
  */
@@ -70,10 +70,12 @@ final readonly class PersonalDataErasureDTO
     }
 
     /**
-     * Something was found and nothing was touched, because the source cannot tell whose it is (core#1059):
-     * several records share the address, or it is marked as shared. Whoever answers the request looks into
-     * it in the module, solves it there and erases again. The outcome stays `RetainedByLaw`, so whoever
-     * does not know this mark tells it as something kept, with its reason.
+     * Something was found and the source cannot tell whose it is (core#1059): several records share the
+     * address, or it is marked as shared, and nothing was touched. Or everything that is surely theirs is
+     * gone and only what could not be told apart is left, a telephone written next to others for example:
+     * the reason says then that the rest goes. Whoever answers the request looks into it in the module,
+     * solves it there and erases again. The outcome stays `RetainedByLaw`, so whoever does not know this mark
+     * tells it as something kept, with its reason.
      *
      * @param  DateTimeInterface  $answerBy  the last day to answer whoever asked (a month, art. 12.3 GDPR)
      * @param  string  $reason  what the person is told
