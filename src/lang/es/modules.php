@@ -193,6 +193,12 @@ return [
             'delete_data_label' => 'Eliminar también los datos del módulo',
             'delete_data_help' => 'Si marcas esta opción, se eliminarán las tablas y datos creados por el módulo. Si no lo marcas, los datos se conservarán por si decides reinstalarlo en el futuro.',
             'personal_data_warning' => 'Este módulo puede guardar datos personales. Si los conservas, quedarán fuera de las exportaciones y de los borrados de datos personales hasta que vuelvas a instalar y habilitar el módulo.',
+            'disable_title' => '¿Deshabilitar :name?',
+            'disable_confirm' => 'Sí, deshabilitar',
+            'unchecked_disable' => 'No se ha podido comprobar si este módulo deja algo pendiente. Puedes deshabilitarlo igualmente.',
+            'unchecked_uninstall' => 'No se ha podido comprobar si este módulo deja algo pendiente. Puedes desinstalarlo igualmente.',
+            'accept_loss_label' => 'He leído el aviso y quiero eliminar los datos',
+            'accept_loss_required' => 'Marca la casilla para eliminar los datos del módulo.',
         ],
         'empty' => [
             'title' => 'No hay módulos',

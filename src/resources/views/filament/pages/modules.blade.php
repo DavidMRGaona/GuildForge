@@ -195,15 +195,15 @@
                                     @if($this->canManageModules())
                                     <x-filament::button
                                         color="warning"
-                                        wire:click="disableModule('{{ $module->name()->value }}')"
+                                        wire:click="confirmDisable('{{ $module->name()->value }}')"
                                         wire:loading.attr="disabled"
-                                        wire:target="disableModule('{{ $module->name()->value }}')"
+                                        wire:target="confirmDisable('{{ $module->name()->value }}')"
                                         icon="heroicon-m-pause"
                                     >
-                                        <span wire:loading.remove wire:target="disableModule('{{ $module->name()->value }}')">
+                                        <span wire:loading.remove wire:target="confirmDisable('{{ $module->name()->value }}')">
                                             {{ __('modules.filament.actions.disable') }}
                                         </span>
-                                        <span wire:loading wire:target="disableModule('{{ $module->name()->value }}')">
+                                        <span wire:loading wire:target="confirmDisable('{{ $module->name()->value }}')">
                                             {{ __('modules.filament.actions.disabling') }}
                                         </span>
                                     </x-filament::button>
@@ -241,6 +241,36 @@
             </div>
         @endif
 
+        {{-- Shared dialog to turn a module off, only when there is something to tell (core#1379) --}}
+        @if($this->canManageModules() && ($moduleToDisable = $this->moduleToDisable()) !== null)
+            <x-filament::modal id="confirm-disable">
+                <x-slot name="heading">
+                    {{ __('modules.filament.confirm.disable_title', ['name' => $moduleToDisable->displayName() ?: $moduleToDisable->name()->value]) }}
+                </x-slot>
+
+                @include('filament.pages.partials.module-removal-warnings', [
+                    'warnings' => $this->removalWarnings($moduleToDisable->name()->value, \App\Domain\Modules\Enums\ModuleRemoval::Disable),
+                    'unchecked' => __('modules.filament.confirm.unchecked_disable'),
+                ])
+
+                <x-slot name="footerActions">
+                    <x-filament::button color="gray" wire:click="cancelDisable">
+                        {{ __('modules.filament.confirm.uninstall_cancel') }}
+                    </x-filament::button>
+
+                    <x-filament::button
+                        color="warning"
+                        wire:click="disableModule('{{ $moduleToDisable->name()->value }}')"
+                        wire:loading.attr="disabled"
+                        wire:target="disableModule"
+                        icon="heroicon-m-pause"
+                    >
+                        {{ __('modules.filament.confirm.disable_confirm') }}
+                    </x-filament::button>
+                </x-slot>
+            </x-filament::modal>
+        @endif
+
         {{-- Shared Uninstall Confirmation Modal --}}
         @if($confirmingUninstall)
             @php
@@ -261,7 +291,7 @@
                     <label class="flex items-start gap-3 cursor-pointer">
                         <input
                             type="checkbox"
-                            wire:model="confirmDeleteData"
+                            wire:model.live="confirmDeleteData"
                             class="fi-checkbox-input shrink-0 rounded border-neutral-300 text-primary-600 shadow-sm focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 mt-0.5"
                         />
                         <span class="text-sm">
@@ -280,6 +310,33 @@
                         <x-heroicon-m-exclamation-triangle class="shrink-0" style="width: 1.25rem; height: 1.25rem;" />
                         <p>{{ __('modules.filament.confirm.personal_data_warning') }}</p>
                     </div>
+                @endif
+
+                @if($this->canManageModules())
+                    @php($warnings = $this->uninstallWarnings())
+                    @include('filament.pages.partials.module-removal-warnings', [
+                        'warnings' => $warnings,
+                        'unchecked' => __('modules.filament.confirm.unchecked_uninstall'),
+                    ])
+
+                    @if($confirmDeleteData && $warnings->texts !== [])
+                        <div class="mt-4">
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    wire:model="acceptLoss"
+                                    @error('acceptLoss') aria-invalid="true" aria-describedby="accept-loss-error" @enderror
+                                    class="fi-checkbox-input shrink-0 rounded border-neutral-300 text-primary-600 shadow-sm focus:ring-primary-500 dark:border-neutral-600 dark:bg-neutral-700 mt-0.5"
+                                />
+                                <span class="text-sm font-medium text-neutral-700 dark:text-neutral-200">
+                                    {{ __('modules.filament.confirm.accept_loss_label') }}
+                                </span>
+                            </label>
+                            @error('acceptLoss')
+                                <p id="accept-loss-error" role="alert" class="mt-2 text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    @endif
                 @endif
 
                 <x-slot name="footerActions">

@@ -86,6 +86,7 @@ final class PermissionGatedPagesTest extends TestCase
     {
         return [
             'enable' => ['enableModule', ['any-module']],
+            'confirm disable' => ['confirmDisable', ['any-module']],
             'disable' => ['disableModule', ['any-module']],
             'confirm uninstall' => ['confirmUninstall', ['any-module']],
             'uninstall' => ['uninstallModule', []],

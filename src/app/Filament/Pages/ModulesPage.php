@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Application\Modules\DTOs\ModuleRemovalWarningsDTO;
 use App\Application\Modules\Services\ModuleCompatibilityServiceInterface;
 use App\Application\Modules\Services\ModuleInstallerInterface;
 use App\Application\Modules\Services\ModuleManagerServiceInterface;
+use App\Application\Modules\Services\ModuleRemovalWarningsInterface;
 use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Modules\Entities\Module;
+use App\Domain\Modules\Enums\ModuleRemoval;
 use App\Domain\Modules\Exceptions\InvalidModuleNameException;
 use App\Domain\Modules\Exceptions\ModuleAlreadyDisabledException;
 use App\Domain\Modules\Exceptions\ModuleAlreadyEnabledException;
@@ -68,6 +71,11 @@ final class ModulesPage extends Page implements HasForms
     public ?string $confirmingUninstall = null;
 
     public bool $confirmDeleteData = false;
+
+    /** What is lost was read and accepted, when the module warns of something and its data is deleted */
+    public bool $acceptLoss = false;
+
+    public ?string $confirmingDisable = null;
 
     protected TimezoneServiceInterface $timezone;
 
@@ -321,9 +329,82 @@ final class ModulesPage extends Page implements HasForms
         }
     }
 
+    /**
+     * Asks first only when there is something to tell (core#1379): what the module leaves pending, or that
+     * it could not be checked. Any other module is turned off at once.
+     */
+    public function confirmDisable(string $name, ModuleManagerServiceInterface $moduleManager): void
+    {
+        abort_unless($this->canManageModules(), 403);
+
+        if ($this->removalWarnings($name, ModuleRemoval::Disable)->isEmpty()) {
+            $this->disableModule($name, $moduleManager);
+
+            return;
+        }
+
+        $this->confirmingDisable = $name;
+        $this->dispatch('open-modal', id: 'confirm-disable');
+    }
+
+    #[ReadsOnly]
+    public function cancelDisable(): void
+    {
+        $this->confirmingDisable = null;
+        $this->dispatch('close-modal', id: 'confirm-disable');
+    }
+
+    /**
+     * For the dialogs: what the module leaves pending or takes with it, in its own words. A module that is
+     * not there has nothing to say: turning it off or uninstalling it says so.
+     */
+    public function removalWarnings(string $name, ModuleRemoval $removal): ModuleRemovalWarningsDTO
+    {
+        $module = $this->moduleNamed($name);
+
+        return $module instanceof Module
+            ? app(ModuleRemovalWarningsInterface::class)->of($module, $removal)
+            : ModuleRemovalWarningsDTO::of([]);
+    }
+
+    /** The module the dialog to turn one off is about */
+    public function moduleToDisable(): ?Module
+    {
+        return $this->confirmingDisable === null ? null : $this->moduleNamed($this->confirmingDisable);
+    }
+
+    private function moduleNamed(string $name): ?Module
+    {
+        try {
+            return app(ModuleManagerServiceInterface::class)->find(new ModuleName($name));
+        } catch (InvalidModuleNameException) {
+            return null;
+        }
+    }
+
+    /** What the uninstall dialog says now, by whether the data goes too */
+    public function uninstallWarnings(): ModuleRemovalWarningsDTO
+    {
+        return $this->removalWarnings(
+            (string) $this->confirmingUninstall,
+            $this->confirmDeleteData ? ModuleRemoval::UninstallDeletingData : ModuleRemoval::UninstallKeepingData,
+        );
+    }
+
+    /** The box is for what was read: another choice has another text */
+    public function updatedConfirmDeleteData(): void
+    {
+        $this->acceptLoss = false;
+        $this->resetErrorBag('acceptLoss');
+    }
+
     public function disableModule(string $name, ModuleManagerServiceInterface $moduleManager): void
     {
         abort_unless($this->canManageModules(), 403);
+
+        if ($this->confirmingDisable !== null) {
+            $this->cancelDisable();
+        }
 
         try {
             // Get display name before disabling
@@ -351,6 +432,7 @@ final class ModulesPage extends Page implements HasForms
 
         $this->confirmingUninstall = $name;
         $this->confirmDeleteData = false;
+        $this->updatedConfirmDeleteData();
         $this->dispatch('open-modal', id: 'confirm-uninstall');
     }
 
@@ -359,6 +441,7 @@ final class ModulesPage extends Page implements HasForms
     {
         $this->confirmingUninstall = null;
         $this->confirmDeleteData = false;
+        $this->updatedConfirmDeleteData();
         $this->dispatch('close-modal', id: 'confirm-uninstall');
     }
 
@@ -387,6 +470,15 @@ final class ModulesPage extends Page implements HasForms
             return;
         }
 
+        $this->resetErrorBag('acceptLoss');
+
+        // Deleting the data cannot be undone: what the module says is lost has to be accepted (core#1379)
+        if ($this->confirmDeleteData && ! $this->acceptLoss && $this->uninstallWarnings()->texts !== []) {
+            $this->addError('acceptLoss', __('modules.filament.confirm.accept_loss_required'));
+
+            return;
+        }
+
         try {
             // Get display name before uninstalling
             $module = $moduleManager->find(new ModuleName($name));
@@ -406,6 +498,7 @@ final class ModulesPage extends Page implements HasForms
 
             $this->confirmingUninstall = null;
             $this->confirmDeleteData = false;
+            $this->acceptLoss = false;
 
             $notification->send();
 

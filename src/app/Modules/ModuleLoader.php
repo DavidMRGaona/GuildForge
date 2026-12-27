@@ -1019,7 +1019,8 @@ final class ModuleLoader
     /**
      * The module's provider, to ask what it declares: the loaded one or, for a disabled module, one
      * built only for that, neither registered nor booted (core#1070). Null when there is none to ask:
-     * its files or its class are missing, or it is not compatible, and then none of its code runs.
+     * its files or its class are missing, or it is not compatible, and then none of its code runs. Its
+     * translations are there to answer with (core#1379).
      */
     public function providerOf(Module $module): ?ModuleServiceProvider
     {
@@ -1034,7 +1035,14 @@ final class ModuleLoader
         }
 
         try {
-            return $this->buildProvider($module, $this->paths->resolve($module));
+            $path = $this->paths->resolve($module);
+            $provider = $this->buildProvider($module, $path);
+
+            if ($provider instanceof ModuleServiceProvider) {
+                $this->registerTranslationNamespace($provider->moduleName(), $path.'/lang');
+            }
+
+            return $provider;
         } catch (ModuleNotFoundException) {
             return null;
         }
