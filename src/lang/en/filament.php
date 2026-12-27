@@ -2173,7 +2173,7 @@ return [
         ],
         'members_register' => [
             'heading' => 'The members register is not available',
-            'description' => 'This site kept a members register and no module offers it now: it may be disabled, uninstalled, not working or not compatible with this version. Without it nobody can tell who is a member, so no account is deleted for lack of use. Meanwhile, those accounts are kept for longer than the privacy policy says. If this is temporary, enable the module again or update it.',
+            'description' => 'This site kept a members register and no module offers it now: it may be disabled, uninstalled, not working or not compatible with this version. Without it nobody can tell who is a member, so no account is deleted for lack of use. Meanwhile, those accounts are kept even past the period. If this is temporary, enable the module again or update it.',
             'retire' => 'We no longer keep a members register',
             'dialog_heading' => 'Does the association no longer keep its members register on the site?',
             'dialog' => 'The site will recognise members only by their role. A member without it will be one more account: if it is not used, it will get a warning by email and then be deleted. Before you confirm, give the role to the members who do not have it. Accounts already past the period will get that warning first, with its whole notice. If a module offers the register again, the site will use it again.',

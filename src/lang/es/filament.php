@@ -2173,7 +2173,7 @@ return [
         ],
         'members_register' => [
             'heading' => 'El registro de socios no está disponible',
-            'description' => 'Este sitio llevaba un registro de socios y ahora ningún módulo lo ofrece: puede estar deshabilitado, desinstalado, no funcionar o no ser compatible con esta versión. Sin él no se puede saber quién es socio, así que ninguna cuenta se da de baja por falta de uso. Mientras tanto, esas cuentas se guardan más tiempo del que dice la política de privacidad. Si es algo temporal, vuelve a habilitar el módulo o actualízalo.',
+            'description' => 'Este sitio llevaba un registro de socios y ahora ningún módulo lo ofrece: puede estar deshabilitado, desinstalado, no funcionar o no ser compatible con esta versión. Sin él no se puede saber quién es socio, así que ninguna cuenta se da de baja por falta de uso. Mientras tanto, esas cuentas se conservan aunque superen el plazo. Si es algo temporal, vuelve a habilitar el módulo o actualízalo.',
             'retire' => 'Ya no llevamos registro de socios',
             'dialog_heading' => '¿La asociación ya no lleva el registro de socios en la web?',
             'dialog' => 'La web reconocerá a los socios solo por su rol. Quien sea socio y no lo tenga será una cuenta más: si no la usa, recibirá un aviso por correo y después se dará de baja. Antes de confirmarlo, da el rol a los socios que no lo tengan. Las cuentas que ya superan el plazo recibirán primero ese aviso, con toda su antelación. Si un módulo vuelve a ofrecer el registro, la web lo usará otra vez.',
