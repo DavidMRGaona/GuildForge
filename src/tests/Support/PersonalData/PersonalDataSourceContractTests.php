@@ -8,6 +8,7 @@ use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\PersonalData\Services\PersonalDataSourceRegistryInterface;
 use App\Domain\PersonalData\PersonalDataErasureOutcome;
@@ -113,6 +114,32 @@ trait PersonalDataSourceContractTests
         ]);
 
         return PersonalDataSubject::forAccount((string) $user->id, $person->normalisedEmail());
+    }
+
+    /**
+     * The note a review carries for whoever answers the request (core#1165) is in nothing the person gets.
+     * Checked on every answer these tests ask for; a source that uses it also calls this with the answers
+     * of its own test for the case it cannot tell.
+     */
+    protected function assertPersonalDataNoteStaysApart(PersonalDataErasureDTO|PersonalDataExportDTO $answer): void
+    {
+        if ($answer->forStaff === null) {
+            return;
+        }
+
+        $told = $answer instanceof PersonalDataErasureDTO ? [$answer->retentionReason] : [$answer->data];
+
+        foreach ($answer instanceof PersonalDataExportDTO ? $answer->records : [] as $record) {
+            $told[] = $record->title;
+            $told[] = array_keys($record->fields);
+            $told[] = $record->fields;
+        }
+
+        array_walk_recursive($told, fn (mixed $text) => $this->assertStringNotContainsString(
+            trim($answer->forStaff),
+            (string) $text,
+            'The person would read a note that only whoever answers the request may read.',
+        ));
     }
 
     public function test_personal_data_source_key_belongs_to_its_owner(): void
@@ -322,6 +349,7 @@ trait PersonalDataSourceContractTests
     {
         $export = $this->personalDataSource()->exportFor($subject);
 
+        $this->assertPersonalDataNoteStaysApart($export);
         $this->assertFalse($export->isEmpty(), 'What was stored is handed over.');
         $this->assertNotSame([], $export->data, 'The JSON version holds the data.');
         $this->assertNotSame([], $export->records, 'The readable version holds the data.');
@@ -370,6 +398,7 @@ trait PersonalDataSourceContractTests
         }
 
         $this->assertNotSame('', trim((string) $erasure->retentionReason), 'RetainedByLaw needs the reason the person is told.');
+        $this->assertPersonalDataNoteStaysApart($erasure);
     }
 
     /** As the core runs it: inside a transaction */

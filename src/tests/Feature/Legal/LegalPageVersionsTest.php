@@ -349,6 +349,8 @@ final class LegalPageVersionsTest extends TestCase
 
     public function test_when_the_version_cannot_be_written_it_throws_and_leaves_nothing(): void
     {
+        // The table that points to it goes first, or PostgreSQL refuses
+        Schema::drop('legal_page_version_coverings');
         Schema::drop('legal_page_versions');
 
         $this->expectException(LegalHistoryNotWritableException::class);

@@ -10,7 +10,8 @@ namespace App\Application\PersonalData\DTOs;
 final readonly class PersonalDataFindingDTO
 {
     /**
-     * @param  string|null  $notice  when the source cannot tell whose it is: what it says about it
+     * @param  string|null  $notice  when the source cannot tell whose it is: what it says about it, to the person too
+     * @param  string|null  $forStaff  then, what only whoever answers the request reads (core#1165)
      */
     public function __construct(
         public string $key,
@@ -18,5 +19,6 @@ final readonly class PersonalDataFindingDTO
         public ?string $module,
         public int $records,
         public ?string $notice = null,
+        public ?string $forStaff = null,
     ) {}
 }
