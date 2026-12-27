@@ -141,6 +141,7 @@ use App\Domain\Updates\Events\ModuleUpdateCompleted;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
+use App\Filament\Support\KeepTablesOnAPageWithRows;
 use App\Filament\Support\ModalHeadings;
 use App\Filament\Support\PanelSelects;
 use App\Filament\Support\PlainLabel;
@@ -362,6 +363,7 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use League\Flysystem\Filesystem;
+use Livewire\Livewire;
 use Psr\Log\LoggerInterface;
 use Resend\Contracts\Client as ResendClientContract;
 use Resend\Laravel\Events\EmailBounced;
@@ -681,6 +683,12 @@ class AppServiceProvider extends ServiceProvider
             $app,
             $app->make(EnabledModulesResolverInterface::class),
         ));
+
+        // Lists never stay on an empty page while others have rows (core#1347). Before any provider
+        // boots: Livewire wires its component hooks when it boots
+        $this->app->booting(static function (): void {
+            Livewire::componentHook(KeepTablesOnAPageWithRows::class);
+        });
     }
 
     /**
