@@ -10,7 +10,7 @@ Every module that keeps personal data says what it keeps, hands it over and eras
 2. [The subject](#the-subject)
 3. [Offering a source](#offering-a-source)
 4. [Describing what it keeps](#describing-what-it-keeps)
-5. [Exporting](#exporting)
+5. [Exporting](#exporting), [files the person sent](#files-the-person-sent) included
 6. [Erasing](#erasing)
 7. [Reading sources](#reading-sources)
 8. [Failing closed](#failing-closed)
@@ -151,6 +151,34 @@ final readonly class PostsPersonalDataSource implements ExportsPersonalDataInBat
 
 A source with a few rows per person (a member record, preferences, bookings) needs none of this. A module that uses it requires the core version that brings it.
 
+### Files the person sent
+
+A record takes the files that came with it (core#1155):
+
+```php
+new PersonalDataRecordDTO($survey->title, $fields, attachments: [
+    new PersonalDataAttachmentDTO($file->original_name, $file->content_type, $file->size, function () use ($file) {
+        $disk = Storage::disk('local');
+
+        if (! $disk->exists($file->path)) {
+            return null; // gone: the page says so
+        }
+
+        return $disk->readStream($file->path) ?? throw new RuntimeException('A file is there and does not open.');
+    }),
+]);
+```
+
+- **The content is asked for when the ZIP is written**, one file at a time, never when somebody is only looked up. The closure gives a stream from its start: a resource or a PSR-7 stream, as `PrivateFileStoreInterface::open()` does. Never read the file to build the DTO.
+- **`bytes` is exactly what it takes.** Another amount means that it was read badly and the copy fails, so nobody gets half a file.
+- **`null` only when the file is known to be gone**: the page says so. Anything else that keeps it from being read is an exception, which fails the source and the whole copy, so it can be tried again.
+- **Never give back what `readStream()` returns as it comes.** The `local`, `public` and `s3` disks have `throw => false`: it answers `null` for any failure, and one that passes would tell the person that their file is not there any more. Ask `exists()` first, as above.
+- With `PrivateFileStoreInterface::open()`, catch `PrivateFileUnavailableException` and answer `null` only when its `$missing` is true, once [tried with the real store](./private-files.md#serving-a-file). Let any other go up.
+- **`contentType` is read from the bytes**, never from the name. The copy adds the extension of that type when the name has another one (`informe.html` that is a PDF goes as `informe.html.pdf`), and the page links only kinds a browser or a reader opens without running anything. The rest are in the folder too, without a link.
+- The name is the one the person gave it. The copy takes away paths and hidden characters, and numbers those that repeat. Never log it.
+- Only files of that person: never one that somebody else sent, even when it is about them. An export that needs a review takes none.
+- The page shows them as one more field of the record, «Archivos», so the record's own fields do not list them again. `$data` may still say which answer each one belongs to.
+
 ## Erasing
 
 `eraseFor($subject)` makes sure nothing the source keeps names the person any more, and says how:
@@ -241,6 +269,8 @@ Since core#1058 a person downloads a copy of their own data from their account s
 **The ZIP** holds `index.html` (what is kept, why and on what legal basis, then each record as text) and `datos/<source key>.json` per source, empty ones included. Your source's `label()`, `describe()` and `records` are what the person reads; `data` goes to the JSON file as it is. The page stands alone: no scripts, nothing loaded from anywhere, every value escaped. A label and a purpose go in one line, so a full stop at their end is dropped. The modules left out (turned off, incompatible or uninstalled leaving their data, all told as «not active») and the ones that did not say what they keep are named apart, before asking for a copy, in the mail, next to the download and at the top of the page, so a module that keeps nothing says so (`keepsNoPersonalData()`). A source whose `exportFor()` throws leaves no file at all.
 
 The page never says until when something is kept, since `exportFor()` does not tell it. A source that keeps something of whoever left says it in that record, as the member record does: why, and until which day, «at least until» when that day is not known yet, or that there is no date when the administration switched its period off.
+
+**The person's files** (core#1155) go under `archivos/<source key>/`, linked from their record on the page and listed as `attachments` in the source's JSON file (`name`, `type`, `bytes`, `status`: `included`, `left_out` or `gone`, `file`), after `data` and only when there is one. See [files the person sent](#files-the-person-sent). They take 200 MB at most in a copy somebody asks for from their account (`DataExportRules::MAX_ATTACHMENT_BYTES`), and what is left of the panel's 20 MB in one made by the administration. One that does not fit is not opened, a smaller one after it may still fit, and the page names it, with its size, and says to ask the association for it. A copy never takes the last 512 MB of the disk: it fails instead.
 
 **Memory.** Sources are read one by one and each batch by batch, written to disk and let go, so what counts is the largest batch (core#1093): 45,000 private messages take what 20,000 do. A source that gives everything at once is one batch: [when to do otherwise](#a-source-with-thousands-of-rows).
 
@@ -504,6 +534,6 @@ From a user page the account is asked for by its id, with its address only when 
 - **The password**, and a code with two-factor authentication on, are asked for both, on the limit `two-factor-manage` of the account settings (`App\Filament\Support\IdentityProof`).
 - **The person** is mailed when a copy is made, unless whoever makes it unticks the box. Never after an erasure, since the mail would write the address down again: the page gives a text to answer them with (`ErasureReply`). It says what is still pending: what needs a review, the modules left out, an address that was not looked for because the account did not verify it, and accounts that name the address unconfirmed. While something is, neither the text nor the panel's notice says the request is answered (`PersonalDataErasedDTO::progress()`). It also says what the log keeps of the person, and until which day.
 
-**The log** (`personal_data_requests`) keeps who did what, when, which sources kept something and which modules were left out, for the period `data_requests`. The person is told by the account's id and by a keyed fingerprint of the address (`AddressMark`), never by the address: whoever knows the address finds the entries by looking it up, except those of another account that still exists and had the address before. Changing the application key without keeping the old one in `APP_PREVIOUS_KEYS` makes older entries impossible to find by address. Technical logs carry ids and that fingerprint only.
+**The log** (`personal_data_requests`) keeps who did what, when, which sources kept something, which modules were left out and how many files did not fit in the copy, for the period `data_requests`. The person is told by the account's id and by a keyed fingerprint of the address (`AddressMark`), never by the address: whoever knows the address finds the entries by looking it up, except those of another account that still exists and had the address before. Changing the application key without keeping the old one in `APP_PREVIOUS_KEYS` makes older entries impossible to find by address. Technical logs carry ids and that fingerprint only.
 
 A module does nothing for this beyond its source, but [`needsReview()`](#erasing) lets one that cannot tell whose something is say it, and whether the rest was erased.

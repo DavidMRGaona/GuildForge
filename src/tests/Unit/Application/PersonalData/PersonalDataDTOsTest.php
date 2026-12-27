@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Application\PersonalData;
 
+use App\Application\PersonalData\DTOs\PersonalDataAttachmentDTO;
 use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
@@ -11,8 +12,12 @@ use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Domain\PersonalData\PersonalDataErasureOutcome;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use Carbon\CarbonImmutable;
+use Closure;
 use InvalidArgumentException;
+use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use stdClass;
 
 final class PersonalDataDTOsTest extends TestCase
@@ -39,6 +44,47 @@ final class PersonalDataDTOsTest extends TestCase
     {
         $this->assertTrue(PersonalDataExportDTO::nothing()->isEmpty());
         $this->assertFalse((new PersonalDataExportDTO(['name' => 'Ana'], [new PersonalDataRecordDTO('Cuenta', ['Nombre' => 'Ana'])]))->isEmpty());
+    }
+
+    /**
+     * @return iterable<string, array{Closure(): mixed}>
+     */
+    public static function filesThatAreRefused(): iterable
+    {
+        $file = static fn (string $name = 'foto.jpg', string $type = 'image/jpeg', int $bytes = 1): PersonalDataAttachmentDTO => new PersonalDataAttachmentDTO($name, $type, $bytes, static fn (): null => null);
+
+        yield 'no name' => [static fn (): mixed => $file(name: ' ')];
+        yield 'a name that is no text' => [static fn (): mixed => $file(name: "fo\xB1to")];
+        yield 'no type' => [static fn (): mixed => $file(type: 'jpg')];
+        yield 'less than nothing' => [static fn (): mixed => $file(bytes: -1)];
+        // @phpstan-ignore argument.type (a module may hand over anything)
+        yield 'something else in its place' => [static fn (): mixed => new PersonalDataRecordDTO('Respuesta', [], ['foto.jpg'])];
+        yield 'when nobody knows whose it is' => [static fn (): mixed => PersonalDataExportDTO::needsReview('Varias personas.', new PersonalDataRecordDTO('Ficha', [], [$file()]))];
+    }
+
+    /**
+     * @param  Closure(): mixed  $make
+     */
+    #[DataProvider('filesThatAreRefused')]
+    public function test_a_file_of_the_person_is_checked(Closure $make): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $make();
+    }
+
+    /** core#1155: files go with their record, so whoever looks at the records cannot lose them */
+    public function test_files_go_with_their_record_unopened_and_unnamed_when_dumped(): void
+    {
+        $file = new PersonalDataAttachmentDTO('dni-ana.jpg', 'image/jpeg', 3, static fn (): never => throw new RuntimeException('opened'));
+        $export = new PersonalDataExportDTO([], [new PersonalDataRecordDTO('Respuesta', [], [$file])]);
+
+        $this->assertFalse($export->isEmpty());
+        $this->assertSame([$file], $export->attachments());
+        $this->assertStringNotContainsString('ana', print_r($file, true));
+
+        $this->expectException(LogicException::class);
+        serialize($file);
     }
 
     public function test_export_data_must_encode_as_json(): void
