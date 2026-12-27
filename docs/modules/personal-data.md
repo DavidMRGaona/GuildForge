@@ -143,7 +143,7 @@ final readonly class PostsPersonalDataSource implements ExportsPersonalDataInBat
 ```
 
 - The person gets **the same file**. The lists of a key that goes on in the next batch are joined; only the last key of a batch may go on, and only as a list. Once another key begins it is closed. Any other value goes whole in one batch. A batch that breaks this fails the source: joining it would lose or mix something.
-- `RowsInBatches::of($query, $dateColumn)` (`App\Infrastructure\PersonalData\Batches`) walks the rows by that date and the id, 200 at a time, rows without the date last. Never `chunk()` or an offset: rows that come or go meanwhile would be skipped or repeated. The query brings no order of its own.
+- `RowsInBatches::of($query, $dateColumn)` (`App\Infrastructure\PersonalData\Batches`) walks the rows by that date and the id, 200 at a time, rows without the date last. Never `chunk()` or an offset: rows that come or go meanwhile would be skipped or repeated. The date must never change once the row exists: use `created_at`, never one that moves (`updated_at`, the last notice of a group), or a row would come twice or not at all. The query brings no order nor limit of its own.
 - With several keys, `SectionsInBatches::of()` (same place) gives one after another, and those with nothing with their empty value, as when all is built at once.
 - Read what belongs to the rows (titles, names) for each batch, never for all of them before.
 - `needsReview()` is the only batch. No batches, or empty ones, are nothing.

@@ -111,4 +111,21 @@ final class SiteNotificationsPersonalDataSourceTest extends TestCase
         $this->assertCount($rows, array_unique(array_column($export->data['notices'], 'title')));
         $this->assertCount($rows, $export->records);
     }
+
+    /** A group takes its next notice while the copy is being made, which moves its date */
+    public function test_a_notice_that_moves_meanwhile_comes_only_once(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $rows = 2 * RowsInBatches::SIZE + 5;
+        DB::table('site_notifications')->insert(array_map(static fn (int $n): array => ['id' => (string) Str::uuid(), 'user_id' => $subject->userId(), 'category' => 'core.messages', 'title' => 'Aviso '.$n, 'url' => '/avisos', 'notified_at' => '2026-01-01 10:00:00', 'sort_key' => $n, 'created_at' => now()->subYear()->addSeconds($n), 'updated_at' => now()], range(1, $rows)));
+        $titles = [];
+
+        foreach ($this->app->make(SiteNotificationsPersonalDataSource::class)->exportInBatches($subject) as $batch) {
+            array_push($titles, ...array_column($batch->data['notices'] ?? [], 'title'));
+            DB::table('site_notifications')->where('title', 'Aviso 1')->update(['notified_at' => now()]);
+        }
+
+        $this->assertCount($rows, $titles);
+        $this->assertCount($rows, array_unique($titles));
+    }
 }

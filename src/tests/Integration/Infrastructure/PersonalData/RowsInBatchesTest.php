@@ -62,6 +62,36 @@ final class RowsInBatchesTest extends TestCase
         $this->assertSame($ids, $given);
     }
 
+    /** The cursor is added to the conditions: loose, it would narrow only the last one and never end */
+    public function test_a_query_with_a_loose_or_ends_and_gives_only_its_rows(): void
+    {
+        $ids = array_map(fn (int $second): string => $this->row('2026-01-01 10:00:0'.$second), range(1, 6));
+        EmailLogModel::query()->whereKey($ids[5])->update(['recipient' => 'otra@example.org']);
+        EmailLogModel::query()->whereKey($ids[0])->update(['recipient' => 'luis@example.org']);
+        $given = [];
+
+        foreach (RowsInBatches::of(EmailLogModel::query()->where('recipient', 'ana@example.org')->orWhere('recipient', 'luis@example.org'), 'created_at', 2) as $index => $batch) {
+            $this->assertLessThan(4, $index, 'It never ends.');
+            array_push($given, ...$batch->modelKeys());
+        }
+
+        $this->assertSame(array_slice($ids, 0, 5), $given);
+    }
+
+    public function test_a_query_that_would_not_give_every_row_is_refused(): void
+    {
+        $this->row('2026-01-01 10:00:00');
+
+        foreach ([EmailLogModel::query()->limit(1), EmailLogModel::query()->select('id')] as $query) {
+            try {
+                iterator_to_array(RowsInBatches::of($query, 'created_at', 1));
+                $this->fail('Rows would be lost without a word.');
+            } catch (LogicException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function test_a_query_with_no_rows_gives_no_batch(): void
     {
         $this->assertSame([], $this->walked(2));

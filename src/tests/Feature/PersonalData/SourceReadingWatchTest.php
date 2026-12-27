@@ -66,7 +66,7 @@ final class SourceReadingWatchTest extends TestCase
     {
         $told = [];
         $watch = $this->watch();
-        $watch->telling(static function (string $key) use (&$told): void {
+        $watch->telling(static function (?string $key) use (&$told): void {
             $told[] = $key;
         }, static function () use ($watch, &$told): void {
             $watch->during('core.account', static function () use (&$told): void {
@@ -76,7 +76,7 @@ final class SourceReadingWatchTest extends TestCase
         });
         $watch->during('surveys.answers', static fn (): null => null);
 
-        $this->assertSame(['core.account', 'read', 'forum.posts'], $told);
+        $this->assertSame(['core.account', 'read', null, 'forum.posts', null], $told, 'Once read, whatever dies next is not its fault.');
     }
 
     /**

@@ -84,7 +84,7 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
             $path = $files->pathForNew($name);
             // Before each source, since a process that runs out of memory or of time says nothing afterwards
             $result = $watch->telling(
-                fn (string $key) => $this->reading($key),
+                fn (?string $key) => $this->reading($key),
                 static fn (): PersonalDataArchiveDTO => $archive->build(AccountPersonalDataSubject::of($user), $path),
             );
 
@@ -95,8 +95,6 @@ final class BuildDataExportJob implements ShouldBeEncrypted, ShouldQueue
             $expiresAt = $this->handOver($export, $name, $result, $files, $password);
         } catch (Throwable $exception) {
             $files->delete($name);
-            // It did not die: what it says is what failed, and the source it had got to is to blame for nothing
-            $this->reading(null);
 
             throw $exception instanceof PersonalDataArchiveException ? $exception : PersonalDataArchiveException::unexpected($exception);
         }

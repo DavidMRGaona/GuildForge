@@ -36,7 +36,7 @@ final class SourceReadingWatch
 
     private ?string $reading = null;
 
-    /** @var (Closure(string): void)|null */
+    /** @var (Closure(string|null): void)|null */
     private ?Closure $listener = null;
 
     public function __construct(private readonly Container $container) {}
@@ -44,7 +44,8 @@ final class SourceReadingWatch
     /**
      * @template T
      *
-     * @param  Closure(string): void  $listener  told the key of each source before it is read
+     * @param  Closure(string|null): void  $listener  told the key of each source before it is read, and null once
+     *                                                it ends: what dies later is no source's fault
      * @param  Closure(): T  $work
      * @return T
      */
@@ -78,6 +79,7 @@ final class SourceReadingWatch
             return $read();
         } finally {
             $this->reading = $before;
+            $this->tell($before);
         }
     }
 
@@ -119,10 +121,10 @@ final class SourceReadingWatch
         }
     }
 
-    private function tell(string $key): void
+    private function tell(?string $key): void
     {
         try {
-            ($this->listener ?? static fn (string $key): null => null)($key);
+            ($this->listener ?? static fn (?string $key): null => null)($key);
         } catch (Throwable $exception) {
             // The reading goes on: this only helps when it does not end
             Log::warning('Which personal data source is being read could not be written down.', ['key' => $key, 'exception' => $exception::class]);

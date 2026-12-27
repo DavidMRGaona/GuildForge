@@ -209,7 +209,7 @@ final class PrivateMessagesPersonalDataSource extends AccountScopedBatchPersonal
             ->whereNotNull('hidden_at')
             ->whereNotNull('hidden_reason');
 
-        foreach (RowsInBatches::of($hidden, 'hidden_at') as $entries) {
+        foreach (RowsInBatches::of($hidden, 'created_at') as $entries) {
             $data = [];
             $records = [];
 

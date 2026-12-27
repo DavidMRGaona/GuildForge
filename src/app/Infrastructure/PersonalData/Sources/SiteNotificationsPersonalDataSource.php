@@ -74,7 +74,8 @@ final class SiteNotificationsPersonalDataSource extends AccountScopedBatchPerson
      */
     private function noticesOf(string $userId): Generator
     {
-        foreach (RowsInBatches::of(SiteNotificationModel::query()->where('user_id', $userId), 'notified_at') as $notices) {
+        // Never by `notified_at`: the next notice of a group moves it, and the row would come twice
+        foreach (RowsInBatches::of(SiteNotificationModel::query()->where('user_id', $userId), 'created_at') as $notices) {
             $data = [];
             $records = [];
 
