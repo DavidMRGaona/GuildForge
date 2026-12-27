@@ -186,6 +186,25 @@ final class LegalPageHistoryTest extends TestCase
         $this->assertSame((string) $template->currentVersion(), $settings->getStored('legal_privacy_template_version'));
     }
 
+    public function test_a_restored_policy_edited_before_saving_also_forgets_the_template_version(): void
+    {
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $template = $this->app->make(PrivacyPolicyTemplateInterface::class);
+        $settings->set('legal_privacy_content', '<p>Texto de ahora, de una plantilla distinta</p>');
+        $template->markCurrentVersionApplied();
+        $old = $this->version('<p>Texto antiguo</p>');
+
+        Livewire::withQueryParams([LegalPagesSettings::RESTORE_QUERY => $old->id])
+            ->test(LegalPagesSettings::class)
+            ->set('data.legal_privacy_content', '<p>Texto antiguo, retocado</p>')
+            ->call('save');
+
+        $this->assertSame('<p>Texto antiguo, retocado</p>', $settings->getStored('legal_privacy_content'));
+        $this->assertSame('saved', LegalPageVersionModel::query()->where('page', self::PAGE)->orderByDesc('created_at')->orderByDesc('id')->first()?->reason, 'Edited, so it is a new text');
+        $this->assertSame('0', $settings->getStored('legal_privacy_template_version'));
+        $this->assertTrue($template->newerTemplateAvailable());
+    }
+
     public function test_a_save_that_restores_nothing_leaves_the_template_version_alone(): void
     {
         $settings = $this->app->make(SettingsServiceInterface::class);

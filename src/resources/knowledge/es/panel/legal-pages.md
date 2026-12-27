@@ -105,7 +105,7 @@ Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie
 
 ### Restaurar una versión
 
-**Restaurar en el editor** abre la versión en el editor de su página. No guarda ni publica nada. Revisa el texto, cámbialo si hace falta y pulsa **Guardar**. Esa versión queda anotada como restaurada. El interruptor **Publicada** no cambia solo.
+**Restaurar en el editor** abre la versión en el editor de su página. No guarda ni publica nada. Revisa el texto, cámbialo si hace falta y pulsa **Guardar**. Esa versión queda anotada como restaurada. El interruptor **Publicada** no cambia solo. Si restauras la política de privacidad, la web vuelve a ofrecerte la plantilla más nueva, aunque antes la hubieras aplicado o descartado.
 
 ## Avisos en correos
 

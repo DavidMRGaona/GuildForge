@@ -699,6 +699,14 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
+     * Whether the text of the page started as a version brought back from the history, edited since or not.
+     */
+    private function cameFromARestoration(string $slug): bool
+    {
+        return $this->restoredVersion !== '' && $this->restoredPage === $slug;
+    }
+
+    /**
      * Whether the text of a page is still the one restored from the history: edited further, it is a new text.
      */
     private function restoredFrom(string $slug): bool
@@ -722,7 +730,7 @@ final class LegalPagesSettings extends Page implements HasForms
     /**
      * The saved text is based on the current template when it was put in the form (and then saved), or
      * when what is saved says the same as the template (a site that saves the text the form offered).
-     * The version always comes from the code. A policy restored from the history forgets it. Nothing else ever writes it.
+     * The version always comes from the code. A policy that started as a restored version forgets it, edited or not. Nothing else ever writes it.
      */
     private function recordTemplateVersion(string $savedContent): void
     {
@@ -730,8 +738,8 @@ final class LegalPagesSettings extends Page implements HasForms
 
         if ($this->templateApplied || ($savedContent !== '' && $template->sameWordsAsTemplate($savedContent))) {
             $template->markCurrentVersionApplied();
-        } elseif ($this->restoredFrom('politica-de-privacidad')) {
-            // An old text brought back from the history is based on no version of the template: the newer one is offered
+        } elseif ($this->cameFromARestoration('politica-de-privacidad')) {
+            // A text that started as an old one brought back from the history, edited or not, is based on no version of the template: the newer one is offered
             $template->forgetAppliedVersion();
         }
 
