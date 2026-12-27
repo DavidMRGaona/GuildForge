@@ -143,6 +143,7 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Forms\Components\CleanImageFileUpload;
 use App\Filament\Forms\ImageUploads;
 use App\Filament\Support\ModalHeadings;
+use App\Filament\Support\PanelNavigation;
 use App\Filament\Support\PanelSelects;
 use App\Filament\Support\PlainLabel;
 use App\Filament\Support\SentenceCase;
@@ -333,6 +334,7 @@ use Filament\Forms\Components\Field;
 use Filament\Forms\Components\FileUpload;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Navigation\NavigationManager;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -382,6 +384,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(FileUpload::class, CleanImageFileUpload::class);
         // Filled buttons whose label reads whatever the site's colour (core#1100)
         $this->app->bind(ButtonComponent::class, ReadableButtonComponent::class);
+        // Menu entries whose parent the viewer does not see stand on their own (game-tables#439)
+        $this->app->scoped(NavigationManager::class, PanelNavigation::class);
 
         // Domain Repository bindings
         $this->app->bind(ArticleRepositoryInterface::class, EloquentArticleRepository::class);
