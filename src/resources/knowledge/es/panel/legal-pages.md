@@ -125,13 +125,43 @@ Las versiones sirven para demostrar qué decía cada página en una fecha. Nadie
 
 1. En **Páginas legales**, pulsa **Historial de versiones**. Se abre en otra pestaña, así que lo que hayas escrito sin guardar en el editor no se pierde.
 2. Elige la página en el selector. La lista dice qué pasó, cuándo y quién, y si estaba publicada. En la política de privacidad dice también si era la montada o un texto propio.
-3. En el menú de cada fila tienes **Ver el texto**, **Comparar con el actual** y **Restaurar en el editor**.
+3. En el menú de cada fila tienes **Ver el texto**, **Comparar con el actual** y **Restaurar en el editor**. Arriba, solo para la administración, está **Tapar un dato personal**.
 
 **Ver el texto** enseña la página con los datos ya rellenados, tal como la veían las visitas si la versión estaba publicada. **Comparar con el actual** marca el texto que ahora es nuevo y el que ya no está, con colores y también con subrayado y tachado. Si las palabras son las mismas pero cambia un enlace, una imagen o el formato, te lo dice.
 
 ### Restaurar una versión
 
 **Restaurar en el editor** abre la versión en el editor de su página. No guarda ni publica nada. Revisa el texto, cámbialo si hace falta y pulsa **Guardar**. Si no lo cambias, la versión queda anotada como restaurada. Si lo retocas antes de guardar, queda como "Guardado en el editor". Si ya tenías el editor abierto en otra pestaña, ahí no se toca nada. El interruptor **Publicada** no cambia solo. Una versión de la política de privacidad vuelve siempre como **Texto propio**, aunque fuera montada: al guardar, la política pasa a ese modo, y la última montada se conserva.
+
+### Tapar un dato personal
+
+Un texto antiguo puede nombrar algo que no debía, como una dirección privada o un nombre. Puedes quitar ese dato sin borrar la versión. No se puede deshacer.
+
+1. En **Historial de versiones**, pulsa **Tapar un dato personal**.
+2. Escribe el dato y pulsa **Buscar**. Se busca en todas las versiones de todas las páginas legales. Da igual si está en mayúsculas, con tildes, partido por una negrita o, en los números, con otros separadores.
+3. Mira la lista. Cada frase enseña resaltado el trozo exacto que se quitará. Las frases iguales salen una sola vez, con el número de versiones donde están, y puedes ver de qué fecha son.
+4. Marca solo lo que sea el dato. Nada viene marcado, porque la búsqueda también enseña lo que se parece: "Ana" sale dentro de "ciudadana", y un teléfono puede salir dentro de un número de registro.
+5. Marca que entiendes que no se puede deshacer y pulsa **Tapar lo marcado**.
+
+Donde estaba el dato, la versión dirá "[dato retirado]". Un enlace marcado pierde su dirección y conserva su texto. Lo que no marques se queda igual. Cada versión guarda el texto escrito en el editor y lo que mostraba la página. Lo normal es que salgan juntos y se tapen a la vez. Si una fila dice que es solo uno de los dos y ves que es el mismo sitio que otra fila, marca las dos. Si algo ha cambiado desde que buscaste, no se tapa nada y tienes que buscar otra vez.
+
+Para quitar también el prefijo de un teléfono, escríbelo con él. Así solo salen los sitios donde está con prefijo, de modo que busca después sin él para ver los demás.
+
+En dos sitios el dato se enseña, pero no se puede marcar:
+
+- **La última versión de cada página**, porque es lo que la página dice ahora. Quita el dato en el editor y guarda. Se crea una versión nueva y la anterior ya se puede tapar.
+- **Donde quitarlo rompería el texto**, como la dirección de una imagen.
+
+Al terminar, el aviso dice cuántos sitios se han tapado y cuántos quedan. Revisa los textos por si el dato está escrito de otra manera, por ejemplo una fecha con el mes en letra o un DNI sin la letra.
+
+La versión guarda el día y quién lo hizo cada vez, nunca el dato ni lo que se buscó. Lo ves en **Ver el texto**.
+
+> [!IMPORTANT]
+> Las copias de seguridad hechas antes conservan el dato. Si hay que borrarlo del todo, habla con quien las lleva.
+
+Si restauras una versión con un dato retirado, el editor te recuerda que sustituyas "[dato retirado]" antes de publicar.
+
+Solo puede hacerlo quien tiene el permiso de **Privacidad**, que es exclusivo de la administración. No se puede hacer mientras impersonas a otra cuenta.
 
 ## Avisos en correos
 

@@ -84,4 +84,13 @@ describe('SearchTabs', () => {
         // Every link stays in the normal tab order
         expect(wrapper.find('[tabindex="-1"]').exists()).toBe(false);
     });
+
+    it('holds the hidden counts inside the row that scrolls', () => {
+        // They are absolutely positioned: with the row not positioned, those of the tabs that do
+        // not fit escape it and the whole page scrolls sideways on a phone (core#1357)
+        const row = mountTabs('events').get('nav ul');
+
+        expect(row.findAll('.sr-only').length).toBeGreaterThan(0);
+        expect(row.classes()).toEqual(expect.arrayContaining(['relative', 'overflow-x-auto']));
+    });
 });

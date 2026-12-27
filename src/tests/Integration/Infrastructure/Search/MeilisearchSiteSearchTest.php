@@ -67,7 +67,7 @@ final class MeilisearchSiteSearchTest extends TestCase
         $this->app->make(SearchSourceRegistryInterface::class)->clear();
     }
 
-    public function test_builds_three_weighted_queries(): void
+    public function test_builds_four_weighted_queries(): void
     {
         $this->engineAnswers(['hits' => [], 'facetsByIndex' => []]);
         $now = now()->getTimestamp();
@@ -79,14 +79,16 @@ final class MeilisearchSiteSearchTest extends TestCase
         $this->assertSame(['limit' => 20, 'offset' => 20, 'facetsByIndex' => [self::DOCUMENTS => ['type'], self::GUIDES => ['locale']]], $call['federation']);
 
         $queries = $call['queries'];
-        $this->assertSame([self::DOCUMENTS, self::DOCUMENTS, self::GUIDES], array_column($queries, 'indexUid'));
-        $this->assertSame(['dragones', 'dragones', 'dragones'], array_column($queries, 'q'));
-        $this->assertSame([['weight' => 1.0], ['weight' => 0.5], ['weight' => 1.0]], array_column($queries, 'federationOptions'));
+        $this->assertSame([self::DOCUMENTS, self::DOCUMENTS, self::DOCUMENTS, self::GUIDES], array_column($queries, 'indexUid'));
+        $this->assertSame(['dragones', 'dragones', 'dragones', 'dragones'], array_column($queries, 'q'));
+        // To come, without a date, past and the help: what is to come only wins an equal match
+        $this->assertSame([['weight' => 1.0], ['weight' => 0.99], ['weight' => 0.5], ['weight' => 0.99]], array_column($queries, 'federationOptions'));
 
         $documents = 'type IN ["events", "articles", "galleries"] AND audience IN ["public", "authenticated"]';
-        $this->assertSame(["{$documents} AND finished = false AND (ends_at_ts >= {$now} OR ends_at_ts IS NULL)"], $queries[0]['filter']);
-        $this->assertSame(["{$documents} AND (finished = true OR ends_at_ts < {$now})"], $queries[1]['filter']);
-        $this->assertSame(['active = true AND locale = "es" AND audience = "site" AND guide_id IN ["core.signup", "core.password"]'], $queries[2]['filter']);
+        $this->assertSame(["{$documents} AND finished = false AND ends_at_ts >= {$now}"], $queries[0]['filter']);
+        $this->assertSame(["{$documents} AND finished = false AND ends_at_ts IS NULL"], $queries[1]['filter']);
+        $this->assertSame(["{$documents} AND (finished = true OR ends_at_ts < {$now})"], $queries[2]['filter']);
+        $this->assertSame(['active = true AND locale = "es" AND audience = "site" AND guide_id IN ["core.signup", "core.password"]'], $queries[3]['filter']);
 
         foreach ($queries as $query) {
             $this->assertArrayNotHasKey('limit', $query);
@@ -95,7 +97,7 @@ final class MeilisearchSiteSearchTest extends TestCase
             $this->assertSame(self::POST, $query['highlightPostTag']);
         }
         $this->assertSame(['id'], $queries[0]['attributesToRetrieve']);
-        $this->assertSame(['guide_id', 'locale'], $queries[2]['attributesToRetrieve']);
+        $this->assertSame(['guide_id', 'locale'], $queries[3]['attributesToRetrieve']);
     }
 
     public function test_help_is_left_out_without_a_user_or_without_visible_guides(): void
@@ -109,7 +111,7 @@ final class MeilisearchSiteSearchTest extends TestCase
 
         $this->assertCount(3, $this->calls);
         foreach ($this->calls as $call) {
-            $this->assertSame([self::DOCUMENTS, self::DOCUMENTS], array_column($call['queries'], 'indexUid'));
+            $this->assertSame([self::DOCUMENTS, self::DOCUMENTS, self::DOCUMENTS], array_column($call['queries'], 'indexUid'));
             $this->assertSame([self::DOCUMENTS => ['type']], $call['federation']['facetsByIndex'] ?? null);
         }
     }
@@ -125,7 +127,7 @@ final class MeilisearchSiteSearchTest extends TestCase
         $this->search('dragones');
 
         $this->assertCount(1, $this->calls);
-        $this->assertSame([self::DOCUMENTS, self::DOCUMENTS], array_column($this->calls[0]['queries'], 'indexUid'));
+        $this->assertSame([self::DOCUMENTS, self::DOCUMENTS, self::DOCUMENTS], array_column($this->calls[0]['queries'], 'indexUid'));
     }
 
     public function test_quotes_hostile_values_in_filters(): void
@@ -162,7 +164,7 @@ final class MeilisearchSiteSearchTest extends TestCase
         $this->assertSame([self::GUIDES], array_column($federated[0]['queries'], 'indexUid'));
         $this->assertSame(['limit' => 20, 'offset' => 0], $federated[0]['federation']);
 
-        $this->assertSame([self::DOCUMENTS, self::DOCUMENTS], array_column($federated[1]['queries'], 'indexUid'));
+        $this->assertSame([self::DOCUMENTS, self::DOCUMENTS, self::DOCUMENTS], array_column($federated[1]['queries'], 'indexUid'));
         foreach ($federated[1]['queries'] as $query) {
             $filter = $query['filter'][0] ?? '';
             $this->assertIsString($filter);

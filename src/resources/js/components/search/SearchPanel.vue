@@ -52,6 +52,9 @@ const status = computed(() => {
     return t('search.suggestionsCount', { count }, count);
 });
 
+// Results, or the message that there are none: what the line under the field sets apart
+const hasContentBelow = computed(() => isExpanded.value || status.value !== '');
+
 function optionId(index: number): string {
     return `${uid}-option-${index}`;
 }
@@ -185,10 +188,14 @@ useOnNavigate(() => close(false));
                 aria-modal="true"
                 tabindex="-1"
                 :aria-label="t('search.panelLabel')"
-                class="flex h-full flex-col bg-elevated md:mx-auto md:h-auto md:max-h-[calc(100dvh-8rem)] md:max-w-2xl md:rounded-lg md:border md:border-default md:shadow-xl dark:shadow-depth"
+                class="flex h-full flex-col border-default bg-elevated md:mx-auto md:h-auto md:max-h-[calc(100dvh-8rem)] md:max-w-2xl md:overflow-hidden md:rounded-lg md:border md:shadow-xl dark:shadow-depth"
                 @keydown="onDialogKeydown"
             >
-                <div role="search" class="flex items-center gap-2 border-b border-default p-2">
+                <div
+                    role="search"
+                    class="flex items-center gap-2 border-b border-default p-2"
+                    :class="{ 'md:border-b-0': !hasContentBelow }"
+                >
                     <Search class="ml-2 h-5 w-5 shrink-0 text-base-muted" aria-hidden="true" />
                     <label :for="`${uid}-input`" class="sr-only">{{
                         t('search.panelLabel')

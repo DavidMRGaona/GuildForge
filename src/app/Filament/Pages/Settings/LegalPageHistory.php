@@ -13,6 +13,7 @@ use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Enums\LegalVersionReason;
+use App\Domain\Legal\Text\LegalDatumRedaction;
 use App\Domain\Legal\Text\LegalTextDiff;
 use App\Domain\Legal\Text\LegalTextFingerprint;
 use App\Domain\Profiles\PublicName;
@@ -22,6 +23,7 @@ use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Impersonation\ReadOnlyActions;
 use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
+use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionCoveringModel;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Services\LegalPageService;
@@ -48,7 +50,7 @@ use Throwable;
 
 /**
  * The versions of the legal pages (core#1286): who changed what and when, to read what a page said on a date, compare
- * it with the text now, or bring it back to the editor.
+ * it with the text now, or bring it back to the editor. Covering a personal datum has its own page (LegalDatumCovering).
  *
  * The list never loads the texts of the versions. Opening, comparing and restoring need `pages.manage`, checked again
  * when the action runs.
@@ -111,7 +113,7 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
                     ->description(static fn (LegalPageVersionModel $record): HtmlString => new HtmlString(NarrowTable::until('xl', [
                         self::when($record),
                         __('filament.pages.legal.history.columns.actor') => self::actorName($record),
-                    ])->toHtml().self::kindLine($record)))
+                    ])->toHtml().self::kindLine($record).self::redactedLine($record)))
                     ->wrap(),
                 TextColumn::make('created_at')
                     ->label(__('filament.pages.legal.history.columns.created_at'))
@@ -165,6 +167,13 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
                 ->icon('heroicon-o-arrow-left')
                 ->color('gray')
                 ->url(LegalPagesSettings::getUrl()),
+            Action::make('coverDatum')
+                ->label(__('filament.pages.legal.history.actions.cover'))
+                ->icon('heroicon-o-eye-slash')
+                ->color('danger')
+                ->outlined()
+                ->visible(static fn (): bool => LegalDatumCovering::canAccess())
+                ->url(LegalDatumCovering::getUrl()),
             $this->knowledgeGuideAction('core.panel.legal-pages'),
         ]);
     }
@@ -237,7 +246,9 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             ->authorize(static fn (): bool => self::userCan(self::PERMISSION))
             ->modalHeading(__('filament.pages.legal.history.actions.restore_heading'))
             // A policy always comes back as own text, whatever mode it was written in: the dialog says so
-            ->modalDescription(static fn (?LegalPageVersionModel $record): string => (string) __($record?->page === PrivacyPolicyKeys::SLUG ? 'filament.pages.legal.history.actions.restore_description_policy' : 'filament.pages.legal.history.actions.restore_description'))
+            ->modalDescription(static fn (?LegalPageVersionModel $record): string => __($record?->page === PrivacyPolicyKeys::SLUG ? 'filament.pages.legal.history.actions.restore_description_policy' : 'filament.pages.legal.history.actions.restore_description').($record?->redacted_at === null
+                ? ''
+                : ' '.__('filament.pages.legal.history.actions.restore_covered', ['mark' => LegalDatumRedaction::MARK])))
             ->modalSubmitActionLabel(__('filament.pages.legal.history.actions.restore_continue'))
             ->hidden(static fn (?LegalPageVersionModel $record): bool => ! $record instanceof LegalPageVersionModel)
             ->action(function (?LegalPageVersionModel $record) {
@@ -301,6 +312,7 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             __('filament.pages.legal.history.kind') => $version->page === PrivacyPolicyKeys::SLUG ? (string) __('filament.pages.legal.history.kinds.'.$version->kind->value) : '',
             __('filament.pages.legal.history.columns.actor') => self::actorNameOf($version->changedBy),
             __('filament.pages.legal.history.columns.published') => $version->published ? __('filament.pages.legal.history.published_yes') : __('filament.pages.legal.history.published_no'),
+            __('filament.pages.legal.history.columns.covered') => self::coverings($version->id),
         ], static fn (string $value): bool => $value !== '');
     }
 
@@ -363,5 +375,30 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
         $account = UserModel::query()->withTrashed()->find($accountId);
 
         return $account === null ? (string) __('filament.pages.legal.history.erased_actor') : PublicName::orAccountName($account->display_name, $account->name);
+    }
+
+    /**
+     * Every day a datum was covered in the version, and who did it.
+     */
+    private static function coverings(string $versionId): string
+    {
+        return LegalPageVersionCoveringModel::query()->with('actor')->where('version_id', $versionId)->orderBy('covered_at')->orderBy('id')->get()
+            ->map(static fn (LegalPageVersionCoveringModel $covering): string => __('filament.pages.legal.history.covered_by', [
+                'date' => app(TimezoneServiceInterface::class)->format($covering->covered_at, 'd/m/Y'),
+                'name' => $covering->actor === null ? __('filament.pages.legal.history.erased_actor') : PublicName::orAccountName($covering->actor->display_name, $covering->actor->name),
+            ]))
+            ->unique()
+            ->implode(', ');
+    }
+
+    private static function redactedLine(LegalPageVersionModel $record): string
+    {
+        if ($record->redacted_at === null) {
+            return '';
+        }
+
+        return '<span class="mt-1 block text-xs font-medium text-warning-700 dark:text-warning-400">'
+            .e(__('filament.pages.legal.history.covered_on', ['date' => app(TimezoneServiceInterface::class)->format($record->redacted_at, 'd/m/Y')]))
+            .'</span>';
     }
 }

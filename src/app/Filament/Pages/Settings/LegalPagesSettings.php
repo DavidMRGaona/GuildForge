@@ -25,6 +25,7 @@ use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Domain\Legal\Exceptions\LegalTextChangedMeanwhileException;
 use App\Domain\Legal\Exceptions\LegalTextNotReadableException;
 use App\Domain\Legal\Exceptions\PolicyNotAppliedException;
+use App\Domain\Legal\Text\LegalDatumRedaction;
 use App\Domain\Legal\Text\LegalEditorState;
 use App\Domain\Legal\Text\LegalTextFingerprint;
 use App\Filament\Concerns\ChecksPermissions;
@@ -320,6 +321,14 @@ final class LegalPagesSettings extends Page implements HasForms
             ]))
             ->success()
             ->send();
+
+        if ($version->redactedAt !== null) {
+            Notification::make()
+                ->title(__('filament.pages.legal.history.restored.covered_body', ['mark' => LegalDatumRedaction::MARK]))
+                ->warning()
+                ->persistent()
+                ->send();
+        }
 
         return true;
     }
