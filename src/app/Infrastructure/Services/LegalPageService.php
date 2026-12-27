@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Infrastructure\Services;
 
 use App\Application\DTOs\Response\LegalPageResponseDTO;
+use App\Application\Legal\Services\LegalTextRendererInterface;
 use App\Application\Legal\Services\RetentionLabelsInterface;
 use App\Application\Legal\Services\SiteLabelsInterface;
 use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Infrastructure\Legal\EmptyEntityLines;
+use App\Infrastructure\Legal\LabelFailures;
 use App\Infrastructure\Support\SanitizesHtml;
 
-final readonly class LegalPageService implements LegalPageServiceInterface
+final readonly class LegalPageService implements LegalPageServiceInterface, LegalTextRendererInterface
 {
     use SanitizesHtml;
 
@@ -47,19 +50,34 @@ final readonly class LegalPageService implements LegalPageServiceInterface
             return null;
         }
 
-        $content = (string) $this->settings->get($prefix.'content', '');
+        return new LegalPageResponseDTO(
+            title: __($page['title_key']),
+            content: $this->render((string) $this->settings->get($prefix.'content', '')),
+            lastUpdated: null,
+        );
+    }
+
+    public function render(string $content): string
+    {
         // The labels first: their text is escaped, and an entity value that happens to look like a
         // label is never filled in by them
         $content = $this->retentionLabels->resolve($content);
         $content = $this->siteLabels->resolve($content);
         $content = $this->replacePlaceholders($content);
-        $content = $this->sanitizeHtml($content);
 
-        return new LegalPageResponseDTO(
-            title: __($page['title_key']),
-            content: $content,
-            lastUpdated: null,
-        );
+        return $this->sanitizeHtml($content);
+    }
+
+    public function renderReadable(string $content): string
+    {
+        $failures = LabelFailures::count();
+        $html = $this->render($content);
+
+        if (LabelFailures::count() > $failures) {
+            throw LegalHistoryNotWritableException::unreadable();
+        }
+
+        return $html;
     }
 
     public function isValidSlug(string $slug): bool

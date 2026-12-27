@@ -37,6 +37,9 @@ use App\Application\Footer\Services\FooterRendererInterface;
 use App\Application\Legal\Services\KeptPolicyPiecesInterface;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalMailNoticeServiceInterface;
+use App\Application\Legal\Services\LegalPageVersionsInterface;
+use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\PolicyPiecesKeeperInterface;
 use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
 use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
@@ -170,6 +173,7 @@ use App\Infrastructure\Content\Sources\ArticleContentTextSource;
 use App\Infrastructure\Content\Sources\EventDescriptionTextSource;
 use App\Infrastructure\Content\Sources\FooterTextSource;
 use App\Infrastructure\Content\Sources\LegalPagesTextSource;
+use App\Infrastructure\Content\Sources\LegalPageVersionsTextSource;
 use App\Infrastructure\Content\Sources\MailContentTextSource;
 use App\Infrastructure\Content\Sources\SiteGuideBodyTextSource;
 use App\Infrastructure\Cookies\BrowserStorageRegistry;
@@ -181,6 +185,8 @@ use App\Infrastructure\Factories\EloquentResponseDTOFactory;
 use App\Infrastructure\Footer\FooterRenderer;
 use App\Infrastructure\Footer\SettingsFooterLayoutService;
 use App\Infrastructure\Knowledge\Persistence\Eloquent\Models\KnowledgeGuideModel;
+use App\Infrastructure\Legal\History\LegalPageVersions;
+use App\Infrastructure\Legal\History\LegalTextStore;
 use App\Infrastructure\Legal\Kept\KeptPolicyPieces;
 use App\Infrastructure\Legal\Kept\PolicyPiecesKeeper;
 use App\Infrastructure\Legal\Kept\ProcessPolicyPiecesKeepRunner;
@@ -416,6 +422,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(UserModelQueryServiceInterface::class, UserModelQueryService::class);
         $this->app->singleton(UserServiceInterface::class, UserService::class);
         $this->app->singleton(LegalPageServiceInterface::class, LegalPageService::class);
+        $this->app->singleton(LegalTextRendererInterface::class, static fn ($app) => $app->make(LegalPageServiceInterface::class));
+        $this->app->bind(LegalPageVersionsInterface::class, LegalPageVersions::class);
+        $this->app->bind(LegalTextStoreInterface::class, LegalTextStore::class);
         $this->app->singleton(RetentionLabelsInterface::class, RetentionLabels::class);
         $this->app->singleton(SiteLabelsInterface::class, SiteLabels::class);
         $this->app->singleton(PrivacyPolicyTemplateInterface::class, PrivacyPolicyTemplateService::class);
@@ -637,6 +646,7 @@ class AppServiceProvider extends ServiceProvider
                 SiteGuideBodyTextSource::class,
                 AboutHistoryTextSource::class,
                 LegalPagesTextSource::class,
+                LegalPageVersionsTextSource::class,
                 FooterTextSource::class,
                 MailContentTextSource::class,
             ]);

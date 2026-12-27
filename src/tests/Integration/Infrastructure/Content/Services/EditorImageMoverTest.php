@@ -382,6 +382,23 @@ final class EditorImageMoverTest extends TestCase
         $this->assertSame(['shared.png (still named by test_notes.body#'.$note.')'], $report->kept);
     }
 
+    public function test_an_old_version_of_a_legal_page_keeps_the_copy_it_names_and_is_never_rewritten(): void
+    {
+        $this->localFile('shared.png', 'png-bytes');
+        $article = $this->article('<p><img src="/storage/shared.png"></p>');
+        $html = '<p><img src="/storage/shared.png"></p>';
+        $id = (string) Str::uuid7();
+        DB::table('legal_page_versions')->insert(['id' => $id, 'page' => 'aviso-legal', 'kind' => 'own', 'reason' => 'saved', 'content' => $html, 'rendered' => $html, 'published' => true, 'fingerprint' => str_repeat('a', 64), 'created_at' => '2026-01-01 10:00:00']);
+
+        $report = $this->mover()->move();
+
+        $this->assertStringContainsString('/articles/content/2026/11/', $this->column('articles', 'content', $article->id));
+        $this->assertSame($html, DB::table('legal_page_versions')->where('id', $id)->value('content'));
+        Storage::disk('public')->assertExists('shared.png');
+        $this->assertSame(['shared.png (still named by legal_page_versions#'.$id.')'], $report->kept);
+        $this->assertSame(1, $report->checked, 'The versions are not counted as texts to move');
+    }
+
     public function test_a_dry_run_lists_the_copies_it_would_keep(): void
     {
         $this->registerNotes();

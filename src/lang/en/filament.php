@@ -67,6 +67,16 @@ return [
                 'terms' => 'Terms and conditions',
                 'mail_notices' => 'Email notices',
             ],
+            'history' => [
+                'stale_title' => 'Somebody changed a legal text meanwhile',
+                'stale_body' => 'While you had this page open, another person saved a legal text or changed whether it is published. Nothing has been saved so their change is not undone. Copy what you wrote first, because reloading the page loses it. Then reload and make your changes again.',
+                'impersonating_title' => 'Nothing is saved while impersonating',
+                'impersonating_body' => 'Impersonating does not allow changing the legal pages, not even simulating. Go back to your account to save them.',
+                'not_saved_title' => 'Nothing has been saved',
+                'not_saved_body' => 'The version history could not be saved, so no change has been saved. Try again and, if it keeps happening, tell whoever runs the site.',
+                'unreadable_title' => 'Nothing has been saved',
+                'unreadable_body' => 'The text of :pages uses a datum that cannot be read now (a period, the usage statistics or the cookie list), and a text that cannot be checked is not saved. Look at Privacy and Modules, or remove that datum from the text. What you wrote is still in the form: do not reload the page.',
+            ],
             'labels_table' => [
                 'title' => 'Data that fills itself in',
                 'intro' => 'Write the label as it is, with its double braces, and the site swaps it for the datum when the page is shown.',
@@ -169,7 +179,7 @@ return [
                 'apply_checkbox' => 'I understand the form text is replaced by the template',
                 'apply_checkbox_required' => 'You have to tick the box to apply the template.',
                 'stale_title' => 'Nothing was saved',
-                'stale_body' => 'The privacy policy changed since you opened this page (somebody else saved it or applied the template). Reload the page and make your changes again.',
+                'stale_body' => 'The privacy policy changed since you opened this page (somebody else saved it or applied the template). Copy what you wrote first, because reloading the page loses it. Then reload and make your changes again.',
                 'applied_title' => 'Template applied, not saved yet',
                 'applied_body' => 'Press "Save" to publish it. Until then the previous text stays published.',
             ],
@@ -1693,6 +1703,7 @@ return [
             'text' => 'Footer · text of column :column',
         ],
         'unsubmitted_proposal' => 'Proposal not sent yet',
+        'legal_version_title' => 'Earlier version of :page',
         'rich_text_titles' => [
             'legal_privacy_content' => 'Privacy policy',
             'legal_notice_content' => 'Legal notice',

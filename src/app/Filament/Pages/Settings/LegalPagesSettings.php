@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace App\Filament\Pages\Settings;
 
 use App\Application\Legal\DTOs\LegalMailNoticeDTO;
+use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
+use App\Application\Legal\Services\LegalPageVersionsInterface;
+use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\PrivacyPolicyTemplateInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
+use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
+use App\Domain\Legal\Exceptions\LegalTextNotReadableException;
+use App\Domain\Legal\Text\LegalEditorState;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\ManagesPageSettings;
@@ -20,6 +27,7 @@ use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Legal\Templates\CookiePolicyTemplate;
 use App\Infrastructure\Legal\Templates\LegalNoticeTemplate;
 use App\Infrastructure\Legal\Templates\TermsTemplate;
+use App\Infrastructure\Services\LegalPageService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\RichEditor;
@@ -38,6 +46,8 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 
 /**
@@ -87,6 +97,21 @@ final class LegalPagesSettings extends Page implements HasForms
     #[Locked]
     public string $loadedPrivacyState = '';
 
+    /**
+     * The four texts and their switches as they were when the page opened (a fingerprint): saving is refused when
+     * another save changed them meanwhile (core#1286).
+     */
+    #[Locked]
+    public string $loadedTextsState = '';
+
+    /**
+     * What each editor held when the page opened (a fingerprint per page): a text still held that way was not edited.
+     *
+     * @var array<string, string>
+     */
+    #[Locked]
+    public array $loadedEditorStates = [];
+
     /** The section holding the template notice's actions (core#1061) */
     public const string TEMPLATE_NOTICE_KEY = 'privacyTemplateNotice';
 
@@ -121,7 +146,9 @@ final class LegalPagesSettings extends Page implements HasForms
         }
 
         $this->loadedPrivacyState = app(PrivacyPolicyTemplateInterface::class)->storedState();
+        $this->loadedTextsState = $this->textsState($this->readTexts());
         $this->form->fill($data);
+        $this->loadedEditorStates = $this->editorStates();
     }
 
     /**
@@ -355,9 +382,66 @@ final class LegalPagesSettings extends Page implements HasForms
         }
 
         $formData = $this->form->getState();
-        $this->saveSettings($settingsService, $formData);
-        $this->recordTemplateVersion((string) ($formData['legal_privacy_content'] ?? ''));
+
+        // The text and its version are written together: when the history cannot be written, nothing is saved
+        try {
+            $stale = DB::transaction(function () use ($settingsService, $formData): bool {
+                // The rows of the four texts are locked and read from the table, so two people saving at once
+                // never undo each other, and a page opened with an older text never overwrites a newer one
+                $stored = app(LegalTextStoreInterface::class)->readForSave();
+
+                if ($this->textsState($stored) !== $this->loadedTextsState) {
+                    return true;
+                }
+
+                $before = $stored;
+
+                // What each page shows now, or nothing when a datum its text uses cannot be read: that alone never
+                // stops a save, only a page this save changes and that would still not be readable does
+                $beforeShown = array_map(fn (LegalPageSnapshotDTO $snapshot): ?string => $this->shownOrNull($snapshot->content), $before);
+
+                $formData = $this->keepTextsNotEdited($before, $formData);
+                $this->saveSettings($settingsService, $formData);
+                $this->recordVersions($before, $beforeShown, $formData);
+                $this->recordTemplateVersion((string) ($formData['legal_privacy_content'] ?? ''));
+
+                return false;
+            });
+        } catch (LegalTextNotReadableException $exception) {
+            // Nothing was saved and the form keeps what was written
+            Notification::make()
+                ->title(__('filament.pages.legal.history.unreadable_title'))
+                ->body(__('filament.pages.legal.history.unreadable_body', ['pages' => $this->pageTitles($exception->pages)]))
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return;
+        } catch (LegalHistoryNotWritableException $exception) {
+            Notification::make()
+                ->title(__($exception->isImpersonation() ? 'filament.pages.legal.history.impersonating_title' : 'filament.pages.legal.history.not_saved_title'))
+                ->body(__($exception->isImpersonation() ? 'filament.pages.legal.history.impersonating_body' : 'filament.pages.legal.history.not_saved_body'))
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return;
+        }
+
+        if ($stale) {
+            Notification::make()
+                ->title(__('filament.pages.legal.history.stale_title'))
+                ->body(__('filament.pages.legal.history.stale_body'))
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return;
+        }
+
+        $this->loadedTextsState = $this->textsState($this->readTexts());
         $this->loadedPrivacyState = $template->storedState();
+        $this->loadedEditorStates = $this->editorStates();
 
         foreach ($this->mailNotices() as $notice) {
             $settingsService->set(
@@ -370,6 +454,152 @@ final class LegalPagesSettings extends Page implements HasForms
             ->title(__('filament.pages.legal.saved'))
             ->success()
             ->send();
+    }
+
+    /**
+     * The text and the switch of every legal page as they are stored now, read from the table and never from the
+     * cache. With `$lock`, the rows are locked until the end of the transaction, as the daily review locks them.
+     *
+     * @return array<string, LegalPageSnapshotDTO> by page slug
+     */
+    private function readTexts(bool $lock = false): array
+    {
+        return app(LegalTextStoreInterface::class)->read($lock);
+    }
+
+    /**
+     * What the four texts are, to know whether another save changed them since this page opened.
+     *
+     * @param  array<string, LegalPageSnapshotDTO>  $texts
+     */
+    private function textsState(array $texts): string
+    {
+        return hash('sha256', (string) json_encode(array_map(static fn (LegalPageSnapshotDTO $text): array => [$text->content, $text->published], $texts)));
+    }
+
+    /**
+     * What each editor held when the page opened, as the editor itself keeps it (a fingerprint): the stored text the
+     * way the editor read it, before anyone touched it.
+     *
+     * @return array<string, string> by page slug
+     */
+    private function editorStates(): array
+    {
+        $states = [];
+
+        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
+            $states[$slug] = LegalEditorState::fingerprint($this->data[$page['prefix'].'content'] ?? null);
+        }
+
+        return $states;
+    }
+
+    /**
+     * A stored text whose editor holds exactly what it held when the page opened was not edited: the form carries it as
+     * the editor writes it, which may not be how it was stored, so it stays as it was stored. Saving another field
+     * never rewrites such a text, nor makes a version in anybody's name. Any change in the editor, even a blank
+     * line or a space between two words in bold and a link, is an edit and is saved as written.
+     *
+     * @param  array<string, LegalPageSnapshotDTO>  $before
+     * @param  array<string, mixed>  $formData
+     * @return array<string, mixed>
+     */
+    private function keepTextsNotEdited(array $before, array $formData): array
+    {
+        $now = $this->editorStates();
+
+        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
+            $key = $page['prefix'].'content';
+
+            // With nothing stored the form offers the template: leaving it as it is accepts it, and it is saved
+            if (array_key_exists($key, $formData) && trim($before[$slug]->content) !== '' && ($this->loadedEditorStates[$slug] ?? null) === $now[$slug]) {
+                $formData[$key] = $before[$slug]->content;
+            }
+        }
+
+        return $formData;
+    }
+
+    /**
+     * Keeps a version of each page whose shown text changed with this save (core#1286): a new text, the data of
+     * the association it fills in, or the switch.
+     *
+     * A page whose text cannot be read now (a period, a datum of the analytics tool or the cookies) never keeps the
+     * sentence that stands in for it: a page this save changes, that stays published and still cannot be read,
+     * stops the whole save. Unpublishing a page, and saving a text that no longer uses the datum, always work.
+     *
+     * @param  array<string, LegalPageSnapshotDTO>  $before
+     * @param  array<string, string|null>  $beforeShown  what each page showed before, null when it could not be read
+     * @param  array<string, mixed>  $formData
+     *
+     * @throws LegalTextNotReadableException
+     */
+    private function recordVersions(array $before, array $beforeShown, array $formData): void
+    {
+        $versions = app(LegalPageVersionsInterface::class);
+        $actor = Auth::id();
+        $blocked = [];
+        $plan = [];
+
+        foreach (LegalPageService::LEGAL_PAGES as $slug => $page) {
+            // The text the page holds after this save: the form's, or what it already held
+            $content = array_key_exists($page['prefix'].'content', $formData) ? (string) $formData[$page['prefix'].'content'] : $before[$slug]->content;
+            $published = array_key_exists($page['prefix'].'published', $formData) ? (bool) $formData[$page['prefix'].'published'] : $before[$slug]->published;
+            $changed = $content !== $before[$slug]->content || $published !== $before[$slug]->published;
+            $shown = $this->shownOrNull($content);
+
+            if ($shown === null) {
+                // Unpublishing is always allowed, and a page nobody changed is the review's to keep when it can be read
+                if ($changed && (! $before[$slug]->published || $published)) {
+                    $blocked[] = $slug;
+                }
+
+                continue;
+            }
+
+            // Not changed and not readable before: nothing is known about what it showed, the review keeps it
+            if (! $changed && $beforeShown[$slug] === null) {
+                continue;
+            }
+
+            $plan[$slug] = [
+                $beforeShown[$slug] === null ? null : new LegalPageSnapshotDTO($before[$slug]->content, $before[$slug]->published, $beforeShown[$slug]),
+                new LegalPageSnapshotDTO($content, $published, $shown),
+            ];
+        }
+
+        if ($blocked !== []) {
+            throw new LegalTextNotReadableException($blocked);
+        }
+
+        foreach ($plan as $slug => [$was, $now]) {
+            $versions->recordChange($slug, $was, $now, $actor === null ? null : (string) $actor);
+        }
+    }
+
+    /**
+     * What the text shows, or null when a datum it uses cannot be read now. The sentence that stands in for the
+     * datum is never returned.
+     */
+    private function shownOrNull(string $content): ?string
+    {
+        try {
+            return app(LegalTextRendererInterface::class)->renderReadable($content);
+        } catch (LegalHistoryNotWritableException $exception) {
+            if ($exception->reason !== 'unreadable') {
+                throw $exception;
+            }
+
+            return null;
+        }
+    }
+
+    /**
+     * @param  list<string>  $slugs
+     */
+    private function pageTitles(array $slugs): string
+    {
+        return implode(', ', array_map(static fn (string $slug): string => '"'.__(LegalPageService::LEGAL_PAGES[$slug]['title_key']).'"', $slugs));
     }
 
     /**

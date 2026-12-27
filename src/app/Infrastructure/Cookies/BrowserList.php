@@ -58,6 +58,10 @@ final readonly class BrowserList
                 $cookies = array_filter($cookies, static fn (DeclaredCookieDTO $cookie): bool => $cookie->categorySlug === CoreCookies::CATEGORY);
             }
 
+            // By name: the order modules declare them in follows the order they are loaded, which changes when one is
+            // turned off and on again, and the cookie policy would get a new version for nothing (core#1286)
+            ksort($cookies);
+
             return array_values($cookies);
         });
     }

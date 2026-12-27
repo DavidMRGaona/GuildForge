@@ -86,6 +86,16 @@ return [
                 'published' => 'Publicada',
                 'content' => 'Contenido',
             ],
+            'history' => [
+                'stale_title' => 'Alguien ha cambiado un texto legal mientras tanto',
+                'stale_body' => 'Mientras tenías esta página abierta, otra persona ha guardado un texto legal o ha cambiado si está publicado. No se ha guardado nada para no deshacer su cambio. Copia antes lo que hayas escrito, porque al recargar la página se pierde. Después recarga y vuelve a hacer tus cambios.',
+                'impersonating_title' => 'No se guarda mientras impersonas',
+                'impersonating_body' => 'Impersonar no deja cambiar las páginas legales, ni siquiera simulando. Vuelve a tu cuenta para guardarlas.',
+                'not_saved_title' => 'No se ha guardado nada',
+                'not_saved_body' => 'No se ha podido guardar el historial de versiones, así que no se ha guardado ningún cambio. Inténtalo de nuevo y, si sigue pasando, avisa a quien administra el sitio.',
+                'unreadable_title' => 'No se ha guardado nada',
+                'unreadable_body' => 'El texto de :pages usa un dato que ahora no se puede leer (un plazo, las estadísticas de uso o la lista de cookies), y no se guarda un texto que no se puede comprobar. Mira Privacidad y Módulos, o quita ese dato del texto. Lo que has escrito sigue en el formulario: no recargues la página.',
+            ],
             'labels_table' => [
                 'title' => 'Datos que se rellenan solos',
                 'intro' => 'Escribe la etiqueta tal cual, con sus dobles llaves, y la web la cambia por el dato al mostrar la página.',
@@ -188,7 +198,7 @@ return [
                 'apply_checkbox' => 'Entiendo que se sustituye el texto del formulario por la plantilla',
                 'apply_checkbox_required' => 'Tienes que marcar la casilla para aplicar la plantilla.',
                 'stale_title' => 'No se ha guardado nada',
-                'stale_body' => 'La política de privacidad ha cambiado desde que abriste esta página (otra persona la ha guardado o ha aplicado la plantilla). Recarga la página y vuelve a hacer tus cambios.',
+                'stale_body' => 'La política de privacidad ha cambiado desde que abriste esta página (otra persona la ha guardado o ha aplicado la plantilla). Copia antes lo que hayas escrito, porque al recargar la página se pierde. Después recarga y vuelve a hacer tus cambios.',
                 'applied_title' => 'Plantilla aplicada, falta guardar',
                 'applied_body' => 'El texto de la política de privacidad todavía no está guardado: pulsa "Guardar" para publicarlo. Hasta entonces sigue publicado el anterior.',
             ],
@@ -1693,6 +1703,7 @@ return [
             'text' => 'Pie de página · texto de la columna :column',
         ],
         'unsubmitted_proposal' => 'Propuesta sin enviar',
+        'legal_version_title' => 'Versión anterior de :page',
         'rich_text_titles' => [
             'legal_privacy_content' => 'Política de privacidad',
             'legal_notice_content' => 'Aviso legal',

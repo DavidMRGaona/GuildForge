@@ -149,6 +149,8 @@ final readonly class RetentionLabels implements RetentionLabelsInterface
 
     private function unavailable(RetentionLabel $label): string
     {
+        LabelFailures::note();
+
         return (string) __('legal.retention.unavailable.'.$label->value);
     }
 }
