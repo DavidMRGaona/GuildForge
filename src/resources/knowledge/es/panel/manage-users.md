@@ -90,7 +90,7 @@ La ficha de una cuenta anonimizada se puede abrir para ver su historial, pero ya
 
 Al desactivar una cuenta tienes que elegir:
 
-- **Avisarle por correo, con el motivo**: cuando lo decide la asociación, por ejemplo por no cumplir las normas o porque la cuenta se hace pasar por otra persona. Quien pierde su cuenta tiene derecho a saber por qué.
+- **Avisarle por correo, con el motivo**: cuando lo decide la asociación, por ejemplo por no cumplir las normas o porque la cuenta se hace pasar por otra persona. Quien pierde su cuenta tiene derecho a saber por qué. Si los términos y condiciones publicados llevan el texto de la plantilla de la web, prometen decir el motivo por correo cuando la cuenta se desactiva por incumplirlos. En ese caso elige siempre esta opción.
 - **No avisarle**: solo cuando no es una decisión sobre lo que ha hecho. Por ejemplo, te lo ha pedido la propia persona, o es una cuenta de prueba o repetida.
 
 Si avisas, el **Motivo** es obligatorio. Elige uno en **Motivo habitual**, que puedes cambiar, o escribe el tuyo. La persona lo lee en un correo, que dice también cómo pedir que se revise: escribiendo al correo de las páginas legales o, si no hay, al de contacto. No dice quién lo ha decidido, y en el motivo no debes nombrar a otras personas.

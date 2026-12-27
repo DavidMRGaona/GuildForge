@@ -26,7 +26,7 @@ enum LegalTextPage: string
     {
         return match ($this) {
             self::CookiePolicy => [SiteLabel::Cookies, SiteLabel::BrowserStorage, SiteLabel::EmbeddedContent, SiteLabel::ChangeCookies],
-            self::Terms => [SiteLabel::ReportContent],
+            self::Terms => [SiteLabel::ReportContent, SiteLabel::DecisionReasons],
             self::PrivacyPolicy, self::LegalNotice => [],
         };
     }

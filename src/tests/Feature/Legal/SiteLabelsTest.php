@@ -18,6 +18,8 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Cookies\Enums\BrowserStorageKind;
 use App\Domain\Cookies\Enums\CookieType;
 use App\Domain\Messaging\Enums\MessagingOpenTo;
+use App\Infrastructure\Legal\LabelFailures;
+use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Modules\ModuleServiceProvider;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Log;
@@ -227,6 +229,43 @@ final class SiteLabelsTest extends TestCase
 
         $this->registerBootedProvider($this->module('forum'));
         $this->assertStringContainsString('mensaje en el foro y los mensajes privados, con', $this->resolve('{{denunciar_contenido}}'));
+    }
+
+    #[Test]
+    public function the_reasons_told_name_the_forum_only_when_it_runs_and_tells_them(): void
+    {
+        $label = '{{motivo_decisiones}}';
+        $without = $this->resolve($label);
+
+        $this->assertStringContainsString('oculta un mensaje privado suyo', $without);
+        $this->assertStringNotContainsString('foro', $without);
+        $this->assertStringEndsWith(' Si desactiva su cuenta por incumplir estas condiciones, también le dice el motivo, por correo.', $without);
+
+        // Installed and not running
+        $forum = ModuleModel::factory()->enabled()->create(['name' => 'forum', 'version' => '2.5.0', 'installed_at' => now()]);
+        $this->assertSame($without, $this->resolve($label));
+
+        $this->registerBootedProvider($this->module('forum'));
+        $with = $this->resolve($label);
+        $this->assertStringContainsString('un tema o un mensaje suyo del foro, le suspende en el foro', $with);
+        $this->assertStringEndsWith(' Si desactiva su cuenta por incumplir estas condiciones, también le dice el motivo, por correo.', $with);
+        // Whoever only wrote in a whole discussion is told, never promised the reason
+        $this->assertStringContainsString('el motivo lo recibe quien lo abrió', $with);
+
+        // Before it had those notices
+        $forum->forceFill(['version' => '2.4.0'])->save();
+        $this->assertSame($without, $this->resolve($label));
+    }
+
+    #[Test]
+    public function when_the_version_of_the_forum_is_not_known_nothing_is_promised_of_it(): void
+    {
+        $without = $this->resolve('{{motivo_decisiones}}');
+        $failures = LabelFailures::count();
+        $this->registerBootedProvider($this->module('forum'));
+
+        $this->assertSame($without, $this->resolve('{{motivo_decisiones}}'));
+        $this->assertSame($failures + 1, LabelFailures::count(), 'The history never keeps it as what the page says');
     }
 
     #[Test]

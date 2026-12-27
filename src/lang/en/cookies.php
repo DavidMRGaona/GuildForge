@@ -75,11 +75,17 @@ return [
         'forum' => 'the forum',
         'messages' => 'private messages',
     ],
+    'reasons' => [
+        'without_forum' => 'When the association hides a private message of yours, or withdraws private messages from you for a time, it tells you why without you having to ask.',
+        'with_forum' => 'When the association hides, deletes or does not approve a discussion or a message of yours in the forum, suspends you in the forum, hides a private message of yours, or withdraws private messages from you for a time, it tells you why without you having to ask. When it hides or deletes a whole discussion, whoever started it gets the reason, and those who only wrote in it are told.',
+        'account' => 'If it deactivates your account for breaking these terms, it also tells you why, by email.',
+    ],
     'unavailable' => [
         'tabla_cookies' => 'The full list of cookies cannot be shown right now. Try again later or ask the association for it.',
         'tabla_almacenamiento' => 'The full list of what is kept in your browser cannot be shown right now. Try again later or ask the association for it.',
         'contenido_incrustado' => 'Some pages may have a map, videos or posts from other services, which may receive your IP address and set their own cookies when they load.',
         'cambiar_cookies' => 'If this site has shown you a notice to choose cookies, you can change your choice from its cookie preferences.',
         'denunciar_contenido' => '',
+        'motivo_decisiones' => '',
     ],
 ];

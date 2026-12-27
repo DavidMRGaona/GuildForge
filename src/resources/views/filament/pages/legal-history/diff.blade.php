@@ -3,14 +3,19 @@
 
     @var list<\App\Domain\Legal\Text\LegalDiffBlock> $blocks
     @var bool $onlyChanges  leaves out the paragraphs that stay the same (a long text with one change)
+    @var array{added: string, removed: string} $legend  what each colour is, when it is not a version against the text now
 --}}
 @php
     $onlyChanges ??= false;
+    $legend ??= [
+        'added' => __('filament.pages.legal.history.legend_added'),
+        'removed' => __('filament.pages.legal.history.legend_removed'),
+    ];
     $skipping = false;
 @endphp
 <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-300" aria-label="{{ __('filament.pages.legal.history.legend') }}">
-    <li><ins class="bg-success-100 px-1 text-success-900 underline dark:bg-success-900/50 dark:text-success-100">{{ __('filament.pages.legal.history.legend_added') }}</ins></li>
-    <li><del class="bg-danger-100 px-1 text-danger-900 line-through dark:bg-danger-900/50 dark:text-danger-100">{{ __('filament.pages.legal.history.legend_removed') }}</del></li>
+    <li><ins class="bg-success-100 px-1 text-success-900 underline dark:bg-success-900/50 dark:text-success-100">{{ $legend['added'] }}</ins></li>
+    <li><del class="bg-danger-100 px-1 text-danger-900 line-through dark:bg-danger-900/50 dark:text-danger-100">{{ $legend['removed'] }}</del></li>
 </ul>
 
 <div lang="es" class="space-y-3 rounded-lg border border-gray-200 p-4 leading-relaxed dark:border-white/10">

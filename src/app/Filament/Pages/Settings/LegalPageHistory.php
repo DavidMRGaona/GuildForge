@@ -14,13 +14,12 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Enums\LegalVersionReason;
 use App\Domain\Legal\Text\LegalDatumRedaction;
-use App\Domain\Legal\Text\LegalTextDiff;
-use App\Domain\Legal\Text\LegalTextFingerprint;
 use App\Domain\Profiles\PublicName;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Concerns\ChecksPermissions;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Impersonation\ReadOnlyActions;
+use App\Filament\Support\LegalText\LegalTextComparer;
 use App\Filament\Support\NarrowTable;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionCoveringModel;
@@ -221,17 +220,11 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
             ->hidden(static fn (?LegalPageVersionModel $record): bool => ! $record instanceof LegalPageVersionModel)
             ->modalContent(static function (?LegalPageVersionModel $record): View {
                 $version = $record instanceof LegalPageVersionModel ? app(LegalPageVersionsInterface::class)->find($record->id) : null;
-                $current = $version === null ? '' : self::currentText($version->page);
-                $sameText = $version !== null && LegalTextDiff::same($version->rendered, $current);
 
                 return view('filament.pages.legal-history.compare', [
                     'version' => $version,
                     'details' => $version === null ? [] : self::details($version),
-                    'blocks' => $version === null ? [] : LegalTextDiff::compare($version->rendered, $current),
-                    'sameText' => $sameText,
-                    // The words are the same but not the page: a link, an image or the format changed
-                    'sameWords' => $version !== null && $sameText && ! self::sameMarkup($version->rendered, $current),
-                    'currentIsEmpty' => LegalTextDiff::blocks($current) === [],
+                    'comparison' => $version === null ? null : app(LegalTextComparer::class)->compare($version->rendered, self::currentText($version->page)),
                 ]);
             })
             ->modalSubmitAction(false)
@@ -275,16 +268,6 @@ final class LegalPageHistory extends Page implements HasForms, HasTable
 
                 return $this->redirect(LegalPagesSettings::getUrl([LegalPagesSettings::RESTORE_QUERY => $code]));
             }));
-    }
-
-    /**
-     * Whether two texts draw the same page: their cleaned HTML, apart from the blanks between tags.
-     */
-    private static function sameMarkup(string $before, string $after): bool
-    {
-        $clean = static fn (string $html): string => LegalTextFingerprint::normalise(app(RichTextSanitizerInterface::class)->sanitize($html, EditorImageOrigin::Legal));
-
-        return $clean($before) === $clean($after);
     }
 
     /**

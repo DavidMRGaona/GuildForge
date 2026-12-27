@@ -65,7 +65,7 @@ final class LegalLabelsTableTest extends TestCase
             'privacy policy' => [LegalTextPage::PrivacyPolicy, [...RetentionLabel::cases(), ...UsageStatisticsLabel::cases()], ReviewedPrivacyPolicy::content()],
             'legal notice' => [LegalTextPage::LegalNotice, [], LegalNoticeTemplate::content()],
             'cookie policy' => [LegalTextPage::CookiePolicy, [SiteLabel::Cookies, SiteLabel::BrowserStorage, SiteLabel::EmbeddedContent, SiteLabel::ChangeCookies], CookiePolicyTemplate::content()],
-            'terms' => [LegalTextPage::Terms, [SiteLabel::ReportContent], TermsTemplate::content()],
+            'terms' => [LegalTextPage::Terms, [SiteLabel::ReportContent, SiteLabel::DecisionReasons], TermsTemplate::content()],
         ];
     }
 
