@@ -300,7 +300,9 @@ final class UnpublishedLegalLinksTest extends TestCase
         $this->assertSame(['Inicio', 'Contacto', 'Eventos'], $this->labels(MenuLocation::Footer));
 
         $this->publish(true);
-        $this->assertSame(['Inicio', 'Aviso legal', 'Eventos'], $this->labels(MenuLocation::Footer));
+        $menu = $this->menu(MenuLocation::Footer);
+        $this->assertSame(['Inicio', 'Aviso legal', 'Eventos'], array_column($menu, 'label'));
+        $this->assertSame(['Contacto'], array_column($menu[1]->children, 'label'));
     }
 
     /**

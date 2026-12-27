@@ -20,7 +20,7 @@ El pie de página configurable puede usar hasta cuatro menús de pie. Los que ya
 1. En el menú lateral, abre **Sitio web** y elige **Navegación**. La página se llama "Elementos de menú".
 2. Pulsa **Crear elemento de menú**.
 3. Elige la **Ubicación**: la cabecera o uno de los menús del pie.
-4. Para un submenú, elige el **Elemento padre**. Déjalo vacío para un enlace de primer nivel.
+4. Para un submenú, elige el **Elemento padre**. Déjalo vacío para un enlace de primer nivel. En la cabecera se abre como un desplegable y en el pie sale debajo de su enlace.
 5. Escribe la **Etiqueta**: el texto del enlace.
 6. Elige la **Página** de destino. Para un enlace a otra web, escribe la **URL externa**.
 7. En **Abrir en**, elige **Misma pestaña** o **Nueva pestaña**.
