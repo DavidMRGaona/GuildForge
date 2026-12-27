@@ -187,6 +187,8 @@ return [
                    'latest_version' => 'Es la última versión de la página y dice lo que la página dice ahora. Quita primero el dato del texto en el editor y guarda: así se guarda una versión nueva y esta ya se podrá tapar. No se ha cambiado nada.',
                     ],
                 ],
+                'unreadable_title' => 'No se ha guardado nada',
+                'unreadable_body' => 'El texto de :pages usa un dato que ahora no se puede leer (un plazo, las estadísticas de uso o la lista de cookies), y no se guarda un texto que no se puede comprobar. Mira Privacidad y Módulos, o quita ese dato del texto. Lo que has escrito sigue en el formulario: no recargues la página.',
             ],
             'labels_table' => [
                 'title' => 'Datos que se rellenan solos',

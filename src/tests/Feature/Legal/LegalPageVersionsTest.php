@@ -227,6 +227,23 @@ final class LegalPageVersionsTest extends TestCase
         $this->assertStringNotContainsString('no se puede', $this->rows()[1]->rendered);
     }
 
+    public function test_a_change_with_nothing_known_about_the_page_before_keeps_only_the_save_and_only_when_it_differs(): void
+    {
+        $editor = '0197a000-0000-7000-8000-000000000001';
+
+        // No history and nothing known about the text it had: only the save, never a baseline
+        $this->assertTrue($this->versions()->recordChange(self::PAGE, null, $this->snapshot('<p>Uno</p>', true), $editor));
+        $this->assertSame(['saved'], array_map(static fn ($v): string => $v->reason, $this->rows()));
+
+        // The same text again keeps nothing, another one keeps it, and no review of the unknown is made up
+        $this->assertFalse($this->versions()->recordChange(self::PAGE, null, $this->snapshot('<p>Uno</p>', true), $editor));
+        $this->assertTrue($this->versions()->recordChange(self::PAGE, null, $this->snapshot('<p>Dos</p>', true), $editor));
+        $this->assertSame(['saved', 'saved'], array_map(static fn ($v): string => $v->reason, $this->rows()));
+
+        // A page that is blank before and after keeps nothing
+        $this->assertFalse($this->versions()->recordChange('aviso-legal', null, $this->snapshot('', false), $editor));
+    }
+
     public function test_a_save_is_refused_when_a_label_of_the_page_cannot_be_read_and_keeps_nothing(): void
     {
         $this->app->bind(RetentionPolicyInterface::class, static function (): never {

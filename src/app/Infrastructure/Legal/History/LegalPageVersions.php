@@ -36,49 +36,61 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
 
     public function recordChange(
         string $page,
-        LegalPageSnapshotDTO $before,
+        ?LegalPageSnapshotDTO $before,
         LegalPageSnapshotDTO $after,
         ?string $actorId,
         LegalVersionReason $reason = LegalVersionReason::Saved,
         LegalTextKind $kind = LegalTextKind::Own,
     ): bool {
         $afterShown = $after->rendered ?? $this->renderer->renderReadable($after->content);
-        $beforeShown = $before->rendered ?? $this->renderer->renderReadable($before->content);
         $afterFingerprint = $this->fingerprintOf($afterShown, $after->published);
-        $beforeFingerprint = $this->fingerprintOf($beforeShown, $before->published);
+        $beforeShown = '';
+        $beforeFingerprint = null;
+
+        if ($before instanceof LegalPageSnapshotDTO) {
+            $beforeShown = $before->rendered ?? $this->renderer->renderReadable($before->content);
+            $beforeFingerprint = $this->fingerprintOf($beforeShown, $before->published);
+        }
         $last = $this->lastFingerprint($page);
+
+        // With no `$before` (what the page showed could not be read) nothing is known about it: it is not kept as
+        // a baseline nor as a review, and the save is kept when it changes what the last version says
+        $baseline = false;
+        $unseen = false;
 
         if ($last === null) {
             // No history: the text the page had is the first version, when the save changes what the page shows
-            if ($beforeFingerprint === $afterFingerprint || (LegalTextFingerprint::blank($before->content) && LegalTextFingerprint::blank($after->content))) {
+            if ($beforeFingerprint === $afterFingerprint || ((! $before instanceof LegalPageSnapshotDTO || LegalTextFingerprint::blank($before->content)) && LegalTextFingerprint::blank($after->content))) {
                 return false;
             }
 
-            $baseline = ! LegalTextFingerprint::blank($before->content);
-            $unseen = false;
+            $baseline = $before instanceof LegalPageSnapshotDTO && ! LegalTextFingerprint::blank($before->content);
+            $saves = true;
+        } elseif ($beforeFingerprint === null) {
+            $saves = $afterFingerprint !== $last;
         } else {
             // The page may have changed by itself since the last version (a period, a module): that is not this save's
-            $baseline = false;
             $unseen = $last !== $beforeFingerprint;
-
-            if (! $unseen && $afterFingerprint === $beforeFingerprint) {
-                return false;
-            }
+            $saves = $afterFingerprint !== $beforeFingerprint;
         }
 
-        $saves = $afterFingerprint !== $beforeFingerprint || $last === null;
+        if (! $unseen && ! $baseline && ! $saves) {
+            return false;
+        }
 
         if ($this->impersonation->isActive()) {
             throw LegalHistoryNotWritableException::impersonating();
         }
 
         $this->write(function () use ($page, $kind, $reason, $before, $beforeShown, $beforeFingerprint, $after, $afterShown, $afterFingerprint, $actorId, $baseline, $unseen, $saves): void {
-            if ($baseline) {
-                $this->insert($page, $kind, LegalVersionReason::BeforeHistory, $before->content, $beforeShown, $before->published, null, $beforeFingerprint);
-            }
+            if ($before instanceof LegalPageSnapshotDTO) {
+                if ($baseline) {
+                    $this->insert($page, $kind, LegalVersionReason::BeforeHistory, $before->content, $beforeShown, $before->published, null, $beforeFingerprint);
+                }
 
-            if ($unseen) {
-                $this->insert($page, $kind, LegalVersionReason::Reviewed, $before->content, $beforeShown, $before->published, null, $beforeFingerprint);
+                if ($unseen) {
+                    $this->insert($page, $kind, LegalVersionReason::Reviewed, $before->content, $beforeShown, $before->published, null, $beforeFingerprint);
+                }
             }
 
             if ($saves) {

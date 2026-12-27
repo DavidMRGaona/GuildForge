@@ -168,6 +168,8 @@ return [
                    'latest_version' => 'This is the latest version of the page and says what the page says now. Take the datum out of the text in the editor first and save: that keeps a new version and this one can then be covered. Nothing was changed.',
                     ],
                 ],
+                'unreadable_title' => 'Nothing has been saved',
+                'unreadable_body' => 'The text of :pages uses a datum that cannot be read now (a period, the usage statistics or the cookie list), and a text that cannot be checked is not saved. Look at Privacy and Modules, or remove that datum from the text. What you wrote is still in the form: do not reload the page.',
             ],
             'labels_table' => [
                 'title' => 'Data that fills itself in',

@@ -24,7 +24,9 @@ interface LegalPageVersionsInterface
      * Keeps the version a save makes, when what the page shows changed since the last version. Called inside the
      * same transaction that writes the text, so when it cannot write, the change is not saved either: it throws.
      * The first time a page changes with no history, the text it had is kept first, as `BeforeHistory`.
-     * `$before` is the page as it was before the save, worked out before anything was written. When the last
+     * `$before` is the page as it was before the save, worked out before anything was written, or null when what
+     * it showed could not be read (a label failed): then no baseline nor review is kept, and `Saved` is written when
+     * `$after` differs from the last version. When the last
      * version is not what `$before` shows (the page changed by itself since: a period, a module), that is kept
      * first as a `Reviewed` version with no account, so the save is never credited with it, and `Saved` follows
      * only when `$after` differs from `$before`. Refuses while impersonating, in any mode.
@@ -35,7 +37,7 @@ interface LegalPageVersionsInterface
      */
     public function recordChange(
         string $page,
-        LegalPageSnapshotDTO $before,
+        ?LegalPageSnapshotDTO $before,
         LegalPageSnapshotDTO $after,
         ?string $actorId,
         LegalVersionReason $reason = LegalVersionReason::Saved,
