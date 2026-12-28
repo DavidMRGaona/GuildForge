@@ -93,11 +93,19 @@ final class PanelAccessOnLivewireRequestsTest extends TestCase
         $this->actingAs(UserModel::factory()->admin()->create());
         $notices = $this->snapshot('/admin/ayuda', Notifications::class);
 
+        // What the browser sends when a request is refused (Filament's error-notifications.js)
+        $notice = [
+            'id' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+            'title' => 'The session has expired',
+            'body' => 'What you wrote is still here',
+            'status' => 'danger',
+        ];
+
         $this->signOut();
-        $this->update($notices, [])->assertOk();
+        $this->assertDrawn($notices, $notice);
 
         $this->actingAs(UserModel::factory()->create());
-        $this->update($notices, [])->assertOk();
+        $this->assertDrawn($notices, $notice);
     }
 
     public function test_the_notices_open_the_way_to_nothing_else(): void
@@ -227,5 +235,17 @@ final class PanelAccessOnLivewireRequestsTest extends TestCase
 
         $this->assertContains(AdminPanel::get()->getAuthMiddleware()[0], $this->app->make(PersistentMiddleware::class)->getPersistentMiddleware());
         $this->assertSame([], array_values($missing));
+    }
+
+    /**
+     * @param  array<string, mixed>  $notice
+     */
+    private function assertDrawn(string $notices, array $notice): void
+    {
+        $html = $this->update($notices, [], '__dispatch', ['notificationSent', ['notification' => $notice]])->assertOk()->json('components.0.effects.html');
+
+        $this->assertIsString($html);
+        $this->assertStringContainsString('The session has expired', $html);
+        $this->assertStringContainsString('What you wrote is still here', $html);
     }
 }

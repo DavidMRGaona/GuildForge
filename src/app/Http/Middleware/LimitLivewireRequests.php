@@ -40,15 +40,7 @@ final class LimitLivewireRequests
 
         $this->checkUpdates($request->input('components'), $caller);
 
-        $response = $next($request);
-
-        // A page of the panel refuses a guest with a 403, as it does somebody without permission. The
-        // guest had to sign in to have that page open: what happened is that the session is over
-        if ($caller === LivewireCaller::Guest && $response->getStatusCode() === Response::HTTP_FORBIDDEN) {
-            throw $caller->refusal();
-        }
-
-        return $response;
+        return $next($request);
     }
 
     private function checkSize(Request $request, LivewireCaller $caller): void
