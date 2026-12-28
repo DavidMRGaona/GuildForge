@@ -12,9 +12,11 @@ use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UninstalledModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Notifications\Notification;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Mockery;
 use RuntimeException;
@@ -266,7 +268,8 @@ final class ModuleUninstallTest extends TestCase
             ->call('uninstallModule')
             ->assertNotified($uninstalled('Encuestas').' '.__('modules.filament.notifications.data_deleted'));
 
-        // Put back in a version without the old migrations: nothing is undone
+        // Put back in a version without the old migrations: the table of the one before stays
+        Schema::create('gametables_guests', static fn (Blueprint $table) => $table->id());
         ModuleModel::factory()->disabled()->create(['name' => 'game-tables', 'display_name' => 'Mesas de juego', 'installed_at' => null, 'path' => $this->emptyModule('game-tables')]);
         UninstalledModuleModel::query()->create(['name' => 'game-tables', 'display_name' => 'Mesas de juego', 'uninstalled_at' => now()]);
         Livewire::test(ModulesPage::class)

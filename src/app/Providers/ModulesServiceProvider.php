@@ -29,6 +29,7 @@ use App\Console\Commands\Module\ModuleMakeVuePageCommand;
 use App\Console\Commands\Module\ModuleMigrateCommand;
 use App\Console\Commands\Module\ModulePublishAssetsCommand;
 use App\Console\Commands\Module\ModuleSyncFromImageCommand;
+use App\Console\Commands\Module\ModuleUninstallCommand;
 use App\Filament\Support\ModuleSettingsPages;
 use App\Infrastructure\Modules\Listeners\KeepQueueWorkersInStepWithModules;
 use App\Infrastructure\Modules\Listeners\RefreshModuleSettingsForEachJob;
@@ -88,6 +89,7 @@ final class ModulesServiceProvider extends ServiceProvider
                 ModuleDiscoverCommand::class,
                 ModuleEnableCommand::class,
                 ModuleDisableCommand::class,
+                ModuleUninstallCommand::class,
                 ModuleMigrateCommand::class,
                 ModulePublishAssetsCommand::class,
                 ModuleSyncFromImageCommand::class,

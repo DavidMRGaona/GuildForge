@@ -100,6 +100,21 @@ trait WritesModuleFiles
         ]);
     }
 
+    private function deleteWrittenFolder(string $folder): void
+    {
+        File::deleteDirectory($this->writtenModulesPath.'/'.$folder);
+    }
+
+    /**
+     * Its table can be created and not deleted any more.
+     */
+    private function breakWrittenMigration(string $module): void
+    {
+        foreach (File::glob($this->writtenModulesPath.'/'.$module.'/database/migrations/*.php') as $file) {
+            File::put($file, str_replace('Schema::dropIfExists(', 'throw new RuntimeException(', File::get($file)));
+        }
+    }
+
     private function deleteWrittenModules(): void
     {
         if ($this->writtenModulesPath !== null) {

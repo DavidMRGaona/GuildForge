@@ -1587,7 +1587,23 @@ public function warningsBeforeRemoval(ModuleRemoval $removal): array
 - **It is asked of a module that is off too**, which is how it is uninstalled, on a provider that was neither registered nor booted. Read your tables with the query builder and use your translations; your configuration, settings (`config()`), routes and container bindings are not there. Never call another service: somebody is waiting for the dialog. It is only a question: whatever you write in the database is undone and what you leave for `DB::afterCommit()` never runs, unless you call `DB::commit()` without a transaction of your own or use another connection. On PostgreSQL a query gives up after 5 seconds, or 2 waiting for a lock.
 - If it throws, returns something that is not a text or cannot be read (broken UTF-8), or the module cannot run on this core, people are told that it could not be checked and can go on all the same. The texts that can be read are still shown. The log keeps the module and the exception's class, never its message.
 
-The core asks through `App\Application\Modules\Services\ModuleRemovalWarningsInterface`, which never throws. What no code can catch (a PHP fatal error, running out of memory, an endless loop) breaks the dialog: `php artisan module:disable <name> --without-asking` turns such a module off. Uninstalling it asks it again, so its dialog does not open: install first a version of the module that answers (**Instalar / actualizar**, with the module still off) and uninstall that one.
+The core asks through `App\Application\Modules\Services\ModuleRemovalWarningsInterface`, which never throws. What no code can catch (a PHP fatal error, running out of memory, an endless loop) ends the request, so the dialog does not open: the page says so and points to its help guide. Two commands get such a module out (core ≥ the release with #1391):
+
+```bash
+php artisan module:disable <name> --without-asking     # turns it off
+php artisan module:uninstall <name> --without-asking   # uninstalls it once it is off, keeping its data
+```
+
+`module:uninstall` does what the panel does, only for a disabled module. Without `--without-asking` it asks the module and writes its texts, like the dialog.
+
+- **What nobody could ask is taken for the worst.** It is noted that an installed module may leave personal data behind, whatever it would have said, and the last copy kept of its pieces of the privacy policy stays.
+- **Deleting the data never says it is gone while its tables are there**, asked or not and from the panel too. Once its migrations are undone, the core looks for tables with its prefix (`gametables_` or `game_tables_`; those of a known module with a longer one, such as `forum-bridge` for `forum`, are not its own). If there are any, because the files of the migrations that created them are missing, or they cannot be listed, it is noted that it may leave data behind, whatever `keepsNoPersonalData()` says. So name every table with the prefix, also in raw SQL: one without it is not found.
+- **`--delete-data` still runs the module's code**: its migrations are undone. One that breaks there stops halfway: the tables of the later migrations are gone, the module stays installed and turned off, and running it again starts from the one that broke. Uninstall it keeping its data, or install a version whose `down()` works. Never turn it on without `module:migrate <name>` first: enabling an installed module does not run its migrations.
+- **Confirmation**: one question to keep the data, and two (the second one, typing the name) to delete it. With nobody to answer (`--no-interaction`) it does nothing without `--force`.
+- **A linked folder** is only unlinked: what it leads to stays.
+- **Cut short** while deleting the files, it can be run again. The log has one line when an uninstall starts (`Uninstalling a module`) and another when it ends (`Module uninstalled`), from the panel too: a first one without the second did not finish, because it was cut short, or because a migration could not be undone or its files could not be deleted. If the process died, the queue workers may wait up to 15 minutes, or until the next change of a module ends.
+
+A module that is on and whose provider does not even compile stops every request and command, these ones too: replace its files first.
 
 ### Module events
 
@@ -2651,6 +2667,7 @@ To build the same ZIP locally, run `make module-zip` on the host and pick the mo
 | `module:enable {module}` | Enable a module (runs migrations and seeders the first time) |
 | `module:enable {module} --migrate --seed` | Enable and run pending migrations and seeders |
 | `module:disable {module} {--without-asking}` | Disable a module, saying first what it leaves pending; `--without-asking` does not ask it, for one that breaks or hangs when asked |
+| `module:uninstall {module} {--without-asking} {--delete-data} {--force}` | Uninstall a disabled module, keeping its data unless `--delete-data`; `--without-asking` runs none of its code but the migrations that delete its data, for one that breaks or hangs when asked |
 | `module:migrate {module}` | Run module migrations |
 | `module:migrate {module} --rollback [--step=N]` | Roll back module migrations |
 | `module:seed {module}` | Run the seeders that have not run yet |

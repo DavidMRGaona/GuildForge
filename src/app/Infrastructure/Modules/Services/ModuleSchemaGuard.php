@@ -65,6 +65,30 @@ final class ModuleSchemaGuard
         }
     }
 
+    /**
+     * Whether a table is the module's, going by its name. One that also fits a longer prefix of another
+     * module is that one's: `forum_bridge_links` is of `forum-bridge`, not of `forum`.
+     *
+     * @param  list<string>  $otherModules  The names of the modules known
+     */
+    public function owns(string $moduleName, string $tableName, array $otherModules = []): bool
+    {
+        $length = self::prefixLength($moduleName, $tableName);
+
+        return $length > 0
+            && ! $this->registry->isCore($tableName)
+            && ! array_any($otherModules, static fn (string $other): bool => self::prefixLength($other, $tableName) > $length);
+    }
+
+    /** Of the longest prefix of the module the table starts with, 0 for none */
+    private static function prefixLength(string $moduleName, string $tableName): int
+    {
+        return max(0, ...array_map(
+            static fn (string $prefix): int => str_starts_with($tableName, $prefix) ? strlen($prefix) : 0,
+            self::derivePrefixes($moduleName),
+        ));
+    }
+
     private function hasAllowedPrefix(string $tableName): bool
     {
         return array_any($this->allowedPrefixes, fn ($prefix) => str_starts_with($tableName, $prefix));
