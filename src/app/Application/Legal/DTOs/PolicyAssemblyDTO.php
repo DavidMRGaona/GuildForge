@@ -26,6 +26,8 @@ final readonly class PolicyAssemblyDTO
      * @param  bool  $measurementRead  false when it could not be read whether the site measures its use: the section of statistics is then written, and nothing can be said to be complete
      * @param  list<PolicyModuleTextDTO>  $moduleTexts  every module with something to say, sorted: where its text comes from, its version and its fingerprint (core#1286)
      * @param  array<string, string>  $keptTextModules  modules whose text is the copy kept of what they said => the version that said it, sorted by module (core#1288)
+     * @param  array<string, string>  $coreTexts  the parts of the core's own text in this policy => the fingerprint of each (core#1287)
+     * @param  UsageMeasurementDTO  $usage  what it says the site measures of its use (core#1287)
      */
     public function __construct(
         public string $html,
@@ -37,6 +39,8 @@ final readonly class PolicyAssemblyDTO
         public bool $measurementRead = true,
         public array $keptTextModules = [],
         public array $moduleTexts = [],
+        public array $coreTexts = [],
+        public UsageMeasurementDTO $usage = new UsageMeasurementDTO,
     ) {}
 
     /**

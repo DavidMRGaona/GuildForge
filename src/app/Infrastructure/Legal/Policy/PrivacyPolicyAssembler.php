@@ -154,6 +154,8 @@ final class PrivacyPolicyAssembler implements PrivacyPolicyAssemblerInterface
             measurementRead: $measurementRead,
             keptTextModules: $kept,
             moduleTexts: $this->moduleTexts($pieces, $kept, $reserves),
+            coreTexts: PolicyCoreTexts::fingerprints(array_values($pieces), $usage),
+            usage: $usage,
         );
     }
 

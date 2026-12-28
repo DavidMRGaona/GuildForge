@@ -20,10 +20,13 @@ use App\Domain\Legal\Enums\PrivacyPolicyMode;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
 use App\Domain\Legal\Exceptions\LegalTextChangedMeanwhileException;
 use App\Domain\Legal\Exceptions\LegalTextNotReadableException;
+use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
+use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
 use App\Infrastructure\Search\Observers\RefreshPageSearchDocumentsObserver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 final readonly class AssembledPolicy implements AssembledPolicyInterface
 {
@@ -38,6 +41,7 @@ final readonly class AssembledPolicy implements AssembledPolicyInterface
         private SettingsServiceInterface $settings,
         private ImpersonationContextInterface $impersonation,
         private RefreshPageSearchDocumentsObserver $search,
+        private ModuleRepositoryInterface $modules,
     ) {}
 
     public function apply(string $seen, string $state, bool $gapsAccepted, ?string $actorId): PolicyApplicationDTO
@@ -95,8 +99,11 @@ final readonly class AssembledPolicy implements AssembledPolicyInterface
         $after = $policy->applying($assembly->html)->inForce();
 
         $this->settings->set(PrivacyPolicyKeys::APPLIED_TEXT, $assembly->html);
-        $this->settings->set(PrivacyPolicyKeys::APPLIED_RECORD, AppliedPolicyRecord::encode($assembly, now()));
+        $this->settings->set(PrivacyPolicyKeys::APPLIED_RECORD, AppliedPolicyRecord::encode($assembly, now(), $this->names($assembly)));
         $this->settings->set(PrivacyPolicyKeys::MODE, PrivacyPolicyMode::Assembled->value);
+        // It fits the site again, with what was missing accepted
+        $this->settings->set(PrivacyPolicyKeys::REVIEW, (new AppliedPolicyReviewNotes(checkedAt: now()->toDateTimeImmutable()))->encode());
+        $this->settings->set(PrivacyPolicyKeys::REVIEW_KEPT, '');
 
         $shownAfter = $this->renderer->renderReadableOrNull($after->content, $after->kind);
 
@@ -111,5 +118,27 @@ final readonly class AssembledPolicy implements AssembledPolicyInterface
             $actorId,
             LegalVersionReason::Applied,
         );
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function names(PolicyAssemblyDTO $assembly): array
+    {
+        $names = [];
+
+        foreach ($assembly->moduleTexts as $text) {
+            try {
+                $name = $this->modules->findByName(new ModuleName($text->module))?->displayName();
+            } catch (Throwable) {
+                $name = null;
+            }
+
+            if ($name !== null) {
+                $names[$text->module] = $name;
+            }
+        }
+
+        return $names;
     }
 }

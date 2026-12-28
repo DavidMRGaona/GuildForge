@@ -9,7 +9,9 @@ use App\Application\Legal\DTOs\LegalMailNoticeDTO;
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
 use App\Application\Legal\DTOs\LegalTemplateStatusDTO;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\DTOs\PolicyReviewDTO;
 use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
+use App\Application\Legal\Services\AppliedPolicyReviewInterface;
 use App\Application\Legal\Services\AssembledPolicyInterface;
 use App\Application\Legal\Services\LegalMailNoticeRegistryInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
@@ -164,6 +166,13 @@ final class LegalPagesSettings extends Page implements HasForms
     /** @var array<string, LegalTemplateStatusDTO|null> asked several times while the page is drawn */
     private array $templateStatuses = [];
 
+    /** The changes shown when the dialog to keep the applied policy opened (a fingerprint): only those are kept (core#1287) */
+    #[Locked]
+    public string $seenReview = '';
+
+    /** Asked several times while the page is drawn */
+    private ?PolicyReviewDTO $appliedPolicyReview = null;
+
     /**
      * The version put in the editor from the history (core#1286), and the page it belongs to: saving records that the
      * text is a restored one while it is still that version's. Only the server sets them (never a form field).
@@ -210,7 +219,7 @@ final class LegalPagesSettings extends Page implements HasForms
     public const string ASSEMBLED_POLICY_KEY = 'assembledPolicy';
 
     /** Filament's own event: the menu is drawn apart from the page, and its number changes with what is done here */
-    private const string REDRAW_MENU = 'refresh-sidebar';
+    public const string REDRAW_MENU = 'refresh-sidebar';
 
     /** What the panel of the assembled policy says when it has put it together */
     public const string ASSEMBLED = 'privacy-policy-assembled';
@@ -231,21 +240,24 @@ final class LegalPagesSettings extends Page implements HasForms
     }
 
     /**
-     * The pages with a template nobody has looked at (core#1307). It is drawn with every page of the panel, so when it
-     * cannot be worked out there is no number and the panel goes on.
+     * The pages with a template nobody has looked at (core#1307), and the privacy policy when the applied one no longer
+     * fits the site (core#1287). It is drawn with every page of the panel, so what cannot be worked out is not counted
+     * and the panel goes on.
      */
     public static function getNavigationBadge(): ?string
     {
-        try {
-            $notices = self::canAccess() ? app(LegalTemplatesInterface::class)->notices() : 0;
-        } catch (Throwable $exception) {
-            (new DailyWarnings('legal_templates:warned:', static fn (): CacheRepository => app(CacheRepository::class)))->warn(
-                'notices',
-                'The notices of the legal templates could not be counted, so the menu shows no number.',
-                ['exception' => $exception::class],
-            );
+        $notices = 0;
 
-            return null;
+        foreach (['templates' => static fn (): int => app(LegalTemplatesInterface::class)->notices(), 'policy' => static fn (): int => (int) app(AppliedPolicyReviewInterface::class)->hasNotice()] as $what => $count) {
+            try {
+                $notices += self::canAccess() ? $count() : 0;
+            } catch (Throwable $exception) {
+                (new DailyWarnings('legal_notices:warned:', static fn (): CacheRepository => app(CacheRepository::class)))->warn(
+                    $what,
+                    'Some notices of the legal pages could not be counted, so the number of the menu leaves them out.',
+                    ['what' => $what, 'exception' => $exception::class],
+                );
+            }
         }
 
         return $notices > 0 ? (string) $notices : null;
@@ -579,6 +591,9 @@ final class LegalPagesSettings extends Page implements HasForms
                             ])->columns(2),
 
                         Tab::make(__('filament.pages.legal.tabs.privacy'))
+                            ->badge(fn (): ?string => $this->appliedPolicyReview()->hasNotice() ? '1' : null)
+                            ->badgeColor('warning')
+                            ->badgeTooltip(__('filament.pages.legal.policy.review.tab_badge'))
                             ->schema([
                                 $this->modeField(),
                                 Toggle::make(PrivacyPolicyKeys::PUBLISHED)
@@ -777,6 +792,7 @@ final class LegalPagesSettings extends Page implements HasForms
         $this->ownTextReplaced = false;
         $this->offeredTemplates = [];
         $this->templateStatuses = [];
+        $this->appliedPolicyReview = null;
         $this->dispatch(self::REDRAW_MENU);
         $this->loadedEditorStates = $this->editorStates();
 
@@ -1133,7 +1149,7 @@ final class LegalPagesSettings extends Page implements HasForms
                 // Asks for what would come out now by itself, once it is in sight
                 LivewireComponent::make(AssembledPolicyPreview::class)->key('assembledPolicyPreview'),
             ])
-            ->footerActions([$this->applyAction(), $this->copyAction()])
+            ->footerActions([$this->applyAction(), $this->keepAppliedAction(), $this->copyAction()])
             ->columnSpanFull();
     }
 
@@ -1158,6 +1174,65 @@ final class LegalPagesSettings extends Page implements HasForms
             ->action(function (array $data): void {
                 $this->applyAssembledPolicy((bool) ($data['confirmation'] ?? false));
             });
+    }
+
+    /**
+     * Goes on with the applied policy though it no longer fits the site (core#1287): the notice goes until something
+     * else changes.
+     */
+    private function keepAppliedAction(): Action
+    {
+        return Action::make('keepAppliedPolicy')
+            ->label(__('filament.pages.legal.policy.review.keep'))
+            ->icon('heroicon-o-bell-slash')
+            ->color('gray')
+            ->visible(fn (): bool => $this->appliedPolicyReview()->hasNotice())
+            ->modalHeading(__('filament.pages.legal.policy.review.keep_heading'))
+            // A module with no text, or that cannot be read, may leave the policy as it is: then there is nothing to apply
+            ->modalDescription(fn (): string => __('filament.pages.legal.policy.review.'.(app(AssembledPolicyPanel::class)->review()['nothingToApply'] ? 'keep_description_gaps' : 'keep_description')))
+            ->modalContent(fn (): View => view('filament.pages.settings.assembled-policy-review-list', app(AssembledPolicyPanel::class)->review()))
+            ->modalSubmitActionLabel(__('filament.pages.legal.policy.review.keep'))
+            ->mountUsing(function (): void {
+                $this->seenReview = $this->appliedPolicyReview()->fingerprint();
+            })
+            ->action(fn () => $this->keepAppliedPolicy());
+    }
+
+    private function keepAppliedPolicy(): void
+    {
+        abort_unless(self::userCan('pages.manage'), 403);
+
+        $actor = Auth::id();
+
+        try {
+            $kept = app(AppliedPolicyReviewInterface::class)->keep($this->seenReview, $actor === null ? null : (string) $actor);
+        } catch (LegalHistoryNotWritableException $exception) {
+            $this->refusedByHistory($exception);
+
+            return;
+        } finally {
+            $this->appliedPolicyReview = null;
+        }
+
+        $this->dispatch(self::REDRAW_MENU);
+        $this->dispatch(AssembledPolicyPreview::CHANGED)->to(AssembledPolicyPreview::class);
+
+        if (! $kept) {
+            $this->refused('filament.pages.legal.policy.review.not_kept_title', __('filament.pages.legal.policy.review.not_kept_body'));
+
+            return;
+        }
+
+        Notification::make()
+            ->title(__('filament.pages.legal.policy.review.kept_title'))
+            ->body(__('filament.pages.legal.policy.review.kept_body'))
+            ->success()
+            ->send();
+    }
+
+    private function appliedPolicyReview(): PolicyReviewDTO
+    {
+        return $this->appliedPolicyReview ??= app(AppliedPolicyReviewInterface::class)->status();
     }
 
     private function copyAction(): Action
@@ -1490,6 +1565,8 @@ final class LegalPagesSettings extends Page implements HasForms
             return;
         }
 
+        $this->appliedPolicyReview = null;
+        $this->dispatch(self::REDRAW_MENU);
         $policy = $this->policy();
         // Only the policy was written: a change somebody made to another page meanwhile is still found out on saving
         $this->loadedPolicyState = $policy->fingerprint();
