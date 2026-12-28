@@ -179,7 +179,7 @@ final class ModuleUninstallCommand extends Command
 
         if ($deleteData) {
             $noted
-                ? $this->warn($this->text('no_table_deleted', $name))
+                ? $this->warn($this->text('tables_left', $name))
                 : $this->info((string) __('modules.filament.notifications.data_deleted'));
         } elseif ($noted) {
             $this->warn($this->text('noted', $name));

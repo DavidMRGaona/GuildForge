@@ -130,21 +130,17 @@ final readonly class ModuleMigrationRunner
     }
 
     /**
-     * Whether it has tables that rollbackAll() would leave, all of them: none of the migrations that came
-     * with its files has run, so the ones that created them are not there any more (core#1412). Never for a
-     * module without files, whose data cannot be deleted at all.
+     * Whether the database has tables of the module, going by their prefix. After rollbackAll(), the ones of
+     * migrations that did not come with its files (core#1412).
+     *
+     * @param  list<string>  $otherModules  The names of the modules known, whose tables may start alike
      */
-    public function leavesEveryTable(Module $module): bool
+    public function hasTables(Module $module, array $otherModules): bool
     {
-        try {
-            return ! $this->hasRun($module)
-                && array_any(
-                    Schema::getTableListing(Schema::getCurrentSchemaName(), schemaQualified: false),
-                    fn (string $table): bool => $this->schemaGuard->owns($module->name()->value, $table),
-                );
-        } catch (ModuleNotFoundException) {
-            return false;
-        }
+        return array_any(
+            Schema::getTableListing(Schema::getCurrentSchemaName(), schemaQualified: false),
+            fn (string $table): bool => $this->schemaGuard->owns($module->name()->value, $table, $otherModules),
+        );
     }
 
     /**

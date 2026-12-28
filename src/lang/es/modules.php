@@ -54,7 +54,7 @@ return [
             'cancelled' => 'No se ha desinstalado nada.',
             'needs_force' => 'Sin nadie que conteste hay que añadir --force. No se ha desinstalado nada.',
             'noted' => 'Se ha anotado que puede dejar datos personales.',
-            'no_table_deleted' => 'No se ha borrado ninguna tabla, así que puede conservar datos. La web seguirá nombrándolo al exportar o borrar los datos de una persona.',
+            'tables_left' => 'No se ha borrado ninguna tabla, así que puede conservar datos. La web seguirá nombrándolo al exportar o borrar los datos de una persona.',
         ],
         'migrate' => [
             'title' => 'Ejecutando migraciones para :name...',

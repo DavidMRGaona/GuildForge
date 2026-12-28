@@ -76,10 +76,11 @@ interface ModuleManagerServiceInterface
     /**
      * Uninstall a module (delete files, remove from DB).
      *
-     * @param  bool  $deleteData  If true, revert migrations to delete module tables
+     * @param  bool  $deleteData  If true, revert migrations to delete module tables. When some are left, or it
+     *                            cannot be told, it is noted that the module may leave data (core#1412)
      * @param  bool  $withoutAsking  Run none of its code but those migrations, for a module that ends the process
      *                               when asked (core#1391). What nobody could ask is taken for the worst: it is
-     *                               noted that it may leave personal data, also when no table was deleted
+     *                               noted that it may leave personal data
      *
      * @throws ModuleNotFoundException
      * @throws ModuleCannotUninstallException

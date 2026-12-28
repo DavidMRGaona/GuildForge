@@ -20,6 +20,8 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Modules\ModuleLoader;
 use DateTimeImmutable;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Database\Schema\Builder;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -27,6 +29,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -136,27 +139,95 @@ final class UninstalledModulesTest extends TestCase
         $this->assertSame(['Mesas de juego'], $this->app->make(InactiveModulesInterface::class)->names());
     }
 
-    /**
-     * @return iterable<string, array{array{declares?: string, migration?: bool}}>
-     */
-    public static function nothingToDelete(): iterable
+    /** The files of some of its migrations are gone: the others are undone, and tables are left all the same */
+    public function test_deleting_only_a_part_of_its_tables_is_noted(): void
     {
-        yield 'it never had tables, and does not say what it keeps' => [['migration' => false]];
-        yield 'it says it keeps nothing about people' => [['declares' => 'public function keepsNoPersonalData(): bool { return true; }']];
+        $this->installModule();
+        $this->createTable('gametables_players');
+
+        $this->uninstall(deleteData: true);
+
+        $this->assertFalse(Schema::hasTable('gametables_guests'));
+        $this->assertTrue(Schema::hasTable('gametables_players'));
+        $this->assertSame(['Mesas de juego'], $this->app->make(InactiveModulesInterface::class)->names());
     }
 
-    /**
-     * @param  array{declares?: string, migration?: bool}  $module
-     */
-    #[DataProvider('nothingToDelete')]
-    public function test_deleting_the_data_of_a_module_without_any_about_people_raises_no_alarm(array $module): void
+    /** Its tables were to be deleted and are there: nobody is told that they are gone */
+    public function test_tables_left_are_noted_whatever_the_module_says_it_keeps(): void
     {
-        $this->installModule(...$module);
+        $this->installModule(declares: 'public function keepsNoPersonalData(): bool { return true; }');
         File::deleteDirectory($this->modulesPath.'/game-tables/database');
 
         $this->uninstall(deleteData: true);
 
+        $this->assertSame(['Mesas de juego'], $this->app->make(InactiveModulesInterface::class)->names());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_deleting_the_data_of_a_module_without_tables_raises_no_alarm(bool $withoutAsking): void
+    {
+        $this->installModule(migration: false);
+
+        $this->uninstall(deleteData: true, withoutAsking: $withoutAsking);
+
         $this->assertNothingLeft();
+    }
+
+    public function test_when_its_tables_cannot_be_listed_it_is_noted(): void
+    {
+        $this->installModule();
+        $schema = $this->app->make('db')->connection()->getSchemaBuilder();
+        Schema::swap(new readonly class($schema)
+        {
+            public function __construct(private Builder $schema) {}
+
+            /**
+             * @param  array<mixed>  $arguments
+             */
+            public function __call(string $method, array $arguments): mixed
+            {
+                return $method === 'getTableListing' ? throw new RuntimeException('Not now') : $this->schema->{$method}(...$arguments);
+            }
+        });
+
+        $this->uninstall(deleteData: true);
+
+        $this->assertFalse($schema->hasTable('gametables_guests'));
+        $this->assertSame(['Mesas de juego'], $this->app->make(InactiveModulesInterface::class)->names());
+    }
+
+    /** `game-tables` and `game-tables-extra`: the second one's tables start with the prefix of the first */
+    #[TestWith(['installed'])]
+    #[TestWith(['uninstalled'])]
+    public function test_the_tables_of_a_module_with_a_longer_name_are_not_its_own(string $other): void
+    {
+        $this->installModule();
+        $this->createTable('game_tables_extra_maps');
+        $other === 'installed'
+            ? ModuleModel::factory()->enabled()->create(['name' => 'game-tables-extra'])
+            : UninstalledModuleModel::query()->create(['name' => 'game-tables-extra', 'display_name' => 'Extra', 'uninstalled_at' => now()]);
+
+        $this->uninstall(deleteData: true);
+
+        $this->assertDatabaseMissing('uninstalled_modules', ['name' => 'game-tables']);
+    }
+
+    /** A folder linked from elsewhere, such as a copy somebody works on: only the link is the site's */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_a_linked_folder_is_unlinked_and_what_it_leads_to_stays(bool $deleteData): void
+    {
+        $this->installModule();
+        $elsewhere = $this->modulesPath.'/.elsewhere';
+        File::moveDirectory($this->modulesPath.'/game-tables', $elsewhere);
+        symlink($elsewhere, $this->modulesPath.'/game-tables');
+
+        $this->uninstall($deleteData);
+
+        $this->assertDatabaseMissing('modules', ['name' => 'game-tables']);
+        $this->assertFalse(is_link($this->modulesPath.'/game-tables'));
+        $this->assertFileExists($elsewhere.'/module.json');
     }
 
     /** Laravel says it deleted the folder also when something in it could not be */
@@ -450,7 +521,7 @@ final class UninstalledModulesTest extends TestCase
     {
         $this->installModule(installed: false);
 
-        $this->manager()->uninstall(ModuleName::fromString('game-tables'), withoutAsking: true);
+        $this->uninstall(withoutAsking: true);
 
         $this->assertNothingLeft();
     }
@@ -462,9 +533,14 @@ final class UninstalledModulesTest extends TestCase
         $this->assertSame([], $this->app->make(InactiveModulesInterface::class)->names());
     }
 
-    private function uninstall(bool $deleteData = false): void
+    private function uninstall(bool $deleteData = false, bool $withoutAsking = false): void
     {
-        $this->manager()->uninstall(ModuleName::fromString('game-tables'), $deleteData);
+        $this->manager()->uninstall(ModuleName::fromString('game-tables'), $deleteData, $withoutAsking);
+    }
+
+    private function createTable(string $name): void
+    {
+        Schema::create($name, static fn (Blueprint $table) => $table->id());
     }
 
     private function useNotes(UninstalledModulesInterface $notes): void

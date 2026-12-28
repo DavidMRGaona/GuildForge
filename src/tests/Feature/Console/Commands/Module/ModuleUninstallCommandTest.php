@@ -177,13 +177,13 @@ final class ModuleUninstallCommandTest extends TestCase
     /** What an attempt cut short while deleting its files leaves: its tables, and nothing to undo them with */
     #[TestWith([false])]
     #[TestWith([true])]
-    public function test_it_never_says_the_data_is_gone_when_no_table_was_deleted(bool $withoutAsking): void
+    public function test_it_never_says_the_data_is_gone_while_its_tables_are_there(bool $withoutAsking): void
     {
         $this->newsletter();
         $this->deleteWrittenFolder('newsletter/database');
 
         $this->artisanCommand('module:uninstall', ['module' => 'newsletter', '--without-asking' => $withoutAsking, '--delete-data' => true, '--force' => true])
-            ->expectsOutputToContain($this->text('commands.uninstall.no_table_deleted'))
+            ->expectsOutputToContain($this->text('commands.uninstall.tables_left'))
             ->doesntExpectOutputToContain($this->text('filament.notifications.data_deleted'))
             ->assertExitCode(0);
 

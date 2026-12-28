@@ -502,9 +502,7 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             $this->uninstalled->labels();
             $this->uninstalled->versions();
             $this->keptPieces->assertAvailable();
-            // Deleting its data leaves something only when none of its tables can be deleted
-            $leavesPersonalData = (! $deleteData || $withoutAsking || $this->migrationRunner->leavesEveryTable($module))
-                && $this->uninstalled->mayLeavePersonalData($module, $withoutAsking);
+            $leavesData = ! $deleteData && $this->uninstalled->mayLeavePersonalData($module, $withoutAsking);
         } catch (\Throwable $e) {
             report($e);
 
@@ -522,11 +520,11 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
         Log::info('Uninstalling a module', $context);
 
         // The last chance to read it. One that cannot be read, or is not asked, keeps the copy it had
-        if ($leavesPersonalData && ! $withoutAsking) {
+        if ($leavesData && ! $withoutAsking) {
             $this->piecesKeeper->keep($name->value);
         }
 
-        $dataVersion = $leavesPersonalData ? $this->versionOfItsData($module) : null;
+        $dataVersion = $leavesData ? $this->versionOfItsData($module) : null;
 
         // Disable if enabled
         if ($module->isEnabled()) {
@@ -539,19 +537,17 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             // A failure stops the uninstall with the module still installed (disabled), so nobody
             // is told its data is gone when tables are left, and it can be tried again
             try {
-                $undone = $this->migrationRunner->rollbackAll($module);
+                $this->migrationRunner->rollbackAll($module);
             } catch (\Throwable $e) {
                 Log::error("Failed to rollback migrations for module {$name->value}: {$e->getMessage()}");
 
                 throw ModuleCannotUninstallException::deletionFailed($name->value, "its migrations could not be undone ({$e->getMessage()})");
             }
 
-            // With no migration undone nothing proves that what an earlier version left is gone (this
-            // one may no longer ship its migrations), so the note of that uninstall stays
-            if ($undone > 0) {
-                $this->uninstalled->forget($name);
-                $leavesPersonalData = false;
-            }
+            // Its files may not bring every migration that ran: an earlier version had others, or an uninstall
+            // cut short deleted some. Whatever it says it keeps, nobody is told that tables still there are gone
+            $leavesData = $this->mayHaveTables($module);
+            $dataVersion = $leavesData ? $this->versionOfItsData($module) : null;
 
             // The seeded data is gone with the tables: a reinstall must seed again
             $this->seederRunner->forget($name);
@@ -572,21 +568,22 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
         }
 
         if ($modulePath !== null) {
-            $deleted = File::deleteDirectory($modulePath);
+            // Of a linked folder only the link is the site's: what it leads to stays. Whether it is gone is
+            // looked up, since deleting a folder says so also when something in it could not be deleted
+            is_link($modulePath) ? File::delete($modulePath) : File::deleteDirectory($modulePath);
             clearstatcache(true, $modulePath);
 
-            // It says so also when something in it could not be deleted
-            if (! $deleted || is_dir($modulePath)) {
+            if (is_link($modulePath) || is_dir($modulePath)) {
                 throw ModuleCannotUninstallException::deletionFailed($name->value, 'Failed to delete module directory');
             }
         }
 
         // Delete from database, in the same step that notes down what it leaves behind: until then
         // the module is still listed as installed, so its data is never left without a name
-        $noted = DB::transaction(function () use ($module, $leavesPersonalData, $deleteData, $dataVersion): bool {
-            if ($leavesPersonalData) {
+        $noted = DB::transaction(function () use ($module, $leavesData, $dataVersion): bool {
+            if ($leavesData) {
                 $this->uninstalled->remember($module, $dataVersion);
-            } elseif (! $deleteData) {
+            } else {
                 $this->uninstalled->forget($module->name());
             }
 
@@ -610,6 +607,20 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             $name->value,
             $version,
         ));
+    }
+
+    /** Said too when it cannot be told */
+    private function mayHaveTables(Module $module): bool
+    {
+        try {
+            $known = array_map(static fn (Module $other): string => $other->name()->value, array_values($this->repository->all()->all()));
+
+            return $this->migrationRunner->hasTables($module, [...$known, ...array_keys($this->uninstalled->labels())]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return true;
+        }
     }
 
     /**

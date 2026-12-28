@@ -7,6 +7,7 @@ namespace Tests\Unit\Infrastructure\Modules\Services;
 use App\Domain\Modules\Exceptions\ModuleMigrationViolationException;
 use App\Domain\Modules\ValueObjects\CoreTableRegistry;
 use App\Infrastructure\Modules\Services\ModuleSchemaGuard;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class ModuleSchemaGuardTest extends TestCase
@@ -117,5 +118,22 @@ final class ModuleSchemaGuardTest extends TestCase
 
         // Assert
         $this->assertSame($value, $result);
+    }
+
+    /**
+     * @param  list<string>  $otherModules
+     */
+    #[TestWith(['game-tables', 'gametables_games', [], true])]
+    #[TestWith(['game-tables', 'game_tables_games', [], true])]
+    #[TestWith(['game-tables', 'tournaments_games', [], false], 'of another module')]
+    #[TestWith(['game-tables', 'gametables', [], false], 'without the prefix whole')]
+    #[TestWith(['event', 'event_tag', [], false], 'of the core, whatever its name')]
+    #[TestWith(['event', 'event_notes', [], true])]
+    #[TestWith(['forum', 'forum_bridge_links', ['forum', 'forum-bridge'], false], 'of a known module with a longer prefix')]
+    #[TestWith(['forum', 'forum_posts', ['forum', 'forum-bridge'], true])]
+    #[TestWith(['forum-bridge', 'forum_bridge_links', ['forum', 'forum-bridge'], true])]
+    public function test_it_tells_whose_a_table_is(string $module, string $table, array $otherModules, bool $owns): void
+    {
+        $this->assertSame($owns, $this->guard->owns($module, $table, $otherModules));
     }
 }

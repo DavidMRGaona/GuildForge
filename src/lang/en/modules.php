@@ -54,7 +54,7 @@ return [
             'cancelled' => 'Nothing was uninstalled.',
             'needs_force' => 'With nobody to answer, add --force. Nothing was uninstalled.',
             'noted' => 'It was noted that it may leave personal data behind.',
-            'no_table_deleted' => 'No table was deleted, so it may still keep data. The site will go on naming it when somebody\'s data is exported or erased.',
+            'tables_left' => 'No table was deleted, so it may still keep data. The site will go on naming it when somebody\'s data is exported or erased.',
         ],
         'migrate' => [
             'title' => 'Running migrations for :name...',
