@@ -8,10 +8,13 @@ use App\Application\DTOs\CreateUserDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Application\Registration\Services\RegistrationLegalInterface;
 use App\Application\Services\AuthServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Registration\Exceptions\TermsNotAcceptedException;
+use App\Filament\Resources\UserResource\Pages\CreateUser;
 use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserProfileModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -20,6 +23,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use Livewire\Livewire;
 use Mockery;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
@@ -60,7 +64,7 @@ final class RegisterTermsTest extends TestCase
     {
         $this->publishTerms();
 
-        foreach ([null, false, '0', 'no'] as $value) {
+        foreach ([null, false, 'false', '0', 'no', ['1'], ['accepted' => true]] as $value) {
             $this->register(['accept_terms' => $value])->assertSessionHasErrors(['accept_terms' => __('auth.terms_not_accepted')]);
         }
         $this->register()->assertSessionHasErrors('accept_terms');
@@ -107,6 +111,13 @@ final class RegisterTermsTest extends TestCase
         $this->form()->where('termsAsked', true);
     }
 
+    public function test_with_no_terms_an_odd_value_for_the_box_stops_nobody(): void
+    {
+        $this->register(['accept_terms' => ['1']])->assertSessionHasNoErrors()->assertRedirect(route('home'));
+
+        $this->assertNull($this->account()->terms_accepted_at);
+    }
+
     public function test_with_no_terms_nothing_is_asked_nor_kept_even_if_the_box_is_sent(): void
     {
         $this->register(['accept_terms' => true])->assertSessionHasNoErrors()->assertRedirect(route('home'));
@@ -145,10 +156,51 @@ final class RegisterTermsTest extends TestCase
     {
         $this->publishTerms();
 
-        $user = UserModel::factory()->create()->refresh();
+        RoleModel::query()->firstOrCreate(['name' => 'admin'], ['display_name' => 'Administrator', 'is_protected' => true]);
+        $this->actingAs(UserModel::factory()->admin()->create());
 
-        $this->assertNull($user->terms_accepted_at);
-        $this->assertNull($user->terms_version_id);
+        Livewire::test(CreateUser::class)
+            ->fillForm(['name' => 'nuevo', 'email' => 'nuevo@example.com', 'password' => 'secret-password'])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $this->artisanCommand('make:admin-user')
+            ->expectsQuestion('What is the username?', 'jefa')
+            ->expectsQuestion('What is the email address?', 'jefa@example.com')
+            ->expectsQuestion('What is the password?', 'secret-password')
+            ->assertSuccessful()
+            ->run();
+
+        foreach (['nuevo@example.com', 'jefa@example.com'] as $email) {
+            $user = UserModel::query()->where('email', $email)->sole();
+            $this->assertNull($user->terms_accepted_at, $email);
+            $this->assertNull($user->terms_version_id, $email);
+        }
+        $this->assertSame(0, LegalPageVersionModel::query()->count());
+    }
+
+    public function test_terms_published_between_the_check_of_the_form_and_the_account_are_asked_for(): void
+    {
+        $legal = Mockery::mock(RegistrationLegalInterface::class);
+        $legal->shouldReceive('termsAsked')->twice()->andReturn(false, true);
+        $legal->shouldNotReceive('acceptTerms');
+        $this->app->instance(RegistrationLegalInterface::class, $legal);
+
+        $this->register()->assertRedirect('/registro')->assertSessionHasErrors(['accept_terms' => __('auth.terms_not_accepted')]);
+
+        $this->assertGuest();
+        $this->assertFalse(UserModel::query()->where('email', 'nuevo@example.com')->exists());
+    }
+
+    public function test_a_history_that_cannot_be_written_never_closes_the_registration(): void
+    {
+        $this->publishTerms();
+        LegalPageVersionModel::creating(static fn (): never => throw new RuntimeException('The history cannot be written'));
+
+        $this->register(['accept_terms' => true])->assertSessionHasNoErrors()->assertRedirect(route('home'));
+
+        $this->assertNotNull($this->account()->terms_accepted_at);
+        $this->assertNull($this->account()->terms_version_id);
+        $this->assertSame(0, LegalPageVersionModel::query()->count());
     }
 
     public function test_a_failure_reading_the_terms_never_closes_the_registration(): void

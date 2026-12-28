@@ -46,8 +46,8 @@ const NEWSLETTER: RegistrationField = {
     type: 'checkbox',
 };
 
-function mountLegal(props: Record<string, unknown>): VueWrapper {
-    const i18n = createI18n({ legacy: false, locale: 'es', messages: { es, en } });
+function mountLegal(props: Record<string, unknown>, locale: 'es' | 'en' = 'es'): VueWrapper {
+    const i18n = createI18n({ legacy: false, locale, messages: { es, en } });
 
     return mount(Register, { props, global: { plugins: [i18n] } });
 }
@@ -195,6 +195,7 @@ describe('Register page', () => {
 
         await box.trigger('change');
         expect(form().accept_terms).toBe(true);
+        expect(box.attributes('required')).toBeDefined();
 
         form().errors.accept_terms = 'Falta aceptar los términos.';
         await wrapper.vm.$nextTick();
@@ -204,6 +205,24 @@ describe('Register page', () => {
 
     it('asks for no terms while they are not published', () => {
         expect(mountLegal({}).find('#accept_terms').exists()).toBe(false);
+    });
+
+    it('leaves the module fields optional next to the terms', () => {
+        const wrapper = mountLegal({ termsAsked: true, registrationFields: [NEWSLETTER] });
+
+        expect(
+            wrapper.get('#registration-field-newsletter--subscribe').attributes('required')
+        ).toBeUndefined();
+    });
+
+    it('keeps the full stop of a name and never writes two', () => {
+        const privacyNotice = { controller: 'Ejemplo, S.L.', email: null, policyPublished: false };
+
+        const spanish = mountLegal({ privacyNotice }).get('#privacy-notice').text();
+        expect(spanish).toContain('es Ejemplo, S.L. Los usamos');
+
+        const english = mountLegal({ privacyNotice }, 'en').get('#privacy-notice').text();
+        expect(english).toContain('Ejemplo, S.L. is responsible for your data.');
     });
 
     it('tells who keeps the data, with no box, and links the policy only when published', () => {

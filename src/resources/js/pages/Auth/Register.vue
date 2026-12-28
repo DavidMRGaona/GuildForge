@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useForm, Link, setLayoutProps } from '@inertiajs/vue3';
 import { I18nT, useI18n } from 'vue-i18n';
 import AuthLayout from '@/layouts/AuthLayout.vue';
@@ -81,6 +82,16 @@ function fieldDescribedBy(field: RegistrationField): string {
 
     return ids.join(' ');
 }
+
+/** A name that ends in a full stop («S.L.») brings the one of the sentence with it */
+const controllerSentence = computed((): string => {
+    const controller = props.privacyNotice?.controller ?? '';
+    const sentence = t('auth.register.privacyNotice', { controller });
+
+    return controller.endsWith('.')
+        ? sentence.replace(`${controller}.`, () => controller)
+        : sentence;
+});
 
 const submit = () => {
     form.post(routes.auth.register, {
@@ -217,6 +228,7 @@ const submit = () => {
             <FormCheckbox
                 id="accept_terms"
                 v-model="form.accept_terms"
+                required
                 :describedby="form.errors.accept_terms ? 'accept_terms-error' : ''"
                 :invalid="Boolean(form.errors.accept_terms)"
             >
@@ -250,11 +262,7 @@ const submit = () => {
             id="privacy-notice"
             class="text-sm text-base-muted wrap-anywhere"
         >
-            {{
-                t('auth.register.privacyNotice', {
-                    controller: props.privacyNotice.controller.replace(/\.$/, ''),
-                })
-            }}
+            {{ controllerSentence }}
             <I18nT
                 v-if="props.privacyNotice.policyPublished"
                 keypath="auth.register.privacyPolicy"
