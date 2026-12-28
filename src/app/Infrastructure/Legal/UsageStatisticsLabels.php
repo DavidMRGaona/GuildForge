@@ -97,18 +97,24 @@ final readonly class UsageStatisticsLabels
         $sentences = [];
 
         if ($settings->toolName !== null) {
-            $sentences[] = (string) __('legal.retention.statistics.tool_name', ['name' => e($settings->toolName)]);
+            $sentences[] = $this->closed((string) __('legal.retention.statistics.tool_name', ['name' => e($settings->toolName)]));
         }
 
         if ($settings->toolHostedIn !== null) {
-            $sentences[] = (string) __('legal.retention.statistics.tool_hosted_in'.($sentences === [] ? '_alone' : ''), ['place' => e($settings->toolHostedIn)]);
+            $sentences[] = $this->closed((string) __('legal.retention.statistics.tool_hosted_in'.($sentences === [] ? '_alone' : ''), ['place' => e($settings->toolHostedIn)]));
         }
 
         if ($settings->toolProvider !== null) {
-            $sentences[] = (string) __('legal.retention.statistics.tool_provider'.($sentences === [] ? '_alone' : ''), ['provider' => e($settings->toolProvider)]);
+            $sentences[] = $this->closed((string) __('legal.retention.statistics.tool_provider'.($sentences === [] ? '_alone' : ''), ['provider' => e($settings->toolProvider)]));
         }
 
         return implode(' ', $sentences);
+    }
+
+    /** A datum that ends in a full stop («S.L.») brings the one of the sentence with it */
+    private function closed(string $sentence): string
+    {
+        return preg_replace('/(?<!\.)\.\.$/', '.', $sentence) ?? $sentence;
     }
 
     private function withProvider(AnalyticsSettingsDTO $settings, string $key): string
