@@ -180,7 +180,8 @@ While *Requerir verificación de email* is on, `EnsureEmailIsVerifiedWhenRequire
 
 | Page | Props |
 |------|-------|
-| `Auth/Login`, `Auth/Register`, `Auth/ForgotPassword`, `Auth/VerifyEmail` | only `seo` |
+| `Auth/Login`, `Auth/ForgotPassword`, `Auth/VerifyEmail` | only `seo` |
+| `Auth/Register` | `registrationFields` (module fields, core#699), `termsAsked` (whether the box to accept the terms is drawn), `privacyNotice` (`controller`, `email` or `null`, `policyPublished`) |
 | `Auth/ResetPassword` | `token`, `email` (from the `email` query parameter) |
 | `Profile/Show` | `user` (`UserResponseDTO`: `id`, `name`, `displayName`, `email`, `pendingEmail`, `avatarPublicId`, `emailVerified`, `createdAt`), `calendarFeed` (`{available, issuedAt}`: whether the «Mi calendario» tab is shown and when the current address was created, never the address) |
 
@@ -424,7 +425,7 @@ Module routes exist only while the module is enabled. All of them are in `routes
 | `SearchSuggestionsRequest` | `GET /buscar/sugerencias` | `q`: no validation error; a query outside 2-100 characters answers an empty list |
 | `TagFilterRequest` | `GET /eventos`, `/articulos`, `/galeria` | `tags`: nullable, string (comma-separated slugs); `page`: nullable, integer, min:1 |
 | `Api\CalendarRequest` | `GET /eventos/calendario` | `start`: required, date; `end`: required, date |
-| `Auth\RegisterRequest` | `POST /registro` | `name`: required, string, max:255; `email`: required, string, email, max:255, unique:users,email; `password`: required, confirmed, `Password::min(8)` |
+| `Auth\RegisterRequest` | `POST /registro` | `name`: required, string, max:255; `email`: required, string, email, max:255, unique:users,email; `password`: required, confirmed, `Password::min(8)`; `accept_terms`: accepted, only while the terms are published and have a text |
 | `Auth\LoginRequest` | `POST /iniciar-sesion` | `email`: required, string, email; `password`: required, string; `remember`: boolean |
 | `Auth\ForgotPasswordRequest` | `POST /olvide-contrasena` | `email`: required, string, email |
 | `Auth\ResetPasswordRequest` | `POST /restablecer-contrasena` | `token`: required, string; `email`: required, string, email; `password`: required, confirmed, `Password::min(8)` |

@@ -7,6 +7,7 @@ A module can add optional fields to the registration form (core ≥ the release 
 - The module declares the field; the core draws it on `/registro` below the password (no module Vue), from the `registrationFields` prop of `Auth/Register`.
 - Only checkboxes for now, and they always start **unticked**: ticking one is the person's explicit choice (consent). A module cannot change that.
 - When the form arrives, the core reads only the fields available at that moment, checks each value as a boolean and with the module's own rules, and drops everything else (a forged key, the value of a field that is no longer available).
+- The box to accept the terms (core#1308) is the core's, required while the terms are published, and is drawn below the module fields. It is not a registration field: modules neither see it nor change it, and theirs stay optional. Code that creates an account through `AuthServiceInterface::register()` has to pass `CreateUserDTO::$acceptsTerms`, or it gets a `TermsNotAcceptedException` while they are asked for.
 - After the account is created and has its base role, right after `UserRegistered`, the core dispatches `App\Domain\Events\RegistrationFieldsSubmitted` with the account id and the values. The module listens to it.
 - **A module never stops a registration**: a field whose methods throw is not drawn, not checked and its value is dropped (logged); a listener that throws is logged and the account stays created and signed in.
 

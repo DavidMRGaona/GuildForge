@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Registration;
 
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
+use App\Application\Legal\DTOs\LegalPageVersionDTO;
 use App\Application\Legal\Services\LegalMailNoticeServiceInterface;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
@@ -48,7 +49,7 @@ final readonly class RegistrationLegal implements RegistrationLegalInterface
         }
 
         // Unpublished or emptied at that very moment
-        if ($version === null || ! $version->published) {
+        if (! $version instanceof LegalPageVersionDTO || ! $version->published) {
             return null;
         }
 
