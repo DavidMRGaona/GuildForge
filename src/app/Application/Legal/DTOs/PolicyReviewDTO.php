@@ -15,11 +15,13 @@ final readonly class PolicyReviewDTO
      * @param  list<PolicyChangeDTO>  $changes  what the applied policy no longer fits. Empty when it fits, or nobody has checked
      * @param  DateTimeImmutable|null  $checkedAt  the last time it could be checked
      * @param  DateTimeImmutable|null  $keptAt  when somebody chose to keep the applied one, if that holds for every change there is
+     * @param  bool  $sameText  the policy that would come out reads the same as the applied one, so there is nothing to apply
      */
     public function __construct(
         public array $changes = [],
         public ?DateTimeImmutable $checkedAt = null,
         public ?DateTimeImmutable $keptAt = null,
+        public bool $sameText = false,
     ) {}
 
     public function hasNotice(): bool

@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Legal\InProcessPolicyAssemblyRunner;
 use Tests\TestCase;
@@ -70,8 +71,9 @@ final class AppliedPolicyReviewTest extends TestCase
     /**
      * @param  array<string, string>  $modules  module => what it says
      * @param  list<PolicyGapDTO>  $gaps
+     * @param  array<string, string>|null  $parts  the parts of the core's text, which are in the policy too
      */
-    private static function policy(array $modules = ['forum' => 'Foro'], array $gaps = [], bool $modulesRead = true, string $core = 'Política'): PolicyAssemblyDTO
+    private static function policy(array $modules = ['forum' => 'Foro'], array $gaps = [], bool $modulesRead = true, string $core = 'Política', ?array $parts = null, UsageMeasurementDTO $usage = new UsageMeasurementDTO): PolicyAssemblyDTO
     {
         $texts = [];
 
@@ -79,7 +81,7 @@ final class AppliedPolicyReviewTest extends TestCase
             $texts[] = new PolicyModuleTextDTO($module, PolicyTextOrigin::Own, '1.0.0', hash('sha256', $text));
         }
 
-        return new PolicyAssemblyDTO("<p>{$core}</p><p>".implode('</p><p>', $modules).'</p>', $gaps, [], [], $modulesRead, moduleTexts: $texts, coreTexts: ['base' => 'a']);
+        return new PolicyAssemblyDTO("<p>{$core}</p><p>".implode('</p><p>', [...$modules, ...($parts ?? [])]).'</p>', $gaps, [], [], $modulesRead, moduleTexts: $texts, coreTexts: $parts ?? ['base' => 'a'], usage: $usage);
     }
 
     private function now(PolicyAssemblyDTO|Closure|null $assembly): void
@@ -333,6 +335,76 @@ final class AppliedPolicyReviewTest extends TestCase
 
         $this->assertTrue($this->review()->hasNotice());
         $this->assertSame(['module_added surveys', 'site_text'], $this->told());
+    }
+
+    /**
+     * @return iterable<string, array{Closure(string, string): PolicyAssemblyDTO, string}>
+     */
+    public static function partsTheAppliedOneHadNot(): iterable
+    {
+        yield 'what the core announces, with the module that announces' => [
+            static fn (string $part, string $base): PolicyAssemblyDTO => self::policy(['channel-notifications' => 'Canales', 'forum' => 'Foro'], parts: ['base' => $base, 'announced_gap' => $part]),
+            'module_added channel-notifications',
+        ];
+        yield 'the statistics, with the measurement' => [
+            static fn (string $part, string $base): PolicyAssemblyDTO => self::policy(parts: ['base' => $base, 'statistics' => $part], usage: new UsageMeasurementDTO(measured: true)),
+            'statistics_added',
+        ];
+    }
+
+    /**
+     * @param  Closure(string, string): PolicyAssemblyDTO  $with
+     */
+    #[DataProvider('partsTheAppliedOneHadNot')]
+    public function test_a_change_of_a_part_of_the_core_that_came_with_what_was_kept_is_told(Closure $with, string $kept): void
+    {
+        $this->applied(self::policy(parts: ['base' => 'base uno']));
+        $this->now($with('parte uno', 'base uno'));
+        $this->review()->check();
+        $this->review()->keep($this->review()->status()->fingerprint(), self::ACTOR);
+        $this->review()->check();
+        $this->assertSame([$kept], $this->told());
+        $this->assertFalse($this->review()->hasNotice());
+
+        $this->now($with('parte dos', 'base uno'));
+        $this->review()->check();
+        $this->assertSame([$kept, 'site_text'], $this->told());
+        $this->assertTrue($this->review()->hasNotice());
+        $this->review()->check();
+        $this->assertTrue($this->review()->hasNotice(), 'It is still so');
+
+        $this->review()->keep($this->review()->status()->fingerprint(), self::ACTOR);
+        $this->review()->check();
+        $this->assertFalse($this->review()->hasNotice());
+
+        // Also when another change of the core's text is in the list, already put aside
+        $this->now($with('parte dos', 'base dos'));
+        $this->review()->check();
+        $this->review()->keep($this->review()->status()->fingerprint(), self::ACTOR);
+        $this->now($with('parte tres', 'base dos'));
+        $this->review()->check();
+        $this->assertTrue($this->review()->hasNotice());
+    }
+
+    public function test_the_text_of_the_site_that_changes_twice_before_anybody_looks_is_put_aside_at_once(): void
+    {
+        $policy = static fn (string $base): PolicyAssemblyDTO => self::policy(['forum' => 'Foro', 'surveys' => 'Encuestas'], parts: ['base' => $base]);
+        $this->applied(self::policy(parts: ['base' => 'uno']));
+        $this->now($policy('uno'));
+        $this->review()->check();
+        $this->review()->keep($this->review()->status()->fingerprint(), self::ACTOR);
+
+        foreach (['dos', 'tres'] as $base) {
+            $this->now($policy($base));
+            $this->review()->check();
+            $this->assertSame(['module_added surveys', 'site_text'], $this->told());
+            $this->assertTrue($this->review()->hasNotice());
+        }
+
+        $this->review()->keep($this->review()->status()->fingerprint(), self::ACTOR);
+        $this->review()->check();
+
+        $this->assertFalse($this->review()->hasNotice());
     }
 
     public function test_only_what_the_person_saw_is_kept(): void

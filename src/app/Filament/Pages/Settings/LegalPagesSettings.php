@@ -1188,8 +1188,8 @@ final class LegalPagesSettings extends Page implements HasForms
             ->color('gray')
             ->visible(fn (): bool => $this->appliedPolicyReview()->hasNotice())
             ->modalHeading(__('filament.pages.legal.policy.review.keep_heading'))
-            // With only modules that have no text or cannot be read there is nothing to apply
-            ->modalDescription(fn (): string => __('filament.pages.legal.policy.review.'.(app(AssembledPolicyPanel::class)->review()['onlyGaps'] ? 'keep_description_gaps' : 'keep_description')))
+            // A module with no text, or that cannot be read, may leave the policy as it is: then there is nothing to apply
+            ->modalDescription(fn (): string => __('filament.pages.legal.policy.review.'.(app(AssembledPolicyPanel::class)->review()['nothingToApply'] ? 'keep_description_gaps' : 'keep_description')))
             ->modalContent(fn (): View => view('filament.pages.settings.assembled-policy-review-list', app(AssembledPolicyPanel::class)->review()))
             ->modalSubmitActionLabel(__('filament.pages.legal.policy.review.keep'))
             ->mountUsing(function (): void {

@@ -24,6 +24,7 @@ final readonly class AppliedPolicyReviewNotes
      * @param  array<string, int>  $waiting  key of a change that may pass => when it was first seen
      * @param  string  $text  fingerprint of the policy that would come out
      * @param  string  $composition  of what that policy is made of (AppliedPolicyComparison::composition())
+     * @param  array<string, string>  $core  the parts of the core's text in that policy => fingerprint
      */
     public function __construct(
         public array $changes = [],
@@ -31,6 +32,7 @@ final readonly class AppliedPolicyReviewNotes
         public array $waiting = [],
         public string $text = '',
         public string $composition = '',
+        public array $core = [],
     ) {}
 
     public static function read(mixed $stored): self
@@ -49,6 +51,7 @@ final readonly class AppliedPolicyReviewNotes
                 array_map(intval(...), $data['waiting']),
                 (string) $data['text'],
                 (string) $data['composition'],
+                PolicyAssemblyOutput::coreTexts($data['core']),
             );
         } catch (Throwable) {
             return new self;
@@ -68,6 +71,7 @@ final readonly class AppliedPolicyReviewNotes
             'waiting' => $this->waiting,
             'text' => $this->text,
             'composition' => $this->composition,
+            'core' => (object) $this->core,
         ], JSON_THROW_ON_ERROR);
     }
 
@@ -85,8 +89,9 @@ final readonly class AppliedPolicyReviewNotes
      * could not be read has no text, or, with no whole record, that the text is another.
      *
      * @param  list<PolicyChangeDTO>  $found
+     * @param  array<string, string>  $core
      */
-    public function after(array $found, DateTimeImmutable $now, int $waitSeconds, string $text, string $composition): self
+    public function after(array $found, DateTimeImmutable $now, int $waitSeconds, string $text, string $composition, array $core): self
     {
         $known = $this->keys();
         $waiting = [];
@@ -110,7 +115,7 @@ final readonly class AppliedPolicyReviewNotes
             $changes[$change->key()] = $change;
         }
 
-        return new self(array_values($changes), $now, $waiting, $text, $composition);
+        return new self(array_values($changes), $now, $waiting, $text, $composition, $core);
     }
 
     /**
@@ -120,7 +125,7 @@ final readonly class AppliedPolicyReviewNotes
     {
         $others = array_filter($this->changes, static fn (PolicyChangeDTO $change): bool => $change->kind !== PolicyChangeKind::SiteText);
 
-        return new self([...array_values($others), $siteText], $this->checkedAt, $this->waiting, $this->text, $this->composition);
+        return new self([...array_values($others), $siteText], $this->checkedAt, $this->waiting, $this->text, $this->composition, $this->core);
     }
 
     /**

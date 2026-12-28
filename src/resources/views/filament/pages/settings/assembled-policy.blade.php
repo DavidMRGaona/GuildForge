@@ -37,7 +37,7 @@
             @if ($review['unrecorded'] && $loaded && $modulesRead && ($blocks ?? []) !== [])
                 <p>{{ __('filament.pages.legal.policy.review.unrecorded_below') }}</p>
             @endif
-            <p>{{ __('filament.pages.legal.policy.review.'.($review['notice'] ? 'choose' : 'kept').($review['onlyGaps'] ? '_gaps' : ''), ['date' => $review['keptAt'] ?? '']) }}</p>
+            <p>{{ __('filament.pages.legal.policy.review.'.($review['notice'] ? 'choose' : 'kept').($review['nothingToApply'] ? '_gaps' : ''), ['date' => $review['keptAt'] ?? '']) }}</p>
         </section>
     @endif
 

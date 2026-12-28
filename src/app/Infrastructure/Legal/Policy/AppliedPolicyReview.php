@@ -98,7 +98,7 @@ final readonly class AppliedPolicyReview implements AppliedPolicyReviewInterface
             }
 
             $before = AppliedPolicyReviewNotes::read($this->stored(PrivacyPolicyKeys::REVIEW));
-            $after = $before->after($found, now()->toDateTimeImmutable(), self::MAY_PASS_SECONDS, AppliedPolicyComparison::textFingerprint($now->html), AppliedPolicyComparison::composition($now));
+            $after = $before->after($found, now()->toDateTimeImmutable(), self::MAY_PASS_SECONDS, AppliedPolicyComparison::textFingerprint($now->html), AppliedPolicyComparison::composition($now), $now->coreTexts);
 
             if (! AppliedPolicyComparison::sameText($appliedText, $now->html)) {
                 $after = $this->withWhatWasKept($before, $after);
@@ -144,8 +144,10 @@ final readonly class AppliedPolicyReview implements AppliedPolicyReviewInterface
 
     public function status(): PolicyReviewDTO
     {
-        return $this->store->privacyPolicy()->usesAssembled()
-            ? $this->describe($this->stored(PrivacyPolicyKeys::REVIEW), $this->stored(PrivacyPolicyKeys::REVIEW_KEPT))
+        $policy = $this->store->privacyPolicy();
+
+        return $policy->usesAssembled()
+            ? $this->describe($this->stored(PrivacyPolicyKeys::REVIEW), $this->stored(PrivacyPolicyKeys::REVIEW_KEPT), AppliedPolicyComparison::textFingerprint($policy->appliedText))
             : new PolicyReviewDTO;
     }
 
@@ -184,12 +186,12 @@ final readonly class AppliedPolicyReview implements AppliedPolicyReviewInterface
         return $kept > 0;
     }
 
-    private function describe(mixed $review, mixed $kept): PolicyReviewDTO
+    private function describe(mixed $review, mixed $kept, ?string $appliedText = null): PolicyReviewDTO
     {
         $notes = AppliedPolicyReviewNotes::read($review);
         $aside = KeptAppliedPolicy::read($kept);
 
-        return new PolicyReviewDTO($notes->changes, $notes->checkedAt, $aside->covers($notes) ? $aside->at : null);
+        return new PolicyReviewDTO($notes->changes, $notes->checkedAt, $aside->covers($notes) ? $aside->at : null, $notes->text === $appliedText);
     }
 
     private function stored(string $key): ?string

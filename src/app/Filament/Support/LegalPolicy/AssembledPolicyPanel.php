@@ -6,7 +6,6 @@ namespace App\Filament\Support\LegalPolicy;
 
 use App\Application\Content\Services\RichTextSanitizerInterface;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
-use App\Application\Legal\DTOs\PolicyChangeDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
 use App\Application\Legal\DTOs\PolicyModuleTextDTO;
 use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
@@ -75,7 +74,7 @@ final readonly class AssembledPolicyPanel
      * What the applied policy no longer fits, in words (core#1287). Nothing when it fits.
      *
      * @param  PolicyAssemblyDTO|null  $now  the policy that would come out now, if it is at hand: it knows what stands in for a module that cannot be read
-     * @return array{changes: list<array{module: string, text: string}>, unrecorded: bool, onlyGaps: bool, notice: bool, keptAt: ?string, checkedAt: ?string, fingerprint: string}
+     * @return array{changes: list<array{module: string, text: string}>, unrecorded: bool, nothingToApply: bool, notice: bool, keptAt: ?string, checkedAt: ?string, fingerprint: string}
      */
     public function review(?PolicyAssemblyDTO $now = null): array
     {
@@ -113,7 +112,7 @@ final readonly class AssembledPolicyPanel
         return [
             'changes' => $changes,
             'unrecorded' => $unrecorded,
-            'onlyGaps' => array_filter($status->changes, static fn (PolicyChangeDTO $change): bool => ! $change->reason instanceof PolicyGapReason) === [],
+            'nothingToApply' => $status->sameText,
             'notice' => $status->hasNotice(),
             'keptAt' => $day($status->keptAt),
             'checkedAt' => $day($status->checkedAt),

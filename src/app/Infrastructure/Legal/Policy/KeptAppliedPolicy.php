@@ -21,12 +21,14 @@ final readonly class KeptAppliedPolicy
 {
     /**
      * @param  list<string>  $keys
+     * @param  array<string, string>  $core  the parts of the core's text there were => fingerprint
      */
     public function __construct(
         public array $keys = [],
         public ?DateTimeImmutable $at = null,
         private string $text = '',
         private string $composition = '',
+        private array $core = [],
     ) {}
 
     public static function read(mixed $stored): self
@@ -34,7 +36,7 @@ final readonly class KeptAppliedPolicy
         try {
             $data = json_decode((string) $stored, true, flags: JSON_THROW_ON_ERROR);
 
-            return new self(array_values(array_map(strval(...), $data['keys'])), new DateTimeImmutable($data['at']), (string) $data['text'], (string) $data['composition']);
+            return new self(array_values(array_map(strval(...), $data['keys'])), new DateTimeImmutable($data['at']), (string) $data['text'], (string) $data['composition'], PolicyAssemblyOutput::coreTexts($data['core']));
         } catch (Throwable) {
             return new self;
         }
@@ -47,12 +49,13 @@ final readonly class KeptAppliedPolicy
             'keys' => $this->keys,
             'text' => $this->text,
             'composition' => $this->composition,
+            'core' => (object) $this->core,
         ], JSON_THROW_ON_ERROR);
     }
 
     public function with(AppliedPolicyReviewNotes $notes, DateTimeImmutable $at): self
     {
-        return new self(array_values(array_unique([...$this->keys, ...$notes->keys()])), $at, $notes->text, $notes->composition);
+        return new self(array_values(array_unique([...$this->keys, ...$notes->keys()])), $at, $notes->text, $notes->composition, $notes->core);
     }
 
     /**
@@ -64,9 +67,9 @@ final readonly class KeptAppliedPolicy
     }
 
     /**
-     * A change of the core's own text that is in none of its parts: made of the same as what was put aside, the policy
-     * reads another way. Without this it would be told only when nothing else had changed. One told and not put aside yet
-     * goes on being told when what the policy is made of changes too.
+     * A change of the core's own text that the comparison with the applied policy does not see, because it came after what
+     * was put aside: another order, with the policy made of the same, or a part the applied one had not. One told and not
+     * put aside yet goes on being told when what the policy is made of changes too. When in doubt it is told again.
      */
     public function siteTextSince(AppliedPolicyReviewNotes $before, AppliedPolicyReviewNotes $now): ?PolicyChangeDTO
     {
@@ -78,7 +81,19 @@ final readonly class KeptAppliedPolicy
             return $this->text === $now->text ? null : new PolicyChangeDTO(PolicyChangeKind::SiteText, $now->text);
         }
 
-        return array_find($before->changes, fn (PolicyChangeDTO $change): bool => $change->kind === PolicyChangeKind::SiteText && ! in_array($change->key(), $this->keys, true));
+        // The list says it already
+        if ($this->newSiteText($now) instanceof PolicyChangeDTO) {
+            return null;
+        }
+
+        $changed = array_diff_assoc(array_intersect_key($now->core, $this->core), $this->core);
+
+        return $changed === [] ? $this->newSiteText($before) : new PolicyChangeDTO(PolicyChangeKind::SiteText, hash('sha256', (string) json_encode($changed)));
+    }
+
+    private function newSiteText(AppliedPolicyReviewNotes $notes): ?PolicyChangeDTO
+    {
+        return array_find($notes->changes, fn (PolicyChangeDTO $change): bool => $change->kind === PolicyChangeKind::SiteText && ! in_array($change->key(), $this->keys, true));
     }
 
     /**
@@ -87,7 +102,7 @@ final readonly class KeptAppliedPolicy
      */
     public function following(AppliedPolicyReviewNotes $now): self
     {
-        return new self($this->keys, $this->at, $now->text, $now->composition);
+        return new self($this->keys, $this->at, $now->text, $now->composition, $now->core);
     }
 
     public function isOf(AppliedPolicyReviewNotes $now): bool

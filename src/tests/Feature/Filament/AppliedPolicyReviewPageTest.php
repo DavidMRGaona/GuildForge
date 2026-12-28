@@ -210,6 +210,21 @@ final class AppliedPolicyReviewPageTest extends TestCase
             ->assertDontSee('puedes aplicar la nueva');
     }
 
+    public function test_a_module_that_only_has_a_gap_but_changes_the_text_can_be_applied_and_that_is_said(): void
+    {
+        $this->now(self::policy(['forum' => 'Foro', 'surveys' => 'Una copia de otra versión'], [new PolicyGapDTO('surveys', PolicyGapReason::KeptTextOutdated, false, keptTextUsed: true)]));
+
+        Livewire::test(AssembledPolicyPreview::class)
+            ->call('assemble')
+            ->assertSee('Mira qué cambiaría y decide')
+            ->assertDontSee('aplicar la nueva no lo arregla');
+        Livewire::test(LegalPagesSettings::class)
+            ->mountAction($this->keepAction())
+            ->assertMountedActionModalSee('Lo recomendable es aplicar la nueva')
+            ->callMountedAction();
+        Livewire::test(AssembledPolicyPreview::class)->assertSee('puedes aplicar la nueva');
+    }
+
     public function test_a_result_that_cannot_be_noted_never_costs_the_policy_that_was_put_together(): void
     {
         $review = Mockery::mock(AppliedPolicyReviewInterface::class);
