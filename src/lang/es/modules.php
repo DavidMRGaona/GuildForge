@@ -54,7 +54,8 @@ return [
             'cancelled' => 'No se ha desinstalado nada.',
             'needs_force' => 'Sin nadie que conteste hay que añadir --force. No se ha desinstalado nada.',
             'noted' => 'Se ha anotado que puede dejar datos personales.',
-            'tables_left' => 'No se ha borrado ninguna tabla, así que puede conservar datos. La web seguirá nombrándolo al exportar o borrar los datos de una persona.',
+            'tables_left' => 'No se han borrado todas las tablas del módulo, así que puede conservar datos. La web seguirá nombrándolo al exportar o borrar los datos de una persona.',
+            'files_gone' => 'Los ficheros del módulo ya no están, así que no se pueden borrar sus datos. Desinstálalo sin --delete-data.',
         ],
         'migrate' => [
             'title' => 'Ejecutando migraciones para :name...',
@@ -196,7 +197,7 @@ return [
             'migrations_run' => 'Se ejecutaron :count migración(es).',
             'migrations_run_first_install' => 'Las migraciones se han ejecutado.',
             'data_deleted' => 'Los datos del módulo han sido eliminados.',
-            'data_may_remain' => 'No se ha borrado ninguna tabla, así que puede conservar datos de una versión anterior. La web seguirá nombrándolo al exportar o borrar los datos de una persona. En la ayuda de esta página se explica cómo resolverlo.',
+            'data_may_remain' => 'No se han borrado todas las tablas del módulo, así que puede conservar datos. La web seguirá nombrándolo al exportar o borrar los datos de una persona. En la ayuda de esta página se explica cómo resolverlo.',
             'incompatible' => 'No se puede habilitar :name: :reasons',
             'incompatible_package' => 'El paquete :name :version no es compatible: :reasons',
         ],

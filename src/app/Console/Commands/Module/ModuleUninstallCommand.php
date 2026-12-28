@@ -13,6 +13,7 @@ use App\Domain\Modules\Exceptions\InvalidModuleNameException;
 use App\Domain\Modules\Exceptions\ModuleCannotUninstallException;
 use App\Domain\Modules\Exceptions\ModuleNotFoundException;
 use App\Domain\Modules\ValueObjects\ModuleName;
+use App\Infrastructure\Modules\Services\ModulePathResolver;
 use Illuminate\Console\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Throwable;
@@ -41,6 +42,7 @@ final class ModuleUninstallCommand extends Command
         private readonly ModuleManagerServiceInterface $moduleManager,
         private readonly ModuleRemovalWarningsInterface $removalWarnings,
         private readonly UninstalledModulesInterface $uninstalled,
+        private readonly ModulePathResolver $paths,
     ) {
         parent::__construct();
     }
@@ -61,6 +63,11 @@ final class ModuleUninstallCommand extends Command
             }
 
             $this->refuseIfNeeded($name);
+
+            if ($deleteData && ! $this->hasFiles($module)) {
+                return $this->refuse($this->text('files_gone', $name));
+            }
+
             $this->sayWhatIsLost($module, $deleteData, $withoutAsking);
 
             $refusal = $this->refusalToGoOn($name, $deleteData);
@@ -108,6 +115,18 @@ final class ModuleUninstallCommand extends Command
 
         if ($needing !== []) {
             throw ModuleCannotUninstallException::hasDependents($name->value, $needing);
+        }
+    }
+
+    /** Its migrations are among them, and nothing else can delete its tables */
+    private function hasFiles(Module $module): bool
+    {
+        try {
+            $this->paths->resolve($module);
+
+            return true;
+        } catch (ModuleNotFoundException) {
+            return false;
         }
     }
 

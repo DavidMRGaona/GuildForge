@@ -69,10 +69,7 @@ Para borrarlos más adelante:
 1. Instala otra vez el módulo, mejor en la misma versión que tenías. No hace falta habilitarlo.
 2. Pulsa **Desinstalar** y marca **Eliminar también los datos del módulo**.
 
-Si el panel avisa de que no se ha borrado ninguna tabla, la web seguirá nombrando el módulo. Puede ser por dos motivos:
-
-- **La versión que has instalado ya no sabe borrar las tablas antiguas.** Repite los pasos con la versión que tenías. No lo habilites solo para que deje de salir: las tablas seguirían ahí.
-- **El módulo nunca tuvo tablas.** Instálalo, habilítalo, deshabilítalo y desinstálalo otra vez marcando la casilla.
+Si el panel avisa de que no se han borrado todas las tablas, la web seguirá nombrando el módulo. Suele pasar cuando faltan archivos del módulo o cuando la versión instalada ya no sabe borrar las tablas antiguas. Repite los pasos con la versión que tenías. No lo habilites solo para que deje de salir: las tablas seguirían ahí.
 
 ### Si un módulo no se deja deshabilitar o desinstalar
 

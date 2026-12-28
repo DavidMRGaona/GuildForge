@@ -168,6 +168,7 @@ final class UninstalledModulesTest extends TestCase
     public function test_deleting_the_data_of_a_module_without_tables_raises_no_alarm(bool $withoutAsking): void
     {
         $this->installModule(migration: false);
+        UninstalledModuleModel::query()->create(['name' => 'game-tables', 'display_name' => 'Mesas de juego', 'uninstalled_at' => now()]); // of an earlier time
 
         $this->uninstall(deleteData: true, withoutAsking: $withoutAsking);
 

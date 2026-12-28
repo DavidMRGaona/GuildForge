@@ -190,6 +190,21 @@ final class ModuleUninstallCommandTest extends TestCase
         $this->assertUninstalled(dataDeleted: false, noted: true);
     }
 
+    public function test_without_its_files_its_data_cannot_be_deleted_and_it_says_how_to_go_on(): void
+    {
+        $this->newsletter();
+        $this->deleteWrittenFolder('newsletter');
+
+        $this->artisanCommand('module:uninstall', ['module' => 'newsletter', '--delete-data' => true])
+            ->expectsOutput($this->text('commands.uninstall.files_gone'))
+            ->doesntExpectOutputToContain($this->text('commands.uninstall.delete_warning'))
+            ->assertExitCode(1);
+        $this->assertDatabaseHas('modules', ['name' => 'newsletter']);
+
+        $this->artisanCommand('module:uninstall', ['module' => 'newsletter', '--force' => true])->assertExitCode(0);
+        $this->assertUninstalled(dataDeleted: false, noted: true);
+    }
+
     /** One that dies when asked dies when it is disabled too, unless it is not asked then either */
     #[TestWith([false, 'El módulo newsletter está habilitado. Deshabilítalo antes con: php artisan module:disable newsletter'])]
     #[TestWith([true, 'El módulo newsletter está habilitado. Deshabilítalo antes con: php artisan module:disable newsletter --without-asking'])]
