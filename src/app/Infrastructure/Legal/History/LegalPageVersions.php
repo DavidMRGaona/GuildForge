@@ -173,6 +173,37 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
         }
     }
 
+    public function versionInForce(string $page): ?LegalPageVersionDTO
+    {
+        try {
+            $current = $this->store->read()[$page] ?? null;
+
+            if ($current === null) {
+                return null;
+            }
+
+            $fingerprint = $this->fingerprintOf($this->renderer->renderReadable($current->content, $current->kind), $current->published);
+            $last = $this->lastVersion($page);
+
+            // Most of the times, and nobody waits for anybody. A save in between shows as a difference, and then the
+            // review reads it all again with the rows held
+            if ($last instanceof LegalPageVersionModel && $last->fingerprint === $fingerprint) {
+                return $this->described($last);
+            }
+
+            $this->reviewCurrent($page);
+            $last = $this->lastVersion($page);
+
+            return $last instanceof LegalPageVersionModel ? $this->described($last) : null;
+        } catch (LegalHistoryNotWritableException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::warning('The version in force of a legal page could not be read', ['page' => $page, 'exception' => $exception::class]);
+
+            throw LegalHistoryNotWritableException::unavailable();
+        }
+    }
+
     public function forPage(string $page, int $limit = 100): array
     {
         // Only the columns a list needs: the two texts of each version are never loaded here
@@ -184,16 +215,7 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
             ->limit(max(1, $limit))
             ->get();
 
-        return array_values($rows->map(static fn (LegalPageVersionModel $row): LegalPageVersionDTO => new LegalPageVersionDTO(
-            id: $row->id,
-            page: $row->page,
-            kind: LegalTextKind::from($row->kind),
-            reason: LegalVersionReason::from($row->reason),
-            published: $row->published,
-            changedBy: $row->changed_by,
-            createdAt: DateTimeImmutable::createFromInterface($row->created_at),
-            redactedAt: $row->redacted_at === null ? null : DateTimeImmutable::createFromInterface($row->redacted_at),
-        ))->all());
+        return array_values($rows->map($this->described(...))->all());
     }
 
     public function find(string $id): ?LegalPageVersionTextsDTO
@@ -220,6 +242,26 @@ final readonly class LegalPageVersions implements LegalPageVersionsInterface
             content: $row->content,
             rendered: $row->rendered,
         );
+    }
+
+    private function described(LegalPageVersionModel $row): LegalPageVersionDTO
+    {
+        return new LegalPageVersionDTO(
+            id: $row->id,
+            page: $row->page,
+            kind: LegalTextKind::from($row->kind),
+            reason: LegalVersionReason::from($row->reason),
+            published: $row->published,
+            changedBy: $row->changed_by,
+            createdAt: DateTimeImmutable::createFromInterface($row->created_at),
+            redactedAt: $row->redacted_at === null ? null : DateTimeImmutable::createFromInterface($row->redacted_at),
+        );
+    }
+
+    /** Without its texts */
+    private function lastVersion(string $page): ?LegalPageVersionModel
+    {
+        return LegalPageVersionModel::query()->withoutTexts()->addSelect('fingerprint')->latestShown($page)->first();
     }
 
     private function lastFingerprint(string $page): ?string

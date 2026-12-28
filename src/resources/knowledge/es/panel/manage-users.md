@@ -29,6 +29,8 @@ Usa el buscador o los filtros de la lista:
 3. Si puedes, marca sus roles en **Roles y permisos**.
 4. Pulsa **Crear**.
 
+A las cuentas que creas aquí no se les pide aceptar los términos y condiciones, así que en ellas no consta que los aceptaran.
+
 La cuenta nace con el correo sin verificar: a la persona le llegan la bienvenida y un enlace para verificarlo. Marca **Marcar el correo como verificado** solo si ya has comprobado que la dirección es suya.
 
 > [!WARNING]

@@ -7,6 +7,7 @@ return [
     'password' => 'La contraseña no es correcta.',
     'throttle' => 'Demasiados intentos de inicio de sesión. Vuelve a intentarlo en :seconds segundos.',
     'registered' => 'Te has registrado correctamente.',
+    'terms_not_accepted' => 'Para crear la cuenta tienes que aceptar los términos y condiciones.',
     'verification_failed' => 'El enlace de verificación no es válido.',
     'email_verified' => 'Tu correo electrónico ha sido verificado.',
     'verification_link_sent' => 'Se ha enviado un nuevo enlace de verificación.',

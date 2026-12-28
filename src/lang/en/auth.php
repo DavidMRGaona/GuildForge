@@ -7,6 +7,7 @@ return [
     'password' => 'The password is incorrect.',
     'throttle' => 'Too many sign-in attempts. Please try again in :seconds seconds.',
     'registered' => 'You have successfully registered.',
+    'terms_not_accepted' => 'To create the account you have to accept the terms and conditions.',
     'verification_failed' => 'The verification link is invalid.',
     'email_verified' => 'Your email has been verified.',
     'verification_link_sent' => 'A new verification link has been sent.',

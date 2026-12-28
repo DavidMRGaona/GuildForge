@@ -15,6 +15,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\AccountDeactivationReasonMode
 use App\Infrastructure\Persistence\Eloquent\Models\AccountDeletionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\AccountInactivityNoticeModel;
 use App\Infrastructure\Persistence\Eloquent\Models\DeactivatedAccountModel;
+use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\PasswordResetLinks;
 use Illuminate\Support\Carbon;
@@ -76,6 +77,11 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 __('personal_data.sources.account.categories.password_reset_purpose'),
                 PersonalDataLegalBasis::Contract,
             ),
+            new PersonalDataCategoryDTO(
+                __('personal_data.sources.account.categories.terms'),
+                __('personal_data.sources.account.categories.terms_purpose'),
+                PersonalDataLegalBasis::Contract,
+            ),
         ];
     }
 
@@ -96,6 +102,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
         // Only what was written for them to read
         $whyDeactivated = AccountDeactivationReasonModel::query()->where('user_id', (string) $user->id)->value('reason');
         $resetRequestedAt = $this->resetLinks->requestedAt($user->email);
+        // When that version was kept, so they can tell which text it was (core#1308)
+        $terms = $user->terms_version_id === null ? null : LegalPageVersionModel::query()->withoutTexts()->find($user->terms_version_id);
         $field = static fn (string $name): string => __('personal_data.sources.account.fields.'.$name);
 
         return new PersonalDataExportDTO(
@@ -122,6 +130,9 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 'roles' => array_keys($roles),
                 // That there is a link, never the link: with it anybody could enter the account
                 'password_reset_requested_at' => $this->values->iso($resetRequestedAt),
+                'terms_accepted_at' => $this->values->iso($user->terms_accepted_at),
+                'terms_version_id' => $user->terms_version_id,
+                'terms_version_saved_at' => $this->values->iso($terms?->created_at),
             ],
             [new PersonalDataRecordDTO(__('personal_data.sources.account.record'), [
                 $field('name') => $user->name,
@@ -141,6 +152,10 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
                 $field('deletion_due_at') => $this->values->when($deletion?->due_at),
                 $field('roles') => $this->values->text(implode(', ', $roleNames)),
                 ...($resetRequestedAt instanceof Carbon ? [$field('password_reset_requested_at') => $this->values->when($resetRequestedAt)] : []),
+                ...($user->terms_accepted_at instanceof Carbon ? [
+                    $field('terms_accepted_at') => $this->values->when($user->terms_accepted_at),
+                    $field('terms_version') => $this->termsVersion($user->terms_version_id, $terms),
+                ] : []),
             ])],
         );
     }
@@ -179,8 +194,8 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
             }
         }
 
-        // When it was last used (core#1060) goes too, without the model's events
-        UserModel::query()->withTrashed()->whereKey($user->id)->update(['last_active_at' => null]);
+        // When it was last used (core#1060) and the terms it accepted (core#1308) go too, without the model's events
+        UserModel::query()->withTrashed()->whereKey($user->id)->update(['last_active_at' => null, 'terms_accepted_at' => null, 'terms_version_id' => null]);
         AccountInactivityNoticeModel::query()->whereKey((string) $user->id)->delete();
 
         // Deactivated by the administration (core#1265): neither kept any longer nor about to go
@@ -191,6 +206,15 @@ final class AccountPersonalDataSource extends AccountScopedPersonalDataSource
         AccountDeletionModel::query()->where('user_id', (string) $user->id)->delete();
 
         return PersonalDataErasureDTO::anonymized();
+    }
+
+    private function termsVersion(?string $id, ?LegalPageVersionModel $version): string
+    {
+        return match (true) {
+            $id === null => __('personal_data.sources.account.terms_version_unknown'),
+            ! $version instanceof LegalPageVersionModel => __('personal_data.sources.account.terms_version_gone', ['id' => $id]),
+            default => __('personal_data.sources.account.terms_version_saved', ['when' => $this->values->when($version->created_at), 'id' => $id]),
+        };
     }
 
     private function account(string $userId): ?UserModel

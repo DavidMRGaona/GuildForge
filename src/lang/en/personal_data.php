@@ -139,7 +139,12 @@ return [
                 'use_purpose' => 'Not keeping the data of accounts nobody uses, or that are deactivated, longer than needed',
                 'password_reset' => 'Request for a link to reset the password',
                 'password_reset_purpose' => 'Letting you in if you forget the password',
+                'terms' => 'When you accepted the terms and conditions on creating the account, and their version',
+                'terms_purpose' => 'Being able to show that you accepted them and what they said',
             ],
+            'terms_version_saved' => 'Kept in the history on :when (:id)',
+            'terms_version_unknown' => 'It could not be noted down',
+            'terms_version_gone' => 'No longer in the history (:id)',
             'fields' => [
                 'name' => 'Name',
                 'display_name' => 'Public name',
@@ -158,6 +163,8 @@ return [
                 'deletion_due_at' => 'End of the deletion grace period',
                 'roles' => 'Roles',
                 'password_reset_requested_at' => 'Link to reset the password asked for on',
+                'terms_accepted_at' => 'Terms and conditions accepted on',
+                'terms_version' => 'Version of the terms in force on creating the account',
             ],
         ],
         'public_profile' => [

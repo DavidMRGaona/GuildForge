@@ -66,6 +66,14 @@ final class UsageStatisticsLabelsTest extends TestCase
     }
 
     #[Test]
+    public function a_datum_that_ends_in_a_full_stop_does_not_double_it(): void
+    {
+        $this->save(new AnalyticsSettingsDTO(toolName: 'Medidor Inc.', toolProvider: 'Ejemplo, S.L.'));
+
+        $this->assertSame('La herramienta es Medidor Inc. Se sirve a través de Ejemplo, S.L.', $this->resolve('{{estadisticas_herramienta}}'));
+    }
+
+    #[Test]
     public function the_provider_is_a_recipient_only_when_it_is_filled(): void
     {
         $this->assertSame('', $this->resolve('{{estadisticas_proveedor}}'));

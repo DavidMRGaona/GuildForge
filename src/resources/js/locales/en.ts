@@ -909,6 +909,14 @@ export default {
             hasAccount: 'Already have an account?',
             loginLink: 'Sign in',
             error: 'Error creating account. Please check your information and try again.',
+            terms: 'I accept the {link}',
+            termsLink: 'terms and conditions',
+            privacyNotice:
+                '{controller} is responsible for your data. We use them to create your account and give you the services of the site. You can access them, correct them, ask for them to be erased and exercise the rest of your rights.',
+            privacyPolicy: 'You have all the information in the {link}.',
+            privacyPolicyLink: 'privacy policy',
+            privacyEmail: 'To exercise them, write to {email}.',
+            opensInNewTab: 'opens in a new tab',
         },
         login: {
             title: 'Sign in',

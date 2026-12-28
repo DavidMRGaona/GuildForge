@@ -7,13 +7,16 @@ namespace App\Http\Controllers\Auth;
 use App\Application\DTOs\CreateUserDTO;
 use App\Application\Registration\DTOs\RegistrationFieldDTO;
 use App\Application\Registration\Services\RegistrationFieldRegistryInterface;
+use App\Application\Registration\Services\RegistrationLegalInterface;
 use App\Application\Seo\DTOs\SeoPageDTO;
 use App\Application\Seo\Services\SeoMetadataFactoryInterface;
 use App\Application\Services\AuthServiceInterface;
 use App\Application\Services\EmailVerificationPolicyInterface;
+use App\Domain\Registration\Exceptions\TermsNotAcceptedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,6 +27,7 @@ final class RegisterController extends Controller
         private readonly SeoMetadataFactoryInterface $seo,
         private readonly EmailVerificationPolicyInterface $emailVerification,
         private readonly RegistrationFieldRegistryInterface $registrationFields,
+        private readonly RegistrationLegalInterface $legal,
     ) {}
 
     public function create(): Response
@@ -38,16 +42,25 @@ final class RegisterController extends Controller
                 static fn (RegistrationFieldDTO $field): array => $field->toArray(),
                 $this->registrationFields->available(),
             ),
+            // The terms are accepted, the privacy policy only informs (core#1308)
+            'termsAsked' => $this->legal->termsAsked(),
+            'privacyNotice' => $this->legal->privacyNotice()->toArray(),
         ]);
     }
 
     public function store(RegisterRequest $request): RedirectResponse
     {
-        /** @var array{name: string, display_name: string, email: string, password: string, registration_fields?: mixed} $validated */
+        /** @var array{name: string, display_name: string, email: string, password: string, registration_fields?: mixed, accept_terms?: mixed} $validated */
         $validated = $request->validated();
 
         $dto = CreateUserDTO::fromArray($validated);
-        $this->authService->register($dto, $request->registrationFieldValues());
+
+        try {
+            $this->authService->register($dto, $request->registrationFieldValues());
+        } catch (TermsNotAcceptedException) {
+            // Published between the check of the form and this: the page asks for them now
+            throw ValidationException::withMessages(['accept_terms' => (string) __('auth.terms_not_accepted')]);
+        }
 
         // A new account never has two-factor authentication on, so this signs it in
         $this->authService->attemptLogin($validated['email'], $validated['password']);

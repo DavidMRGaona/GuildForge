@@ -6,6 +6,7 @@ namespace App\Http\Requests\Auth;
 
 use App\Application\Registration\DTOs\RegistrationFieldDTO;
 use App\Application\Registration\Services\RegistrationFieldRegistryInterface;
+use App\Application\Registration\Services\RegistrationLegalInterface;
 use App\Domain\Profiles\PublicName;
 use App\Http\Rules\PublicNameIsFilled;
 use Illuminate\Foundation\Http\FormRequest;
@@ -55,7 +56,17 @@ final class RegisterRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Password::min(8)],
             self::FIELDS => ['nullable', 'array', 'max:50'],
+            // Only while the page of the terms is published and says something (core#1308)
+            'accept_terms' => app(RegistrationLegalInterface::class)->termsAsked() ? ['accepted'] : ['nullable'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['accept_terms.accepted' => (string) __('auth.terms_not_accepted')];
     }
 
     /**

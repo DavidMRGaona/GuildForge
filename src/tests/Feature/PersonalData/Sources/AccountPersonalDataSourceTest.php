@@ -6,6 +6,7 @@ namespace Tests\Feature\PersonalData\Sources;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\LegalPageVersionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\PersonalData\Sources\AccountPersonalDataSource;
@@ -114,6 +115,62 @@ final class AccountPersonalDataSourceTest extends TestCase
 
         $this->assertNull(DB::table('users')->where('id', $subject->userId())->value('last_active_at'));
         $this->assertDatabaseCount('account_inactivity_notices', 0);
+    }
+
+    public function test_the_terms_accepted_are_in_the_copy_with_the_day_of_their_version_and_go_with_the_account(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $accepted = __('personal_data.sources.account.fields.terms_accepted_at');
+        $version = __('personal_data.sources.account.fields.terms_version');
+        $id = (string) Str::uuid7();
+        LegalPageVersionModel::query()->create(['id' => $id, 'page' => 'terminos-y-condiciones', 'kind' => 'own', 'reason' => 'saved', 'content' => '<p>Condiciones</p>', 'rendered' => '<p>Condiciones</p>', 'published' => true, 'fingerprint' => str_repeat('a', 64), 'created_at' => '2027-01-12 10:00:00']);
+        DB::table('users')->where('id', $subject->userId())->update(['terms_accepted_at' => '2027-02-03 10:00:00', 'terms_version_id' => $id]);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertStringStartsWith('2027-02-03', (string) $export->data['terms_accepted_at']);
+        $this->assertSame($id, $export->data['terms_version_id']);
+        $this->assertStringStartsWith('2027-01-12', (string) $export->data['terms_version_saved_at']);
+        $this->assertStringStartsWith('03/02/2027', $export->records[0]->fields[$accepted]);
+        $this->assertStringContainsString('12/01/2027', $export->records[0]->fields[$version]);
+        $this->assertStringContainsString($id, $export->records[0]->fields[$version]);
+
+        // A datum covered in that version changes nothing of what was accepted
+        LegalPageVersionModel::query()->whereKey($id)->update(['redacted_at' => '2027-05-01 10:00:00', 'rendered' => '<p>[dato tapado]</p>', 'fingerprint' => '']);
+        $this->assertEquals($export, $this->personalDataSource()->exportFor($subject));
+
+        DB::transaction(fn (): mixed => $this->personalDataSource()->eraseFor($subject));
+
+        $this->assertNull(DB::table('users')->where('id', $subject->userId())->value('terms_accepted_at'));
+        $this->assertNull(DB::table('users')->where('id', $subject->userId())->value('terms_version_id'));
+    }
+
+    public function test_the_copy_says_when_the_version_accepted_was_not_noted_or_is_gone(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $version = __('personal_data.sources.account.fields.terms_version');
+        DB::table('users')->where('id', $subject->userId())->update(['terms_accepted_at' => '2027-02-03 10:00:00']);
+
+        $this->assertSame(__('personal_data.sources.account.terms_version_unknown'), $this->personalDataSource()->exportFor($subject)->records[0]->fields[$version]);
+
+        $gone = (string) Str::uuid7();
+        DB::table('users')->where('id', $subject->userId())->update(['terms_version_id' => $gone]);
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertSame($gone, $export->data['terms_version_id']);
+        $this->assertNull($export->data['terms_version_saved_at']);
+        $this->assertSame(__('personal_data.sources.account.terms_version_gone', ['id' => $gone]), $export->records[0]->fields[$version]);
+    }
+
+    public function test_an_account_that_was_asked_nothing_has_nothing_about_the_terms(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertNull($export->data['terms_accepted_at']);
+        $this->assertArrayNotHasKey(__('personal_data.sources.account.fields.terms_accepted_at'), $export->records[0]->fields);
+        $this->assertArrayNotHasKey(__('personal_data.sources.account.fields.terms_version'), $export->records[0]->fields);
     }
 
     public function test_the_picture_is_deleted_only_once_the_erasure_commits(): void

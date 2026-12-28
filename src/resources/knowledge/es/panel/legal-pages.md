@@ -5,7 +5,7 @@ summary: Rellena los datos de la asociación, publica la política de privacidad
 category: content
 audience: panel
 order: 70
-keywords: [páginas legales, aviso legal, política de privacidad, privacidad, cookies, términos y condiciones, plantilla, plantilla nueva, comparar, aplicar plantilla, política montada, aviso, mantener la actual, rgpd, gdpr, lopd, nosotros, sobre nosotros, quiénes somos, cif, contacto, redes sociales]
+keywords: [páginas legales, aviso legal, política de privacidad, privacidad, cookies, términos y condiciones, aceptar los términos, casilla del registro, plantilla, plantilla nueva, comparar, aplicar plantilla, política montada, aviso, mantener la actual, rgpd, gdpr, lopd, nosotros, sobre nosotros, quiénes somos, cif, contacto, redes sociales]
 related: [core.panel.menu, core.panel.site-settings]
 conditions:
   permissions:
@@ -31,6 +31,17 @@ Cada texto tiene su pestaña: **Política de privacidad**, **Aviso legal**, **Po
 4. Pulsa **Guardar**.
 
 La política de privacidad tiene además dos formas de hacerse, que se explican más abajo.
+
+## Lo que se ve al crear una cuenta
+
+El formulario para crear una cuenta usa dos de estas páginas:
+
+- **Términos y condiciones**: con la página publicada y con texto, hay que marcar la casilla **Acepto los términos y condiciones** para crear la cuenta. Si la página no está publicada o está vacía, la casilla no sale y no se guarda nada.
+- **Política de privacidad**: junto al botón sale una frase con el nombre de la asociación, para qué se usan los datos y los derechos de la persona. Solo informa, no se acepta. Lleva el enlace a la política si está publicada. Si no lo está, dice a qué email escribir, si lo has rellenado en **Datos de la asociación**.
+
+De cada cuenta nueva se guardan la fecha y la versión de los términos que estaba vigente al enviar el formulario. Las tienes en la copia de datos de esa persona, y el texto de esa versión, en **Historial de versiones**. Si un fallo impide saber qué versión era, la cuenta se crea igual con la fecha, y la copia de datos lo dice. Los dos datos se borran al anonimizar la cuenta.
+
+Las cuentas de antes y las que crea la administración no tienen esos datos, porque nadie les pidió aceptar los términos. Si cambias los términos, no se vuelve a pedir que los acepten.
 
 ## Plantillas del aviso legal, las cookies y los términos
 

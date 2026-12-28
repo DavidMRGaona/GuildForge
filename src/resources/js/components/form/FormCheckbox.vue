@@ -12,6 +12,8 @@ const props = withDefaults(
         /** Ids of the elements that describe the checkbox (help text, error) */
         describedby?: string;
         invalid?: boolean;
+        /** The form cannot be sent without ticking it: the browser says so before sending */
+        required?: boolean;
     }>(),
     {
         label: '',
@@ -20,6 +22,7 @@ const props = withDefaults(
         name: '',
         describedby: '',
         invalid: false,
+        required: false,
     }
 );
 
@@ -51,6 +54,7 @@ function toggle(): void {
             :name="name"
             :checked="modelValue"
             :disabled="disabled"
+            :required="required"
             :aria-describedby="describedby || undefined"
             :aria-invalid="invalid ? 'true' : undefined"
             class="peer sr-only"

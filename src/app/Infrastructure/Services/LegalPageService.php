@@ -242,6 +242,13 @@ final readonly class LegalPageService implements LegalPageServiceInterface, Lega
             $values['{{email}}'] = (string) __('legal.contact_fallback');
         }
 
+        // A datum that ends in a full stop («S.L.») brings the one of the sentence with it
+        foreach ($values as $label => $value) {
+            if (str_ends_with($value, '.')) {
+                $content = preg_replace('/'.preg_quote($label, '/').'\.(?!\.)/', $label, $content) ?? $content;
+            }
+        }
+
         return str_replace(array_keys($values), array_values($values), $content);
     }
 }

@@ -35,6 +35,14 @@ final class PrivacyPolicyAssemblerReviewedTextTest extends TestCase
      * @var array<string, array{before: list<string>, after: list<string>}>
      */
     private const array CHANGES = [
+        'Al crear la cuenta se aceptan los términos y se guarda cuándo y qué versión (core#1308).' => [
+            'before' => [
+            ],
+            'after' => [
+                'Su cuenta en la web > Datos y finalidad > si al crear la cuenta le pedimos que acepte los términos y condiciones, guardamos también la fecha y la versión que aceptó, para poder demostrarlo',
+                'Su cuenta en la web > Datos y finalidad > se borran al anonimizar la cuenta',
+            ],
+        ],
         'El texto ya no dice "si el sitio tiene…": cada función solo aparece si el sitio la tiene, así que se quitan la introducción de las funciones y los comienzos condicionales.' => [
             'before' => [
                 '5. Para qué usamos sus datos >  > algunos usos solo existen si el sitio tiene la función correspondiente, como los socios, el boletín, las encuestas, los torneos, las mesas de juego, las reservas, el foro, los mensajes privados, las cookies, los contactos de otras organizaciones o los anuncios en otras plataformas',

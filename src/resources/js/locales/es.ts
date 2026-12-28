@@ -909,6 +909,14 @@ export default {
             hasAccount: '¿Ya tienes cuenta?',
             loginLink: 'Iniciar sesión',
             error: 'Error al crear la cuenta. Por favor, revisa los datos e inténtalo de nuevo.',
+            terms: 'Acepto los {link}',
+            termsLink: 'términos y condiciones',
+            privacyNotice:
+                'El responsable de tus datos es {controller}. Los usamos para crear tu cuenta y prestarte los servicios de la web. Puedes acceder a ellos, corregirlos, pedir que se borren y ejercer el resto de tus derechos.',
+            privacyPolicy: 'Tienes toda la información en la {link}.',
+            privacyPolicyLink: 'política de privacidad',
+            privacyEmail: 'Para ejercerlos, escribe a {email}.',
+            opensInNewTab: 'se abre en una pestaña nueva',
         },
         login: {
             title: 'Iniciar sesión',

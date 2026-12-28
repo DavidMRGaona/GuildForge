@@ -54,6 +54,7 @@ type __VLS_Props = {
     name?: string;
     describedby?: string;
     invalid?: boolean;
+    required?: boolean;
 };
 declare const __VLS_template: () => {
     __VLS_Slots: {
@@ -71,6 +72,7 @@ declare const __VLS_base: import("vue").DefineComponent<__VLS_Props, {}, {}, {},
     id: string;
     name: string;
     disabled: boolean;
+    required: boolean;
     describedby: string;
 }, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
 declare const __VLS_export: __VLS_WithSlots<typeof __VLS_base, __VLS_Slots>;

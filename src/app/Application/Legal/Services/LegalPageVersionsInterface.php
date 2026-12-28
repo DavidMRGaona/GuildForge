@@ -72,6 +72,17 @@ interface LegalPageVersionsInterface
     public function reviewCurrent(string $page): bool;
 
     /**
+     * The version that says what the page shows now (core#1308): whoever accepts a text accepts this one. The last
+     * version, when the page still shows it, read without locking anything. Otherwise the page changed since, or has
+     * no version yet, and the one the daily review would keep is kept first, once however many ask at the same time.
+     * Null for a page that never had a text. It says nothing of whether the page is published: `published` does.
+     *
+     * @throws LegalHistoryNotWritableException when a label of the page cannot be read now, or the history cannot be
+     *                                          read or written: which version it is stays unknown
+     */
+    public function versionInForce(string $page): ?LegalPageVersionDTO;
+
+    /**
      * The versions of a page, the newest first, without their texts.
      *
      * @return list<LegalPageVersionDTO>

@@ -139,7 +139,12 @@ return [
                 'use_purpose' => 'No guardar más tiempo del necesario los datos de las cuentas que nadie usa o que están desactivadas',
                 'password_reset' => 'Petición de un enlace para restablecer la contraseña',
                 'password_reset_purpose' => 'Dejarte entrar si olvidas la contraseña',
+                'terms' => 'Fecha en que aceptaste los términos y condiciones al crear la cuenta, y su versión',
+                'terms_purpose' => 'Poder demostrar que los aceptaste y qué decían',
             ],
+            'terms_version_saved' => 'Guardada en el historial el :when (:id)',
+            'terms_version_unknown' => 'No se pudo apuntar',
+            'terms_version_gone' => 'Ya no está en el historial (:id)',
             'fields' => [
                 'name' => 'Nombre',
                 'display_name' => 'Nombre público',
@@ -158,6 +163,8 @@ return [
                 'deletion_due_at' => 'Fin del plazo de la baja',
                 'roles' => 'Roles',
                 'password_reset_requested_at' => 'Enlace para restablecer la contraseña pedido el',
+                'terms_accepted_at' => 'Términos y condiciones aceptados el',
+                'terms_version' => 'Versión de los términos vigente al crear la cuenta',
             ],
         ],
         'public_profile' => [

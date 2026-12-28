@@ -49,7 +49,7 @@ final readonly class EloquentUserRepository implements UserRepositoryInterface
     {
         $id = UserId::generate();
 
-        $model = UserModel::query()->create([
+        $model = new UserModel([
             'id' => $id->value,
             'name' => $dto->name,
             // Saved with the account, so its profile is born with an address that follows it
@@ -57,6 +57,11 @@ final readonly class EloquentUserRepository implements UserRepositoryInterface
             'email' => $dto->email,
             'password' => $dto->password,
         ]);
+        // In the same row that creates the account, so there is never one without the other (core#1308)
+        $model->forceFill([
+            'terms_accepted_at' => $dto->termsAcceptance?->acceptedAt,
+            'terms_version_id' => $dto->termsAcceptance?->versionId,
+        ])->save();
 
         return $this->toDomain($model);
     }
