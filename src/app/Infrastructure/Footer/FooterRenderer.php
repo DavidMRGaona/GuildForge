@@ -7,11 +7,11 @@ namespace App\Infrastructure\Footer;
 use App\Application\Footer\DTOs\FooterDTO;
 use App\Application\Footer\Services\FooterLayoutServiceInterface;
 use App\Application\Footer\Services\FooterRendererInterface;
-use App\Application\Services\LegalPageServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\SiteBlocks\DTOs\ResolvedSiteBlockDTO;
 use App\Application\SiteBlocks\Services\SiteBlockRendererInterface;
 use App\Domain\SiteBlocks\SiteBlockPlacement;
+use App\Infrastructure\Legal\PublishedLegalPages;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -33,7 +33,7 @@ final class FooterRenderer implements FooterRendererInterface
         private readonly FooterLayoutServiceInterface $layouts,
         private readonly SiteBlockRendererInterface $blocks,
         private readonly SiteBrandingServiceInterface $branding,
-        private readonly LegalPageServiceInterface $legalPages,
+        private readonly PublishedLegalPages $legalPages,
     ) {}
 
     public function forUser(?Authenticatable $user): ?FooterDTO
@@ -97,7 +97,7 @@ final class FooterRenderer implements FooterRendererInterface
     {
         $links = [];
 
-        foreach ($this->legalPages->getPublishedTitles() as $slug => $title) {
+        foreach ($this->legalPages->titles() as $slug => $title) {
             $links[] = ['label' => $title, 'href' => route('legal.show', ['slug' => $slug], false)];
         }
 

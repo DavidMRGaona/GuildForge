@@ -5,7 +5,7 @@ summary: Rellena los datos de la asociación, publica la política de privacidad
 category: content
 audience: panel
 order: 70
-keywords: [páginas legales, aviso legal, política de privacidad, privacidad, cookies, términos y condiciones, aceptar los términos, casilla del registro, plantilla, plantilla nueva, comparar, aplicar plantilla, rgpd, gdpr, lopd, nosotros, sobre nosotros, quiénes somos, cif, contacto, redes sociales]
+keywords: [páginas legales, aviso legal, política de privacidad, privacidad, cookies, términos y condiciones, aceptar los términos, casilla del registro, plantilla, plantilla nueva, comparar, aplicar plantilla, política montada, aviso, mantener la actual, rgpd, gdpr, lopd, nosotros, sobre nosotros, quiénes somos, cif, contacto, redes sociales]
 related: [core.panel.menu, core.panel.site-settings]
 conditions:
   permissions:
@@ -47,7 +47,7 @@ Las cuentas de antes y las que crea la administración no tienen esos datos, por
 
 La web trae una plantilla de cada uno de estos tres textos. A veces cambia, por ejemplo porque la web hace algo nuevo. **El texto que tienes guardado nunca cambia solo**: la web te avisa y decides tú.
 
-Cuando hay una plantilla que no has revisado, **Páginas legales** lleva un número en el menú, y la pestaña de ese texto también. Dentro, el apartado **Plantilla de la web** explica qué es tu texto:
+Cuando hay una plantilla que no has revisado, **Páginas legales** lleva un número en el menú, y la pestaña de ese texto también. El número cuenta además la política de privacidad, si está montada y ha dejado de encajar con el sitio. Dentro, el apartado **Plantilla de la web** explica qué es tu texto:
 
 - **Dice lo mismo que la plantilla de ahora**: no hay nada que hacer.
 - **Sale de la plantilla de ahora, con cambios hechos a mano**: tampoco hay aviso, aunque puedes compararlos. También cuenta como cambio una imagen añadida o un enlace distinto.
@@ -95,9 +95,38 @@ Si ya tenías un texto guardado, sigues con él como **Texto propio**. Si no hab
 
 **Guardar** nunca cambia de texto propio a montada. Si tienes marcada **Montada** sin aplicarla, guarda lo demás y te avisa de que la política sigue siendo el texto propio.
 
-En este modo, la página muestra la última que aplicaste. No cambia sola al activar, quitar o actualizar un módulo: vuelve a esta pantalla para ver qué cambiaría y aplicarla otra vez. Lo que sí se actualiza solo son los datos de la asociación y los plazos.
+En este modo, la página muestra la última que aplicaste. No cambia sola al activar, quitar o actualizar un módulo: la web te avisa y decides tú. Lo que sí se actualiza solo son los datos de la asociación y los plazos.
 
 Si a la política le falta algo, un aviso dice qué módulo es y por qué, y para aplicarla así tienes que marcar una casilla. Si no se puede montar, no cambia nada: prueba con **Volver a montar** y, si sigue igual, mira en **Módulos** si alguno da problemas. En todo el sitio se monta de una en una. Si otra persona la está montando, se espera a su resultado.
+
+### Cuando la política deja de encajar con el sitio
+
+Si lo que hace el sitio ya no es lo que dice la política aplicada, **Páginas legales** suma uno a su número en el menú y la pestaña de la política también lo lleva. Dentro, una lista dice qué ha cambiado:
+
+- **Un módulo del que la política no dice nada**, porque lo has instalado y activado después.
+- **Un módulo del que sobra el texto**, porque lo has quitado con sus datos.
+- **Un módulo que ahora dice otra cosa** sobre los datos que trata.
+- **Un módulo sin texto o que no se puede leer.** Aplicar la nueva no lo arregla: revisa el módulo o explícalo en el **Apartado de la asociación**.
+- **El texto de la web**, la parte que es igual en todos los sitios.
+- **Las estadísticas de uso**, si el sitio empieza a medir, deja de hacerlo o mide otras cosas.
+
+No hay aviso por actualizar un módulo que sigue diciendo lo mismo, por desactivarlo y volver a activarlo, ni por cambiar un plazo.
+
+La web lo comprueba una vez al día, poco después de cambiar un módulo o la medición de uso, y cada vez que abres esta pestaña. Al final tienes la fecha de la última comprobación. Si un módulo no se puede leer, espera un rato y lo comprueba otra vez antes de avisar, por si era algo pasajero.
+
+Con la lista delante tienes dos salidas:
+
+- **Aplicar la política montada**, para que la página recoja los cambios. Antes puedes ver los párrafos que cambian.
+- **Mantener la actual**, que quita el aviso sin cambiar la página. La lista sigue ahí para que sepas qué no recoge. Vale solo para esos cambios: si hay otro después, vuelve el aviso.
+
+> [!IMPORTANT]
+> Si mantienes la actual y en la lista hay algo que trata datos de personas, la política lo estará callando. Lo recomendable es aplicar la nueva.
+
+Si en la lista solo hay módulos sin texto o que no se pueden leer, normalmente no hay nada nuevo que aplicar. Antes de mantener la actual, revisa el módulo o explica qué datos trata en el **Apartado de la asociación**.
+
+Si no consta de qué se hizo la política aplicada, la web te lo dice y solo enseña los párrafos que cambian. Al aplicarla otra vez queda anotado.
+
+En **De dónde sale el texto de cada módulo** puedes ver si lo dice el propio módulo, si es una copia guardada o si es un texto general de la web, porque el módulo no trae el suyo o no se puede leer.
 
 ### Pasar al texto propio
 

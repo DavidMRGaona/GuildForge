@@ -339,7 +339,7 @@ return [
                     'own_help' => 'The association writes it. The site never changes it nor tells you about news.',
                 ],
                 'assembled_title' => 'Assembled policy',
-                'assembled_description' => 'It can only be read, and it is only in Spanish. In this mode, the page shows the last one you applied. It never changes by itself because you have more or fewer modules.',
+                'assembled_description' => 'It can only be read, and it is only in Spanish. In this mode, the page shows the last one you applied. It never changes by itself because you have more or fewer modules. When it no longer fits what the site does, you are told here and in the menu.',
                 'status' => [
                     'never' => 'None has been applied yet.',
                     'in_use' => 'It is what the page shows now.',
@@ -358,6 +358,46 @@ return [
                 'texts' => [
                     'applied' => 'Read the last one applied',
                     'now' => 'Read the one that would come out now',
+                ],
+                'review' => [
+                    'title' => 'The applied policy no longer fits what the site does',
+                    'title_unrecorded' => 'The policy that would come out now is not the applied one',
+                    'tab_badge' => 'Policy not reviewed',
+                    'unrecorded' => 'It was not noted what the applied policy was made of, so nobody can say which module changed.',
+                    'unrecorded_below' => 'The paragraphs that change are below.',
+                    'site' => 'Text of the site',
+                    'statistics' => 'Usage statistics',
+                    'kinds' => [
+                        'module_added' => 'The applied policy says nothing about this module.',
+                        'module_removed' => 'It no longer keeps data about people on the site, and the applied policy still talks about this module.',
+                        'module_changed' => 'It says something else now about the data it handles.',
+                        'site_text' => 'The part the site writes, the same on every site, has changed.',
+                        'statistics_added' => 'The site now measures its use, and the applied policy does not say it.',
+                        'statistics_removed' => 'The site no longer measures its use, and the applied policy still says it does.',
+                        'statistics_changed' => 'What is measured has changed, and the applied policy says what it was before.',
+                    ],
+                    'choose' => 'The page does not change by itself. See what would change and decide whether you apply the new one or keep the current one.',
+                    'choose_gaps' => 'The page does not change by itself, and applying the new one does not fix it. Check the module or explain it in the section of the association. If you already did, press "Keep the current one" to take the notice away.',
+                    'kept' => 'The current policy is kept since :date, so the page does not say what is on this list. You will be told if something else changes. Meanwhile, you can apply the new one.',
+                    'kept_gaps' => 'The current policy is kept since :date, so the page does not say what is on this list. You will be told if something else changes.',
+                    'checked_at' => 'Last checked: :date.',
+                    'keep' => 'Keep the current one',
+                    'keep_heading' => 'Keep the current policy?',
+                    'keep_description' => 'The page will stay as it is and will not say what is on this list. If something there handles data about people, the policy will be keeping quiet about it, and the association answers for what it says. Applying the new one is recommended.',
+                    'keep_description_gaps' => 'The page will stay as it is. Before keeping it, check the module or explain what data it handles in the section of the association. If it handles data about people and the policy does not say it, the association answers for it.',
+                    'kept_title' => 'You keep the current policy',
+                    'kept_body' => 'The page has not changed. You will be told if something else changes.',
+                    'not_kept_title' => 'Nothing was changed',
+                    'not_kept_body' => 'What changed on the site is no longer what you were looking at. Check the list and decide again.',
+                ],
+                'origins_heading' => 'Where the text of each module comes from',
+                'origins' => [
+                    'own' => 'The module itself says it, in its version :version.',
+                    'own_unknown' => 'The module itself says it.',
+                    'kept' => 'It is the copy kept of what it said in its version :version.',
+                    'kept_unknown' => 'It is the copy kept of what it said.',
+                    'reserve' => 'It is a general text of the site, because this module does not bring its own or it cannot be read.',
+                    'reserve_unknown' => 'It is a general text of the site, because this module does not bring its own or it cannot be read.',
                 ],
                 'gaps_title' => 'Something is missing from this policy or could not be checked',
                 'gaps' => [
@@ -424,7 +464,7 @@ return [
             'template' => [
                 'title' => 'Template of the site',
                 'tab_badge' => 'Template not reviewed',
-                'navigation_badge' => 'Legal pages with a template nobody has reviewed',
+                'navigation_badge' => 'Legal pages with something new nobody has reviewed',
                 'states' => [
                     'blank' => 'This page has no saved text. You can start with the template of the site.',
                     'current' => 'The saved text says the same as the template the site comes with now.',
@@ -1215,6 +1255,8 @@ return [
         'legal_page' => [
             'unpublished' => 'The link is not on the site: its page is not published',
             'unknown' => 'The link is not on the site: whether its page is published could not be checked',
+            'unpublished_opens' => 'On the site it does not lead to its page, which is not published, but it opens the links under it',
+            'unknown_opens' => 'On the site it does not lead to its page, because whether it is published could not be checked, but it opens the links under it',
         ],
         'fields' => [
             'location' => 'Location',

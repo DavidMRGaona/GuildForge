@@ -358,7 +358,7 @@ return [
                     'own_help' => 'La escribe la asociación. La web no la cambia ni avisa de novedades.',
                 ],
                 'assembled_title' => 'Política montada',
-                'assembled_description' => 'Solo se puede leer, y está solo en castellano. En este modo, la página muestra la última que aplicaste. Nunca cambia sola por tener más o menos módulos.',
+                'assembled_description' => 'Solo se puede leer, y está solo en castellano. En este modo, la página muestra la última que aplicaste. Nunca cambia sola por tener más o menos módulos. Si deja de encajar con lo que hace el sitio, te avisamos aquí y en el menú.',
                 'status' => [
                     'never' => 'Todavía no se ha aplicado ninguna.',
                     'in_use' => 'Es la que muestra la página ahora.',
@@ -377,6 +377,46 @@ return [
                 'texts' => [
                     'applied' => 'Leer la última aplicada',
                     'now' => 'Leer la que saldría ahora',
+                ],
+                'review' => [
+                    'title' => 'La política aplicada ya no encaja con lo que hace el sitio',
+                    'title_unrecorded' => 'La política que saldría ahora no es la aplicada',
+                    'tab_badge' => 'Política sin revisar',
+                    'unrecorded' => 'No consta de qué se hizo la política aplicada, así que no se puede decir qué módulo ha cambiado.',
+                    'unrecorded_below' => 'Más abajo tienes los párrafos que cambian.',
+                    'site' => 'Texto de la web',
+                    'statistics' => 'Estadísticas de uso',
+                    'kinds' => [
+                        'module_added' => 'La política aplicada no dice nada de este módulo.',
+                        'module_removed' => 'Ya no guarda datos de personas en el sitio, y la política aplicada todavía habla de este módulo.',
+                        'module_changed' => 'Ahora dice otra cosa sobre los datos que trata.',
+                        'site_text' => 'Ha cambiado la parte que escribe la web, que es igual en todos los sitios.',
+                        'statistics_added' => 'El sitio mide ahora su uso, y la política aplicada no lo dice.',
+                        'statistics_removed' => 'El sitio ya no mide su uso, y la política aplicada todavía dice que sí.',
+                        'statistics_changed' => 'Ha cambiado qué se mide, y la política aplicada dice lo de antes.',
+                    ],
+                    'choose' => 'La página no cambia sola. Mira qué cambiaría y decide si aplicas la nueva o mantienes la actual.',
+                    'choose_gaps' => 'La página no cambia sola, y aplicar la nueva no lo arregla. Revisa el módulo o explícalo en el apartado de la asociación. Si ya lo has hecho, pulsa "Mantener la actual" para quitar el aviso.',
+                    'kept' => 'La política actual se mantiene desde el :date, así que la página no recoge lo de esta lista. Te avisaremos si cambia algo más. Mientras tanto, puedes aplicar la nueva.',
+                    'kept_gaps' => 'La política actual se mantiene desde el :date, así que la página no recoge lo de esta lista. Te avisaremos si cambia algo más.',
+                    'checked_at' => 'Última comprobación: :date.',
+                    'keep' => 'Mantener la actual',
+                    'keep_heading' => '¿Mantener la política actual?',
+                    'keep_description' => 'La página seguirá como está y no recogerá lo de esta lista. Si ahí hay algo que trata datos de personas, la política lo estará callando, y es la asociación quien responde de lo que dice. Lo recomendable es aplicar la nueva.',
+                    'keep_description_gaps' => 'La página seguirá como está. Antes de mantenerla, revisa el módulo o explica qué datos trata en el apartado de la asociación. Si trata datos de personas y la política no lo dice, es la asociación quien responde.',
+                    'kept_title' => 'Mantienes la política actual',
+                    'kept_body' => 'La página no ha cambiado. Te avisaremos si cambia algo más.',
+                    'not_kept_title' => 'No se ha cambiado nada',
+                    'not_kept_body' => 'Lo que ha cambiado en el sitio ya no es lo que estabas viendo. Revisa la lista y vuelve a decidir.',
+                ],
+                'origins_heading' => 'De dónde sale el texto de cada módulo',
+                'origins' => [
+                    'own' => 'Lo dice el propio módulo, en su versión :version.',
+                    'own_unknown' => 'Lo dice el propio módulo.',
+                    'kept' => 'Es la copia guardada de lo que decía en su versión :version.',
+                    'kept_unknown' => 'Es la copia guardada de lo que decía.',
+                    'reserve' => 'Es un texto general de la web, porque este módulo no trae el suyo o no se puede leer.',
+                    'reserve_unknown' => 'Es un texto general de la web, porque este módulo no trae el suyo o no se puede leer.',
                 ],
                 'gaps_title' => 'A esta política le falta algo o no se ha podido comprobar',
                 'gaps' => [
@@ -443,7 +483,7 @@ return [
             'template' => [
                 'title' => 'Plantilla de la web',
                 'tab_badge' => 'Plantilla sin revisar',
-                'navigation_badge' => 'Páginas legales con una plantilla sin revisar',
+                'navigation_badge' => 'Páginas legales con una novedad sin revisar',
                 'states' => [
                     'blank' => 'Esta página no tiene texto guardado. Puedes empezar con la plantilla de la web.',
                     'current' => 'El texto guardado dice lo mismo que la plantilla que trae la web ahora.',
@@ -1215,6 +1255,8 @@ return [
         'legal_page' => [
             'unpublished' => 'El enlace no sale en la web: su página no está publicada',
             'unknown' => 'El enlace no sale en la web: no se ha podido comprobar si su página está publicada',
+            'unpublished_opens' => 'En la web no lleva a su página, que no está publicada, pero abre los enlaces de debajo',
+            'unknown_opens' => 'En la web no lleva a su página, porque no se ha podido comprobar si está publicada, pero abre los enlaces de debajo',
         ],
         'fields' => [
             'location' => 'Ubicación',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Livewire;
 
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
+use App\Application\Legal\Services\AppliedPolicyReviewInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\SharedPolicyAssemblyInterface;
 use App\Filament\Concerns\ChecksPermissions;
@@ -13,10 +14,12 @@ use App\Filament\Pages\Settings\LegalPagesSettings;
 use App\Filament\Support\LegalPolicy\AssembledPolicyPanel;
 use App\Infrastructure\Legal\Policy\PolicyAssemblyOutput;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Isolate;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Throwable;
 
 /**
  * The assembled privacy policy inside the page of the legal texts, only to read (core#1286). Putting it together takes
@@ -85,14 +88,22 @@ final class AssembledPolicyPreview extends Component
     {
         $assembly = $this->assembly === null ? null : PolicyAssemblyOutput::fromArray($this->assembly);
 
+        $data = $panel->data($texts->privacyPolicy(), $assembly, $this->failed);
+        $review = $panel->review($assembly);
+
         return view('filament.pages.settings.assembled-policy', [
-            ...$panel->data($texts->privacyPolicy(), $assembly, $this->failed),
+            ...$data,
+            // What is new since the policy was applied is said in the notice, and only there
+            'gaps' => array_values(array_filter($data['gaps'], static fn (array $gap): bool => ! in_array($gap, $review['changes'], true))),
+            'review' => $review,
             'busy' => $this->busy,
         ]);
     }
 
     private function ask(bool $again = false): void
     {
+        $review = app(AppliedPolicyReviewInterface::class);
+        $applied = $review->applied();
         $answer = app(SharedPolicyAssemblyInterface::class)->get($again);
         $this->readSessionAgain();
 
@@ -103,6 +114,18 @@ final class AssembledPolicyPreview extends Component
         }
 
         $this->keep($answer->assembly);
+
+        if ($applied !== null && $answer->assembly instanceof PolicyAssemblyDTO) {
+            // What the daily check would find, already at hand: the menu tells it from now on (core#1287)
+            try {
+                $review->note($applied, $answer->assembly);
+                $this->dispatch(LegalPagesSettings::REDRAW_MENU);
+            } catch (Throwable $exception) {
+                // The policy is put together all the same, and the daily check comes later
+                Log::warning('What a check of the applied privacy policy found could not be noted', ['exception' => $exception::class]);
+            }
+        }
+
         $this->dispatch(LegalPagesSettings::ASSEMBLED, fingerprint: $answer->assembly?->fingerprint())->to(LegalPagesSettings::class);
     }
 

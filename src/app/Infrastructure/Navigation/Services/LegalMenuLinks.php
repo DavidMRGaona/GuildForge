@@ -6,6 +6,7 @@ namespace App\Infrastructure\Navigation\Services;
 
 use App\Application\Services\LegalPageServiceInterface;
 use App\Domain\Navigation\Enums\LegalLinkObstacle;
+use App\Infrastructure\Legal\PublishedLegalPages;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -26,6 +27,7 @@ final class LegalMenuLinks
 
     public function __construct(
         private readonly LegalPageServiceInterface $legalPages,
+        private readonly PublishedLegalPages $publishedPages,
     ) {}
 
     /**
@@ -99,7 +101,7 @@ final class LegalMenuLinks
         $this->asked = true;
 
         try {
-            $this->published = $this->legalPages->getPublishedTitles();
+            $this->published = $this->publishedPages->titles();
         } catch (Throwable $exception) {
             $this->report($exception);
         }

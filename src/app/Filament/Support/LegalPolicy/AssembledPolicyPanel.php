@@ -7,12 +7,16 @@ namespace App\Filament\Support\LegalPolicy;
 use App\Application\Content\Services\RichTextSanitizerInterface;
 use App\Application\Legal\DTOs\PolicyAssemblyDTO;
 use App\Application\Legal\DTOs\PolicyGapDTO;
+use App\Application\Legal\DTOs\PolicyModuleTextDTO;
 use App\Application\Legal\DTOs\PrivacyPolicyStateDTO;
+use App\Application\Legal\Services\AppliedPolicyReviewInterface;
 use App\Application\Legal\Services\LegalTextRendererInterface;
+use App\Application\Modules\Services\UninstalledModulesInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Content\Enums\EditorImageOrigin;
 use App\Domain\Legal\Enums\LegalTextKind;
+use App\Domain\Legal\Enums\PolicyChangeKind;
 use App\Domain\Legal\Enums\PolicyGapReason;
 use App\Domain\Legal\Text\LegalDiffBlock;
 use App\Domain\Legal\Text\LegalTextDiff;
@@ -20,6 +24,7 @@ use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
 use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Infrastructure\Legal\Policy\AppliedPolicyRecord;
 use App\Infrastructure\Legal\PrivacyPolicyKeys;
+use DateTimeImmutable;
 use Throwable;
 
 /**
@@ -34,10 +39,12 @@ final readonly class AssembledPolicyPanel
         private SettingsServiceInterface $settings,
         private TimezoneServiceInterface $timezone,
         private ModuleRepositoryInterface $modules,
+        private UninstalledModulesInterface $uninstalled,
+        private AppliedPolicyReviewInterface $review,
     ) {}
 
     /**
-     * @return array{failed: bool, loaded: bool, modulesRead: bool, inUse: bool, published: bool, willPublish: bool, appliedAt: ?string, applied: ?string, now: ?string, gaps: list<array{module: ?string, text: string}>, same: bool, blocks: list<LegalDiffBlock>|null}
+     * @return array{failed: bool, loaded: bool, modulesRead: bool, inUse: bool, published: bool, willPublish: bool, appliedAt: ?string, applied: ?string, now: ?string, gaps: list<array{module: ?string, text: string}>, origins: list<array{module: string, text: string}>, same: bool, blocks: list<LegalDiffBlock>|null}
      */
     public function data(PrivacyPolicyStateDTO $policy, ?PolicyAssemblyDTO $assembly, bool $failed): array
     {
@@ -53,13 +60,77 @@ final readonly class AssembledPolicyPanel
             'inUse' => $policy->usesAssembled(),
             'published' => $policy->inForce()->published,
             'willPublish' => $policy->published && ! $policy->inForce()->published,
-            'appliedAt' => $appliedAt instanceof \DateTimeImmutable ? $this->timezone->format($appliedAt, 'd/m/Y H:i') : null,
+            'appliedAt' => $appliedAt instanceof DateTimeImmutable ? $this->timezone->format($appliedAt, 'd/m/Y H:i') : null,
             'applied' => $applied,
             'now' => $now,
             'gaps' => $this->gaps($assembly),
+            'origins' => $this->origins($assembly),
             'same' => $same,
             'blocks' => $applied === null || $now === null || $same ? [] : LegalTextDiff::compare($applied, $now),
         ];
+    }
+
+    /**
+     * What the applied policy no longer fits, in words (core#1287). Nothing when it fits.
+     *
+     * @param  PolicyAssemblyDTO|null  $now  the policy that would come out now, if it is at hand: it knows what stands in for a module that cannot be read
+     * @return array{changes: list<array{module: string, text: string}>, unrecorded: bool, nothingToApply: bool, notice: bool, keptAt: ?string, checkedAt: ?string, fingerprint: string}
+     */
+    public function review(?PolicyAssemblyDTO $now = null): array
+    {
+        $gaps = [];
+
+        foreach ($now->gaps ?? [] as $gap) {
+            $gaps[$gap->module.' '.$gap->reason->value] = $this->explain($gap);
+        }
+
+        $status = $this->review->status();
+        $names = AppliedPolicyRecord::names($this->settings->getStored(PrivacyPolicyKeys::APPLIED_RECORD));
+        $day = fn (?DateTimeImmutable $moment): ?string => $moment instanceof DateTimeImmutable ? $this->timezone->format($moment, 'd/m/Y H:i') : null;
+        $changes = [];
+        $unrecorded = false;
+
+        foreach ($status->changes as $change) {
+            if ($change->kind === PolicyChangeKind::Unrecorded) {
+                $unrecorded = true;
+
+                continue;
+            }
+
+            $changes[] = [
+                'module' => match (true) {
+                    $change->module !== null => $this->moduleName($change->module, $names),
+                    $change->kind === PolicyChangeKind::SiteText => (string) __('filament.pages.legal.policy.review.site'),
+                    default => (string) __('filament.pages.legal.policy.review.statistics'),
+                },
+                'text' => $change->reason instanceof PolicyGapReason
+                    ? $gaps[$change->module.' '.$change->reason->value] ?? (string) __('filament.pages.legal.policy.gaps.'.$change->reason->value)
+                    : (string) __('filament.pages.legal.policy.review.kinds.'.$change->kind->value),
+            ];
+        }
+
+        return [
+            'changes' => $changes,
+            'unrecorded' => $unrecorded,
+            'nothingToApply' => $status->sameText,
+            'notice' => $status->hasNotice(),
+            'keptAt' => $day($status->keptAt),
+            'checkedAt' => $day($status->checkedAt),
+            'fingerprint' => $status->fingerprint(),
+        ];
+    }
+
+    /**
+     * Whose words the policy has for each module: its own, the copy kept of them or a general text of the core.
+     *
+     * @return list<array{module: string, text: string}>
+     */
+    private function origins(?PolicyAssemblyDTO $assembly): array
+    {
+        return array_map(fn (PolicyModuleTextDTO $text): array => [
+            'module' => $this->moduleName($text->module),
+            'text' => (string) __('filament.pages.legal.policy.origins.'.$text->origin->value.($text->version === null ? '_unknown' : ''), ['version' => $text->version ?? '']),
+        ], $assembly->moduleTexts ?? []);
     }
 
     /**
@@ -116,12 +187,15 @@ final readonly class AssembledPolicyPanel
         });
     }
 
-    private function moduleName(string $module): string
+    /**
+     * @param  array<string, string>  $names  the ones noted when the policy was applied, for a module that left nothing
+     */
+    private function moduleName(string $module, array $names = []): string
     {
         try {
-            return $this->modules->findByName(new ModuleName($module))?->displayName() ?? $module;
+            return $this->modules->findByName(new ModuleName($module))?->displayName() ?? $this->uninstalled->labels()[$module] ?? $names[$module] ?? $module;
         } catch (Throwable) {
-            return $module;
+            return $names[$module] ?? $module;
         }
     }
 
