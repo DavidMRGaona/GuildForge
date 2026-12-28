@@ -777,6 +777,12 @@ The panel never makes an address count as verified on its own (#723), since modu
 
 Livewire requests, `/up` and static assets have no `auth`, so they are never stopped.
 
+#### The panel's checks on Livewire requests
+
+Every Livewire request goes through the one route of `AppServiceProvider`, with the `web` group, and Livewire then runs again the *persistent* middleware of the page the component comes from. Livewire goes by the exact name of the class, so `AdminPanelProvider` declares `AuthenticatePanel` persistent by its own name (core#1375). `PanelAccessOnLivewireRequestsTest` checks that every middleware of the panel is persistent or runs in the `web` group: add a new one to either, or to the test's list with its reason.
+
+There, `AuthenticatePanel` and the panel's session check answer with a status instead of a redirect, which the browser would follow and lose what is written in the open page: 401 when the session is over (also because the password changed elsewhere) and 403 when the account cannot open the panel (no access, a role paused by two-factor authentication, an impersonated account without access). The panel explains each status with a notice (`registerErrorNotification()`). A request made only of the panel's notices component is let through, since that notice is drawn by a request of its own. The sign-in page is outside `authMiddleware()` and keeps working without a session.
+
 ### AuthorizesWithPermissions trait
 
 Shared trait used by all policies to delegate verification to `AuthorizationService`:

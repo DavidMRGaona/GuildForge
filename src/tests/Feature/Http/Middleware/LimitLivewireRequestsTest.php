@@ -465,12 +465,6 @@ final class LimitLivewireRequestsTest extends TestCase
         return $request;
     }
 
-    private function signOut(): void
-    {
-        $this->app['auth']->forgetGuards();
-        $this->flushSession();
-    }
-
     /**
      * @param  list<string>  $paragraphs
      */
