@@ -9,6 +9,7 @@ use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Exceptions\ModuleMigrationViolationException;
 use App\Domain\Modules\Exceptions\ModuleNotFoundException;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 final readonly class ModuleMigrationRunner
@@ -126,6 +127,24 @@ final readonly class ModuleMigrationRunner
         $names = $this->migrationNames($this->resolveModulePath($module).'/database/migrations');
 
         return $names !== [] && $this->ranCount($names) > 0;
+    }
+
+    /**
+     * Whether it has tables that rollbackAll() would leave, all of them: none of the migrations that came
+     * with its files has run, so the ones that created them are not there any more (core#1412). Never for a
+     * module without files, whose data cannot be deleted at all.
+     */
+    public function leavesEveryTable(Module $module): bool
+    {
+        try {
+            return ! $this->hasRun($module)
+                && array_any(
+                    Schema::getTableListing(Schema::getCurrentSchemaName(), schemaQualified: false),
+                    fn (string $table): bool => $this->schemaGuard->owns($module->name()->value, $table),
+                );
+        } catch (ModuleNotFoundException) {
+            return false;
+        }
     }
 
     /**

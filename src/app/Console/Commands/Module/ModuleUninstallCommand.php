@@ -57,7 +57,7 @@ final class ModuleUninstallCommand extends Command
             $module = $this->moduleManager->find($name) ?? throw ModuleNotFoundException::withName($moduleName);
 
             if ($module->isEnabled()) {
-                return $this->refuse($this->text('enabled', $name));
+                return $this->refuse($this->disableItFirst($name, $withoutAsking));
             }
 
             $this->refuseIfNeeded($name);
@@ -67,6 +67,11 @@ final class ModuleUninstallCommand extends Command
 
             if ($refusal !== null) {
                 return $this->refuse($refusal);
+            }
+
+            // Somebody may have turned it on while the question waited
+            if ($this->moduleManager->find($name)?->isEnabled()) {
+                return $this->refuse($this->disableItFirst($name, $withoutAsking));
             }
 
             $this->moduleManager->uninstall($name, $deleteData, $withoutAsking);
@@ -80,6 +85,15 @@ final class ModuleUninstallCommand extends Command
         $this->sayWhatStays($name, $deleteData);
 
         return self::SUCCESS;
+    }
+
+    /** One that dies when asked would die when it is disabled too */
+    private function disableItFirst(ModuleName $name, bool $withoutAsking): string
+    {
+        return (string) __('modules.commands.uninstall.enabled', [
+            'name' => $name->value,
+            'command' => "php artisan module:disable {$name->value}".($withoutAsking ? ' --without-asking' : ''),
+        ]);
     }
 
     /**

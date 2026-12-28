@@ -20,6 +20,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Modules\ModuleLoader;
 use DateTimeImmutable;
 use Illuminate\Database\QueryException;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -119,6 +120,63 @@ final class UninstalledModulesTest extends TestCase
 
         $this->assertFalse(Schema::hasTable('gametables_guests'));
         $this->assertNothingLeft();
+        $this->assertFalse(class_exists($this->namespace.'\\GameTablesServiceProvider', false), 'Asked for nothing: its data is gone');
+    }
+
+    /** An uninstall cut short while deleting its files, and run again deleting its data (core#1412) */
+    public function test_deleting_the_data_without_its_migrations_is_noted_since_its_tables_are_still_there(): void
+    {
+        $this->installModule();
+        File::deleteDirectory($this->modulesPath.'/game-tables/database');
+
+        $this->uninstall(deleteData: true);
+
+        $this->assertDatabaseMissing('modules', ['name' => 'game-tables']);
+        $this->assertTrue(Schema::hasTable('gametables_guests'));
+        $this->assertSame(['Mesas de juego'], $this->app->make(InactiveModulesInterface::class)->names());
+    }
+
+    /**
+     * @return iterable<string, array{array{declares?: string, migration?: bool}}>
+     */
+    public static function nothingToDelete(): iterable
+    {
+        yield 'it never had tables, and does not say what it keeps' => [['migration' => false]];
+        yield 'it says it keeps nothing about people' => [['declares' => 'public function keepsNoPersonalData(): bool { return true; }']];
+    }
+
+    /**
+     * @param  array{declares?: string, migration?: bool}  $module
+     */
+    #[DataProvider('nothingToDelete')]
+    public function test_deleting_the_data_of_a_module_without_any_about_people_raises_no_alarm(array $module): void
+    {
+        $this->installModule(...$module);
+        File::deleteDirectory($this->modulesPath.'/game-tables/database');
+
+        $this->uninstall(deleteData: true);
+
+        $this->assertNothingLeft();
+    }
+
+    /** Laravel says it deleted the folder also when something in it could not be */
+    public function test_a_module_whose_files_could_not_be_deleted_is_not_uninstalled(): void
+    {
+        $this->installModule();
+        File::partialMock()->shouldReceive('deleteDirectory')->once()->andReturn(true);
+
+        try {
+            $this->uninstall();
+            $this->fail('The uninstall should have failed.');
+        } catch (ModuleCannotUninstallException $exception) {
+            $this->assertStringContainsString('Failed to delete module directory', $exception->getMessage());
+        } finally {
+            File::swap(new Filesystem);
+        }
+
+        $this->assertDatabaseHas('modules', ['name' => 'game-tables']);
+        $this->uninstall();
+        $this->assertDatabaseMissing('modules', ['name' => 'game-tables']);
     }
 
     public function test_installing_it_again_names_it_until_it_is_turned_on_and_never_twice(): void

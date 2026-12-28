@@ -42,7 +42,7 @@ return [
             'dependency_error' => 'No se puede deshabilitar el módulo :name: :error',
         ],
         'uninstall' => [
-            'enabled' => 'El módulo :name está habilitado. Deshabilítalo antes con: php artisan module:disable :name',
+            'enabled' => 'El módulo :name está habilitado. Deshabilítalo antes con: :command',
             'not_asked' => 'No se le ha preguntado al módulo. No se sabe si deja algo pendiente, como borrados o envíos a medias.',
             'policy_copy' => 'Lo que el módulo dice en la política de privacidad no se ha actualizado. Se usará la última copia guardada, si la hay.',
             'delete_warning' => 'Se van a borrar las tablas y los ajustes del módulo. No se puede deshacer.',

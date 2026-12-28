@@ -65,6 +65,15 @@ final class ModuleSchemaGuard
         }
     }
 
+    /**
+     * Whether a table is the module's, going by its name: its migrations may create no other.
+     */
+    public function owns(string $moduleName, string $tableName): bool
+    {
+        return ! $this->registry->isCore($tableName)
+            && array_any(self::derivePrefixes($moduleName), static fn (string $prefix): bool => str_starts_with($tableName, $prefix));
+    }
+
     private function hasAllowedPrefix(string $tableName): bool
     {
         return array_any($this->allowedPrefixes, fn ($prefix) => str_starts_with($tableName, $prefix));

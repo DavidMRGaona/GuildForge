@@ -6,12 +6,15 @@ namespace Tests\Feature\Console\Commands\Module;
 
 use App\Application\Legal\Services\PolicyPiecesKeepRunnerInterface;
 use App\Application\Modules\Services\ModuleManagerServiceInterface;
+use App\Domain\Modules\Collections\ModuleCollection;
+use App\Domain\Modules\Repositories\ModuleRepositoryInterface;
 use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UninstalledModuleModel;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Legal\FakePolicyPiecesKeepRunner;
@@ -85,9 +88,10 @@ final class ModuleUninstallCommandTest extends TestCase
     /** Even though it would say it keeps nothing: nobody asked it */
     public function test_without_asking_none_of_its_code_runs_and_the_worst_is_noted(): void
     {
-        $module = $this->newsletter(self::TELLS_WHEN_ASKED);
+        // Before the module manager is built, which keeps the one it is given
         $keeper = new FakePolicyPiecesKeepRunner;
         $this->app->instance(PolicyPiecesKeepRunnerInterface::class, $keeper);
+        $module = $this->newsletter(self::TELLS_WHEN_ASKED);
 
         $this->artisanCommand('module:uninstall', ['module' => 'newsletter', '--without-asking' => true])
             ->expectsOutputToContain($this->text('commands.uninstall.not_asked'))
@@ -171,12 +175,14 @@ final class ModuleUninstallCommandTest extends TestCase
     }
 
     /** What an attempt cut short while deleting its files leaves: its tables, and nothing to undo them with */
-    public function test_without_asking_it_never_says_the_data_is_gone_when_no_table_was_deleted(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_it_never_says_the_data_is_gone_when_no_table_was_deleted(bool $withoutAsking): void
     {
         $this->newsletter();
         $this->deleteWrittenFolder('newsletter/database');
 
-        $this->artisanCommand('module:uninstall', ['module' => 'newsletter', '--without-asking' => true, '--delete-data' => true, '--force' => true])
+        $this->artisanCommand('module:uninstall', ['module' => 'newsletter', '--without-asking' => $withoutAsking, '--delete-data' => true, '--force' => true])
             ->expectsOutputToContain($this->text('commands.uninstall.no_table_deleted'))
             ->doesntExpectOutputToContain($this->text('filament.notifications.data_deleted'))
             ->assertExitCode(0);
@@ -184,15 +190,35 @@ final class ModuleUninstallCommandTest extends TestCase
         $this->assertUninstalled(dataDeleted: false, noted: true);
     }
 
-    public function test_an_enabled_module_has_to_be_disabled_first(): void
+    /** One that dies when asked dies when it is disabled too, unless it is not asked then either */
+    #[TestWith([false, 'El módulo newsletter está habilitado. Deshabilítalo antes con: php artisan module:disable newsletter'])]
+    #[TestWith([true, 'El módulo newsletter está habilitado. Deshabilítalo antes con: php artisan module:disable newsletter --without-asking'])]
+    public function test_an_enabled_module_has_to_be_disabled_first(bool $withoutAsking, string $told): void
     {
         $module = $this->installModuleOnDisk('newsletter', '', enabled: true);
 
-        $this->artisanCommand('module:uninstall', ['module' => 'newsletter', '--force' => true])
-            ->expectsOutputToContain($this->text('commands.uninstall.enabled'))
+        $this->artisanCommand('module:uninstall', ['module' => 'newsletter', '--without-asking' => $withoutAsking, '--force' => true])
+            ->expectsOutput($told)
             ->assertExitCode(1);
 
         $this->assertSame('enabled', $module->refresh()->status);
+    }
+
+    public function test_one_enabled_while_the_question_waits_is_not_uninstalled(): void
+    {
+        $model = $this->installModuleOnDisk('newsletter', '');
+        $modules = $this->app->make(ModuleRepositoryInterface::class);
+        $disabled = $modules->findByName(new ModuleName('newsletter'));
+        $model->update(['status' => 'enabled']);
+        $manager = Mockery::mock(ModuleManagerServiceInterface::class);
+        $manager->shouldReceive('find')->twice()->andReturn($disabled, $modules->findByName(new ModuleName('newsletter')));
+        $manager->shouldReceive('getDependents')->andReturn(new ModuleCollection);
+        $manager->shouldNotReceive('uninstall');
+        $this->app->instance(ModuleManagerServiceInterface::class, $manager);
+
+        $this->artisanCommand('module:uninstall', ['module' => 'newsletter', '--delete-data' => true, '--force' => true])
+            ->expectsOutputToContain('php artisan module:disable newsletter')
+            ->assertExitCode(1);
     }
 
     #[DataProvider('namesOfNoModule')]

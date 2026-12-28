@@ -42,7 +42,7 @@ return [
             'dependency_error' => 'Cannot disable module :name: :error',
         ],
         'uninstall' => [
-            'enabled' => 'The module :name is enabled. Disable it first with: php artisan module:disable :name',
+            'enabled' => 'The module :name is enabled. Disable it first with: :command',
             'not_asked' => 'The module was not asked. Nobody knows whether it leaves anything pending, such as unfinished deletions or messages.',
             'policy_copy' => 'What the module says in the privacy policy was not updated. The last copy kept will be used, if there is one.',
             'delete_warning' => 'The tables and settings of the module will be deleted. This cannot be undone.',

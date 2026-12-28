@@ -502,7 +502,9 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             $this->uninstalled->labels();
             $this->uninstalled->versions();
             $this->keptPieces->assertAvailable();
-            $leavesPersonalData = (! $deleteData || $withoutAsking) && $this->uninstalled->mayLeavePersonalData($module, $withoutAsking);
+            // Deleting its data leaves something only when none of its tables can be deleted
+            $leavesPersonalData = (! $deleteData || $withoutAsking || $this->migrationRunner->leavesEveryTable($module))
+                && $this->uninstalled->mayLeavePersonalData($module, $withoutAsking);
         } catch (\Throwable $e) {
             report($e);
 
@@ -570,7 +572,11 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
         }
 
         if ($modulePath !== null) {
-            if (! File::deleteDirectory($modulePath)) {
+            $deleted = File::deleteDirectory($modulePath);
+            clearstatcache(true, $modulePath);
+
+            // It says so also when something in it could not be deleted
+            if (! $deleted || is_dir($modulePath)) {
                 throw ModuleCannotUninstallException::deletionFailed($name->value, 'Failed to delete module directory');
             }
         }
