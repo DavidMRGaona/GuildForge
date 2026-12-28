@@ -17,8 +17,9 @@ use Illuminate\Support\Facades\Date;
 final class AuthorizationCacheVersion
 {
     /**
-     * How long an answer is remembered, for a process that never starts another request or job:
-     * it goes back to the cache, whose entries expire, instead of keeping it for good.
+     * How long answers are remembered, for a process that never starts another request or job: all
+     * of them go a minute after the first one, so it goes back to the cache, whose entries expire,
+     * and one that asks about every account does not hold them all until it ends.
      */
     public const int LOOKUPS_TTL = 60;
 
@@ -31,9 +32,12 @@ final class AuthorizationCacheVersion
      * By user id and then by cache key, which carries both tokens: an answer read under an
      * earlier token is never found under the next one.
      *
-     * @var array<int|string, array<string, array{names: list<string>, readAt: int}>>
+     * @var array<int|string, array<string, list<string>>>
      */
     private array $lookups = [];
+
+    /** When the first of the answers held now was remembered */
+    private int $rememberedSince = 0;
 
     /**
      * The names already read under this key, or null when they have to be read again.
@@ -42,14 +46,12 @@ final class AuthorizationCacheVersion
      */
     public function lookup(int|string $userId, string $key): ?array
     {
-        $lookup = $this->lookups[$userId][$key] ?? null;
-
-        // The distance, so a clock set back does not make it last longer
-        if ($lookup === null || abs(Date::now()->getTimestamp() - $lookup['readAt']) >= self::LOOKUPS_TTL) {
-            return null;
+        // The distance, so a clock set back does not make them last longer
+        if ($this->lookups !== [] && abs(Date::now()->getTimestamp() - $this->rememberedSince) >= self::LOOKUPS_TTL) {
+            $this->forgetLookups();
         }
 
-        return $lookup['names'];
+        return $this->lookups[$userId][$key] ?? null;
     }
 
     /**
@@ -59,7 +61,11 @@ final class AuthorizationCacheVersion
      */
     public function remember(int|string $userId, string $key, array $names): void
     {
-        $this->lookups[$userId][$key] = ['names' => $names, 'readAt' => Date::now()->getTimestamp()];
+        if ($this->lookups === []) {
+            $this->rememberedSince = Date::now()->getTimestamp();
+        }
+
+        $this->lookups[$userId][$key] = $names;
     }
 
     public function forgetLookups(): void

@@ -6,6 +6,7 @@ namespace Tests\Integration\Infrastructure\Authorization;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\TwoFactor\Services\TwoFactorStatusReaderInterface;
+use App\Infrastructure\Authorization\Services\AuthorizationCacheVersion;
 use App\Infrastructure\Authorization\Services\AuthorizationService;
 use App\Infrastructure\Persistence\Eloquent\Models\PermissionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
@@ -255,6 +256,49 @@ final class AuthorizationLookupMemoryTest extends TestCase
         $this->travel(61)->minutes();
 
         $this->assertFalse($this->authorization->can($user, self::PERMISSION));
+    }
+
+    public function test_an_answer_is_remembered_for_a_minute_at_most(): void
+    {
+        $this->freezeSecond();
+        $user = $this->holder();
+        $this->assertTrue($this->authorization->can($user, self::PERMISSION));
+        $user->roles()->detach();
+        Cache::flush();
+
+        $this->travel(59)->seconds();
+        $this->assertTrue($this->authorization->can($user, self::PERMISSION));
+
+        $this->travel(1)->seconds();
+        $this->assertFalse($this->authorization->can($user, self::PERMISSION));
+    }
+
+    public function test_a_clock_set_back_does_not_make_an_answer_last_longer(): void
+    {
+        $this->freezeSecond();
+        $user = $this->holder();
+        $this->assertTrue($this->authorization->can($user, self::PERMISSION));
+        $user->roles()->detach();
+        Cache::flush();
+
+        $this->travel(-61)->seconds();
+
+        $this->assertFalse($this->authorization->can($user, self::PERMISSION));
+    }
+
+    public function test_old_answers_are_let_go_when_anybody_is_asked_about(): void
+    {
+        $this->freezeSecond();
+        $user = $this->holder();
+        $role = (string) $user->roles()->value('name');
+        $this->authorization->can($user, self::PERMISSION);
+        $this->assertStringContainsString($role, print_r(app(AuthorizationCacheVersion::class), true));
+
+        $this->travel(61)->seconds();
+        $this->authorization->can(UserModel::factory()->create(), self::PERMISSION);
+
+        // A long command goes through every account: it must not hold them all until it ends
+        $this->assertStringNotContainsString($role, print_r(app(AuthorizationCacheVersion::class), true));
     }
 
     public function test_a_worker_keeps_nothing_from_one_job_to_the_next(): void
