@@ -8,11 +8,8 @@ import FormCheckbox from '@/components/form/FormCheckbox.vue';
 import { useAuth } from '@/composables/useAuth';
 import { useNotifications } from '@/composables/useNotifications';
 import { useRoutes } from '@/composables/useRoutes';
-import type {
-    RegisterFormData,
-    RegistrationField,
-    RegistrationPrivacyNotice,
-} from '@/types/models';
+import type { RegisterFormData, RegistrationField } from '@/types/models';
+import type { RegistrationPrivacyNotice } from '@/types/registration';
 
 const props = withDefaults(
     defineProps<{
