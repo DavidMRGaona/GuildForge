@@ -16,6 +16,7 @@ use App\Application\Legal\Services\AppliedPolicyReviewInterface;
 use App\Application\Legal\Services\AssembledPolicyInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Application\Legal\Services\PolicyAssemblyRunnerInterface;
+use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Legal\Enums\PolicyGapReason;
 use App\Domain\Legal\Enums\PolicyListSlot;
@@ -122,6 +123,40 @@ final class AppliedPolicyReviewTest extends TestCase
 
         $this->assertFalse($this->review()->hasNotice());
         $this->assertSame([], $this->told());
+    }
+
+    public function test_a_policy_applied_before_it_told_about_accepting_the_terms_is_told_of_it(): void
+    {
+        $sentence = ' Si al crear la cuenta le pedimos que acepte los términos y condiciones, guardamos también la fecha y la versión que aceptó, para poder demostrarlo. Se borran al anonimizar la cuenta.';
+        $now = $this->app->make(PrivacyPolicyAssemblerInterface::class)->assemble();
+        $base = PolicyCoreTexts::parts([], new UsageMeasurementDTO)['base'];
+        $this->assertSame(1, substr_count($now->html, $sentence));
+        $this->assertSame(1, substr_count($base, $sentence));
+        $this->assertSame(hash('sha256', $base), $now->coreTexts['base'], 'What the record keeps comes from that text');
+
+        // The real policy, as it was applied before core#1308
+        $this->applied(new PolicyAssemblyDTO(
+            str_replace($sentence, '', $now->html),
+            $now->gaps,
+            $now->reserveModules,
+            $now->ownTextModules,
+            keptTextModules: $now->keptTextModules,
+            moduleTexts: $now->moduleTexts,
+            coreTexts: [...$now->coreTexts, 'base' => hash('sha256', str_replace($sentence, '', $base))],
+            usage: $now->usage,
+        ));
+        $this->assertFalse($this->review()->hasNotice());
+
+        $this->now($now);
+
+        $this->assertSame(PolicyReviewOutcome::Done, $this->review()->check());
+        $this->assertTrue($this->review()->hasNotice());
+        $this->assertSame(['site_text'], $this->told());
+        $this->assertStringNotContainsString($sentence, $this->app->make(LegalTextStoreInterface::class)->privacyPolicy()->inForce()->content, 'The page changes only when somebody applies it');
+
+        $this->applied($now);
+
+        $this->assertFalse($this->review()->hasNotice());
     }
 
     public function test_the_page_goes_on_showing_what_was_applied(): void
