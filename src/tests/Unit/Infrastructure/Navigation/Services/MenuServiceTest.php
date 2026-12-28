@@ -15,6 +15,7 @@ use App\Domain\Navigation\Enums\MenuLocation;
 use App\Domain\Navigation\Enums\MenuVisibility;
 use App\Domain\Navigation\Repositories\MenuItemRepositoryInterface;
 use App\Domain\Navigation\ValueObjects\MenuItemId;
+use App\Infrastructure\Legal\PublishedLegalPages;
 use App\Infrastructure\Navigation\Services\LegalMenuLinks;
 use App\Infrastructure\Navigation\Services\MenuService;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -239,7 +240,7 @@ final class MenuServiceTest extends TestCase
             $this->emailVerification,
             $this->membership,
             $this->logger,
-            new LegalMenuLinks($legalPages),
+            new LegalMenuLinks($legalPages, new PublishedLegalPages($legalPages)),
         );
     }
 

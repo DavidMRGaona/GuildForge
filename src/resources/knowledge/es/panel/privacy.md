@@ -150,10 +150,12 @@ Este plazo solo hace algo si el sitio lleva la tesorería.
 
 **Se borran** el nombre de quien cobró o pagó, las notas de cada entrada y sus justificantes enteros: el fichero, el enlace, el NIF, el número y la fecha de la factura. También del historial de la tesorería. **Se conservan** los importes, las fechas, las partidas, los conceptos y las cuentas aprobadas, que no cambian.
 
-El plazo empieza el día en que las cuentas del ejercicio se marcan como aprobadas en la web. Un ejercicio sin aprobar no se borra nunca. Algunas cosas esperan más:
+El plazo empieza el día en que las cuentas del ejercicio se marcan como aprobadas en la web. Las entradas de un ejercicio sin aprobar no pierden nada. Algunas cosas esperan más:
 
 - **Lo de una subvención**, con los demás gastos de su actividad, espera también a que esté cerrada y pase el mismo tiempo desde el fin de su plazo de justificación.
 - **Lo de un préstamo, una fianza o dinero de otras personas** espera a que no quede nada por devolver.
+
+De una entrada que ya se borró del libro solo queda su historial. Ahí el plazo cuenta desde cada cambio, aunque su ejercicio no esté aprobado o su subvención siga abierta. Solo espera lo escrito después de la última aprobación de cuentas, hasta la siguiente.
 
 Si hay una inspección o un juicio, desactiva el plazo hasta que termine: mientras esté desactivado no se borra nada. Si se vuelve a comprobar una subvención ya cerrada, cambia su estado en la tesorería para que deje de estar cerrada. Si su actividad está archivada, antes hay que recuperarla.
 

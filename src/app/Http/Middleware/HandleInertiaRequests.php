@@ -28,6 +28,8 @@ use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Application\Social\SocialNetwork;
 use App\Application\WebPush\Services\WebPushConfigurationInterface;
 use App\Domain\Modules\Entities\Module;
+use App\Domain\Navigation\Enums\MenuLocation;
+use App\Domain\Navigation\Repositories\MenuItemRepositoryInterface;
 use App\Http\Middleware\Concerns\IdentifiesLivewireRequests;
 use App\Infrastructure\Analytics\AnalyticsBrowserConfig;
 use App\Infrastructure\Impersonation\ImpersonationContext;
@@ -981,7 +983,10 @@ final class HandleInertiaRequests extends Middleware
     /**
      * Get navigation menus for frontend.
      *
-     * @return array{header: array<array<string, mixed>>, footer: array<array<string, mixed>>}
+     * `hasOwnFooterMenu` is false only on a site that keeps no link for the fixed footer, not even one turned
+     * off: then, and only then, the footer puts links of its own (core#1397).
+     *
+     * @return array{header: array<array<string, mixed>>, footer: array<array<string, mixed>>, hasOwnFooterMenu: bool}
      */
     private function getNavigation(Request $request): array
     {
@@ -991,13 +996,15 @@ final class HandleInertiaRequests extends Middleware
 
             $headerItems = $menuService->getHeaderMenu($user);
             // The configurable footer draws its own menus (core#697): the fixed footer's is not needed then
-            $footerItems = app(FooterRendererInterface::class)->forUser($user) instanceof FooterDTO
-                ? []
-                : $menuService->getFooterMenu($user);
+            $isConfigured = app(FooterRendererInterface::class)->forUser($user) instanceof FooterDTO;
+            $footerItems = $isConfigured ? [] : $menuService->getFooterMenu($user);
 
             return [
                 'header' => array_map(fn ($item) => $item->toArray(), $headerItems),
                 'footer' => array_map(fn ($item) => $item->toArray(), $footerItems),
+                'hasOwnFooterMenu' => $isConfigured
+                    || $footerItems !== []
+                    || $this->keepsFooterLinks(),
             ];
         } catch (\Throwable $e) {
             $this->logDebugError('getNavigation', $e);
@@ -1005,7 +1012,24 @@ final class HandleInertiaRequests extends Middleware
             return [
                 'header' => [],
                 'footer' => [],
+                // Not known: nothing is put in its place
+                'hasOwnFooterMenu' => true,
             ];
+        }
+    }
+
+    /**
+     * Whether the site keeps any link for the fixed footer, turned off or not. A failure here alone never costs the
+     * menus already read, and counts as yes: not known, nothing is put in their place.
+     */
+    private function keepsFooterLinks(): bool
+    {
+        try {
+            return app(MenuItemRepositoryInterface::class)->findByLocation(MenuLocation::Footer) !== [];
+        } catch (\Throwable $e) {
+            $this->logDebugError('keepsFooterLinks', $e);
+
+            return true;
         }
     }
 

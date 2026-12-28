@@ -211,6 +211,7 @@ use App\Infrastructure\Legal\Policy\AssembledPolicy;
 use App\Infrastructure\Legal\Policy\PrivacyPolicyAssembler;
 use App\Infrastructure\Legal\Policy\ProcessPolicyAssemblyRunner;
 use App\Infrastructure\Legal\Policy\SharedPolicyAssembly;
+use App\Infrastructure\Legal\PublishedLegalPages;
 use App\Infrastructure\Legal\RetentionLabels;
 use App\Infrastructure\Legal\SiteLabels;
 use App\Infrastructure\Legal\Templates\LegalTemplates;
@@ -658,6 +659,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(MenuItemHrefResolverInterface::class, MenuItemHrefResolver::class);
         // Scoped: it remembers each menu for one request or job
         $this->app->scoped(LegalMenuLinks::class);
+        $this->app->scoped(PublishedLegalPages::class);
         $this->app->scoped(MenuServiceInterface::class, MenuService::class);
         $this->app->singleton(RouteRegistryInterface::class, RouteRegistry::class);
         $this->app->singleton(FooterMenusInterface::class, SettingsFooterMenus::class);

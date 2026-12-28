@@ -20,7 +20,7 @@ El pie de página configurable puede usar hasta cuatro menús de pie. Los que ya
 1. En el menú lateral, abre **Sitio web** y elige **Navegación**. La página se llama "Elementos de menú".
 2. Pulsa **Crear elemento de menú**.
 3. Elige la **Ubicación**: la cabecera o uno de los menús del pie.
-4. Para un submenú, elige el **Elemento padre**. Déjalo vacío para un enlace de primer nivel.
+4. Para un submenú, elige el **Elemento padre**. Déjalo vacío para un enlace de primer nivel. En la cabecera se abre como un desplegable y en el pie sale debajo de su enlace.
 5. Escribe la **Etiqueta**: el texto del enlace.
 6. Elige la **Página** de destino. Para un enlace a otra web, escribe la **URL externa**.
 7. En **Abrir en**, elige **Misma pestaña** o **Nueva pestaña**.
@@ -48,7 +48,7 @@ El pie de página configurable puede usar hasta cuatro menús de pie. Los que ya
 > Si un enlace pone "Visibilidad desconocida" o sale en la pestaña "Ubicación desconocida", la web no reconoce el valor guardado y no enseña ese enlace a nadie. Ábrelo, elige una opción de la lista y guarda.
 
 > [!TIP]
-> El enlace a una página legal sin publicar no sale en la web, para que nadie llegue a una página que no existe. La lista lo dice debajo de la etiqueta. Vuelve solo cuando publicas la página en **Sitio web** → **Páginas legales**. Los enlaces que tenga debajo siguen saliendo.
+> El enlace a una página legal sin publicar no sale en la web, para que nadie llegue a una página que no existe. La lista lo dice debajo de la etiqueta. Vuelve solo cuando publicas la página en **Sitio web** → **Páginas legales**. Los enlaces que tenga debajo siguen saliendo. En la cabecera, la entrada se queda para abrirlos, pero no lleva a ninguna página.
 
 [[action:filament.admin.resources.menu-items.create|Añadir un enlace|if=menu_items.create]]
 [[action:filament.admin.resources.menu-items.index|Ver el menú]]
