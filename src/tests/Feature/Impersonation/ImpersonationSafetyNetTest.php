@@ -12,6 +12,7 @@ use App\Application\Services\SettingsServiceInterface;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Domain\Impersonation\Enums\ImpersonationEndReason;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Infrastructure\Authorization\Services\AuthorizationCacheVersion;
 use App\Infrastructure\Persistence\Eloquent\Models\ImpersonationLogEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleAuditEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SiteNotificationModel;
@@ -69,6 +70,11 @@ final class ImpersonationSafetyNetTest extends TestCase
                 $authorization->assignRole($this->member, 'editor');
 
                 return ['entries' => RoleAuditEntryModel::query()->count()];
+            });
+            Route::get('/_test/net/assign-role-and-check', function (AuthorizationServiceInterface $authorization): array {
+                $authorization->assignRole($this->member, 'editor');
+
+                return ['editor' => $authorization->hasRole($this->member, 'editor')];
             });
             Route::get('/_test/net/after-commit', static function (): array {
                 $ran = false;
@@ -226,6 +232,22 @@ final class ImpersonationSafetyNetTest extends TestCase
         $this->assertSame($rolesBefore, DB::table('user_role')->where('user_id', $this->member->id)->count());
     }
 
+    public function test_a_role_given_during_the_request_is_not_remembered_after_it(): void
+    {
+        UserModel::factory()->editor()->create();
+        $authorization = $this->app->make(AuthorizationServiceInterface::class);
+        $this->startImpersonating(ImpersonationMode::Simulate);
+        // Remembered from the real cache before the request engages the net
+        $this->assertFalse($authorization->hasRole($this->member, 'editor'));
+
+        $this->getJson('/_test/net/assign-role-and-check')->assertOk()->assertJsonPath('editor', true);
+
+        // Whatever runs after the rollback: the net's own cache still holds the entry, the memory does not
+        $this->assertStringNotContainsString('editor', print_r($this->app->make(AuthorizationCacheVersion::class), true));
+        $this->startAnotherRequest();
+        $this->assertFalse($authorization->hasRole($this->member, 'editor'));
+    }
+
     public function test_callbacks_after_commit_never_run(): void
     {
         $this->startImpersonating(ImpersonationMode::Simulate);
@@ -357,6 +379,13 @@ final class ImpersonationSafetyNetTest extends TestCase
     {
         $this->actingAs($this->admin);
         $this->app->make(ImpersonationServiceInterface::class)->start($this->admin, $this->member, $mode);
+    }
+
+    /** Another process: a new cache store and nothing remembered */
+    private function startAnotherRequest(): void
+    {
+        $this->app->forgetScopedInstances();
+        Cache::flush();
     }
 
     /** The store every request of the site shares, as it is before the impersonation */

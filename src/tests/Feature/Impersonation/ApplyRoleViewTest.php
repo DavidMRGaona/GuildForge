@@ -12,6 +12,7 @@ use App\Application\Impersonation\Services\ImpersonationRolesInterface;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationEndReason;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Infrastructure\Authorization\Services\AuthorizationCacheVersion;
 use App\Infrastructure\Impersonation\EloquentImpersonationRoles;
 use App\Infrastructure\Impersonation\ImpersonatedName;
 use App\Infrastructure\Impersonation\ImpersonationSessionState;
@@ -104,6 +105,21 @@ final class ApplyRoleViewTest extends TestCase
         $this->assertIsString($first);
         $this->assertIsString($second);
         $this->assertNotSame($first, $second);
+    }
+
+    public function test_each_view_shows_its_own_roles_and_none_is_remembered(): void
+    {
+        $strict = RoleModel::query()->create(['name' => 'strict-viewers', 'display_name' => 'Strict viewers', 'requires_two_factor' => true]);
+        $this->startViewing([(string) $strict->id]);
+        $this->getJson('/_test/impersonation/whoami')->assertJsonPath('roles', ['member', 'strict-viewers']);
+        $this->assertStringNotContainsString('strict-viewers', print_r(app(AuthorizationCacheVersion::class), true));
+
+        $this->post(route('impersonation.stop'));
+        $this->startViewing([$this->roleId('socio')]);
+
+        $this->getJson('/_test/impersonation/whoami')->assertJsonPath('roles', ['member', 'socio']);
+        // The administrator's own roles are still theirs
+        $this->assertTrue(app(AuthorizationServiceInterface::class)->hasRole($this->admin, 'admin'));
     }
 
     public function test_nothing_is_left_after_the_request(): void
