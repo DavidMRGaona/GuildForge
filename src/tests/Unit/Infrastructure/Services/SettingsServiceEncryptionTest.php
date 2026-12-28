@@ -21,6 +21,8 @@ final class SettingsServiceEncryptionTest extends TestCase
     {
         parent::setUp();
         Cache::flush();
+        // Booting the app already read the settings: start clean, as a new request would
+        $this->app->forgetScopedInstances();
         $this->settingsService = new SettingsService;
     }
 

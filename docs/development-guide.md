@@ -336,6 +336,7 @@ php artisan module:list             # List all modules
 php artisan module:discover         # Discover new modules
 php artisan module:enable <name>    # Enable a module
 php artisan module:disable <name>   # Disable a module
+php artisan module:uninstall <name> # Uninstall a disabled module, keeping its data
 php artisan module:build            # Compile module Vue assets
 ```
 
@@ -528,6 +529,7 @@ Modules are extensible features in `src/modules/`. For the complete development 
 | `php artisan module:discover` | Discover new modules |
 | `php artisan module:enable <name>` | Enable a module |
 | `php artisan module:disable <name>` | Disable a module |
+| `php artisan module:uninstall <name>` | Uninstall a disabled module, keeping its data unless `--delete-data` |
 | `make module-zip` | Package a module as a production ZIP |
 
 > **Note**: each module is its own Git repository (not a submodule). Tags and pushes go to its own remote.

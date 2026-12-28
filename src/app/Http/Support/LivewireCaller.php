@@ -6,6 +6,8 @@ namespace App\Http\Support;
 
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Who sends a Livewire request (core#1351): the panel is the only part of the site that uses it, so
@@ -35,6 +37,14 @@ enum LivewireCaller
         $request->attributes->set(self::class, $caller);
 
         return $caller;
+    }
+
+    /** What whoever is not let through is told: the panel explains each status with a notice (AdminPanelProvider) */
+    public function refusal(): HttpException
+    {
+        return $this === self::Guest
+            ? new HttpException(Response::HTTP_UNAUTHORIZED, 'The session is over.')
+            : new HttpException(Response::HTTP_FORBIDDEN, 'This account cannot open the panel.');
     }
 
     private static function ask(Request $request): self

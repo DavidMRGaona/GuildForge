@@ -9,6 +9,7 @@ use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Filament\Pages\ModulesPage;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
@@ -251,5 +252,43 @@ final class ModuleRemovalWarningsPageTest extends TestCase
         $this->assertStringContainsString('x-on:modal-closed.window', $html);
         $this->assertStringContainsString('$wire.confirmingDisable) $wire.cancelDisable()', $html);
         $this->assertStringContainsString('$wire.confirmingUninstall) $wire.cancelUninstall()', $html);
+    }
+
+    /** The question may end the process, and then only the page still open can say what to do (core#1391) */
+    public function test_the_page_explains_a_request_that_died(): void
+    {
+        $page = Livewire::test(ModulesPage::class)->instance();
+        $this->assertInstanceOf(ModulesPage::class, $page);
+        $notifications = $page->getErrorNotifications();
+
+        foreach ([500, 504] as $status) {
+            $this->assertSame(__('modules.filament.request_failed.title'), $notifications[$status]['title']);
+            $this->assertSame(__('modules.filament.request_failed.body'), $notifications[$status]['body']);
+        }
+
+        $this->assertNotSame(__('modules.filament.request_failed.title'), $notifications['']['title']);
+    }
+
+    /** Its migrations are gone, so nothing could delete them (core#1412) */
+    public function test_it_never_says_the_data_is_gone_when_its_tables_are_still_there(): void
+    {
+        $this->installModuleOnDisk('newsletter', '', table: 'newsletter_sends');
+        $this->app->make(ModuleManagerServiceInterface::class)->migrate(new ModuleName('newsletter'));
+        $this->deleteWrittenFolder('newsletter/database');
+
+        Livewire::test(ModulesPage::class)
+            ->call('confirmUninstall', 'newsletter')
+            ->set('confirmDeleteData', true)
+            ->call('uninstallModule')
+            ->assertNotified(
+                Notification::make()
+                    ->title(__('modules.filament.notifications.uninstalled', ['name' => 'Newsletter']))
+                    ->body(__('modules.filament.notifications.data_may_remain'))
+                    ->warning()
+                    ->persistent(),
+            );
+
+        $this->assertTrue(Schema::hasTable('newsletter_sends'));
+        $this->assertDatabaseHas('uninstalled_modules', ['name' => 'newsletter']);
     }
 }

@@ -42,6 +42,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
@@ -81,6 +82,21 @@ final class ModulesPage extends Page implements HasForms
     private array $removalWarnings = [];
 
     protected TimezoneServiceInterface $timezone;
+
+    /**
+     * What a module leaves pending is asked in the request that opens the dialog, and its code may end it:
+     * then only the page still open can say what to do (core#1391).
+     */
+    protected function setUpErrorNotifications(): void
+    {
+        foreach ([Response::HTTP_INTERNAL_SERVER_ERROR, Response::HTTP_GATEWAY_TIMEOUT] as $status) {
+            $this->registerErrorNotification(
+                title: __('modules.filament.request_failed.title'),
+                body: __('modules.filament.request_failed.body'),
+                statusCode: $status,
+            );
+        }
+    }
 
     public static function getNavigationGroup(): string
     {

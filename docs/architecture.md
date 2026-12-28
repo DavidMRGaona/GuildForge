@@ -208,7 +208,7 @@ Contracts that define application layer operations:
 - `UserServiceInterface` - User management
 - `ContactServiceInterface` - Contact form
 - `LegalPageServiceInterface` - Legal pages
-- `SettingsServiceInterface` - Site configuration (cached under a version renewed after each write commits; `getStored()` reads the table for read-then-write code, core#722)
+- `SettingsServiceInterface` - Site configuration (cached under a version renewed after each write commits, read once per request or job, core#1378; `getStored()` reads the table for read-then-write code, core#722)
 - `ThemeSettingsServiceInterface` - Visual theme
 - `DashboardWidgetConfigServiceInterface` - Dashboard widget configuration
 - `ImageOptimizationServiceInterface` - Image optimization
@@ -504,7 +504,7 @@ Modules may also define `registerFilamentWidgets()`: it is not declared on `Modu
 3. **Enable**: `php artisan module:enable` or the panel. Refuses an incompatible module, checks dependencies, runs the module's migrations and seeders the first time it is enabled (a failing migration stops the enable and reaches the caller; `ModuleSeederRunner` boots the module's provider before its first pending seeder, so seeders can resolve what the provider binds; it never boots a disabled module, whose pending seeders wait until it is enabled again, and `module:seed` refuses one, core#525), then fires `ModuleEnabled` (clears caches, queues the Vue asset build, reactivates the module's menu links that disabling it switched off; those switched off by hand stay off, core#1042)
 4. **Boot**: on every request, `ModuleLoader::boot()` loads the ServiceProvider of each module `EnabledModulesResolver` accepts and registers its hooks. Migrations of every compatible module on disk are known to `migrate` (`EnabledModulesResolver::migrationPaths()`); `module:migrate` runs one module's
 5. **Disable**: `php artisan module:disable` or the panel deactivates the module without deleting data. A module that leaves something pending says so first, here and before uninstalling, and never stops it (`ModuleRemovalWarningsInterface`, core#1379). Fires `ModuleDisabled` (deactivates its menu links)
-6. **Uninstall**: `ModuleManagerService::uninstall()` deletes the module directory and, when asked to delete data, rolls back its migrations; otherwise it notes in `uninstalled_modules` that the module left data behind, unless it says it keeps nothing about people or was never enabled (core#1070). Fires `ModuleUninstalled` (deletes its menu links)
+6. **Uninstall**: the panel or `php artisan module:uninstall`, only for a disabled module; the command can do it without asking the module anything, for one that breaks when asked (core#1391). `ModuleManagerService::uninstall()` deletes the module directory and, when asked to delete data, rolls back its migrations; otherwise it notes in `uninstalled_modules` that the module left data behind, unless it says it keeps nothing about people or was never enabled (core#1070). The same note is left when its data was to be deleted and, once its migrations are undone, tables with its prefix are still there or cannot be listed (core#1412). Fires `ModuleUninstalled` (deletes its menu links)
 
 ### Module system events
 
@@ -522,7 +522,7 @@ Modules may also define `registerFilamentWidgets()`: it is not declared on `Modu
 
 ### Module commands
 
-**Management**: `module:list`, `module:discover`, `module:enable`, `module:disable`, `module:migrate`, `module:seed`, `module:build`, `module:publish-assets`, `module:publish-build-assets`, `module:sync-from-image`
+**Management**: `module:list`, `module:discover`, `module:enable`, `module:disable`, `module:uninstall`, `module:migrate`, `module:seed`, `module:build`, `module:publish-assets`, `module:publish-build-assets`, `module:sync-from-image`
 
 **Updates**: `module:check-updates`, `module:update`, `module:set-source` (GitHub repository a module is updated from). `module:finish-update` and `module:refresh-caches` are hidden commands the updater runs in a separate process
 
@@ -776,6 +776,12 @@ The panel never makes an address count as verified on its own (#723), since modu
 - `filament.*`: the admin panel has its own middleware stack and access control (`canAccessPanel()`); the exemption keeps an unverified admin out of trouble should the middleware ever reach it.
 
 Livewire requests, `/up` and static assets have no `auth`, so they are never stopped.
+
+#### The panel's checks on Livewire requests
+
+Every Livewire request goes through the one route of `AppServiceProvider`, with the `web` group, and Livewire then runs again the *persistent* middleware of the page the component comes from. Livewire goes by the exact name of the class, so `AdminPanelProvider` declares `AuthenticatePanel` persistent by its own name (core#1375). `PanelAccessOnLivewireRequestsTest` checks that every middleware of the panel is persistent or runs in the `web` group: add a new one to either, or to the test's list with its reason.
+
+There, `AuthenticatePanel` and the panel's session check answer with a status instead of a redirect, which the browser would follow and lose what is written in the open page: 401 when the session is over (also because the password changed elsewhere) and 403 when the account cannot open the panel (no access, a role paused by two-factor authentication, an impersonated account without access). The panel explains each status with a notice (`registerErrorNotification()`). A request made only of the panel's notices component is let through, since that notice is drawn by a request of its own. The sign-in page is outside `authMiddleware()` and keeps working without a session.
 
 ### AuthorizesWithPermissions trait
 

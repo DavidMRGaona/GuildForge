@@ -17,6 +17,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\ImpersonationLogEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleAuditEntryModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SiteNotificationModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Services\SettingsCacheVersion;
 use App\Infrastructure\Services\SettingsService;
 use Illuminate\Contracts\Cache\Store;
 use Illuminate\Database\QueryException;
@@ -330,6 +331,23 @@ final class ImpersonationSafetyNetTest extends TestCase
         // Neither a renewed version nor the reverted value reached the shared store
         $this->assertSame($version, $shared->get(SettingsService::VERSION_KEY));
         $this->assertStringNotContainsString('Reverted guild', serialize($shared));
+        // Nor is it kept in what the request remembers, whatever runs after the rollback
+        $this->assertStringNotContainsString('Reverted guild', print_r($this->app->make(SettingsCacheVersion::class), true));
+        $this->assertNotSame('Reverted guild', $this->app->make(SettingsServiceInterface::class)->get('guild_name'));
+    }
+
+    public function test_settings_read_before_the_net_do_not_hide_what_the_request_writes(): void
+    {
+        $this->sharedCacheStore();
+        $settings = $this->app->make(SettingsServiceInterface::class);
+        $settings->set('guild_name', 'Kept guild');
+        $this->startImpersonating(ImpersonationMode::Simulate);
+        // Remembered from the real cache before the request engages the net
+        $this->assertSame('Kept guild', $settings->get('guild_name'));
+
+        $this->get('/_test/net/settings')->assertOk()->assertSee('Reverted guild');
+
+        $this->assertSame('Kept guild', $settings->get('guild_name'));
     }
 
     public function test_the_upload_disk_is_read_but_never_written_or_deleted(): void

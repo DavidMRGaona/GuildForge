@@ -28,8 +28,10 @@ interface UninstalledModulesInterface
      * behind. False only when it says it keeps nothing about people, or was never installed (nor
      * uninstalled before with its data). One that does not say it counts as true even without tables,
      * since sending data to another service is keeping it (core#1083). Ask while its files are there.
+     *
+     * @param  bool  $withoutAsking  Run none of its code: one that was installed counts as true (core#1391)
      */
-    public function mayLeavePersonalData(Module $module): bool;
+    public function mayLeavePersonalData(Module $module, bool $withoutAsking = false): bool;
 
     /**
      * Module name => the version of the module whose data stayed (core#1288). Only the ones it is known of: a

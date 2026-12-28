@@ -76,12 +76,32 @@ trait SendsLivewireRequests
      */
     private function update(string $snapshot, array $updates, ?string $method = null, array $params = []): TestResponse
     {
-        return $this->withHeaders(['X-Livewire' => 'true'])->postJson(Livewire::getUpdateUri(), [
-            'components' => [[
-                'snapshot' => $snapshot,
-                'updates' => $updates,
-                'calls' => $method === null ? [] : [['path' => '', 'method' => $method, 'params' => $params]],
-            ]],
-        ]);
+        return $this->sendComponents([[
+            'snapshot' => $snapshot,
+            'updates' => $updates,
+            'calls' => $method === null ? [] : [['path' => '', 'method' => $method, 'params' => $params]],
+        ]]);
+    }
+
+    /**
+     * As Livewire's script sends them: it does not ask for JSON, so an answer that redirects does so here too.
+     *
+     * @param  list<array<string, mixed>>  $components
+     * @return TestResponse<Response>
+     */
+    private function sendComponents(array $components): TestResponse
+    {
+        // Livewire remembers the last page whose middleware it ran until the process ends, and a test sends several
+        // requests in one
+        Livewire::flushState();
+
+        return $this->postJson(Livewire::getUpdateUri(), ['components' => $components], ['X-Livewire' => '1', 'Accept' => '*/*']);
+    }
+
+    /** Without the session of whoever opened the page */
+    private function signOut(): void
+    {
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
     }
 }

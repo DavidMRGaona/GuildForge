@@ -9,6 +9,7 @@ use App\Domain\Modules\Entities\Module;
 use App\Domain\Modules\Exceptions\ModuleMigrationViolationException;
 use App\Domain\Modules\Exceptions\ModuleNotFoundException;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 final readonly class ModuleMigrationRunner
@@ -126,6 +127,20 @@ final readonly class ModuleMigrationRunner
         $names = $this->migrationNames($this->resolveModulePath($module).'/database/migrations');
 
         return $names !== [] && $this->ranCount($names) > 0;
+    }
+
+    /**
+     * Whether the database has tables of the module, going by their prefix. After rollbackAll(), the ones of
+     * migrations that did not come with its files (core#1412).
+     *
+     * @param  list<string>  $otherModules  The names of the modules known, whose tables may start alike
+     */
+    public function hasTables(Module $module, array $otherModules): bool
+    {
+        return array_any(
+            Schema::getTableListing(Schema::getCurrentSchemaName(), schemaQualified: false),
+            fn (string $table): bool => $this->schemaGuard->owns($module->name()->value, $table, $otherModules),
+        );
     }
 
     /**

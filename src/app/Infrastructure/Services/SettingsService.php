@@ -21,6 +21,9 @@ use Throwable;
  * Settings are cached as one entry under a key carrying a version token. A write renews the
  * token after its commit instead of forgetting a fixed key, so a read that loaded the old rows
  * before the commit can only store them under a version nobody asks for again.
+ *
+ * A request or job reads the version and the values once and keeps both in SettingsCacheVersion
+ * (scoped), never here: this service is a singleton that others hold for the whole process.
  */
 final class SettingsService implements SettingsServiceInterface, SettingsVersionInterface
 {
@@ -110,7 +113,9 @@ final class SettingsService implements SettingsServiceInterface, SettingsVersion
     public function clearCache(): void
     {
         // Until the commit this request reads the table: it sees its own write uncached
-        app(SettingsCacheVersion::class)->pendingWrite = true;
+        $current = app(SettingsCacheVersion::class);
+        $current->pendingWrite = true;
+        $current->forgetValues();
 
         // After the commit: renewing earlier lets a request in between cache the old rows
         // under the new version. Runs at once outside a transaction.
@@ -118,6 +123,7 @@ final class SettingsService implements SettingsServiceInterface, SettingsVersion
             $current = app(SettingsCacheVersion::class);
             // Until the new version is stored: if storing fails, this request reads the store again
             $current->token = null;
+            $current->forgetValues();
             $current->token = self::replaceVersion();
             $current->pendingWrite = false;
         });
@@ -197,7 +203,8 @@ final class SettingsService implements SettingsServiceInterface, SettingsVersion
     }
 
     /**
-     * Get all settings from the cache or database.
+     * Get all settings: read from the cache (or the table) once per request or job, since each
+     * read brings and unserializes every setting of the site, legal texts included.
      *
      * @return array<string, string|null>
      */
@@ -209,7 +216,9 @@ final class SettingsService implements SettingsServiceInterface, SettingsVersion
             return $this->loadAll();
         }
 
-        return Cache::remember(self::CACHE_KEY_PREFIX.$this->current(), self::CACHE_TTL, $this->loadAll(...));
+        return $current->values() ?? $current->remember(
+            Cache::remember(self::CACHE_KEY_PREFIX.$this->current(), self::CACHE_TTL, $this->loadAll(...)),
+        );
     }
 
     /**

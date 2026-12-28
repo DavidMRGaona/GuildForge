@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Tests\Integration\Infrastructure\Modules\Listeners;
 
 use App\Application\Modules\Services\ModuleSettingsStoreInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\SettingsVersionInterface;
 use App\Domain\Modules\Exceptions\ModuleSettingsUnavailableException;
 use App\Infrastructure\Modules\Listeners\RefreshModuleSettingsForEachJob;
+use App\Infrastructure\Services\SettingsService;
 use App\Modules\ModuleServiceProvider;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -18,6 +20,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
@@ -175,6 +178,21 @@ final class RefreshModuleSettingsForEachJobTest extends TestCase
         $this->assertSame(0, DB::table('failed_jobs')->count());
     }
 
+    public function test_a_worker_keeps_no_site_setting_from_one_job_to_the_next(): void
+    {
+        app(SettingsServiceInterface::class)->set('guild_name', 'Old name');
+        ReadSiteSettingJob::$seen = [];
+        // The first job reads the setting, and another process changes it before the job ends
+        dispatch(new ReadSiteSettingJob(thenSavedElsewhere: 'New name'));
+        dispatch(new ReadSiteSettingJob);
+
+        // One worker process for both, so it is the worker that drops what a job remembered. The
+        // memory limit counts the test runner's own, or it would stop after the first job
+        Artisan::call('queue:work', ['connection' => 'database', '--max-jobs' => 2, '--max-time' => 20, '--memory' => 4096, '--sleep' => 0, '--tries' => 1]);
+
+        $this->assertSame(['Old name', 'Old name', 'New name', 'New name'], ReadSiteSettingJob::$seen);
+    }
+
     public function test_a_module_booted_after_a_refresh_is_read_again_on_the_next_job(): void
     {
         $this->bootModule();
@@ -308,6 +326,31 @@ final class ReadModuleSettingJob implements ShouldQueue
     {
         $value = config('modules.settings.worker-fixture.access');
         self::$seen = is_string($value) ? $value : null;
+    }
+}
+
+final class ReadSiteSettingJob implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+
+    /** @var list<mixed> */
+    public static array $seen = [];
+
+    public function __construct(private readonly ?string $thenSavedElsewhere = null) {}
+
+    public function handle(SettingsServiceInterface $settings): void
+    {
+        self::$seen[] = $settings->get('guild_name');
+
+        if ($this->thenSavedElsewhere !== null) {
+            // The row and a new version, as another process leaves them
+            DB::table('settings')->where('key', 'guild_name')->update(['value' => $this->thenSavedElsewhere]);
+            Cache::forever(SettingsService::VERSION_KEY, bin2hex(random_bytes(16)));
+        }
+
+        self::$seen[] = $settings->get('guild_name');
     }
 }
 

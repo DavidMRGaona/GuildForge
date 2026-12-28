@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Infrastructure\Services;
 
+use App\Application\Services\ThemeSettingsServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Services\SettingsService;
 use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Events\RetrievingKey;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -341,6 +344,167 @@ final class SettingsServiceTest extends TestCase
         $this->assertSame('new_value', $this->settingsService->get('failing_key'));
     }
 
+    public function test_the_values_are_read_from_the_cache_once_per_request(): void
+    {
+        SettingModel::create(['key' => 'first_key', 'value' => 'first_value']);
+        SettingModel::create(['key' => 'second_key', 'value' => 'second_value']);
+        $reads = $this->countValueReads();
+
+        $this->assertSame('first_value', $this->settingsService->get('first_key'));
+        $this->assertSame('second_value', $this->settingsService->get('second_key'));
+        $this->assertNull($this->settingsService->get('missing_key'));
+        // Another instance in the same request, as the one other services were given
+        $this->assertSame('first_value', (new SettingsService)->get('first_key'));
+        $this->assertSame(1, $reads->count);
+
+        $this->startAnotherRequest();
+        $this->settingsService->get('first_key');
+        $this->assertSame(2, $reads->count);
+    }
+
+    public function test_a_change_made_by_another_process_is_read_by_the_next_request(): void
+    {
+        SettingModel::create(['key' => 'shared_key', 'value' => 'old_value']);
+        $this->assertSame('old_value', $this->settingsService->get('shared_key'));
+
+        $this->writeFromAnotherProcess('shared_key', 'new_value');
+
+        // As the version, the values stay the same until this request ends
+        $this->assertSame('old_value', $this->settingsService->get('shared_key'));
+        $this->startAnotherRequest();
+        $this->assertSame('new_value', $this->settingsService->get('shared_key'));
+    }
+
+    public function test_a_write_drops_the_remembered_values_and_a_rollback_brings_the_old_ones_back(): void
+    {
+        SettingModel::create(['key' => 'undone_key', 'value' => 'old_value']);
+        $this->assertSame('old_value', $this->settingsService->get('undone_key'));
+
+        try {
+            DB::transaction(function (): void {
+                $this->settingsService->set('undone_key', 'new_value');
+                $this->assertSame('new_value', $this->settingsService->get('undone_key'));
+
+                throw new RuntimeException('rollback');
+            });
+        } catch (RuntimeException $e) {
+            $this->assertSame('rollback', $e->getMessage());
+        }
+
+        // In the same request, without waiting for the next one
+        $this->assertSame('old_value', $this->settingsService->get('undone_key'));
+    }
+
+    public function test_the_values_are_remembered_again_after_a_write_commits(): void
+    {
+        SettingModel::create(['key' => 'saved_key', 'value' => 'old_value']);
+        $this->settingsService->get('saved_key');
+
+        DB::transaction(fn () => $this->settingsService->set('saved_key', 'new_value'));
+        $reads = $this->countValueReads();
+
+        $this->assertSame('new_value', $this->settingsService->get('saved_key'));
+        $this->assertSame('new_value', $this->settingsService->get('saved_key'));
+        $this->assertSame(1, $reads->count);
+    }
+
+    public function test_a_singleton_given_the_service_keeps_no_old_copy(): void
+    {
+        SettingModel::query()->updateOrCreate(['key' => 'theme_font_size_base'], ['value' => 'large']);
+        $theme = $this->app->make(ThemeSettingsServiceInterface::class);
+        $large = $theme->getThemeSettings()->fontSizeBase;
+
+        $this->writeFromAnotherProcess('theme_font_size_base', 'small');
+        $this->startAnotherRequest();
+
+        $this->assertSame($theme, $this->app->make(ThemeSettingsServiceInterface::class));
+        $this->assertNotSame($large, $theme->getThemeSettings()->fontSizeBase);
+    }
+
+    public function test_a_process_that_never_starts_another_request_does_not_keep_the_values_for_good(): void
+    {
+        SettingModel::create(['key' => 'long_key', 'value' => 'old_value']);
+        $this->assertSame('old_value', $this->settingsService->get('long_key'));
+        SettingModel::where('key', 'long_key')->update(['value' => 'new_value']);
+
+        // The cached entry expires, as it does for everybody
+        $this->travel(61)->minutes();
+
+        $this->assertSame('new_value', $this->settingsService->get('long_key'));
+    }
+
+    public function test_the_remembered_values_do_not_outlive_a_shorter_cached_entry(): void
+    {
+        SettingModel::create(['key' => 'short_key', 'value' => 'old_value']);
+        $this->settingsService->get('short_key');
+        // Somebody replaced the entry: a long process sees it within a minute
+        Cache::put(SettingsService::CACHE_KEY_PREFIX.$this->storedVersion(), ['short_key' => 'new_value'], 3600);
+
+        $this->assertSame('old_value', $this->settingsService->get('short_key'));
+        $this->travel(61)->seconds();
+        $this->assertSame('new_value', $this->settingsService->get('short_key'));
+
+        // A clock set back never makes them last longer
+        Cache::put(SettingsService::CACHE_KEY_PREFIX.$this->storedVersion(), ['short_key' => 'newest_value'], 7200);
+        $this->travelTo(now()->subHour());
+        $this->assertSame('newest_value', $this->settingsService->get('short_key'));
+    }
+
+    public function test_get_stored_reads_the_table_while_the_values_are_remembered(): void
+    {
+        SettingModel::create(['key' => 'stored_key', 'value' => 'old_value']);
+        SettingModel::create(['key' => 'stored_secret', 'value' => Crypt::encryptString('old-secret')]);
+        $this->assertSame('old_value', $this->settingsService->get('stored_key'));
+
+        SettingModel::where('key', 'stored_key')->update(['value' => 'new_value']);
+        SettingModel::where('key', 'stored_secret')->update(['value' => Crypt::encryptString('new-secret')]);
+
+        $this->assertSame('new_value', $this->settingsService->getStored('stored_key'));
+        $this->assertSame('new-secret', $this->settingsService->getStoredEncrypted('stored_secret'));
+        // Reading the table changes nothing of what is remembered
+        $this->assertSame('old_value', $this->settingsService->get('stored_key'));
+        $this->assertSame('old-secret', $this->settingsService->getEncrypted('stored_secret'));
+    }
+
+    public function test_an_unreadable_cache_fails_each_read_until_one_succeeds(): void
+    {
+        $store = new class extends ArrayStore
+        {
+            public bool $down = false;
+
+            public function get($key): mixed
+            {
+                if ($this->down) {
+                    throw new RuntimeException('Cache store unavailable');
+                }
+
+                return parent::get($key);
+            }
+        };
+        Cache::extend('cutting', fn () => Cache::repository($store));
+        config(['cache.stores.cutting' => ['driver' => 'cutting']]);
+        Cache::setDefaultDriver('cutting');
+        SettingModel::create(['key' => 'cut_key', 'value' => 'value']);
+        $this->startAnotherRequest();
+
+        $store->down = true;
+        foreach ([1, 2] as $attempt) {
+            try {
+                $this->settingsService->get('cut_key');
+                $this->fail("Read {$attempt} must fail while the cache is down");
+            } catch (RuntimeException $e) {
+                $this->assertSame('Cache store unavailable', $e->getMessage());
+            }
+        }
+
+        $store->down = false;
+        $this->assertSame('value', $this->settingsService->get('cut_key'));
+
+        // Read once, a cut in the middle of the request no longer fails the rest of it
+        $store->down = true;
+        $this->assertSame('value', $this->settingsService->get('cut_key'));
+    }
+
     public function test_get_stored_reads_the_table_not_the_cache(): void
     {
         SettingModel::create(['key' => 'stored_key', 'value' => 'original_value']);
@@ -547,6 +711,36 @@ final class SettingsServiceTest extends TestCase
             'date only' => ['2026-10-14'],
             'out of range' => ['2026-13-45T10:30:00+00:00'],
         ];
+    }
+
+    /**
+     * What another process does when it saves a setting: the row and a new version, with nothing
+     * of this process's memory touched.
+     */
+    private function writeFromAnotherProcess(string $key, string $value): void
+    {
+        DB::table('settings')->where('key', $key)->update(['value' => $value]);
+        Cache::forever(SettingsService::VERSION_KEY, bin2hex(random_bytes(16)));
+    }
+
+    /**
+     * Counts the reads of the cached values, whatever version they carry.
+     *
+     * @return object{count: int}
+     */
+    private function countValueReads(): object
+    {
+        $reads = new class
+        {
+            public int $count = 0;
+        };
+        Event::listen(RetrievingKey::class, static function (RetrievingKey $event) use ($reads): void {
+            if ($event->key !== SettingsService::VERSION_KEY && str_starts_with($event->key, SettingsService::CACHE_KEY_PREFIX)) {
+                $reads->count++;
+            }
+        });
+
+        return $reads;
     }
 
     private function storedVersion(): mixed
