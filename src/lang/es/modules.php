@@ -41,6 +41,21 @@ return [
             'not_found' => 'Módulo :name no encontrado.',
             'dependency_error' => 'No se puede deshabilitar el módulo :name: :error',
         ],
+        'uninstall' => [
+            'enabled' => 'El módulo :name está habilitado. Deshabilítalo antes con: php artisan module:disable :name',
+            'not_asked' => 'No se le ha preguntado al módulo. No se sabe si deja algo pendiente, como borrados o envíos a medias.',
+            'policy_copy' => 'Lo que el módulo dice en la política de privacidad no se ha actualizado. Se usará la última copia guardada, si la hay.',
+            'delete_warning' => 'Se van a borrar las tablas y los ajustes del módulo. No se puede deshacer.',
+            'delete_may_stop' => 'Para borrar las tablas hay que ejecutar las migraciones del módulo, que también pueden fallar. Si se corta a la mitad, el módulo seguirá deshabilitado y parte de sus datos ya no estará. Repite el comando o desinstálalo sin --delete-data. No lo habilites sin ejecutar antes: php artisan module:migrate :name',
+            'confirm_keep' => '¿Desinstalar :name y conservar sus datos?',
+            'confirm_delete' => '¿Desinstalar :name y borrar todos sus datos?',
+            'type_name' => 'Escribe el nombre del módulo (:name) para confirmar que quieres borrar sus datos',
+            'name_mismatch' => 'El nombre no coincide. No se ha desinstalado nada.',
+            'cancelled' => 'No se ha desinstalado nada.',
+            'needs_force' => 'Sin nadie que conteste hay que añadir --force. No se ha desinstalado nada.',
+            'noted' => 'Se ha anotado que puede dejar datos personales.',
+            'no_table_deleted' => 'No se ha borrado ninguna tabla, así que puede conservar datos. La web seguirá nombrándolo al exportar o borrar los datos de una persona.',
+        ],
         'migrate' => [
             'title' => 'Ejecutando migraciones para :name...',
             'success' => ':count migración(es) ejecutada(s) para :name.',
@@ -184,6 +199,10 @@ return [
             'data_may_remain' => 'No se ha borrado ninguna tabla, así que puede conservar datos de una versión anterior. La web seguirá nombrándolo al exportar o borrar los datos de una persona. En la ayuda de esta página se explica cómo resolverlo.',
             'incompatible' => 'No se puede habilitar :name: :reasons',
             'incompatible_package' => 'El paquete :name :version no es compatible: :reasons',
+        ],
+        'request_failed' => [
+            'title' => 'No se ha podido terminar',
+            'body' => 'Si estabas deshabilitando o desinstalando un módulo, puede que el módulo falle al preguntarle qué deja pendiente. Vuelve a intentarlo una vez. Si pasa lo mismo, la ayuda de esta página explica qué hacer.',
         ],
         'confirm' => [
             'uninstall_title' => '¿Desinstalar módulo?',

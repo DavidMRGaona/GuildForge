@@ -44,11 +44,15 @@ final readonly class UninstalledModules implements UninstalledModulesInterface
         return $versions;
     }
 
-    public function mayLeavePersonalData(Module $module): bool
+    public function mayLeavePersonalData(Module $module, bool $withoutAsking = false): bool
     {
         // Discovered, never turned on: only what an earlier installation left behind
         if (! $module->isInstalled()) {
             return UninstalledModuleModel::query()->whereKey($module->name()->value)->exists();
+        }
+
+        if ($withoutAsking) {
+            return true;
         }
 
         try {

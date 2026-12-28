@@ -41,6 +41,21 @@ return [
             'not_found' => 'Module :name not found.',
             'dependency_error' => 'Cannot disable module :name: :error',
         ],
+        'uninstall' => [
+            'enabled' => 'The module :name is enabled. Disable it first with: php artisan module:disable :name',
+            'not_asked' => 'The module was not asked. Nobody knows whether it leaves anything pending, such as unfinished deletions or messages.',
+            'policy_copy' => 'What the module says in the privacy policy was not updated. The last copy kept will be used, if there is one.',
+            'delete_warning' => 'The tables and settings of the module will be deleted. This cannot be undone.',
+            'delete_may_stop' => 'Deleting the tables runs the migrations of the module, which may fail too. If it stops halfway, the module stays disabled and part of its data is gone. Run the command again, or uninstall it without --delete-data. Do not enable it without running this first: php artisan module:migrate :name',
+            'confirm_keep' => 'Uninstall :name and keep its data?',
+            'confirm_delete' => 'Uninstall :name and delete all its data?',
+            'type_name' => 'Type the name of the module (:name) to confirm that you want to delete its data',
+            'name_mismatch' => 'The name does not match. Nothing was uninstalled.',
+            'cancelled' => 'Nothing was uninstalled.',
+            'needs_force' => 'With nobody to answer, add --force. Nothing was uninstalled.',
+            'noted' => 'It was noted that it may leave personal data behind.',
+            'no_table_deleted' => 'No table was deleted, so it may still keep data. The site will go on naming it when somebody\'s data is exported or erased.',
+        ],
         'migrate' => [
             'title' => 'Running migrations for :name...',
             'success' => ':count migration(s) executed for :name.',
@@ -184,6 +199,10 @@ return [
             'data_may_remain' => 'No table was deleted, so data of an earlier version may remain. The site will go on naming it when somebody\'s data is exported or erased. The help of this page explains how to solve it.',
             'incompatible' => 'Cannot enable :name: :reasons',
             'incompatible_package' => 'The package :name :version is not compatible: :reasons',
+        ],
+        'request_failed' => [
+            'title' => 'It could not be finished',
+            'body' => 'If you were disabling or uninstalling a module, the module may be failing when asked what it leaves pending. Try once more. If it happens again, the help of this page explains what to do.',
         ],
         'confirm' => [
             'uninstall_title' => 'Uninstall module?',

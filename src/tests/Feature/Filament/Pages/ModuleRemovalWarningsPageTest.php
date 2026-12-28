@@ -252,4 +252,19 @@ final class ModuleRemovalWarningsPageTest extends TestCase
         $this->assertStringContainsString('$wire.confirmingDisable) $wire.cancelDisable()', $html);
         $this->assertStringContainsString('$wire.confirmingUninstall) $wire.cancelUninstall()', $html);
     }
+
+    /** The question may end the process, and then only the page still open can say what to do (core#1391) */
+    public function test_the_page_explains_a_request_that_died(): void
+    {
+        $page = Livewire::test(ModulesPage::class)->instance();
+        $this->assertInstanceOf(ModulesPage::class, $page);
+        $notifications = $page->getErrorNotifications();
+
+        foreach ([500, 504] as $status) {
+            $this->assertSame(__('modules.filament.request_failed.title'), $notifications[$status]['title']);
+            $this->assertSame(__('modules.filament.request_failed.body'), $notifications[$status]['body']);
+        }
+
+        $this->assertNotSame(__('modules.filament.request_failed.title'), $notifications['']['title']);
+    }
 }

@@ -16,11 +16,13 @@ use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\SettingModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UninstalledModuleModel;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Modules\ModuleLoader;
 use DateTimeImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -369,6 +371,30 @@ final class UninstalledModulesTest extends TestCase
         $this->expectException(QueryException::class);
 
         $this->app->make(InactiveModulesInterface::class)->names();
+    }
+
+    /** Two lines, so one cut short in the middle is known by the second one missing (core#1391) */
+    public function test_it_is_logged_when_it_starts_and_when_it_ends(): void
+    {
+        $this->installModule();
+        $this->actingAs($admin = UserModel::factory()->admin()->create());
+        $version = ModuleModel::query()->where('name', 'game-tables')->value('version');
+        $log = Log::spy();
+
+        $this->uninstall();
+
+        $context = ['module' => 'game-tables', 'version' => $version, 'delete_data' => false, 'asked' => true, 'actor_id' => $admin->id];
+        $log->shouldHaveReceived('info')->with('Uninstalling a module', $context)->once();
+        $log->shouldHaveReceived('info')->with('Module uninstalled', [...$context, 'noted' => true])->once();
+    }
+
+    public function test_without_asking_a_module_never_turned_on_still_leaves_nothing(): void
+    {
+        $this->installModule(installed: false);
+
+        $this->manager()->uninstall(ModuleName::fromString('game-tables'), withoutAsking: true);
+
+        $this->assertNothingLeft();
     }
 
     private function assertNothingLeft(): void

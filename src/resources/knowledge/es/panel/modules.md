@@ -74,4 +74,25 @@ Si el panel avisa de que no se ha borrado ninguna tabla, la web seguirá nombran
 - **La versión que has instalado ya no sabe borrar las tablas antiguas.** Repite los pasos con la versión que tenías. No lo habilites solo para que deje de salir: las tablas seguirían ahí.
 - **El módulo nunca tuvo tablas.** Instálalo, habilítalo, deshabilítalo y desinstálalo otra vez marcando la casilla.
 
+### Si un módulo no se deja deshabilitar o desinstalar
+
+Antes de hacerlo, el panel pregunta al módulo qué deja pendiente. Si el módulo está roto, la pregunta puede fallar y verás un error en lugar del diálogo.
+
+1. Vuelve a intentarlo una vez, por si era algo pasajero.
+2. Si pasa lo mismo, pide a quien administre el servidor que ejecute uno de estos comandos con el nombre del módulo. `php artisan module:list` muestra los nombres.
+
+Para deshabilitarlo:
+
+```
+php artisan module:disable nombre-del-modulo --without-asking
+```
+
+Para desinstalarlo, cuando ya está deshabilitado:
+
+```
+php artisan module:uninstall nombre-del-modulo --without-asking
+```
+
+Este último conserva los datos y anota que pueden ser personales. Para borrarlos también hay que añadir `--delete-data`, y no se puede deshacer. Como no se le pregunta al módulo, no se sabe si dejaba algo pendiente.
+
 [[action:filament.admin.pages.modules-page|Ver los módulos]]

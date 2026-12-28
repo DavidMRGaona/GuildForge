@@ -34,6 +34,7 @@ use App\Domain\Modules\ValueObjects\ModuleRequirements;
 use App\Domain\Modules\ValueObjects\ModuleVersion;
 use DateTimeImmutable;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -465,14 +466,14 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
         return $this->migrationRunner->rollback($module, $steps);
     }
 
-    public function uninstall(ModuleName $name, bool $deleteData = false): void
+    public function uninstall(ModuleName $name, bool $deleteData = false, bool $withoutAsking = false): void
     {
-        $this->changeWindow->run(function () use ($name, $deleteData): void {
-            $this->uninstallModule($name, $deleteData);
+        $this->changeWindow->run(function () use ($name, $deleteData, $withoutAsking): void {
+            $this->uninstallModule($name, $deleteData, $withoutAsking);
         });
     }
 
-    private function uninstallModule(ModuleName $name, bool $deleteData): void
+    private function uninstallModule(ModuleName $name, bool $deleteData, bool $withoutAsking): void
     {
         $module = $this->repository->findByName($name);
 
@@ -501,20 +502,29 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             $this->uninstalled->labels();
             $this->uninstalled->versions();
             $this->keptPieces->assertAvailable();
-            $leavesPersonalData = ! $deleteData && $this->uninstalled->mayLeavePersonalData($module);
+            $leavesPersonalData = (! $deleteData || $withoutAsking) && $this->uninstalled->mayLeavePersonalData($module, $withoutAsking);
         } catch (\Throwable $e) {
             report($e);
 
             throw ModuleCannotUninstallException::notesUnreadable();
         }
 
-        $dataVersion = null;
+        // Two lines, so one cut short in the middle is known by the second one missing (core#1391)
+        $context = [
+            'module' => $name->value,
+            'version' => $module->version()->value(),
+            'delete_data' => $deleteData,
+            'asked' => ! $withoutAsking,
+            'actor_id' => Auth::id(),
+        ];
+        Log::info('Uninstalling a module', $context);
 
-        // The last chance to read it. One that cannot be read keeps the copy it had
-        if ($leavesPersonalData) {
+        // The last chance to read it. One that cannot be read, or is not asked, keeps the copy it had
+        if ($leavesPersonalData && ! $withoutAsking) {
             $this->piecesKeeper->keep($name->value);
-            $dataVersion = $this->versionOfItsData($module);
         }
+
+        $dataVersion = $leavesPersonalData ? $this->versionOfItsData($module) : null;
 
         // Disable if enabled
         if ($module->isEnabled()) {
@@ -538,6 +548,7 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
             // one may no longer ship its migrations), so the note of that uninstall stays
             if ($undone > 0) {
                 $this->uninstalled->forget($name);
+                $leavesPersonalData = false;
             }
 
             // The seeded data is gone with the tables: a reinstall must seed again
@@ -566,7 +577,7 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
 
         // Delete from database, in the same step that notes down what it leaves behind: until then
         // the module is still listed as installed, so its data is never left without a name
-        DB::transaction(function () use ($module, $leavesPersonalData, $deleteData, $dataVersion): void {
+        $noted = DB::transaction(function () use ($module, $leavesPersonalData, $deleteData, $dataVersion): bool {
             if ($leavesPersonalData) {
                 $this->uninstalled->remember($module, $dataVersion);
             } elseif (! $deleteData) {
@@ -577,10 +588,16 @@ final readonly class ModuleManagerService implements ModuleManagerServiceInterfa
 
             // What it said in the privacy policy stays exactly while it is noted that it may have left data
             // (core#1288). After the row, which whoever keeps a text locks: none is written behind this
-            if (! array_key_exists($module->name()->value, $this->uninstalled->labels())) {
+            $noted = array_key_exists($module->name()->value, $this->uninstalled->labels());
+
+            if (! $noted) {
                 $this->keptPieces->forget($module->name()->value);
             }
+
+            return $noted;
         });
+
+        Log::info('Module uninstalled', [...$context, 'noted' => $noted]);
 
         // Dispatch event
         $this->events->dispatch(new ModuleUninstalled(
