@@ -110,6 +110,8 @@ final class InactiveRoleTest extends TestCase
         $broken = Mockery::mock(Repository::class);
         $broken->shouldReceive('get', 'put', 'forever', 'add', 'remember', 'rememberForever')->andThrow(new RuntimeException('cache down'));
         Cache::swap($broken);
+        // A request that starts with the cache down: one that already read the settings remembers them
+        $this->app->forgetScopedInstances();
 
         $this->assertFalse($this->authorization->can($user, self::PERMISSION));
         $this->assertFalse($this->authorization->hasRole($user, 'treasury'));

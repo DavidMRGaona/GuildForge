@@ -387,8 +387,8 @@ final class SettingsServiceTest extends TestCase
 
                 throw new RuntimeException('rollback');
             });
-        } catch (RuntimeException) {
-            // Rolled back on purpose
+        } catch (RuntimeException $e) {
+            $this->assertSame('rollback', $e->getMessage());
         }
 
         // In the same request, without waiting for the next one
@@ -466,7 +466,7 @@ final class SettingsServiceTest extends TestCase
         $this->assertSame('old-secret', $this->settingsService->getEncrypted('stored_secret'));
     }
 
-    public function test_an_unreadable_cache_fails_each_read_and_nothing_is_remembered(): void
+    public function test_an_unreadable_cache_fails_each_read_until_one_succeeds(): void
     {
         $store = new class extends ArrayStore
         {
@@ -498,6 +498,10 @@ final class SettingsServiceTest extends TestCase
         }
 
         $store->down = false;
+        $this->assertSame('value', $this->settingsService->get('cut_key'));
+
+        // Read once, a cut in the middle of the request no longer fails the rest of it
+        $store->down = true;
         $this->assertSame('value', $this->settingsService->get('cut_key'));
     }
 
