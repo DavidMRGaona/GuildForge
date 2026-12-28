@@ -256,8 +256,8 @@ final class RoleChangesRefreshAuthorizationTest extends TestCase
 
         // Both version tokens, cached roles (admin check) and cached permissions
         $this->assertSame(['version' => 1, 'user_version' => 1, 'total' => 4], $this->cacheReadsDuring(fn () => $this->authorization->can($user, 'events.create')));
-        $this->assertSame(['version' => 0, 'user_version' => 0, 'total' => 2], $this->cacheReadsDuring(fn () => $this->authorization->can($user, 'events.delete')));
-        $this->assertSame(['version' => 0, 'user_version' => 0, 'total' => 2], $this->cacheReadsDuring(fn () => $this->authorization->canAny($user, ['events.delete', 'events.create'])));
+        $this->assertSame(['version' => 0, 'user_version' => 0, 'total' => 0], $this->cacheReadsDuring(fn () => $this->authorization->can($user, 'events.delete')));
+        $this->assertSame(['version' => 0, 'user_version' => 0, 'total' => 0], $this->cacheReadsDuring(fn () => $this->authorization->canAny($user, ['events.delete', 'events.create'])));
 
         $this->app->forgetScopedInstances();
 
@@ -271,7 +271,7 @@ final class RoleChangesRefreshAuthorizationTest extends TestCase
 
         // Both version tokens and cached roles: the admin answer needs no permissions
         $this->assertSame(['version' => 1, 'user_version' => 1, 'total' => 3], $this->cacheReadsDuring(fn () => $this->authorization->can($admin, 'events.create')));
-        $this->assertSame(['version' => 0, 'user_version' => 0, 'total' => 1], $this->cacheReadsDuring(fn () => $this->authorization->can($admin, 'users.delete')));
+        $this->assertSame(['version' => 0, 'user_version' => 0, 'total' => 0], $this->cacheReadsDuring(fn () => $this->authorization->can($admin, 'users.delete')));
     }
 
     public function test_the_request_sees_its_own_invalidation(): void

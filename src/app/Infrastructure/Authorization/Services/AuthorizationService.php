@@ -28,7 +28,8 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
      * Random token that is part of every cached lookup key: replacing it invalidates all of
      * them at once, and a lookup computed from the old data lands under a token nobody reads
      * again. A missing or malformed token is replaced by a new one, never read as an old one.
-     * It is read once per request or job (AuthorizationCacheVersion), not once per lookup.
+     * It is read once per request or job (AuthorizationCacheVersion), not once per lookup, and
+     * so is each answer found under it (core#1414).
      */
     private const string CACHE_VERSION_KEY = 'authorization_cache_version';
 
@@ -358,6 +359,10 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
 
     public function invalidateCache(): void
     {
+        // Now, so nothing remembered from before the change answers again. What is read between the
+        // commit and the new token stays under the old one, which is part of its key
+        app(AuthorizationCacheVersion::class)->forgetLookups();
+
         // After the commit: invalidating earlier lets a request in between cache the old
         // data again under the new version. Runs at once outside a transaction.
         DB::afterCommit(static function (): void {
@@ -371,6 +376,7 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
     public function invalidateCacheFor(object $user): void
     {
         $userId = $this->getUserId($user);
+        app(AuthorizationCacheVersion::class)->forgetLookupsOf($userId);
 
         DB::afterCommit(static function () use ($userId): void {
             $current = app(AuthorizationCacheVersion::class);
@@ -384,6 +390,7 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
      * names, the answer comes from the database, so a cache problem can never grant access.
      * Nor is an answer kept that was computed while the two-factor reader failed: it paused
      * roles for a passing failure, and would keep them paused for the cache's lifetime.
+     * What the cache holds is remembered for the rest of the request or job, under the same key.
      *
      * @param  callable(): array<string>  $query
      * @return array<string>
@@ -391,6 +398,7 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
     private function cachedLookup(string $kind, object $user, callable $query): array
     {
         $key = null;
+        $userId = '';
 
         try {
             // Fixed prefix, server-side version tokens and the user's primary key: nothing user supplied
@@ -399,9 +407,17 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
             $version = $current->token ??= $this->readToken(self::CACHE_VERSION_KEY);
             $userVersion = $current->userTokens[$userId] ??= $this->readToken(self::USER_CACHE_VERSION_KEY_PREFIX.$userId);
             $key = "user_{$kind}_{$version}_{$userVersion}_{$userId}";
+            $remembered = $current->lookup($userId, $key);
+
+            if ($remembered !== null) {
+                return $remembered;
+            }
+
             $cached = Cache::get($key);
 
             if ($this->isListOfNames($cached)) {
+                $this->remember($userId, $key, $cached);
+
                 return $cached;
             }
         } catch (Throwable $e) {
@@ -417,12 +433,27 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
         if ($key !== null && $twoFactor->failures() === $failuresBefore) {
             try {
                 Cache::put($key, $fresh, self::CACHE_TTL);
+                $this->remember($userId, $key, $fresh);
             } catch (Throwable) {
                 // Answered from the database; the next lookup tries the cache again
             }
         }
 
         return $fresh;
+    }
+
+    /**
+     * Never while a transaction is open: what is read inside may be undone, and the store may
+     * undo its own entry with it. Those lookups go to the cache every time, and so do all of an
+     * impersonated request, which runs in a transaction that is always rolled back.
+     *
+     * @param  list<string>  $names
+     */
+    private function remember(int|string $userId, string $key, array $names): void
+    {
+        if (app('db.transactions')->callbackApplicableTransactions()->isEmpty()) {
+            app(AuthorizationCacheVersion::class)->remember($userId, $key, $names);
+        }
     }
 
     /**
@@ -474,7 +505,7 @@ final readonly class AuthorizationService implements AuthorizationServiceInterfa
     }
 
     /**
-     * @phpstan-assert-if-true array<int, string> $value
+     * @phpstan-assert-if-true list<string> $value
      */
     private function isListOfNames(mixed $value): bool
     {
