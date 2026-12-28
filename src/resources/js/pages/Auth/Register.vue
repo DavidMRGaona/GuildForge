@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useForm, Link, setLayoutProps } from '@inertiajs/vue3';
-import { useI18n } from 'vue-i18n';
+import { I18nT, useI18n } from 'vue-i18n';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import type { AuthLayoutProps } from '@/types/layouts';
 import BaseButton from '@/components/ui/BaseButton.vue';
@@ -8,14 +8,21 @@ import FormCheckbox from '@/components/form/FormCheckbox.vue';
 import { useAuth } from '@/composables/useAuth';
 import { useNotifications } from '@/composables/useNotifications';
 import { useRoutes } from '@/composables/useRoutes';
-import type { RegisterFormData, RegistrationField } from '@/types/models';
+import type {
+    RegisterFormData,
+    RegistrationField,
+    RegistrationPrivacyNotice,
+} from '@/types/models';
 
 const props = withDefaults(
     defineProps<{
         /** Optional fields added by modules (core#699) */
         registrationFields?: RegistrationField[];
+        /** The terms are published, so they are accepted here (core#1308) */
+        termsAsked?: boolean;
+        privacyNotice?: RegistrationPrivacyNotice | null;
     }>(),
-    { registrationFields: () => [] }
+    { registrationFields: () => [], termsAsked: false, privacyNotice: null }
 );
 
 const { t } = useI18n();
@@ -31,7 +38,10 @@ const notifications = useNotifications();
 const routes = useRoutes();
 
 /** The page always sends the module fields, even when there are none */
-type RegisterForm = RegisterFormData & { registration_fields: Record<string, boolean> };
+type RegisterForm = RegisterFormData & {
+    accept_terms: boolean;
+    registration_fields: Record<string, boolean>;
+};
 
 const form = useForm<RegisterForm>({
     name: '',
@@ -39,6 +49,7 @@ const form = useForm<RegisterForm>({
     email: '',
     password: '',
     password_confirmation: '',
+    accept_terms: false,
     // Always unticked: ticking one is the person's explicit choice
     registration_fields: Object.fromEntries(
         props.registrationFields.map((field): [string, boolean] => [field.key, false])
@@ -204,6 +215,70 @@ const submit = () => {
                 </p>
             </div>
         </div>
+
+        <div v-if="props.termsAsked">
+            <FormCheckbox
+                id="accept_terms"
+                v-model="form.accept_terms"
+                :describedby="form.errors.accept_terms ? 'accept_terms-error' : ''"
+                :invalid="Boolean(form.errors.accept_terms)"
+            >
+                <I18nT keypath="auth.register.terms" tag="span" scope="global">
+                    <template #link>
+                        <a
+                            :href="routes.legal.terms"
+                            target="_blank"
+                            rel="noopener"
+                            class="font-medium text-primary underline hover:opacity-80"
+                            >{{ t('auth.register.termsLink')
+                            }}<span class="sr-only">
+                                ({{ t('auth.register.opensInNewTab') }})</span
+                            ></a
+                        >
+                    </template>
+                </I18nT>
+            </FormCheckbox>
+            <p
+                v-if="form.errors.accept_terms"
+                id="accept_terms-error"
+                class="mt-1 pl-8 text-sm text-error"
+            >
+                {{ form.errors.accept_terms }}
+            </p>
+        </div>
+
+        <!-- It informs: nobody accepts it, so it has no box -->
+        <p
+            v-if="props.privacyNotice"
+            id="privacy-notice"
+            class="text-sm text-base-muted wrap-anywhere"
+        >
+            {{
+                t('auth.register.privacyNotice', {
+                    controller: props.privacyNotice.controller.replace(/\.$/, ''),
+                })
+            }}
+            <I18nT
+                v-if="props.privacyNotice.policyPublished"
+                keypath="auth.register.privacyPolicy"
+                tag="span"
+                scope="global"
+            >
+                <template #link>
+                    <a
+                        :href="routes.legal.privacy"
+                        target="_blank"
+                        rel="noopener"
+                        class="font-medium text-primary underline hover:opacity-80"
+                        >{{ t('auth.register.privacyPolicyLink')
+                        }}<span class="sr-only"> ({{ t('auth.register.opensInNewTab') }})</span></a
+                    >
+                </template>
+            </I18nT>
+            <template v-else-if="props.privacyNotice.email">
+                {{ t('auth.register.privacyEmail', { email: props.privacyNotice.email }) }}
+            </template>
+        </p>
 
         <div>
             <BaseButton type="submit" variant="primary" class="w-full" :disabled="form.processing">

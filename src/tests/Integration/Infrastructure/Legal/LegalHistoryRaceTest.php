@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Infrastructure\Legal;
 
 use App\Application\Legal\DTOs\LegalPageSnapshotDTO;
+use App\Application\Legal\DTOs\LegalPageVersionDTO;
 use App\Application\Legal\Services\LegalPageVersionsInterface;
 use App\Application\Legal\Services\LegalTextStoreInterface;
 use App\Domain\Legal\Exceptions\LegalHistoryNotWritableException;
@@ -187,6 +188,29 @@ final class LegalHistoryRaceTest extends TestCase
         }
 
         $this->assertSame(0, SettingModel::query()->whereIn('key', $keys)->count(), 'A save that does not happen leaves no rows');
+    }
+
+    public function test_two_accounts_created_at_once_just_after_a_change_keep_a_single_version(): void
+    {
+        $default = (string) config('database.default');
+
+        // The first one holds the rows, keeps the version of the new text and has not committed yet
+        DB::connection($default)->beginTransaction();
+        $first = $this->versions()->versionInForce(self::PAGE);
+
+        try {
+            $this->onTheSecondConnection(fn (): ?LegalPageVersionDTO => $this->versions()->versionInForce(self::PAGE));
+            $this->fail('The second one did not wait for the version of the first');
+        } catch (LegalHistoryNotWritableException) {
+            // It waited, and gave up: nothing was written
+        }
+
+        DB::connection($default)->commit();
+        $second = $this->onTheSecondConnection(fn (): ?LegalPageVersionDTO => $this->versions()->versionInForce(self::PAGE));
+
+        $this->assertNotNull($first);
+        $this->assertSame($first->id, $second?->id);
+        $this->assertSame(1, LegalPageVersionModel::query()->where('page', self::PAGE)->count());
     }
 
     public function test_the_daily_review_waits_for_a_save_in_progress_and_then_finds_nothing_to_do(): void

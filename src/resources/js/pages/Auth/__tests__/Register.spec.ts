@@ -46,6 +46,12 @@ const NEWSLETTER: RegistrationField = {
     type: 'checkbox',
 };
 
+function mountLegal(props: Record<string, unknown>): VueWrapper {
+    const i18n = createI18n({ legacy: false, locale: 'es', messages: { es, en } });
+
+    return mount(Register, { props, global: { plugins: [i18n] } });
+}
+
 function mountPage(registrationFields?: RegistrationField[]): VueWrapper {
     const i18n = createI18n({ legacy: false, locale: 'es', messages: { es, en } });
 
@@ -173,6 +179,46 @@ describe('Register page', () => {
             'registration-field-event--registrations-x',
             'registration-field-event-registrations--x',
         ]);
+    });
+
+    it('asks to accept the terms, unticked, with a link that keeps the form open', async () => {
+        const wrapper = mountLegal({ termsAsked: true });
+        const box = wrapper.get('#accept_terms');
+
+        expect((box.element as HTMLInputElement).checked).toBe(false);
+        expect(wrapper.get('label[for="accept_terms"]').text()).toContain(
+            'Acepto los términos y condiciones'
+        );
+        expect(wrapper.get('a[href="/terminos-y-condiciones"]').attributes('target')).toBe(
+            '_blank'
+        );
+
+        await box.trigger('change');
+        expect(form().accept_terms).toBe(true);
+
+        form().errors.accept_terms = 'Falta aceptar los términos.';
+        await wrapper.vm.$nextTick();
+        expect(box.attributes('aria-describedby')).toBe('accept_terms-error');
+        expect(wrapper.get('#accept_terms-error').text()).toBe('Falta aceptar los términos.');
+    });
+
+    it('asks for no terms while they are not published', () => {
+        expect(mountLegal({}).find('#accept_terms').exists()).toBe(false);
+    });
+
+    it('tells who keeps the data, with no box, and links the policy only when published', () => {
+        const notice = { controller: 'Asociación Dados', email: 'datos@example.com' };
+        const linked = mountLegal({ privacyNotice: { ...notice, policyPublished: true } });
+
+        expect(linked.findAll('input[type="checkbox"]')).toHaveLength(0);
+        expect(linked.get('#privacy-notice').text()).toContain(
+            'El responsable de tus datos es Asociación Dados.'
+        );
+        expect(linked.find('a[href="/politica-de-privacidad"]').exists()).toBe(true);
+
+        const unlinked = mountLegal({ privacyNotice: { ...notice, policyPublished: false } });
+        expect(unlinked.find('a[href="/politica-de-privacidad"]').exists()).toBe(false);
+        expect(unlinked.get('#privacy-notice').text()).toContain('escribe a datos@example.com');
     });
 
     it('draws fields in the order they come', () => {

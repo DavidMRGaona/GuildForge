@@ -12,6 +12,7 @@ use App\Application\DTOs\LoginAttemptDTO;
 use App\Application\DTOs\Response\UserResponseDTO;
 use App\Application\DTOs\UpdateUserDTO;
 use App\Application\Factories\ResponseDTOFactoryInterface;
+use App\Application\Registration\Services\RegistrationLegalInterface;
 use App\Application\Services\AuthServiceInterface;
 use App\Application\Services\ImageOptimizationServiceInterface;
 use App\Application\Services\SiteBrandingServiceInterface;
@@ -26,6 +27,7 @@ use App\Domain\Events\UserProfileUpdated;
 use App\Domain\Events\UserRegistered;
 use App\Domain\Exceptions\UserNotFoundException;
 use App\Domain\Profiles\PublicName;
+use App\Domain\Registration\Exceptions\TermsNotAcceptedException;
 use App\Domain\Repositories\UserRepositoryInterface;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Images\AvatarPath;
@@ -61,12 +63,26 @@ final readonly class AuthService implements AuthServiceInterface
         private UsagePublisherInterface $usage,
         private VerificationLinkLimiterInterface $verificationLinks,
         private ProfilePictureReleaser $pictures,
+        private RegistrationLegalInterface $legal,
         private AvatarPath $avatarPaths = new AvatarPath,
     ) {}
 
     public function register(CreateUserDTO $dto, array $registrationFields = []): UserResponseDTO
     {
-        $user = $this->userRepository->create($dto);
+        // Here too, so whoever creates an account through this service asks for the same as the form (core#1308)
+        if (! $dto->acceptsTerms && $this->legal->termsAsked()) {
+            throw TermsNotAcceptedException::make();
+        }
+
+        $acceptance = $dto->acceptsTerms ? $this->legal->acceptTerms() : null;
+        $user = $this->userRepository->create($dto->withTermsAcceptance($acceptance));
+
+        if ($acceptance?->unknownReason !== null) {
+            Log::warning('[AuthService] The version of the terms accepted on registering could not be known', [
+                'userId' => $user->id()->value,
+                'reason' => $acceptance->unknownReason,
+            ]);
+        }
         $userModel = $this->userModelQuery->findModelById($user->id());
 
         if (! $userModel instanceof UserModel) {

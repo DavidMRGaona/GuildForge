@@ -52,6 +52,14 @@ export interface RegistrationField {
     type: 'checkbox';
 }
 
+/** What the registration form tells about the data it asks for (core#1308) */
+export interface RegistrationPrivacyNotice {
+    controller: string;
+    email: string | null;
+    /** An unpublished policy answers 404, so it is not linked */
+    policyPublished: boolean;
+}
+
 export interface RegisterFormData {
     name: string;
     /** The public name (core#855): required, the account name is never published */
@@ -59,6 +67,8 @@ export interface RegisterFormData {
     email: string;
     password: string;
     password_confirmation: string;
+    /** Only read by the server while the terms are asked for (core#1308) */
+    accept_terms?: boolean;
     /** Module fields keyed by field key (`<module>.<name>`); optional, so older callers keep compiling */
     registration_fields?: Record<string, boolean>;
 }
