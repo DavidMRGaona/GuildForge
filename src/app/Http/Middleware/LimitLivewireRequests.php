@@ -45,7 +45,7 @@ final class LimitLivewireRequests
         // A page of the panel refuses a guest with a 403, as it does somebody without permission. The
         // guest had to sign in to have that page open: what happened is that the session is over
         if ($caller === LivewireCaller::Guest && $response->getStatusCode() === Response::HTTP_FORBIDDEN) {
-            throw $this->refusal($caller);
+            throw $caller->refusal();
         }
 
         return $response;
@@ -57,15 +57,8 @@ final class LimitLivewireRequests
 
         // Only a page of the panel sends this much, open since before the session or the access was lost
         if (is_int($maxSize) && strlen($request->getContent()) > $maxSize) {
-            throw $this->refusal($caller);
+            throw $caller->refusal();
         }
-    }
-
-    private function refusal(LivewireCaller $caller): HttpException
-    {
-        return $caller === LivewireCaller::Guest
-            ? new HttpException(Response::HTTP_UNAUTHORIZED, 'The session is over.')
-            : new HttpException(Response::HTTP_FORBIDDEN, 'This account cannot open the panel.');
     }
 
     private function checkUpdates(mixed $components, LivewireCaller $caller): void
@@ -87,7 +80,7 @@ final class LimitLivewireRequests
             if (is_int($maxUpdates) && $count > $maxUpdates) {
                 throw $caller === LivewireCaller::PanelUser
                     ? new HttpException(Response::HTTP_BAD_REQUEST, 'Too many changes in one request.')
-                    : $this->refusal($caller);
+                    : $caller->refusal();
             }
 
             foreach (is_int($maxDepth) ? array_keys($updates) : [] as $path) {

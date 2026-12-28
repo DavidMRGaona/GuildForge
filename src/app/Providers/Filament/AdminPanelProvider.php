@@ -188,8 +188,9 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 // Filament's, sending to «Seguridad» rather than the 403 when only two-factor is missing (core#772)
+                // Persistent: Livewire repeats it on every request, by the exact name of the class (core#1375)
                 AuthenticatePanel::class,
-            ])
+            ], isPersistent: true)
             // Usage analytics (core#942), only while the panel is measured
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
