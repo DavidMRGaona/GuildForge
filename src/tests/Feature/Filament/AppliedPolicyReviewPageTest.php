@@ -217,7 +217,7 @@ final class AppliedPolicyReviewPageTest extends TestCase
         $review->shouldReceive('status')->andReturn($this->review()->status());
         $review->shouldReceive('note')->once()->andThrow(new RuntimeException('no'));
         $this->app->instance(AppliedPolicyReviewInterface::class, $review);
-        Log::spy();
+        $log = Log::spy();
         $this->now(self::policy(['forum' => 'Otra cosa']));
 
         Livewire::test(AssembledPolicyPreview::class)
@@ -226,7 +226,7 @@ final class AppliedPolicyReviewPageTest extends TestCase
             ->assertSee('Otra cosa')
             ->assertDispatched(LegalPagesSettings::ASSEMBLED);
 
-        Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => $context === ['exception' => RuntimeException::class])->once();
+        $log->shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => $context === ['exception' => RuntimeException::class])->once();
     }
 
     public function test_what_was_already_missing_when_it_was_applied_is_still_said_apart(): void

@@ -245,7 +245,7 @@ final class AppliedPolicyComparisonTest extends TestCase
                 yield 'all but '.$slot->value.($measured ? ', measured' : '') => [array_values(array_filter($slots, static fn (PolicyListSlot $other): bool => $other !== $slot)), true, $measured];
 
                 foreach (array_slice($slots, $i) as $other) {
-                    yield $slot->value.' and '.$other->value.($measured ? ', measured' : '') => [array_unique([$slot, $other], SORT_REGULAR), false, $measured];
+                    yield $slot->value.' and '.$other->value.($measured ? ', measured' : '') => [$slot === $other ? [$slot] : [$slot, $other], false, $measured];
                 }
             }
         }
@@ -284,7 +284,7 @@ final class AppliedPolicyComparisonTest extends TestCase
         $uses = $announces ? [new PolicyUseDTO('one.thing', 'Algo', 'Algo {{anunciado}}.', 'Algo.', [PersonalDataLegalBasis::Contract], 'Algo.', 'Algo.')] : [];
         $items = array_map(static fn (PolicyListSlot $slot): PolicyListItemDTO => new PolicyListItemDTO($slot, $slot->commonPhrase() ?? 'algo'), $slots);
 
-        return [[new PolicyPiecesDTO('one', uses: $uses, listItems: array_values($items))], new UsageMeasurementDTO($measured, $measured, $measured, $measured)];
+        return [[new PolicyPiecesDTO('one', uses: $uses, listItems: $items)], new UsageMeasurementDTO($measured, $measured, $measured, $measured)];
     }
 
     /**

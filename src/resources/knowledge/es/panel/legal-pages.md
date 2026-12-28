@@ -111,9 +111,11 @@ Con la lista delante tienes dos salidas:
 > [!IMPORTANT]
 > Si mantienes la actual y en la lista hay algo que trata datos de personas, la política lo estará callando. Lo recomendable es aplicar la nueva.
 
+Si en la lista solo hay módulos sin texto o que no se pueden leer, no hay nada nuevo que aplicar. Antes de mantener la actual, revisa el módulo o explica qué datos trata en el **Apartado de la asociación**.
+
 Si no consta de qué se hizo la política aplicada, la web te lo dice y solo enseña los párrafos que cambian. Al aplicarla otra vez queda anotado.
 
-En **De dónde sale el texto de cada módulo** puedes ver si lo dice el propio módulo, si es una copia guardada o si es un texto general de la web.
+En **De dónde sale el texto de cada módulo** puedes ver si lo dice el propio módulo, si es una copia guardada o si es un texto general de la web, porque el módulo no trae el suyo o no se puede leer.
 
 ### Pasar al texto propio
 

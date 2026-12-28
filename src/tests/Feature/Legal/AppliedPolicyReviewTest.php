@@ -283,8 +283,9 @@ final class AppliedPolicyReviewTest extends TestCase
      */
     public function test_a_change_of_the_core_outside_its_parts_is_told_with_something_else_kept(): void
     {
+        /** @param list<string> $names */
         $written = static function (array $names, bool $reworded = false): PolicyAssemblyDTO {
-            $pieces = array_map(static fn (string $name): PolicyPiecesDTO => new PolicyPiecesDTO($name, listItems: [new PolicyListItemDTO(PolicyListSlot::Written, 'cosas de '.$name)]), $names);
+            $pieces = array_values(array_map(static fn (string $name): PolicyPiecesDTO => new PolicyPiecesDTO($name, listItems: [new PolicyListItemDTO(PolicyListSlot::Written, 'cosas de '.$name)]), $names));
             $html = (new PolicyWriter($pieces))->write();
 
             return new PolicyAssemblyDTO(
