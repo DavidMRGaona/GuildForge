@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import ProfileMailTab from '../ProfileMailTab.vue';
@@ -98,6 +98,10 @@ function deliveryRadios(wrapper: VueWrapper, key: string): ReturnType<VueWrapper
 }
 
 describe('ProfileMailTab', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(() => {
         window.localStorage.clear();
         router.put.mockReset();
@@ -268,6 +272,8 @@ describe('ProfileMailTab', () => {
     });
 
     it('says until when it is paused and resumes with one button', async () => {
+        // The year is left out only within the current one
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-06T10:00:00Z') });
         const wrapper = mountTab(false, {
             active: true,
             until: '2026-12-13T00:00:00+01:00',
@@ -281,6 +287,19 @@ describe('ProfileMailTab', () => {
         await active.find('button').trigger('click');
         expect(router.delete).toHaveBeenCalledTimes(1);
         expect((router.delete.mock.calls[0] as [string])[0]).toBe('/perfil/correos/pausa');
+    });
+
+    it('says the year of a pause that ends in another one', () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00Z') });
+        const wrapper = mountTab(false, {
+            active: true,
+            until: '2027-01-13T00:00:00+01:00',
+            lastDay: '2027-01-12',
+        });
+
+        expect(wrapper.find('[role="status"]').text()).toBe(
+            'En pausa hasta el 12 de enero de 2027'
+        );
     });
 
     it('says an indefinite pause lasts until the person resumes', () => {
